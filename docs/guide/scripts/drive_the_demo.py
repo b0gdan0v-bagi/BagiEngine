@@ -16,7 +16,7 @@ ENGINE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
 from bagi_control_client import ControlError  # noqa: E402
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 
 DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
 EXIT_SKIPPED = 77
@@ -34,7 +34,7 @@ def main() -> int:
         print(f"skipped: no game at {exe.name}")
         return EXIT_SKIPPED
 
-    session = GameSession()
+    session = AppSession()
     try:
         session.launch(exe=str(exe), extra=["--catalog"])
         status = session.call("status")

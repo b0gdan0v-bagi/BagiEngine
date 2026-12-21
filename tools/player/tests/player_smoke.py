@@ -27,7 +27,7 @@ import bagi_guide  # noqa: E402
 import bagi_scripts  # noqa: E402
 from bagi_control_client import BagiControlClient  # noqa: E402
 from bagi_project import BINDINGS_FILE, content_version, create_project, engine_version, template_ids  # noqa: E402
-from game_process import preset_executable  # noqa: E402
+from app_process import preset_executable  # noqa: E402
 from smoke import EXIT_FAILED, SmokeFailure, check, expect_error, find_ui_element, run_smoke  # noqa: E402
 
 PLAYER_DIR = ENGINE_DIR / "tools" / "player"
@@ -274,7 +274,7 @@ def recipe_calls() -> list[tuple[str, dict]]:
 def make_recipe_project(folder: Path, calls: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
     """Does what the recipe does before the program runs, and answers the calls that are left for the running one."""
     (made, new), (launched, _), *rest = calls
-    check((made, launched) == ("project_new", "launch_game"), f"the recipe begins with {made} and {launched}")
+    check((made, launched) == ("project_new", "launch_app"), f"the recipe begins with {made} and {launched}")
     create_project(folder, **{key: value for key, value in new.items() if key != "folder"})
     shutil.copyfile(RECIPE_BINDINGS, folder / BINDINGS_FILE)
     return rest
@@ -481,11 +481,11 @@ def executable_argument() -> Path | None:
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--preset")
-    parser.add_argument("--game")
+    parser.add_argument("--app")
     parser.add_argument("--root", type=Path)
     args, _ = parser.parse_known_args()
-    if args.exe is None and args.preset and args.game:
-        return preset_executable(args.preset, args.game, args.root)
+    if args.exe is None and args.preset and args.app:
+        return preset_executable(args.preset, args.app, args.root)
     return args.exe
 
 

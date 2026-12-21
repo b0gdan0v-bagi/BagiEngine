@@ -1,6 +1,6 @@
 # A small game from data alone
 
-The program `BagiPlayer` runs a project folder: no C++. `guide()` lists whether it is built here; launch_game takes it as `game="BagiPlayer"`. What the folder and `project.xml` hold, and what another version of them does: guide("format").
+The program `BagiPlayer` runs a project folder: no C++. `guide()` lists whether it is built here; launch_app takes it as `app="BagiPlayer"`. What the folder and `project.xml` hold, and what another version of them does: guide("format").
 
 ## The folder
 
@@ -19,7 +19,7 @@ project_new(folder, name, template=...) starts from a ready project instead, whi
 
 ## Rules
 
-The bindings document holds the rules. Once the editor runs, doc_list_insert adds a rule (guide("bindings")); writing the file with your own file tool before launch_game is the other way. This one sets the variable that a text of the screen shows, when a button emits the action `Greet`; guide("bindings") has the grammar.
+The bindings document holds the rules. Once the editor runs, doc_list_insert adds a rule (guide("bindings")); writing the file with your own file tool before launch_app is the other way. This one sets the variable that a text of the screen shows, when a button emits the action `Greet`; guide("bindings") has the grammar.
 
 <!-- include: tools/control/guide/project-bindings.xml -->
 
@@ -34,7 +34,7 @@ Make the folder, write the document above into it as `config/GameBindings.xml`, 
 ```python
 project_new(folder="/absolute/path/MyGame", name="MyGame")
 # now write config/GameBindings.xml of the folder
-launch_game(preset="macos-debug", game="BagiPlayer", project="/absolute/path/MyGame", editor=True)
+launch_app(preset="macos-debug", app="BagiPlayer", project="/absolute/path/MyGame", editor=True)
 
 # a text that shows the variable `message`, empty until the rule sets it
 scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", type="UIElement")
@@ -102,7 +102,7 @@ stop()
 
 - The simplest way to several screens is one scene with a node per screen: give each a `UICanvasComponent`, set `visible` of the hidden ones to false, and switch them with rules that call `ui.SetCanvasVisible`.
 - project_new(..., scenes=["Menu", "Level"]) makes several scenes; a rule with `call="game.ShowScene" args="'Level'"` switches them while the game plays.
-- The editor edits the start scene only. To edit another scene: quit(), set `startScene` of the document `config:project` (doc_open(path="project.xml"), doc_set, doc_save) to it, launch_game again (the next launch reads it, so the restart stays), and set it back when done.
+- The editor edits the start scene only. To edit another scene: quit(), set `startScene` of the document `config:project` (doc_open(path="project.xml"), doc_set, doc_save) to it, launch_app again (the next launch reads it, so the restart stays), and set it back when done.
 
 ## Physics
 

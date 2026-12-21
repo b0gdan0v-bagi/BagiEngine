@@ -73,7 +73,7 @@ def run_rows(exe: Path, scene: str, backend: str, args: argparse.Namespace) -> t
                 line = json.loads(stress_frames.run(stress_frames.parse_args(argv)))
             except stress_frames.BackendUnavailable as unavailable:
                 return {}, str(unavailable)
-            except (stress_frames.StressRunError, stress_frames.GameLaunchError) as error:
+            except (stress_frames.StressRunError, stress_frames.AppLaunchError) as error:
                 print(f"stress_post: {scene} on {backend}: {label}: {error}", file=sys.stderr)
                 lines[label] = None
                 continue

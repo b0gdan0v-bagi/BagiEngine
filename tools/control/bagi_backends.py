@@ -2,7 +2,7 @@
 """Plays the screenshot calls of a scenario on each renderer backend that can take a picture and compares the pictures.
 
     python3 tools/control/bagi_backends.py <exe> <scenario.jsonl> --out DIR [--backends software,window] [--threshold N] [--max-share X]
-    python3 tools/control/bagi_backends.py --preset macos-debug --game BagiStress <scenario.jsonl> --out DIR
+    python3 tools/control/bagi_backends.py --preset macos-debug --app BagiStress <scenario.jsonl> --out DIR
 
 The calls of the scenario are sent in order without their expectations (`reference` too); the PNG of every `screenshot` call is kept in
 `DIR/<profile>/<n>-<scenario name>.png`. The first available profile is picture A, each other one is compared with it, and the difference maps go to
@@ -20,8 +20,8 @@ from pathlib import Path
 import scenario
 from bagi_control_client import ControlError
 from bagi_play import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, EXIT_USAGE, launch_options
-from bagi_session import GameSession, SessionError
-from game_process import DEFAULT_STARTUP_TIMEOUT, preset_executable
+from bagi_session import AppSession, SessionError
+from app_process import DEFAULT_STARTUP_TIMEOUT, preset_executable
 
 import png_diff  # noqa: E402  (after bagi_play, whose imports put tools/shots on sys.path)
 import png_ops  # noqa: E402
@@ -71,7 +71,7 @@ def capture_profile(profile: Profile, exe: Path, header: scenario.Header, steps:
         result.unavailable = profile.why_not
         return result
     _, _, extra = launch_options(header)
-    session = GameSession()
+    session = AppSession()
     try:
         try:
             description = session.launch(str(exe), headless=profile.headless, manual_clock=True, extra=[*profile.flags, *extra], startup_timeout=startup_timeout)
@@ -123,9 +123,9 @@ def _compare_text(found: png_diff.ImageDiff) -> str:
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the game executable (unless --preset and --game name it) and the scenario file")
+    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the game executable (unless --preset and --app name it) and the scenario file")
     parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
-    parser.add_argument("--game", help="the executable name for --preset, e.g. BagiStress")
+    parser.add_argument("--app", help="the executable name for --preset, e.g. BagiStress")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     parser.add_argument("--out", type=Path, required=True, metavar="DIR", help="where the pictures and the difference maps go (outside every git work tree)")
     parser.add_argument("--backends", default=",".join(DEFAULT_BACKENDS), help=f"comma-separated profiles of {', '.join(PROFILES)} (default: %(default)s)")
@@ -134,11 +134,11 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--timeout", type=float, default=DEFAULT_STARTUP_TIMEOUT, help="seconds to wait for the control API after a start")
     args = parser.parse_args(argv)
 
-    by_preset = args.preset is not None or args.game is not None
-    if by_preset and (args.preset is None or args.game is None):
-        parser.error("--preset and --game go together")
+    by_preset = args.preset is not None or args.app is not None
+    if by_preset and (args.preset is None or args.app is None):
+        parser.error("--preset and --app go together")
     if len(args.paths) != (1 if by_preset else 2):
-        parser.error("give the scenario file after the executable, or after --preset and --game (the executable is then not given)")
+        parser.error("give the scenario file after the executable, or after --preset and --app (the executable is then not given)")
     names = [name.strip() for name in args.backends.split(",") if name.strip()]
     unknown = [name for name in names if name not in PROFILES]
     if unknown or not names:
@@ -149,7 +149,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         parser.error("--max-share is a share from 0 to 1")
     args.backend_names = list(dict.fromkeys(names))
     args.scenario = Path(args.paths[-1])
-    args.exe = preset_executable(args.preset, args.game, args.root) if by_preset else Path(args.paths[0])
+    args.exe = preset_executable(args.preset, args.app, args.root) if by_preset else Path(args.paths[0])
     return args
 
 

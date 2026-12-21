@@ -30,7 +30,7 @@ namespace BECore {
         constexpr StringView kVulkanRendererName = "VulkanRendererBackend";
         constexpr StringView kSdlGpuApiRendererName = "SdlGpuRendererBackend";
 
-        /// The one line a runner greps (`tools/control/game_process.py`, BACKEND_UNAVAILABLE_MARKER) to tell "this machine lacks the backend" from a crash
+        /// The one line a runner greps (`tools/control/app_process.py`, BACKEND_UNAVAILABLE_MARKER) to tell "this machine lacks the backend" from a crash
         void LogBackendUnavailable(RenderBackendChoice backend, StringView reason) {
             LOG_ERROR("Backend '{}' is not available on this machine: {}", RenderBackendName(backend), reason);
         }

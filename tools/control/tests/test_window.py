@@ -8,7 +8,7 @@ import pytest
 import scenario
 from bagi_control_client import ControlError
 from bagi_play import EXIT_FAILED, EXIT_PASSED, main
-from bagi_session import GameSession
+from bagi_session import AppSession
 
 HEADER = {"scenario": 1, "game": "Fake", "flags": ["--headless", "--manual-clock"]}
 NO_INSETS = {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}
@@ -16,13 +16,13 @@ NO_INSETS = {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}
 
 @pytest.fixture
 def session(fake_game_exe):
-    game = GameSession()
+    game = AppSession()
     game.launch(str(fake_game_exe))
     yield game
     game.close()
 
 
-def window_of(session: GameSession) -> dict:
+def window_of(session: AppSession) -> dict:
     return session.call("status")["window"]
 
 
@@ -68,7 +68,7 @@ def test_a_value_outside_the_limits_is_invalid_params_and_changes_nothing(sessio
 
 
 def test_a_real_window_is_not_headless(fake_game_exe):
-    game = GameSession()
+    game = AppSession()
     try:
         game.launch(str(fake_game_exe), headless=False)
         with pytest.raises(ControlError) as refused:
@@ -81,7 +81,7 @@ def test_a_real_window_is_not_headless(fake_game_exe):
 
 def test_a_recorded_set_window_replays_unchanged(fake_game_exe, tmp_path, capsys):
     path = tmp_path / "window.jsonl"
-    recorder = GameSession()
+    recorder = AppSession()
     try:
         recorder.launch(str(fake_game_exe), window="480x480", record=str(path))
         recorder.set_window(300, 200, density=2, safe_area=(40, 0, 0, 0))

@@ -2,7 +2,7 @@
 """Plays a scenario file (JSON lines of control calls, see tools/control/CLAUDE.md, "Scenario files") against a game and checks its expectations.
 
     python3 tools/control/bagi_play.py <exe> <scenario.jsonl>
-    python3 tools/control/bagi_play.py --preset macos-debug --game BagiStress <scenario.jsonl>
+    python3 tools/control/bagi_play.py --preset macos-debug --app BagiStress <scenario.jsonl>
     python3 tools/control/bagi_play.py <exe> <scenario.jsonl> --update        # rewrite the expectations from a run
     python3 tools/control/bagi_play.py <exe> <scenario.jsonl> --shrink short.jsonl   # the fewest calls that still fail the same way
 
@@ -22,8 +22,8 @@ from typing import Any
 import scenario
 from bagi_control_client import ControlError
 from bagi_reference import check_reference, default_failures_dir
-from bagi_session import GameSession, SessionError
-from game_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, preset_executable
+from bagi_session import AppSession, SessionError
+from app_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, preset_executable
 from scenario_shrink import shrink
 
 import png_ops  # noqa: E402  (after bagi_reference, which puts tools/shots on sys.path)
@@ -68,7 +68,7 @@ def launch_options(header: scenario.Header) -> tuple[bool, bool, list[str]]:
     return HEADLESS_FLAG in header.flags, MANUAL_CLOCK_FLAG in header.flags, extra
 
 
-def launch(session: GameSession, exe: Path, header: scenario.Header, startup_timeout: float) -> dict[str, Any]:
+def launch(session: AppSession, exe: Path, header: scenario.Header, startup_timeout: float) -> dict[str, Any]:
     """Starts the game; when it reports that a port free_port() chose was taken meanwhile, once more on another port."""
     headless, manual_clock, extra = launch_options(header)
     for attempt in range(2):
@@ -102,7 +102,7 @@ def play(
     block-buffered into its log, so a Warning may not be in the file while the game runs; the failure still names the line that asked for it.
     """
     result = PlayResult(steps=list(steps))
-    session = GameSession()
+    session = AppSession()
     try:
         try:
             description = launch(session, exe, header, startup_timeout)
@@ -133,7 +133,7 @@ def play(
 
 
 def _play_steps(
-    session: GameSession, steps: list[scenario.Step], result: PlayResult, update: bool, lenient: bool, strict_step: int | None, base: Path, failures_dir: Path
+    session: AppSession, steps: list[scenario.Step], result: PlayResult, update: bool, lenient: bool, strict_step: int | None, base: Path, failures_dir: Path
 ) -> bool:
     """Sends the calls in order; False when the run has to stop (`result` says why)."""
     versions = scenario.VersionTracker()
@@ -213,9 +213,9 @@ def report(path: Path, steps: list[scenario.Step], lines: list[int], result: Pla
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the game executable (unless --preset and --game name it) and the scenario file")
+    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the game executable (unless --preset and --app name it) and the scenario file")
     parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
-    parser.add_argument("--game", help="the executable name for --preset, e.g. BagiStress")
+    parser.add_argument("--app", help="the executable name for --preset, e.g. BagiStress")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     parser.add_argument("--update", action="store_true", help="play every call without checking and rewrite the expectations of the file and its reference pictures from the run")
     parser.add_argument("--failures", type=Path, metavar="DIR", help="where the picture and the difference map of a failed reference go (default: <temp>/bagi-reference/<scenario name>)")
@@ -224,17 +224,17 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--timeout", type=float, default=DEFAULT_STARTUP_TIMEOUT, help="seconds to wait for the control API after the start")
     args = parser.parse_args(argv)
 
-    by_preset = args.preset is not None or args.game is not None
-    if by_preset and (args.preset is None or args.game is None):
-        parser.error("--preset and --game go together")
+    by_preset = args.preset is not None or args.app is not None
+    if by_preset and (args.preset is None or args.app is None):
+        parser.error("--preset and --app go together")
     if args.shrink is not None and args.update:
         parser.error("--shrink and --update do not go together")
     if args.max_probes < 1:
         parser.error("--max-probes has to be at least 1")
     if len(args.paths) != (1 if by_preset else 2):
-        parser.error("give the scenario file after the executable, or after --preset and --game (the executable is then not given)")
+        parser.error("give the scenario file after the executable, or after --preset and --app (the executable is then not given)")
     args.scenario = Path(args.paths[-1])
-    args.exe = preset_executable(args.preset, args.game, args.root) if by_preset else Path(args.paths[0])
+    args.exe = preset_executable(args.preset, args.app, args.root) if by_preset else Path(args.paths[0])
     return args
 
 

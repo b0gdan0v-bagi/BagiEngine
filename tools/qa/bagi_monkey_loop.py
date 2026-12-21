@@ -3,7 +3,7 @@
     python3 tools/qa/bagi_monkey_loop.py next-seeds --log FILE --charter TEXT [--charter TEXT ...] --count N
     python3 tools/qa/bagi_monkey_loop.py log-add --log FILE --product P (--sweep FILE | --charter TEXT --seeds A..B --moves N) [--build TEXT] [--result TEXT] [--date D]
     python3 tools/qa/bagi_monkey_loop.py dupes --repro FILE [--known [FILE ...]]
-    python3 tools/qa/bagi_monkey_loop.py sweep (--exe E | --preset P --game G) --charter TEXT --first S --count N [--steps N] [--minutes M]
+    python3 tools/qa/bagi_monkey_loop.py sweep (--exe E | --preset P --app G) --charter TEXT --first S --count N [--steps N] [--minutes M]
         [--minutes-per-seed M] [--invariants MODULE] [--start JSON] [--kinds a,b] [--out-root DIR] [--stop-after-bugs K] [--max-probes N] [--no-shrink] [--flag F]
 
 `next-seeds` prints `{"charter", "first", "last"}`; `log-add` appends a row to the log file; `dupes` prints `DUPLICATE <known>: <finding>` for each known file the

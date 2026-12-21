@@ -1,4 +1,4 @@
-"""preset_executable (where a preset puts a game) and the two ways of naming the game for GameSession.launch."""
+"""preset_executable (where a preset puts a game) and the two ways of naming the game for AppSession.launch."""
 
 import os
 import sys
@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-import game_process
-from bagi_session import GameSession, SessionError
+import app_process
+from bagi_session import AppSession, SessionError
 from fake_executable import run_script, write_executable
-from game_process import preset_executable
+from app_process import preset_executable
 
 FAKE_GAME = Path(__file__).resolve().parent / "fake_game.py"
 EXE_SUFFIX = ".exe" if sys.platform == "win32" else ""
@@ -25,7 +25,7 @@ def make_file(path: Path, mtime: float | None = None) -> Path:
 
 @pytest.fixture
 def session():
-    game = GameSession()
+    game = AppSession()
     yield game
     game.close()
 
@@ -54,23 +54,23 @@ def test_a_missing_executable_gives_the_expected_path_without_failing(tmp_path):
 
 
 def test_the_default_root_is_the_repository_of_the_tools():
-    assert preset_executable("p", "G") == game_process.REPOSITORY_ROOT / "build" / "p" / "bin" / f"G{EXE_SUFFIX}"
-    assert (game_process.REPOSITORY_ROOT / "tools" / "control").is_dir()
+    assert preset_executable("p", "G") == app_process.REPOSITORY_ROOT / "build" / "p" / "bin" / f"G{EXE_SUFFIX}"
+    assert (app_process.REPOSITORY_ROOT / "tools" / "control").is_dir()
 
 
-@pytest.mark.parametrize("arguments", [{}, {"exe": "x", "preset": "p", "game": "G"}, {"exe": "x", "preset": "p"}, {"preset": "p"}, {"game": "G"}])
-def test_launch_wants_the_exe_or_the_preset_with_the_game(session, arguments):
-    with pytest.raises(SessionError, match="either by `exe`.*or by `preset` and `game`"):
+@pytest.mark.parametrize("arguments", [{}, {"exe": "x", "preset": "p", "app": "G"}, {"exe": "x", "preset": "p"}, {"preset": "p"}, {"app": "G"}])
+def test_launch_wants_the_exe_or_the_preset_with_the_app(session, arguments):
+    with pytest.raises(SessionError, match="either by `exe`.*or by `preset` and `app`"):
         session.launch(**arguments)
 
 
 def test_launch_by_preset_names_the_missing_file(session, monkeypatch, tmp_path):
-    monkeypatch.setattr(game_process, "REPOSITORY_ROOT", tmp_path)
+    monkeypatch.setattr(app_process, "REPOSITORY_ROOT", tmp_path)
     with pytest.raises(SessionError, match=r"no game executable at .*build.*bin.*build the preset 'p'"):
-        session.launch(preset="p", game="G")
+        session.launch(preset="p", app="G")
 
 
 def test_launch_by_preset_starts_the_game_of_that_folder(session, monkeypatch, tmp_path):
     write_executable(tmp_path / "build" / "p" / "bin" / "G", run_script(FAKE_GAME))
-    monkeypatch.setattr(game_process, "REPOSITORY_ROOT", tmp_path)
-    assert session.launch(preset="p", game="G")["activeGame"] == "Fake"
+    monkeypatch.setattr(app_process, "REPOSITORY_ROOT", tmp_path)
+    assert session.launch(preset="p", app="G")["activeGame"] == "Fake"

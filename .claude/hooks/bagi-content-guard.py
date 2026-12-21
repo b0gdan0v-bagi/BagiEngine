@@ -32,7 +32,7 @@ DENIAL = (
 )
 
 WARNING = (
-    "{path} is a content file. Change it through the control API (skill `content-edit`: launch_game(editor=True), "
+    "{path} is a content file. Change it through the control API (skill `content-edit`: launch_app(editor=True), "
     "edit_begin, scene_set / doc_set, content_validate, edit_commit, scene_save / doc_save); a change of what a content "
     "file may say is a step of tools/migrate. Edit the XML by hand only for what the API cannot do (a new file, a "
     "comment), and say so in the reply with the reason."

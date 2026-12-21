@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "schema"))
 
 from bagi_control_client import BagiControlClient, ControlError  # noqa: E402
-from game_process import DEFAULT_STARTUP_TIMEOUT, GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
+from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from schema_to_luals import class_block  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
@@ -69,7 +69,7 @@ SCRIPT_TIMEOUT = 30.0  # from `play` to the line in the script log
 POLL_SECONDS = 0.1
 
 
-def wait_for_address(process: GameProcess) -> str:
+def wait_for_address(process: AppProcess) -> str:
     deadline = time.monotonic() + DEFAULT_STARTUP_TIMEOUT
     while time.monotonic() < deadline:
         found = ADDRESS_PATTERN.search(process.log_path.read_text(errors="replace"))
@@ -335,8 +335,8 @@ def main() -> int:
             os.environ["BAGI_EDITOR_DIR"] = folder  # the editor keeps the token there, so nothing of the person's is read
             overlay = Path(folder) / "overlay"  # without it `script_write` writes into the checkout
             port = free_port()
-            command = build_game_command(exe, port, headless=True, manual_clock=False, extra=["--editor", "--mcp", "--mcp-port=0", f"--content-overlay={overlay}"])
-            with GameProcess(command, cwd=exe.parent) as process:
+            command = build_app_command(exe, port, headless=True, manual_clock=False, extra=["--editor", "--mcp", "--mcp-port=0", f"--content-overlay={overlay}"])
+            with AppProcess(command, cwd=exe.parent) as process:
                 client = process.connect(port)
                 url = wait_for_address(process)
                 token = (Path(folder) / TOKEN_FILE).read_text().strip()
@@ -350,7 +350,7 @@ def main() -> int:
                 check_journal(Path(folder), token)
                 problems = [line for line in process.log_problems() if REFUSAL not in line and not is_asked_refusal(line)]
                 check(not problems, "warnings or errors in the log:\n" + "\n".join(problems))
-    except (SmokeFailure, GameLaunchError, ControlError) as failure:
+    except (SmokeFailure, AppLaunchError, ControlError) as failure:
         print(f"FAIL: {failure}")
         return EXIT_FAILED
     print("PASS")

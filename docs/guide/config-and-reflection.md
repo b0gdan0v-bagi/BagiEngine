@@ -87,12 +87,12 @@ import tempfile
 
 sys.path.insert(0, "tools/control")
 from bagi_control_client import ControlError
-from bagi_session import GameSession
+from bagi_session import AppSession
 
 scratch = tempfile.mkdtemp(prefix="bagi-reflection-")  # the game writes into its overlay, so it gets a copy
 overlay = os.path.join(scratch, "content")
 shutil.copytree("docs/guide/examples/tween", overlay)
-session = GameSession()
+session = AppSession()
 try:
     session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=overlay)
     session.step(2)

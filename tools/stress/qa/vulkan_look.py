@@ -27,7 +27,7 @@ sys.path.insert(0, str(TOOLS_DIR / "control"))
 sys.path.insert(0, str(TOOLS_DIR / "shots"))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
-from game_process import GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
+from app_process import AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from png_ops import inside_git_work_tree  # noqa: E402
 
 EXIT_CLEAN = 0
@@ -86,7 +86,7 @@ def build_environment(layer_path: str, shot_frames: str, shot_dir: Path) -> dict
 
 def build_command(exe: Path, port: int) -> list[str]:
     """A window (not headless) with the control API and the manual clock, so `step` decides which frames exist."""
-    return build_game_command(exe, port, headless=False, manual_clock=True)
+    return build_app_command(exe, port, headless=False, manual_clock=True)
 
 
 def read_ppm_size(path: Path) -> tuple[int, int]:
@@ -121,9 +121,9 @@ def describe_environment(environment: Mapping[str, str]) -> str:
     return "\n".join(f"{name}={value}" for name, value in environment.items())
 
 
-def play(exe: Path, scene: str, count: int, steps: int, port: int) -> tuple[GameProcess, str | None]:
+def play(exe: Path, scene: str, count: int, steps: int, port: int) -> tuple[AppProcess, str | None]:
     """The run itself; (the stopped process, why it failed or None). The log of the process stays readable."""
-    process = GameProcess(build_command(exe, port), cwd=exe.parent)
+    process = AppProcess(build_command(exe, port), cwd=exe.parent)
     failure = None
     try:
         process.start()
@@ -144,7 +144,7 @@ def play(exe: Path, scene: str, count: int, steps: int, port: int) -> tuple[Game
         code = process.stop(SHUTDOWN_TIMEOUT)
         if failure is None and code != 0:
             failure = f"the game exited with code {code}"
-    except (ControlError, ConnectionClosed, GameLaunchError, OSError, KeyError) as error:
+    except (ControlError, ConnectionClosed, AppLaunchError, OSError, KeyError) as error:
         failure = f"{error!r}"
     finally:
         process.stop(0)

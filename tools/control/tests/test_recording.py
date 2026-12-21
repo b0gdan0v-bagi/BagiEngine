@@ -1,4 +1,4 @@
-"""Recording a session as a scenario file, the pushes the session keeps, and the problems of the game's log (bagi_session.py, game_process.py)."""
+"""Recording a session as a scenario file, the pushes the session keeps, and the problems of the game's log (bagi_session.py, app_process.py)."""
 
 import base64
 
@@ -6,9 +6,9 @@ import pytest
 
 import scenario
 from bagi_control_client import ControlError
-from bagi_session import EVENT_BUFFER_SIZE, GameSession, SessionError
+from bagi_session import EVENT_BUFFER_SIZE, AppSession, SessionError
 from fake_control_server import FakeControlServer, FakeError, QuitServer
-from game_process import log_problems
+from app_process import log_problems
 
 
 class Game:
@@ -60,7 +60,7 @@ def game():
 
 @pytest.fixture
 def session():
-    current = GameSession()
+    current = AppSession()
     yield current
     current.close()
 
@@ -223,7 +223,7 @@ def test_a_recording_that_starts_late_says_so(session, fake_game_exe, tmp_path):
 
 
 def test_recording_can_be_misused_only_with_a_clear_message(session, game, tmp_path):
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         session.start_recording(str(tmp_path / "play.jsonl"))
     session.connect(port=game.port)
     with pytest.raises(SessionError, match="not recording"):
@@ -317,7 +317,7 @@ def test_the_kept_events_are_bounded_and_the_oldest_go_first(session, game):
 
 
 def test_take_event_without_a_game_is_refused(session):
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         session.take_event(lambda event: True)
 
 

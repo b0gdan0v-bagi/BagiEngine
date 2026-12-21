@@ -4,7 +4,7 @@ import pytest
 
 import scenario
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError
-from bagi_session import GameSession
+from bagi_session import AppSession
 from fake_control_server import FakeControlServer, FakeError
 
 
@@ -63,7 +63,7 @@ def test_another_refusal_of_the_name_fails_the_connect_and_leaves_no_connection(
 def test_a_session_passes_its_name_on_and_a_recording_never_holds_the_hello(serve, tmp_path):
     server, port = serve()
     path = tmp_path / "play.jsonl"
-    session = GameSession(client_name="agent")
+    session = AppSession(client_name="agent")
     try:
         session.connect(port=port, record=str(path))
         session.call("perform_action", {"type": "inc"})

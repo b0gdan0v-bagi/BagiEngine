@@ -1,4 +1,4 @@
-"""The QA conveniences of the control API in GameSession (log counts and marks, batch, run_until) against the fake game, which serves them like the engine."""
+"""The QA conveniences of the control API in AppSession (log counts and marks, batch, run_until) against the fake game, which serves them like the engine."""
 
 import pytest
 
@@ -8,7 +8,7 @@ from bagi_session import (
     CALL_TIMEOUT_SECONDS,
     DEFAULT_RUN_UNTIL_FRAMES,
     STEP_SECONDS_PER_FRAME,
-    GameSession,
+    AppSession,
     event_occurs,
     pointer_equals,
     version_moved,
@@ -19,13 +19,13 @@ PUSH_WAIT_SECONDS = 5.0
 
 @pytest.fixture
 def session(fake_game_exe):
-    current = GameSession()
+    current = AppSession()
     current.launch(str(fake_game_exe))
     yield current
     current.close()
 
 
-def warn(session: GameSession, text: str, level: str = "Warning") -> None:
+def warn(session: AppSession, text: str, level: str = "Warning") -> None:
     session.call("warn", {"level": level, "text": text})
 
 
@@ -137,7 +137,7 @@ def test_a_step_in_a_batch_runs_before_the_calls_behind_it(session):
 
 def test_a_recording_holds_a_batch_as_one_line(fake_game_exe, tmp_path):
     path = tmp_path / "batch.jsonl"
-    recorded = GameSession()
+    recorded = AppSession()
     try:
         recorded.launch(str(fake_game_exe), record=str(path))
         recorded.batch([("perform_action", {"type": "noop"}), ("step", {"frames": 2})])
@@ -215,7 +215,7 @@ def seconds(frames: int) -> float:
 
 
 def test_the_timeout_grows_with_the_frames_a_call_may_wait():
-    wait = GameSession._wait_timeout
+    wait = AppSession._wait_timeout
     assert wait("step", {"frames": 1000}) == seconds(1000)
     assert wait("step", None) == seconds(1)
     assert wait("run_until", {"maxFrames": 2000}) == seconds(2000)
@@ -226,7 +226,7 @@ def test_the_timeout_grows_with_the_frames_a_call_may_wait():
 
 
 def test_a_call_that_never_waits_has_no_timeout_of_its_own():
-    wait = GameSession._wait_timeout
+    wait = AppSession._wait_timeout
     assert wait("get_state", None) is None
     assert wait("batch", {"calls": [{"method": "ping"}]}) is None
     assert wait("batch", {"calls": "garbage"}) is None

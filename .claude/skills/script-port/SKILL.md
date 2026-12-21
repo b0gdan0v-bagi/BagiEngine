@@ -20,7 +20,7 @@ In a checkout: go to step 1. On a web editor page, C++ work starts in a reposito
 
 Port one script file at a time, and only what is hot or has settled: a port gives up the reload of a running script.
 
-Hot: `launch_game`, `script_profile(enable=True, reset=True)`, the calls of a scripted scenario (a mechanic at rest costs nothing and says nothing), `script_profile()`. `hooks` says which file and hook the time is in, `functions` where inside (`<engine>/src/Modules/LuauHost/CLAUDE.md`, "Profiling"). The times are inflated, so compare them with each other. A script that is not hot and still changes stays a script.
+Hot: `launch_app`, `script_profile(enable=True, reset=True)`, the calls of a scripted scenario (a mechanic at rest costs nothing and says nothing), `script_profile()`. `hooks` says which file and hook the time is in, `functions` where inside (`<engine>/src/Modules/LuauHost/CLAUDE.md`, "Profiling"). The times are inflated, so compare them with each other. A script that is not hot and still changes stays a script.
 
 ## 2. Map
 
@@ -50,7 +50,7 @@ Traps:
 
 ## 3. Write the scenario first, on the script
 
-Before any C++. A scenario file (by hand, or `launch_game(record=...)`) that drives the mechanic through each of its branches and reads after each step what it changes (`scene_get`, `get_state`, a `screenshot` when the look is the point). Start the header with `--headless` and `--manual-clock`. Give the reads expectations (`pointers`) of what the script does and run it with `bagi_play.py`: a scenario in which nothing moves would call any two versions equal.
+Before any C++. A scenario file (by hand, or `launch_app(record=...)`) that drives the mechanic through each of its branches and reads after each step what it changes (`scene_get`, `get_state`, a `screenshot` when the look is the point). Start the header with `--headless` and `--manual-clock`. Give the reads expectations (`pointers`) of what the script does and run it with `bagi_play.py`: a scenario in which nothing moves would call any two versions equal.
 
 ## 4. Port and compare
 

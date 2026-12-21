@@ -20,7 +20,7 @@ ENGINE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
 from bagi_control_client import ControlError  # noqa: E402
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 
 DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
 EXIT_SKIPPED = 77
@@ -42,7 +42,7 @@ LIBRARY_FILE = "config/TextureLibrary.xml"
 LIBRARY = "library:sprites"
 
 
-def refused(session: GameSession, method: str, params: dict) -> ControlError:
+def refused(session: AppSession, method: str, params: dict) -> ControlError:
     """The call has to fail; the error says why."""
     try:
         session.call(method, params)
@@ -51,7 +51,7 @@ def refused(session: GameSession, method: str, params: dict) -> ControlError:
     raise AssertionError(f"{method} {params} was accepted")
 
 
-def edit_the_screen(session: GameSession, folder: Path) -> None:
+def edit_the_screen(session: AppSession, folder: Path) -> None:
     session.call("doc_open", {"path": SCREEN_FILE})
 
     # A new element at the end of the panel's children: `type` is the class, `value` the fields as a file holds them
@@ -106,7 +106,7 @@ def edit_the_screen(session: GameSession, folder: Path) -> None:
     assert text.index('name="Title"') < text.index('name="Hint"') < text.index('name="Ok"')
 
 
-def edit_the_content_files(session: GameSession, folder: Path) -> None:
+def edit_the_content_files(session: AppSession, folder: Path) -> None:
     for path in (STRINGS_FILE, TEXT_FILE, LOGGER_FILE, LIBRARY_FILE):
         session.call("doc_open", {"path": path})
 
@@ -136,7 +136,7 @@ def edit_the_content_files(session: GameSession, folder: Path) -> None:
     assert 'name="Spark"' in (folder / LIBRARY_FILE).read_text(encoding="utf-8")
 
 
-def edit_the_node_file(session: GameSession, folder: Path) -> None:
+def edit_the_node_file(session: AppSession, folder: Path) -> None:
     session.call("doc_open", {"path": NODE_FILE})
 
     # Without `component` the node's own lists are the target: a new component of a class
@@ -162,7 +162,7 @@ def main() -> int:
         return EXIT_SKIPPED
 
     folder = Path(tempfile.mkdtemp(prefix="bagi-edit-files-"))
-    session = GameSession()
+    session = AppSession()
     try:
         for part in ("config", "assets"):
             shutil.copytree(EXAMPLE / part, folder / part)

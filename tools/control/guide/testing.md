@@ -21,8 +21,8 @@ batch makes many calls in one request. run_until runs frames until a condition h
 
 ## Was it clean
 
-log_mark() before a run, log_since(mark) after it: a clean run is `errors: 0` and `dropped: 0`. status() has the totals, game_log() the program's last lines when it fails. script_log() holds what scripts printed and their errors; log_since keeps warnings and errors only.
+log_mark() before a run, log_since(mark) after it: a clean run is `errors: 0` and `dropped: 0`. status() has the totals, app_log() the program's last lines when it fails. script_log() holds what scripts printed and their errors; log_since keeps warnings and errors only.
 
 ## Keep a bug as a test
 
-record_start(path) right after launch_game (or `record` of launch_game) and record_stop() at the end: the file replays from a fresh start of the game. image_diff compares two pictures, a file or the word `screen`.
+record_start(path) right after launch_app (or `record` of launch_app) and record_stop() at the end: the file replays from a fresh start of the game. image_diff compares two pictures, a file or the word `screen`.

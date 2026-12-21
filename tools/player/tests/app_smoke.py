@@ -41,7 +41,7 @@ import package_app  # noqa: E402
 import package_desktop  # noqa: E402
 import package_windows  # noqa: E402
 import player_smoke  # noqa: E402  (also puts tools/control on the path)
-from game_process import GameLaunchError, GameProcess, free_port  # noqa: E402
+from app_process import AppLaunchError, AppProcess, free_port  # noqa: E402
 from png_reader import read_png  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, MIN_SCREENSHOT_COLORS, SmokeFailure, check  # noqa: E402
 
@@ -169,7 +169,7 @@ def running(package: Package, work: Path, flags: list[str], run_mode: str = EDIT
     port = free_port()
     log = work / "user" / "engine.log"
     log.unlink(missing_ok=True)
-    with GameProcess([str(package.executable), "--control", f"--control-port={port}", *flags], cwd=package.start_folder) as process:
+    with AppProcess([str(package.executable), "--control", f"--control-port={port}", *flags], cwd=package.start_folder) as process:
         client = process.connect(port)
         try:
             status = client.call("status")
@@ -311,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
         except Skipped as reason:
             print(f"SKIPPED: {reason}")
             return EXIT_SKIPPED
-        except (SmokeFailure, GameLaunchError, package_desktop.PackageError) as error:
+        except (SmokeFailure, AppLaunchError, package_desktop.PackageError) as error:
             print(f"FAILED: {error}")
             return EXIT_FAILED
     print("PASSED")

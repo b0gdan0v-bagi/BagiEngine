@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shots"))
 
 import png_diff  # noqa: E402  (also puts the PNG reader on sys.path)
 import png_ops  # noqa: E402
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 from png_reader import PngError, PngImage, read_png  # noqa: E402
 
 SCREEN = "screen"  # the operand that means the picture of the connected game now
@@ -36,7 +36,7 @@ def _read_file(operand: str) -> PngImage:
         raise ImageError(f"{operand!r} is not a PNG the tool can read: {error}") from error
 
 
-def load_operand(session: GameSession, operand: str, which: str) -> PngImage:
+def load_operand(session: AppSession, operand: str, which: str) -> PngImage:
     """A picture from a file (`~` expanded, a relative path from where the server runs) or, for `screen`, from the connected game at full size."""
     if not operand:
         raise ImageError(f"{which} is empty: give a PNG file or {SCREEN!r}")
@@ -60,7 +60,7 @@ def _checked_target(out: str) -> Path:
 
 
 def run_image_diff(
-    session: GameSession, a: str, b: str, out: str = "", threshold: int = 0, region: Sequence[int] | None = None
+    session: AppSession, a: str, b: str, out: str = "", threshold: int = 0, region: Sequence[int] | None = None
 ) -> tuple[dict[str, Any], bytes]:
     """Compares `b` with `a` (the reference side) and answers the stats and the PNG of the difference map shrunk to `PREVIEW_SIZE`.
 

@@ -30,7 +30,7 @@ import scenario  # noqa: E402
 from bagi_qa import HEADLESS_FLAG, MANUAL_CLOCK_FLAG, QaSession  # noqa: E402
 from bagi_qa_checks import UI_TREE_METHOD, Finding, Invariants  # noqa: E402
 from bagi_session import SessionError  # noqa: E402
-from game_process import PORT_TAKEN_MARKER  # noqa: E402
+from app_process import PORT_TAKEN_MARKER  # noqa: E402
 from scenario_shrink import shrink  # noqa: E402
 
 EXIT_NOTHING = bagi_play.EXIT_PASSED  # nothing found
@@ -331,9 +331,9 @@ def add_arguments(parser: argparse.ArgumentParser, shrinking: bool) -> None:
 
 def add_game_arguments(parser: argparse.ArgumentParser) -> None:
     """The options that name the game and its checks, as `executable` reads them (also for the monkey, bagi_monkey)."""
-    parser.add_argument("--exe", help="the built game executable (or --preset and --game)")
+    parser.add_argument("--exe", help="the built game executable (or --preset and --app)")
     parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
-    parser.add_argument("--game", help="the executable name for --preset, e.g. BagiMatch3")
+    parser.add_argument("--app", help="the executable name for --preset, e.g. BagiMatch3")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     parser.add_argument("--invariants", help="the game's invariants module (.claude/rules/qa-project.md)")
     parser.add_argument("--flag", action="append", default=[], metavar="FLAG", help="a start flag for the game on top of the scenario's; repeatable")
@@ -341,12 +341,12 @@ def add_game_arguments(parser: argparse.ArgumentParser) -> None:
 
 def executable(args: argparse.Namespace) -> Path | None:
     """The game executable the arguments name, or None (and a line printed) when it does not exist. ReproError for a bad combination of options."""
-    by_preset = args.preset is not None or args.game is not None
-    if by_preset == (args.exe is not None) or (by_preset and (args.preset is None or args.game is None)):
-        raise ReproError("name the game either by --exe, or by --preset and --game together")
+    by_preset = args.preset is not None or args.app is not None
+    if by_preset == (args.exe is not None) or (by_preset and (args.preset is None or args.app is None)):
+        raise ReproError("name the game either by --exe, or by --preset and --app together")
     if getattr(args, "max_probes", 1) < 1:
         raise ReproError("--max-probes has to be at least 1")
-    exe = bagi_play.preset_executable(args.preset, args.game, args.root) if by_preset else Path(args.exe)
+    exe = bagi_play.preset_executable(args.preset, args.app, args.root) if by_preset else Path(args.exe)
     if not exe.is_file():
         print(f"SKIPPED: {exe} does not exist")
         return None

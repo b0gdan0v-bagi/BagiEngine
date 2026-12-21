@@ -3,7 +3,7 @@
     result = run_monkey(exe, seed=1, steps=200, out="~/.claude/plans/qa/2026-11-16-monkey-s1")
     # result.stopped is "steps", "minutes", "bug" or "lost"; result.repros and result.drafts are what a bug left in `result.out`
 
-    python3 tools/qa/bagi_monkey.py (--exe E | --preset P --game G) --seed S [--steps N] [--minutes M] [--invariants MODULE]
+    python3 tools/qa/bagi_monkey.py (--exe E | --preset P --app G) --seed S [--steps N] [--minutes M] [--invariants MODULE]
         [--start JSON] [--kinds a,b] [--charter TEXT] [--out DIR] [--max-probes N] [--no-shrink] [--flag F]
 Exit code: 0 the budget ended with no bug (known deviations do not count), 1 a bug (the output names the folder, the findings and the files), 2 a bad option
 or file, 77 the executable is missing.

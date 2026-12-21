@@ -26,7 +26,7 @@ The web (Emscripten) has no Vulkan: its window config and renderer come from the
 
 **`--hidden-window`** shows no window on the screen but uses a real GPU: a borderless, unfocusable utility window moved off every display and then shown, because one left hidden is vsync-paced, which an "uncapped" benchmark would measure. On macOS the run is also a background app (`SDL_HINT_MAC_BACKGROUND_APP`). `IMainWindow::IsHidden()` is true and `IsHeadless()` false. The output is the config's size in pixels on every display (`SDLUtils::ApplyStartOptions`), and the fabric calls `IRenderer::SetUncapped(true)`.
 
-`--backend=` picks the renderer: `sdl-gpu` (refuses a software renderer), `vulkan`, `software` (the headless one). A backend that was asked for and cannot start logs `Backend '<name>' is not available on this machine: <reason>` and fails the start-up; `tools/perf/stress_frames.py` and `BACKEND_UNAVAILABLE_MARKER` in `tools/control/game_process.py` match that text to skip.
+`--backend=` picks the renderer: `sdl-gpu` (refuses a software renderer), `vulkan`, `software` (the headless one). A backend that was asked for and cannot start logs `Backend '<name>' is not available on this machine: <reason>` and fails the start-up; `tools/perf/stress_frames.py` and `BACKEND_UNAVAILABLE_MARKER` in `tools/control/app_process.py` match that text to skip.
 
 Pixels leave a renderer through `IRenderer::RequestCapture()` / `RequestTargetCapture()` (contract: `IRenderer.h`). `SDLRendererBackend` serves them in `PresentFrame()` just before `SDL_RenderPresent`, after which the back buffer is undefined. The `screenshot` method of the control API: `SDLScreenshot.h`.
 

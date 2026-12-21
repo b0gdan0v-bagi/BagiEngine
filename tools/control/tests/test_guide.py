@@ -266,7 +266,7 @@ def test_the_hints_of_the_command_table_say_what_to_do():
     assert explain(ControlError("panel_closed", "the panel is closed")).splitlines()[1] == HINTS["panel_closed"]
 
 
-def test_the_errors_of_the_editors_own_tools_have_a_hint_and_none_sends_its_model_to_launch_game(served):
+def test_the_errors_of_the_editors_own_tools_have_a_hint_and_none_sends_its_model_to_launch_app(served):
     tools = served["app"]
     parameters = {name for tool in tools.values() for name in tool.input_schema.get("properties", {})}
     for name in ("play", "stop", "screenshot", "editor_command"):
@@ -274,21 +274,21 @@ def test_the_errors_of_the_editors_own_tools_have_a_hint_and_none_sends_its_mode
             if code not in tools and code not in parameters:
                 assert code in HINTS or code in SELF_EXPLANATORY, f"{name}: {code}"
     for code in ("not_editor", "no_active_game"):
-        assert "launch_game" not in HINTS[code] or LOCAL_ONLY in HINTS[code], code
+        assert "launch_app" not in HINTS[code] or LOCAL_ONLY in HINTS[code], code
 
 
 def test_the_errors_topic_is_the_table_of_hints_of_its_server():
     for profile in (LOCAL, APP, EDITOR, NATIVE):
         text = bagi_guide.read("errors", profile)
         assert all(f"- `{code}`: {hint}" in text for code, hint in hints_for(profile == NATIVE).items()), profile
-    assert "launch_game" in bagi_guide.read("errors", EDITOR)
-    assert "launch_game" not in bagi_guide.read("errors", NATIVE)
+    assert "launch_app" in bagi_guide.read("errors", EDITOR)
+    assert "launch_app" not in bagi_guide.read("errors", NATIVE)
 
 
 def test_the_native_hints_are_the_shared_codes_and_name_no_tool_the_native_server_lacks(served):
     others = set().union(*(set(tools) for name, tools in served.items() if name != "app"))
     lacking = others - set(served["app"])
-    assert {"launch_game", "ui_type", "edit_begin", "reset", "schema", "list_actions"} <= lacking
+    assert {"launch_app", "ui_type", "edit_begin", "reset", "schema", "list_actions"} <= lacking
 
     assert NATIVE_HINTS.keys() <= HINTS.keys()
     assert hints_for(False) is HINTS and hints_for(True).keys() == HINTS.keys()

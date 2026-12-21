@@ -9,8 +9,8 @@ pytest.importorskip("mcp")
 
 import agentremote_app  # noqa: E402
 from agentremote_tokens import TokenStore  # noqa: E402
-from bagi_session import GameSession  # noqa: E402
-from game_process import preset_executable  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
+from app_process import preset_executable  # noqa: E402
 from gateway_client import use  # noqa: E402
 
 DEBUG_PRESETS = ("macos-debug", "windows-msvc-debug", "windows-clang-debug", "debug")
@@ -27,7 +27,7 @@ def test_a_node_added_over_http_is_in_the_editor_and_undo_takes_it_back(serve_ap
     if exe is None:
         pytest.skip("no Debug BagiStress build")
     monkeypatch.setenv("BAGI_EDITOR_DIR", str(tmp_path))  # the editor's per-user files, never the machine's
-    session = GameSession()
+    session = AppSession()
     try:
         editor = session.launch(str(exe), editor=True)
         if editor["status"]["runMode"] != "Editor":

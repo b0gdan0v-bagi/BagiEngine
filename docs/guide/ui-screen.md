@@ -152,7 +152,7 @@ import os
 import sys
 
 sys.path.insert(0, "tools/control")
-from bagi_session import GameSession
+from bagi_session import AppSession
 
 def find(element, name):
     if element.get("name") == name:
@@ -162,7 +162,7 @@ def find(element, name):
             return found
 
 
-session = GameSession()
+session = AppSession()
 try:
     session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=os.path.expanduser("~/bagi-ui-screen"))
     session.step(3)

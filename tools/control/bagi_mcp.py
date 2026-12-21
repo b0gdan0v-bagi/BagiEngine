@@ -22,7 +22,7 @@ import bagi_project
 import bagi_scripts
 from bagi_control_client import ControlError
 from bagi_image import ImageError, run_image_diff
-from bagi_session import GameSession, SessionError, event_occurs, pointer_equals
+from bagi_session import AppSession, SessionError, event_occurs, pointer_equals
 from bagi_session import version_moved as version_moved_condition
 
 INSTRUCTIONS = """\
@@ -31,11 +31,11 @@ Plays, tests and edits games of BagiEngine (a C++ engine: scenes of nodes with c
 Call guide() first: what the engine is, which tools to use in which order, and what this machine has built. guide("project"), guide("content"),
 guide("bindings"), guide("scripts") and guide("testing") go deeper.
 
-launch_game starts a built game (editor=True to change content), connect reaches one that runs with --control, quit ends it. project_new makes a game
+launch_app starts a built game (editor=True to change content), connect reaches one that runs with --control, quit ends it. project_new makes a game
 of data alone. Scenes are never written as XML by hand.
 """
 
-session = GameSession(client_name="mcp")
+session = AppSession(client_name="mcp")
 server = MCPServer("bagi", instructions=INSTRUCTIONS)
 
 
@@ -68,12 +68,12 @@ def guide(topic: str = "start") -> str:
 
 @server.tool()
 @reports_errors
-def launch_game(
+def launch_app(
     exe: str = "",
     headless: bool = True,
     manual_clock: bool = True,
     preset: str = "",
-    game: str = "",
+    app: str = "",
     record: str = "",
     window: str = "",
     density: float | None = None,
@@ -84,7 +84,7 @@ def launch_game(
     """Starts a game executable with the control API and connects to it (a game started earlier by this server is stopped).
 
     exe: path of the built game, relative to where this server runs (the repository root) or absolute.
-    preset, game: instead of exe, the CMake preset that built it and the name of the game (build/<preset>/bin/<game>). Give exe or both of these.
+    preset, app: instead of exe, the CMake preset that built it and the name of the program (build/<preset>/bin/<app>). Give exe or both of these.
     headless: no window, drawn in memory by the software renderer; screenshots work only like this. False opens a real window.
     manual_clock: game time moves only on step (deterministic). False runs it on the real clock.
     record: the path of a scenario file to record the session to, as record_start does (error codes and version steps).
@@ -99,13 +99,13 @@ def launch_game(
     Like content_overlay it is not written into a recording's header, so such a file replays only when the player of it is given the project again.
     Answers the port, the clock status and the games the executable has.
     """
-    return session.launch(exe, headless=headless, manual_clock=manual_clock, preset=preset, game=game, record=record or None, window=window or None, density=density, editor=editor, content_overlay=content_overlay or None, project=project or None)
+    return session.launch(exe, headless=headless, manual_clock=manual_clock, preset=preset, app=app, record=record or None, window=window or None, density=density, editor=editor, content_overlay=content_overlay or None, project=project or None)
 
 
 @server.tool()
 @reports_errors
 def project_new(folder: str, name: str, scenes: list[str] | None = None, template: str | None = None) -> dict[str, Any]:
-    """Makes the folder of a data-only game, which launch_game(game="BagiPlayer", project=folder) runs; guide("project") has the steps.
+    """Makes the folder of a data-only game, which launch_app(app="BagiPlayer", project=folder) runs; guide("project") has the steps.
 
     folder: a folder that does not exist or is empty, relative to where this server runs or absolute.
     name: the name of the game.
@@ -197,7 +197,7 @@ def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def play() -> dict[str, Any]:
-    """Starts the game of an editor (launch_game with editor=True) from the scenes being edited and answers {playState: "Play"}.
+    """Starts the game of an editor (launch_app with editor=True) from the scenes being edited and answers {playState: "Play"}.
 
     Until stop the scene cannot be saved. It acts at once: the next call sees the running game; step to let it move. A game in the Game run mode answers
     not_editor: it always plays.
@@ -229,7 +229,7 @@ def set_window(
     pixels, at most 8192 a side. user_scale: the UI scale of the player, 0.5 to 3 (out of range is an error, never clamped). safe_area: {top, right, bottom, left} in
     window units, or a list of four numbers in that order; all four are required, [0, 0, 0, 0] clears it; the insets are not negative and leave the window a
     non-empty area. A value left out keeps its current value. Everything is checked first: an error changes nothing.
-    ui_tree and screenshot right after the answer are of the new size (the frame has laid the scene out). A real window (launch_game headless=False, connect)
+    ui_tree and screenshot right after the answer are of the new size (the frame has laid the scene out). A real window (launch_app headless=False, connect)
     answers not_headless; a value outside the limits is invalid_params and the message names it. The answer, like `status`, has width, height, density,
     displayScale, safeArea, outputWidth, outputHeight, userScale and headless.
     """
@@ -243,7 +243,7 @@ def editor_state() -> dict[str, Any]:
 
     A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or
     the doc_save method, for a document no panel holds) would write; `path` is the virtual path (config/SceneConfig.xml) and `file` the real file a save
-    writes (the copy in the content_overlay of launch_game, when one was given). A game in the Game run mode is an error that says to launch with
+    writes (the copy in the content_overlay of launch_app, when one was given). A game in the Game run mode is an error that says to launch with
     editor=True.
     """
     return session.editor_state()
@@ -1065,7 +1065,7 @@ def imgui_find(
     """Finds the windows and items of the editor's ImGui by label or id: {frame, display, wantCaptureMouse, wantCaptureKeyboard, wantTextInput, hoveredWindow?,
     focusedWindow?, matches: [{kind, id, label, window?, x, y, width, height, visible, hovered}], truncated?}. The rects are output pixels, the pixels of `screenshot`.
 
-    Needs the editor: launch_game(editor=True), else the error no_imgui. With no filter only the windows are listed. label: the whole label or its part before `##`;
+    Needs the editor: launch_app(editor=True), else the error no_imgui. With no filter only the windows are listed. label: the whole label or its part before `##`;
     label_contains: a part of it; id: ImGui's hex id (0x1A2B3C4D); window: only what belongs to that window; kind: "window" or "item"; visible_only: leave out what is
     clipped or scrolled out. An item exists only in a frame that drew it: a menu item is there only while its menu is open (click the menu, then find the item).
     """
@@ -1086,7 +1086,7 @@ def imgui_click(
     """Clicks an item of the editor's ImGui like a user: the centre of the one visible item called `label` (in `window`, to tell same names apart), or the output
     pixel x, y. count 2 is a double click, button "left", "right" or "middle", mods "ctrl" (Cmd on macOS), "shift", "alt", "super".
 
-    Needs the editor (launch_game(editor=True), else no_imgui). Answers {events, frames, wantCaptureMouse, wantCaptureKeyboard, wantTextInput}: a click ImGui did
+    Needs the editor (launch_app(editor=True), else no_imgui). Answers {events, frames, wantCaptureMouse, wantCaptureKeyboard, wantTextInput}: a click ImGui did
     not want (wantCaptureMouse false) went on to the game. No visible match or several is an error that lists them. A menu item exists only while its menu is open:
     click the menu, then the item. The call runs its own frames, no step is needed. A recording keeps it, and it replays in the editor only.
     """
@@ -1098,7 +1098,7 @@ def imgui_click(
 def imgui_type(text: str) -> dict[str, Any]:
     """Types text into the focused text field of the editor's ImGui (click the field first; wantTextInput in the answer says whether a field had the focus).
 
-    Needs the editor (launch_game(editor=True), else no_imgui). A recording keeps it, and it replays in the editor only.
+    Needs the editor (launch_app(editor=True), else no_imgui). A recording keeps it, and it replays in the editor only.
     """
     return session.imgui_type(text)
 
@@ -1109,7 +1109,7 @@ def imgui_key(key: str, mods: list[str] | None = None) -> dict[str, Any]:
     """Presses and releases a key in the editor's ImGui: key is ImGui's name (Enter, Escape, A, F6, LeftArrow, Backspace...), mods "ctrl" (Cmd on macOS), "shift",
     "alt", "super": imgui_key("P", ["ctrl", "shift"]) is the chord Ctrl+Shift+P. An unknown key is invalid_params.
 
-    Needs the editor (launch_game(editor=True), else no_imgui). A recording keeps it, and it replays in the editor only.
+    Needs the editor (launch_app(editor=True), else no_imgui). A recording keeps it, and it replays in the editor only.
     """
     return session.imgui_key(key, mods or ())
 
@@ -1140,7 +1140,7 @@ def profiler_dump(path: str = "trace.json") -> dict[str, Any]:
     """Writes the Chrome trace recorded so far to path (relative to the game's working folder, no ".."), for ui.perfetto.dev.
 
     Needs a game built with ENGINE_PROFILER (preset macos-profile) and started with --trace=<file> or --profiler=chrome
-    (launch_game does not pass them); otherwise the error not_recording.
+    (launch_app does not pass them); otherwise the error not_recording.
     """
     return session.call("profiler_dump", {"path": path})
 
@@ -1201,9 +1201,9 @@ def pool_strings(frames: int = 60, limit: int = 20, query: str | None = None, so
 
 @server.tool()
 @reports_errors
-def game_log(lines: int = 40) -> str:
-    """The last lines of the output of the game that launch_game started: use it when the game fails or an action is refused for no visible reason."""
-    return session.game_log(lines)
+def app_log(lines: int = 40) -> str:
+    """The last lines of the output of the game that launch_app started: use it when the game fails or an action is refused for no visible reason."""
+    return session.app_log(lines)
 
 
 @server.tool()
@@ -1211,7 +1211,7 @@ def game_log(lines: int = 40) -> str:
 def record_start(path: str, expect: str = "minimal") -> dict[str, Any]:
     """Starts recording the calls of this session into a scenario file (JSON lines), written by record_stop or quit.
 
-    Call it right after launch_game: the file replays from a fresh start of the game, so calls made before it are not in it (the answer says
+    Call it right after launch_app: the file replays from a fresh start of the game, so calls made before it are not in it (the answer says
     when there were any). path: where to write it (the folder must exist). expect: "minimal" writes the error code of a refused call and the
     step of the state version, which is what the game's API promises; "full" adds every answer (a screenshot as its size), which breaks on any
     change of the game's data. python3 tools/control/bagi_play.py <exe> <file> plays the file back as a test.
@@ -1228,8 +1228,8 @@ def record_stop() -> dict[str, Any]:
 
 @server.tool(name="quit")
 @reports_errors
-def quit_game() -> dict[str, Any]:
-    """Quits the game and waits for it to exit. Answers the exit code of a game that launch_game started."""
+def quit_app() -> dict[str, Any]:
+    """Quits the game and waits for it to exit. Answers the exit code of a game that launch_app started."""
     return session.quit()
 
 

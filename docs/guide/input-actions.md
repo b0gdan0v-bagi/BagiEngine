@@ -122,9 +122,9 @@ import os
 import sys
 
 sys.path.insert(0, "tools/control")
-from bagi_session import GameSession
+from bagi_session import AppSession
 
-session = GameSession()
+session = AppSession()
 try:
     session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=os.path.expanduser("~/bagi-input"))
     session.step(5, 0.016)
@@ -158,9 +158,9 @@ A UI element has a call of its own that needs no coordinates, `ui_click`, which 
 import sys
 
 sys.path.insert(0, "tools/control")
-from bagi_session import GameSession
+from bagi_session import AppSession
 
-session = GameSession()
+session = AppSession()
 try:
     session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"])
     session.step(5, 0.016)

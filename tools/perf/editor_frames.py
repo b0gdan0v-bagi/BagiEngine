@@ -46,7 +46,7 @@ sys.path.insert(0, str(TOOLS_DIR / "qa"))
 
 import bagi_qa_editor as editor  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
-from bagi_session import GameSession, SessionError  # noqa: E402
+from bagi_session import AppSession, SessionError  # noqa: E402
 
 EXIT_FAILED = 1
 EXIT_SKIPPED = 77  # the convention of the smokes (tools/control/CLAUDE.md); perf.py reads it
@@ -189,7 +189,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"skip: {exe} does not exist")
         return EXIT_SKIPPED
     scratch = Path(tempfile.mkdtemp(prefix="bagi-editor-frames-"))
-    session = GameSession()
+    session = AppSession()
     try:
         with editor_environment(scratch):
             description = session.launch(exe=str(exe), window=WINDOW, editor=True, extra=game_flags(args))

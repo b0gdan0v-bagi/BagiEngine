@@ -9,7 +9,7 @@ from pathlib import Path
 
 import tables_common  # noqa: F401  (puts tools/schema, and through it tools/control, on sys.path)
 from export_schema import ExportError, export_schema
-from game_process import DEFAULT_STARTUP_TIMEOUT, preset_executable
+from app_process import DEFAULT_STARTUP_TIMEOUT, preset_executable
 from schema_model import Schema, SchemaError
 
 from bagi_control_client import UNKNOWN_METHOD, ControlError

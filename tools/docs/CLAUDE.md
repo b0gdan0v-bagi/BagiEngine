@@ -29,7 +29,7 @@ A page that drifts from the code teaches a wrong thing to a reader who cannot te
 python3 tools/docs/guide_shots.py [--only NAME[,NAME...]] [--preset P] [--bin DIR] [--out DIR]
 ```
 
-No capture mechanism of its own: it starts a built game through `GameSession` (`tools/control/CLAUDE.md`, headless, manual clock), calls the steps of a row and writes the control API `screenshot` as `docs/guide/img/<name>.png`. Unlike `tools/shots` (before / after pictures that are never committed) these are committed, so the page and the picture stay one commit apart and a changed UI is one command away from a new picture. `guide_shots.json` is `{"shots": [row, ...]}`; a row:
+No capture mechanism of its own: it starts a built game through `AppSession` (`tools/control/CLAUDE.md`, headless, manual clock), calls the steps of a row and writes the control API `screenshot` as `docs/guide/img/<name>.png`. Unlike `tools/shots` (before / after pictures that are never committed) these are committed, so the page and the picture stay one commit apart and a changed UI is one command away from a new picture. `guide_shots.json` is `{"shots": [row, ...]}`; a row:
 
 | Key | Meaning |
 |-----|---------|
@@ -37,7 +37,7 @@ No capture mechanism of its own: it starts a built game through `GameSession` (`
 | `exe` | the target name in `build/<preset>/bin` |
 | `preset` | optional; `--preset` wins, then this, then `macos-debug` on macOS and `windows-clang-debug` on Windows, else an error |
 | `window`, `density` | optional start size (`WxH`, window units) and density of the headless window |
-| `contentOverlay` | optional folder of the repository (relative, no `..`): copied to a temporary folder outside it, which is the game's content overlay (a game writes there, and `GameSession` refuses an overlay inside a git work tree); removed after the picture, the source never changes; a missing folder is an error naming the row |
+| `contentOverlay` | optional folder of the repository (relative, no `..`): copied to a temporary folder outside it, which is the game's content overlay (a game writes there, and `AppSession` refuses an overlay inside a git work tree); removed after the picture, the source never changes; a missing folder is an error naming the row |
 | `extra` | optional list of start flags for the game: a row of the demo's catalog scene passes `--catalog`, because the demo opens on its showcase |
 | `editor` | start with `--editor`; a build without the editor is an error, not a Game picture |
 | `steps` | `[method, params]` control calls before the picture (`step`, `imgui_input`, ...); a click on an editor panel is a `move`, a few frames, then the `click`, at a point of that window size |

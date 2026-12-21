@@ -16,7 +16,7 @@ log_mark, log_since, log_subscribe (a `log` push behind each `warn` while on), b
 counter), imgui_find / imgui_input (only with `--editor`, else `no_imgui`: IMGUI_MATCHES filtered like the engine does; imgui_input keeps the
 events it took, `get_state` shows them as `imguiEvents`), play / stop (only with `--editor`, else `not_editor`: an editor starts editing, where `list_games`
 names no active game and get_state, list_actions and perform_action are `no_active_game`), quit (exits the process). Runs until quit, or until WATCHDOG_SECONDS have passed: on Windows the
-tests start it through a .bat, and killing the .bat (GameProcess.stop) would leave this process listening.
+tests start it through a .bat, and killing the .bat (AppProcess.stop) would leave this process listening.
 """
 
 import base64

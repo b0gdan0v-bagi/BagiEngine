@@ -19,7 +19,7 @@ from pathlib import Path
 ENGINE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 
 DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
 EXIT_SKIPPED = 77
@@ -41,17 +41,17 @@ MODELS = ["demo_crystal.glb", "demo_terrain.glb"]
 NO_3D = "cannot draw in 3D"
 
 
-def objects_of(session: GameSession, field: str, prefix: str) -> list[dict]:
+def objects_of(session: AppSession, field: str, prefix: str) -> list[dict]:
     """The nodes the field poured, oldest first: `scene_tree` gives each an id that stays with it, since several share a name."""
     nodes = session.call("scene_tree", {"node": field})["nodes"]
     return [node for node in nodes if node["path"].count("/") == field.count("/") + 1 and node["name"].startswith(prefix)]
 
 
-def position_of(session: GameSession, node: dict) -> dict:
+def position_of(session: AppSession, node: dict) -> dict:
     return session.call("scene_get", {"node": node["id"], "component": "TransformComponent"})["fields"]
 
 
-def check_log(session: GameSession, allowed_text: str | None) -> None:
+def check_log(session: AppSession, allowed_text: str | None) -> None:
     session.quit()  # the game's stdout is block-buffered: a Warning is in its log for sure only after it has exited
     problems = [line for line in session.log_problems() if allowed_text is None or allowed_text not in line]
     print("log problems:", problems)
@@ -59,7 +59,7 @@ def check_log(session: GameSession, allowed_text: str | None) -> None:
 
 
 def pour_in_3d(exe: Path) -> None:
-    session = GameSession()
+    session = AppSession()
     try:
         session.launch(exe=str(exe), extra=["--physics3d"])
         session.step(2, FRAME_SECONDS)
@@ -101,7 +101,7 @@ def pour_in_3d(exe: Path) -> None:
 
 
 def pour_in_2d(exe: Path) -> None:
-    session = GameSession()
+    session = AppSession()
     try:
         # A small window: the 2D scene draws on the CPU here, and the cost of a frame is its pixels
         session.launch(exe=str(exe), extra=["--physics"], window=SMALL_WINDOW)
@@ -129,7 +129,7 @@ def pour_in_2d(exe: Path) -> None:
 def play_the_example(exe: Path, cleanup: bool) -> None:
     """The folder of the page, laid out as the page says, and what the page says happens to its crystal and ball."""
     folder = Path(tempfile.mkdtemp(prefix="bagi-physics-"))
-    session = GameSession()
+    session = AppSession()
     try:
         shutil.copytree(EXAMPLE / "config", folder / "config")
         (folder / "assets" / "models").mkdir(parents=True)

@@ -20,7 +20,7 @@ sys.path.insert(0, str(SCHEMA_DIR))
 sys.path.insert(0, str(SCHEMA_DIR.parent / "control"))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
-from game_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, GameLaunchError, GameProcess, build_game_command, free_port, preset_executable  # noqa: E402
+from app_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port, preset_executable  # noqa: E402
 from schema_common import EXIT_BAD_USAGE, EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SCHEMA_METHOD, SCHEMA_VERSION  # noqa: E402
 
 JSON_INDENT = 2
@@ -49,7 +49,7 @@ def fetch_schema(client: BagiControlClient) -> dict[str, Any]:
 def export_schema(exe: Path, startup_timeout: float = DEFAULT_STARTUP_TIMEOUT) -> dict[str, Any]:
     """Runs the game `exe` and gives its schema; the game is quit (and killed when it does not leave)."""
     port = free_port()
-    process = GameProcess(build_game_command(exe, port), cwd=exe.parent)
+    process = AppProcess(build_app_command(exe, port), cwd=exe.parent)
     try:
         process.start()
         client = process.connect(port, startup_timeout)
@@ -65,7 +65,7 @@ def export_schema(exe: Path, startup_timeout: float = DEFAULT_STARTUP_TIMEOUT) -
         if code != 0:
             raise ExportError(f"the game exited with code {code} after quit")
         return schema
-    except (GameLaunchError, ConnectionClosed, OSError) as error:
+    except (AppLaunchError, ConnectionClosed, OSError) as error:
         raise ExportError(f"{error}\n--- game log (tail) ---\n{process.log_tail()}") from error
     finally:
         process.stop(0)

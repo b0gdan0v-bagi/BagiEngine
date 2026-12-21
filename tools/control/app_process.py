@@ -1,10 +1,10 @@
 """Starts a game executable with the control API and connects to it. Standard library only.
 
-    from game_process import GameProcess, build_game_command, free_port, preset_executable
+    from app_process import AppProcess, build_app_command, free_port, preset_executable
 
     exe = preset_executable("macos-debug", "BagiStress")  # build/macos-debug/bin/BagiStress, or any path of a built game
     port = free_port()
-    with GameProcess(build_game_command(exe, port), cwd=exe.parent) as game:
+    with AppProcess(build_app_command(exe, port), cwd=exe.parent) as game:
         client = game.connect()
         ...
         client.call("quit")
@@ -32,10 +32,10 @@ PORT_TAKEN_MARKER = "cannot listen on 127.0.0.1:"  # what the game logs when it 
 # A log line is "[Warning] [12:00:00.000] text", with the level tag wrapped in an ANSI colour when the console sink colours (ConsoleSink.cpp)
 ANSI_COLOR = re.compile(r"\x1b\[[0-9;]*m")
 LOG_PROBLEM_PATTERN = re.compile(r"^\[(?:Warning|Error|Fatal)\]")
-REPOSITORY_ROOT = Path(__file__).resolve().parents[2]  # tools/control/game_process.py
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]  # tools/control/app_process.py
 
 
-class GameLaunchError(Exception):
+class AppLaunchError(Exception):
     """The game did not start, exited early or did not bring the control API up in time; the message has the end of its log."""
 
 
@@ -46,13 +46,13 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def preset_executable(preset: str, game: str, root: Path | None = None) -> Path:
-    """Where the build of `preset` puts the executable of `game`: <root>/build/<preset>/bin/<game>[.exe] (cmake/CLAUDE.md, "Output").
+def preset_executable(preset: str, app: str, root: Path | None = None) -> Path:
+    """Where the build of `preset` puts the executable of `app`: <root>/build/<preset>/bin/<app>[.exe] (cmake/CLAUDE.md, "Output").
 
     A multi-config preset (Visual Studio) puts it in bin/<Config>/; then the newest one that exists is given. `root` is the
     repository whose build/ folder is meant (default: the one holding these tools). The file may not exist: the caller reports it.
     """
-    name = f"{game}.exe" if sys.platform == "win32" else game
+    name = f"{app}.exe" if sys.platform == "win32" else app
     bin_dir = (root or REPOSITORY_ROOT) / "build" / preset / "bin"
     single_config = bin_dir / name
     if single_config.is_file() or not bin_dir.is_dir():
@@ -79,7 +79,7 @@ def log_problems(log_path: Path) -> list[str]:
     return [line for line in plain if LOG_PROBLEM_PATTERN.match(line)]
 
 
-def build_game_command(exe: Path, port: int, headless: bool = True, manual_clock: bool = True, extra: Sequence[str] = ()) -> list[str]:
+def build_app_command(exe: Path, port: int, headless: bool = True, manual_clock: bool = True, extra: Sequence[str] = ()) -> list[str]:
     """The command line that runs `exe` with the control API on `port` (flags: src/Modules/RemoteControl/CLAUDE.md)."""
     command = [str(exe), "--control", f"--control-port={port}"]
     if headless:
@@ -90,7 +90,7 @@ def build_game_command(exe: Path, port: int, headless: bool = True, manual_clock
     return command
 
 
-class GameProcess:
+class AppProcess:
     """One running game. Use it as a context manager or call stop(); the process is killed when it does not quit in time."""
 
     def __init__(self, command: list[str], cwd: Path | None = None, env: Mapping[str, str] | None = None):
@@ -103,7 +103,7 @@ class GameProcess:
         self._log_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # Windows: a killed .bat leaves its child holding the log
         self.log_path = Path(self._log_dir.name) / "game.log"
 
-    def __enter__(self) -> "GameProcess":
+    def __enter__(self) -> "AppProcess":
         self.start()
         return self
 
@@ -120,21 +120,21 @@ class GameProcess:
             with open(self.log_path, "wb") as log:
                 self._process = subprocess.Popen(self.command, cwd=self.cwd, env=self.env, stdout=log, stderr=subprocess.STDOUT)
         except OSError as error:
-            raise GameLaunchError(f"cannot start {self.command[0]}: {error}") from error
+            raise AppLaunchError(f"cannot start {self.command[0]}: {error}") from error
 
     def connect(self, port: int, timeout: float = DEFAULT_STARTUP_TIMEOUT, name: str | None = None) -> BagiControlClient:
         """Retries until the game listens on `port`; fails at once when the game exits instead. `name` is the client's (BagiControlClient)."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if self._process is None or self._process.poll() is not None:
-                raise GameLaunchError(f"the game exited with code {self.exit_code} before the control API was up\n--- game log (tail) ---\n{self.log_tail()}")
+                raise AppLaunchError(f"the game exited with code {self.exit_code} before the control API was up\n--- game log (tail) ---\n{self.log_tail()}")
             client = BagiControlClient(port=port, timeout=timeout, name=name)
             try:
                 client.connect()
                 return client
             except (ConnectionRefusedError, ConnectionResetError):
                 time.sleep(CONNECT_RETRY_SECONDS)
-        raise GameLaunchError(f"the control API did not come up in {timeout} s\n--- game log (tail) ---\n{self.log_tail()}")
+        raise AppLaunchError(f"the control API did not come up in {timeout} s\n--- game log (tail) ---\n{self.log_tail()}")
 
     def log_tail(self, lines: int = LOG_TAIL_LINES) -> str:
         return log_tail(self.log_path, lines)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from fake_control_server import FakeControlServer, FakeError
-from game_process import free_port
+from app_process import free_port
 
 pytest.importorskip("mcp")
 

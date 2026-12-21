@@ -2,7 +2,7 @@
 """Smoke test of the control API: starts a game executable with --control and checks what every game answers, over WebSocket.
 
     python tools/control/tests/smoke.py --exe <path of a built game, e.g. BagiStress>
-    python tools/control/tests/smoke.py --preset macos-debug --game BagiStress     # build/macos-debug/bin/BagiStress
+    python tools/control/tests/smoke.py --preset macos-debug --app BagiStress     # build/macos-debug/bin/BagiStress
 
 The game is started twice, once on the real clock and once with --manual-clock (game time moves only on `step`). The default
 scenario is game-neutral: it uses no game rules (the methods `ping`, `list_games`, `status`, `step`, `frame_stats`, `zone_allocs`,
@@ -30,7 +30,7 @@ from typing import Callable
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
-from game_process import PORT_TAKEN_MARKER, free_port, log_tail, preset_executable  # noqa: E402
+from app_process import PORT_TAKEN_MARKER, free_port, log_tail, preset_executable  # noqa: E402
 from png_reader import PngError, PngImage, read_png  # noqa: E402
 
 EXIT_PASSED = 0
@@ -537,9 +537,9 @@ def play_with_retry(exe: Path, flags: list[str], scenario: Callable[[BagiControl
 def run_smoke(description: str, scenarios: list[tuple[str, list[str], Callable[[BagiControlClient, bool], None]]]) -> int:
     """Parses the command line and plays every scenario (name, extra game flags, function(client, headless)) in a fresh game."""
     parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--exe", type=Path, help="the game executable (or --preset and --game)")
+    parser.add_argument("--exe", type=Path, help="the game executable (or --preset and --app)")
     parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
-    parser.add_argument("--game", help="the executable name for --preset, e.g. BagiStress")
+    parser.add_argument("--app", help="the executable name for --preset, e.g. BagiStress")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     parser.add_argument("--port", type=int, default=0, help="control port (default: a free one for every run)")
     parser.add_argument("--window", action="store_true", help="run the game in a real window instead of --headless (needs a display)")
@@ -547,11 +547,11 @@ def run_smoke(description: str, scenarios: list[tuple[str, list[str], Callable[[
     parser.add_argument("--shutdown-timeout", type=float, default=15.0, help="seconds to wait for the game to exit after quit")
     args = parser.parse_args()
 
-    by_preset = args.preset is not None or args.game is not None
-    if (args.exe is not None) == by_preset or (by_preset and (args.preset is None or args.game is None)):
-        parser.error("give the executable either as --exe, or as --preset together with --game")
+    by_preset = args.preset is not None or args.app is not None
+    if (args.exe is not None) == by_preset or (by_preset and (args.preset is None or args.app is None)):
+        parser.error("give the executable either as --exe, or as --preset together with --app")
     if args.exe is None:
-        args.exe = preset_executable(args.preset, args.game, args.root)
+        args.exe = preset_executable(args.preset, args.app, args.root)
 
     if not args.exe.is_file():
         print(f"SKIPPED: {args.exe} does not exist")

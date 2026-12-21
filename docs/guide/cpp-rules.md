@@ -251,7 +251,7 @@ What you do is use the engine's name or the constant, as the finding says. You d
 
 And the places where your Python does the work, with no C++ in them:
 
-- **The control API.** A running game answers calls, and `GameSession` turns them into plain Python: [The control API from Python](control-api.md).
+- **The control API.** A running game answers calls, and `AppSession` turns them into plain Python: [The control API from Python](control-api.md).
 - **A field needs no Python glue.** A field marked `BE_REFLECT_FIELD` is reachable by its name from the file, the inspector and the control API: [Config and reflection](config-and-reflection.md).
 - **Scenarios and tests.** A scenario is a recorded session with a reference picture, and `ctest` runs it: [Test a game](test-a-game.md).
 - **The tools under `tools/`.** `tools/CLAUDE.md` lists them; the ones a Python developer meets are:

@@ -25,7 +25,7 @@ from agentremote_fuzz import (
 from agentremote_link import TabLimits
 from agentremote_tokens import TokenStore
 from bagi_control_client import ConnectionClosed, ControlError
-from bagi_session import GameSession, SessionError
+from bagi_session import AppSession, SessionError
 
 LINK_CORPUS_DIR = CORPUS_DIR / "link"
 FINDING_PREFIX = "agentremote-fuzz-link-"
@@ -209,7 +209,7 @@ async def play(app, alice_token: str, bob: SecondUser, data: bytes) -> tuple[boo
 @contextlib.contextmanager
 def watched_client(failures: list[str]):
     """A tab's client raises its own errors only: anything else from a connect or a call is noted, though the SDK would turn it into a tool error."""
-    originals = {name: getattr(GameSession, name) for name in ("connect", "call")}
+    originals = {name: getattr(AppSession, name) for name in ("connect", "call")}
 
     def watched(original):
         def run(self, *args, **kwargs):
@@ -224,12 +224,12 @@ def watched_client(failures: list[str]):
         return run
 
     for name, original in originals.items():
-        setattr(GameSession, name, watched(original))
+        setattr(AppSession, name, watched(original))
     try:
         yield
     finally:
         for name, original in originals.items():
-            setattr(GameSession, name, original)
+            setattr(AppSession, name, original)
 
 
 def mutate_message(rng: random.Random, line: bytes, tools: list) -> bytes:

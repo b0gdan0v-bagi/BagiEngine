@@ -21,7 +21,7 @@ from pathlib import Path
 ENGINE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 
 DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
 EXIT_PASSED = 0
@@ -70,7 +70,7 @@ def main() -> int:
 
 def record_and_play(exe: Path, folder: Path) -> int:
     scenario = folder / "title.jsonl"
-    session = GameSession()
+    session = AppSession()
     try:
         session.launch(exe=str(exe), extra=["--catalog"], record=str(scenario))
         session.call("scene_set", {"node": TITLE_NODE, "component": TITLE_COMPONENT, "path": "text", "value": SCENARIO_TITLE})

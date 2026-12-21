@@ -29,13 +29,13 @@ import eval_journal  # noqa: E402
 import eval_scenarios  # noqa: E402
 import png_ops  # noqa: E402
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
-from game_process import (  # noqa: E402
+from app_process import (  # noqa: E402
     DEFAULT_SHUTDOWN_TIMEOUT,
     DEFAULT_STARTUP_TIMEOUT,
     PORT_TAKEN_MARKER,
-    GameLaunchError,
-    GameProcess,
-    build_game_command,
+    AppLaunchError,
+    AppProcess,
+    build_app_command,
     free_port,
 )
 
@@ -126,7 +126,7 @@ def run_scenario(
         return result
     try:
         _measure(exe, eval_scenarios.expand_tmp(item, str(folder)), agent, folder, timeouts, result, repository)
-    except (RunnerError, GameLaunchError, eval_scenarios.EvalScenarioError, ControlError, ConnectionClosed, OSError, ValueError) as error:
+    except (RunnerError, AppLaunchError, eval_scenarios.EvalScenarioError, ControlError, ConnectionClosed, OSError, ValueError) as error:
         result.passed = False
         result.error = str(error)
     finally:  # also on Ctrl+C: the folder holds the bearer token
@@ -161,7 +161,7 @@ def validate_scenario(
             after = eval_scenarios.judge(session.client, expanded)
             result.problems.extend(f"the solution leaves a check failing: {failure}" for failure in after.failures)
             result.problems.extend(f"the solution breaks a file it must leave: {failure}" for failure in session.changed_untouched())
-    except (RunnerError, GameLaunchError, eval_scenarios.EvalScenarioError, ControlError, ConnectionClosed, OSError, ValueError) as error:
+    except (RunnerError, AppLaunchError, eval_scenarios.EvalScenarioError, ControlError, ConnectionClosed, OSError, ValueError) as error:
         result.error = str(error)
     finally:  # also on Ctrl+C: the folder holds the bearer token
         _finish_folder(folder, keep, scratch)
@@ -192,7 +192,7 @@ class EditorSession:
         self.token = ""
         self.client: BagiControlClient | None = None
         self.problems: list[str] = []
-        self._process: GameProcess | None = None
+        self._process: AppProcess | None = None
 
     def __enter__(self) -> "EditorSession":
         self.editor_dir.mkdir(parents=True, exist_ok=True)
@@ -222,13 +222,13 @@ class EditorSession:
         for attempt in range(2):  # free_port() frees the port before the editor binds it: once more when someone took it meanwhile
             port = free_port()
             flags = [*EDITOR_FLAGS, f"{OVERLAY_FLAG}{self.overlay}", *([f"{PROJECT_FLAG}{self.project_dir}"] if self.item.project else []), *self.item.flags]
-            command = build_game_command(self.exe, port, headless=True, manual_clock=False, extra=flags)
-            self._process = GameProcess(command, cwd=self.exe.parent, env=environment)
+            command = build_app_command(self.exe, port, headless=True, manual_clock=False, extra=flags)
+            self._process = AppProcess(command, cwd=self.exe.parent, env=environment)
             self._process.start()
             try:
                 self.client = self._process.connect(port, timeout=self.timeouts.startup, name=CLIENT_NAME)
                 break
-            except GameLaunchError as error:
+            except AppLaunchError as error:
                 self._process.stop(0)
                 if attempt == 0 and PORT_TAKEN_MARKER in str(error):
                     continue

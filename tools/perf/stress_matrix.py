@@ -59,7 +59,7 @@ def measure(exe: Path, scene: str, backend: str, repetitions: int, budget_ms: st
         return NOT_AVAILABLE, str(unavailable)
     except stress_frames.NoThreeD as refusal:
         return NO_3D, str(refusal)
-    except (stress_frames.StressRunError, stress_frames.GameLaunchError) as error:
+    except (stress_frames.StressRunError, stress_frames.AppLaunchError) as error:
         print(f"stress_matrix: {scene} on {backend}: {error}", file=sys.stderr)
         return FAILED, str(error).splitlines()[0]
     return cell_of(lines), None

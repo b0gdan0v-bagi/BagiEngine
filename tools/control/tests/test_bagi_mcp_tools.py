@@ -26,7 +26,7 @@ GATE_SOURCE = Path(__file__).resolve().parents[3] / "src" / "Modules" / "BECore"
 
 # Tools of bagi_mcp.py that start or quit a game, run it, record it, read the machine's files or poke its UI: none of them is for an agent
 FORBIDDEN = (
-    "launch_game",
+    "launch_app",
     "connect",
     "quit",
     "play",
@@ -48,7 +48,7 @@ FORBIDDEN = (
     "ui_click",
     "ui_type",
     "profiler_dump",
-    "game_log",
+    "app_log",
     "batch",
     "run_until",
     "screenshot",

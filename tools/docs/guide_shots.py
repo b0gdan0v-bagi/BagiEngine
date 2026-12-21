@@ -3,7 +3,7 @@
 
     python3 tools/docs/guide_shots.py [--only NAME[,NAME...]] [--preset P] [--bin DIR] [--out DIR]
 
-One row of guide_shots.json is one picture: the game is started headless on the manual clock (`GameSession`; with a `contentOverlay`,
+One row of guide_shots.json is one picture: the game is started headless on the manual clock (`AppSession`; with a `contentOverlay`,
 on a temporary copy of that repository folder as its content overlay), the steps of the row are called, the control API `screenshot` is
 written as `<out>/<name>.png`. Exit 0 done, 1 an error, 77 an executable is missing (build the preset first). Standard library only,
 Python 3.10+; the rules are in tools/docs/CLAUDE.md.
@@ -25,8 +25,8 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY_ROOT / "tools" / "control"))
 
 from bagi_control_client import ControlError  # noqa: E402
-from bagi_session import GameSession, SessionError  # noqa: E402
-from game_process import preset_executable  # noqa: E402
+from bagi_session import AppSession, SessionError  # noqa: E402
+from app_process import preset_executable  # noqa: E402
 
 MANIFEST = REPOSITORY_ROOT / "tools" / "docs" / "guide_shots.json"
 # The editor reads its layout and preferences from the per-user folder this variable names: a picture of it must not depend on, or write into, the
@@ -119,7 +119,7 @@ def take(row: dict[str, Any], exe: Path, out: Path) -> Path:
     """Starts the game of the row, runs its steps and writes the picture; the game is closed, and the copy of the overlay removed, whatever happens."""
     with tempfile.TemporaryDirectory(prefix="bagi-guide-shot-") as scratch:
         overlay = copy_overlay(row, Path(scratch) / "content") if "contentOverlay" in row else None
-        session = GameSession(client_name="guide_shots")
+        session = AppSession(client_name="guide_shots")
         previous_editor_directory = os.environ.get(EDITOR_DIRECTORY_VARIABLE)
         editor_directory = Path(scratch) / "editor"
         editor_directory.mkdir()

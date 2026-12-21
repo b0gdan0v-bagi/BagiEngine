@@ -16,7 +16,7 @@ The repository venv from `CI/setup_venv.*` (Windows `.venv\Scripts\python`). Tes
 
 ## Client names
 
-A connection's name (`client_hello`, `.claude/rules/control-activity.md`) is what `BagiControlClient(name=...)` and `GameSession(client_name=...)` send. The MCP server is `mcp`, the art bridge `artgen`, the profiles' tool servers `agentchat` (a name kept for the Activity rows); plain scripts, `bagi_play.py` and the QA player send nothing. An engine without the method (`unknown_method`) is no error; another failure closes the connection.
+A connection's name (`client_hello`, `.claude/rules/control-activity.md`) is what `BagiControlClient(name=...)` and `AppSession(client_name=...)` send. The MCP server is `mcp`, the art bridge `artgen`, the profiles' tool servers `agentchat` (a name kept for the Activity rows); plain scripts, `bagi_play.py` and the QA player send nothing. An engine without the method (`unknown_method`) is no error; another failure closes the connection.
 
 ## Scenario files
 
@@ -67,12 +67,12 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 ## The MCP server
 
-`bagi_mcp.py` (setup: its docstring); no `.mcp.json` (the interpreter path is per machine). `project_new` writes a project folder (no control method creates a content file) and `launch_game(project=<dir>)` opens it; only this server has both. Contracts of the methods: the `.claude/rules/control-*-api.md` and `ui-control-api.md` files, `src/Modules/LuauHost/CLAUDE.md` ("Control methods") for `script_*`, `Reflection/CLAUDE.md` ("Reflection methods") for `get_property` .. `schema`.
+`bagi_mcp.py` (setup: its docstring); no `.mcp.json` (the interpreter path is per machine). `project_new` writes a project folder (no control method creates a content file) and `launch_app(project=<dir>)` opens it; only this server has both. Contracts of the methods: the `.claude/rules/control-*-api.md` and `ui-control-api.md` files, `src/Modules/LuauHost/CLAUDE.md` ("Control methods") for `script_*`, `Reflection/CLAUDE.md` ("Reflection methods") for `get_property` .. `schema`.
 
 - **Content editing:** one tool per control method, named as the method with its param names, adding no behaviour: a member left out is not sent (`given`), but `parent` of `scene_move_node` and `node` of `scene_put` are always sent (`null` is the scene root), and `edit_rollback` sends `force` only when true. `doc_list` sends `scope=game` unless given (the C++ server: `DEFAULTS` of `export_mcp.py`).
 - **Wrap every tool in `reports_errors`.** A code of `HINTS` in `bagi_hints.py` adds a second line that says what to do; the profiles' tools and the guide topic `errors` use the same table (the editor's own server `hints_for(True)`), so a sentence says where a tool exists when not every server has it. A new code gets one there.
 - The game's stdout goes to a log file: the server's stdout is the protocol.
-- `GameSession.call` drops the connection on a timeout, or the late answer would be taken for the next call's.
+- `AppSession.call` drops the connection on a timeout, or the late answer would be taken for the next call's.
 
 ### The guide
 

@@ -3,8 +3,8 @@
 No MCP code in here (bagi_mcp.py maps these methods onto tools), so it runs and is tested without the `mcp` package.
 Standard library only.
 
-    session = GameSession()
-    session.launch(preset="macos-debug", game="BagiStress")  # or launch("<path of a built game>")
+    session = AppSession()
+    session.launch(preset="macos-debug", app="BagiStress")  # or launch("<path of a built game>")
     session.call("perform_action", {"type": "set_count", "count": 1000})  # the game's own action
     png, size = session.screenshot()
     session.quit()
@@ -13,7 +13,7 @@ An error that the game answers is raised as ControlError (its text is "code: mes
 refuses (no game, a lost connection, a missing executable) is a SessionError.
 
 A session can record its calls as a scenario file (scenario.py; `launch(record=path)`, or `start_recording` / `stop_recording`):
-the hook is GameSession.call, so the file holds what was called and how the game answered.
+the hook is AppSession.call, so the file holds what was called and how the game answered.
 """
 
 import base64
@@ -29,7 +29,7 @@ from typing import Any, Callable, Sequence
 import scenario
 from bagi_control_client import DEFAULT_HOST, DEFAULT_PORT, BagiControlClient, ConnectionClosed, ControlError
 from bagi_project import PROJECT_MANIFEST
-from game_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, GameLaunchError, GameProcess, build_game_command, free_port, preset_executable
+from app_process import DEFAULT_SHUTDOWN_TIMEOUT, DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port, preset_executable
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shots"))
 
@@ -71,7 +71,7 @@ class _Recording:
     steps: list[scenario.Step]
 
 
-def selected_game(games: Any) -> str | None:
+def selected_app(games: Any) -> str | None:
     """The game a `list_games` answer is on: the active one, else the only one it lists. An editor whose scenes are edited runs no game, so the answer has no
     `active` there; with several games the answer does not say which one is selected."""
     if not isinstance(games, dict):
@@ -104,7 +104,7 @@ class SessionError(Exception):
     """The session cannot do what was asked; the message says what to do instead."""
 
 
-class GameSession:
+class AppSession:
     """At most one game at a time, either started by launch() or reached by connect().
 
     `client_name` is what the game's activity journal calls the connections of this session; none by default. It is no call of the session, so a recording never holds it.
@@ -115,8 +115,8 @@ class GameSession:
         self._client_name = client_name
         self._client_factory = client_factory
         self._client: BagiControlClient | None = None
-        self._game: GameProcess | None = None
-        self._finished: GameProcess | None = None  # the game this session stopped last: its log is still there to read
+        self._app: AppProcess | None = None
+        self._finished: AppProcess | None = None  # the game this session stopped last: its log is still there to read
         self._flags: list[str] | None = None  # the start flags of a launched game; None for one only connected to
         self._calls_made = 0  # calls since the launch or connect, to tell a recording that started late
         self._events: collections.deque[dict[str, Any]] = collections.deque(maxlen=EVENT_BUFFER_SIZE)
@@ -137,7 +137,7 @@ class GameSession:
         manual_clock: bool = True,
         startup_timeout: float = DEFAULT_STARTUP_TIMEOUT,
         preset: str | None = None,
-        game: str | None = None,
+        app: str | None = None,
         extra: Sequence[str] = (),
         record: str | None = None,
         record_expect: str = scenario.RECORD_MINIMAL,
@@ -149,7 +149,7 @@ class GameSession:
     ) -> dict[str, Any]:
         """Starts a game with the control API on a free port and connects to it. A game that this session started earlier is stopped.
 
-        The game is given either as `exe` (a path) or as `preset` + `game` (build/<preset>/bin/<game>, see preset_executable); exactly one of the two.
+        The game is given either as `exe` (a path) or as `preset` + `app` (build/<preset>/bin/<app>, see preset_executable); exactly one of the two.
         `window` ("WxH" in window units) and `density` are the start size and pixel density of a headless window (`--window=`, `--density=`), which
         set_window changes later. `editor` starts the game in the Editor run mode (`--editor`; a build without the editor runs Game: `status.runMode` says which).
         An editor starts with its scenes edited (`status.playState` `Edit`): no game is active until `call("play")`, and the answer's `game` names the one it is on.
@@ -158,30 +158,30 @@ class GameSession:
         (`--project=`), not part of the header for the same reason. `extra` are more start flags for the game. `record` is the path of a scenario file to record the session to (start_recording).
         """
         by_path = bool(exe)
-        by_preset = bool(preset) or bool(game)
-        if by_path == by_preset or (by_preset and not (preset and game)):
-            raise SessionError("name the game either by `exe` (the path of the built executable) or by `preset` and `game` together (build/<preset>/bin/<game>), not both and not neither")
+        by_preset = bool(preset) or bool(app)
+        if by_path == by_preset or (by_preset and not (preset and app)):
+            raise SessionError("name the game either by `exe` (the path of the built executable) or by `preset` and `app` together (build/<preset>/bin/<app>), not both and not neither")
         window_flags = self._window_flags(window, density, headless) + [EDITOR_FLAG] * editor
         overlay_flags = [] if content_overlay is None else [CONTENT_OVERLAY_FLAG + str(self._check_overlay_target(Path(content_overlay)))]
         project_flags = [] if project is None else [PROJECT_FLAG + str(self._check_project(Path(project)))]
         self.close()
         if record is not None:
             self._check_record_target(Path(record), record_expect)
-        exe_path = Path(exe).expanduser().resolve() if exe else preset_executable(preset, game).resolve()
+        exe_path = Path(exe).expanduser().resolve() if exe else preset_executable(preset, app).resolve()
         if not exe_path.is_file():
             hint = f"; build the preset '{preset}' first" if preset else ""
             raise SessionError(f"there is no game executable at {exe_path}{hint}")
 
         port = free_port()
-        process = GameProcess(build_game_command(exe_path, port, headless, manual_clock, (*window_flags, *overlay_flags, *project_flags, *extra)), cwd=exe_path.parent)
+        process = AppProcess(build_app_command(exe_path, port, headless, manual_clock, (*window_flags, *overlay_flags, *project_flags, *extra)), cwd=exe_path.parent)
         try:
             process.start()
             client = process.connect(port, startup_timeout, self._client_name)
-        except (GameLaunchError, ConnectionClosed, ControlError, OSError) as error:  # the last three: the hello of a named session
+        except (AppLaunchError, ConnectionClosed, ControlError, OSError) as error:  # the last three: the hello of a named session
             process.stop(0)
             raise SessionError(str(error)) from error
         client.timeout = CALL_TIMEOUT_SECONDS
-        self._game, self._client = process, client
+        self._app, self._client = process, client
         self._begin_session(["--headless"] * headless + ["--manual-clock"] * manual_clock + window_flags + list(extra))
         description = self._describe(port)
         if record is not None:
@@ -202,7 +202,7 @@ class GameSession:
         try:
             client.connect()
         except (ConnectionClosed, OSError) as error:
-            raise SessionError(f"nothing accepts a control connection at {host}:{port} ({error}); start the game with --control or use launch_game") from error
+            raise SessionError(f"nothing accepts a control connection at {host}:{port} ({error}); start the game with --control or use launch_app") from error
         self._client = client
         self._begin_session(None)
         description = self._describe(port)
@@ -234,7 +234,7 @@ class GameSession:
     def _call_raw(self, method: str, params: dict[str, Any] | None = None, timeout: float | None = None) -> Any:
         client = self._client
         if client is None:
-            raise SessionError("no game is connected: call launch_game or connect first")
+            raise SessionError("no game is connected: call launch_app or connect first")
         previous_timeout = client.timeout
         if timeout is not None:
             client.timeout = timeout
@@ -448,11 +448,11 @@ class GameSession:
         result = self.call("screenshot", None if max_size is None else {"maxSize": max_size})
         return base64.b64decode(result["png_base64"]), {"width": result["width"], "height": result["height"]}
 
-    def game_log(self, lines: int = LOG_LINES) -> str:
+    def app_log(self, lines: int = LOG_LINES) -> str:
         """The end of the output of the game this session started; a game it only connected to has none."""
-        if self._game is None:
-            raise SessionError("this session did not start the game, so it has no log; launch_game starts one")
-        return self._game.log_tail(lines)
+        if self._app is None:
+            raise SessionError("this session did not start the game, so it has no log; launch_app starts one")
+        return self._app.log_tail(lines)
 
     def take_event(self, match: Callable[[dict[str, Any]], bool], timeout: float = 0.0) -> dict[str, Any] | None:
         """Takes the first push for which `match(event)` is true, from those kept or from the connection within `timeout` seconds; None if none came.
@@ -461,7 +461,7 @@ class GameSession:
         """
         client = self._client
         if client is None:
-            raise SessionError("no game is connected: call launch_game or connect first")
+            raise SessionError("no game is connected: call launch_app or connect first")
         deadline = time.monotonic() + timeout
         polled = False
         while True:
@@ -488,9 +488,9 @@ class GameSession:
 
         The game's stdout is block-buffered into the log file, so a Warning may show only after the game has exited; Error and Fatal go to stderr, unbuffered.
         """
-        game = self._game or self._finished
+        game = self._app or self._finished
         if game is None:
-            raise SessionError("this session did not start the game, so it has no log; launch_game starts one")
+            raise SessionError("this session did not start the game, so it has no log; launch_app starts one")
         return game.log_problems()
 
     def start_recording(self, path: str, expect: str = scenario.RECORD_MINIMAL) -> dict[str, Any]:
@@ -502,17 +502,17 @@ class GameSession:
         target = Path(path)
         self._check_record_target(target, expect)
         if self._client is None:
-            raise SessionError("no game is connected: call launch_game or connect first")
+            raise SessionError("no game is connected: call launch_app or connect first")
         if self._recording is not None:
             raise SessionError(f"already recording to {self._recording.path}; call record_stop first")
-        game = selected_game(self._call_raw("list_games"))
+        game = selected_app(self._call_raw("list_games"))
         if not game:
             raise SessionError("the game reports no active game, so the scenario header cannot name it")
         flags = self._flags if self._flags is not None else (["--manual-clock"] if self._call_raw("status").get("manualClock") else [])
         header = scenario.Header(scenario.SCENARIO_VERSION, game, list(flags))
         self._recording = _Recording(target.expanduser().resolve(), expect, header, scenario.VersionTracker(), [])
         answer: dict[str, Any] = {"path": str(self._recording.path), "expect": expect, "game": game, "flags": header.flags}
-        if self._game is None:
+        if self._app is None:
             answer["note"] = "this game was not started by the session, so it may be past its start: the file replays from a fresh start of the game"
         elif self._calls_made > 0:
             answer["note"] = f"{self._calls_made} call(s) were made before the recording began; they are not in the file, which replays from a fresh start"
@@ -532,7 +532,7 @@ class GameSession:
                 result = self.call(QUIT_METHOD) or {}
             except (ControlError, SessionError):
                 pass  # it is going away either way
-        exit_code = self._stop_game(DEFAULT_SHUTDOWN_TIMEOUT)
+        exit_code = self._stop_app(DEFAULT_SHUTDOWN_TIMEOUT)
         self._drop_client()
         if exit_code is not None:
             result["exitCode"] = exit_code
@@ -547,7 +547,7 @@ class GameSession:
         new game (`stop_recording` and `quit` report a write that fails).
         """
         self._drop_client()
-        self._stop_game(0)
+        self._stop_app(0)
         if self._recording is not None:
             try:
                 self._finish_recording()
@@ -564,7 +564,7 @@ class GameSession:
         games = self._call_raw("list_games")
         members = games if isinstance(games, dict) else {}  # the other end of a tab link is a page, which may answer any shape
         status = self._call_raw("status")
-        return {"port": port, "status": status, "game": selected_game(games), "activeGame": members.get("active"), "games": members.get("games", [])}
+        return {"port": port, "status": status, "game": selected_app(games), "activeGame": members.get("active"), "games": members.get("games", [])}
 
     @classmethod
     def _wait_timeout(cls, method: str, params: dict[str, Any] | None) -> float | None:
@@ -675,15 +675,15 @@ class GameSession:
             except (OSError, ConnectionClosed):
                 pass
 
-    def _stop_game(self, timeout: float) -> int | None:
-        game, self._game = self._game, None
+    def _stop_app(self, timeout: float) -> int | None:
+        game, self._app = self._app, None
         if game is None:
             return None
         self._finished = game
         return game.stop(timeout)
 
     def _exit_note(self) -> str:
-        if self._game is None:
-            return "start it again with launch_game or connect"
-        code = self._game.exit_code
-        return "the process is still running" if code is None else f"the process exited with code {code}, game_log has its last lines"
+        if self._app is None:
+            return "start it again with launch_app or connect"
+        code = self._app.exit_code
+        return "the process is still running" if code is None else f"the process exited with code {code}, app_log has its last lines"

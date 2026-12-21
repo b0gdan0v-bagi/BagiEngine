@@ -38,7 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
 from bagi_control_client import ConnectionClosed, ControlError  # noqa: E402
-from game_process import BACKEND_UNAVAILABLE_MARKER, GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
+from app_process import BACKEND_UNAVAILABLE_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 
 SCENES = ("sprites", "entities", "ui", "physics", "cubes", "crowd", "physics3d")
 SCENES_3D = ("cubes", "crowd")
@@ -136,8 +136,8 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
 def game_command(exe: Path, port: int, args: argparse.Namespace) -> list[str]:
     """The software renderer is the headless run; a GPU backend needs a window, hidden so that nothing shows on the screen."""
     if args.backend == DEFAULT_BACKEND:
-        return build_game_command(exe, port, extra=stress_flags(args))
-    return build_game_command(exe, port, headless=False, extra=["--hidden-window", f"--backend={args.backend}", *stress_flags(args)])
+        return build_app_command(exe, port, extra=stress_flags(args))
+    return build_app_command(exe, port, headless=False, extra=["--hidden-window", f"--backend={args.backend}", *stress_flags(args)])
 
 
 def logged_line(log_path: Path, marker: str) -> str | None:
@@ -181,7 +181,7 @@ def read_line(log_path: Path) -> str | None:
         return None
 
 
-def fail(game: GameProcess, reason: str) -> StressRunError:
+def fail(game: AppProcess, reason: str) -> StressRunError:
     return StressRunError(f"{reason}\n--- game log (tail) ---\n{game.log_tail()}")
 
 
@@ -190,10 +190,10 @@ def run(args: argparse.Namespace) -> str:
     port = free_port()
     bound = step_bound(args)
     deadline = time.monotonic() + args.timeout
-    with GameProcess(game_command(exe, port, args), cwd=exe.parent) as game:
+    with AppProcess(game_command(exe, port, args), cwd=exe.parent) as game:
         try:
             client = game.connect(port, timeout=args.timeout)  # also the limit of one step: a slow frame is not a dead game
-        except GameLaunchError:
+        except AppLaunchError:
             reason = unavailable_reason(game.log_path)
             if reason is None:
                 raise
@@ -279,7 +279,7 @@ def main() -> int:
     except BackendUnavailable as skipped:
         print(f"skip: {skipped}")
         return EXIT_SKIPPED
-    except (StressRunError, GameLaunchError) as error:
+    except (StressRunError, AppLaunchError) as error:
         print(f"stress_frames: {error}", file=sys.stderr)
         return 1
     return 0

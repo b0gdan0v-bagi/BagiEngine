@@ -33,7 +33,7 @@ NAME_VERSION_BACK = "generic.version_back"
 NAME_ACTION_REFUSED = "generic.action_refused"
 NAME_MODULE_ERROR = "qa.module_error"
 
-LOG_LEVEL_END = "]"  # a problem line starts with "[Warning]", "[Error]" or "[Fatal]" (game_process.LOG_PROBLEM_PATTERN)
+LOG_LEVEL_END = "]"  # a problem line starts with "[Warning]", "[Error]" or "[Fatal]" (app_process.LOG_PROBLEM_PATTERN)
 UNKNOWN_LEVEL = "problem"
 TRACEBACK_LINES = 6  # the end of a module's traceback that a module_error finding keeps in its details
 
@@ -126,7 +126,7 @@ class Invariants:
 
 
 def check_log(problem_lines: Sequence[str], seen: int) -> list[Finding]:
-    """One finding per log line after the first `seen` of `problem_lines` (what `GameSession.log_problems()` gives: the log only grows).
+    """One finding per log line after the first `seen` of `problem_lines` (what `AppSession.log_problems()` gives: the log only grows).
 
     The caller keeps `seen = len(problem_lines)` for the next call. The expectation is `logClean`, which holds for the whole log so far.
     """

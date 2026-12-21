@@ -207,7 +207,7 @@ A tool drives a tutorial with four calls of the control API ([The control API fr
 
 <!-- source: docs/guide/scripts/run_the_tutorial.py -->
 ```python
-def follow(session: GameSession, state: dict) -> None:
+def follow(session: AppSession, state: dict) -> None:
     """Does what the active step asks of a player."""
     step = state["step"]
     if state["input"] == "target":
@@ -228,7 +228,7 @@ A press outside the target is taken before it reaches the button (`takenBy` is `
 
 <!-- source: docs/guide/scripts/run_the_tutorial.py -->
 ```python
-def settle(session: GameSession) -> dict:
+def settle(session: AppSession) -> dict:
     session.step(SETTLE_FRAMES, FRAME_SECONDS)
     return session.call("tutorial_state")
 ```

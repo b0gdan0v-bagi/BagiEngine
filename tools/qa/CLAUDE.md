@@ -47,7 +47,7 @@ The findings `editor.*` come from `compare_scene_files` (`bagi_qa_scene_file.py`
 
 ## Reproducing a finding
 
-`python3 tools/qa/bagi_qa.py replay|shrink --exe E [--invariants M] SESSION.jsonl` (`--preset` + `--game` instead of `--exe`). Exit codes: `replay` 0 nothing found (known deviations do not count), 1 findings, 2 a bad file or option, 77 no executable; `shrink` 0 nothing found, 1 the finding recurs and the file is written, 2 a bad file or option or a named finding that does not come back on the whole scenario (nothing written), 77.
+`python3 tools/qa/bagi_qa.py replay|shrink --exe E [--invariants M] SESSION.jsonl` (`--preset` + `--app` instead of `--exe`). Exit codes: `replay` 0 nothing found (known deviations do not count), 1 findings, 2 a bad file or option, 77 no executable; `shrink` 0 nothing found, 1 the finding recurs and the file is written, 2 a bad file or option or a named finding that does not come back on the whole scenario (nothing written), 77.
 
 - **Replay** sends the recorded calls to a fresh game with the header's flags (they must hold `--headless` and `--manual-clock`, and the game must be the header's) and runs the same checks, which only add reads. A refusal is tolerated.
 - **Shrink** matches by the finding's `name`. A result whose last play does not show the finding again is "not deterministic": an error, nothing written.
@@ -64,7 +64,7 @@ The out folder holds `session.jsonl`, `report.md` (for a person) and `report.jso
 
 ## The monkey
 
-`python3 tools/qa/bagi_monkey.py (--exe E | --preset P --game G) --seed S [--steps N] [--minutes M] [--invariants MODULE] [--start JSON] [--kinds a,b] [--out DIR]` is a seeded random walk on a `QaSession`, so the checks, the report, `replay` and the shrinker are the session's. `run_monkey(...)` is the same as a function.
+`python3 tools/qa/bagi_monkey.py (--exe E | --preset P --app G) --seed S [--steps N] [--minutes M] [--invariants MODULE] [--start JSON] [--kinds a,b] [--out DIR]` is a seeded random walk on a `QaSession`, so the checks, the report, `replay` and the shrinker are the session's. `run_monkey(...)` is the same as a function.
 
 - **Moves** (`bagi_monkey_moves.py`): a listed `action`, a `click` on an interactive element, a `step`, a `reset` (the `--start` parameters) and a `window` change, the last two only when the game lists them. A click or a window move is followed by a `step`, since nothing changes until a frame.
 - **The game's say:** of what `monkey_moves` returns the runner keeps only the moves of these kinds that `--kinds` allows, sorted and without duplicates (so a list built from a set is still repeatable); when nothing is left the walk steps one frame.
@@ -80,4 +80,4 @@ The out folder holds `session.jsonl`, `report.md` (for a person) and `report.jso
 
 - `next-seeds --log F --charter T [--charter T ...] --count N` and `log-add --log F --product P (--sweep sweep.json | --charter T --seeds A..B --moves N) [--build] [--result] [--date]`.
 - `dupes --repro F [--known F...]`: the rule of "already filed" is `bagi_monkey_dupes.similar`.
-- `sweep (--exe E | --preset P --game G) --charter T --first S --count N` runs the seeds in order, seed `s` into `<out-root>/s<s>`, and writes `<out-root>/sweep.json`. `--minutes` is the total, also the limit of the running seed; it stops early on `--stop-after-bugs` or on a game that does not start (the seeds before stay). An `--out-root` inside a git work tree is refused.
+- `sweep (--exe E | --preset P --app G) --charter T --first S --count N` runs the seeds in order, seed `s` into `<out-root>/s<s>`, and writes `<out-root>/sweep.json`. `--minutes` is the total, also the limit of the running seed; it stops early on `--stop-after-bugs` or on a game that does not start (the seeds before stay). An `--out-root` inside a git work tree is refused.

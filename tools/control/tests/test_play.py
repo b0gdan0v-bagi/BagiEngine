@@ -147,11 +147,11 @@ def test_a_missing_executable_is_skipped(tmp_path, capsys):
 def test_the_game_is_named_by_exe_or_by_preset_and_game_but_not_both(fake_game_exe, tmp_path):
     path = write(tmp_path, {"method": "get_state"})
     with pytest.raises(SystemExit) as refusal:
-        main([str(fake_game_exe), str(path), "--preset", "nothing", "--game", "Fake"])
+        main([str(fake_game_exe), str(path), "--preset", "nothing", "--app", "Fake"])
     assert refusal.value.code == EXIT_USAGE
     with pytest.raises(SystemExit):
         main([str(path)])
-    assert main(["--preset", "no-such-preset", "--game", "Fake", "--root", str(tmp_path), str(path)]) == EXIT_SKIPPED
+    assert main(["--preset", "no-such-preset", "--app", "Fake", "--root", str(tmp_path), str(path)]) == EXIT_SKIPPED
 
 
 def test_a_game_that_goes_away_mid_run_fails_at_the_call(fake_game_exe, tmp_path, capsys):

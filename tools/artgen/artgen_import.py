@@ -108,16 +108,16 @@ def import_picks(editor, picks, names, report=None, wait_s=REQUEST_WAIT_S, sleep
 
 @contextlib.contextmanager
 def launch_editor(exe, game_root):
-    """Yields a `GameSession` of the game's Debug editor, started headless on the manual clock with its per-user files in a
+    """Yields a `AppSession` of the game's Debug editor, started headless on the manual clock with its per-user files in a
     temporary folder. A PicksRefused for a build without the editor or an editor on another game than `game_root` (it writes into
     its own game). The editor is asked to quit when the block ends, and killed when it ends with an error."""
     import headless_check
-    from bagi_session import GameSession, SessionError
+    from bagi_session import AppSession, SessionError
 
     exe = Path(exe).expanduser().resolve()
     if not exe.is_file():
         raise PicksRefused(f"there is no game executable at {exe}: build the game's Debug editor first")
-    session = GameSession()
+    session = AppSession()
     with headless_check.temporary_editor_directory():
         try:
             try:

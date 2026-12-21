@@ -27,9 +27,9 @@ from bagi_control_client import (
     HandshakeError,
     encode_frame,
 )
-from bagi_session import GameSession
+from bagi_session import AppSession
 from fake_page import PAGE_ORIGIN, WAIT_SECONDS, FakePage, RawWebSocket, json_answers
-from game_process import free_port
+from app_process import free_port
 
 TOKEN = "test-token_1"
 BRIDGE_SCRIPT = Path(bagi_bridge.__file__)
@@ -114,7 +114,7 @@ def test_the_client_and_a_game_session_work_through_the_bridge(bridge):
     _, port = link(bridge, json_answers(game))
     with client_of(port) as client:
         assert client.call("perform_action", {"type": "swap"}) == {"method": "perform_action", "params": {"type": "swap"}}
-    session = GameSession()
+    session = AppSession()
     try:
         assert session.connect(port=port)["activeGame"] == "Fake"
         assert session.call("get_state") == {"method": "get_state", "params": None}

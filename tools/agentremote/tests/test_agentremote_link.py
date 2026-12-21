@@ -11,7 +11,7 @@ import threading
 import pytest
 from agentremote_link import TabClient, TabHub, TabLimits
 from bagi_control_client import ConnectionClosed, ControlError
-from bagi_session import GameSession, SessionError
+from bagi_session import AppSession, SessionError
 
 WAIT_S = 30.0
 SHORT_S = 0.05
@@ -157,7 +157,7 @@ def test_a_session_reaches_its_tab_over_a_channel_of_its_own(link, caplog):
     caplog.set_level(logging.DEBUG, logger="agentremote")
     hub = link.hub()
     page = link.page(hub, "secret-user-id", result={"secret": "content"})
-    session = GameSession(client_name="agentchat", client_factory=functools.partial(TabClient, hub, "secret-user-id"))
+    session = AppSession(client_name="agentchat", client_factory=functools.partial(TabClient, hub, "secret-user-id"))
 
     assert session.connect()["game"] == "Fake"
     assert session.call("scene_tree", {"node": "A"}) == {"secret": "content"}

@@ -6,7 +6,7 @@ You need the build from [Run the demo](run-the-demo.md) and Python 3.10 or later
 
 ## What the control API is
 
-A game started with a **control port** answers calls: a method name and some parameters, as JSON on a WebSocket on this machine (nothing else can connect: the server listens on `127.0.0.1` only). `step`, `screenshot`, `scene_get`, `ui_click` are such methods. `GameSession`, in `tools/control/bagi_session.py`, turns them into plain Python calls, so you never write the JSON. The editor's Activity panel lists who called what ([The editor](editor.md)).
+A game started with a **control port** answers calls: a method name and some parameters, as JSON on a WebSocket on this machine (nothing else can connect: the server listens on `127.0.0.1` only). `step`, `screenshot`, `scene_get`, `ui_click` are such methods. `AppSession`, in `tools/control/bagi_session.py`, turns them into plain Python calls, so you never write the JSON. The editor's Activity panel lists who called what ([The editor](editor.md)).
 
 The two scripts of this page live in `docs/guide/scripts/`. A test runs both on every `ctest`, so what you read here still works.
 
@@ -18,9 +18,9 @@ ENGINE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
 from bagi_control_client import ControlError  # noqa: E402
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 ...
-    session = GameSession()
+    session = AppSession()
     try:
         session.launch(exe=str(exe), extra=["--catalog"])
         status = session.call("status")
@@ -135,9 +135,9 @@ and connect to it. The port is `8765` unless you give `--control-port=N`; only a
 ```python
 import sys, time
 sys.path.insert(0, "tools/control")
-from bagi_session import GameSession
+from bagi_session import AppSession
 
-session = GameSession()
+session = AppSession()
 try:
     info = session.connect()
     print("port", info["port"], "clock", "manual" if info["status"]["manualClock"] else "real")
@@ -169,7 +169,7 @@ A **scenario** is a session as a file: one JSON line per call, the header first.
     print("folder:", folder.name)
 ...
     scenario = folder / "title.jsonl"
-    session = GameSession()
+    session = AppSession()
     try:
         session.launch(exe=str(exe), extra=["--catalog"], record=str(scenario))
         session.call("scene_set", {"node": TITLE_NODE, "component": TITLE_COMPONENT, "path": "text", "value": SCENARIO_TITLE})
@@ -274,7 +274,7 @@ and the agent is told where it is, once, with its own tool (the line is written 
 claude mcp add bagi -- .venv/bin/python tools/control/bagi_mcp.py
 ```
 
-The tools mirror the session's calls: `launch_game`, `step`, `screenshot`, `scene_get`, `scene_set`, `ui_click`, `quit` and the rest. A tool named `guide` tells the agent what the engine is and how to work with them. [Connect your coding agent](agent-setup.md) sets the server up in Claude Code, opencode and Cursor. `launch_game` starts the game headless on the manual clock, as `launch` does, so an agent calls `step` before a picture that should show an action. A game in a browser page cannot listen, so it is reached through a small bridge, `tools/control/bagi_bridge.py`, which this page does not cover.
+The tools mirror the session's calls: `launch_app`, `step`, `screenshot`, `scene_get`, `scene_set`, `ui_click`, `quit` and the rest. A tool named `guide` tells the agent what the engine is and how to work with them. [Connect your coding agent](agent-setup.md) sets the server up in Claude Code, opencode and Cursor. `launch_app` starts the game headless on the manual clock, as `launch` does, so an agent calls `step` before a picture that should show an action. A game in a browser page cannot listen, so it is reached through a small bridge, `tools/control/bagi_bridge.py`, which this page does not cover.
 
 ## What you did
 

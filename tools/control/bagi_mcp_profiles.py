@@ -35,7 +35,7 @@ from bagi_mcp_tools import (  # noqa: E402
     SCENE_WRITE_TOOLS,
     SERVER_NAME,
 )
-from bagi_session import GameSession, SessionError  # noqa: E402
+from bagi_session import AppSession, SessionError  # noqa: E402
 from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 from pydantic import Field  # noqa: E402
@@ -102,14 +102,14 @@ REMOTE = Profile(REMOTE_TOOLS, REMOTE_INSTRUCTIONS, REMOTE_NOT_REACHABLE, bagi_g
 APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.NATIVE, remote=True)
 
 # The session of the call that runs in this thread or task
-_CALL_SESSION: ContextVar[GameSession | None] = ContextVar("bagi_mcp_call_session", default=None)
+_CALL_SESSION: ContextVar[AppSession | None] = ContextVar("bagi_mcp_call_session", default=None)
 
 
 class SessionRouter:
     """Stands for `bagi_mcp.session`, the one global its tools read: the session of the running call, else the module's own. Rebinding the global per
     link or per call would let two links of one process reach each other's editors."""
 
-    def __init__(self, own: GameSession) -> None:
+    def __init__(self, own: AppSession) -> None:
         self._own = own
 
     def __getattr__(self, name: str) -> Any:
@@ -129,7 +129,7 @@ class EditorLink:
         self.host = host
         self.port = port
         self.profile = profile
-        self.session = GameSession(client_name=CLIENT_NAME, client_factory=client_factory)
+        self.session = AppSession(client_name=CLIENT_NAME, client_factory=client_factory)
         self.lock = threading.RLock()
 
     def before_scene_write(self) -> None:
@@ -381,7 +381,7 @@ def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
 
 def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
-    """The tools that play the game of the editor and look at it, control methods of the names they carry. Not `bagi_mcp`'s: those name `launch_game`,
+    """The tools that play the game of the editor and look at it, control methods of the names they carry. Not `bagi_mcp`'s: those name `launch_app`,
     a headless game and a software renderer, which this server has not."""
 
     call = link_call(current_link)

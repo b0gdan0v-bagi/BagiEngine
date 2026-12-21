@@ -182,9 +182,9 @@ import os
 import sys
 
 sys.path.insert(0, "tools/control")
-from bagi_session import GameSession
+from bagi_session import AppSession
 
-session = GameSession()
+session = AppSession()
 try:
     session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=os.path.expanduser("~/bagi-tween"))
     session.step(1, 0.0625)  # the first frame starts the runs

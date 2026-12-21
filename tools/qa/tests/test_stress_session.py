@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from bagi_qa import QaSession
-from game_process import REPOSITORY_ROOT, preset_executable
+from app_process import REPOSITORY_ROOT, preset_executable
 
 INVARIANTS = Path(__file__).resolve().parents[2] / "stress" / "qa" / "invariants.py"
 GAME = "BagiStress"

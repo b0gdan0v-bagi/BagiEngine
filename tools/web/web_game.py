@@ -176,7 +176,7 @@ def play(playwright, browser_name: str, headed: bool, url: str, flags: Flags, er
             outcomes.append(outcome)
 
     def lost(why: str) -> None:
-        # The [Fatal] tag makes the line a finding for whoever reads the log of the "game" (game_process.log_problems)
+        # The [Fatal] tag makes the line a finding for whoever reads the log of the "game" (app_process.log_problems)
         if not outcomes:
             say(f"[Fatal] web_game: {why}")
             outcomes.append(EXIT_FAILED)

@@ -32,8 +32,8 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "qa"))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
 import bagi_qa_editor as editor  # noqa: E402
-from bagi_session import GameSession, SessionError  # noqa: E402
-from game_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
+from bagi_session import AppSession, SessionError  # noqa: E402
+from app_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 SCENE_FLAGS = ["--stress-scene=ui", "--stress-count=6"]  # a canvas of labels to click on, the same in the editor and a desktop game
@@ -74,7 +74,7 @@ def wait_until(attempt: Callable[[], bool], what: str) -> None:
         time.sleep(RETRY_SECONDS)
 
 
-def layers(program: BagiControlClient | GameSession) -> dict[str, int]:
+def layers(program: BagiControlClient | AppSession) -> dict[str, int]:
     """The layer of each node of the program's own scene by its path (`scene_tree`)."""
     return {node["path"]: node["layer"] for node in program.call("scene_tree")["nodes"]}
 
@@ -92,17 +92,17 @@ def pickable_point(game: BagiControlClient) -> tuple[float, float, str]:
     raise SmokeFailure(f"no point of a grid of {PICK_STEPS} a side picks a node of the game")
 
 
-def picture_of(session: GameSession) -> dict[str, Any] | None:
+def picture_of(session: AppSession) -> dict[str, Any] | None:
     """The game's picture in the editor's Viewport; None until a frame has arrived."""
     items = [item for item in editor.find_items(session, VIEWPORT, label=PICTURE_ITEM) if item["visible"]]
     return items[0] if items else None
 
 
-def layer_buttons(session: GameSession) -> list[dict[str, Any]]:
+def layer_buttons(session: AppSession) -> list[dict[str, Any]]:
     return [item for item in editor.find_items(session, editor.CHILD_WINDOWS, editor.INSPECTOR_CHILD, label=LAYER_STEP_BUTTON) if item["visible"]]
 
 
-def click_picture(session: GameSession, x: float, y: float) -> None:
+def click_picture(session: AppSession, x: float, y: float) -> None:
     """Clicks the point (`x`, `y`, fractions) of the game's screen in the editor's picture of it."""
     wait_until(lambda: picture_of(session) is not None, "the game's picture in the editor's Viewport")
     picture = picture_of(session)
@@ -127,7 +127,7 @@ def saved_layer(overlay: Path, scene: str, name: str) -> int | None:
     return 0 if layer is None else int(layer.group(1))
 
 
-def takes_input(session: GameSession) -> bool:
+def takes_input(session: AppSession) -> bool:
     """Whether a click on the hierarchy's search field gives it the keyboard; the field is left again."""
     field = editor.find_item(session, editor.CHILD_WINDOWS, editor.HIERARCHY_CHILD, label_contains=editor.SEARCH_FIELD)
     taken = editor.click_item(session, field)["wantTextInput"]
@@ -136,7 +136,7 @@ def takes_input(session: GameSession) -> bool:
     return taken
 
 
-def settle(session: GameSession, seconds: float) -> None:
+def settle(session: AppSession, seconds: float) -> None:
     """Runs frames of the editor for a while, so that it reads what the game answers."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
@@ -144,7 +144,7 @@ def settle(session: GameSession, seconds: float) -> None:
         time.sleep(RETRY_SECONDS)
 
 
-def drive(game: GameProcess, game_client: BagiControlClient, session: GameSession, point: tuple[float, float, str], overlays: Overlays | None) -> None:
+def drive(game: AppProcess, game_client: BagiControlClient, session: AppSession, point: tuple[float, float, str], overlays: Overlays | None) -> None:
     """`overlays` is None for a browser game, which has no overlay to look into."""
     x, y, path = point
     session.step(EDITOR_FRAMES)
@@ -188,7 +188,7 @@ def drive(game: GameProcess, game_client: BagiControlClient, session: GameSessio
     print("attach: the game quit, the editor shows what was read, read-only, and runs on", flush=True)
 
 
-def check_log(program: GameProcess, name: str, lines: tuple[str, ...] = ()) -> str:
+def check_log(program: AppProcess, name: str, lines: tuple[str, ...] = ()) -> str:
     """For a program that has exited: its output is complete only then. Gives the log."""
     problems = program.log_problems()
     check(not problems, f"the {name}'s log has problems:\n" + "\n".join(problems))
@@ -213,16 +213,16 @@ def play(exe: Path, game_exe: Path, folders: Overlays) -> None:
     overlays = None if web else folders
     game_port = free_port()
     game_flags = [] if web else [*SCENE_FLAGS, f"--content-overlay={folders.game}"]
-    game = GameProcess(build_game_command(game_exe, game_port, extra=game_flags), cwd=game_exe.parent)
+    game = AppProcess(build_app_command(game_exe, game_port, extra=game_flags), cwd=game_exe.parent)
     editor_port = free_port()
     editor_flags = ["--editor", EDITOR_WINDOW, f"--attach=ws://127.0.0.1:{game_port}", f"--content-overlay={folders.editor}", *SCENE_FLAGS]
-    editor_process = GameProcess(build_game_command(exe, editor_port, extra=editor_flags), cwd=exe.parent)
-    session = GameSession()
+    editor_process = AppProcess(build_app_command(exe, editor_port, extra=editor_flags), cwd=exe.parent)
+    session = AppSession()
     try:
         game.start()
         try:
             game_client = game.connect(game_port, WEB_STARTUP_TIMEOUT if web else DEFAULT_STARTUP_TIMEOUT)
-        except GameLaunchError:
+        except AppLaunchError:
             if web and game.exit_code == EXIT_SKIPPED:
                 raise Skipped(f"the browser game cannot start\n{game.log_tail()}")
             raise
@@ -246,7 +246,7 @@ def play(exe: Path, game_exe: Path, folders: Overlays) -> None:
         check_saved_line(check_log(editor_process, "editor", (ATTACHED_LINE, SAVED_LINE, LOST_LINE)), overlays)
         written = sorted(str(file) for file in folders.editor.rglob(SCENE_FILE.name))
         check(not written, f"the editor wrote a scene file of its own: {written}")
-    except (SmokeFailure, SessionError, ControlError, ConnectionClosed, GameLaunchError, OSError, KeyError) as error:
+    except (SmokeFailure, SessionError, ControlError, ConnectionClosed, AppLaunchError, OSError, KeyError) as error:
         raise SmokeFailure(f"{error!r}\n--- game log (tail) ---\n{game.log_tail()}\n--- editor log (tail) ---\n{editor_process.log_tail()}") from error
     finally:
         session.close()

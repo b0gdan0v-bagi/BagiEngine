@@ -25,7 +25,7 @@ import demo_smoke  # noqa: E402
 import package_app  # noqa: E402
 import package_desktop  # noqa: E402
 from bagi_control_client import BagiControlClient  # noqa: E402
-from game_process import GameLaunchError  # noqa: E402
+from app_process import AppLaunchError  # noqa: E402
 from png_reader import read_png  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, MIN_SCREENSHOT_COLORS, SmokeFailure, check  # noqa: E402
 
@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         except app_smoke.Skipped as reason:
             print(f"SKIPPED: {reason}")
             return EXIT_SKIPPED
-        except (SmokeFailure, GameLaunchError, package_desktop.PackageError) as error:
+        except (SmokeFailure, AppLaunchError, package_desktop.PackageError) as error:
             print(f"FAILED: {error}")
             return EXIT_FAILED
     print("PASSED")

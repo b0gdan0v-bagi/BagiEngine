@@ -25,7 +25,7 @@ from typing import Sequence
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
-from game_process import GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
+from app_process import AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from stress_frames import BACKENDS, DEFAULT_BACKEND, EXIT_SKIPPED, BackendUnavailable, unavailable_reason  # noqa: E402
 
 FRAME_STATS_MAX = 240  # ProfilerControl: frame_stats keeps at most this many frames
@@ -74,18 +74,18 @@ def summarize_frames(frames: list[dict]) -> dict:
 def game_command(exe: Path, port: int, backend: str, extra: Sequence[str]) -> list[str]:
     """The software renderer is the headless run; a GPU backend needs a window, hidden so that nothing shows on the screen."""
     if backend == DEFAULT_BACKEND:
-        return build_game_command(exe, port, extra=extra)
-    return build_game_command(exe, port, headless=False, extra=["--hidden-window", f"--backend={backend}", *extra])
+        return build_app_command(exe, port, extra=extra)
+    return build_app_command(exe, port, headless=False, extra=["--hidden-window", f"--backend={backend}", *extra])
 
 
 def run(args: argparse.Namespace) -> dict:
     exe = Path(args.exe).resolve()
     port = free_port()
     extra = (f"--trace={Path(args.trace).resolve()}",) if args.trace else ()
-    with GameProcess(game_command(exe, port, args.backend, extra), cwd=exe.parent) as game:
+    with AppProcess(game_command(exe, port, args.backend, extra), cwd=exe.parent) as game:
         try:
             client = game.connect(port)
-        except GameLaunchError:
+        except AppLaunchError:
             reason = unavailable_reason(game.log_path)
             if reason is None:
                 raise

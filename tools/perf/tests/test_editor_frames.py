@@ -124,7 +124,7 @@ class GameModeSession(StubSession):
 def test_a_build_without_the_editor_is_a_skip_and_the_game_is_closed(monkeypatch, tmp_path, capsys):
     exe = tmp_path / "Game"
     exe.write_text("", encoding="utf-8")
-    monkeypatch.setattr(editor_frames, "GameSession", lambda: GameModeSession([]))
+    monkeypatch.setattr(editor_frames, "AppSession", lambda: GameModeSession([]))
     assert editor_frames.run(args_of(exe=str(exe))) == editor_frames.EXIT_SKIPPED
     output = capsys.readouterr().out
     assert output.startswith("skip: ") and "Game" in output and GameModeSession.closed
@@ -148,7 +148,7 @@ def test_a_move_that_fails_is_an_error_not_a_skip(monkeypatch, tmp_path, capsys,
         raise SessionError("0 hierarchy rows are called 'Run'")
 
     monkeypatch.setattr(editor_frames.editor, "select_node", renamed)
-    monkeypatch.setattr(editor_frames, "GameSession", lambda: EditorSession(moves))
+    monkeypatch.setattr(editor_frames, "AppSession", lambda: EditorSession(moves))
     assert editor_frames.run(args_of(exe=str(exe))) == editor_frames.EXIT_FAILED
     captured = capsys.readouterr()
     assert captured.out == "" and "hierarchy rows" in captured.err
@@ -166,7 +166,7 @@ def test_a_good_run_prints_one_json_line_and_restores_the_editor_folder(monkeypa
             return super().launch()
 
     monkeypatch.delenv(editor_frames.EDITOR_DIR_VARIABLE, raising=False)
-    monkeypatch.setattr(editor_frames, "GameSession", lambda: Recording(moves))
+    monkeypatch.setattr(editor_frames, "AppSession", lambda: Recording(moves))
     assert editor_frames.run(args_of(exe=str(exe), trace=str(tmp_path / "t.json"))) == 0
     line = capsys.readouterr().out.strip().splitlines()
     assert len(line) == 1 and line[0].startswith("{") and '"workMsP50"' in line[0]

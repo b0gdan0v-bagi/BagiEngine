@@ -3,7 +3,7 @@
 
     python3 tools/control/bagi_bridge.py [--control-port 8765] [--page-port 8766] [--token T] [--origin URL ...]
 
-It prints the query to open the page with. While a page is linked, BagiControlClient, GameSession.connect and the MCP server
+It prints the query to open the page with. While a page is linked, BagiControlClient, AppSession.connect and the MCP server
 reach it on the control port as they reach a desktop game. The link protocol and the security rules: .claude/rules/control-web-link.md.
 Standard library only.
 

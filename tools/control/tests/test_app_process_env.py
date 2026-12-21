@@ -1,16 +1,16 @@
-"""The environment a GameProcess gives its program: game_process.py."""
+"""The environment a AppProcess gives its program: app_process.py."""
 
 import os
 
 from fake_executable import write_executable
-from game_process import GameProcess
+from app_process import AppProcess
 
 REPORT_SOURCE = "import os\nprint('seen=' + os.environ.get('BAGI_TEST_MARK', 'none'), flush=True)\n"
 MARK = "BAGI_TEST_MARK"
 
 
 def run_and_read_log(exe, env=None) -> str:
-    process = GameProcess([str(exe)], env=env)
+    process = AppProcess([str(exe)], env=env)
     process.start()
     process.stop(timeout=10)
     return process.log_tail()

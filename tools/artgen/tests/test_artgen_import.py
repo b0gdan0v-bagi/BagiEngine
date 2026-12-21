@@ -307,7 +307,7 @@ def session(monkeypatch, tmp_path, game):
     FakeSession.instances = []
     FakeSession.run_mode = "Editor"
     FakeSession.game_root = game
-    monkeypatch.setattr(bagi_session, "GameSession", FakeSession)
+    monkeypatch.setattr(bagi_session, "AppSession", FakeSession)
     exe = tmp_path / "Game.exe"
     exe.write_bytes(b"x")
     return exe

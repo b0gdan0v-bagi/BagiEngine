@@ -68,7 +68,7 @@ sys.path.insert(0, str(TOOLS_PERF))
 sys.path.append(str(TOOLS_WEB))  # last: it holds a build_and_deploy.py of its own
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, HandshakeError  # noqa: E402
-from game_process import log_tail, preset_executable  # noqa: E402
+from app_process import log_tail, preset_executable  # noqa: E402
 from serve import TICKET_SECRET_VARIABLE, TICKET_SECONDS, make_room_ticket  # noqa: E402
 from trace_summary import load_trace, summarize  # noqa: E402
 

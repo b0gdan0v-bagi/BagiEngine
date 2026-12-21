@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-# smoke goes first: importing it puts tools/control and tools/perf on sys.path, which game_process and trace_summary need
+# smoke goes first: importing it puts tools/control and tools/perf on sys.path, which app_process and trace_summary need
 from smoke import (
     EXIT_FAILED,
     EXIT_PASSED,
@@ -35,7 +35,7 @@ from smoke import (
     SmokeFailure,
     preset_executable,
 )
-from game_process import REPOSITORY_ROOT  # noqa: E402
+from app_process import REPOSITORY_ROOT  # noqa: E402
 from trace_summary import format_text, load_trace, summarize  # noqa: E402
 
 DEFAULT_CLIENTS = 4

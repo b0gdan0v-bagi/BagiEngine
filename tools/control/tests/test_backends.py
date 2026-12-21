@@ -94,8 +94,8 @@ def test_only_one_requested_profile_says_so_and_exits_zero(fake_game_exe, tmp_pa
 
 def test_the_gpu_profiles_run_in_a_hidden_window_and_the_browser_is_only_listed(fake_game_exe, tmp_path, monkeypatch, capsys):
     launches = []
-    original = bagi_backends.GameSession.launch
-    monkeypatch.setattr(bagi_backends.GameSession, "launch", lambda self, *a, **k: launches.append((k["headless"], list(k["extra"]))) or original(self, *a, **k))
+    original = bagi_backends.AppSession.launch
+    monkeypatch.setattr(bagi_backends.AppSession, "launch", lambda self, *a, **k: launches.append((k["headless"], list(k["extra"]))) or original(self, *a, **k))
     path = write(tmp_path, SHOT, header={**HEADER, "flags": [*HEADER["flags"], "--seed=1"]})
     assert run(fake_game_exe, path, tmp_path / "out", "--backends", "software,vulkan,sdl-gpu-api,browser") == EXIT_PASSED
     output = capsys.readouterr().out

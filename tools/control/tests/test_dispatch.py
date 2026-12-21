@@ -12,10 +12,10 @@ import pytest
 
 import scenario
 from bagi_control_client import ControlError
-from bagi_session import CALL_TIMEOUT_SECONDS, STEP_SECONDS_PER_FRAME, GameSession, SessionError
+from bagi_session import CALL_TIMEOUT_SECONDS, STEP_SECONDS_PER_FRAME, AppSession, SessionError
 from fake_control_server import FakeControlServer, FakeError, QuitServer
 from fake_game import png_2x1
-from game_process import free_port
+from app_process import free_port
 
 TESTS_DIR = Path(__file__).resolve().parent
 TOOL_DIR = TESTS_DIR.parent
@@ -104,7 +104,7 @@ def server():
 
 @pytest.fixture
 def session():
-    game = GameSession()
+    game = AppSession()
     yield game
     game.close()
 
@@ -114,7 +114,7 @@ def requests_of(server: FakeControlServer, method: str) -> list:
 
 
 def test_a_call_without_a_game_is_refused(session):
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         session.call("get_state")
 
 
@@ -176,7 +176,7 @@ def test_screenshot_gives_the_decoded_png_and_its_size(session, server):
 
 
 def test_connecting_to_nothing_says_what_to_do(session):
-    with pytest.raises(SessionError, match="launch_game"):
+    with pytest.raises(SessionError, match="launch_app"):
         session.connect(port=free_port())
     assert not session.is_connected
 
@@ -185,7 +185,7 @@ def test_quit_on_a_connected_game_ends_the_session(session, server):
     session.connect(port=server.port)
     assert session.quit() == {"quitting": True}  # a game that was only connected to has no exit code to report
     assert not session.is_connected
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         session.call("get_state")
 
 
@@ -231,7 +231,7 @@ def test_a_call_that_takes_too_long_drops_the_connection(session):
 def test_a_game_that_was_only_connected_to_has_no_log(session, server):
     session.connect(port=server.port)
     with pytest.raises(SessionError, match="did not start the game"):
-        session.game_log()
+        session.app_log()
 
 
 def test_launch_runs_the_game_headless_on_the_manual_clock(session, fake_game_exe):
@@ -239,7 +239,7 @@ def test_launch_runs_the_game_headless_on_the_manual_clock(session, fake_game_ex
     assert description["activeGame"] == "Fake"
     assert description["status"]["manualClock"] is True
     assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock"]
-    assert "listening on" in session.game_log()
+    assert "listening on" in session.app_log()
 
 
 def test_launch_can_ask_for_a_window_on_the_real_clock(session, fake_game_exe):
@@ -332,12 +332,12 @@ def test_a_safe_area_of_the_wrong_length_is_refused_before_a_call(session, serve
 
 
 def test_set_window_without_a_game_is_refused(session):
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         session.set_window(480, 480)
 
 
 EXPECTED_TOOLS = {
-    "launch_game", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_type", "click_at", "scene_click", "game_log", "quit",
+    "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_type", "click_at", "scene_click", "app_log", "quit",
     "frame_stats", "profiler_dump", "zone_allocs", "memory_stats", "record_start", "record_stop", "image_diff",
     "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window",
     "imgui_find", "imgui_click", "imgui_type", "imgui_key", "editor_state", "pool_strings",
@@ -607,7 +607,7 @@ def test_the_mcp_server_records_a_session_as_a_scenario(fake_game_exe, tmp_path)
     async def run() -> None:
         parameters = mcp.StdioServerParameters(command=sys.executable, args=[str(TOOL_DIR / "bagi_mcp.py")])
         async with mcp.Client(parameters) as client:
-            launched = await client.call_tool("launch_game", {"exe": str(fake_game_exe)})
+            launched = await client.call_tool("launch_app", {"exe": str(fake_game_exe)})
             assert not launched.is_error
 
             started = await client.call_tool("record_start", {"path": str(target)})

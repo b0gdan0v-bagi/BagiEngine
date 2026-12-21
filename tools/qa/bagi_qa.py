@@ -1,7 +1,7 @@
 """The session a QA charter script drives: one game on the manual clock, every step checked, what was covered kept for the report.
 
     session = QaSession(out_dir, "every scene and every language")
-    session.launch(preset="macos-debug", game="BagiStress")
+    session.launch(preset="macos-debug", app="BagiStress")
     session.step(30)
     outcome = session.act({"type": "set_count", "count": 100})
     session.shot("count-100")
@@ -44,8 +44,8 @@ import png_ops  # noqa: E402
 import scenario  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
 from bagi_qa_checks import PERFORM_ACTION_METHOD, QUIT_METHOD, STEP_METHOD, UI_TREE_METHOD, Finding, Invariants  # noqa: E402
-from bagi_session import EDITOR_FLAG, GameSession, SessionError  # noqa: E402
-from game_process import preset_executable  # noqa: E402
+from bagi_session import EDITOR_FLAG, AppSession, SessionError  # noqa: E402
+from app_process import preset_executable  # noqa: E402
 
 DEFAULT_UI_EVERY = 10  # `ui_tree` is the dearest check: a step runs it every this many steps
 LAUNCH_SETTLE_FRAMES = 2  # canvases are laid out by a draw, so the first checks come after a couple of frames
@@ -94,8 +94,8 @@ class ActOutcome:
     error_message: str = ""
 
 
-class _CountedGame(GameSession):
-    """A GameSession that reports each control call it made (answered or refused), so the helpers built on `call` (`imgui_click` sends a find and an input)
+class _CountedGame(AppSession):
+    """A AppSession that reports each control call it made (answered or refused), so the helpers built on `call` (`imgui_click` sends a find and an input)
     are counted as the recording has them. The `quit` that ends a session is not a line of the recording."""
 
     def __init__(self, counted: Callable[[], None]):
@@ -203,7 +203,7 @@ class QaSession:
         self,
         exe: str | None = None,
         preset: str | None = None,
-        game: str | None = None,
+        app: str | None = None,
         extra: Sequence[str] = (),
         replay: bool = False,
         editor: bool = False,
@@ -236,13 +236,13 @@ class QaSession:
             raise SessionError("content_overlay is for an editor launch: a game run writes no content files")
         overlay: Path | None = None
         if editor:
-            self._arm_guard(exe, preset, game, content_files)
+            self._arm_guard(exe, preset, app, content_files)
             overlay = Path(content_overlay).expanduser().resolve() if content_overlay is not None else self.out_dir / EDITOR_OVERLAY_FOLDER
             overlay.mkdir(parents=True, exist_ok=True)
         try:
             with _editor_environment(self.out_dir / EDITOR_DIR_FOLDER) if editor else contextlib.nullcontext():
                 record = None if replay else str(self.scenario_path)
-                description = self._game.launch(exe=exe, preset=preset, game=game, extra=extra, record=record, editor=editor, content_overlay=None if overlay is None else str(overlay))
+                description = self._game.launch(exe=exe, preset=preset, app=app, extra=extra, record=record, editor=editor, content_overlay=None if overlay is None else str(overlay))
         except SessionError as error:
             self.session_errors.append(str(error))
             self._release_guard()
@@ -320,28 +320,28 @@ class QaSession:
         return ActOutcome(True, result)
 
     def imgui_find(self, label: str | None = None, **filters: Any) -> dict[str, Any]:
-        """`GameSession.imgui_find`, recorded and counted; the log is checked after it (an ImGui assertion shows at once)."""
+        """`AppSession.imgui_find`, recorded and counted; the log is checked after it (an ImGui assertion shows at once)."""
         return self._imgui(self._game.imgui_find, label, **filters)
 
     def editor_state(self) -> dict[str, Any]:
-        """`GameSession.editor_state` (the unsaved changes of the editor panels), recorded and counted, then the log check; a game that is not an editor is a SessionError."""
+        """`AppSession.editor_state` (the unsaved changes of the editor panels), recorded and counted, then the log check; a game that is not an editor is a SessionError."""
         return self._imgui(self._game.editor_state)
 
     def imgui_click(self, label: str | None = None, **target: Any) -> dict[str, Any]:
-        """`GameSession.imgui_click`: the one visible item called `label` (in `window`), or a point `x`, `y`. An item that is not there, or is there
+        """`AppSession.imgui_click`: the one visible item called `label` (in `window`), or a point `x`, `y`. An item that is not there, or is there
         several times, is a SessionError kept in `session_errors`, and nothing is clicked."""
         return self._imgui(self._game.imgui_click, label, **target)
 
     def imgui_input(self, events: Sequence[dict[str, Any]], space: str | None = None) -> dict[str, Any]:
-        """`GameSession.imgui_input` (raw events: a drag, a key held), recorded, counted and followed by the log check."""
+        """`AppSession.imgui_input` (raw events: a drag, a key held), recorded, counted and followed by the log check."""
         return self._imgui(self._game.imgui_input, events, space)
 
     def imgui_type(self, text: str) -> dict[str, Any]:
-        """`GameSession.imgui_type`, recorded, counted and followed by the log check."""
+        """`AppSession.imgui_type`, recorded, counted and followed by the log check."""
         return self._imgui(self._game.imgui_type, text)
 
     def imgui_key(self, key: str, mods: Sequence[str] = ()) -> dict[str, Any]:
-        """`GameSession.imgui_key`, recorded, counted and followed by the log check."""
+        """`AppSession.imgui_key`, recorded, counted and followed by the log check."""
         return self._imgui(self._game.imgui_key, key, mods)
 
     def reset(self, **params: Any) -> Any:
@@ -451,7 +451,7 @@ class QaSession:
                 raise SessionError(self._guard_problem)
         return self._finished
 
-    def _arm_guard(self, exe: str | None, preset: str | None, game: str | None, content_files: Sequence[str | Path] | None) -> None:
+    def _arm_guard(self, exe: str | None, preset: str | None, app: str | None, content_files: Sequence[str | Path] | None) -> None:
         files = self._content_file_paths(content_files)
         if not files:
             if content_files is None:
@@ -459,7 +459,7 @@ class QaSession:
                     "an editor start needs to know which content files its Save writes: pass `content_files` (an empty list opts out) or an invariants module with EDITOR_CONTENT_FILES"
                 )
             return
-        exe_path = Path(exe).expanduser().resolve() if exe else preset_executable(preset or "", game or "").resolve()
+        exe_path = Path(exe).expanduser().resolve() if exe else preset_executable(preset or "", app or "").resolve()
         top = _git_toplevel(files[0].parent)
         if top is not None and not exe_path.is_relative_to(top):
             raise SessionError(f"the executable {exe_path} is not in the checkout of the content file {files[0]} ({top}): the editor saves into the content roots compiled into its own build")

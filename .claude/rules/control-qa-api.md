@@ -46,7 +46,7 @@ Additive to protocol version 1. The module: `src/Modules/BECore/Control/CLAUDE.m
 
 ## Python and the QA skills
 
-`GameSession.log_counts()`, `log_mark()`, `log_since(mark, level)`, `log_subscribe(enabled, level)`, `batch(calls, continue_on_error)` (answers `{results, stopped?}`), `run_until(condition, max_frames, dt)` with the condition builders `pointer_equals`, `version_moved`, `event_occurs`; the MCP tools have the same names (`run_until` takes `pointer` + `equals`, `version_moved` or `event` + `event_equal`, exactly one). A call that waits gets a timeout of its frames (the `step`s of a batch summed, `maxFrames` of a `run_until`). A recording holds a `batch` as one line.
+`AppSession.log_counts()`, `log_mark()`, `log_since(mark, level)`, `log_subscribe(enabled, level)`, `batch(calls, continue_on_error)` (answers `{results, stopped?}`), `run_until(condition, max_frames, dt)` with the condition builders `pointer_equals`, `version_moved`, `event_occurs`; the MCP tools have the same names (`run_until` takes `pointer` + `equals`, `version_moved` or `event` + `event_equal`, exactly one). A call that waits gets a timeout of its frames (the `step`s of a batch summed, `maxFrames` of a `run_until`). A recording holds a `batch` as one line.
 
 For a run of a QA session: `log_mark` before, act in one `batch`, wait with `run_until` instead of polling `get_state` with `step`, `log_since` after (a clean run is `errors: 0, dropped: 0`).
 

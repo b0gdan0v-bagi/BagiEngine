@@ -15,7 +15,7 @@ ENGINE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
 from bagi_control_client import ControlError  # noqa: E402
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 
 DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
 EXIT_SKIPPED = 77
@@ -29,12 +29,12 @@ NEXT_BUTTON = "TutorialNext"
 OUTSIDE_TARGET = {"burst": "Animate", "animate": "Burst"}  # for a step that takes its target only: a control of the panel that is not it
 
 
-def settle(session: GameSession) -> dict:
+def settle(session: AppSession) -> dict:
     session.step(SETTLE_FRAMES, FRAME_SECONDS)
     return session.call("tutorial_state")
 
 
-def follow(session: GameSession, state: dict) -> None:
+def follow(session: AppSession, state: dict) -> None:
     """Does what the active step asks of a player."""
     step = state["step"]
     if state["input"] == "target":
@@ -62,7 +62,7 @@ def main() -> int:
         print(f"skipped: no game at {exe.name}")
         return EXIT_SKIPPED
 
-    session = GameSession()
+    session = AppSession()
     try:
         session.launch(exe=str(exe), extra=["--catalog"])
         session.call("tutorial_start", {"id": TOUR, "replay": True})

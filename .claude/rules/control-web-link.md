@@ -14,7 +14,7 @@ paths:
 
 # The control link: a game in a browser page, and the bridge or a host's gateway
 
-A page cannot listen on a port, so the direction is reversed: the page dials `tools/control/bagi_bridge.py` on the same machine, and the bridge offers the control endpoint of a desktop game (`src/Modules/RemoteControl/CLAUDE.md`), so `BagiControlClient`, `GameSession.connect` and the MCP server need nothing of their own. A hosted page dials the gateway of its own host instead ("The hosted mode"). The bridge parses no JSON but the hello: requests and answers pass byte for byte. A change of the protocol changes the bridge, the page's end of the link and the remote gateway's end (`tools/agentremote/agentremote_link.py`) together.
+A page cannot listen on a port, so the direction is reversed: the page dials `tools/control/bagi_bridge.py` on the same machine, and the bridge offers the control endpoint of a desktop game (`src/Modules/RemoteControl/CLAUDE.md`), so `BagiControlClient`, `AppSession.connect` and the MCP server need nothing of their own. A hosted page dials the gateway of its own host instead ("The hosted mode"). The bridge parses no JSON but the hello: requests and answers pass byte for byte. A change of the protocol changes the bridge, the page's end of the link and the remote gateway's end (`tools/agentremote/agentremote_link.py`) together.
 
 ```bash
 python3 tools/control/bagi_bridge.py [--control-port 8765] [--page-port 8766] [--token T] [--origin URL ...]
@@ -71,7 +71,7 @@ The page retries after every close but 1008: after 1 s, doubling to 10 s, and fr
 
 ## A browser game as an executable
 
-`tools/web/web_game.py` stands where a game executable is expected: `GameSession.launch`, `bagi_play.py`, `/qa`, the monkey and `run_smoke` of `smoke.py` start it with a game's flags.
+`tools/web/web_game.py` stands where a game executable is expected: `AppSession.launch`, `bagi_play.py`, `/qa`, the monkey and `run_smoke` of `smoke.py` start it with a game's flags.
 
 ```bash
 python3 tools/web/package.py build/web-debug/bin build/web-control-dist/debug --game BagiStress

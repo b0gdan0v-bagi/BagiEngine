@@ -11,7 +11,7 @@ from bagi_mcp_profiles import REMOTE_NOT_REACHABLE  # noqa: E402
 from agentremote_tokens import TokenStore  # noqa: E402
 from bagi_bridge import MAX_CLIENTS, Bridge  # noqa: E402
 from fake_page import FakePage, json_answers  # noqa: E402
-from game_process import free_port  # noqa: E402
+from app_process import free_port  # noqa: E402
 from gateway_client import TIMEOUT_S, answered, call_body, post  # noqa: E402
 
 
