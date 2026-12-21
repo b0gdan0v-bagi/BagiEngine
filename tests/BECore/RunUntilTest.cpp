@@ -415,8 +415,8 @@ namespace BECore::Tests {
         Post(1, "run_until", RunUntilParams(ConditionPointer("/state", "1")));
         Post(2, "run_until", RunUntilParams(ConditionVersionMoved()));
         service.Drain();
-        EXPECT_EQ(responses[0].ErrorCode(), "no_active_game");
-        EXPECT_EQ(responses[1].ErrorCode(), "no_active_game");
+        EXPECT_EQ(responses[0].ErrorCode(), "no_active_app");
+        EXPECT_EQ(responses[1].ErrorCode(), "no_active_app");
 
         AppManager::GetInstance().Initialize();
         AppManager::GetInstance().SwitchTo("FakePlain"_intern);
@@ -433,7 +433,7 @@ namespace BECore::Tests {
         RunUntil(RunUntilParams(ConditionVersionMoved(), 5));
 
         ASSERT_EQ(responses.size(), 1u);
-        EXPECT_EQ(responses[0].ErrorCode(), "no_active_game");
+        EXPECT_EQ(responses[0].ErrorCode(), "no_active_app");
     }
 
     TEST_P(RunUntilTest, TheAnswerCarriesTheClockOfStep) {

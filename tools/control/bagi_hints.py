@@ -15,7 +15,7 @@ NATIVE_ONLY = "only in the editor's own server"
 
 HINTS: dict[str, str] = {
     # The program and its mode
-    "no_active_game": f"No game is running, the editor shows its scenes: edit them with the content tools, or start the game with the tool play ({PLAYING_ONLY}).",
+    "no_active_app": f"No app is running, the editor shows its scenes: edit them with the content tools, or start it with the tool play ({PLAYING_ONLY}).",
     "not_controllable": f"This game has no state or actions of its own: drive it through its screen with ui_click ({PLAYING_ONLY}).",
     "not_editor": f"Only the editor can do this, and this program runs a game, not the editor: where launch_app exists ({LOCAL_ONLY}) start the program with editor=True.",
     "no_imgui": f"The program shows no editor UI: start it with launch_app and editor=True ({LOCAL_ONLY}).",
@@ -137,7 +137,7 @@ def hints_for(native: bool) -> dict[str, str]:
 # The codes of HINTS in the groups the guide topic `errors` has a section for each (a model reads one section, not the whole list); every code of HINTS
 # is in exactly one (`tests/test_recipes.py`). At most seven, so that the keywords of a section can name them
 HINT_GROUPS: dict[str, tuple[str, ...]] = {
-    "the program and its mode": ("no_active_game", "not_controllable", "not_editor", "no_imgui", "not_headless", "no_object", "unknown_method"),
+    "the program and its mode": ("no_active_app", "not_controllable", "not_editor", "no_imgui", "not_headless", "no_object", "unknown_method"),
     "the picture of the game": ("not_screen_view", "viewport_not_shown", "capture_failed"),
     "the command table": ("unknown_command", "command_denied", "command_unavailable", "panel_closed", "unknown_job"),
     "the panels of the editor": ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"),

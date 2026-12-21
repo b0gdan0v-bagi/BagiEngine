@@ -110,8 +110,8 @@ def test_a_failed_start_releases_the_guard(tmp_path, out_dir, content_file, monk
 def test_an_editor_that_edits_has_no_state_to_check_and_the_next_play_starts_its_versions_anew(qa_game_exe, out_dir, content_file):
     session = start(qa_game_exe, out_dir, content_file)
     session.step(2)
-    assert session.act(INC).error_code == "no_active_game"
-    with pytest.raises(ControlError, match="no_active_game"):
+    assert session.act(INC).error_code == "no_active_app"
+    with pytest.raises(ControlError, match="no_active_app"):
         session.state()
     assert session.call("play").accepted
     session.act(INC)

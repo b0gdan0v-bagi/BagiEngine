@@ -308,13 +308,13 @@ namespace BECore::Tests {
 
         for (const StringView method : {StringView("get_state"), StringView("list_actions"), StringView("reset")}) {
             const ControlReply refused = Call(method);
-            EXPECT_EQ(refused.ErrorCode(), "no_active_game");
+            EXPECT_EQ(refused.ErrorCode(), "no_active_app");
             EXPECT_NE(refused.ErrorMessage().find("'play'"), String::npos) << refused.ErrorMessage().c_str();
         }
 
         for (const StringView method : {StringView("record_start"), StringView("replay")}) {
             const ControlReply refused = Call(method, R"({"path":"play.jsonl"})");
-            EXPECT_EQ(refused.ErrorCode(), "no_active_game");
+            EXPECT_EQ(refused.ErrorCode(), "no_active_app");
             EXPECT_NE(refused.ErrorMessage().find("'play'"), String::npos) << refused.ErrorMessage().c_str();
         }
 

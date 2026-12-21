@@ -273,7 +273,7 @@ def test_the_errors_of_the_editors_own_tools_have_a_hint_and_none_sends_its_mode
         for code in CODE.findall(tools[name].description or ""):
             if code not in tools and code not in parameters:
                 assert code in HINTS or code in SELF_EXPLANATORY, f"{name}: {code}"
-    for code in ("not_editor", "no_active_game"):
+    for code in ("not_editor", "no_active_app"):
         assert "launch_app" not in HINTS[code] or LOCAL_ONLY in HINTS[code], code
 
 

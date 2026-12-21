@@ -64,7 +64,7 @@ def test_a_recording_keeps_editor_in_its_flags_and_replays_in_the_editor(fake_ga
     recorder = AppSession()
     try:
         recorder.launch(str(fake_game_exe), editor=True, record=str(path))  # while editing: the header names the game all the same
-        with pytest.raises(ControlError, match="no_active_game"):
+        with pytest.raises(ControlError, match="no_active_app"):
             recorder.call("get_state")
         recorder.call("play")
         recorder.call("get_state")

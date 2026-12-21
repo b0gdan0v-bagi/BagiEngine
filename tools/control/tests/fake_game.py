@@ -15,7 +15,7 @@ clock, as the real game), warn (logs a line of the given level, "Warning" by def
 log_mark, log_since, log_subscribe (a `log` push behind each `warn` while on), batch (runs `handle` per call), run_until (the frames of a wait tick the frame
 counter), imgui_find / imgui_input (only with `--editor`, else `no_imgui`: IMGUI_MATCHES filtered like the engine does; imgui_input keeps the
 events it took, `get_state` shows them as `imguiEvents`), play / stop (only with `--editor`, else `not_editor`: an editor starts editing, where `list_apps`
-names no active game and get_state, list_actions and perform_action are `no_active_game`), quit (exits the process). Runs until quit, or until WATCHDOG_SECONDS have passed: on Windows the
+names no active game and get_state, list_actions and perform_action are `no_active_app`), quit (exits the process). Runs until quit, or until WATCHDOG_SECONDS have passed: on Windows the
 tests start it through a .bat, and killing the .bat (AppProcess.stop) would leave this process listening.
 """
 
@@ -371,7 +371,7 @@ def main() -> int:
             editing["now"] = method == "stop"
             return {"playState": "Edit" if editing["now"] else "Play"}
         if editing["now"] and method in ("get_state", "list_actions", "perform_action"):
-            raise FakeError("no_active_game", "no game is active while the scenes are edited: call 'play' first")
+            raise FakeError("no_active_app", "no game is active while the scenes are edited: call 'play' first")
         if method == "set_window":
             if not headless:
                 raise FakeError("not_headless", "the window of a real game cannot be simulated")

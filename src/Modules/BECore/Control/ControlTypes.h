@@ -83,7 +83,7 @@ namespace BECore {
         inline constexpr StringView kShuttingDown = "shutting_down";
         inline constexpr StringView kManualClock = "manual_clock";
         inline constexpr StringView kNoClient = "no_client";
-        inline constexpr StringView kNoActiveApp = "no_active_game";
+        inline constexpr StringView kNoActiveApp = "no_active_app";
     }  // namespace ControlErrors
 
     [[nodiscard]] inline ControlError MakeControlError(StringView code, String message) {

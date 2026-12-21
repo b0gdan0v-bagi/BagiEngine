@@ -509,10 +509,10 @@ The in-game UI of the active scene: `{scene, canvases}` with the elements, as of
 
 Presses the visible button, toggle or slider called `name` of the playing game, as a person does, and answers `{clicked, canvas, x, y, consumed, takenBy, action?, value?}`.
 
-- `play()` first and `step()` a frame, so the elements have rects. While the scenes are edited it is refused with `no_active_game`: nothing is pressed.
+- `play()` first and `step()` a frame, so the elements have rects. While the scenes are edited it is refused with `no_active_app`: nothing is pressed.
 - `canvas`: the node of the canvas, when the name repeats. `at`: 0 to 1 across the element's width (default the middle); 0 and 1 ask a slider for its minimum and maximum.
 - `takenBy` is `element`, `target` (something drawn above took it; `action` and `value` are then empty) or `none`. A toggle or slider changes only when the game sets its variable: `step()`, then `ui_tree()`.
-- Errors: `invalid_params`, `no_active_game`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
+- Errors: `invalid_params`, `no_active_app`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
 
 ## click_at
 <!-- keywords: click_at, click a point, scene object, board cell, right click -->
@@ -522,7 +522,7 @@ Moves the pointer to a point of the playing game, presses and releases, and answ
 - `space` "output" (default): `x` and `y` are the output pixels of the Viewport, as the `outputRect` of `ui_tree()`: not those of `screenshot()` (the whole window) or `viewport_screenshot()` (shrunk to 1024 pixels unless `max_size` says more).
 - `space` "scene": scene units of the active scene, as the `x` and `y` of a node, with no `outputRect` needed. `step` first: the fit of the last drawn frame maps them (`no_scene` without one).
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
-- Errors: `invalid_params`, `no_active_game` while the scenes are edited.
+- Errors: `invalid_params`, `no_active_app` while the scenes are edited.
 
 ## log_mark
 <!-- keywords: log_mark, log mark, log position, before an action -->

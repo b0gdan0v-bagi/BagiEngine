@@ -723,7 +723,7 @@ def check_starts_editing(client: BagiControlClient) -> None:
     check(status.get("playState") == "Edit", f"status.playState is {status.get('playState')!r} in a fresh editor")
     games = client.call("list_apps")
     check("active" not in games, f"a fresh editor runs a game: {games}")
-    expect_error("no_active_game", lambda: client.call("get_state"), "get_state in a fresh editor")
+    expect_error("no_active_app", lambda: client.call("get_state"), "get_state in a fresh editor")
 
 
 def play_and_stop_the_panels(client: BagiControlClient) -> None:

@@ -541,11 +541,11 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(AppControlTest, GameMethodsWithoutAnActiveGameSayNoActiveGame) {
+    TEST_F(AppControlTest, AppMethodsWithoutAnActiveAppSayNoActiveApp) {
         AppManager::GetInstance().Shutdown();
 
         for (const char* method : {"get_state", "list_actions", "perform_action", "set_state", "reset"}) {
-            EXPECT_EQ(Call(method).ErrorCode(), "no_active_game") << method;
+            EXPECT_EQ(Call(method).ErrorCode(), "no_active_app") << method;
         }
     }
 

@@ -92,7 +92,7 @@ def launch_app(
     density: the start pixel density (0.5 to 4, default 1): the pictures are round(size * density) pixels. Both need headless; set_window changes them later.
     editor: start in the editor run mode (--editor), headless too: a screenshot is the whole editor window; status.runMode says which mode runs (Game in a build without the editor).
     An editor starts with its scenes edited (status.playState "Edit"): no game is active, and get_state, perform_action, reset and a game's editor commands are
-    refused with no_active_game until play.
+    refused with no_active_app until play.
     content_overlay: a folder (made when missing, outside every git repository) that every write through the config save, the node-file save and the mounted paths goes into instead of the content
     files, in either mode; the Generate panel's presets and sets are not redirected. editor_state names the copy in `file` (needs editor).
     project: the folder of a data-only game (project_new makes one) for the program BagiPlayer to run, relative to where this server runs or absolute.
@@ -389,7 +389,7 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> d
     how to set a slider: 0 asks for its minimum, 1 for its maximum, in between a value on its step grid; the answer's `value` is the text that came out.
     An element that cannot be pressed is an error:
     not_found (no such element), not_clickable (hidden, not a button, covered by another element, or its canvas takes no input; the message says
-    which), no_scene, no_active_game (the scenes are edited: play() first). `consumed` in the answer says whether a handler took the press and `takenBy` which one: "element" (the element's own canvas),
+    which), no_scene, no_active_app (the scenes are edited: play() first). `consumed` in the answer says whether a handler took the press and `takenBy` which one: "element" (the element's own canvas),
     "target" (something drawn above it: a scene target such as a ClickableComponent, or another canvas; `action` and `value` are then empty because the element
     emitted nothing, the target did) or "none" (the game got the click, as a user's would).
     `action` and `value` in the answer are what the element emitted (a toggle: the value it asks for; a slider: the value under the press). Clicking a
@@ -1020,7 +1020,7 @@ def click_at(
     another pointer, for a game that tells fingers apart.
     `consumed` says whether a scene target (ClickableComponent, a game's pointer target) or a canvas took the press, which a click on empty space does
     not; the game's own raw mouse handlers see an unconsumed click. A number that is not finite or is beyond 1e6, an unknown space or button, or a bad
-    `which` is invalid_params and nothing is pressed; while the scenes are edited it is no_active_game. The action runs at once but the picture follows only after a step.
+    `which` is invalid_params and nothing is pressed; while the scenes are edited it is no_active_app. The action runs at once but the picture follows only after a step.
     """
     params: dict[str, Any] = {"x": x, "y": y}
     if space != "output":

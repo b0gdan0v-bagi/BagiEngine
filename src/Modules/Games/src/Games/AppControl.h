@@ -27,7 +27,7 @@ namespace BECore {
      *
      * It registers the control root `game`, the active game as a `TypedRef`, for the by-name methods.
      *
-     * The methods act on AppManager's active game, looked up on every call. Errors: no_active_game, not_controllable,
+     * The methods act on AppManager's active game, looked up on every call. Errors: no_active_app, not_controllable,
      * unknown_app, plus the game's own (AppControlErrors in IControllableApp.h). AppManager::Initialize() calls this.
      * Registering twice replaces the handlers.
      */

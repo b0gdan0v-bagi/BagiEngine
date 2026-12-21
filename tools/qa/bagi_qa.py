@@ -65,7 +65,7 @@ EDITOR_OVERLAY_FOLDER = "content-overlay"
 RUN_MODE_EDITOR = "Editor"
 QA_PROJECT_RULES = Path(".claude") / "rules" / "qa-project.md"  # its folder is the root `EDITOR_CONTENT_FILES` is relative to
 NAME_CONTENT_FILE_WRITTEN = "editor.content_file_written"
-NO_ACTIVE_GAME_CODE = "no_active_game"
+NO_ACTIVE_APP_CODE = "no_active_app"
 REPEATS_KEY = "repeats"  # details of a finding: how many more times the same name and message showed
 
 
@@ -514,7 +514,7 @@ class QaSession:
 
     def _is_editing(self, error: ControlError) -> bool:
         """Whether `error` is the answer of an editor that runs no game because its scenes are edited. In a game run the same code stays an error."""
-        return self.content_overlay is not None and error.code == NO_ACTIVE_GAME_CODE
+        return self.content_overlay is not None and error.code == NO_ACTIVE_APP_CODE
 
     def _count_call(self) -> None:
         self.calls += 1

@@ -25,7 +25,7 @@ Knobs (the number is the 1-based count of `perform_action` calls):
                              and a click on `Save` clears the dirty flag and writes the text QA_FAKE_SAVE_TEXT: into `config/SceneConfig.xml` of the
                              `--content-overlay=<dir>` it was given, else (no overlay, or QA_FAKE_WRITE_CHECKOUT) into the file QA_FAKE_CONTENT_FILE;
                              `editor_state` serves one `scene` document whose `file` is that target. The editor starts editing: `list_apps` names no
-                             active game and get_state, list_actions, perform_action and reset are `no_active_game` until `play`, which starts the game anew
+                             active game and get_state, list_actions, perform_action and reset are `no_active_app` until `play`, which starts the game anew
                              (count 0, version 1); `stop` ends it
   QA_FAKE_DIRTY=1            the scene document starts dirty (an edit was made)
   QA_FAKE_WRITE_CHECKOUT=1   Save writes QA_FAKE_CONTENT_FILE even when an overlay was given (an engine that ignores the flag)
@@ -181,7 +181,7 @@ def main() -> int:
             editing[0] = method == "stop"
             return {"playState": "Edit" if editing[0] else "Play"}
         if editing[0] and method in ("get_state", "list_actions", "perform_action", "reset"):
-            raise FakeError("no_active_game", "no game is active while the scenes are edited: call 'play' first")
+            raise FakeError("no_active_app", "no game is active while the scenes are edited: call 'play' first")
         if method == "list_methods":
             return {"methods": [{"name": name, "summary": "", "params": []} for name in sorted(served)]}
         if method == "list_apps":
