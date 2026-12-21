@@ -299,30 +299,26 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(TypeDescTest, TheDoubleMathTypesAreNamedForTheSchemaAndAreNoMathTypeOfScripts) {
+    TEST(TypeDescTest, TheDoubleMathTypesAreMathValuesAndMat4dIsOnlyASchemaName) {
+        EXPECT_EQ(MathTypeOf(DescribeType<Vec2d>()), MathType::Vec2d);
+        EXPECT_EQ(MathTypeOf(DescribeType<Vec3d>()), MathType::Vec3d);
+        EXPECT_EQ(MathTypeOf(DescribeType<Vec4d>()), MathType::Vec4d);
+        EXPECT_EQ(MathTypeOf(DescribeType<Quatd>()), MathType::Quatd);
+        EXPECT_EQ(MathTypeOf(DescribeType<Mat4d>()), std::nullopt);
+
         ExpectSchemaName<Vec2>("Vec2");
         ExpectSchemaName<Color>("Color");
-        ExpectSchemaName<Vec2d>("Vec2d");
         ExpectSchemaName<Vec3d>("Vec3d");
-        ExpectSchemaName<Vec4d>("Vec4d");
-        ExpectSchemaName<Quatd>("Quatd");
         ExpectSchemaName<Mat4d>("Mat4d");
         EXPECT_FALSE(SchemaMathNameOf(DescribeType<float>()).has_value());
         EXPECT_FALSE(SchemaMathNameOf(DescribeType<UIColor>()).has_value());
-
-        // Scripts take only the types of `MathType` as one value: a double type is none of them
-        EXPECT_EQ(MathTypeOf(DescribeType<Vec2d>()), std::nullopt);
-        EXPECT_EQ(MathTypeOf(DescribeType<Vec3d>()), std::nullopt);
-        EXPECT_EQ(MathTypeOf(DescribeType<Vec4d>()), std::nullopt);
-        EXPECT_EQ(MathTypeOf(DescribeType<Quatd>()), std::nullopt);
-        EXPECT_EQ(MathTypeOf(DescribeType<Mat4d>()), std::nullopt);
     }
 
-    TEST(TypeDescTest, ADerivedDoubleTypeIsNamedOnlyWhenItSaysSo) {
-        ExpectSchemaName<NamedVec3d>("Vec3d");
+    TEST(TypeDescTest, ADerivedDoubleTypeIsAMathValueOnlyWhenItSaysSo) {
+        EXPECT_EQ(MathTypeOf(DescribeType<NamedVec3d>()), MathType::Vec3d);
         EXPECT_FALSE((SameAs<NamedVec3d, Vec3d>()));
+        EXPECT_EQ(MathTypeOf(DescribeType<SilentVec3d>()), std::nullopt);
         EXPECT_FALSE(SchemaMathNameOf(DescribeType<SilentVec3d>()).has_value());
-        EXPECT_EQ(MathTypeOf(DescribeType<NamedVec3d>()), std::nullopt);
     }
 
     TEST(TypeDescTest, AnOpaqueTypeKeepsItsNameForMessages) {

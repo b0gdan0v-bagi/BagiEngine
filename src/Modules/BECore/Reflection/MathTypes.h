@@ -21,11 +21,11 @@
 namespace BECore {
 
     /// The math types that code working by name takes and gives as one value: the reflection sees each of them as `Opaque`
-    CORE_ENUM(MathType, uint8_t, Vec2, Vec3, Vec4, IVec2, Quat, Rect, Color)
+    CORE_ENUM(MathType, uint8_t, Vec2, Vec3, Vec4, IVec2, Quat, Rect, Color, Vec2d, Vec3d, Vec4d, Quatd)
 
     template <typename T>
-    concept MathValue =
-        std::is_same_v<T, Vec2> || std::is_same_v<T, Vec3> || std::is_same_v<T, Vec4> || std::is_same_v<T, IVec2> || std::is_same_v<T, Quat> || std::is_same_v<T, Rect> || std::is_same_v<T, Color>;
+    concept MathValue = std::is_same_v<T, Vec2> || std::is_same_v<T, Vec3> || std::is_same_v<T, Vec4> || std::is_same_v<T, IVec2> || std::is_same_v<T, Quat> || std::is_same_v<T, Rect> ||
+                        std::is_same_v<T, Color> || std::is_same_v<T, Vec2d> || std::is_same_v<T, Vec3d> || std::is_same_v<T, Vec4d> || std::is_same_v<T, Quatd>;
 
     /// Which math type @p type describes, or none. A type with a `TypeDesc::mathBase` is that math type here, though not to `SameType`
     [[nodiscard]] inline Optional<MathType> MathTypeOf(const TypeDesc& type) {
@@ -56,14 +56,25 @@ namespace BECore {
         if (SameType(type, DescribeType<Color>())) {
             return MathType::Color;
         }
+        if (SameType(type, DescribeType<Vec2d>())) {
+            return MathType::Vec2d;
+        }
+        if (SameType(type, DescribeType<Vec3d>())) {
+            return MathType::Vec3d;
+        }
+        if (SameType(type, DescribeType<Vec4d>())) {
+            return MathType::Vec4d;
+        }
+        if (SameType(type, DescribeType<Quatd>())) {
+            return MathType::Quatd;
+        }
         return std::nullopt;
     }
 
     /**
-     * @brief The name the schema gives a math value in `object`: that of `MathTypeOf`, else the double twin it is
+     * @brief The name the schema gives a math value in `object`: that of `MathTypeOf`, else `Mat4d`
      *
-     * The double types (`Vec2d`, `Vec3d`, `Vec4d`, `Quatd`, `Mat4d`) are no `MathType`: scripts take a `MathType` as one value and cannot hold them.
-     * A type with a `TypeDesc::mathBase` follows it, as in `MathTypeOf`.
+     * `Mat4d` is a schema name only and no script value, as `Mat4` is none. A type with a `TypeDesc::mathBase` follows it, as in `MathTypeOf`.
      */
     [[nodiscard]] inline Optional<StringView> SchemaMathNameOf(const TypeDesc& type) {
         if (const Optional<MathType> math = MathTypeOf(type)) {
@@ -74,18 +85,6 @@ namespace BECore {
         }
         if (type.mathBase != nullptr) {
             return SchemaMathNameOf(*type.mathBase);
-        }
-        if (SameType(type, DescribeType<Vec2d>())) {
-            return StringView("Vec2d");
-        }
-        if (SameType(type, DescribeType<Vec3d>())) {
-            return StringView("Vec3d");
-        }
-        if (SameType(type, DescribeType<Vec4d>())) {
-            return StringView("Vec4d");
-        }
-        if (SameType(type, DescribeType<Quatd>())) {
-            return StringView("Quatd");
         }
         if (SameType(type, DescribeType<Mat4d>())) {
             return StringView("Mat4d");

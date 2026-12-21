@@ -4,7 +4,7 @@
 
 ## Values
 
-`ScriptValue`: bool, `int64_t`, `uint64_t`, `double`, `StringView`, the math types of `Reflection/MathTypes.h`, `ScriptHandle`, or `monostate` (no value). A field of a type that `MathTypeOf` answers for (`PhysicsVec3` too) is one of those math values. A `StringView` result views the object's field or a `String` the host reuses, so **it is valid until the next call of the host**: a binding copies it at once. An enum is its name.
+`ScriptValue`: bool, `int64_t`, `uint64_t`, `double`, `StringView`, the math types of `Reflection/MathTypes.h`, `ScriptHandle`, or `monostate` (no value). A field of a type that `MathTypeOf` answers for (`PhysicsVec3` too) is one of those math values. The double twins (`Vec2d`, `Vec3d`, `Vec4d`, `Quatd`) are math values of their own, never converted to or from the float ones; `Mat4d` is none, as `Mat4` is none. A `StringView` result views the object's field or a `String` the host reuses, so **it is valid until the next call of the host**: a binding copies it at once. An enum is its name.
 
 ## Handles and lifetimes
 

@@ -64,6 +64,14 @@ namespace BECore {
                     return *static_cast<const Rect*>(address);
                 case MathType::Color:
                     return *static_cast<const Color*>(address);
+                case MathType::Vec2d:
+                    return *static_cast<const Vec2d*>(address);
+                case MathType::Vec3d:
+                    return *static_cast<const Vec3d*>(address);
+                case MathType::Vec4d:
+                    return *static_cast<const Vec4d*>(address);
+                case MathType::Quatd:
+                    return *static_cast<const Quatd*>(address);
             }
             return {};
         }

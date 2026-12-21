@@ -2,11 +2,16 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/Math/IVec2.h>
+#include <BECore/Math/Mat4d.h>
 #include <BECore/Math/Quat.h>
+#include <BECore/Math/Quatd.h>
 #include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec2d.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec3d.h>
 #include <BECore/Math/Vec4.h>
+#include <BECore/Math/Vec4d.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeTraits.h>
@@ -151,6 +156,26 @@ namespace BECore::ScriptTestData {
             return value;
         }
 
+        BE_FUNCTION Vec2d PlanarDouble(const Vec2d& value) {
+            ++calls;
+            return {value.y, value.x};
+        }
+
+        BE_FUNCTION Vec3d SumDouble(const Vec3d& first, Vec3d second) {
+            ++calls;
+            return first + second;
+        }
+
+        BE_FUNCTION Vec4d WeightsDouble(const Vec4d& value) {
+            ++calls;
+            return value;
+        }
+
+        BE_FUNCTION Quatd TurnDouble(const Quatd& value) {
+            ++calls;
+            return value;
+        }
+
         BE_FUNCTION Optional<int32_t> Maybe(const Optional<int32_t>& value) {
             ++calls;
             return value;
@@ -159,6 +184,15 @@ namespace BECore::ScriptTestData {
         BE_FUNCTION Optional<Vec3> MaybeSpot(const Optional<Vec3>& value) {
             ++calls;
             return value;
+        }
+
+        BE_FUNCTION Optional<Vec3d> MaybeSpotDouble(const Optional<Vec3d>& value) {
+            ++calls;
+            return value;
+        }
+
+        BE_FUNCTION void Place(const Mat4d& /*transform*/) {
+            ++calls;
         }
 
         BE_FUNCTION void Touch() {
@@ -237,6 +271,12 @@ namespace BECore::ScriptTestData {
         BE_REFLECT_FIELD Rect area;
         BE_REFLECT_FIELD Color tint;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 10)) Vec2 bounded;
+
+        BE_REFLECT_FIELD Vec2d planarDouble;
+        BE_REFLECT_FIELD Vec3d spatialDouble;
+        BE_REFLECT_FIELD Vec4d weightsDouble;
+        BE_REFLECT_FIELD Quatd turnDouble;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 10)) Vec3d boundedDouble;
 
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 100)) int32_t health = 50;
         BE_REFLECT_FIELD ScriptNode node;

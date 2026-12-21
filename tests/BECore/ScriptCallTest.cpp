@@ -109,6 +109,28 @@ namespace BECore::Tests {
         EXPECT_EQ(_shop.tool.calls, 3);
     }
 
+    TEST_F(ScriptCallTest, TheDoubleMathTypesCrossInFullPrecision) {
+        constexpr double fine = 0.1 + 1e-12;  // no float holds it
+        constexpr double huge = 1e300;
+        EXPECT_EQ(Held<Vec2d>(Call(_tool, "PlanarDouble", ScriptValue(Vec2d{fine, huge}))), (Vec2d{huge, fine}));
+        EXPECT_EQ(Held<Vec3d>(Call(_tool, "SumDouble", ScriptValue(Vec3d{fine, huge, 1.0}), ScriptValue(Vec3d{1e-12, 0.0, fine}))), (Vec3d{fine + 1e-12, huge, 1.0 + fine}));
+        EXPECT_EQ(Held<Vec4d>(Call(_tool, "WeightsDouble", ScriptValue(Vec4d{fine, huge, -huge, -fine}))), (Vec4d{fine, huge, -huge, -fine}));
+        EXPECT_EQ(Held<Quatd>(Call(_tool, "TurnDouble", ScriptValue(Quatd{fine, -fine, huge, -huge}))), (Quatd{fine, -fine, huge, -huge}));
+        EXPECT_EQ(Held<Vec3d>(Call(_tool, "MaybeSpotDouble", ScriptValue(Vec3d{fine, huge, -fine}))), (Vec3d{fine, huge, -fine}));
+        static_cast<void>(Held<std::monostate>(Call(_tool, "MaybeSpotDouble")));
+        EXPECT_EQ(_shop.tool.calls, 6);
+    }
+
+    TEST_F(ScriptCallTest, AMathValueOfTheOtherScalarIsNoArgument) {
+        EXPECT_EQ(CodeOf(Call(_tool, "PlanarDouble", ScriptValue(Vec2{}))), "bad_arguments");
+        EXPECT_EQ(CodeOf(Call(_tool, "SumDouble", ScriptValue(Vec3d{}), ScriptValue(Vec3{}))), "bad_arguments");
+        EXPECT_EQ(CodeOf(Call(_tool, "WeightsDouble", ScriptValue(Vec4{}))), "bad_arguments");
+        EXPECT_EQ(CodeOf(Call(_tool, "TurnDouble", ScriptValue(Quat{}))), "bad_arguments");
+        EXPECT_EQ(CodeOf(Call(_tool, "MaybeSpotDouble", ScriptValue(Vec3{}))), "bad_arguments");
+        EXPECT_EQ(CodeOf(Call(_tool, "Planar", ScriptValue(Vec2d{}))), "bad_arguments");
+        EXPECT_EQ(_shop.tool.calls, 0);
+    }
+
     TEST_F(ScriptCallTest, ARefusedArgumentNeverRunsTheMethod) {
         const float nan = std::numeric_limits<float>::quiet_NaN();
         EXPECT_EQ(CodeOf(Call(_tool, "Add", Int(1))), "bad_arguments");
@@ -142,6 +164,7 @@ namespace BECore::Tests {
         EXPECT_EQ(CodeOf(Call(_tool, "Take", Int(1))), "unsupported_type");
         EXPECT_EQ(CodeOf(Call(_tool, "List")), "unsupported_type");
         EXPECT_EQ(CodeOf(Call(_tool, "Item")), "unsupported_type");
+        EXPECT_EQ(CodeOf(Call(_tool, "Place", Int(1))), "unsupported_type");
         EXPECT_EQ(CodeOf(Call(_tool, "Self")), "not_callable");
         EXPECT_EQ(CodeOf(Call(_tool, "Nothing")), "unknown_method");
         EXPECT_EQ(CodeOf(Call(_root, "Touch")), "unknown_method");
@@ -195,11 +218,13 @@ namespace BECore::Tests {
     TEST_F(ScriptCallTest, ASteadyCallAllocatesNothing) {
         const Array<ScriptValue, 2> numbers{Int(2), Int(3)};
         const Array<ScriptValue, 2> vectors{ScriptValue(Vec3{1.0f, 2.0f, 3.0f}), ScriptValue(Vec3{4.0f, 5.0f, 6.0f})};
+        const Array<ScriptValue, 2> doubles{ScriptValue(Vec3d{1.0, 2.0, 3.0}), ScriptValue(Vec3d{4.0, 5.0, 6.0})};
         const Array<ScriptValue, 1> color{ScriptValue(Color{1, 2, 3, 4})};
         const auto frame = [&] {
             bool ok = true;
             ok &= _host.Call(_tool, "Add", Span<const ScriptValue>(numbers.data(), numbers.size())).has_value();
             ok &= _host.Call(_tool, "Sum", Span<const ScriptValue>(vectors.data(), vectors.size())).has_value();
+            ok &= _host.Call(_tool, "SumDouble", Span<const ScriptValue>(doubles.data(), doubles.size())).has_value();
             ok &= _host.Call(_tool, "Tint", Span<const ScriptValue>(color.data(), color.size())).has_value();
             ok &= _host.Call(_tool, "Maybe", Span<const ScriptValue>()).has_value();
             ok &= _host.Call(_tool, "Touch", Span<const ScriptValue>()).has_value();
