@@ -190,7 +190,7 @@ namespace BECore::Tests {
         });
 
         EXPECT_EQ(Tools().GetPrefix(), "fakecontrollable");
-        EXPECT_EQ(Tools().GetGameName(), "FakeControllable"_intern);
+        EXPECT_EQ(Tools().GetAppName(), "FakeControllable"_intern);
         ASSERT_EQ(Tools().GetCommands().size(), 2u);
         EXPECT_EQ(Tools().GetCommands()[0]->method, kDeal);
         EXPECT_EQ(Tools().GetCommands()[0]->command.title, "Deal a wall");

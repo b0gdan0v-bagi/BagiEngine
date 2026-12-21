@@ -9,15 +9,15 @@ namespace BECore {
     class AppEditorTools;
 
     /**
-     * @brief Draws the debug panels of the active game (`AppEditorTools`) as editor windows.
+     * @brief Draws the debug panels of the active app (`AppEditorTools`) as editor windows.
      *
-     * A window's ImGui id is made of the game's prefix and the panel's id, so its place and dock stay in the ImGui settings while another game is active
-     * and in a saved layout. It keeps no entry between frames: a callback dies with the registry's own entry, while its game is alive.
+     * A window's ImGui id is made of the app's prefix and the panel's id, so its place and dock stay in the ImGui settings while another app is active
+     * and in a saved layout. It keeps no entry between frames: a callback dies with the registry's own entry, while its app is alive.
      */
     class AppEditorPanels {
     public:
         /// Draws every open panel; a reopened one comes to the front. Once per frame, after the window that hosts the dock space has ended. Null: there
-        /// is no registry. A panel's callback may switch the game, which ends the walk
+        /// is no registry. A panel's callback may switch the app, which ends the walk
         void Draw(AppEditorTools* tools);
 
     private:

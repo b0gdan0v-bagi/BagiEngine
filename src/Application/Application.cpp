@@ -263,7 +263,7 @@ namespace BECore {
 
         CoreManager::GetInstance().OnApplicationInit({}, config._mode);
 
-        // A program with the editor starts with its scenes edited. The Play mode plays them without being asked, a replay or a recording needs the game too
+        // A program with the editor starts with its scenes edited. The Play mode plays them without being asked, a replay or a recording needs the app too
         if constexpr (kEditorBuilt) {
             PlaySession& play = CoreManager::GetPlaySession();
             play.BeginEditing();
@@ -277,11 +277,11 @@ namespace BECore {
         RegisterPhysicsSimulationControl(CoreManager::GetControlService());
         RegisterScriptControl(CoreManager::GetControlService());
 
-        // After OnApplicationInit: the game reads its configs and registers control methods.
+        // After OnApplicationInit: the app reads its configs and registers control methods.
         AppManager::GetInstance().Initialize();
         UpdateWindowTitle();
 
-        // Last, so that the methods of the game layer are registered before the first client can ask for them
+        // Last, so that the methods of the app layer are registered before the first client can ask for them
 #if BE_WITH_REMOTE_CONTROL
         if (controlSettings->enabled && !StartControlServer(controlSettings->port)) {
             return false;
@@ -389,7 +389,7 @@ namespace BECore {
             return _isRunning;
         }
         core.BeginDemandedFrame(now);
-        // The first thing of a frame: what kind of frame it is decides the clock and, in OnGameCycle, what the game does
+        // The first thing of a frame: what kind of frame it is decides the clock and, in OnGameCycle, what the app does
         const FrameDecision frame = pause.BeginFrame();
         switch (frame.kind) {
             case FrameKind::Running:
@@ -427,7 +427,7 @@ namespace BECore {
         // The manual-clock idle branch above never gets here, because no frame is open there either
         CoreManager::GetWidgetManager().ApplyPendingMode();
 #endif
-        UpdateWindowTitle();  // after ApplyPendingMode: the mode and a game switch both show here
+        UpdateWindowTitle();  // after ApplyPendingMode: the mode and an app switch both show here
         PublishControlStatus();
         LogEvent::Flush();
         control.EndFrame();
@@ -443,16 +443,16 @@ namespace BECore {
         if (!window) {
             return;
         }
-        const IApp* game = AppManager::GetInstance().GetSelected();
-        const PoolString gameName = game != nullptr ? game->GetName() : PoolString();
+        const IApp* app = AppManager::GetInstance().GetSelected();
+        const PoolString appName = app != nullptr ? app->GetName() : PoolString();
         const bool editorMode = CoreManager::GetWidgetManager().GetMode() == RunMode::Editor;
-        if (_titleApplied && gameName == _titleGame && editorMode == _titleEditor) {
+        if (_titleApplied && appName == _titleApp && editorMode == _titleEditor) {
             return;
         }
         _titleApplied = true;
-        _titleGame = gameName;
+        _titleApp = appName;
         _titleEditor = editorMode;
-        window->SetTitle(ComposeWindowTitle(window->GetConfiguredTitle(), gameName.ToStringView(), editorMode));
+        window->SetTitle(ComposeWindowTitle(window->GetConfiguredTitle(), appName.ToStringView(), editorMode));
     }
 
     void Application::PublishControlStatus() {

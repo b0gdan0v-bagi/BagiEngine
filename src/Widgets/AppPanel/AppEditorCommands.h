@@ -15,9 +15,9 @@ namespace BECore {
     [[nodiscard]] IntrusivePtr<AppToolPanelEntry> FindPanelOfViewCommand(const AppEditorTools& tools, StringView id);
 
     /**
-     * @brief The commands the palette lists: the editor's static table, then a row per command and per panel of the active game (`AppEditorTools`).
+     * @brief The commands the palette lists: the editor's static table, then a row per command and per panel of the active app (`AppEditorTools`).
      *
-     * A command's row is `<Game>: <title>` with the control method as its id; a panel's is `<Game>: Panel <title>` (FindPanelOfViewCommand). Neither has a
+     * A command's row is `<App>: <title>` with the control method as its id; a panel's is `<App>: Panel <title>` (FindPanelOfViewCommand). Neither has a
      * chord or is rebindable. An id that reads like an engine command gets no row, so one EditorCommandEvent never means both. No ImGui. Main thread only.
      */
     class AppEditorCommands {
@@ -30,7 +30,7 @@ namespace BECore {
         /// Makes the rows again when the registry is another one or its version moved; null: there is no registry
         void Sync(const AppEditorTools* tools);
 
-        /// GetEditorCommands() itself while the game adds no row; valid until the next Sync that moves GetVersion()
+        /// GetEditorCommands() itself while the app adds no row; valid until the next Sync that moves GetVersion()
         [[nodiscard]] Span<const EditorCommand> GetCommands() const;
 
         /// Grows whenever the rows were made again: a holder of pointers into GetCommands() drops them then
@@ -43,7 +43,7 @@ namespace BECore {
         uint64_t _toolsVersion = 0;
         uint64_t _version = 0;
         Vector<String> _titles;
-        Vector<EditorCommand> _rows;  // empty while the game adds no row
+        Vector<EditorCommand> _rows;  // empty while the app adds no row
     };
 
 }  // namespace BECore

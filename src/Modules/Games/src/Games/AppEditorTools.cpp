@@ -28,8 +28,8 @@ namespace BECore {
         }
 
         /// No engine method has a dot in its name, so a prefixed method shadows none of them
-        String MakePrefix(StringView gameName) {
-            String prefix(gameName);
+        String MakePrefix(StringView appName) {
+            String prefix(appName);
             for (char& symbol : prefix) {
                 if (symbol >= 'A' && symbol <= 'Z') {
                     symbol = static_cast<char>(symbol - 'A' + 'a');
@@ -109,14 +109,14 @@ namespace BECore {
 
     }  // namespace
 
-    void AppEditorTools::Activate(IApp& game, ControlService& control) {
+    void AppEditorTools::Activate(IApp& app, ControlService& control) {
         Clear();
         _control = &control;
-        _gameName = game.GetName();
-        _prefix = MakePrefix(_gameName.ToStringView());
+        _appName = app.GetName();
+        _prefix = MakePrefix(_appName.ToStringView());
         ++_version;
         BE_MEM_TAG(App);
-        game.RegisterEditorTools(*this);
+        app.RegisterEditorTools(*this);
     }
 
     void AppEditorTools::Clear() {
@@ -129,7 +129,7 @@ namespace BECore {
         const Vector<IntrusivePtr<AppToolPanelEntry>> panels = std::move(_panels);
         _categories.clear();
         _prefix.clear();
-        _gameName = PoolString();
+        _appName = PoolString();
         ++_version;
         for (const IntrusivePtr<AppToolCommandEntry>& entry : commands) {
             control.UnregisterHandler(entry->method);
@@ -167,7 +167,7 @@ namespace BECore {
         _commands.push_back(entry);
         _control->DescribeMethod(entry->method, std::move(info));
         _control->RegisterHandler(entry->method, [entry](ControlCall& call) {
-            // The capture holds the entry until the call returns, even when the command unregisters its own method (a switch of the game)
+            // The capture holds the entry until the call returns, even when the command unregisters its own method (a switch of the app)
             call.TryReply([&entry, &call](JsonWriter& result) { return RunCommand(*entry, call.Params(), result); });
         });
         ++_version;

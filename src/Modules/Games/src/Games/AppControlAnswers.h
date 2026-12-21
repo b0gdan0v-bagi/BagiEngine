@@ -34,7 +34,7 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString active;
     };
 
-    /// `reset` and `set_state`: the game and its state version. `reset` of a game that cannot be controlled has no state version, hence no `version` member
+    /// `reset` and `set_state`: the app and its state version. `reset` of an app that cannot be controlled has no state version, hence no `version` member
     struct AppVersionAnswer {
         BE_CLASS(AppVersionAnswer)
 
@@ -42,7 +42,7 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<uint64_t> version;
     };
 
-    /// `run_until`: the clock of `step` and how the wait ended. `app` and `version` are left out when no game can be read (an `event` wait needs none)
+    /// `run_until`: the clock of `step` and how the wait ended. `app` and `version` are left out when no app can be read (an `event` wait needs none)
     struct AppRunUntilAnswer : ControlClock {
         BE_CLASS(AppRunUntilAnswer)
 
@@ -53,7 +53,7 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<uint64_t> version;
     };
 
-    /// `get_state` and the `state_changed` push. `state` is the game's own document, written by its `WriteState` (the push: the text of it, left out when the state failed)
+    /// `get_state` and the `state_changed` push. `state` is the app's own document, written by its `WriteState` (the push: the text of it, left out when the state failed)
     struct AppStateAnswer {
         BE_CLASS(AppStateAnswer)
 
@@ -62,7 +62,7 @@ namespace BECore {
         BE_REFLECT_FIELD uint64_t version = 0;
     };
 
-    /// `list_actions`: `actions` is the game's own array, written by its `WriteActions`
+    /// `list_actions`: `actions` is the app's own array, written by its `WriteActions`
     struct AppActionsAnswer {
         BE_CLASS(AppActionsAnswer)
 
@@ -71,7 +71,7 @@ namespace BECore {
         BE_REFLECT_FIELD uint64_t version = 0;
     };
 
-    /// `perform_action`: `outcome` is what the game's `PerformAction` answered, `version` the state version after the action
+    /// `perform_action`: `outcome` is what the app's `PerformAction` answered, `version` the state version after the action
     struct AppActionAnswer {
         BE_CLASS(AppActionAnswer)
 

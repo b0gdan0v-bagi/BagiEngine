@@ -35,28 +35,28 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<String, ControlError> StateText(const IControllableApp& game) {
-        return WriteText([&](JsonWriter& writer) { return game.WriteState(writer); });
+    std::expected<String, ControlError> StateText(const IControllableApp& app) {
+        return WriteText([&](JsonWriter& writer) { return app.WriteState(writer); });
     }
 
-    std::expected<String, ControlError> ActionsText(const IControllableApp& game) {
-        return WriteText([&](JsonWriter& writer) { return game.WriteActions(writer); });
+    std::expected<String, ControlError> ActionsText(const IControllableApp& app) {
+        return WriteText([&](JsonWriter& writer) { return app.WriteActions(writer); });
     }
 
-    std::expected<String, ControlError> ReplayStartText(const IControllableApp& game) {
-        return WriteText([&](JsonWriter& writer) { return game.WriteReplayStart(writer); });
+    std::expected<String, ControlError> ReplayStartText(const IControllableApp& app) {
+        return WriteText([&](JsonWriter& writer) { return app.WriteReplayStart(writer); });
     }
 
-    std::expected<String, ControlError> PerformActionText(IControllableApp& game, StringView actionJson) {
-        return WithView(actionJson, [&](JsonView action) { return WriteText([&](JsonWriter& writer) { return game.PerformAction(action, writer); }); });
+    std::expected<String, ControlError> PerformActionText(IControllableApp& app, StringView actionJson) {
+        return WithView(actionJson, [&](JsonView action) { return WriteText([&](JsonWriter& writer) { return app.PerformAction(action, writer); }); });
     }
 
-    std::expected<void, ControlError> ResetText(IControllableApp& game, StringView optionsJson) {
-        return WithView(optionsJson, [&](JsonView options) { return game.Reset(options); });
+    std::expected<void, ControlError> ResetText(IControllableApp& app, StringView optionsJson) {
+        return WithView(optionsJson, [&](JsonView options) { return app.Reset(options); });
     }
 
-    std::expected<void, ControlError> SetStateText(IControllableApp& game, StringView stateJson) {
-        return WithView(stateJson, [&](JsonView state) { return game.SetState(state); });
+    std::expected<void, ControlError> SetStateText(IControllableApp& app, StringView stateJson) {
+        return WithView(stateJson, [&](JsonView state) { return app.SetState(state); });
     }
 
 }  // namespace BECore

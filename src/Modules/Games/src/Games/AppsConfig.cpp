@@ -7,7 +7,7 @@ namespace BECore {
 
     namespace {
 
-        // Read by `AppManager::Initialize` through the reflection: the cook gives a game's `AppsConfig.xml` the same type.
+        // Read by `AppManager::Initialize` through the reflection: the cook gives an app's `AppsConfig.xml` the same type.
         const CookableConfig<AppsConfig> kAppsConfig{"AppsConfig"};
 
     }  // namespace

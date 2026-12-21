@@ -36,7 +36,7 @@ namespace BECore {
     }
 
     void AppCommandRunner::OnCommand(const EditorCommandEvent& event) {
-        // An id of the editor's table is never a game's, even when a game's method reads the same
+        // An id of the editor's table is never an app's, even when an app's method reads the same
         if (_tools == nullptr || FindEditorCommand(event.commandId) != nullptr) {
             return;
         }

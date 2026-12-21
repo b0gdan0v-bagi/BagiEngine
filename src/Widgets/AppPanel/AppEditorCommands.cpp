@@ -47,13 +47,13 @@ namespace BECore {
             ids.push_back(PoolString::Intern(text));
             _titles.push_back(std::move(title));
         };
-        const StringView game = tools->GetGameName().ToStringView();
+        const StringView app = tools->GetAppName().ToStringView();
         for (const IntrusivePtr<AppToolCommandEntry>& entry : tools->GetCommands()) {
-            add(entry->method, Format("{}: {}", game, entry->command.title));
+            add(entry->method, Format("{}: {}", app, entry->command.title));
         }
         const StringView prefix(tools->GetPrefix().data(), tools->GetPrefix().size());
         for (const IntrusivePtr<AppToolPanelEntry>& entry : tools->GetPanels()) {
-            add(PanelViewCommand(prefix, StringView(entry->panel.id.data(), entry->panel.id.size())), Format("{}: Panel {}", game, entry->panel.title));
+            add(PanelViewCommand(prefix, StringView(entry->panel.id.data(), entry->panel.id.size())), Format("{}: Panel {}", app, entry->panel.title));
         }
         if (ids.empty()) {
             return;

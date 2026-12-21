@@ -17,7 +17,7 @@ namespace BECore {
         String action;
     };
 
-    /// One `BE_FUNCTION` of the active game's type or of an ancestor (the nearest wins a name)
+    /// One `BE_FUNCTION` of the active app's type or of an ancestor (the nearest wins a name)
     struct AppPanelMethod {
         StringView name;
         String signature;  // `Name(a, b)` with the declared parameter names
@@ -26,24 +26,24 @@ namespace BECore {
     };
 
     /**
-     * @brief What the editor's App panel shows of the active game, and the calls it makes; no ImGui.
+     * @brief What the editor's App panel shows of the active app, and the calls it makes; no ImGui.
      *
-     * Sync() rebuilds the state text, the actions and the methods only when the game or its state version changed, so a steady frame
-     * allocates nothing. The game is driven only through IApp, IControllableApp and the reflection registry: no game is named here.
-     * Main thread only (the same frame stage as the widgets). The game pointer is not owned; Sync() with the active game every frame
-     * before anything else is called keeps it alive (AppManager owns the games).
+     * Sync() rebuilds the state text, the actions and the methods only when the app or its state version changed, so a steady frame
+     * allocates nothing. The app is driven only through IApp, IControllableApp and the reflection registry: no app is named here.
+     * Main thread only (the same frame stage as the widgets). The app pointer is not owned; Sync() with the active app every frame
+     * before anything else is called keeps it alive (AppManager owns the apps).
      */
     class AppPanelModel {
     public:
-        /// Takes @p game (null: none is active); rebuilds when it or its state version moved. Returns true when it rebuilt
-        bool Sync(IApp* game);
+        /// Takes @p app (null: none is active); rebuilds when it or its state version moved. Returns true when it rebuilt
+        bool Sync(IApp* app);
 
-        [[nodiscard]] IApp* GetGame() const {
-            return _game;
+        [[nodiscard]] IApp* GetApp() const {
+            return _app;
         }
 
-        [[nodiscard]] PoolString GetGameName() const {
-            return _gameName;
+        [[nodiscard]] PoolString GetAppName() const {
+            return _appName;
         }
 
         [[nodiscard]] bool IsControllable() const {
@@ -54,7 +54,7 @@ namespace BECore {
             return _stateVersion;
         }
 
-        /// The state as indented JSON, or `code: message` when WriteState() failed; empty for a game that is not controllable
+        /// The state as indented JSON, or `code: message` when WriteState() failed; empty for an app that is not controllable
         [[nodiscard]] const String& GetStateText() const {
             return _stateText;
         }
@@ -77,7 +77,7 @@ namespace BECore {
         /// Performs the action at @p index of GetActions(); the outcome (or the error) becomes the last result
         void Perform(size_t index);
 
-        /// IControllableApp::Reset with no options for a controllable game, IApp::Reset otherwise
+        /// IControllableApp::Reset with no options for a controllable app, IApp::Reset otherwise
         void Reset();
 
         /**
@@ -107,9 +107,9 @@ namespace BECore {
         void RebuildVisible();
         void SetResult(String text, bool isError);
 
-        IApp* _game = nullptr;
+        IApp* _app = nullptr;
         IControllableApp* _controllable = nullptr;
-        PoolString _gameName;
+        PoolString _appName;
         uint64_t _stateVersion = 0;
         bool _synced = false;
 
@@ -126,6 +126,6 @@ namespace BECore {
 
     /// The label of an action: `type key=value ...` when it is an object with a string `type` (the Console's syntax, the other members in byte
     /// order of their keys), else its text as written
-    [[nodiscard]] String FormatGameActionLabel(JsonView action);
+    [[nodiscard]] String FormatAppActionLabel(JsonView action);
 
 }  // namespace BECore

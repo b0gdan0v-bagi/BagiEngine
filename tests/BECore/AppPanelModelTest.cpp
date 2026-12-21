@@ -16,7 +16,7 @@ namespace BECore::Tests {
         String LabelOf(StringView action) {
             const JsonDoc doc(action);
             EXPECT_TRUE(doc.IsParsed());
-            return FormatGameActionLabel(doc);
+            return FormatAppActionLabel(doc);
         }
 
     }  // namespace
@@ -24,7 +24,7 @@ namespace BECore::Tests {
     TEST(AppPanelModelTest, NoGameShowsNothing) {
         AppPanelModel model;
         EXPECT_TRUE(model.Sync(nullptr));
-        EXPECT_EQ(model.GetGame(), nullptr);
+        EXPECT_EQ(model.GetApp(), nullptr);
         EXPECT_FALSE(model.IsControllable());
         EXPECT_TRUE(model.GetActions().empty());
         EXPECT_TRUE(model.GetMethods().empty());
@@ -36,7 +36,7 @@ namespace BECore::Tests {
         AppPanelModel model;
         ASSERT_TRUE(model.Sync(&game));
         EXPECT_TRUE(model.IsControllable());
-        EXPECT_EQ(model.GetGameName(), "FakeControllable"_intern);
+        EXPECT_EQ(model.GetAppName(), "FakeControllable"_intern);
         EXPECT_TRUE(Contains(model.GetStateText(), "\"counter\": 0"));
         ASSERT_EQ(model.GetActions().size(), 1u);
         EXPECT_EQ(ViewOf(model.GetActions()[0].label), "inc");

@@ -71,7 +71,7 @@ namespace BECore {
 
     }  // namespace
 
-    String FormatGameActionLabel(JsonView action) {
+    String FormatAppActionLabel(JsonView action) {
         const Optional<JsonView> typeView = action.Find(kKeyType);
         String label;
         if (!typeView || !typeView->ReadText(label)) {
@@ -100,19 +100,19 @@ namespace BECore {
         return label;
     }
 
-    bool AppPanelModel::Sync(IApp* game) {
-        IControllableApp* controllable = game != nullptr ? game->AsControllable() : nullptr;
+    bool AppPanelModel::Sync(IApp* app) {
+        IControllableApp* controllable = app != nullptr ? app->AsControllable() : nullptr;
         const uint64_t stateVersion = controllable != nullptr ? controllable->GetStateVersion() : 0;
-        if (_synced && game == _game && controllable == _controllable && stateVersion == _stateVersion) {
+        if (_synced && app == _app && controllable == _controllable && stateVersion == _stateVersion) {
             return false;
         }
-        const bool gameChanged = !_synced || game != _game;
+        const bool appChanged = !_synced || app != _app;
         _synced = true;
-        _game = game;
+        _app = app;
         _controllable = controllable;
         _stateVersion = stateVersion;
-        if (gameChanged) {
-            _gameName = game != nullptr ? game->GetName() : PoolString();
+        if (appChanged) {
+            _appName = app != nullptr ? app->GetName() : PoolString();
             _lastResult.clear();
             _lastResultError = false;
         }
@@ -140,18 +140,18 @@ namespace BECore {
                     _actions.reserve(actions.Size());
                     for (const JsonView action : actions.Items()) {
                         const StringView raw = action.Raw();
-                        _actions.push_back({FormatGameActionLabel(action), String(raw.data(), raw.size())});
+                        _actions.push_back({FormatAppActionLabel(action), String(raw.data(), raw.size())});
                     }
                 }
             }
         }
         RebuildVisible();
 
-        if (_game == nullptr) {
+        if (_app == nullptr) {
             return;
         }
         const TypeRegistry& registry = TypeRegistry::GetInstance();
-        const TypedRef object = TypedRef::Of(*_game, registry);
+        const TypedRef object = TypedRef::Of(*_app, registry);
         for (const TypeInfo* info = object.type; info != nullptr; info = registry.Parent(*info)) {
             for (const MethodDesc& method : info->methods) {
                 bool shadowed = false;
@@ -228,14 +228,14 @@ namespace BECore {
             }
             return;
         }
-        if (_game != nullptr) {
-            _game->Reset();
+        if (_app != nullptr) {
+            _app->Reset();
             SetResult(String(kOk), false);
         }
     }
 
     void AppPanelModel::Call(size_t index, StringView arguments) {
-        if (_game == nullptr || index >= _methods.size()) {
+        if (_app == nullptr || index >= _methods.size()) {
             return;
         }
         auto params = ParseConsoleParams(arguments);
@@ -249,7 +249,7 @@ namespace BECore {
         String resultText;
         JsonWriter resultWriter(resultText);
         JsonStreamSerializer writer(resultWriter);
-        const auto called = CallMethod(TypedRef::Of(*_game, registry), _methods[index].name, reader, writer, registry);
+        const auto called = CallMethod(TypedRef::Of(*_app, registry), _methods[index].name, reader, writer, registry);
         if (!called) {
             SetResult(Format("{}: {}", EnumUtils<CallStatus>::ToString(called.error().status), called.error().message), true);
             return;

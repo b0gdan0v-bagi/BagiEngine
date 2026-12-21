@@ -18,7 +18,7 @@ namespace BECore {
 
     namespace {
 
-        /// The level a bindings document reaches the active game by
+        /// The level a bindings document reaches the active app by
         constexpr StringView kAppSourceName = "app";
 
     }  // namespace
@@ -30,19 +30,19 @@ namespace BECore {
         _appSource = GetBindingSources().Register(kAppSourceName, [this] { return _active ? TypedRef::Of(*_active) : TypedRef{}; });
 
         const auto& metas = AbstractFactory<IApp>::GetInstance().GetRegisteredTypes();
-        _games.reserve(metas.size());
+        _apps.reserve(metas.size());
         for (const auto& meta : metas) {
-            auto game = AbstractFactory<IApp>::GetInstance().Create(meta);
-            if (!game) {
+            auto app = AbstractFactory<IApp>::GetInstance().Create(meta);
+            if (!app) {
                 LOG_ERROR("AppManager: failed to create IApp of type '{}'", meta.typeName);
                 continue;
             }
-            _games.push_back(std::move(game));
+            _apps.push_back(std::move(app));
         }
 
-        LOG_INFO("AppManager: registered {} app(s)", _games.size());
+        LOG_INFO("AppManager: registered {} app(s)", _apps.size());
 
-        if (_games.empty()) {
+        if (_apps.empty()) {
             LOG_INFO("AppManager: no apps registered, nothing to activate");
             return;
         }
@@ -57,12 +57,12 @@ namespace BECore {
         }
 
         if (defaultName.Empty()) {
-            defaultName = _games.front()->GetName();
+            defaultName = _apps.front()->GetName();
             LOG_INFO("AppManager: defaultApp not set, falling back to '{}'", defaultName.ToStringView());
         }
 
         SwitchTo(defaultName);
-        // A Play asked for at start-up begins here, so the recording finds a running game
+        // A Play asked for at start-up begins here, so the recording finds a running app
         CoreManager::GetPlaySession().ApplyRequests(CoreManager::GetWidgetManager().GetMode());
         StartRecordingFromCommandLine();
     }
@@ -76,7 +76,7 @@ namespace BECore {
         StopActive();
         _active.Reset();
         _selected.Reset();
-        _games.clear();
+        _apps.clear();
     }
 
     void AppManager::SwitchTo(PoolString name) {
@@ -85,7 +85,7 @@ namespace BECore {
             return;
         }
 
-        auto next = FindGame(name);
+        auto next = FindApp(name);
         if (!next) {
             LOG_ERROR("AppManager: no registered app named '{}'", name.ToStringView());
             return;
@@ -115,7 +115,7 @@ namespace BECore {
 
     void AppManager::StopPlay() {
         if (_active && SessionRecorder::GetInstance().IsRecording()) {
-            // A file is of one run of a game
+            // A file is of one run of an app
             LOG_INFO("The recording ended: the app '{}' stops", _active->GetName().ToStringView());
             SessionRecorder::GetInstance().Stop();
         }
@@ -138,7 +138,7 @@ namespace BECore {
         }
 
 #if BE_WITH_EDITOR
-        // A Start() that switched games again has had its target activated by that inner call
+        // A Start() that switched apps again has had its target activated by that inner call
         if (!_editorTools.IsActive()) {
             _editorTools.Activate(*_active, CoreManager::GetControlService());
         }
@@ -149,7 +149,7 @@ namespace BECore {
 
     void AppManager::StopActive() {
 #if BE_WITH_EDITOR
-        _editorTools.Clear();  // before Stop(): no command may run in a game that is stopping
+        _editorTools.Clear();  // before Stop(): no command may run in an app that is stopping
 #endif
         if (_active) {
             BE_MEM_TAG(App);
@@ -164,10 +164,10 @@ namespace BECore {
         }
     }
 
-    IntrusivePtr<IApp> AppManager::FindGame(PoolString name) const {
-        for (const auto& game : _games) {
-            if (game && game->GetName() == name) {
-                return game;
+    IntrusivePtr<IApp> AppManager::FindApp(PoolString name) const {
+        for (const auto& app : _apps) {
+            if (app && app->GetName() == name) {
+                return app;
             }
         }
         return {};

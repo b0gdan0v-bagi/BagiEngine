@@ -71,7 +71,7 @@ namespace BECore::Tests {
 
             _panelHandle = _sources.Register("panel", [this] { return _panel.GetObject(); });
             _gameHandle = _sources.Register("app", [this] { return _active.GetObject(); });
-            SetGame(&_game);
+            SetApp(&_game);
         }
 
         void TearDown() override {
@@ -83,9 +83,9 @@ namespace BECore::Tests {
             SetActiveImGuiFonts({});
         }
 
-        void SetGame(IApp* game) {
-            _panel.SetGame(game);
-            _active.SetGame(game);
+        void SetApp(IApp* game) {
+            _panel.SetApp(game);
+            _active.SetApp(game);
             Settle();
         }
 
@@ -234,7 +234,7 @@ namespace BECore::Tests {
 
     TEST_F(AppPanelAssetTest, AGameThatIsNotControllableHasNoActionsOrState) {
         FakePlainGame plain;
-        SetGame(&plain);
+        SetApp(&plain);
 
         EXPECT_EQ(Find("##appActionFilter"), nullptr);
         EXPECT_EQ(Find("State"), nullptr);
@@ -242,7 +242,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetTest, WithNoGameTheWindowHoldsTheEmptyStateOnly) {
-        SetGame(nullptr);
+        SetApp(nullptr);
 
         EXPECT_NE(ImGui::FindWindowByName(_windowName.c_str()), nullptr);
         EXPECT_EQ(Find("Reset"), nullptr);

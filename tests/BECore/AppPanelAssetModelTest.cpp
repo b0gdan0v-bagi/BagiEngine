@@ -48,7 +48,7 @@ namespace BECore::Tests {
     };
 
     TEST_F(AppPanelAssetModelTest, TheViewOfAControllableGameHasItsNameVersionActionsAndState) {
-        _model.SetGame(&_game);
+        _model.SetApp(&_game);
 
         EXPECT_TRUE(View().hasApp);
         EXPECT_TRUE(View().isControllable);
@@ -66,7 +66,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetModelTest, TheFilterTypedIntoTheViewNarrowsTheActions) {
-        _model.SetGame(&_game);
+        _model.SetApp(&_game);
 
         Edit().filter = "zzz";
         _model.Update();
@@ -83,7 +83,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetModelTest, PerformByIndexChangesTheGameAndShowsTheResult) {
-        _model.SetGame(&_game);
+        _model.SetApp(&_game);
 
         EXPECT_TRUE(Run(EditorCommandIds::kAppPanelPerform, "0"));
 
@@ -96,7 +96,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetModelTest, AnArgumentThatIsNoIndexOrIsPastTheListDoesNothing) {
-        _model.SetGame(&_game);
+        _model.SetApp(&_game);
 
         for (const char* argument : {"", "x", "-1", "1", "99999999999999999999", "0 "}) {
             EXPECT_TRUE(Run(EditorCommandIds::kAppPanelPerform, argument)) << argument;
@@ -112,7 +112,7 @@ namespace BECore::Tests {
     TEST_F(AppPanelAssetModelTest, ResetByCommandStartsTheGameOver) {
         _game.counter = 4;
         ++_game.version;
-        _model.SetGame(&_game);
+        _model.SetApp(&_game);
 
         EXPECT_TRUE(Run(EditorCommandIds::kAppPanelReset));
 
@@ -122,7 +122,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetModelTest, ACallRunsTheMethodWithTheArgumentsTypedInItsRow) {
-        _model.SetGame(&_game);
+        _model.SetApp(&_game);
         const size_t row = MethodRow(View(), "AddToCounter");
         EXPECT_TRUE(View().methods[row].callable);
         EXPECT_TRUE(View().methods[row].hasParams);
@@ -140,7 +140,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetModelTest, TheArgumentsTypedForAMethodSurviveAStateChangeAndAreDroppedWithAnotherGame) {
-        _model.SetGame(&_game);
+        _model.SetApp(&_game);
         const size_t row = MethodRow(View(), "AddToCounter");
         Edit().methods[row].arguments = "amount=2";
 
@@ -149,13 +149,13 @@ namespace BECore::Tests {
         EXPECT_EQ(View().methods[row].arguments, "amount=2");
 
         FakeControllableGame other;
-        _model.SetGame(&other);
+        _model.SetApp(&other);
         EXPECT_TRUE(View().methods[MethodRow(View(), "AddToCounter")].arguments.empty());
     }
 
     TEST_F(AppPanelAssetModelTest, AGameThatIsNotControllableHasNoActionsOrState) {
         FakePlainGame plain;
-        _model.SetGame(&plain);
+        _model.SetApp(&plain);
 
         EXPECT_TRUE(View().hasApp);
         EXPECT_FALSE(View().isControllable);
@@ -171,7 +171,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetModelTest, NoGameShowsOnlyTheEmptyState) {
-        _model.SetGame(nullptr);
+        _model.SetApp(nullptr);
 
         EXPECT_FALSE(View().hasApp);
         EXPECT_FALSE(View().isControllable);
@@ -187,7 +187,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetModelTest, ACommandOfAnotherModelIsNotTaken) {
-        _model.SetGame(&_game);
+        _model.SetApp(&_game);
 
         EXPECT_FALSE(_model.RunCommand("fileChanges.rescan", ""));
         EXPECT_FALSE(_model.RunCommand("appPanel.unknown", "0"));
@@ -195,7 +195,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetModelTest, AChangeOfTheGameOutsideThePanelShowsOnTheNextUpdate) {
-        _model.SetGame(&_game);
+        _model.SetApp(&_game);
 
         _game.counter = 7;
         ++_game.version;
@@ -207,10 +207,10 @@ namespace BECore::Tests {
 
     TEST_F(AppPanelAssetModelTest, TheSourceOfTheGameGivesTheGameItselfAndNothingWithoutOne) {
         ActiveAppSourceModel source;
-        source.SetGame(nullptr);
+        source.SetApp(nullptr);
         EXPECT_FALSE(source.GetObject());
 
-        source.SetGame(&_game);
+        source.SetApp(&_game);
         const TypedRef object = source.GetObject();
         ASSERT_TRUE(object);
         EXPECT_EQ(object.object, static_cast<void*>(&_game));
@@ -218,7 +218,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetModelTest, ASteadyUpdateAllocatesNothing) {
-        _model.SetGame(&_game);
+        _model.SetApp(&_game);
         _model.Update();
 
         ExpectNoAllocations([&] {

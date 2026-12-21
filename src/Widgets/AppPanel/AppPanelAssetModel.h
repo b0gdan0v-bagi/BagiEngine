@@ -8,16 +8,16 @@
 
 namespace BECore {
 
-    /// The game a model of the App panel works on: the active one of `AppManager`, or the one a test fixed
+    /// The app a model of the App panel works on: the active one of `AppManager`, or the one a test fixed
     class AppChoice {
     public:
         [[nodiscard]] IApp* Get() const;
 
-        /// Fixes the game (null: none); the pointer must outlive the model. Tests only: it keeps them off `AppManager`
-        void Fix(IApp* game);
+        /// Fixes the app (null: none); the pointer must outlive the model. Tests only: it keeps them off `AppManager`
+        void Fix(IApp* app);
 
     private:
-        IApp* _game = nullptr;
+        IApp* _app = nullptr;
         bool _fixed = false;
     };
 
@@ -29,7 +29,7 @@ namespace BECore {
         BE_REFLECT_FIELD uint32_t index = 0;
     };
 
-    /// A row of the methods of the game; `arguments` is what the user typed for it and survives every rebuild of the other rows
+    /// A row of the methods of the app; `arguments` is what the user typed for it and survives every rebuild of the other rows
     struct AppPanelMethodRow {
         BE_CLASS(AppPanelMethodRow)
 
@@ -59,7 +59,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool noActionsLegal = false;
         BE_REFLECT_FIELD bool noActionMatches = false;
         BE_REFLECT_FIELD bool showActionsList = false;
-        /// The name behind the game icon: a text of the format has no icon of its own
+        /// The name behind the gamepad icon: a text of the format has no icon of its own
         BE_REFLECT_FIELD String appName;
         BE_REFLECT_FIELD String versionText;
         BE_REFLECT_FIELD String countText;
@@ -75,8 +75,8 @@ namespace BECore {
      *
      * Commands: `appPanel.reset`, `appPanel.perform` and `appPanel.call` (the argument is the `index` of an action or method row; a text that is no
      * index, or one past the list, does nothing) and `appPanel.copyState` (the one ImGui call). The view is rebuilt only when the model's version
-     * moved (a new state, a filter, a result), so a steady frame allocates nothing; the typed `arguments` of the method rows are kept until the game
-     * or its method count changes. The active game is read at every `Update` and command, never kept past it.
+     * moved (a new state, a filter, a result), so a steady frame allocates nothing; the typed `arguments` of the method rows are kept until the app
+     * or its method count changes. The active app is read at every `Update` and command, never kept past it.
      */
     class AppPanelAssetModel : public IPanelModel {
         BE_CLASS(AppPanelAssetModel)
@@ -87,8 +87,8 @@ namespace BECore {
         void Update() override;
         bool RunCommand(StringView id, StringView argument) override;
 
-        /// The game the panel shows instead of the active one of `AppManager`. It must outlive the model
-        void SetGame(IApp* game);
+        /// The app the panel shows instead of the active one of `AppManager`. It must outlive the model
+        void SetApp(IApp* app);
 
         [[nodiscard]] const AppPanelView& GetView() const {
             return _view;
@@ -101,7 +101,7 @@ namespace BECore {
         AppPanelModel _model;
         AppPanelView _view;
         AppChoice _choice;
-        const IApp* _methodsGame = nullptr;
+        const IApp* _methodsApp = nullptr;
         uint64_t _builtVersion = 0;
         bool _viewBuilt = false;
     };
@@ -109,7 +109,7 @@ namespace BECore {
     /**
      * @brief The source `app` of the App panel: the active app itself, for `PanelFields bind="app"`
      *
-     * `GetObject()` finds the game again at every read, so a game switched while the panel is open is followed and a game that is gone gives no
+     * `GetObject()` finds the app again at every read, so an app switched while the panel is open is followed and an app that is gone gives no
      * object. It has no command.
      */
     class ActiveAppSourceModel : public IPanelModel {
@@ -120,8 +120,8 @@ namespace BECore {
         [[nodiscard]] TypedRef GetObject() override;
         bool RunCommand(StringView id, StringView argument) override;
 
-        /// The game this source gives instead of the active one of `AppManager`. It must outlive the model
-        void SetGame(IApp* game);
+        /// The app this source gives instead of the active one of `AppManager`. It must outlive the model
+        void SetApp(IApp* app);
 
     private:
         AppChoice _choice;

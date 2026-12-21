@@ -19,11 +19,11 @@ namespace BECore {
     }  // namespace
 
     IApp* AppChoice::Get() const {
-        return _fixed ? _game : AppManager::GetInstance().GetActive();
+        return _fixed ? _app : AppManager::GetInstance().GetActive();
     }
 
-    void AppChoice::Fix(IApp* game) {
-        _game = game;
+    void AppChoice::Fix(IApp* app) {
+        _app = app;
         _fixed = true;
     }
 
@@ -31,8 +31,8 @@ namespace BECore {
         return TypedRef::Of(_view);
     }
 
-    void AppPanelAssetModel::SetGame(IApp* game) {
-        _choice.Fix(game);
+    void AppPanelAssetModel::SetApp(IApp* app) {
+        _choice.Fix(app);
         Refresh();
     }
 
@@ -58,7 +58,7 @@ namespace BECore {
         if (!reset && !perform && !call && !copyState) {
             return false;
         }
-        // The game may have changed since the last Update; the model must not act on a game that is gone
+        // The app may have changed since the last Update; the model must not act on an app that is gone
         Refresh();
         if (reset) {
             _model.Reset();
@@ -76,15 +76,15 @@ namespace BECore {
     }
 
     void AppPanelAssetModel::RebuildView() {
-        const IApp* game = _model.GetGame();
+        const IApp* app = _model.GetApp();
         const bool controllable = _model.IsControllable();
         const Vector<AppPanelAction>& actions = _model.GetActions();
         const Vector<size_t>& visible = _model.GetVisibleActions();
         const Vector<AppPanelMethod>& methods = _model.GetMethods();
 
-        _view.hasApp = game != nullptr;
+        _view.hasApp = app != nullptr;
         _view.isControllable = controllable;
-        _view.notControllable = game != nullptr && !controllable;
+        _view.notControllable = app != nullptr && !controllable;
         _view.showMethods = !methods.empty();
         _view.hasResult = !_model.GetLastResult().empty();
         _view.resultOk = _view.hasResult && !_model.IsLastResultError();
@@ -94,9 +94,9 @@ namespace BECore {
         _view.showActionsList = !visible.empty();
 
         _view.appName.clear();
-        if (game != nullptr) {
+        if (app != nullptr) {
             _view.appName.append(ICON_LC_GAMEPAD_2 " ");
-            const StringView name = _model.GetGameName().ToStringView();
+            const StringView name = _model.GetAppName().ToStringView();
             _view.appName.append(name.data(), name.size());
         }
         _view.versionText.clear();
@@ -113,9 +113,9 @@ namespace BECore {
             _view.actions[i].index = static_cast<uint32_t>(visible[i]);
         }
 
-        // What the user typed for a method stays while the game and its methods stay
-        if (_methodsGame != game || _view.methods.size() != methods.size()) {
-            _methodsGame = game;
+        // What the user typed for a method stays while the app and its methods stay
+        if (_methodsApp != app || _view.methods.size() != methods.size()) {
+            _methodsApp = app;
             _view.methods.clear();
             _view.methods.resize(methods.size());
         }
@@ -132,16 +132,16 @@ namespace BECore {
     }
 
     TypedRef ActiveAppSourceModel::GetObject() {
-        IApp* game = _choice.Get();
-        return game != nullptr ? TypedRef::Of(*game) : TypedRef{};
+        IApp* app = _choice.Get();
+        return app != nullptr ? TypedRef::Of(*app) : TypedRef{};
     }
 
     bool ActiveAppSourceModel::RunCommand(StringView /*id*/, StringView /*argument*/) {
         return false;
     }
 
-    void ActiveAppSourceModel::SetGame(IApp* game) {
-        _choice.Fix(game);
+    void ActiveAppSourceModel::SetApp(IApp* app) {
+        _choice.Fix(app);
     }
 
 }  // namespace BECore

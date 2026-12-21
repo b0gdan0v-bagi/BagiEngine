@@ -11,11 +11,11 @@ namespace BECore {
     class AppEditorTools;
 
     /**
-     * @brief Runs the game commands the editor asks for (EditorCommandEvent with a control method of the registry) and toggles a game panel for the id
+     * @brief Runs the app commands the editor asks for (EditorCommandEvent with a control method of the registry) and toggles an app panel for the id
      * of its palette row.
      *
      * A command without parameters runs inside the event; one with parameters opens a modal form first. The result or the error is a toast and a log line.
-     * A command may switch the game inside its call. The form belongs to the registry it was opened on: it closes when the registry's version moves.
+     * A command may switch the app inside its call. The form belongs to the registry it was opened on: it closes when the registry's version moves.
      */
     class AppCommandRunner : public SubscriptionHolder {
     public:

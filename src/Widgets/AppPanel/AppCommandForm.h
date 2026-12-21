@@ -18,7 +18,7 @@ namespace BECore {
     };
 
     /**
-     * @brief What a person types for the parameters of a game command, and the JSON arguments made of it. No ImGui.
+     * @brief What a person types for the parameters of an app command, and the JSON arguments made of it. No ImGui.
      *
      * It keeps copies of the parameters, so it outlives the command it was made for.
      */

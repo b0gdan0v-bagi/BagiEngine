@@ -80,7 +80,7 @@ namespace BECore {
      * @brief Reads a replay file.
      *
      * The text is untrusted (a person or a model edits these files): the first reason it cannot be used is returned with its
-     * line, and nothing aborts. Blank lines are skipped. The first entry has to be a `reset`: the file is of one game from a start. Each line is
+     * line, and nothing aborts. Blank lines are skipped. The first entry has to be a `reset`: the file is of one app from a start. Each line is
      * read over a JsonTape, never a DOM; `params` and `outcome` are kept as the compact text of their value, so a hand-edited line with blanks reads
      * as its compact form and of two equal keys the first counts.
      */

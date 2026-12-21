@@ -24,34 +24,34 @@ namespace BECore {
 
     namespace {
 
-        struct ActiveGame {
-            IApp* game = nullptr;
+        struct ActiveApp {
+            IApp* app = nullptr;
             IControllableApp* control = nullptr;
         };
 
-        /// The active game with its control interface, or the error to answer with
-        std::expected<ActiveGame, ControlError> FindActiveControllable() {
-            IApp* game = AppManager::GetInstance().GetActive();
-            if (game == nullptr) {
+        /// The active app with its control interface, or the error to answer with
+        std::expected<ActiveApp, ControlError> FindActiveControllable() {
+            IApp* app = AppManager::GetInstance().GetActive();
+            if (app == nullptr) {
                 return std::unexpected(MakeNoActiveAppError());
             }
-            IControllableApp* control = game->AsControllable();
+            IControllableApp* control = app->AsControllable();
             if (control == nullptr) {
-                return std::unexpected(MakeControlError(AppControlErrors::kNotControllable, Format("the app '{}' cannot be controlled from outside", game->GetName().ToStringView())));
+                return std::unexpected(MakeControlError(AppControlErrors::kNotControllable, Format("the app '{}' cannot be controlled from outside", app->GetName().ToStringView())));
             }
-            return ActiveGame{game, control};
+            return ActiveApp{app, control};
         }
 
-        /// The answer of a call that changed the active game and says nothing else
-        AppVersionAnswer MakeVersionAnswer(const ActiveGame& active) {
+        /// The answer of a call that changed the active app and says nothing else
+        AppVersionAnswer MakeVersionAnswer(const ActiveApp& active) {
             AppVersionAnswer answer;
-            answer.app = active.game->GetName();
+            answer.app = active.app->GetName();
             answer.version = active.control->GetStateVersion();
             return answer;
         }
 
         /**
-         * Publishes `state_changed` at the end of a frame when the state version of the active game moved since the
+         * Publishes `state_changed` at the end of a frame when the state version of the active app moved since the
          * last look. It sees every change: an action of a client, a reset, a click of a person. The first look only
          * records the version, because there is nothing to compare with and no client can have missed anything.
          */
@@ -60,7 +60,7 @@ namespace BECore {
             explicit StateChangeWatcher(ControlService& service) : _service(service) {}
 
             void OnFrameEnd() {
-                // Asked first: with no game, as in every frame of an editing editor, the error of FindActiveControllable() would be made only to be dropped
+                // Asked first: with no app, as in every frame of an editing editor, the error of FindActiveControllable() would be made only to be dropped
                 if (AppManager::GetInstance().GetActive() == nullptr) {
                     _seen.reset();
                     return;
@@ -71,9 +71,9 @@ namespace BECore {
                     return;
                 }
 
-                const PoolString name = active->game->GetName();
+                const PoolString name = active->app->GetName();
                 const uint64_t version = active->control->GetStateVersion();
-                if (_seen && _seen->game == name && _seen->version == version) {
+                if (_seen && _seen->app == name && _seen->version == version) {
                     return;
                 }
                 const bool firstLook = !_seen;
@@ -87,7 +87,7 @@ namespace BECore {
                 JsonWriter stateWriter(_state);
                 const bool hasState = active->control->WriteState(stateWriter).has_value() && stateWriter.IsComplete();
                 AppStateAnswer answer;
-                answer.app = active->game->GetName();
+                answer.app = active->app->GetName();
                 if (hasState) {
                     answer.state = JsonPayload::Text(_state);
                 }
@@ -97,7 +97,7 @@ namespace BECore {
 
         private:
             struct Seen {
-                PoolString game;
+                PoolString app;
                 uint64_t version = 0;
             };
 
@@ -107,11 +107,11 @@ namespace BECore {
         };
 
         /// `get_state` as a document, {"app", "state", "version"}, written into @p out (cleared first): what the `pointer` of `run_until` is evaluated against
-        std::expected<void, ControlError> WriteStateDocument(const ActiveGame& active, String& out) {
+        std::expected<void, ControlError> WriteStateDocument(const ActiveApp& active, String& out) {
             out.clear();
             JsonWriter writer(out);
             writer.BeginObject();
-            writer.Member("app", active.game->GetName());
+            writer.Member("app", active.app->GetName());
             writer.Key("state");
             if (auto written = active.control->WriteState(writer); !written) {
                 return std::unexpected(written.error());
@@ -150,16 +150,16 @@ namespace BECore {
 
             // Look the name up instead of interning it: a client must not grow the PoolString table
             AppManager& manager = AppManager::GetInstance();
-            for (const IntrusivePtr<IApp>& game : manager.GetAll()) {
-                if (game->GetName().ToStringView() == StringView(name->c_str(), name->size())) {
-                    if (manager.GetSelected() != game.Get() && SessionRecorder::GetInstance().IsRecording()) {
-                        // A file is of one game
-                        LOG_INFO("The recording ended: the app switches to '{}'", game->GetName().ToStringView());
+            for (const IntrusivePtr<IApp>& app : manager.GetAll()) {
+                if (app->GetName().ToStringView() == StringView(name->c_str(), name->size())) {
+                    if (manager.GetSelected() != app.Get() && SessionRecorder::GetInstance().IsRecording()) {
+                        // A file is of one app
+                        LOG_INFO("The recording ended: the app switches to '{}'", app->GetName().ToStringView());
                         SessionRecorder::GetInstance().Stop();
                     }
-                    manager.SwitchTo(game->GetName());
+                    manager.SwitchTo(app->GetName());
                     AppSwitchAnswer answer;
-                    answer.active = game->GetName();
+                    answer.active = app->GetName();
                     call.ReplyObject(answer);
                     return;
                 }
@@ -168,17 +168,17 @@ namespace BECore {
         }
 
         void HandleReset(ControlCall& call) {
-            IApp* game = AppManager::GetInstance().GetActive();
-            if (game == nullptr) {
+            IApp* app = AppManager::GetInstance().GetActive();
+            if (app == nullptr) {
                 call.Fail(MakeNoActiveAppError());
                 return;
             }
 
-            IControllableApp* control = game->AsControllable();
+            IControllableApp* control = app->AsControllable();
             if (control == nullptr) {
                 AppManager::GetInstance().ResetActive();
                 AppVersionAnswer answer;
-                answer.app = game->GetName();
+                answer.app = app->GetName();
                 call.ReplyObject(answer);
                 return;
             }
@@ -187,7 +187,7 @@ namespace BECore {
                 call.Fail(reset.error());
                 return;
             }
-            call.ReplyObject(MakeVersionAnswer(ActiveGame{game, control}));
+            call.ReplyObject(MakeVersionAnswer(ActiveApp{app, control}));
         }
 
         void HandleGetState(ControlCall& call) {
@@ -198,7 +198,7 @@ namespace BECore {
             }
             const auto writeState = [&](JsonWriter& writer) { return active->control->WriteState(writer); };
             AppStateAnswer answer;
-            answer.app = active->game->GetName();
+            answer.app = active->app->GetName();
             answer.state = JsonPayload::Streamed(writeState);
             answer.version = active->control->GetStateVersion();
             call.ReplyObject(answer);
@@ -213,7 +213,7 @@ namespace BECore {
             const auto writeActions = [&](JsonWriter& writer) { return active->control->WriteActions(writer); };
             AppActionsAnswer answer;
             answer.actions = JsonPayload::Streamed(writeActions);
-            answer.app = active->game->GetName();
+            answer.app = active->app->GetName();
             answer.version = active->control->GetStateVersion();
             call.ReplyObject(answer);
         }
@@ -230,7 +230,7 @@ namespace BECore {
                 return;
             }
             AppActionAnswer answer;
-            answer.app = active->game->GetName();
+            answer.app = active->app->GetName();
             answer.outcome = JsonPayload::Text(outcome);
             answer.version = active->control->GetStateVersion();  // the one after the action
             call.ReplyObject(answer);
@@ -301,11 +301,11 @@ namespace BECore {
             ControlService::PublishObserverId observer = ControlService::kNoPublishObserver;
             bool eventSeen = false;
 
-            // What `get_state` answers, read again only when the game or its state version moved
+            // What `get_state` answers, read again only when the app or its state version moved
             String documentText;
             JsonTape documentTape;
             bool hasDocument = false;
-            String documentGame;
+            String documentApp;
             uint64_t documentVersion = 0;
         };
 
@@ -408,7 +408,7 @@ namespace BECore {
             return {};
         }
 
-        /// The reason a condition is met, or nullopt while it is not; an error when the game cannot be read any more
+        /// The reason a condition is met, or nullopt while it is not; an error when the app cannot be read any more
         std::expected<Optional<PoolString>, ControlError> EvaluateRunUntil(RunUntilState& state) {
             if (state.kind == RunUntilKind::Event) {
                 return state.eventSeen ? Optional<PoolString>(RunUntilNames::event) : Optional<PoolString>();
@@ -423,8 +423,8 @@ namespace BECore {
                 return version != state.startVersion ? Optional<PoolString>(RunUntilNames::versionMoved) : Optional<PoolString>();
             }
 
-            const StringView game = active->game->GetName().ToStringView();
-            if (!state.hasDocument || version != state.documentVersion || game != StringView(state.documentGame)) {
+            const StringView app = active->app->GetName().ToStringView();
+            if (!state.hasDocument || version != state.documentVersion || app != StringView(state.documentApp)) {
                 // Not yet marked as read: a document that fails below is written again by the next look
                 state.hasDocument = false;
                 if (auto written = WriteStateDocument(*active, state.documentText); !written) {
@@ -434,7 +434,7 @@ namespace BECore {
                     return std::unexpected(MakeControlError(ControlErrors::kInternalError, Format("the state cannot be read as a document: {}", taped.error().message)));
                 }
                 state.hasDocument = true;
-                state.documentGame = String(game);
+                state.documentApp = String(app);
                 state.documentVersion = version;
             }
             const auto found = FindJsonPointer(JsonView(state.documentTape, 0), state.pointer);
@@ -444,7 +444,7 @@ namespace BECore {
             return *found && JsonEquals(**found, JsonView(state.equalsTape, 0)) ? Optional<PoolString>(RunUntilNames::pointer) : Optional<PoolString>();
         }
 
-        /// The answer of a `run_until` that ended: the clock of `step`; the game is left out when none can be read (an `event` wait needs none)
+        /// The answer of a `run_until` that ended: the clock of `step`; the app is left out when none can be read (an `event` wait needs none)
         AppRunUntilAnswer MakeRunUntilAnswer(const RunUntilState& state, Optional<PoolString> reason) {
             AppRunUntilAnswer answer;
             static_cast<ControlClock&>(answer) = ControlClock::Read();
@@ -452,7 +452,7 @@ namespace BECore {
             answer.met = reason.has_value();
             answer.reason = reason;
             if (const auto active = FindActiveControllable()) {
-                answer.app = active->game->GetName();
+                answer.app = active->app->GetName();
                 answer.version = active->control->GetStateVersion();
             }
             return answer;
@@ -516,10 +516,10 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<void, ControlError> ControlledReset(IControllableApp& game, JsonView options) {
-        auto reset = game.Reset(options);
+    std::expected<void, ControlError> ControlledReset(IControllableApp& app, JsonView options) {
+        auto reset = app.Reset(options);
         if (reset && SessionRecorder::GetInstance().IsRecording()) {
-            const auto start = ReplayStartText(game);
+            const auto start = ReplayStartText(app);
             if (!start) {
                 LOG_WARNING("The recording keeps no start of the app: {}", start.error().message);
             }
@@ -529,10 +529,10 @@ namespace BECore {
         return reset;
     }
 
-    std::expected<void, ControlError> ControlledAction(IControllableApp& game, JsonView action, String& outcomeText) {
+    std::expected<void, ControlError> ControlledAction(IControllableApp& app, JsonView action, String& outcomeText) {
         outcomeText.clear();
         JsonWriter writer(outcomeText);
-        auto performed = game.PerformAction(action, writer);
+        auto performed = app.PerformAction(action, writer);
         if (performed && !writer.IsComplete()) {
             performed = std::unexpected(MakeControlError(ControlErrors::kInternalError, "the app answered an action without one complete outcome"));
         }
@@ -546,8 +546,8 @@ namespace BECore {
         return performed;
     }
 
-    std::expected<void, ControlError> ControlledSetState(IControllableApp& game, JsonView state) {
-        auto loaded = game.SetState(state);
+    std::expected<void, ControlError> ControlledSetState(IControllableApp& app, JsonView state) {
+        auto loaded = app.SetState(state);
         if (loaded) {
             SessionRecorder::GetInstance().ReportSetState(state);
         }
@@ -564,10 +564,10 @@ namespace BECore {
         service.RegisterHandler("set_state", HandleSetState);
         service.RegisterHandler("run_until", [&service](ControlCall& call) { HandleRunUntil(call, service); });
 
-        // Resolved on every request: the game that is active now, by its most derived type
+        // Resolved on every request: the app that is active now, by its most derived type
         service.Roots().Register(kAppRootName, ControlRoot{[] {
-                                     IApp* game = AppManager::GetInstance().GetActive();
-                                     return game == nullptr ? TypedRef{} : TypedRef::Of(*game);
+                                     IApp* app = AppManager::GetInstance().GetActive();
+                                     return app == nullptr ? TypedRef{} : TypedRef::Of(*app);
                                  }});
 
         service.DescribeMethod("list_apps", {"The registered apps and the active one", {}, /*quiet=*/true});
