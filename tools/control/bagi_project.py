@@ -1,4 +1,4 @@
-"""A new project folder for `BagiPlayer` (tools/player/CLAUDE.md), with what a data-only game needs before its editor can change anything: no
+"""A new project folder for `BagiPlayer` (tools/player/CLAUDE.md), with what a data-only app needs before its editor can change anything: no
 method of the control API creates a content file. Its content is written here, or copied from a template of tools/player/templates/.
 
 Standard library only.
@@ -149,7 +149,7 @@ def create_project(folder: str | Path, name: str, scenes: Sequence[str] | None =
     if not str(folder).strip():
         raise ProjectError("name the folder of the project")
     if not name.strip() or not name.isprintable():
-        raise ProjectError(f"the name of a game is a line of text, not {name!r}")
+        raise ProjectError(f"the name of an app is a line of text, not {name!r}")
     if template is not None:
         if scenes is not None:
             raise ProjectError("a template brings its own scenes: leave scenes out")

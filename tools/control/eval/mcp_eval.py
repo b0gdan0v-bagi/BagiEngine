@@ -7,7 +7,7 @@
     mcp_eval.py --list             the scenarios
 
 Per scenario one headless editor and an agent that sees only its MCP server (`eval_runner.py`); `--preset` picks the editor of each scenario's own
-game, `--exe` or `--app` one for all. A run prints its price first and asks;
+app, `--exe` or `--app` one for all. A run prints its price first and asks;
 `--yes` goes on. Exit codes: 0 no regression, 3 a regression against the baseline, 1 a run that could not be carried out (also a
 scenario `--validate` does not prove), 2 bad input, 77 skipped (no executable, no `claude`).
 """
@@ -34,8 +34,8 @@ from app_process import preset_executable  # noqa: E402
 
 EXIT_OK, EXIT_FAILED, EXIT_BAD_INPUT, EXIT_REGRESSION, EXIT_SKIPPED = 0, 1, 2, 3, 77
 SKIP_PREFIX = "skip:"
-DEFAULT_GAME = "BagiStress"
-PROJECT_GAME = "BagiPlayer"  # the one game whose editor opens a project folder (`ProjectGame`) that the templates' bindings name
+DEFAULT_APP = "BagiStress"
+PROJECT_APP = "BagiPlayer"  # the one app whose editor opens a project folder (`ProjectGame`) that the templates' bindings name
 DEFAULT_BUDGET_USD = 0.50  # the cap of one scenario run (`--max-budget-usd` of the CLI); the price line is this times the runs
 SCENARIO_FOLDER = Path(__file__).resolve().parent / "scenarios"
 DEFAULT_SCRATCH = Path(tempfile.gettempdir()) / "bagi-mcp-eval"  # outside every git work tree: the folders hold the MCP token
@@ -48,9 +48,9 @@ class InputError(Exception):
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--exe", help="the editor executable (a BagiStress, or a game, built with the editor)")
+    parser.add_argument("--exe", help="the editor executable (a BagiStress, or an app, built with the editor)")
     parser.add_argument("--preset", help="the build preset whose executable is meant (with --app)")
-    parser.add_argument("--app", help=f"the game of --preset for every scenario (default: per scenario, {DEFAULT_GAME}, {PROJECT_GAME} for a `project`, a `checkout`'s own game)")
+    parser.add_argument("--app", help=f"the app of --preset for every scenario (default: per scenario, {DEFAULT_APP}, {PROJECT_APP} for a `project`, a `checkout`'s own app)")
     parser.add_argument("--scenarios", default=str(SCENARIO_FOLDER), help="the folder of the scenario files")
     parser.add_argument("--group", help="comma-separated groups (the file stems)")
     parser.add_argument("--only", help="comma-separated scenario ids")
@@ -102,20 +102,20 @@ def select(args: argparse.Namespace) -> tuple[list[eval_scenarios.EvalScenario],
     return chosen, known
 
 
-def game_of(args: argparse.Namespace, item: eval_scenarios.EvalScenario) -> str:
-    """The game of --preset for one scenario: the given one, else the editor the scenario needs (a project, a game's checkout, or the stress app)."""
+def app_of(args: argparse.Namespace, item: eval_scenarios.EvalScenario) -> str:
+    """The app of --preset for one scenario: the given one, else the editor the scenario needs (a project, an app's checkout, or the stress app)."""
     if args.app:
         return args.app
     if item.checkout is not None:
         return item.checkout
-    return PROJECT_GAME if item.project is not None else DEFAULT_GAME
+    return PROJECT_APP if item.project is not None else DEFAULT_APP
 
 
 def executable(args: argparse.Namespace, item: eval_scenarios.EvalScenario) -> Path:
     if args.exe:
         return Path(args.exe)
     if args.preset:
-        return preset_executable(args.preset, game_of(args, item))
+        return preset_executable(args.preset, app_of(args, item))
     raise InputError("give --exe PATH or --preset P (with --app G)")
 
 

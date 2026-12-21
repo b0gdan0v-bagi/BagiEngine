@@ -66,7 +66,7 @@ def test_launch_wants_the_exe_or_the_preset_with_the_app(session, arguments):
 
 def test_launch_by_preset_names_the_missing_file(session, monkeypatch, tmp_path):
     monkeypatch.setattr(app_process, "REPOSITORY_ROOT", tmp_path)
-    with pytest.raises(SessionError, match=r"no game executable at .*build.*bin.*build the preset 'p'"):
+    with pytest.raises(SessionError, match=r"no app executable at .*build.*bin.*build the preset 'p'"):
         session.launch(preset="p", app="G")
 
 

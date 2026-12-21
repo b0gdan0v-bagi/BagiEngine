@@ -112,7 +112,7 @@ def test_the_script_tools_are_these():
 
 
 def test_the_context_tools_are_these():
-    assert CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
+    assert CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot", "view_variant", "app_docs")
 
 
 def test_the_guide_tool_is_this_one():
@@ -122,7 +122,7 @@ def test_the_guide_tool_is_this_one():
 def test_the_remote_tools_are_the_content_tools_two_context_tools_and_the_guide_with_no_art_file_script_or_group_tool():
     assert EDITOR_CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot")
     assert REMOTE_TOOLS == tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + EDITOR_CONTEXT_TOOLS + GUIDE_TOOLS
-    assert not set(REMOTE_TOOLS) & {*ARTGEN_TOOLS, *SCRIPT_TOOLS, "view_variant", "game_docs", "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
+    assert not set(REMOTE_TOOLS) & {*ARTGEN_TOOLS, *SCRIPT_TOOLS, "view_variant", "app_docs", "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
     assert not [name for name in REMOTE_TOOLS if name.startswith("script_")], "a client over a network writes no code into the editor's game"
 
 
@@ -133,7 +133,7 @@ def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_n
     run = ("play", "stop", "step", "status", "screenshot", "ui_tree", "ui_click", "click_at", "log_mark", "log_since")
     assert APP_TOOLS == tuple(name for name in CONTENT_TOOLS if name != "schema") + ("script_guide",) + assets + EDITOR_CONTEXT_TOOLS + commands + jobs + run + GUIDE_TOOLS + ("howto",)
     # The editor's own server plays and looks at the game itself (`run`); everything else of FORBIDDEN stays out of it
-    assert not set(APP_TOOLS) & {*ARTGEN_TOOLS, "script_run", "view_variant", "game_docs", "edit_begin", "edit_commit", "edit_rollback", *set(FORBIDDEN) - set(run)}
+    assert not set(APP_TOOLS) & {*ARTGEN_TOOLS, "script_run", "view_variant", "app_docs", "edit_begin", "edit_commit", "edit_rollback", *set(FORBIDDEN) - set(run)}
 
 
 def test_no_tool_that_runs_or_drives_a_game_is_allowed():

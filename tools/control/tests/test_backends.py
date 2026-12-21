@@ -144,4 +144,4 @@ def test_the_game_of_the_header_is_checked(fake_game_exe, tmp_path, capsys):
     path = write(tmp_path, SHOT, header={**HEADER, "app": "Other"})
     assert run(fake_game_exe, path, tmp_path / "out") == EXIT_PASSED
     output = capsys.readouterr().out
-    assert output.count("not available: the game that started is 'Fake'") == 2
+    assert output.count("not available: the app that started is 'Fake'") == 2

@@ -1,6 +1,6 @@
 # The format of a project
 
-A data-only game is a project folder that the program `BagiPlayer` opens. This is what the folder holds and what happens to it when it is opened.
+A data-only app is a project folder that the program `BagiPlayer` opens. This is what the folder holds and what happens to it when it is opened.
 
 ## The folder
 <!-- keywords: project folder, project.xml, config, assets, files of a project -->
@@ -10,22 +10,22 @@ A data-only game is a project folder that the program `BagiPlayer` opens. This i
 - `config/`: beside it, node files (`config/nodes/<name>.xml`, one node with its components), bindings documents and the other configs of the content.
 - `assets/`: pictures, sounds, screens (`<name>.ui.xml`) and scripts (`assets/scripts/<name>.luau`).
 - `.mcp.json`, `opencode.json`, `.gemini/settings.json`: they connect a terminal agent to the editor's MCP server through the environment and hold no token. Two short notes for agents in the root of the project say the same as this guide. Leave them be.
-- `.bagi-backup/`: the originals that an update of the format kept (below). No part of the game.
+- `.bagi-backup/`: the originals that an update of the format kept (below). No part of the app.
 
 A project holds content and no settings of the program. A file of the folder takes the place of the program's file of the same path, so put no program config there (application, window, renderer, editor panels).
 
 ## The manifest
-<!-- keywords: manifest, project.xml, game name, startScene, attributes -->
+<!-- keywords: manifest, project.xml, app name, startScene, attributes -->
 
 ```xml
-<project name="My Game" startScene="Main" description="One line about it." engineVersion="0.1.0" contentVersion="1"/>
+<project name="My App" startScene="Main" description="One line about it." engineVersion="0.1.0" contentVersion="1"/>
 ```
 
 | Attribute | What it says | |
 |-----------|--------------|-|
-| `name` | the name of the game | required |
-| `startScene` | where a run of the game starts and the scene the editor opens with; the editor's Play runs the open scene, whichever it is | required |
-| `description` | one line about the game | optional |
+| `name` | the name of the app | required |
+| `startScene` | where a run of the app starts and the scene the editor opens with; the editor's Play runs the open scene, whichever it is | required |
+| `description` | one line about the app | optional |
 | `engineVersion` | the engine that wrote the project last | written for you |
 | `contentVersion` | the version of the content format the project was written in last | written for you |
 
@@ -47,7 +47,7 @@ A newer `engineVersion` alone is only a warning in the log.
 ## Templates
 <!-- keywords: template, new project, starter, copy a project -->
 
-A new project starts empty or from a template, a ready project folder the program ships: an empty one with one scene, and a few small games made of data and scripts. Making one copies the files of the template into a new or empty folder and writes a manifest with your name for the game, the template's start scene and the current versions.
+A new project starts empty or from a template, a ready project folder the program ships: an empty one with one scene, and a few small apps made of data and scripts. Making one copies the files of the template into a new or empty folder and writes a manifest with your name for the app, the template's start scene and the current versions.
 
 - The plain editor, the program `BagiPlayer` (Mac app: https://engine.bagiz.dev/editor-macos/), makes one: File, New app... An editor app that ships no project templates, such as the demo's, has no New app, no Open project and no export, and no project at all, and the browser editor has none either.
 

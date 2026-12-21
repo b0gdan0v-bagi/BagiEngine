@@ -1,15 +1,15 @@
-"""Starts a game executable with the control API and connects to it. Standard library only.
+"""Starts an app executable with the control API and connects to it. Standard library only.
 
     from app_process import AppProcess, build_app_command, free_port, preset_executable
 
-    exe = preset_executable("macos-debug", "BagiStress")  # build/macos-debug/bin/BagiStress, or any path of a built game
+    exe = preset_executable("macos-debug", "BagiStress")  # build/macos-debug/bin/BagiStress, or any path of a built app
     port = free_port()
-    with AppProcess(build_app_command(exe, port), cwd=exe.parent) as game:
-        client = game.connect()
+    with AppProcess(build_app_command(exe, port), cwd=exe.parent) as app:
+        client = app.connect()
         ...
         client.call("quit")
 
-The game writes its output to a temporary file; log_tail() gives the end of it for an error message.
+The app writes its output to a temporary file; log_tail() gives the end of it for an error message.
 """
 
 import re
@@ -27,8 +27,8 @@ DEFAULT_STARTUP_TIMEOUT = 30.0
 DEFAULT_SHUTDOWN_TIMEOUT = 10.0
 CONNECT_RETRY_SECONDS = 0.1
 LOG_TAIL_LINES = 25
-BACKEND_UNAVAILABLE_MARKER = "is not available on this machine"  # what the game logs when a backend asked for with --backend cannot start (SDL3ApplicationFabric::Create)
-PORT_TAKEN_MARKER = "cannot listen on 127.0.0.1:"  # what the game logs when it cannot bind the control port (Application::StartControlServer)
+BACKEND_UNAVAILABLE_MARKER = "is not available on this machine"  # what the app logs when a backend asked for with --backend cannot start (SDL3ApplicationFabric::Create)
+PORT_TAKEN_MARKER = "cannot listen on 127.0.0.1:"  # what the app logs when it cannot bind the control port (Application::StartControlServer)
 # A log line is "[Warning] [12:00:00.000] text", with the level tag wrapped in an ANSI colour when the console sink colours (ConsoleSink.cpp)
 ANSI_COLOR = re.compile(r"\x1b\[[0-9;]*m")
 LOG_PROBLEM_PATTERN = re.compile(r"^\[(?:Warning|Error|Fatal)\]")
@@ -36,7 +36,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]  # tools/control/app_proce
 
 
 class AppLaunchError(Exception):
-    """The game did not start, exited early or did not bring the control API up in time; the message has the end of its log."""
+    """The app did not start, exited early or did not bring the control API up in time; the message has the end of its log."""
 
 
 def free_port() -> int:
@@ -70,7 +70,7 @@ def log_tail(log_path: Path, lines: int = LOG_TAIL_LINES) -> str:
 
 
 def log_problems(log_path: Path) -> list[str]:
-    """The lines of the game's log whose level is Warning, Error or Fatal (the colour codes are removed)."""
+    """The lines of the app's log whose level is Warning, Error or Fatal (the colour codes are removed)."""
     try:
         lines = log_path.read_text(errors="replace").splitlines()
     except OSError:
@@ -91,17 +91,17 @@ def build_app_command(exe: Path, port: int, headless: bool = True, manual_clock:
 
 
 class AppProcess:
-    """One running game. Use it as a context manager or call stop(); the process is killed when it does not quit in time."""
+    """One running app. Use it as a context manager or call stop(); the process is killed when it does not quit in time."""
 
     def __init__(self, command: list[str], cwd: Path | None = None, env: Mapping[str, str] | None = None):
-        """`env` is the whole environment of the game; None leaves it this process's own."""
+        """`env` is the whole environment of the app; None leaves it this process's own."""
         self.command = command
         self.cwd = cwd
         self.env = env
         self._process: subprocess.Popen | None = None
         self._exit_code: int | None = None
         self._log_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # Windows: a killed .bat leaves its child holding the log
-        self.log_path = Path(self._log_dir.name) / "game.log"
+        self.log_path = Path(self._log_dir.name) / "app.log"
 
     def __enter__(self) -> "AppProcess":
         self.start()
@@ -112,7 +112,7 @@ class AppProcess:
 
     @property
     def exit_code(self) -> int | None:
-        """None while the game runs (or was never started)."""
+        """None while the app runs (or was never started)."""
         return self._exit_code if self._process is None else self._process.poll()
 
     def start(self) -> None:
@@ -123,18 +123,18 @@ class AppProcess:
             raise AppLaunchError(f"cannot start {self.command[0]}: {error}") from error
 
     def connect(self, port: int, timeout: float = DEFAULT_STARTUP_TIMEOUT, name: str | None = None) -> BagiControlClient:
-        """Retries until the game listens on `port`; fails at once when the game exits instead. `name` is the client's (BagiControlClient)."""
+        """Retries until the app listens on `port`; fails at once when the app exits instead. `name` is the client's (BagiControlClient)."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if self._process is None or self._process.poll() is not None:
-                raise AppLaunchError(f"the game exited with code {self.exit_code} before the control API was up\n--- game log (tail) ---\n{self.log_tail()}")
+                raise AppLaunchError(f"the app exited with code {self.exit_code} before the control API was up\n--- app log (tail) ---\n{self.log_tail()}")
             client = BagiControlClient(port=port, timeout=timeout, name=name)
             try:
                 client.connect()
                 return client
             except (ConnectionRefusedError, ConnectionResetError):
                 time.sleep(CONNECT_RETRY_SECONDS)
-        raise AppLaunchError(f"the control API did not come up in {timeout} s\n--- game log (tail) ---\n{self.log_tail()}")
+        raise AppLaunchError(f"the control API did not come up in {timeout} s\n--- app log (tail) ---\n{self.log_tail()}")
 
     def log_tail(self, lines: int = LOG_TAIL_LINES) -> str:
         return log_tail(self.log_path, lines)
@@ -143,7 +143,7 @@ class AppProcess:
         return log_problems(self.log_path)
 
     def stop(self, timeout: float = DEFAULT_SHUTDOWN_TIMEOUT) -> int | None:
-        """Waits `timeout` seconds for the game to exit (after a `quit` call), then kills it; 0 kills at once. Gives the exit code.
+        """Waits `timeout` seconds for the app to exit (after a `quit` call), then kills it; 0 kills at once. Gives the exit code.
 
         The log stays readable afterwards; it goes away with this object.
         """

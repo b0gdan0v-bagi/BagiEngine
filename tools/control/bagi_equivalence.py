@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Plays one scenario on two versions of a game and compares what the calls answered (tools/control/CLAUDE.md, "Equivalence of two versions").
+"""Plays one scenario on two versions of an app and compares what the calls answered (tools/control/CLAUDE.md, "Equivalence of two versions").
 
     python3 tools/control/bagi_equivalence.py <exe> <scenario.jsonl> --b-setup swap.jsonl
     python3 tools/control/bagi_equivalence.py --preset macos-debug --app BagiDemo <scenario.jsonl> --b-flag=--content-overlay=DIR
 
-A side is the game started with the header's flags and its own (--a-flag / --b-flag), and its setup (--a-setup / --b-setup): a scenario file whose calls
+A side is the app started with the header's flags and its own (--a-flag / --b-flag), and its setup (--a-setup / --b-setup): a scenario file whose calls
 are played first and not compared. The scenario's expectations are ignored: side A is what side B is held to.
 Exit code: 0 every call answered the same, 1 the first difference, a failed side or a Warning or Error in a side's log, 2 a bad file or arguments,
 77 skipped (the executable does not exist). Standard library only (through bagi_session.py).
@@ -63,7 +63,7 @@ class Answer:
 
 @dataclass
 class SideRun:
-    """`failures` is why the side cannot be trusted; `answers` are those of the scenario's calls, up to a lost game."""
+    """`failures` is why the side cannot be trusted; `answers` are those of the scenario's calls, up to a lost app."""
 
     answers: list[Answer] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
@@ -77,7 +77,7 @@ class Difference:
 
 
 def play_side(side: Side, exe: Path, header: scenario.Header, path: Path, calls: list[Call], startup_timeout: float) -> SideRun:
-    """Starts the game as the side says, plays its setup and then the scenario, and quits it."""
+    """Starts the app as the side says, plays its setup and then the scenario, and quits it."""
     run = SideRun()
     session = AppSession()
     try:
@@ -85,16 +85,16 @@ def play_side(side: Side, exe: Path, header: scenario.Header, path: Path, calls:
             # The side's flags go first: the engine takes the first form of a repeated flag
             description = launch(session, exe, dataclasses.replace(header, flags=[*side.flags, *header.flags]), startup_timeout)
         except SessionError as error:
-            run.failures.append(f"the game did not start: {error}")
+            run.failures.append(f"the app did not start: {error}")
             return run
         if description.get("app") != header.app:
-            run.failures.append(f"the game that started is {description.get('app')!r}, the scenario names {header.app!r}")
+            run.failures.append(f"the app that started is {description.get('app')!r}, the scenario names {header.app!r}")
             return run
         _play_calls(session, side, path, calls, run)
         try:
             exit_code = session.quit().get("exitCode", 0)
             if exit_code != 0:
-                run.failures.append(f"the game exited with code {exit_code}")
+                run.failures.append(f"the app exited with code {exit_code}")
             run.failures.extend(f"log: {line}" for line in session.log_problems())
         except SessionError as error:
             run.failures.append(str(error))
@@ -219,7 +219,7 @@ def read_calls(path: Path) -> tuple[scenario.Header, list[Call]]:
 
 
 def _absolute_overlay(flag: str) -> str:
-    """`--content-overlay=` from the caller's folder: the game runs in its own one, and an overlay it makes there is empty, so the sides would be equal."""
+    """`--content-overlay=` from the caller's folder: the app runs in its own one, and an overlay it makes there is empty, so the sides would be equal."""
     if not flag.startswith(CONTENT_OVERLAY_FLAG):
         return flag
     folder = Path(flag[len(CONTENT_OVERLAY_FLAG) :]).expanduser()
@@ -234,7 +234,7 @@ def make_side(name: str, flags: list[str], setup_path: Path | None, header: scen
         return side
     setup_header, side.setup = read_calls(setup_path)
     if setup_header.app != header.app:
-        raise ValueError(f"the setup {setup_path} is of the game {setup_header.app!r}, the scenario of {header.app!r}")
+        raise ValueError(f"the setup {setup_path} is of the app {setup_header.app!r}, the scenario of {header.app!r}")
     unused = [flag for flag in setup_header.flags if flag not in header.flags and flag not in flags]
     if unused:
         raise ValueError(f"the header flags of a setup are not used, and {setup_path} has {' '.join(unused)}: give them with --{name.lower()}-flag")
@@ -243,8 +243,8 @@ def make_side(name: str, flags: list[str], setup_path: Path | None, header: scen
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the game executable (unless --preset and --app name it) and the scenario file")
-    parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
+    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the app executable (unless --preset and --app name it) and the scenario file")
+    parser.add_argument("--preset", help="the CMake preset that built the app: the executable is build/<preset>/bin/<app>")
     parser.add_argument("--app", help="the executable name for --preset, e.g. BagiDemo")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     for name in SIDE_NAMES:
@@ -293,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"SKIPPED: {args.exe} does not exist")
         return EXIT_SKIPPED
 
-    exe = args.exe.resolve()  # the game runs in its own folder
+    exe = args.exe.resolve()  # the app runs in its own folder
     runs = [play_side(side, exe, header, args.scenario, calls, args.timeout) for side in sides]
     failed = False
     for side, run in zip(sides, runs):

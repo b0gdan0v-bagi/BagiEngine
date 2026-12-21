@@ -28,7 +28,7 @@ def test_the_committed_table_serves_the_commands_topic_and_the_instructions_name
     assert "commands" in table["guide"]
     text = table["instructions"]
     assert "play" in text and "editor_command" in text
-    assert "ask the person to press Play" not in text and "running the game" not in text
+    assert "ask the person to press Play" not in text and "running the app" not in text
 
 
 # Four proposed tools of the umbrella that the existing tools already answer ("The one door", tools/control/CLAUDE.md)

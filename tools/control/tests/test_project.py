@@ -46,8 +46,8 @@ def test_the_scenes_carry_the_content_version_of_the_engine(tmp_path):
 @pytest.mark.parametrize(
     "name, scenes, reason",
     [
-        ("", ["Main"], "name of a game"),
-        ("two\nlines", ["Main"], "name of a game"),
+        ("", ["Main"], "name of an app"),
+        ("two\nlines", ["Main"], "name of an app"),
         ("Game", [], "at least one scene"),
         ("Game", ["Main", "1st"], "'1st'"),
         ("Game", ["A B"], "'A B'"),

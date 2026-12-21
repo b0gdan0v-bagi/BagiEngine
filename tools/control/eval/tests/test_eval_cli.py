@@ -191,9 +191,9 @@ def test_the_game_of_a_preset_is_the_scenarios_own_and_game_or_exe_name_one_for_
     in_project = replace(plain, project="echo-bells", untouched=["config/SceneConfig.xml"])
     in_checkout = replace(plain, checkout="BagiDemo", untouched=["CLAUDE.md"])
     args = mcp_eval.parse_arguments(["--preset", "p"])
-    assert [mcp_eval.game_of(args, item) for item in (plain, in_project, in_checkout)] == ["BagiStress", "BagiPlayer", "BagiDemo"]
+    assert [mcp_eval.app_of(args, item) for item in (plain, in_project, in_checkout)] == ["BagiStress", "BagiPlayer", "BagiDemo"]
     one = mcp_eval.parse_arguments(["--preset", "p", "--app", "Mine"])
-    assert [mcp_eval.game_of(one, item) for item in (plain, in_project, in_checkout)] == ["Mine"] * 3
+    assert [mcp_eval.app_of(one, item) for item in (plain, in_project, in_checkout)] == ["Mine"] * 3
     assert {mcp_eval.executable(mcp_eval.parse_arguments(["--exe", "/x/Fixed"]), item) for item in (plain, in_project, in_checkout)} == {Path("/x/Fixed")}
 
 

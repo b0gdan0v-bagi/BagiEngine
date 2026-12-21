@@ -1,6 +1,6 @@
 """Scenario files: a recorded session of control calls that can be played back as a test.
 
-Everything about the file that needs no game: the format (tools/control/CLAUDE.md, "Scenario files"), loading and
+Everything about the file that needs no app: the format (tools/control/CLAUDE.md, "Scenario files"), loading and
 writing it, the expectations of a call and how an answer is checked against them, and what a recording writes.
 Standard library only; the only I/O is load() and dump().
 
@@ -85,7 +85,7 @@ class Outcome:
     """What one call came to: the answer or the error, and what the player knows around it.
 
     `version_step` is the answer's version minus the one seen before (None: no version, or none before). `events` are the
-    pushes the player took for this line. `log_problems` are the Warning, Error and Fatal lines of the game's log.
+    pushes the player took for this line. `log_problems` are the Warning, Error and Fatal lines of the app's log.
     `reference` is what the player made of a `reference` expectation (None: none asked, or the call failed).
     """
 

@@ -3,7 +3,7 @@
 A scenario is a request a person types (`prompt`), the control calls that prepare the editor (`setup`), the control reads
 that decide whether the agent did it (`checks`, judged by `scenario.evaluate`, never by what the agent said), a budget of
 calls and a `solution` (control calls that make the checks pass with no model). One file is one group, JSON lines. A scenario may name a
-`project` (a template) or a `checkout` (a game's executable, the agent works in a copy of the engine's files) and the `untouched` files of it,
+`project` (a template) or a `checkout` (an app's executable, the agent works in a copy of the engine's files) and the `untouched` files of it,
 for an agent that works in a folder with its file tools.
 Standard library and the control client only; no process is started here.
 """
@@ -80,7 +80,7 @@ class EvalScenario:
     setup: list[Call] = field(default_factory=list)
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     project: str | None = None  # a template of `bagi_project`: the agent works in a project made from it, with its built-in file tools
-    checkout: str | None = None  # a game executable's name: the editor of that game runs and the agent works in a copy of the engine's tracked files
+    checkout: str | None = None  # an app executable's name: the editor of that app runs and the agent works in a copy of the engine's tracked files
     untouched: list[str] = field(default_factory=list)  # files of the project or the checkout that must hold the same bytes after the agent ran
     source: str = ""  # the file and line it came from, for messages
 
@@ -260,7 +260,7 @@ def _parse_scenario(value: dict[str, Any], stem: str) -> EvalScenario:
 
 
 def _parse_folder(value: dict[str, Any]) -> tuple[str | None, str | None, list[str]]:
-    """`project` (a template id) or `checkout` (a game executable) comes with `untouched` (files of it): a folder mode without the file
+    """`project` (a template id) or `checkout` (an app executable) comes with `untouched` (files of it): a folder mode without the file
     check would judge nothing about the files, and the two folders are two ways to run the agent, never both."""
     if "project" in value and "checkout" in value:
         raise EvalScenarioError("\"project\" and \"checkout\" exclude each other: the agent works in one folder")

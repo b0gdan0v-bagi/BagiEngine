@@ -265,7 +265,7 @@ def test_a_call_that_takes_too_long_drops_the_connection(session):
 
 def test_a_game_that_was_only_connected_to_has_no_log(session, server):
     session.connect(port=server.port)
-    with pytest.raises(SessionError, match="did not start the game"):
+    with pytest.raises(SessionError, match="did not start the app"):
         session.app_log()
 
 
@@ -334,7 +334,7 @@ def test_a_game_that_exits_at_once_is_reported_with_its_log(session, fake_game_e
 
 
 def test_launch_of_a_missing_executable_names_the_path(session, tmp_path):
-    with pytest.raises(SessionError, match="no game executable"):
+    with pytest.raises(SessionError, match="no app executable"):
         session.launch(str(tmp_path / "nothing"))
 
 

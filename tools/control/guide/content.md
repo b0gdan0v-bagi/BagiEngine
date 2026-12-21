@@ -80,7 +80,7 @@ Which tool changes what: doc_set one leaf; doc_put replaces a leaf, an object, a
 ## Strings, fonts and the manifest
 <!-- keywords: strings, UIStrings, translation, fonts, TextConfig, manifest, startScene -->
 
-Three files that are no type of the engine are documents of a declared shape: the strings (doc_open(path="config/<file>.xml") of the game's `UIStrings`, id `config:UIStrings`: `default`, `languages[0].id`, `languages[0].strings[3].text`), the fonts (`config/TextConfig.xml`, `config:TextConfig`: `pageSize`, `families[1].faces[0].path`, `preload[0].to`) and the manifest (`project.xml`, `config:project`: `name`, `startScene`, `description`). doc_set a leaf; doc_list_insert and doc_list_remove take a list element (`languages[0].strings`, `families[1].faces`). The check runs at doc_save (`save_failed`, the file untouched) and in content_validate. A save of strings or fonts changes the file, not the running game: it reads them at its start. A game that has no strings file has no strings document: doc_open makes no file.
+Three files that are no type of the engine are documents of a declared shape: the strings (doc_open(path="config/<file>.xml") of the app's `UIStrings`, id `config:UIStrings`: `default`, `languages[0].id`, `languages[0].strings[3].text`), the fonts (`config/TextConfig.xml`, `config:TextConfig`: `pageSize`, `families[1].faces[0].path`, `preload[0].to`) and the manifest (`project.xml`, `config:project`: `name`, `startScene`, `description`). doc_set a leaf; doc_list_insert and doc_list_remove take a list element (`languages[0].strings`, `families[1].faces`). The check runs at doc_save (`save_failed`, the file untouched) and in content_validate. A save of strings or fonts changes the file, not the running app: it reads them at its start. An app that has no strings file has no strings document: doc_open makes no file.
 
 ## Add a sprite to the library
 <!-- keywords: sprite, add sprite, sprite library, library:sprites, doc_list_insert -->
@@ -90,7 +90,7 @@ doc_list_insert(document="library:sprites", path="sprites", value={"name": "badg
 ## Add a logger sink
 <!-- keywords: logger, sink, add sink, LoggerConfig, factory list, type -->
 
-doc_open(path="config/LoggerConfig.xml"), then doc_list_insert(document="config:LoggerConfig", path="sinks", type="FileSink", value={"filename": "game.log", "minLevel": "Warning"}) adds a sink; `type` is a name of the list's factory (list_types(base="ILogSink", creatable=True) lists the classes), an unknown one is `unknown_type`. A `value` leaves the fields it does not name at their defaults. doc_list_remove(path="sinks", at=i) takes one out; doc_save keeps every other element, comment and attribute of the file as written.
+doc_open(path="config/LoggerConfig.xml"), then doc_list_insert(document="config:LoggerConfig", path="sinks", type="FileSink", value={"filename": "app.log", "minLevel": "Warning"}) adds a sink; `type` is a name of the list's factory (list_types(base="ILogSink", creatable=True) lists the classes), an unknown one is `unknown_type`. A `value` leaves the fields it does not name at their defaults. doc_list_remove(path="sinks", at=i) takes one out; doc_save keeps every other element, comment and attribute of the file as written.
 
 ## Check and save
 <!-- keywords: validate, content_validate, save, scene_save, edit group -->

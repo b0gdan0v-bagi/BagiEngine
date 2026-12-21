@@ -42,7 +42,7 @@ from app_process import (  # noqa: E402
 CLIENT_NAME = "eval"  # what the editor's activity journal calls this runner's control connection
 EDITOR_FLAGS = ("--editor", "--mcp", "--mcp-port=0")  # the MCP's own port is the system's: nothing to collide with
 OVERLAY_FLAG = "--content-overlay="
-PROJECT_FLAG = "--project="  # `kProjectFlag`: the folder the editor opens as the game
+PROJECT_FLAG = "--project="  # `kProjectFlag`: the folder the editor opens as the app
 PROJECT_FOLDER = "project"
 CHECKOUT_FOLDER = "checkout"
 GIT_TIMEOUT_SECONDS = 120.0

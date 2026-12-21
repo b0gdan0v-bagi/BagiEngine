@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Plays a scenario file (JSON lines of control calls, see tools/control/CLAUDE.md, "Scenario files") against a game and checks its expectations.
+"""Plays a scenario file (JSON lines of control calls, see tools/control/CLAUDE.md, "Scenario files") against an app and checks its expectations.
 
     python3 tools/control/bagi_play.py <exe> <scenario.jsonl>
     python3 tools/control/bagi_play.py --preset macos-debug --app BagiStress <scenario.jsonl>
     python3 tools/control/bagi_play.py <exe> <scenario.jsonl> --update        # rewrite the expectations from a run
     python3 tools/control/bagi_play.py <exe> <scenario.jsonl> --shrink short.jsonl   # the fewest calls that still fail the same way
 
-The game is started with the flags of the header, the calls are sent in order, and the run stops at the first line whose expectation does not hold.
+The app is started with the flags of the header, the calls are sent in order, and the run stops at the first line whose expectation does not hold.
 Exit code: 0 passed, 1 failed, 2 a bad file or arguments, 77 skipped (the executable does not exist; ctest reads 77 as "skipped").
 Standard library only (through bagi_session.py).
 """
@@ -36,15 +36,15 @@ EXIT_SKIPPED = 77
 HEADLESS_FLAG = "--headless"
 MANUAL_CLOCK_FLAG = "--manual-clock"
 PARAMS_SHOWN = 200  # characters of a call's params in a failure message
-DEFAULT_MAX_PROBES = 200  # game launches a --shrink may spend: each probe starts the game
-HEADER_STEP = -1  # `failed_step` of a failure of the header (the game is not the one the file names)
+DEFAULT_MAX_PROBES = 200  # app launches a --shrink may spend: each probe starts the app
+HEADER_STEP = -1  # `failed_step` of a failure of the header (the app is not the one the file names)
 
 
 @dataclass
 class PlayResult:
-    """What a run came to. `failed_step` is the index of the step whose expectation did not hold (HEADER_STEP: the header's game), with its `failure`.
+    """What a run came to. `failed_step` is the index of the step whose expectation did not hold (HEADER_STEP: the header's app), with its `failure`.
 
-    `error` is a problem that is not an expectation (the game did not start, the connection was lost, a bad exit), at `error_step` when a call met it.
+    `error` is a problem that is not an expectation (the app did not start, the connection was lost, a bad exit), at `error_step` when a call met it.
     `steps` are the steps with the expectations rewritten and `changed` the indexes that differ, for an update run.
     """
 
@@ -63,20 +63,20 @@ class PlayResult:
 
 
 def launch_options(header: scenario.Header) -> tuple[bool, bool, list[str]]:
-    """The header's flags as `launch` takes them: headless, manual clock, and the flags that go to the game as they are."""
+    """The header's flags as `launch` takes them: headless, manual clock, and the flags that go to the app as they are."""
     extra = [flag for flag in header.flags if flag not in (HEADLESS_FLAG, MANUAL_CLOCK_FLAG)]
     return HEADLESS_FLAG in header.flags, MANUAL_CLOCK_FLAG in header.flags, extra
 
 
 def launch(session: AppSession, exe: Path, header: scenario.Header, startup_timeout: float) -> dict[str, Any]:
-    """Starts the game; when it reports that a port free_port() chose was taken meanwhile, once more on another port."""
+    """Starts the app; when it reports that a port free_port() chose was taken meanwhile, once more on another port."""
     headless, manual_clock, extra = launch_options(header)
     for attempt in range(2):
         try:
             return session.launch(str(exe), headless=headless, manual_clock=manual_clock, extra=extra, startup_timeout=startup_timeout)
         except SessionError as error:
             if attempt == 0 and PORT_TAKEN_MARKER in str(error):
-                print("the port was taken by another process before the game could bind it; retrying once on another port", flush=True)
+                print("the port was taken by another process before the app could bind it; retrying once on another port", flush=True)
                 continue
             raise
     raise AssertionError("unreachable")
@@ -93,13 +93,13 @@ def play(
     base: Path = Path("."),
     failures_dir: Path | None = None,
 ) -> PlayResult:
-    """Starts the game, plays `steps` and stops it. Stops at the first line that fails, unless `update`, which plays all and rewrites the expectations.
+    """Starts the app, plays `steps` and stops it. Stops at the first line that fails, unless `update`, which plays all and rewrites the expectations.
 
     `base` is the folder of the scenario file, which the `reference` pictures are relative to; `failures_dir` is where the pictures of a failed
     comparison go (default: `default_failures_dir` of a file named `scenario`). An update run also rewrites the reference pictures.
 
-    `lenient` tolerates an error a line did not expect (the shrinker's probes), except at `strict_step`, the line the probe is about. `logClean` is judged after the game has quit: the game's stdout is
-    block-buffered into its log, so a Warning may not be in the file while the game runs; the failure still names the line that asked for it.
+    `lenient` tolerates an error a line did not expect (the shrinker's probes), except at `strict_step`, the line the probe is about. `logClean` is judged after the app has quit: the app's stdout is
+    block-buffered into its log, so a Warning may not be in the file while the app runs; the failure still names the line that asked for it.
     """
     result = PlayResult(steps=list(steps))
     session = AppSession()
@@ -107,7 +107,7 @@ def play(
         try:
             description = launch(session, exe, header, startup_timeout)
         except SessionError as error:
-            result.error = f"the game did not start: {error}"
+            result.error = f"the app did not start: {error}"
             return result
         if description.get("app") != header.app:
             result.failed_step = HEADER_STEP
@@ -122,7 +122,7 @@ def play(
             result.error = str(error)
             return result
         if quit_answer.get("exitCode", 0) != 0:
-            result.error = f"the game exited with code {quit_answer['exitCode']} after quit"
+            result.error = f"the app exited with code {quit_answer['exitCode']} after quit"
         elif not update:
             _check_log(steps, problems, result)
     finally:
@@ -198,7 +198,7 @@ def describe_call(step: scenario.Step) -> str:
 def report(path: Path, steps: list[scenario.Step], lines: list[int], result: PlayResult) -> None:
     """Prints how a run that did not pass failed."""
     if result.failed_step == HEADER_STEP:
-        print(f"FAILED {path}:1  the header: the game that started is not the one the file names")
+        print(f"FAILED {path}:1  the header: the app that started is not the one the file names")
     elif result.failed_step is not None:
         print(f"FAILED {path}:{lines[result.failed_step]}  {describe_call(steps[result.failed_step])}")
     elif result.error_step is not None:
@@ -213,14 +213,14 @@ def report(path: Path, steps: list[scenario.Step], lines: list[int], result: Pla
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the game executable (unless --preset and --app name it) and the scenario file")
-    parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
+    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the app executable (unless --preset and --app name it) and the scenario file")
+    parser.add_argument("--preset", help="the CMake preset that built the app: the executable is build/<preset>/bin/<app>")
     parser.add_argument("--app", help="the executable name for --preset, e.g. BagiStress")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     parser.add_argument("--update", action="store_true", help="play every call without checking and rewrite the expectations of the file and its reference pictures from the run")
     parser.add_argument("--failures", type=Path, metavar="DIR", help="where the picture and the difference map of a failed reference go (default: <temp>/bagi-reference/<scenario name>)")
     parser.add_argument("--shrink", type=Path, metavar="OUT", help="write to OUT the fewest calls of the scenario that still fail the same way (the scenario has to fail)")
-    parser.add_argument("--max-probes", type=int, default=DEFAULT_MAX_PROBES, help="game launches --shrink may spend (default %(default)s)")
+    parser.add_argument("--max-probes", type=int, default=DEFAULT_MAX_PROBES, help="app launches --shrink may spend (default %(default)s)")
     parser.add_argument("--timeout", type=float, default=DEFAULT_STARTUP_TIMEOUT, help="seconds to wait for the control API after the start")
     args = parser.parse_args(argv)
 
@@ -259,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_USAGE
     play_arguments = {"base": args.scenario.resolve().parent, "failures_dir": failures_dir, "startup_timeout": args.timeout}
 
-    exe = args.exe.resolve()  # the game runs in its own folder
+    exe = args.exe.resolve()  # the app runs in its own folder
     if args.shrink is not None:
         return _shrink(args, exe, header, steps, step_lines(text), play_arguments)
     result = play(exe, header, steps, update=args.update, **play_arguments)

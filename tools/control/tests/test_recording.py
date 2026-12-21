@@ -345,7 +345,7 @@ def test_log_problems_of_a_launched_game(session, fake_game_exe):
 
 def test_log_problems_of_a_game_only_connected_to_is_refused(session, game):
     session.connect(port=game.port)
-    with pytest.raises(SessionError, match="did not start the game"):
+    with pytest.raises(SessionError, match="did not start the app"):
         session.log_problems()
 
 

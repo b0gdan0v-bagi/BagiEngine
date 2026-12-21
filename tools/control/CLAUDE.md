@@ -2,13 +2,13 @@
 
 ## Overview
 
-Python 3.10+ tools that drive a game through the control API (`src/Modules/RemoteControl/CLAUDE.md`; protocol: `src/Modules/BECore/Control/CLAUDE.md`) as separate processes: the engine has no MCP or Python dependency. Nothing here names a game but `BagiStress`; a game's tools live in its repository and import the client, `bagi_control_client.py`, from here.
+Python 3.10+ tools that drive an app through the control API (`src/Modules/RemoteControl/CLAUDE.md`; protocol: `src/Modules/BECore/Control/CLAUDE.md`) as separate processes: the engine has no MCP or Python dependency. Nothing here names an app but `BagiStress`; an app's tools live in its repository and import the client, `bagi_control_client.py`, from here.
 
-- `tests/smoke.py` is the game-neutral smoke behind `be_add_app_control_tests`; a game with rules writes its own `SCRIPT` that calls `run_smoke()`.
+- `tests/smoke.py` is the app-neutral smoke behind `be_add_app_control_tests`; an app with rules writes its own `SCRIPT` that calls `run_smoke()`.
 - `bagi_mcp_tools.py` imports nothing.
 - `AGENT_FILES` of `bagi_project.py` equals `ProjectAgentConfig.h`, which a test holds.
 - The agent eval of the editor's MCP server: `eval/CLAUDE.md`.
-- A game in a browser page cannot listen, so it dials `bagi_bridge.py` (`.claude/rules/control-web-link.md`).
+- An app in a browser page cannot listen, so it dials `bagi_bridge.py` (`.claude/rules/control-web-link.md`).
 
 ## Running
 
@@ -26,7 +26,7 @@ A connection's name (`client_hello`, `.claude/rules/control-activity.md`) is wha
 
 A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broken file is a `ScenarioError` with file and line.
 
-- **Header (line 1):** `{"scenario": 1, "app": "Stress", "flags": [...], "title": "..."}`. An unknown version is refused; `app` is checked against `list_apps.active`; `flags` are the start flags but `--control*` (`--headless` / `--manual-clock` map onto launch options, the rest go to the game).
+- **Header (line 1):** `{"scenario": 1, "app": "Stress", "flags": [...], "title": "..."}`. An unknown version is refused; `app` is checked against `list_apps.active`; `flags` are the start flags but `--control*` (`--headless` / `--manual-clock` map onto launch options, the rest go to the app).
 - **Other lines:** one call each, `{"method", "params"?, "expect"?, "note"?}`, sent in order on one connection.
 - **`expect`** (all members optional, all must hold):
   - `error`: the code the call must answer. An unexpected error fails the line (except in `lenient` mode), so does a missing one.
@@ -34,14 +34,14 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
   - `reference` (screenshot only): `{"png", "threshold"?, "maxShare"?, "region"?}`, `png` relative to the scenario; tolerance as in `tools/shots/CLAUDE.md`, "Comparing two pictures". Another size fails: nothing is scaled silently.
   - `versionStep`: `version` minus the last `version` seen earlier in the run, relative so a counter starting elsewhere breaks nothing.
   - `event`: `{"name", "equal"?, "timeout"?}`: a matching push arrives; it is consumed.
-  - `logClean: true`: no Warning or above in the game's log since start.
+  - `logClean: true`: no Warning or above in the app's log since start.
 - **A recording** writes only `error` and `versionStep` in the default `minimal` mode, so a scenario survives data changes and fails on what the API promises; `full` adds `result` (a screenshot gets `width` / `height` in `equal`, never the picture). The other members are written by hand.
 - Not recorded: the session's own `list_apps` / `status`, a `SessionError` or a trailing `quit`.
 - A node id of a scene call or answer belongs to one run, so a scenario names nodes by path and pins no `id` of a scene answer (`full` mode writes it into `result`: cut it).
 
 ### Playing a scenario
 
-`bagi_play.py` stops at the first failing line. Exit codes: 0 passed; 1 failed (also a game that did not start, was lost or exited non-zero); 2 a bad file or argument (judged first, so a broken scenario fails where the game is not built); 77 no executable (ctest: skipped).
+`bagi_play.py` stops at the first failing line. Exit codes: 0 passed; 1 failed (also an app that did not start, was lost or exited non-zero); 2 a bad file or argument (judged first, so a broken scenario fails where the app is not built); 77 no executable (ctest: skipped).
 
 - **`logClean` is judged after `quit`**: redirected stdout is block-buffered, so a Warning may not be in the file at its line. Put it on the last line.
 - **`--update`** writes the file only after a complete run; `event` is not waited for. It also writes missing or changed reference PNGs, and a reference it cannot write fails the run.
@@ -73,14 +73,14 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 `bagi_mcp.py` (setup: its docstring); no `.mcp.json` (the interpreter path is per machine). `project_new` writes a project folder (no control method creates a content file) and `launch_app(project=<dir>)` opens it; only this server has both. Contracts of the methods: the `.claude/rules/control-*-api.md` and `ui-control-api.md` files, `src/Modules/LuauHost/CLAUDE.md` ("Control methods") for `script_*`, `Reflection/CLAUDE.md` ("Reflection methods") for `get_property` .. `schema`.
 
-- **Content editing:** one tool per control method, named as the method with its param names, adding no behaviour: a member left out is not sent (`given`), but `parent` of `scene_move_node` and `node` of `scene_put` are always sent (`null` is the scene root), and `edit_rollback` sends `force` only when true. `doc_list` sends `scope=game` unless given (the C++ server: `DEFAULTS` of `export_mcp.py`).
+- **Content editing:** one tool per control method, named as the method with its param names, adding no behaviour: a member left out is not sent (`given`), but `parent` of `scene_move_node` and `node` of `scene_put` are always sent (`null` is the scene root), and `edit_rollback` sends `force` only when true. `doc_list` sends `scope=app` unless given (the C++ server: `DEFAULTS` of `export_mcp.py`).
 - **Wrap every tool in `reports_errors`.** A code of `HINTS` in `bagi_hints.py` adds a second line that says what to do; the profiles' tools and the guide topic `errors` use the same table (the editor's own server `hints_for(True)`), so a sentence says where a tool exists when not every server has it. A new code gets one there.
-- The game's stdout goes to a log file: the server's stdout is the protocol.
+- The app's stdout goes to a log file: the server's stdout is the protocol.
 - `AppSession.call` drops the connection on a timeout, or the late answer would be taken for the next call's.
 
 ### The guide
 
-A model that connects to a server has no file of this repository: the instructions, `guide(topic="start")` and the tool descriptions are all it knows. **A change of a tool, a UI or bindings grammar or a content rule updates its topic.** `guide/<topic>.md` is a topic, `guide/<topic>.<profile>.md` its ending for one profile: `local` (this server, which starts games), `editor` (the remote gateway: content only), `app` (content and scripts, after the `editor` ending) or `native` (the editor's own server, which also runs commands, sets panel fields and plays). The native server reads only the first of `native`, `app`, `editor` a topic has.
+A model that connects to a server has no file of this repository: the instructions, `guide(topic="start")` and the tool descriptions are all it knows. **A change of a tool, a UI or bindings grammar or a content rule updates its topic.** `guide/<topic>.md` is a topic, `guide/<topic>.<profile>.md` its ending for one profile: `local` (this server, which starts apps), `editor` (the remote gateway: content only), `app` (content and scripts, after the `editor` ending) or `native` (the editor's own server, which also runs commands, sets panel fields and plays). The native server reads only the first of `native`, `app`, `editor` a topic has.
 
 - A `## ` section is a recipe; its slug is the lower-cased heading (`## Node paths` is `node-paths`). `tests/test_recipes.py` bounds the keywords and the size of a native recipe.
 - A call written as `name(...)` has to be a tool of every server that serves the text, and no text names a repository document (`tests/test_guide.py`).
@@ -107,4 +107,4 @@ It is the `APP` profile and runs no Python: the C++ server serves `assets/mcp/ed
 
 ## Tests without the real things
 
-`tests/fake_control_server.py` answers from a Python function; `fake_game.py` serves it as a game executable.
+`tests/fake_control_server.py` answers from a Python function; `fake_game.py` serves it as an app executable.

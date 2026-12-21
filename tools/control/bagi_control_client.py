@@ -1,6 +1,6 @@
 """Minimal client of the engine's control API: WebSocket (RFC 6455) carrying JSON, standard library only.
 
-Start a game with `--control` (see src/Modules/RemoteControl/CLAUDE.md), then:
+Start an app with `--control` (see src/Modules/RemoteControl/CLAUDE.md), then:
 
     from bagi_control_client import BagiControlClient
 
@@ -141,7 +141,7 @@ class FrameReader:
 
 
 class BagiControlClient:
-    """One connection to a game started with --control. Use it as a context manager or call close().
+    """One connection to an app started with --control. Use it as a context manager or call close().
 
     `name` is what the engine's activity journal calls this connection; connect() sends it (`client_hello`). Without one nothing is sent.
     """

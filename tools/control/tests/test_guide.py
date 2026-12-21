@@ -162,14 +162,14 @@ def program(path: Path) -> None:
     path.chmod(0o755)
 
 
-def test_the_built_games_are_the_programs_of_each_preset_without_tests_and_engine_tools(tmp_path):
+def test_the_built_apps_are_the_programs_of_each_preset_without_tests_and_engine_tools(tmp_path):
     suffix = ".exe" if sys.platform == "win32" else ""
     for name in ("Chess", "ChessTests", "BagiRoomServer"):
         program(tmp_path / "build" / "fast" / "bin" / f"{name}{suffix}")
     program(tmp_path / "build" / "multi" / "bin" / "Debug" / f"Chess{suffix}")
     (tmp_path / "build" / "fast" / "bin" / "libvulkan.dylib").write_bytes(b"")
 
-    assert bagi_guide.built_games(tmp_path) == {"fast": ["Chess"], "multi": ["Chess"]}
+    assert bagi_guide.built_apps(tmp_path) == {"fast": ["Chess"], "multi": ["Chess"]}
 
 
 def test_with_nothing_built_the_start_topic_says_what_to_build(monkeypatch, tmp_path):
@@ -177,7 +177,7 @@ def test_with_nothing_built_the_start_topic_says_what_to_build(monkeypatch, tmp_
 
     text = bagi_guide.read("start", LOCAL)
 
-    assert "No game is built" in text and "cmake --build --preset" in text and os.fspath(tmp_path) in text
+    assert "No app is built" in text and "cmake --build --preset" in text and os.fspath(tmp_path) in text
 
 
 def test_the_guide_needs_no_game_over_stdio():
@@ -227,7 +227,7 @@ def served_tools(monkeypatch):
 def test_no_served_description_sends_the_model_to_a_file_of_the_repository(served):
     for server, tools in served.items():
         for name, tool in tools.items():
-            if name == "game_docs":
+            if name == "app_docs":
                 continue  # it reads the game's own docs, which this server gives
             found = REPOSITORY_REFERENCE.search(tool.description or "")
             assert not found, f"{name} on the {server} server: {found[0]}"
@@ -449,7 +449,7 @@ def test_the_calls_topic_tells_the_three_classes_and_follows_long_work_with_a_bo
 def test_the_native_start_tells_how_to_tell_the_kind_of_game():
     text = bagi_guide.read("start", NATIVE)
 
-    assert "appType" in text and "ProjectGame" in text and "C++ game" in text
+    assert "appType" in text and "ProjectGame" in text and "C++ app" in text
     assert "appType" in bagi_guide.read("tools", NATIVE)
 
 
@@ -463,7 +463,7 @@ def test_the_colour_example_and_the_empty_selection_are_in_the_tools_and_content
 def test_the_bindings_topic_says_who_sets_a_text_variable_and_for_which_game():
     text = bagi_guide.read("bindings", EDITOR)
 
-    assert "{score}" in text and "C++ game" in text and "data-only game" in text and "ProjectGame" in text
+    assert "{score}" in text and "C++ app" in text and "data-only app" in text and "ProjectGame" in text
 
 
 def test_the_hints_of_the_panel_tools_say_what_to_do():

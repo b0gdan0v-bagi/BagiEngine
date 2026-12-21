@@ -15,7 +15,7 @@ ARGUMENT_DESCRIPTION = "What you want done, in your own words"
 MAX_MESSAGE_BYTES = 6000
 
 # What every intro says of the editor, so it is one wording
-_EDITOR_OPEN = "The editor is open on the person's game and the tools of this server are the way to change it."
+_EDITOR_OPEN = "The editor is open on the person's app and the tools of this server are the way to change it."
 _NO_HAND_EDITS = "Never edit a content file by hand."
 
 
@@ -56,15 +56,15 @@ PROMPTS = (
     Prompt(
         name="write-a-script",
         title="Write a script",
-        description="Write or change a Luau script of the game and see that it works.",
+        description="Write or change a Luau script of the app and see that it works.",
         intro=f"Write the script the person describes, or change the one they name. {_EDITOR_OPEN} Write it with the script tools, read the log after it runs and mend what it reports. {_NO_HAND_EDITS}",
         reads=(("scripts", "working-on-a-script"), ("scripts", "when-the-engine-calls-what"), ("scripts", "a-worked-mechanic")),
     ),
     Prompt(
         name="add-a-model",
         title="Add a model",
-        description="Put a 3D model the person names on the scene, from their open Blender or the game's own models.",
-        intro=f"Put the model the person names on the open scene. {_EDITOR_OPEN} {_NO_HAND_EDITS} Look in their open Blender first when it is connected, then in the game; ask before any library, generation or paid step.",
+        description="Put a 3D model the person names on the scene, from their open Blender or the app's own models.",
+        intro=f"Put the model the person names on the open scene. {_EDITOR_OPEN} {_NO_HAND_EDITS} Look in their open Blender first when it is connected, then in the app; ask before any library, generation or paid step.",
         reads=(("blender", "find-the-model"), ("blender", "export-from-blender"), ("blender", "import-and-place")),
     ),
 )

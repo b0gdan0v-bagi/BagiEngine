@@ -224,7 +224,7 @@ def test_a_lost_game_is_reported_and_the_session_still_finishes(qa_game_exe, out
 
 def test_launch_of_a_missing_game_is_a_session_error(out_dir, tmp_path):
     session = QaSession(out_dir, "a charter")
-    with pytest.raises(SessionError, match="no game executable"):
+    with pytest.raises(SessionError, match="no app executable"):
         session.launch(exe=str(tmp_path / "Missing"))
     assert session.session_errors
     with pytest.raises(SessionError):

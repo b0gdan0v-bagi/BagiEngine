@@ -1,4 +1,4 @@
-# A small game from data alone
+# A small app from data alone
 
 The program `BagiPlayer` runs a project folder: no C++. `guide()` lists whether it is built here; launch_app takes it as `app="BagiPlayer"`. What the folder and `project.xml` hold, and what another version of them does: guide("format").
 
@@ -6,11 +6,11 @@ The program `BagiPlayer` runs a project folder: no C++. `guide()` lists whether 
 
 project_new(folder, name) makes it, since no other tool creates a content file:
 
-- `project.xml`: the name of the game and `startScene`, the scene it starts with.
+- `project.xml`: the name of the app and `startScene`, the scene it starts with.
 - `config/SceneConfig.xml`: the scenes, `["Main"]` unless `scenes` says more. Each has a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document.
 - `config/AppBindings.xml`: the bindings document, with no rule yet.
 
-project_new(folder, name, template=...) starts from a ready project instead, which is also the place to see how a script plays a game:
+project_new(folder, name, template=...) starts from a ready project instead, which is also the place to see how a script plays an app:
 
 - `empty`: what project_new makes without a template.
 - `lanterns`: Lantern Row, a puzzle of lanterns and buttons; a UI canvas driven by one script.
@@ -25,16 +25,16 @@ The bindings document holds the rules. Once the editor runs, doc_list_insert add
 
 ## Rules that compute
 
-A bindings rule calls a method when an event happens: enough to set a text, show a canvas or switch a scene. What has to remember or work something out (a count, a score, turns, an opponent) is a Luau script, with no C++. script_write makes the file under `assets/`, and a `ScriptComponent` whose field `script` names it runs it on its node while the game plays. A node holds one `ScriptComponent`, so put everything that node does into one script. A script switches scenes by the method `ShowSceneNamed` of the root `app`. guide("scripts") says how a script runs and how to test one, and `script_guide()` lists what this game's scripts can reach.
+A bindings rule calls a method when an event happens: enough to set a text, show a canvas or switch a scene. What has to remember or work something out (a count, a score, turns, an opponent) is a Luau script, with no C++. script_write makes the file under `assets/`, and a `ScriptComponent` whose field `script` names it runs it on its node while the app plays. A node holds one `ScriptComponent`, so put everything that node does into one script. A script switches scenes by the method `ShowSceneNamed` of the root `app`. guide("scripts") says how a script runs and how to test one, and `script_guide()` lists what this app's scripts can reach.
 
 ## Steps
 
 Make the folder, write the document above into it as `config/AppBindings.xml`, then build the screen in the editor and play it. Scenes are changed with the tools only, never by writing their XML. A script on the node `Screen` counts the presses of the button and writes the count on it.
 
 ```python
-project_new(folder="/absolute/path/MyGame", name="MyGame")
+project_new(folder="/absolute/path/MyApp", name="MyApp")
 # now write config/AppBindings.xml of the folder
-launch_app(preset="macos-debug", app="BagiPlayer", project="/absolute/path/MyGame", editor=True)
+launch_app(preset="macos-debug", app="BagiPlayer", project="/absolute/path/MyApp", editor=True)
 
 # a text that shows the variable `message`, empty until the rule sets it
 scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", type="UIElement")
@@ -101,7 +101,7 @@ stop()
 ## Screens and scenes
 
 - The simplest way to several screens is one scene with a node per screen: give each a `UICanvasComponent`, set `visible` of the hidden ones to false, and switch them with rules that call `ui.SetCanvasVisible`.
-- project_new(..., scenes=["Menu", "Level"]) makes several scenes; a rule with `call="app.ShowScene" args="'Level'"` switches them while the game plays.
+- project_new(..., scenes=["Menu", "Level"]) makes several scenes; a rule with `call="app.ShowScene" args="'Level'"` switches them while the app plays.
 - The editor edits the start scene only. To edit another scene: quit(), set `startScene` of the document `config:project` (doc_open(path="project.xml"), doc_set, doc_save) to it, launch_app again (the next launch reads it, so the restart stays), and set it back when done.
 
 ## Physics

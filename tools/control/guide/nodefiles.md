@@ -8,7 +8,7 @@ A node you built in the scene becomes a node file that other places can share. S
 ## What is refused
 <!-- keywords: refused, root, generated, locked, instance, log_since, newNodeFile -->
 
-The row answers `ran: true` even when it changed nothing: read the reason with `log_since(level="warning")` and the result with `editor_selection`. Refused: the root, a generated node, a locked node, a node that is an instance or stands inside one (apply its edits to the file instead), a subtree that would not load back as it is, a name that is taken or no valid `ref`, a game that is playing and an attached program.
+The row answers `ran: true` even when it changed nothing: read the reason with `log_since(level="warning")` and the result with `editor_selection`. Refused: the root, a generated node, a locked node, a node that is an instance or stands inside one (apply its edits to the file instead), a subtree that would not load back as it is, a name that is taken or no valid `ref`, an app that is playing and an attached program.
 
 ## Place a node file
 <!-- keywords: node file, addNodeFile, place, instance, doc_list, scene_move_node -->

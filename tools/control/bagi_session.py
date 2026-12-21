@@ -1,19 +1,19 @@
-"""The game session behind the MCP tools: starts or reaches one game and turns its control API into plain Python calls.
+"""The app session behind the MCP tools: starts or reaches one app and turns its control API into plain Python calls.
 
 No MCP code in here (bagi_mcp.py maps these methods onto tools), so it runs and is tested without the `mcp` package.
 Standard library only.
 
     session = AppSession()
-    session.launch(preset="macos-debug", app="BagiStress")  # or launch("<path of a built game>")
-    session.call("perform_action", {"type": "set_count", "count": 1000})  # the game's own action
+    session.launch(preset="macos-debug", app="BagiStress")  # or launch("<path of a built app>")
+    session.call("perform_action", {"type": "set_count", "count": 1000})  # the app's own action
     png, size = session.screenshot()
     session.quit()
 
-An error that the game answers is raised as ControlError (its text is "code: message"); everything the session itself
-refuses (no game, a lost connection, a missing executable) is a SessionError.
+An error that the app answers is raised as ControlError (its text is "code: message"); everything the session itself
+refuses (no app, a lost connection, a missing executable) is a SessionError.
 
 A session can record its calls as a scenario file (scenario.py; `launch(record=path)`, or `start_recording` / `stop_recording`):
-the hook is AppSession.call, so the file holds what was called and how the game answered.
+the hook is AppSession.call, so the file holds what was called and how the app answered.
 """
 
 import base64
@@ -38,19 +38,19 @@ import png_ops  # noqa: E402
 CALL_TIMEOUT_SECONDS = 60.0
 STEP_SECONDS_PER_FRAME = 0.05  # a generous bound for a frame: a step of N frames may take N times this before the call gives up
 LOG_LINES = 40
-# Every action of a game pushes a state_changed, and nobody may read them: the newest ones are kept, the oldest are dropped
+# Every action of an app pushes a state_changed, and nobody may read them: the newest ones are kept, the oldest are dropped
 EVENT_BUFFER_SIZE = 256
 EVENT_POLL_SECONDS = 0.05  # the least a take_event waits for a push that is on its way, also with a timeout of 0
 QUIT_METHOD = "quit"
 STEP_METHOD = "step"
 BATCH_METHOD = "batch"
 RUN_UNTIL_METHOD = "run_until"
-DEFAULT_RUN_UNTIL_FRAMES = 600  # the game's default for maxFrames, which the timeout of a run_until counts when none is given
+DEFAULT_RUN_UNTIL_FRAMES = 600  # the app's default for maxFrames, which the timeout of a run_until counts when none is given
 LOG_LEVEL_WARNING = "warning"
 SET_WINDOW_METHOD = "set_window"
 IMGUI_INPUT_METHOD = "imgui_input"
 IMGUI_FIND_METHOD = "imgui_find"
-IMGUI_WAIT_FRAMES = 600  # kMaxImGuiWaitFrames: the frames the game's own wait may run before it answers imgui_timeout
+IMGUI_WAIT_FRAMES = 600  # kMaxImGuiWaitFrames: the frames the app's own wait may run before it answers imgui_timeout
 WINDOW_FLAG = "--window="
 DENSITY_FLAG = "--density="
 EDITOR_FLAG = "--editor"
@@ -72,14 +72,14 @@ class _Recording:
     steps: list[scenario.Step]
 
 
-def selected_app(games: Any) -> str | None:
-    """The game a `list_apps` answer is on: the active one, else the only one it lists. An editor whose scenes are edited runs no game, so the answer has no
-    `active` there; with several games the answer does not say which one is selected."""
-    if not isinstance(games, dict):
+def selected_app(apps: Any) -> str | None:
+    """The app a `list_apps` answer is on: the active one, else the only one it lists. An editor whose scenes are edited runs no app, so the answer has no
+    `active` there; with several apps the answer does not say which one is selected."""
+    if not isinstance(apps, dict):
         return None
-    if games.get("active"):
-        return games["active"]
-    listed = games.get("apps")
+    if apps.get("active"):
+        return apps["active"]
+    listed = apps.get("apps")
     return listed[0].get("name") if isinstance(listed, list) and len(listed) == 1 and isinstance(listed[0], dict) else None
 
 
@@ -89,7 +89,7 @@ def pointer_equals(pointer: str, equals: Any) -> dict[str, Any]:
 
 
 def version_moved() -> dict[str, Any]:
-    """A `run_until` condition: the state version of the active game differs from the one when the call began."""
+    """A `run_until` condition: the state version of the active app differs from the one when the call began."""
     return {"versionMoved": True}
 
 
@@ -106,10 +106,10 @@ class SessionError(Exception):
 
 
 class AppSession:
-    """At most one game at a time, either started by launch() or reached by connect().
+    """At most one app at a time, either started by launch() or reached by connect().
 
-    `client_name` is what the game's activity journal calls the connections of this session; none by default. It is no call of the session, so a recording never holds it.
-    `client_factory` makes the client of `connect`, with the keywords of BagiControlClient: another transport to a game that runs already.
+    `client_name` is what the app's activity journal calls the connections of this session; none by default. It is no call of the session, so a recording never holds it.
+    `client_factory` makes the client of `connect`, with the keywords of BagiControlClient: another transport to an app that runs already.
     """
 
     def __init__(self, client_name: str | None = None, client_factory: Callable[..., BagiControlClient] = BagiControlClient) -> None:
@@ -117,8 +117,8 @@ class AppSession:
         self._client_factory = client_factory
         self._client: BagiControlClient | None = None
         self._app: AppProcess | None = None
-        self._finished: AppProcess | None = None  # the game this session stopped last: its log is still there to read
-        self._flags: list[str] | None = None  # the start flags of a launched game; None for one only connected to
+        self._finished: AppProcess | None = None  # the app this session stopped last: its log is still there to read
+        self._flags: list[str] | None = None  # the start flags of a launched app; None for one only connected to
         self._calls_made = 0  # calls since the launch or connect, to tell a recording that started late
         self._events: collections.deque[dict[str, Any]] = collections.deque(maxlen=EVENT_BUFFER_SIZE)
         self._recording: _Recording | None = None
@@ -148,20 +148,20 @@ class AppSession:
         content_overlay: str | None = None,
         project: str | None = None,
     ) -> dict[str, Any]:
-        """Starts a game with the control API on a free port and connects to it. A game that this session started earlier is stopped.
+        """Starts an app with the control API on a free port and connects to it. An app that this session started earlier is stopped.
 
-        The game is given either as `exe` (a path) or as `preset` + `app` (build/<preset>/bin/<app>, see preset_executable); exactly one of the two.
+        The app is given either as `exe` (a path) or as `preset` + `app` (build/<preset>/bin/<app>, see preset_executable); exactly one of the two.
         `window` ("WxH" in window units) and `density` are the start size and pixel density of a headless window (`--window=`, `--density=`), which
-        set_window changes later. `editor` starts the game in the Editor run mode (`--editor`; a build without the editor runs Play: `status.runMode` says which).
-        An editor starts with its scenes edited (`status.playState` `Edit`): no game is active until `call("play")`, and the answer's `app` names the one it is on.
+        set_window changes later. `editor` starts the app in the Editor run mode (`--editor`; a build without the editor runs Play: `status.runMode` says which).
+        An editor starts with its scenes edited (`status.playState` `Edit`): no app is active until `call("play")`, and the answer's `app` names the one it is on.
         `content_overlay` is a folder (made when missing) that every write through the config save, the node-file save and the mounted paths goes into instead of the content files, in either run mode (`--content-overlay=`; the Generate panel's presets and sets are not redirected); it has to lie outside every git work tree, so that a QA session never leaves a change
-        in a repository, and it is not part of a recording's header (a path of this machine). `project` is a project folder for the game to run
-        (`--project=`), not part of the header for the same reason. `extra` are more start flags for the game. `record` is the path of a scenario file to record the session to (start_recording).
+        in a repository, and it is not part of a recording's header (a path of this machine). `project` is a project folder for the app to run
+        (`--project=`), not part of the header for the same reason. `extra` are more start flags for the app. `record` is the path of a scenario file to record the session to (start_recording).
         """
         by_path = bool(exe)
         by_preset = bool(preset) or bool(app)
         if by_path == by_preset or (by_preset and not (preset and app)):
-            raise SessionError("name the game either by `exe` (the path of the built executable) or by `preset` and `app` together (build/<preset>/bin/<app>), not both and not neither")
+            raise SessionError("name the app either by `exe` (the path of the built executable) or by `preset` and `app` together (build/<preset>/bin/<app>), not both and not neither")
         window_flags = self._window_flags(window, density, headless) + [EDITOR_FLAG] * editor
         overlay_flags = [] if content_overlay is None else [CONTENT_OVERLAY_FLAG + str(self._check_overlay_target(Path(content_overlay)))]
         project_flags = [] if project is None else [PROJECT_FLAG + str(self._check_project(Path(project)))]
@@ -171,7 +171,7 @@ class AppSession:
         exe_path = Path(exe).expanduser().resolve() if exe else preset_executable(preset, app).resolve()
         if not exe_path.is_file():
             hint = f"; build the preset '{preset}' first" if preset else ""
-            raise SessionError(f"there is no game executable at {exe_path}{hint}")
+            raise SessionError(f"there is no app executable at {exe_path}{hint}")
 
         port = free_port()
         process = AppProcess(build_app_command(exe_path, port, headless, manual_clock, (*window_flags, *overlay_flags, *project_flags, *extra)), cwd=exe_path.parent)
@@ -192,9 +192,9 @@ class AppSession:
     def connect(
         self, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, record: str | None = None, record_expect: str = scenario.RECORD_MINIMAL
     ) -> dict[str, Any]:
-        """Connects to a game that is already running with --control. A game that this session started earlier is stopped.
+        """Connects to an app that is already running with --control. An app that this session started earlier is stopped.
 
-        `record` is the path of a scenario file to record to; the file replays from a fresh start of the game, which this game may be past (start_recording).
+        `record` is the path of a scenario file to record to; the file replays from a fresh start of the app, which this app may be past (start_recording).
         """
         self.close()
         if record is not None:
@@ -203,7 +203,7 @@ class AppSession:
         try:
             client.connect()
         except (ConnectionClosed, OSError) as error:
-            raise SessionError(f"nothing accepts a control connection at {host}:{port} ({error}); start the game with --control or use launch_app") from error
+            raise SessionError(f"nothing accepts a control connection at {host}:{port} ({error}); start the app with --control or use launch_app") from error
         self._client = client
         self._begin_session(None)
         description = self._describe(port)
@@ -215,7 +215,7 @@ class AppSession:
         """One control call. `timeout` (seconds) replaces the default for a call that is known to take long; a call that waits for frames
         (`step`, `run_until`, a `batch` holding them) gets one for the frames it may wait.
 
-        While recording, a call the game answered (or refused with a ControlError) becomes a line of the scenario; a SessionError is not recorded.
+        While recording, a call the app answered (or refused with a ControlError) becomes a line of the scenario; a SessionError is not recorded.
         """
         sent = copy.deepcopy(params) if self._recording is not None else None  # the caller may reuse its dict
         if timeout is None:
@@ -235,23 +235,23 @@ class AppSession:
     def _call_raw(self, method: str, params: dict[str, Any] | None = None, timeout: float | None = None) -> Any:
         client = self._client
         if client is None:
-            raise SessionError("no game is connected: call launch_app or connect first")
+            raise SessionError("no app is connected: call launch_app or connect first")
         previous_timeout = client.timeout
         if timeout is not None:
             client.timeout = timeout
         try:
             return client.call(method, params)
         except (ConnectionClosed, ConnectionResetError, ConnectionAbortedError, BrokenPipeError) as error:
-            # A game that is gone reads as a close frame or the end of the stream, and as a reset (Windows: WinError 10053 / 10054) when requests were in flight
+            # An app that is gone reads as a close frame or the end of the stream, and as a reset (Windows: WinError 10053 / 10054) when requests were in flight
             self._drop_client()
-            raise SessionError(f"the game closed the connection ({error}); {self._exit_note()}") from error
+            raise SessionError(f"the app closed the connection ({error}); {self._exit_note()}") from error
         except TimeoutError as error:
             # The answer may still come and would be taken for the answer of the next call, so this connection is done
             self._drop_client()
-            raise SessionError("the game did not answer in time; the connection was dropped (use connect to reach the game again)") from error
+            raise SessionError("the app did not answer in time; the connection was dropped (use connect to reach the app again)") from error
         except OSError as error:
             self._drop_client()
-            raise SessionError(f"lost the connection to the game ({error})") from error
+            raise SessionError(f"lost the connection to the app ({error})") from error
         finally:
             client.timeout = previous_timeout
             self._events.extend(client.events)
@@ -272,7 +272,7 @@ class AppSession:
         user_scale: float | None = None,
         safe_area: dict[str, float] | Sequence[float] | None = None,
     ) -> dict[str, Any]:
-        """Changes the window of a headless game and answers its `window` object (as `status` has it), one frame later.
+        """Changes the window of a headless app and answers its `window` object (as `status` has it), one frame later.
 
         `width` and `height` are window units; the picture is `round(size * density)` pixels. A value left out stays as it is. `safe_area` is a dict
         `{top, right, bottom, left}` or a tuple in that order, all four given (`{0,0,0,0}` clears it). A real window answers `not_headless`; a value
@@ -290,14 +290,14 @@ class AppSession:
     def editor_state(self) -> dict[str, Any]:
         """The unsaved changes of the editor panels: `{anyDirty, documents: [{id, kind, name, dirty, path, file}]}` sorted by `id`.
 
-        `file` is the real file a save writes: with `launch(content_overlay=...)` the copy in the overlay, never the checkout's file. A game that does not
+        `file` is the real file a save writes: with `launch(content_overlay=...)` the copy in the overlay, never the checkout's file. An app that does not
         run in the editor is a SessionError: launch it with `editor=True` (a build without the editor runs Play).
         """
         try:
             return self.call(EDITOR_STATE_METHOD)
         except ControlError as error:
             if error.code == NOT_EDITOR_CODE:
-                raise SessionError("the game does not run in the editor run mode: launch it with editor=True (a build without the editor cannot)") from error
+                raise SessionError("the app does not run in the editor run mode: launch it with editor=True (a build without the editor cannot)") from error
             raise
 
     def imgui_find(
@@ -397,26 +397,26 @@ class AppSession:
         return self.imgui_input([{"type": "move", "x": x, "y": y}, wheel])
 
     def log_counts(self) -> dict[str, int]:
-        """The warnings and errors the game has logged since its start: `{warnings, errors}` (`log` of `status`)."""
+        """The warnings and errors the app has logged since its start: `{warnings, errors}` (`log` of `status`)."""
         return self.call("status")["log"]
 
     def log_mark(self) -> dict[str, Any]:
-        """A mark of the game's log now, `{mark, warnings, errors}`: pass `mark` to log_since later to see only what was logged after it."""
+        """A mark of the app's log now, `{mark, warnings, errors}`: pass `mark` to log_since later to see only what was logged after it."""
         return self.call("log_mark")
 
     def log_since(self, mark: int, level: str = LOG_LEVEL_WARNING) -> dict[str, Any]:
         """The warnings and errors logged since `mark`: `{lines, warnings, errors, dropped, next, truncated?}`.
 
-        `level` is "warning" (warnings and errors) or "error" (errors only). `dropped` lines fell out of the game's bounded history, so the counts are then lower bounds.
+        `level` is "warning" (warnings and errors) or "error" (errors only). `dropped` lines fell out of the app's bounded history, so the counts are then lower bounds.
         """
         return self.call("log_since", {"mark": mark, "level": level})
 
     def log_subscribe(self, enabled: bool, level: str = LOG_LEVEL_WARNING) -> dict[str, Any]:
-        """Turns the push of the event `log` on or off for the whole game (every client gets it); read it with take_event."""
+        """Turns the push of the event `log` on or off for the whole app (every client gets it); read it with take_event."""
         return self.call("log_subscribe", {"enabled": enabled, "level": level})
 
     def batch(self, calls: Sequence[tuple[str, dict[str, Any] | None] | dict[str, Any]], continue_on_error: bool = False) -> dict[str, Any]:
-        """Runs `calls` in order in one request and answers `{results, stopped?}` as the game gives it.
+        """Runs `calls` in order in one request and answers `{results, stopped?}` as the app gives it.
 
         A call is a `(method, params)` pair or a `{"method", "params"}` dict. Each entry of `results` is `{"ok": true, "result"}` or
         `{"ok": false, "error": {code, message}}`; an error ends the batch (`stopped` is its index) unless `continue_on_error`. A refusal of the whole
@@ -445,14 +445,14 @@ class AppSession:
         return self.call(RUN_UNTIL_METHOD, params)
 
     def screenshot(self, max_size: int | None = None) -> tuple[bytes, dict[str, int]]:
-        """The PNG of the next frame and its size. `max_size` shrinks the longer side of a bigger picture (the game's default is 1024)."""
+        """The PNG of the next frame and its size. `max_size` shrinks the longer side of a bigger picture (the app's default is 1024)."""
         result = self.call("screenshot", None if max_size is None else {"maxSize": max_size})
         return base64.b64decode(result["png_base64"]), {"width": result["width"], "height": result["height"]}
 
     def app_log(self, lines: int = LOG_LINES) -> str:
-        """The end of the output of the game this session started; a game it only connected to has none."""
+        """The end of the output of the app this session started; an app it only connected to has none."""
         if self._app is None:
-            raise SessionError("this session did not start the game, so it has no log; launch_app starts one")
+            raise SessionError("this session did not start the app, so it has no log; launch_app starts one")
         return self._app.log_tail(lines)
 
     def take_event(self, match: Callable[[dict[str, Any]], bool], timeout: float = 0.0) -> dict[str, Any] | None:
@@ -462,7 +462,7 @@ class AppSession:
         """
         client = self._client
         if client is None:
-            raise SessionError("no game is connected: call launch_app or connect first")
+            raise SessionError("no app is connected: call launch_app or connect first")
         deadline = time.monotonic() + timeout
         polled = False
         while True:
@@ -480,30 +480,30 @@ class AppSession:
                 continue
             except (ConnectionClosed, OSError) as error:
                 self._drop_client()
-                raise SessionError(f"the game closed the connection ({error}); {self._exit_note()}") from error
+                raise SessionError(f"the app closed the connection ({error}); {self._exit_note()}") from error
             if "event" in message:
                 self._events.append(message)
 
     def log_problems(self) -> list[str]:
-        """The Warning, Error and Fatal lines the game this session started (the last one, also after quit) has logged so far.
+        """The Warning, Error and Fatal lines the app this session started (the last one, also after quit) has logged so far.
 
-        The game's stdout is block-buffered into the log file, so a Warning may show only after the game has exited; Error and Fatal go to stderr, unbuffered.
+        The app's stdout is block-buffered into the log file, so a Warning may show only after the app has exited; Error and Fatal go to stderr, unbuffered.
         """
-        game = self._app or self._finished
-        if game is None:
-            raise SessionError("this session did not start the game, so it has no log; launch_app starts one")
-        return game.log_problems()
+        app = self._app or self._finished
+        if app is None:
+            raise SessionError("this session did not start the app, so it has no log; launch_app starts one")
+        return app.log_problems()
 
     def start_recording(self, path: str, expect: str = scenario.RECORD_MINIMAL) -> dict[str, Any]:
         """Records the calls from now on into the scenario file `path` (written by stop_recording, quit and close).
 
         `expect` is "minimal" (error codes and version steps) or "full" (the answers too), see scenario.py. The file replays from a fresh
-        start of the game: calls made before the recording are not in it, which the answer says when there were any.
+        start of the app: calls made before the recording are not in it, which the answer says when there were any.
         """
         target = Path(path)
         self._check_record_target(target, expect)
         if self._client is None:
-            raise SessionError("no game is connected: call launch_app or connect first")
+            raise SessionError("no app is connected: call launch_app or connect first")
         if self._recording is not None:
             raise SessionError(f"already recording to {self._recording.path}; call record_stop first")
         app = selected_app(self._list_apps())
@@ -514,7 +514,7 @@ class AppSession:
         self._recording = _Recording(target.expanduser().resolve(), expect, header, scenario.VersionTracker(), [])
         answer: dict[str, Any] = {"path": str(self._recording.path), "expect": expect, "app": app, "flags": header.flags}
         if self._app is None:
-            answer["note"] = "this game was not started by the session, so it may be past its start: the file replays from a fresh start of the game"
+            answer["note"] = "this app was not started by the session, so it may be past its start: the file replays from a fresh start of the app"
         elif self._calls_made > 0:
             answer["note"] = f"{self._calls_made} call(s) were made before the recording began; they are not in the file, which replays from a fresh start"
         return answer
@@ -526,7 +526,7 @@ class AppSession:
         return self._finish_recording()
 
     def quit(self) -> dict[str, Any]:
-        """Asks the game to quit, waits for the process (a launched one) and forgets it. A recording is written and reported as `recording`."""
+        """Asks the app to quit, waits for the process (a launched one) and forgets it. A recording is written and reported as `recording`."""
         result: dict[str, Any] = {}
         if self._client is not None:
             try:
@@ -542,10 +542,10 @@ class AppSession:
         return result
 
     def close(self) -> None:
-        """Lets go of the game: a launched one is killed at once, one that was only connected to keeps running. A recording is written.
+        """Lets go of the app: a launched one is killed at once, one that was only connected to keeps running. A recording is written.
 
         A recording that cannot be written is dropped without an error: `launch` and `connect` call this first, and the old file must not stop a
-        new game (`stop_recording` and `quit` report a write that fails).
+        new app (`stop_recording` and `quit` report a write that fails).
         """
         self._drop_client()
         self._stop_app(0)
@@ -604,7 +604,7 @@ class AppSession:
 
     @staticmethod
     def _window_flags(window: str | None, density: float | None, headless: bool) -> list[str]:
-        """The start flags of a simulated window; both need a headless game, as the engine says at its start-up."""
+        """The start flags of a simulated window; both need a headless app, as the engine says at its start-up."""
         flags: list[str] = []
         if window is not None:
             if not WINDOW_SIZE_PATTERN.fullmatch(window):
@@ -670,7 +670,7 @@ class AppSession:
         assert recording is not None
         steps = recording.steps
         if steps and steps[-1].method == QUIT_METHOD:
-            steps.pop()  # the player stops the game itself
+            steps.pop()  # the player stops the app itself
         try:
             scenario.dump(recording.path, recording.header, steps)
         except OSError as error:
@@ -686,11 +686,11 @@ class AppSession:
                 pass
 
     def _stop_app(self, timeout: float) -> int | None:
-        game, self._app = self._app, None
-        if game is None:
+        app, self._app = self._app, None
+        if app is None:
             return None
-        self._finished = game
-        return game.stop(timeout)
+        self._finished = app
+        return app.stop(timeout)
 
     def _exit_note(self) -> str:
         if self._app is None:

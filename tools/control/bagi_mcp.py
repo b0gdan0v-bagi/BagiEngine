@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""MCP server (stdio) that lets a model start, play, look at and debug a BagiEngine game over the control API.
+"""MCP server (stdio) that lets a model start, play, look at and debug a BagiEngine app over the control API.
 
     pip install -r tools/control/requirements.txt
     claude mcp add bagi -- .venv/bin/python tools/control/bagi_mcp.py       # Windows: .venv\\Scripts\\python
 
 The tools map onto the control API of the engine (src/Modules/RemoteControl/CLAUDE.md); the work is done by
-bagi_session.py. The engine has no MCP dependency: this is a separate process that talks WebSocket to the game.
+bagi_session.py. The engine has no MCP dependency: this is a separate process that talks WebSocket to the app.
 """
 
 import atexit
@@ -26,12 +26,12 @@ from bagi_session import AppSession, SessionError, event_occurs, pointer_equals
 from bagi_session import version_moved as version_moved_condition
 
 INSTRUCTIONS = """\
-Plays, tests and edits games of BagiEngine (a C++ engine: scenes of nodes with components) through their control API.
+Plays, tests and edits apps of BagiEngine (a C++ engine: scenes of nodes with components) through their control API.
 
 Call guide() first: what the engine is, which tools to use in which order, and what this machine has built. guide("project"), guide("content"),
 guide("bindings"), guide("scripts") and guide("testing") go deeper.
 
-launch_app starts a built game (editor=True to change content), connect reaches one that runs with --control, quit ends it. project_new makes a game
+launch_app starts a built app (editor=True to change content), connect reaches one that runs with --control, quit ends it. project_new makes an app
 of data alone. Scenes are never written as XML by hand.
 """
 
@@ -40,7 +40,7 @@ server = MCPServer("bagi", instructions=INSTRUCTIONS)
 
 
 def reports_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
-    """Makes a refusal of the game or of the session reach the model as the text of the error ("illegal_action: ..."), with what to do on a second line.
+    """Makes a refusal of the app or of the session reach the model as the text of the error ("illegal_action: ..."), with what to do on a second line.
 
     The server shows the model the message of a ToolError only; any other exception becomes "Error executing tool", which
     would hide the error code the model needs to correct itself.
@@ -81,23 +81,23 @@ def launch_app(
     content_overlay: str = "",
     project: str = "",
 ) -> dict[str, Any]:
-    """Starts a game executable with the control API and connects to it (a game started earlier by this server is stopped).
+    """Starts an app executable with the control API and connects to it (an app started earlier by this server is stopped).
 
-    exe: path of the built game, relative to where this server runs (the repository root) or absolute.
+    exe: path of the built app, relative to where this server runs (the repository root) or absolute.
     preset, app: instead of exe, the CMake preset that built it and the name of the program (build/<preset>/bin/<app>). Give exe or both of these.
     headless: no window, drawn in memory by the software renderer; screenshots work only like this. False opens a real window.
     manual_clock: game time moves only on step (deterministic). False runs it on the real clock.
     record: the path of a scenario file to record the session to, as record_start does (error codes and version steps).
-    window: "WxH" in window units (64 to 4096 each), the start size of the headless window instead of the one in the game's config, e.g. "390x844".
+    window: "WxH" in window units (64 to 4096 each), the start size of the headless window instead of the one in the app's config, e.g. "390x844".
     density: the start pixel density (0.5 to 4, default 1): the pictures are round(size * density) pixels. Both need headless; set_window changes them later.
     editor: start in the editor run mode (--editor), headless too: a screenshot is the whole editor window; status.runMode says which mode runs (Play in a build without the editor).
-    An editor starts with its scenes edited (status.playState "Edit"): no game is active, and get_state, perform_action, reset and a game's editor commands are
+    An editor starts with its scenes edited (status.playState "Edit"): no app is active, and get_state, perform_action, reset and an app's editor commands are
     refused with no_active_app until play.
     content_overlay: a folder (made when missing, outside every git repository) that every write through the config save, the node-file save and the mounted paths goes into instead of the content
     files, in either mode; the Generate panel's presets and sets are not redirected. editor_state names the copy in `file` (needs editor).
-    project: the folder of a data-only game (project_new makes one) for the program BagiPlayer to run, relative to where this server runs or absolute.
+    project: the folder of a data-only app (project_new makes one) for the program BagiPlayer to run, relative to where this server runs or absolute.
     Like content_overlay it is not written into a recording's header, so such a file replays only when the player of it is given the project again.
-    Answers the port, the clock status and the games the executable has.
+    Answers the port, the clock status and the apps the executable has.
     """
     return session.launch(exe, headless=headless, manual_clock=manual_clock, preset=preset, app=app, record=record or None, window=window or None, density=density, editor=editor, content_overlay=content_overlay or None, project=project or None)
 
@@ -105,11 +105,11 @@ def launch_app(
 @server.tool()
 @reports_errors
 def project_new(folder: str, name: str, scenes: list[str] | None = None, template: str | None = None) -> dict[str, Any]:
-    """Makes the folder of a data-only game, which launch_app(app="BagiPlayer", project=folder) runs; guide("project") has the steps.
+    """Makes the folder of a data-only app, which launch_app(app="BagiPlayer", project=folder) runs; guide("project") has the steps.
 
     folder: a folder that does not exist or is empty, relative to where this server runs or absolute.
-    name: the name of the game.
-    scenes: the names of its scenes (letters, digits and _), ["Main"] without it. The first is the scene the game starts with and the editor edits.
+    name: the name of the app.
+    scenes: the names of its scenes (letters, digits and _), ["Main"] without it. The first is the scene the app starts with and the editor edits.
     Each scene gets a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document `AppBindings`, which has no rule yet.
     template: start from a ready project instead (scenes is then left out):
       "empty": what project_new makes without it.
@@ -124,9 +124,9 @@ def project_new(folder: str, name: str, scenes: list[str] | None = None, templat
 @server.tool()
 @reports_errors
 def connect(port: int = 8765, host: str = "127.0.0.1", record: str = "") -> dict[str, Any]:
-    """Connects to a game that is already running with --control (a person's window, for example).
+    """Connects to an app that is already running with --control (a person's window, for example).
 
-    record: the path of a scenario file to record to; the game may be past its start, and the file replays from a fresh start (the answer says so).
+    record: the path of a scenario file to record to; the app may be past its start, and the file replays from a fresh start (the answer says so).
     """
     return session.connect(host=host, port=port, record=record or None)
 
@@ -134,16 +134,16 @@ def connect(port: int = 8765, host: str = "127.0.0.1", record: str = "") -> dict
 @server.tool()
 @reports_errors
 def status() -> dict[str, Any]:
-    """The frame number, the game time, whether the manual clock is on and `log`: how many warnings and errors the game has logged since its start."""
+    """The frame number, the game time, whether the manual clock is on and `log`: how many warnings and errors the app has logged since its start."""
     return session.call("status")
 
 
 @server.tool()
 @reports_errors
 def get_state() -> dict[str, Any]:
-    """The state of the active game: {app, version, state}. `version` grows with every change of the state.
+    """The state of the active app: {app, version, state}. `version` grows with every change of the state.
 
-    The shape of `state` is the game's own: every game documents it in its control adapter (BagiStress: scene, count, language).
+    The shape of `state` is the app's own: every app documents it in its control adapter (BagiStress: scene, count, language).
     """
     return session.call("get_state")
 
@@ -151,9 +151,9 @@ def get_state() -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def list_actions() -> dict[str, Any]:
-    """The actions the game takes right now: {app, version, actions}. Pass one of them to perform_action unchanged.
+    """The actions the app takes right now: {app, version, actions}. Pass one of them to perform_action unchanged.
 
-    Each game lists its own action types (BagiStress: {"type": "set_count", "count": N}, {"type": "set_scene", "scene": "ui"}).
+    Each app lists its own action types (BagiStress: {"type": "set_count", "count": N}, {"type": "set_scene", "scene": "ui"}).
     """
     return session.call("list_actions")
 
@@ -164,7 +164,7 @@ def perform_action(action: dict[str, Any]) -> dict[str, Any]:
     """Plays one action from list_actions, e.g. BagiStress's {"type": "set_count", "count": 1000}. Answers the outcome of the action.
 
     A refused action is an error and changes nothing: illegal_action (not legal now), game_over, invalid_params (malformed);
-    a game may add its own codes.
+    an app may add its own codes.
     """
     return session.call("perform_action", action)
 
@@ -172,14 +172,14 @@ def perform_action(action: dict[str, Any]) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def set_state(state: dict[str, Any]) -> dict[str, Any]:
-    """Loads a state into the game, in the form its own `get_state` gives; a game that cannot load one answers unsupported."""
+    """Loads a state into the app, in the form its own `get_state` gives; an app that cannot load one answers unsupported."""
     return session.call("set_state", state)
 
 
 @server.tool()
 @reports_errors
 def reset(options: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Starts the game over. A game may take options (a seed for a repeatable start, BagiStress: {"scene", "count"}); they are the game's own."""
+    """Starts the app over. An app may take options (a seed for a repeatable start, BagiStress: {"scene", "count"}); they are the app's own."""
     return session.call("reset", options)
 
 
@@ -197,9 +197,9 @@ def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def play() -> dict[str, Any]:
-    """Starts the game of an editor (launch_app with editor=True) from the scenes being edited and answers {playState: "Play"}.
+    """Starts the app of an editor (launch_app with editor=True) from the scenes being edited and answers {playState: "Play"}.
 
-    Until stop the scene cannot be saved. It acts at once: the next call sees the running game; step to let it move. A game in the Play run mode answers
+    Until stop the scene cannot be saved. It acts at once: the next call sees the running app; step to let it move. An app in the Play run mode answers
     not_editor: it always plays.
     """
     return session.call("play")
@@ -208,8 +208,8 @@ def play() -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def stop() -> dict[str, Any]:
-    """Stops the game of an editor and brings the scenes back as they were at play, dropping what the game and the edits made meanwhile did to them. Answers
-    {playState}: "Edit", or "Play" for an editor that never was in Edit. A game in the Play run mode answers not_editor.
+    """Stops the app of an editor and brings the scenes back as they were at play, dropping what the app and the edits made meanwhile did to them. Answers
+    {playState}: "Edit", or "Play" for an editor that never was in Edit. An app in the Play run mode answers not_editor.
     """
     return session.call("stop")
 
@@ -223,7 +223,7 @@ def set_window(
     user_scale: float | None = None,
     safe_area: dict[str, float] | list[float] | None = None,
 ) -> dict[str, Any]:
-    """Changes the window of a game launched headless (a phone, a Retina display, a notch) and answers its `window` object after one frame.
+    """Changes the window of an app launched headless (a phone, a Retina display, a notch) and answers its `window` object after one frame.
 
     width, height: window units, 64 to 4096 integers. density: the pixel density, 0.5 to 4; the picture and `ui_tree` `outputRect` are round(size * density)
     pixels, at most 8192 a side. user_scale: the UI scale of the player, 0.5 to 3 (out of range is an error, never clamped). safe_area: {top, right, bottom, left} in
@@ -239,11 +239,11 @@ def set_window(
 @server.tool()
 @reports_errors
 def editor_state() -> dict[str, Any]:
-    """The unsaved changes of the editor panels (a game launched with editor=True): {anyDirty, documents} sorted by `id`.
+    """The unsaved changes of the editor panels (an app launched with editor=True): {anyDirty, documents} sorted by `id`.
 
     A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or
     the doc_save method, for a document no panel holds) would write; `path` is the virtual path (config/SceneConfig.xml) and `file` the real file a save
-    writes (the copy in the content_overlay of launch_app, when one was given). A game in the Play run mode is an error that says to launch with
+    writes (the copy in the content_overlay of launch_app, when one was given). An app in the Play run mode is an error that says to launch with
     editor=True.
     """
     return session.editor_state()
@@ -252,7 +252,7 @@ def editor_state() -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def log_mark() -> dict[str, Any]:
-    """A mark of the game's log now: {mark, warnings, errors} (the totals since the start).
+    """A mark of the app's log now: {mark, warnings, errors} (the totals since the start).
 
     Call it before a run and pass `mark` to log_since afterwards: that answers exactly what the run logged. Use it to check that nothing went wrong.
     """
@@ -262,11 +262,11 @@ def log_mark() -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def log_since(mark: int, level: str = "warning") -> dict[str, Any]:
-    """The warnings and errors the game logged since a mark of log_mark (0 is the start of the game): {lines, warnings, errors, dropped, next, truncated?}.
+    """The warnings and errors the app logged since a mark of log_mark (0 is the start of the app): {lines, warnings, errors, dropped, next, truncated?}.
 
     lines: {sequence, level, time, message, category?}, oldest first, at most the newest 200 (`truncated`). level: "warning" (warnings and errors, the default) or
     "error" (errors only); `warnings` and `errors` count every kept line since the mark whatever the level. `dropped` lines are lost already (a very noisy
-    game), so the counts are then lower bounds. `next` is the mark to use for the next check. A clean run is `errors: 0, dropped: 0`.
+    app), so the counts are then lower bounds. `next` is the mark to use for the next check. A clean run is `errors: 0, dropped: 0`.
     """
     return session.log_since(mark, level)
 
@@ -274,7 +274,7 @@ def log_since(mark: int, level: str = "warning") -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def log_subscribe(enabled: bool, level: str = "warning") -> dict[str, Any]:
-    """Turns on or off the push of the event `log` (one per new warning or error line, at most 16 per frame) for the game; it is off by default.
+    """Turns on or off the push of the event `log` (one per new warning or error line, at most 16 per frame) for the app; it is off by default.
 
     level: "warning" (default) or "error". The pushes come in with later calls; they are for a client that reads events, a model usually asks log_since instead.
     """
@@ -330,7 +330,7 @@ def run_until(
 @server.tool()
 @reports_errors
 def screenshot(max_size: int | None = None) -> Image:
-    """A PNG of the game after one more frame (needs a game launched headless on the software renderer).
+    """A PNG of the app after one more frame (needs an app launched headless on the software renderer).
 
     max_size: the longer side is shrunk to at most this many pixels (16 to 4096, default 1024).
     """
@@ -343,8 +343,8 @@ def screenshot(max_size: int | None = None) -> Image:
 def image_diff(a: str, b: str, out: str = "", threshold: int = 0, region: list[int] | None = None) -> list[str | Image]:
     """Compares picture b with picture a (the reference) and answers the numbers as JSON and a map of the difference as an image: a is dimmed to grey, red is changed.
 
-    a, b: a PNG file (a path, `~` allowed, relative to where this server runs) or the word `screen`, the picture of the connected game now at full size
-    (step first so it shows the last action). Two files need no game. Use it for a before and an after of a change, a render against its mockup (the
+    a, b: a PNG file (a path, `~` allowed, relative to where this server runs) or the word `screen`, the picture of the connected app now at full size
+    (step first so it shows the last action). Two files need no app. Use it for a before and an after of a change, a render against its mockup (the
     mockup as b), or the same scene on two backends.
     threshold: a pixel is changed when any channel differs by more than this (0 to 255, default 0: any difference). Use a few units to ignore anti-aliasing.
     region: [x0, y0, x1, y1] in pixels of a, corners inclusive, to compare only that box; a box found in an earlier answer (`boundingBox`, `regions`) can be given back as it is.
@@ -361,7 +361,7 @@ def image_diff(a: str, b: str, out: str = "", threshold: int = 0, region: list[i
 @server.tool()
 @reports_errors
 def ui_tree() -> dict[str, Any]:
-    """The in-game UI of the active scene: {scene, canvases}. Step a frame first, the rects are those of the last drawn frame.
+    """The in-app UI of the active scene: {scene, canvases}. Step a frame first, the rects are those of the last drawn frame.
 
     A canvas has node, space, visible, modal, inputEnabled, takesInput, laidOut, scale, bounds and its elements (a tree) and the `issues` that the
     layout validator found (TouchTargetTooSmall, OutsideCanvas, TextDoesNotFit...). An element has type, name, visible, interactive, rect (UI units of
@@ -391,9 +391,9 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> d
     not_found (no such element), not_clickable (hidden, not a button, covered by another element, or its canvas takes no input; the message says
     which), no_scene, no_active_app (the scenes are edited: play() first). `consumed` in the answer says whether a handler took the press and `takenBy` which one: "element" (the element's own canvas),
     "target" (something drawn above it: a scene target such as a ClickableComponent, or another canvas; `action` and `value` are then empty because the element
-    emitted nothing, the target did) or "none" (the game got the click, as a user's would).
+    emitted nothing, the target did) or "none" (the app got the click, as a user's would).
     `action` and `value` in the answer are what the element emitted (a toggle: the value it asks for; a slider: the value under the press). Clicking a
-    segment of a choice group, a toggle or a slider changes nothing by itself: the game sets the variable, so `step` and read `ui_tree` again to see the new
+    segment of a choice group, a toggle or a slider changes nothing by itself: the app sets the variable, so `step` and read `ui_tree` again to see the new
     state. A progress bar cannot be clicked. The action runs at once but the picture follows only after a step.
     """
     params: dict[str, Any] = {"name": name}
@@ -438,7 +438,7 @@ def scene_tree(node: str | int | None = None, limit: int | None = None) -> dict[
     it the first; inside a name write \\/, \\[ and \\\\ for the character. A path names a place, not an object: after a node was added, removed or renamed it
     may name another node, so list the tree again.
     An id is a number that names one node: it stays through adds, removes, moves and renames. The id of a removed node is node_not_found and goes to no
-    other node. Ids are not saved and belong to this run of the game, so a recording that must replay uses paths.
+    other node. Ids are not saved and belong to this run of the app, so a recording that must replay uses paths.
     Pass a listed path (a string) or id (a number) as the `node` of the scene tools; a string is always a path.
     node: list only that node and what is below it. limit: the most nodes to list (1 to 5000, default 500); truncated says some are left out.
     Errors: no_scene, node_not_found, invalid_params (a bad path, id or limit).
@@ -495,7 +495,7 @@ def scene_set(node: str | int, component: str, path: str, value: bool | int | fl
     node, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,
     component or list element is added or removed, and a node's name and layer cannot be written.
     A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode "Editor"); in the
-    Play mode only a text the game already knows, or "". A refused text is the error interning.
+    Play mode only a text the app already knows, or "". A refused text is the error interning.
     Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, too_long, type_mismatch,
     out_of_range, read_only, hidden, interning. A refused write changes nothing.
     """
@@ -719,7 +719,7 @@ def scene_pick(x: float, y: float) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def scene_save() -> dict[str, Any]:
-    """Writes the active scene to its SceneConfig file (the overlay's when the game runs with content_overlay): {file, notes, persistent, problems, scene}.
+    """Writes the active scene to its SceneConfig file (the overlay's when the app runs with content_overlay): {file, notes, persistent, problems, scene}.
 
     problems is {errors, warnings}: the counts of content_validate for the saved scene; errors do not stop the save. Writes no node file and no screen (doc_save does). Refused with edit_open while an edit group is open. Errors: no_scene, edit_open, save_failed.
     """
@@ -872,7 +872,7 @@ def get_property(root: str, path: str) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def set_property(root: str, path: str, value: bool | int | float | str) -> dict[str, Any]:
-    """Writes a property of an object under a root and answers {root, path, value}: what it holds now. For the game's state, not for content: content is edited with the scene and doc_* tools.
+    """Writes a property of an object under a root and answers {root, path, value}: what it holds now. For the app's state, not for content: content is edited with the scene and doc_* tools.
 
     Errors: as get_property and type_mismatch, out_of_range, read_only, hidden, interning (a new name is refused unless the root allows it).
     """
@@ -948,9 +948,9 @@ def script_read(path: str) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def script_guide(type: str = "") -> str:
-    """The guide of the Luau script API of this game; read it before you write a script.
+    """The guide of the Luau script API of this app; read it before you write a script.
 
-    With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields, and the paths
+    With no type: how a script runs, a worked example, and the roots, global events and components this app has, with their fields, and the paths
     to the elements of a UI canvas.
     type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
     """
@@ -1000,7 +1000,7 @@ def script_profile(enable: bool | None = None, reset: bool | None = None, limit:
     """Where the time of scripts goes, to find what is hot: {enabled, functions: [{path, name, line, selfMs, samples}], hooks: [{path, hook, calls,
     totalMs, maxMs}]}, both hottest first.
 
-    Profiling is off at start: call with enable=True, let the game play (step), then call again. A function's time is its own, without what it called;
+    Profiling is off at start: call with enable=True, let the app play (step), then call again. A function's time is its own, without what it called;
     a hook's (start, update, fixedUpdate, stop, save, restore, or an event's type name for its handlers) holds everything its call did. The times are
     inflated by the profiling, so compare them with each other. reset: drops the record after answering. limit: the rows of each list. Errors: invalid_params.
     """
@@ -1017,9 +1017,9 @@ def click_at(
 
     x, y: the point. space "output" (default): the pixels of a `screenshot`; "scene": scene units of the active scene (mapped by the fit of its last drawn frame,
     so `step` first; no_scene when there is none). button: "left" (default), "right" or "middle". which: the pointer id (default 0, the mouse); another id is
-    another pointer, for a game that tells fingers apart.
-    `consumed` says whether a scene target (ClickableComponent, a game's pointer target) or a canvas took the press, which a click on empty space does
-    not; the game's own raw mouse handlers see an unconsumed click. A number that is not finite or is beyond 1e6, an unknown space or button, or a bad
+    another pointer, for an app that tells fingers apart.
+    `consumed` says whether a scene target (ClickableComponent, an app's pointer target) or a canvas took the press, which a click on empty space does
+    not; the app's own raw mouse handlers see an unconsumed click. A number that is not finite or is beyond 1e6, an unknown space or button, or a bad
     `which` is invalid_params and nothing is pressed; while the scenes are edited it is no_active_app. The action runs at once but the picture follows only after a step.
     """
     params: dict[str, Any] = {"x": x, "y": y}
@@ -1040,7 +1040,7 @@ def scene_click(node: str | int, button: str = "left", which: int | None = None)
 
     node: a node path or id as in scene_get. The click may land on a mesh or model of the node or below it, not on one of a node below with a 3D target of its own.
     button and which as in click_at. takenBy: "node" (the 3D pointer target of what is there took the press), "other" (a canvas, a 2D target or another
-    handler above it) or "none" (nobody: the game got the raw mouse events). Errors: invalid_params, no_scene, node_not_found, not_clickable (the message says
+    handler above it) or "none" (nobody: the app got the raw mouse events). Errors: invalid_params, no_scene, node_not_found, not_clickable (the message says
     why: no mesh or model, hidden, no camera, never drawn so `step` first, off screen, covered by which node); nothing is pressed then.
     """
     params: dict[str, Any] = {"node": node}
@@ -1087,7 +1087,7 @@ def imgui_click(
     pixel x, y. count 2 is a double click, button "left", "right" or "middle", mods "ctrl" (Cmd on macOS), "shift", "alt", "super".
 
     Needs the editor (launch_app(editor=True), else no_imgui). Answers {events, frames, wantCaptureMouse, wantCaptureKeyboard, wantTextInput}: a click ImGui did
-    not want (wantCaptureMouse false) went on to the game. No visible match or several is an error that lists them. A menu item exists only while its menu is open:
+    not want (wantCaptureMouse false) went on to the app. No visible match or several is an error that lists them. A menu item exists only while its menu is open:
     click the menu, then the item. The call runs its own frames, no step is needed. A recording keeps it, and it replays in the editor only.
     """
     return session.imgui_click(label, x=x, y=y, window=window, button=button, count=count, mods=mods or ())
@@ -1126,7 +1126,7 @@ def frame_stats(frames: int = 1) -> dict[str, Any]:
     "ImGui draw calls" / "ImGui triangles"), culledInstances, culledShadowInstances (3D mesh instances culling left out of the picture and of the
     shadow map), localLights, droppedLights, lightLimitedInstances (3D point and spot lights the picture got, those in view over its cap, and the
     instances more lights reach than one takes), batchBreaks (batch submissions by reason), geometryUploadBytes, textureUploadBytes, allocCount, allocBytes (without the graphics
-    driver's, which are driverAllocCount and driverAllocBytes), liveBytes (0 unless the game was built with ENGINE_PROFILER_ALLOC,
+    driver's, which are driverAllocCount and driverAllocBytes), liveBytes (0 unless the app was built with ENGINE_PROFILER_ALLOC,
     allocTracking says), arenaUsedBytes, arenaPeakBytes, arenaOverflows (the memory arenas, summed), poolLiveBlocks, poolPageBytes (the block
     pools, summed; a pool shared by threads lags by a few calls) and counters (named values set during the frame). arenas and pools list each arena (name, capacity, used, peak, overflows, chunks) and each block
     pool (name, blockSize, live, peak, pages, allocations). Times are only meaningful in an optimized build (macos-profile).
@@ -1137,9 +1137,9 @@ def frame_stats(frames: int = 1) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def profiler_dump(path: str = "trace.json") -> dict[str, Any]:
-    """Writes the Chrome trace recorded so far to path (relative to the game's working folder, no ".."), for ui.perfetto.dev.
+    """Writes the Chrome trace recorded so far to path (relative to the app's working folder, no ".."), for ui.perfetto.dev.
 
-    Needs a game built with ENGINE_PROFILER (preset macos-profile) and started with --trace=<file> or --profiler=chrome
+    Needs an app built with ENGINE_PROFILER (preset macos-profile) and started with --trace=<file> or --profiler=chrome
     (launch_app does not pass them); otherwise the error not_recording.
     """
     return session.call("profiler_dump", {"path": path})
@@ -1153,7 +1153,7 @@ def zone_allocs(top: int = 20, reset: bool = False) -> dict[str, Any]:
     A zone counts its own allocations and those of the zones inside it. names: [{zone, name, allocs, bytes}], the allocations of each
     innermost zone by EASTL's allocation name ("EASTL vector", or the literal given to set_name; "" for a plain operator new; zone
     "(no zone)" outside every zone), so it says which container allocates. enabled is false (and everything zero, names empty) unless the
-    game was built with ENGINE_PROFILER_ALLOC. sizes: [{zone, allocs, buckets: [{upTo, allocs}]}], the size histogram of each innermost zone in
+    app was built with ENGINE_PROFILER_ALLOC. sizes: [{zone, allocs, buckets: [{upTo, allocs}]}], the size histogram of each innermost zone in
     power-of-two buckets (only the non-empty ones; upTo is the largest size of the bucket in bytes, 0 for the open last bucket), which says
     whether a zone allocates many small blocks or a few large ones. top: how many zones, names and size histograms (1 to 1000). reset: zero
     the zone, name and size statistics and the tree of memory_stats after answering, to measure the next frames.
@@ -1164,7 +1164,7 @@ def zone_allocs(top: int = 20, reset: bool = False) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def memory_stats(sort: str = "bytes", frames: int = 60, reset: bool = False) -> dict[str, Any]:
-    """Where the game's memory is: {allocTracking, arenas, frameArenaUsed, framesSinceReset, pools, totals, tree, treeDropped}.
+    """Where the app's memory is: {allocTracking, arenas, frameArenaUsed, framesSinceReset, pools, totals, tree, treeDropped}.
 
     arenas: [{name, capacity, used, peak, overflows, chunks}], the arena allocators alive (capacity, used and peak in bytes; overflows are
     requests that needed a new chunk). pools: [{name, blockSize, live, peak, pages, allocations}], the block pools (live and peak in blocks,
@@ -1202,7 +1202,7 @@ def pool_strings(frames: int = 60, limit: int = 20, query: str | None = None, so
 @server.tool()
 @reports_errors
 def app_log(lines: int = 40) -> str:
-    """The last lines of the output of the game that launch_app started: use it when the game fails or an action is refused for no visible reason."""
+    """The last lines of the output of the app that launch_app started: use it when the app fails or an action is refused for no visible reason."""
     return session.app_log(lines)
 
 
@@ -1211,10 +1211,10 @@ def app_log(lines: int = 40) -> str:
 def record_start(path: str, expect: str = "minimal") -> dict[str, Any]:
     """Starts recording the calls of this session into a scenario file (JSON lines), written by record_stop or quit.
 
-    Call it right after launch_app: the file replays from a fresh start of the game, so calls made before it are not in it (the answer says
+    Call it right after launch_app: the file replays from a fresh start of the app, so calls made before it are not in it (the answer says
     when there were any). path: where to write it (the folder must exist). expect: "minimal" writes the error code of a refused call and the
-    step of the state version, which is what the game's API promises; "full" adds every answer (a screenshot as its size), which breaks on any
-    change of the game's data. python3 tools/control/bagi_play.py <exe> <file> plays the file back as a test.
+    step of the state version, which is what the app's API promises; "full" adds every answer (a screenshot as its size), which breaks on any
+    change of the app's data. python3 tools/control/bagi_play.py <exe> <file> plays the file back as a test.
     """
     return session.start_recording(path, expect)
 
@@ -1229,12 +1229,12 @@ def record_stop() -> dict[str, Any]:
 @server.tool(name="quit")
 @reports_errors
 def quit_app() -> dict[str, Any]:
-    """Quits the game and waits for it to exit. Answers the exit code of a game that launch_app started."""
+    """Quits the app and waits for it to exit. Answers the exit code of an app that launch_app started."""
     return session.quit()
 
 
 def main() -> None:
-    atexit.register(session.close)  # a launched game must not outlive the server
+    atexit.register(session.close)  # a launched app must not outlive the server
     server.run()
 
 

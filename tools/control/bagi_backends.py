@@ -34,7 +34,7 @@ SDL_DOC = 'src/Modules/SDL/CLAUDE.md, "Headless and screenshots"'
 
 @dataclass(frozen=True)
 class Profile:
-    """One way to run the game; `flags` go to the game before the header's, so they win. `headless` is None for a backend that is only listed: it never starts, `why_not` says why."""
+    """One way to run the app; `flags` go to the app before the header's, so they win. `headless` is None for a backend that is only listed: it never starts, `why_not` says why."""
 
     name: str
     headless: bool | None
@@ -45,7 +45,7 @@ class Profile:
 PROFILES = {
     profile.name: profile
     for profile in (
-        Profile("software", headless=True),  # no window, the SDL software renderer: available wherever the game runs
+        Profile("software", headless=True),  # no window, the SDL software renderer: available wherever the app runs
         Profile("window", headless=False),  # a real window, the SDL renderer on the machine's driver: needs a display
         Profile("vulkan", headless=False, flags=("--backend=vulkan", "--hidden-window")),  # the Vulkan renderer in a window nobody sees: needs a driver and a display
         Profile("sdl-gpu-api", headless=False, flags=("--backend=sdl-gpu-api", "--hidden-window")),  # the SDL GPU renderer, the same way
@@ -65,7 +65,7 @@ class Capture:
 
 
 def capture_profile(profile: Profile, exe: Path, header: scenario.Header, steps: list[scenario.Step], startup_timeout: float) -> Capture:
-    """Starts the game as `profile` says and plays the calls of the scenario without expectations; every failure to run is `unavailable`, not an error."""
+    """Starts the app as `profile` says and plays the calls of the scenario without expectations; every failure to run is `unavailable`, not an error."""
     result = Capture(profile.name)
     if profile.headless is None:
         result.unavailable = profile.why_not
@@ -76,10 +76,10 @@ def capture_profile(profile: Profile, exe: Path, header: scenario.Header, steps:
         try:
             description = session.launch(str(exe), headless=profile.headless, manual_clock=True, extra=[*profile.flags, *extra], startup_timeout=startup_timeout)
         except SessionError as error:
-            result.unavailable = str(error).strip().splitlines()[0] if str(error).strip() else "the game did not start"
+            result.unavailable = str(error).strip().splitlines()[0] if str(error).strip() else "the app did not start"
             return result
         if description.get("app") != header.app:
-            result.unavailable = f"the game that started is {description.get('app')!r}, the scenario names {header.app!r}"
+            result.unavailable = f"the app that started is {description.get('app')!r}, the scenario names {header.app!r}"
             return result
         for step in steps:
             try:
@@ -90,7 +90,7 @@ def capture_profile(profile: Profile, exe: Path, header: scenario.Header, steps:
                     return result
                 continue  # a call that the scenario expected to be refused, or one this profile cannot do: the pictures are what counts
             except SessionError as error:
-                result.unavailable = f"lost the game: {error}"
+                result.unavailable = f"lost the app: {error}"
                 return result
             if step.method == SCREENSHOT_METHOD:
                 try:
@@ -123,8 +123,8 @@ def _compare_text(found: png_diff.ImageDiff) -> str:
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the game executable (unless --preset and --app name it) and the scenario file")
-    parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
+    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the app executable (unless --preset and --app name it) and the scenario file")
+    parser.add_argument("--preset", help="the CMake preset that built the app: the executable is build/<preset>/bin/<app>")
     parser.add_argument("--app", help="the executable name for --preset, e.g. BagiStress")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     parser.add_argument("--out", type=Path, required=True, metavar="DIR", help="where the pictures and the difference maps go (outside every git work tree)")

@@ -1,7 +1,7 @@
 """The `image_diff` tool behind the MCP server: two pictures compared, the numbers and a difference map. No MCP code, so it is tested without the `mcp` package.
 
 The comparison itself is `tools/shots/png_diff.py` (`tools/shots/CLAUDE.md`, "Comparing two pictures"); this file reads the operands (a PNG file, or the
-connected game's picture), writes the map when asked and shrinks it for the model to look at.
+connected app's picture), writes the map when asked and shrinks it for the model to look at.
 """
 
 import sys
@@ -15,8 +15,8 @@ import png_ops  # noqa: E402
 from bagi_session import AppSession  # noqa: E402
 from png_reader import PngError, PngImage, read_png  # noqa: E402
 
-SCREEN = "screen"  # the operand that means the picture of the connected game now
-SCREEN_MAX_SIZE = 4096  # the largest picture the game gives (its own cut): `screen` is compared at full size, not at the default 1024
+SCREEN = "screen"  # the operand that means the picture of the connected app now
+SCREEN_MAX_SIZE = 4096  # the largest picture the app gives (its own cut): `screen` is compared at full size, not at the default 1024
 PREVIEW_SIZE = 1024  # the longer side of the map that is shown to the model
 
 
@@ -37,16 +37,16 @@ def _read_file(operand: str) -> PngImage:
 
 
 def load_operand(session: AppSession, operand: str, which: str) -> PngImage:
-    """A picture from a file (`~` expanded, a relative path from where the server runs) or, for `screen`, from the connected game at full size."""
+    """A picture from a file (`~` expanded, a relative path from where the server runs) or, for `screen`, from the connected app at full size."""
     if not operand:
         raise ImageError(f"{which} is empty: give a PNG file or {SCREEN!r}")
     if operand != SCREEN:
         return _read_file(operand)
-    png, _size = session.screenshot(max_size=SCREEN_MAX_SIZE)  # a SessionError when no game is connected, which the tool reports as it is
+    png, _size = session.screenshot(max_size=SCREEN_MAX_SIZE)  # a SessionError when no app is connected, which the tool reports as it is
     try:
         return read_png(png)
     except PngError as error:
-        raise ImageError(f"the picture of the game cannot be read: {error}") from error
+        raise ImageError(f"the picture of the app cannot be read: {error}") from error
 
 
 def _checked_target(out: str) -> Path:
@@ -65,7 +65,7 @@ def run_image_diff(
     """Compares `b` with `a` (the reference side) and answers the stats and the PNG of the difference map shrunk to `PREVIEW_SIZE`.
 
     `out`, when given, is the file the full-size map is written to (its folder must exist and be outside every git work tree); the stats then carry `out`.
-    A file that cannot be read, a bad region or a bad threshold is an `ImageError`; `screen` with no game connected is a `SessionError`.
+    A file that cannot be read, a bad region or a bad threshold is an `ImageError`; `screen` with no app connected is a `SessionError`.
     """
     target = _checked_target(out) if out else None
     first = load_operand(session, a, "a")

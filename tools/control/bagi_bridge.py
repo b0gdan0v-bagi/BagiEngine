@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The bridge between a game in a browser page and the control tools: a page dials it, and it offers the usual control endpoint.
+"""The bridge between an app in a browser page and the control tools: a page dials it, and it offers the usual control endpoint.
 
     python3 tools/control/bagi_bridge.py [--control-port 8765] [--page-port 8766] [--token T] [--origin URL ...]
 
 It prints the query to open the page with. While a page is linked, BagiControlClient, AppSession.connect and the MCP server
-reach it on the control port as they reach a desktop game. The link protocol and the security rules: .claude/rules/control-web-link.md.
+reach it on the control port as they reach a desktop app. The link protocol and the security rules: .claude/rules/control-web-link.md.
 Standard library only.
 
     bridge = Bridge(control_port=0, page_port=0)
@@ -692,7 +692,7 @@ def _origin_argument(text: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Offers the control API of a game that runs in a browser page.")
+    parser = argparse.ArgumentParser(description="Offers the control API of an app that runs in a browser page.")
     parser.add_argument("--control-port", type=_port_argument, default=DEFAULT_CONTROL_PORT, help="where control clients connect (default %(default)s)")
     parser.add_argument("--page-port", type=_port_argument, default=DEFAULT_PAGE_PORT, help="where the page dials (default %(default)s)")
     parser.add_argument("--token", type=_token_argument, help="the secret the page has to show (default: a random one)")
