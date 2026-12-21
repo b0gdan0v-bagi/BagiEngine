@@ -1,0 +1,29 @@
+#include "@Name@ButtonComponent.h"
+
+#include <@Name@/@Name@App.h>
+#include <@Name@/@Name@Names.h>
+#include <Apps/AppManager.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
+#include <BECore/Scene/SceneNode.h>
+#include <Events/InputEvents.h>
+#include <Generated/@Name@ButtonComponent.gen.hpp>
+
+namespace BECore::@Name@ {
+
+    void @Name@ButtonComponent::OnAttached() {
+        SubscribeInScene<InputEvents::ActionEvent, &@Name@ButtonComponent::OnAction>(this);
+    }
+
+    void @Name@ButtonComponent::OnAction(const InputEvents::ActionEvent& e) {
+        // The sprite's field is saved with the scene, so only a running app may write it: an edited scene keeps what its author chose
+        const auto active = AppManager::GetInstance().GetActive();
+        if (e.action != @Name@Names::changeShapeAction || !active || !active->Cast<@Name@App>()) {
+            return;
+        }
+        if (const auto sprite = GetNode().GetComponent<SpriteRendererComponent>()) {
+            sprite->_spriteId = sprite->_spriteId == @Name@Names::circle ? PoolString(@Name@Names::diamond) : PoolString(@Name@Names::circle);
+            sprite->ReloadTexture();
+        }
+    }
+
+}  // namespace BECore::@Name@

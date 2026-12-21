@@ -1,0 +1,39 @@
+# Makes a checkout of Bagi@Name@ ready (Windows): fetches engine\ when it is missing, runs the engine's CI\setup_venv.ps1
+# (the venv is engine\.venv, the engine's tools and the configure step use it), then installs requirements.txt of the app
+# when there is one. The arguments are those of the engine's script.
+
+$Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$EngineSetup = Join-Path $Root "engine\CI\setup_venv.ps1"
+$Requirements = Join-Path $Root "requirements.txt"
+
+if (-not (Test-Path $EngineSetup)) {
+    Write-Host "[INFO] Fetching the engine submodule..." -ForegroundColor Cyan
+    git -C $Root submodule update --init --recursive engine
+    if (-not (Test-Path $EngineSetup)) {
+        Write-Host "[ERROR] Failed to fetch engine\" -ForegroundColor Red
+        exit 1
+    }
+}
+
+@IfTodo@
+powershell -NoProfile -ExecutionPolicy Bypass -File $EngineSetup @args
+@EndTodo@
+@IfNoTodo@
+# Nothing of the app needs a sign-in, so the engine's script offers none
+powershell -NoProfile -ExecutionPolicy Bypass -File $EngineSetup @LoginOption@ @args
+@EndNoTodo@
+if ($LASTEXITCODE -ne 0) { exit 1 }
+
+if (Test-Path $Requirements) {
+    Write-Host "[INFO] Installing the app's dependencies..." -ForegroundColor Cyan
+    $VenvPython = Join-Path $Root "engine\.venv\Scripts\python.exe"
+    if (Get-Command uv -ErrorAction SilentlyContinue) {
+        uv pip install --python $VenvPython -r $Requirements
+    } else {
+        & $VenvPython -m pip install -r $Requirements
+    }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] Failed to install the app's dependencies" -ForegroundColor Red
+        exit 1
+    }
+}

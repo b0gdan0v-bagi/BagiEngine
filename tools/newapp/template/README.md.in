@@ -1,0 +1,93 @@
+# Bagi@Name@
+
+An app on BagiEngine. The engine is the git submodule `engine/`, and its guides are there: what an app is (`engine/src/Modules/Apps/CLAUDE.md`), the guide for people (`engine/docs/guide/README.md`).
+
+Licence: @LicenseName@ ([LICENSE](LICENSE)). The engine and the libraries it carries keep their own: `engine/LICENSE`, `engine/THIRD_PARTY_NOTICES.md`.
+
+## What a machine needs
+
+The tools of the engine: [engine/README.md](engine/README.md), "Build it".
+
+## Get it
+
+```bash
+git clone --recurse-submodules <the address of this repository> Bagi@Name@
+cd Bagi@Name@
+CI/setup_venv.sh                  # Windows: CI\setup_venv.bat
+```
+
+After a plain clone run `git submodule update --init --recursive`.
+
+**The identity of the commits is per clone**, and `engine/` has a git config of its own. In a new clone set it twice when the machine's global identity is not the one for this repository:
+
+```bash
+git config user.name "<name>"
+git config user.email "<email>"
+git -C engine config user.name "<name>"
+git -C engine config user.email "<email>"
+```
+
+**Windows:** the skills and agents under `.claude/` are symbolic links into `engine/`. Switch Developer Mode on (Settings, System, For developers) and run `CI\setup_venv.bat`; without it git writes them as text files and they do not load.
+
+## Build, test, run
+
+Windows: the preset `windows-clang-debug`, the executable `Bagi@Name@.exe`.
+
+```bash
+cmake --preset macos-debug        # again after a new source file or a change of BE_CLASS / BE_REFLECT_FIELD
+cmake --build --preset macos-debug
+ctest --preset macos-debug
+build/macos-debug/bin/Bagi@Name@
+```
+
+## The editor
+
+A Debug build carries it:
+
+```bash
+build/macos-debug/bin/Bagi@Name@ --editor
+```
+
+An agent changes the content through the engine's MCP server, which the skill `content-edit` needs. Its interpreter differs per machine, so each registers it once:
+
+```bash
+claude mcp add bagi -- engine/.venv/bin/python engine/tools/control/bagi_mcp.py     # Windows: engine\.venv\Scripts\python.exe
+```
+
+## In a browser
+
+The Emscripten SDK is installed once per machine. The page of the app:
+
+```bash
+python3 engine/CI/scripts/setup_emsdk.py
+python3 engine/tools/web/build_and_deploy.py --app Bagi@Name@ --preset web-release     # into dist/
+python3 engine/tools/web/serve.py --root dist --host 127.0.0.1
+```
+
+The editor in a browser is the preset `web-editor`, into `build/web-editor-dist`. Deploying a page: `engine/tools/web/DEPLOY.md`.
+
+## Updating the engine
+
+The commit of `engine/` moves only as a commit of this repository:
+
+```bash
+git submodule update --remote engine
+python3 engine/tools/changelog/changelog.py breaking --since pointer --repo engine   # what the move breaks
+python3 engine/tools/migrate/migrate.py --root .                                     # brings the content files up to date
+git add engine && git commit -m "Update engine"
+```
+@IfTodo@
+
+## The todo store
+
+The entries, plans and reviews of the app (area `@Area@`) and of the engine are in the todo store, not in git: [TODO.md](TODO.md). Copy `.env.example` to `.env` and fill it, or sign in with `python3 engine/tools/todo/todo.py login <the address of the store>`. The branches of a machine and the engine branch of this app: `engine/NEW_APP.md`, "The branches: one per PC".
+@EndTodo@
+
+## Layout
+
+| Path | What |
+|------|------|
+| `src/@Name@/` | the app's code: `@Name@App` and `Components/` |
+| `config/`, `assets/` | the content; a file of the engine's name replaces the engine's |
+| `tests/` | the gtests of `@Name@Tests` |
+| `engine/` | BagiEngine, a submodule |

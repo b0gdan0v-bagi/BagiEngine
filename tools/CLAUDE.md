@@ -5,6 +5,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | Folder | What |
 |--------|------|
 | `todo` | CLI loader of the todo store (the BagiTodo service); nothing of the store is in git |
+| `newapp` | `new_app.py`: a new app in a repository of its own from a template (`newapp/CLAUDE.md`, `NEW_APP.md`) |
 | `control` | control API client, smoke test, scenario player, MCP server, the tool profiles of the editor's own server and the gateway, agent eval of the editor's MCP (`control/eval/`) |
 | `rooms` | BagiRoomServer smoke test, BagiRoomClientProbe, `load.py` (traced load run), `docker_check.py`, `Dockerfile` |
 | `perf` | benchmarks, trace summary (skills `perf`, `perf-investigate`) |
@@ -44,7 +45,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 
 `CI/scripts/setup_vulkan_sdk.py` gives a macOS or Windows runner the Vulkan SDK (`glslc`, `slangc`, `spirv-cross`; on Windows also the `vulkan-1.dll` a runner without a GPU driver lacks): the version and the SHA-256s are pinned in it, and its install stays inside one folder, without `sudo` or a registry write. Tests: `.venv/bin/python -m pytest CI/scripts/tests/test_setup_vulkan_sdk.py`.
 
-After the build both workflows run the default ctest preset, then the pytest suites `tools/control/tests` and `tools/todo/tests`, then the check of the number of tests; a failed ctest run leaves the other two running.
+After the build both workflows run the default ctest preset, then the pytest suites `tools/control/tests` and `tools/todo/tests`, then the check of the number of tests; a failed ctest run leaves the other two running. Last, `newapp/tests/build_app_test.py` builds an app from the template of `newapp` (a second build of the engine), so the ccache is saved after it.
 
 `CI/scripts/check_test_count.py --preset <p>` guards against a silent drop in the number of tests, against the floors of the preset in `CI/test_count_floor.json`: the ctest entries of the test preset, the gtest cases of its executables (the entries are mostly shards, whose number stays when cases or whole source files go) and the pytest cases collected in the two suites. A `null` floor is a count not taken yet: set it from the first run on that platform. A floor is lowered only in the commit that removes the tests. Tests: `.venv/bin/python -m pytest CI/scripts/tests/test_check_test_count.py`.
 

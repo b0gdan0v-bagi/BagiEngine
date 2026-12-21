@@ -1,0 +1,5 @@
+# TODO
+
+The list of known problems and ideas is the **todo store**, not a file of this repository: the entries of the app (area `@Area@`) and of the engine (area `engine`), their status, the plans and the reviews (`engine/tools/todo/CLAUDE.md`).
+
+`/todo-add <the idea in a sentence or two>` records one, `/todo-db` lists and shows them, `/todo-loop` works them through in branches of their own and `/todo-merge` merges a finished branch after a report.

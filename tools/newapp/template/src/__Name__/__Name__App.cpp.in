@@ -1,0 +1,16 @@
+#include "@Name@App.h"
+
+#include <@Name@/@Name@Names.h>
+#include <Generated/@Name@App.gen.hpp>
+
+namespace BECore::@Name@ {
+
+    PoolString @Name@App::GetName() const {
+        return @Name@Names::app;
+    }
+
+    PoolString @Name@App::GetSceneName() const {
+        return @Name@Names::scene;
+    }
+
+}  // namespace BECore::@Name@

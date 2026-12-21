@@ -1,0 +1,28 @@
+#pragma once
+
+#include <BECore/Scene/IComponent.h>
+
+namespace BECore::InputEvents {
+    struct ActionEvent;
+}  // namespace BECore::InputEvents
+
+namespace BECore::@Name@ {
+
+    /// Answers the button of the screen: swaps the sprite of its node
+    class @Name@ButtonComponent : public IComponent {
+        BE_CLASS(@Name@ButtonComponent)
+    public:
+        @Name@ButtonComponent() = default;
+        ~@Name@ButtonComponent() override = default;
+
+        bool HasOnDraw() const override {
+            return false;
+        }
+
+        void OnAttached() override;
+
+    private:
+        void OnAction(const InputEvents::ActionEvent& e);
+    };
+
+}  // namespace BECore::@Name@

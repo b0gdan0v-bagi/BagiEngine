@@ -1,0 +1,4 @@
+@echo off
+rem Wrapper of setup_venv.ps1 for a double click; takes the same arguments.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup_venv.ps1" %*
+exit /b %ERRORLEVEL%

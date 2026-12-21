@@ -70,23 +70,25 @@ An app whose content is many documents of a few types registers a content root i
 
 ## Adding an app
 
-An app is a repository of its own with the engine as the git submodule `engine/`; model it on BagiEngine-Chess (its `CMakePresets.json` includes the engine's). The repository around it (git identity, submodule, per-PC branches, linked skills, rules files, todo area) is set up by [NEW_APP.md](../../../NEW_APP.md):
+An app is a repository of its own with the engine as the git submodule `engine/`. `python3 tools/newapp/new_app.py <folder>` writes one that builds and runs; [NEW_APP.md](../../../NEW_APP.md) is what a person still does around it. What it writes of the app itself:
 
 ```
 <repo>/
-├── CMakeLists.txt   # be_add_module + be_add_app_reflection + be_add_app_executable + be_add_app_tests
-├── CLAUDE.md
-├── src/<Name>/      # App/ (plain C++ rules), Components/ (scene glue), <Name>App.{h,cpp}
-├── config/          # ApplicationConfig.xml (mode="Play"), SceneConfig.xml with the app's scene(s), TextureLibrary.xml, ...
+├── CMakeLists.txt     # be_add_module + be_add_app_reflection + be_add_app_executable, and the tests
+├── CMakePresets.json  # includes the engine's, defines none
+├── src/<Name>/        # <Name>App.{h,cpp}, Components/ (scene glue); plain C++ rules in a folder of their own, App/
+├── config/            # ApplicationConfig.xml (mode="Play"), SceneConfig.xml with the app's scene(s), TextureLibrary.xml, ...
 ├── assets/
-└── tests/           # gtest sources, built as <Name>Tests
+└── tests/             # gtest sources, built as <Name>Tests
 ```
+
+What holds for an app, however it was made:
 
 1. `CMakeLists.txt`: the standalone block (`if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR) ... include(engine/cmake/BagiEngine.cmake)`), then `be_add_module(<Name> LINK BECoreModule EventsModule AppsModule SDLModule)`, `be_add_app_reflection(<Name>Module)`, `be_add_app_executable(Bagi<Name> APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR} MODULES <Name>Module)` and, under `ENGINE_BUILD_TESTS`, `be_add_app_tests(<Name>Tests SOURCES ... LINK <Name>Module)` (documented in `cmake/BagiEngine.cmake`).
 2. Derive `IApp` with `BE_CLASS(<Name>App)`, include `<Generated/<Name>App.gen.hpp>` in the `.cpp`. No entry in `reflection_targets.json` (engine directories only): `be_add_app_reflection` scans the app's own `src/`.
-3. Put a `Scene` with the name `GetSceneName()` returns into `config/SceneConfig.xml`. It replaces the engine's file, so it holds every scene the app uses.
-4. Copy the engine's `config/ApplicationConfig.xml` into the app's `config/` and set `mode="Play"`, else the app starts in the editor ("Run mode" in `BECore/CLAUDE.md`). The app's file replaces the engine's, so it keeps `type`, `renderer` and `path`.
-5. Re-run `cmake --preset ...`.
+3. A `Scene` with the name `GetSceneName()` returns is in `config/SceneConfig.xml`. It replaces the engine's file, so it holds every scene the app uses.
+4. The app's `config/ApplicationConfig.xml` has `mode="Play"`, else the app starts in the editor ("Run mode" in `BECore/CLAUDE.md`). It replaces the engine's, so it keeps `type`, `renderer` and `path`.
+5. Re-run `cmake --preset ...` after a new source file.
 
 The engine must stay free of app names: no engine code, CMake or config refers to a concrete app.
 

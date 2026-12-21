@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="9">
+  <scenes>
+    <scene type="Scene" name="MainScene" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Sprite">
+          <components>
+            <component type="TransformComponent" x="512" y="192" />
+            <component type="RectComponent" width="256" height="256" />
+            <component type="SpriteRendererComponent" spriteId="Circle" fit="Contain" />
+            <component type="@Name@ButtonComponent" />
+          </components>
+        </node>
+        <node name="Hud" layer="10">
+          <components>
+            <component type="UICanvasComponent" source="assets/ui/main.ui.xml" />
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

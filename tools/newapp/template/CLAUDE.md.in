@@ -1,0 +1,25 @@
+# CLAUDE.md
+
+Bagi@Name@: an app on BagiEngine, the git submodule `engine/`. The code style, the architecture and the `be_add_*` CMake functions are the engine's: read `engine/CLAUDE.md`, and the nested `CLAUDE.md` files under `engine/src/` when a file there is read. What an app is: `engine/src/Modules/Apps/CLAUDE.md`.
+
+## Layout
+
+- `src/@Name@/`: the code of the module `@Name@Module` (`@Name@App`, `Components/`); `tests/`: `@Name@Tests`.
+- `config/`, `assets/`: the content; a file of the engine's name replaces the engine's. Content is changed through the control API (skill `content-edit`) or `engine/tools/migrate`, never by hand.
+- `engine/`: another repository. A missing engine feature is engine work, not a patch beside it.
+
+## Build and test
+
+Windows: `windows-clang-debug`. The facts of the build: `.claude/rules/build-project.md`.
+
+```bash
+cmake --preset macos-debug
+cmake --build --preset macos-debug
+ctest --preset macos-debug
+```
+@IfTodo@
+
+## Todo store
+
+The entries of the areas `@Area@` and `engine`, their plans and reviews are in the todo store: `.claude/rules/engine-and-todo.md`.
+@EndTodo@

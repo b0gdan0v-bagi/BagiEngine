@@ -67,7 +67,7 @@ Tests: `ctest --preset macos-debug` (or `windows-clang-debug`). Every preset: `c
 
 - The demo in the browser: https://engine.bagiz.dev/demo/
 - A guide for people, one task per page: [docs/guide/README.md](docs/guide/README.md).
-- An app of your own: [NEW_APP.md](NEW_APP.md).
+- An app of your own: `python3 tools/newapp/new_app.py <folder>` writes a running one in a repository of its own ([NEW_APP.md](NEW_APP.md)).
 - The architecture and the contracts of every module: [CLAUDE.md](CLAUDE.md).
 - Changes: [CHANGELOG.md](CHANGELOG.md).
 - Licence: Beerware ([LICENSE](LICENSE)); the libraries it carries are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

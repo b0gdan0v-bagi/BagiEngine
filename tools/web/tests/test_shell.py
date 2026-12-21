@@ -324,6 +324,10 @@ class ShellScriptTest(unittest.TestCase):
         self.assertIn("event.stopPropagation()", text)
         self.assertIn("toggle.contains(event.target)", text)  # its own tap is not the "first tap" that asks for fullscreen
 
+    def test_no_escape_that_emcc_turns_into_a_raw_nul(self):
+        # emcc's HTML minification replaces the text of these two escapes by a NUL byte, which breaks a regex class
+        self.assertNotRegex(self.html, r"(?<!\\)(?:\\\\)*\\(?:0|x00)")
+
     @unittest.skipUnless(NODE, "node is not on PATH")
     def test_the_inline_script_is_valid_javascript(self):
         with tempfile.TemporaryDirectory(prefix="bagi_shell_") as scratch:

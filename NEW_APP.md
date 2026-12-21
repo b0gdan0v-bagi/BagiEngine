@@ -1,6 +1,12 @@
 # A new app in a repository of its own
 
-Adding an app is making a repository like **BagiEngine-Chess**: it lives in its own git repository and carries this engine as the git submodule `engine/`. The files to copy from Chess are named below. This guide is written for an agent that does the setup with the owner. What an app is (the `IApp`, the CMake functions, the scene, the config) is in [src/Modules/Apps/CLAUDE.md](src/Modules/Apps/CLAUDE.md), "Adding an app". This file covers the repository around it: git, the identity of the commits, the submodule, the shared skills and the todo store.
+An app lives in its own git repository and carries this engine as the git submodule `engine/`. One command writes a running one: a scene with a sprite and a button, its component and its test, with the presets, a licence, the rules files and the linked skills. From a checkout of the engine, with Python 3.10+ and git:
+
+```bash
+python3 tools/newapp/new_app.py <folder>        # Windows: python tools\newapp\new_app.py <folder>
+```
+
+It asks for what it was not given (`--help` lists the options), and with `--no-input`, or without a terminal, every value comes from them. It stages everything, and it commits, pushes and creates nothing on a server. What an app is (the `IApp`, the CMake functions, the scene, the config) is in [src/Modules/Apps/CLAUDE.md](src/Modules/Apps/CLAUDE.md), "Adding an app". The rest of this guide is for an agent that does the setup with the owner: what to ask, and what the script leaves to a person.
 
 Names used below: `<Name>` is the app in CamelCase (`Chess`). The executable is `Bagi<Name>`, the module `<Name>Module` and the tests `<Name>Tests`. `<area>` is the id of the app in the todo store, in lower case (`chess`). `<repo>` is the repository name (`BagiEngine-<Name>`).
 
@@ -11,137 +17,80 @@ Do not guess any of these. Ask, write the answers down and repeat them back befo
 | What | Why it is asked |
 |------|-----------------|
 | `<Name>`, `<area>`, `<repo>` | the names of everything below |
+| the licence of the app and the copyright holder | the script has no default licence |
 | the remote URL of the new repository | the owner creates the empty repository on GitHub; the agent creates no remote repository |
-| **the git email and the name for the commits** | see step 2: the global git identity of the machine may be a different one (a work account), and these repositories must not get it |
-| the todo token (`TODO_API_TOKEN`) | the `.env` of the new repository, for the todo entries only (step 5); never committed, never printed |
-| whether the owner has created the todo area and the app's token | it is a setting of the shared store (step 5) |
+| **the git email and the name for the commits** | the global git identity of the machine may be a different one (a work account), and these repositories must not get it |
+| the todo token (`TODO_API_TOKEN`) | the `.env` of the new repository, for the todo entries only (section 5); never committed, never printed |
+| whether the owner has created the todo area and the app's token | it is a setting of the shared store (section 5) |
 
 **The email:** never take it from `git config --global`, from the environment, or from another repository's config or history without asking. Ask: "Which email and name should the commits of `<repo>` and of its `engine/` submodule use?" Use exactly the answer.
 
 ## 1. The branches: one per PC
 
-The engine and every app have `main`, where the owner's PCs meet and the only branch deploys and pipelines take, and one branch per PC, `<user>/<pc>` (`bogdanov/macpro`), named by the machine's `git config --global bagi.user` and `bagi.pc`. An app's `engine/` stands on a **game branch** of the engine, `<area>/<user>/<pc>` (`mahjong/bogdanov/macpro`; `<area>` is the `game` row of the app's `.claude/rules/todo-project.md`, section 5), pushed from `engine/` to the engine's origin (the owner's decision 2026-12-08, umbrella `engine-game-branches`): the engine work this app does on this PC lives there, and game branches of different apps or PCs may diverge for days. The loop cuts `todo/<user>/<pc>/<id>` from the app's PC branch in the app and from the game branch in `engine/`, and `todo-merge` merges them back. The engine's `main` is a showcase of releases, each tagged `v<X.Y.Z>`: the game branches reach it only by the owner's `/sync merge-games` (merges, `alltests` once, a new version and its tag). The owner's skill `/sync` (`.claude/skills/sync/SKILL.md`) syncs one repository per run and never pushes: in the engine's checkout it merges the other PCs' `main`, moves `main` and lists the game branches with the files two of them share; in an app it merges the other PCs' `main`, puts `engine/` on the commit the app records and moves the app's `main`. An app's `main` is a showcase too: the engine commit it records is always on a branch of the engine's origin (push the game branch before the app), and `/sync engine` from the app merges a newer release tag into its game branch (migration, pointer commit). `/sync` runs no tests: `alltests` is the owner's and the deploy gate. `/sync adopt` puts a repository (in an app also its `engine/`) on its branches; a new app on a PC that is already on them cuts the game branch in `engine/` (step 2) and the PC branch in the app after its first commits (step 7).
+The engine and every app have `main`, where the owner's PCs meet and the only branch deploys and pipelines take, and one branch per PC, `<user>/<pc>` (`bogdanov/macpro`), named by the machine's `git config --global bagi.user` and `bagi.pc`. An app's `engine/` stands on a **game branch** of the engine, `<area>/<user>/<pc>` (`mahjong/bogdanov/macpro`; `<area>` is the `app` row (an older app: `game`) of its `.claude/rules/todo-project.md`, section 5 below), pushed from `engine/` to the engine's origin (the owner's decision 2026-12-08, umbrella `engine-game-branches`): the engine work this app does on this PC lives there, and game branches of different apps or PCs may diverge for days. The loop cuts `todo/<user>/<pc>/<id>` from the app's PC branch in the app and from the game branch in `engine/`, and `todo-merge` merges them back. The engine's `main` is a showcase of releases, each tagged `v<X.Y.Z>`: the game branches reach it only by the owner's `/sync merge-games` (merges, `alltests` once, a new version and its tag). The owner's skill `/sync` (`.claude/skills/sync/SKILL.md`) syncs one repository per run and never pushes: in the engine's checkout it merges the other PCs' `main`, moves `main` and lists the game branches with the files two of them share; in an app it merges the other PCs' `main`, puts `engine/` on the commit the app records and moves the app's `main`. An app's `main` is a showcase too: the engine commit it records is always on a branch of the engine's origin (push the game branch before the app), and `/sync engine` from the app merges a newer release tag into its game branch (migration, pointer commit). `/sync` runs no tests: `alltests` is the owner's and the deploy gate. `/sync adopt` puts a repository (in an app also its `engine/`) on its branches; a new app on a PC that is already on them cuts the game branch in `engine/` (section 3) and the PC branch in the app after its first commit (section 7).
 
-## 2. The repository and the identity of the commits
-
-```bash
-mkdir <repo> && cd <repo>
-git init -b main
-git config user.email "<the email the owner gave>"
-git config user.name  "<the name the owner gave>"
-
-git submodule add https://github.com/b0gdan0v-bagi/BagiEngine.git engine
-git submodule update --init --recursive
-git -C engine switch -c <area>/<user>/<pc>  # the game branch (section 1), at the commit the pointer records
-
-git -C engine config user.email "<the same email>"
-git -C engine config user.name  "<the same name>"
-```
-
-**Set the identity twice: once in the app and once in the submodule.** `engine/` is a repository of its own with its own config (`.git/modules/engine/config`). Engine work is committed from inside the submodule (todo branches, docs), and without its own setting those commits take the global identity.
-
-Check both before the first commit:
+## 2. Run the script
 
 ```bash
-git config --show-origin user.email           # file:.git/config
-git -C engine config --show-origin user.email # file:.../.git/modules/engine/config
+python3 tools/newapp/new_app.py ../<repo> --name <Name> --license <mit|apache-2.0|beerware|proprietary> --holder "<holder>" \
+    --engine-branch main --git-name "<the name>" --git-email "<the email>" --remote <url> --todo-area <area> --no-input
 ```
 
-Both must show a local file, not `~/.gitconfig`, and the address the owner gave.
+- **The engine** comes from `--engine-url` (default: `origin` of the checkout that runs the script) and `--engine-branch` (default: the branch of that checkout, which on a PC with a name is its PC branch). Name `main` unless the app needs engine work that is not on it yet. The branch has to be on that repository, and the template is taken from it.
+- **The identity is set twice: in the app and in the submodule.** `engine/` is a repository of its own with its own config (`.git/modules/engine/config`). Engine work is committed from inside the submodule (todo branches, docs), and without its own setting those commits take the global identity. Check both before the first commit:
+  ```bash
+  git config --show-origin user.email           # file:.git/config
+  git -C engine config --show-origin user.email # file:.../.git/modules/engine/config
+  ```
+  Both must show a local file, not `~/.gitconfig`, and the address the owner gave. The setting is not versioned: **every new clone needs the four `git config` commands again**, which the app's `README.md` says. Do not write the address itself into any committed file.
+- If a commit was already made with the wrong identity, stop and tell the owner. A fix (`git commit --amend --reset-author`, or a rebase of the commits not pushed yet) needs the owner's yes. A commit that is already pushed stays as it is unless the owner decides otherwise.
+- Without `--todo-area` nothing of the app needs the store, a token or the owner's branch names.
 
-The setting is not versioned. **Every new clone needs the four `git config` commands again** (after `git submodule update --init`), so say this in the "Get it" section of the app's `README.md`. Do not write the address itself into any committed file.
+## 3. What the script leaves to do
 
-If a commit was already made with the wrong identity, stop and tell the owner. A fix (`git commit --amend --reset-author`, or a rebase of the commits not pushed yet) needs the owner's yes. A commit that is already pushed stays as it is unless the owner decides otherwise.
-
-## 3. The files of the app
-
-Copy them from BagiEngine-Chess and replace the names:
-
-| File | What it holds |
-|------|---------------|
-| `CMakeLists.txt` | the standalone block (`if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)` → `project(Bagi<Name>)` + `include(engine/cmake/BagiEngine.cmake)`), then `be_add_module`, `be_add_app_reflection`, `be_add_app_executable`, `be_add_app_tests` ([src/Modules/Apps/CLAUDE.md](src/Modules/Apps/CLAUDE.md), [.claude/rules/cmake-rules.md](.claude/rules/cmake-rules.md)) |
-| `CMakePresets.json` | `{"version": 6, "cmakeMinimumRequired": {"major": 3, "minor": 31, "patch": 0}, "include": ["engine/CMakePresets.json"]}`; it defines no preset of its own and names no `targets` |
-| `.clang-format`, `.gitattributes` | copies of the engine's |
-| `.clang-format-ignore` | `engine/`, `build/`, `.venv/` (the format scripts run with `--root .`) |
-| `.gitignore` | `/build/`, `/out/`, `/.cmake/`, IDE folders, `.venv/`, `__pycache__/`, `.env`, `CMakeUserPresets.json`, `.claude/settings.local.json`, `config/imgui.ini`, `engine.log`, local config overrides (`config/*.local.xml`), `.DS_Store`, and the todo guard: `.claude/plans/`, `*.plan.md`, `todo-export/` |
-| `.env.example` | the keys of the todo CLI (step 5), with an empty token |
-| `CI/setup_venv.{sh,bat,ps1}` | fetch `engine/` if it is missing, run the engine's `CI/setup_venv.*` (the venv is `engine/.venv`), install the app's `requirements.txt` when there is one; the engine's script also installs `tools/control/requirements.txt` and offers the todo sign-in (an app that calls it from a non-interactive place passes `--no-login` / `-NoLogin`; without a terminal nothing is asked anyway) |
-| `CI/Bagi<Name>.code-workspace` | the VS Code workspace (CMake Tools on the presets, launch configurations, build tasks) |
-| `config/ApplicationConfig.xml` | the engine's file with `mode="Play"` |
-| `config/SceneConfig.xml`, `config/TextureLibrary.xml` | every scene the app uses (it replaces the engine's file) |
-| `src/<Name>/`, `tests/`, `assets/` | the app: `App/` (plain C++ rules), `Components/` (scene glue), `<Name>App.{h,cpp}` |
-| `CLAUDE.md` | the app's guide for agents (the model is Chess's) |
-| `README.md` | get it (clone with submodules, `CI/setup_venv.*`, **the identity commands of step 2**), build and test, the layout, how the engine is updated |
-| `TODO.md` | a short note: the entries are in the todo store, not in git (step 5) |
-| `THIRD_PARTY_NOTICES.md` | optional: the app's own libraries, fonts and assets, in the tables of the engine's file of the same name (paths relative to the app root); the release build adds its rows to the engine's in `THIRD_PARTY_NOTICES.txt` next to the executable. A row marked `ships on the web` goes into a web page's file only (`<App>.notices.txt`). A server program (`be_add_headless_executable`) takes the table into `<Target>.notices.txt` next to it. `python3 engine/CI/scripts/check_third_party_notices.py --root .` checks it when the app has the engine's tree layout (`external/`, `src/Modules/`), otherwise `engine/CI/scripts/third_party_notices_bundle.py verify` on the built file does |
+- **The remote repository** is the owner's to create. `--remote` adds it as `origin`; nothing is pushed. `.gitmodules` records `--engine-url` as it was given: change a local path before the repository is shared (`git submodule set-url engine <url>`).
+- **The game branch**, on a PC with a name (section 1), at the commit the pointer records: `git -C engine switch -c <area>/<user>/<pc>`.
+- **`THIRD_PARTY_NOTICES.md`**, when the app gets libraries, fonts or assets of others: the tables of the engine's file of the same name, paths relative to the app root; the release build adds its rows to the engine's in `THIRD_PARTY_NOTICES.txt` next to the executable. A row marked `ships on the web` goes into a web page's file only (`<App>.notices.txt`). A server program (`be_add_headless_executable`) takes the table into `<Target>.notices.txt` next to it. `python3 engine/CI/scripts/check_third_party_notices.py --root .` checks it when the app has the engine's tree layout (`external/`, `src/Modules/`), otherwise `engine/CI/scripts/third_party_notices_bundle.py verify` on the built file does.
+- **A prototype** made on a web editor page: export its edits (File > Export Changes), then `python3 engine/tools/webedit/apply_edits.py <zip> --as-app Bagi<Name> --dry-run`. A file the template already wrote (`config/SceneConfig.xml` above all) is a conflict: delete it first, then run without `--dry-run`. The template's test clicks the template's own scene, so it goes or is rewritten with that scene. The skill [`script-port`](.claude/skills/script-port/SKILL.md) has the steps, and moves the mechanics that took off from scripts to C++.
 
 ## 4. `.claude/`: the shared skills and the app's rules
 
-The skills and agents are **one copy, in the engine**. The app links them; it does not copy them:
+The skills and agents are **one copy, in the engine**. The script links them into the app; it does not copy them: `build`, `clang-format`, `strip-pch-includes`, `content-edit` and `script-port`, and with `--todo-area` also `todo-loop`, `todo-merge`, `todo-add`, `todo-db`, `sync` and the agents `todo-architect`, `todo-classifier`, `todo-developer` and `todo-reviewer`. Another skill is linked the same way (`ln -s ../../engine/.claude/skills/<skill> .claude/skills/<skill>`).
 
-```bash
-mkdir -p .claude/skills .claude/agents .claude/rules
-for s in build clang-format strip-pch-includes todo-loop todo-merge todo-add todo-db sync content-edit script-port; do
-    ln -s ../../engine/.claude/skills/$s .claude/skills/$s
-done
-for a in todo-architect todo-classifier todo-developer todo-reviewer; do
-    ln -s ../../engine/.claude/agents/$a.md .claude/agents/$a.md
-done
-```
+The links work only with the submodule initialised. Change a skill in the engine repository, never through the link in an app. Where Windows refuses symbolic links, git's index holds them and the tree holds text files: switch Developer Mode on and run `CI\setup_venv.bat`. `content-edit` also needs the engine's MCP server, registered once per machine (the app's `README.md`).
 
-The links work only with the submodule initialised. Change a skill in the engine repository, never through the link in an app.
+The rules are the app's own files, which the script writes and the app keeps true: `.claude/rules/build-project.md`, and with a todo area `todo-project.md` and `engine-and-todo.md`. Their headings are those of the engine's files, because the shared skills read them. No glob of the `paths:` of `todo-project.md` may match the skills' files: one over `.claude/skills/todo-*` loads the whole file when the loop reads `SPEC.md`.
 
-**Starting from a prototype** made on a web editor page: export its edits (File > Export Changes) and, once the app's `CMakeLists.txt` names `Bagi<Name>`, apply the zip with `python3 engine/tools/webedit/apply_edits.py <zip> --as-app Bagi<Name>` **before** copying the files of step 3 that it brings (`config/SceneConfig.xml` above all), or they are conflicts. The skill [`script-port`](.claude/skills/script-port/SKILL.md) has the steps, and moves the mechanics that took off from scripts to C++.
-
-The rules are the app's own files, with the same headings as the engine's, because the shared skills read them:
-
-| File | Template | What to fill in |
-|------|----------|-----------------|
-| `.claude/settings.json` | [.claude/settings.json](.claude/settings.json) of the engine | `cp engine/.claude/settings.json .claude/settings.json`: the SessionStart hook that gives a hand session the machine's pool of build jobs, and the PreToolUse content guard that warns when a model writes a content XML by hand (skill `content-edit`). Copied, not linked, so the app may add settings of its own; the hooks' logic is a script of the engine and comes with `Update engine` |
-| `.claude/rules/build-project.md` | [.claude/rules/build-project.md](.claude/rules/build-project.md) of the engine (Chess has a filled one) | Product `Bagi<Name>`, Tests `<Name>Tests`, source paths `src tests`, the extra configure trigger "the pointer of `engine` moved", `--root .` everywhere, format scope `src/`, `config/`, `tests/` |
-| `.claude/rules/todo-project.md` | Chess's | two areas: game (`<area>`, `<R>` = `.`, base `main`) and engine (`engine`, `<R>` = `engine`, base `main`), both bases the PC branch on a named PC (the engine's file, "The base on a PC"); the zones nobody edits (the vendored code of `engine/`); the classifier's `needs engine change`. The file is path-scoped, and no glob of its `paths:` may match the skills' files: one over `.claude/skills/todo-*` loads the whole file when the loop reads `SPEC.md` |
-| `.claude/rules/engine-and-todo.md` | Chess's | the name of the app |
-
-`.claude/settings.local.json` (permissions) is per machine and git-ignored. A useful start: allow `cmake`, `ctest`, `git switch/add/commit` and deny `git push`.
+`.claude/settings.json` is a copy of the engine's, so the app may add settings of its own; the logic of its hooks is a script of the engine and comes with `Update engine`. `.claude/settings.local.json` (permissions) is per machine and git-ignored. A useful start: allow `cmake`, `ctest`, `git switch/add/commit` and deny `git push`.
 
 ## 5. The todo store
 
 The entries, plans and reviews of every area live in the todo store, the service of the owner's BagiTodo; `engine/tools/todo/` holds only the loader of its CLI ([tools/todo/CLAUDE.md](tools/todo/CLAUDE.md)). Nothing of it is in git. The app gets an area of its own.
 
-The store holds only the todo entries, their plans and reviews. An app made from a clone configures, builds, tests and measures with no store, so the token of section 0 and this section may come later ([tools/todo/CLAUDE.md](tools/todo/CLAUDE.md), "Without the store").
+The store holds only the todo entries, their plans and reviews. An app made from a clone configures, builds, tests and measures with no store, so the token of section 0 and this section may come later ([tools/todo/CLAUDE.md](tools/todo/CLAUDE.md), "Without the store"). An app that was made without `--todo-area` takes the files of `engine/tools/newapp/template/todo/` and the links of section 4 by hand.
 
-1. `.env.example` (committed):
-   ```
-   TODO_API_URL=
-   TODO_API_TOKEN=
-   WORKER_TODO_API_TOKEN=
-   ```
-   `.env` (git-ignored): the address of the service and the app's own token, limited to its areas (the app's and `engine`), both from the owner. Do not print the token or write it anywhere else. `WORKER_TODO_API_TOKEN` is only for worker folders ([tools/todo/CLAUDE.md](tools/todo/CLAUDE.md), "Workers").
+1. `.env` (git-ignored), with the keys of `.env.example`: the address of the service and the app's own token, limited to its areas (the app's and `engine`), both from the owner. Do not print the token or write it anywhere else. `WORKER_TODO_API_TOKEN` is only for worker folders ([tools/todo/CLAUDE.md](tools/todo/CLAUDE.md), "Workers").
    A person the owner approved in BagiTodo needs no `.env`: `python3 engine/tools/todo/todo.py login https://<todo address>` (the address from the owner) saves a sign-in for the machine ([tools/todo/CLAUDE.md](tools/todo/CLAUDE.md), "A new contributor"); a `.env` with `TODO_API_URL` still comes first. `CI/setup_venv.*` offers this `login` at the end of its run.
 2. `python3 engine/tools/todo/todo.py ping` must answer.
 3. The area is the owner's step in the store (with the token that may reach it). Check it is there:
    ```bash
    python3 engine/tools/todo/todo.py area list
+   python3 engine/tools/todo/todo.py list --area <area>     # empty at first
    ```
 4. The first entries go in with `/todo-add` (or `todo.py add <id> --area <area> ...`), not as files. Plans and reviews are never committed (`todo.py plan get` / `put` refuse a path inside a git work tree).
 
 ## 6. Build and check
 
 ```bash
-CI/setup_venv.sh                               # Windows: CI\setup_venv.bat or .ps1; an app may carry its own !start.* wrapper
-export PATH="$PWD/engine/.venv/bin:$PATH"      # the reflection generator needs jinja2
+CI/setup_venv.sh                               # Windows: CI\setup_venv.bat; runs the engine's, the venv is engine/.venv
 cmake --preset macos-debug                     # cmake --list-presets=build
 cmake --build --preset macos-debug
 ctest --preset macos-debug
 ```
 
-- The `build` skill finds `.claude/rules/build-project.md` and builds `Bagi<Name>` and `<Name>Tests`.
-- Release path: the sources stay XML; build the release preset, run `<Name>Cook` (`engine/src/Modules/BECore/Cook/CLAUDE.md`) and ship `cooked/<Name>/layer*/config` in place of `config/`. `be_add_app_cook_test(Bagi<Name>)` puts the check into `ctest`.
-- An app with a control API adds `be_add_app_control_tests(Bagi<Name> ...)`. ctest skips it (77) when the executable is not built.
-- Every desktop app has the ctest `Bagi<Name>ModelCheck`, with no line in its CMake: the built executable judges each `.glb` under `assets/` of the engine and of the app (`--check-model`). A file it refuses, or gives no verdict on, fails the test with its path and the reason. Warnings of the importer are listed and never fail; `ctest --preset <p> -V -R ModelCheck` shows them for a test that passes. It is skipped (77) when the executable is not built.
-- `ctest --preset <p>` runs 8 tests at once (`execution.jobs` of `test-base` in the included presets; `-j1` switches it off), so the app's own tests must be safe side by side: temp names from `<Common/TempPath.h>` (`engine/tests/Common/TempPath.h`), port 0, polling instead of fixed sleeps, or `RUN_SERIAL` / `RESOURCE_LOCK` on the one that cannot (`.claude/rules/tests-module.md`).
-- `python3 engine/CI/scripts/check_session_hook.py --root .` exits 0: `.claude/settings.json` holds the engine's SessionStart hook (section 4; ctest `BagiSessionHookCheck` of `<p>-all` is the same check).
-- `python3 engine/tools/todo/todo.py list --area <area>` works (empty at first). This check alone needs the store.
+- Release path: the sources stay XML; build the release preset, run `<Name>Cook` (`engine/src/Modules/BECore/Cook/CLAUDE.md`) and ship `cooked/<Name>/layer*/config` in place of `config/`.
+- `ctest --preset <p>` runs 8 tests at once, so the app's own tests must be safe side by side (`engine/.claude/rules/tests-module.md`).
+- `python3 engine/CI/scripts/check_session_hook.py --root .` exits 0: `.claude/settings.json` holds the engine's SessionStart hook.
 
 ### The editor in a browser (optional)
 
@@ -181,7 +130,7 @@ Before the first publish (the owner's steps):
 
 ## 7. Commits, and what the agent does not do
 
-- Commit in steps, like Chess: the submodule (`Add the engine as the submodule engine/`), the infrastructure (`.claude/`, `CI/`, rules, ignore files), then the app. Then `git switch -c <user>/<pc>`: the app's own PC branch, from `main` (section 1).
+- The script stages everything and commits nothing: once the identity of section 2 is checked, `git commit -m "Start Bagi<Name>"`. Then `git switch -c <user>/<pc>`: the app's own PC branch, from `main` (section 1).
 - Before you say the work is done, check `git log --format='%an <%ae>'` in the app **and** in `engine/` (for any engine commit made during the setup). Every line must show the identity the owner gave.
 - The agent never pushes and never creates remote repositories. It does not move `main` of the engine or of the app (that is the owner's `/sync`) and does not run `todo.py area set` without the owner.
 - Later the pointer of `engine/` moves only as a commit of its own: by `todo-merge` after an engine branch is merged into the game branch, or by the app's `/sync engine` (`Update engine: <version>`).

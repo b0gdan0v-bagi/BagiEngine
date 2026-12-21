@@ -167,6 +167,16 @@ if(Python3_FOUND)
     add_test(NAME BagiMcpExport
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/export_mcp.py --check)
     set_tests_properties(BagiMcpExport PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    # the script that starts an app and its template, over a small local engine repository: no network, no build (tools/newapp/new_app.py)
+    add_test(NAME BagiNewAppScript
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/newapp/tests -p test_*.py)
+    set_tests_properties(BagiNewAppScript PROPERTIES TIMEOUT 600)
+    # the app of that template from nothing, built and tested: a second build of the engine, which takes every core and only
+    # the full run affords; a sanitizer, fuzz or coverage run would build a plain Debug app all the same
+    if(NOT BE_SANITIZERS AND NOT ENGINE_COVERAGE)
+        add_test(NAME BagiNewAppBuild COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/newapp/tests/build_app_test.py)
+        set_tests_properties(BagiNewAppBuild PROPERTIES LABELS extended RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 1800)
+    endif()
     # a quoted include is allowed only for a source file's own header; every other include is <...> from an include root
     add_test(NAME BagiIncludeStyle
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_includes.py --root ${BAGI_ENGINE_DIR})

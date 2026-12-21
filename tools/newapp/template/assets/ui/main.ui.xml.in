@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<ui>
+  <elements>
+    <element type="UIElement" name="ShapeButton" anchor="Bottom" y="-48" width="320" height="72" fontSize="28" color="52,112,196,255" cornerRadius="12">
+      <components>
+        <component type="UITextComponent" text="Change shape" align="Center" verticalAlign="Center" wrap="false" />
+        <component type="UIInputClicker" action="ChangeShape" />
+      </components>
+    </element>
+  </elements>
+</ui>

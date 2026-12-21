@@ -1,0 +1,22 @@
+#pragma once
+
+#include <BECore/PoolString/StaticPoolString.h>
+
+namespace BECore::@Name@ {
+
+    /// The names the code shares with the files of config/ and assets/
+    struct @Name@Names {
+        static constexpr auto app = "@Name@"_intern;
+        static constexpr auto scene = "MainScene"_intern;
+        // The nodes of the scene
+        static constexpr auto spriteNode = "Sprite"_intern;
+        static constexpr auto hudNode = "Hud"_intern;
+        // The button of assets/ui/main.ui.xml: its element and what a click of it emits
+        static constexpr auto shapeButton = "ShapeButton"_intern;
+        static constexpr auto changeShapeAction = "ChangeShape"_intern;
+        // The sprites of config/TextureLibrary.xml
+        static constexpr auto circle = "Circle"_intern;
+        static constexpr auto diamond = "Diamond"_intern;
+    };
+
+}  // namespace BECore::@Name@

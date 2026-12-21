@@ -59,14 +59,6 @@ jobs:
         id: build
         run: cmake --build --preset windows-clang-debug
 
-      # Also after a failed build: what did compile is not built again by the next run
-      - name: Save ccache
-        if: always()
-        uses: actions/cache/save@v6
-        with:
-          path: ~\.ccache
-          key: ccache-windows-${{ github.sha }}
-
       - name: Test
         # The preset's job count suits a developer machine; on a small runner it presses the time limits of the tests
         run: ctest --preset windows-clang-debug -j "$env:NUMBER_OF_PROCESSORS"
@@ -80,6 +72,22 @@ jobs:
       - name: Check the number of tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .venv\Scripts\python.exe CI/scripts/check_test_count.py --preset windows-clang-debug
+
+      # An app from the template of tools/newapp, built from nothing: a second build of the engine, in a fixed folder so
+      # that ccache hits on the next run
+      - name: Build a new app
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 60
+        run: .venv\Scripts\python.exe tools/newapp/tests/build_app_test.py --work "$env:RUNNER_TEMP\newapp"
+
+      # Also after a failed build or test: what did compile is not built again by the next run. Here, so that it
+      # holds what the new app compiled too
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~\.ccache
+          key: ccache-windows-${{ github.sha }}
 
       - name: Upload the test logs
         if: failure()
