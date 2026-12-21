@@ -271,9 +271,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhysicsAllocationTest, ASteadyDebugDrawWithoutAWorldAllocatesNothing) {
+        // Refused values of the world: with no world built the draw reads its scale from the component on every frame
+        constexpr StringView kRefusingWorld = R"(<node name="World"><components><component type="PhysicsWorld2DComponent" unitsPerMeter="0"><gravity x="nan" y="0"/></component></components></node>)";
         constexpr StringView kGround = R"(<node name="Ground"><components><component type="TransformComponent" x="100" y="400"/><component type="RigidBodyComponent" bodyType="Static"/>
             <component type="Chain2DColliderComponent"><points><item x="0" y="0"/><item x="100" y="20"/><item x="200" y="0"/></points></component></components></node>)";
-        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, kGround, kBall)));
+        const String refused = Format("{}{}{}", BallNode("NoPlace", 100.0f, 100.0f, {}, R"(<component type="SphereColliderComponent"><offset x="nan" y="0"/></component>)"),
+                                      BallNode("Massless", 200.0f, 100.0f, {}, R"(<component type="Chain2DColliderComponent"><points><item x="0" y="0"/><item x="50" y="0"/></points></component>)"),
+                                      BallNode("Flat", 300.0f, 100.0f, {}, R"(<component type="Polygon2DColliderComponent"><points><item x="0" y="0"/><item x="50" y="0"/></points></component>)"));
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kRefusingWorld, kGround, kBall, refused)));
         IntrusivePtr<RecordingRenderer> renderer = New<RecordingRenderer>();
         CoreManager::GetRendererManager().SetRenderer(renderer);
         PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
