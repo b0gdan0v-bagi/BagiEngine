@@ -21,7 +21,7 @@ namespace BECore::Tests {
                 {EditorCommandCategory::Assets,
                  {"config.save", "texture.save", "view.configEditor", "configEditor.*", "view.spriteLibrary", "spriteLibrary.*", "view.assetBrowser", "assetBrowser.*", "view.fileChanges",
                   "fileChanges.*", "view.shaders", "shaders.*", "view.stringTable", "stringTable.*", "view.themeEditor", "themeEditor.*", "view.generate", "artgen.*"}},
-                {EditorCommandCategory::Game, {"game.*", "view.app", "appPanel.*", "view.attach", "remote.*", "view.physics", "physics.*"}},
+                {EditorCommandCategory::Game, {"play.*", "view.app", "appPanel.*", "view.attach", "remote.*", "view.physics", "physics.*"}},
                 {EditorCommandCategory::Agents, {"terminal.*", "view.mcpConnect", "mcpConnect.*", "view.todo", "todo.*", "view.activity", "activity.*"}},
                 {EditorCommandCategory::Build, {"view.export", "export.*"}},
                 {EditorCommandCategory::Tools, {"view.console", "console.*", "view.profiler", "profiler.*", "view.poolStrings", "poolStrings.*", "view.fieldHelp", "fieldHelp.*"}},

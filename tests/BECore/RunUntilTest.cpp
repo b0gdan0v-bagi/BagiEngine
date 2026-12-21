@@ -153,7 +153,7 @@ namespace BECore::Tests {
             static constexpr double kRealFrameSeconds = 1.0 / 64;
 
             ControlService service;
-            GamePause pause;
+            PlayPause pause;
             Vector<ControlReply> responses;
             int64_t lastId = 0;
             uint64_t actionFrame = 0;

@@ -4,7 +4,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/ReplayTestGame.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/ControlledCalls.h>
@@ -354,7 +354,7 @@ namespace BECore::Tests {
             }
 
             ControlService _service;
-            GamePause _pause;
+            PlayPause _pause;
             Vector<ControlReply> _responses;
         };
 

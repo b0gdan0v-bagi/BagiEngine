@@ -102,7 +102,7 @@ class RunTest(unittest.TestCase):
         run_check(["--image", "img"], runner)
         started = next(call for call in runner.calls if call[0] == "run")
         self.assertIn(f"PORT={docker_check.CONTAINER_PORT}", started)
-        self.assertIn("BAGI_ROOMS_TEST_GAMES=1", started)
+        self.assertIn("BAGI_ROOMS_TEST_APPS=1", started)
         publish = started[started.index("-p") + 1]
         self.assertTrue(publish.startswith("127.0.0.1:") and publish.endswith(f":{docker_check.CONTAINER_PORT}"), publish)
         self.assertEqual(started[-1], "img")

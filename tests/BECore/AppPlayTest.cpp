@@ -3,6 +3,7 @@
 
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/AppControlTest.h>
+#include <BECore/AppPlayTest.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlService.h>
@@ -10,12 +11,11 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/GamePlayTest.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/Widgets/WidgetManager.h>
@@ -29,7 +29,7 @@
 #include <Events/SceneEvents.h>
 #include <Games/AppManager.h>
 #include <Games/SessionRecorder.h>
-#include <Generated/GamePlayTest.gen.hpp>
+#include <Generated/AppPlayTest.gen.hpp>
 #include <TaskSystem/Task.h>
 #include <TaskSystem/TaskManager.h>
 #include <chrono>
@@ -79,14 +79,14 @@ namespace BECore::Tests {
         }
 
         /// The manager over the registered fakes in an editor's session: editing, the Editor run mode, a ConfigManager on a temporary folder for the saves
-        class GamePlayTest : public ::testing::Test {
+        class AppPlayTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
             }
 
             void SetUp() override {
-                _folder = TestTempDirectory("BagiEngineGamePlayTest");
+                _folder = TestTempDirectory("BagiEngineAppPlayTest");
                 RemoveDirectory(_folder);
                 WriteFile(ConfigFile(), kSceneConfig);
                 _fileSystem.AddContentRoot(_folder / "root");
@@ -182,7 +182,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(GamePlayTest, WhileEditingTheGameIsSelectedAndNotStarted) {
+    TEST_F(AppPlayTest, WhileEditingTheGameIsSelectedAndNotStarted) {
         ASSERT_NO_FATAL_FAILURE(StartManager());
         AppManager& games = AppManager::GetInstance();
 
@@ -197,7 +197,7 @@ namespace BECore::Tests {
 #endif
     }
 
-    TEST_F(GamePlayTest, APlayStartsTheSelectedGameAndAStopStopsItOnce) {
+    TEST_F(AppPlayTest, APlayStartsTheSelectedGameAndAStopStopsItOnce) {
         ASSERT_NO_FATAL_FAILURE(StartManager());
         AppManager& games = AppManager::GetInstance();
         _scenes->SetActiveScene("Menu"_intern);
@@ -225,7 +225,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_game->stopCalls, 1);
     }
 
-    TEST_F(GamePlayTest, ASwitchInAPlayStopsTheOldGameAndStartsTheNewOne) {
+    TEST_F(AppPlayTest, ASwitchInAPlayStopsTheOldGameAndStartsTheNewOne) {
         ASSERT_NO_FATAL_FAILURE(StartManager());
         Session().Play(true);
 
@@ -237,7 +237,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_plain->startCalls, 1);
     }
 
-    TEST_F(GamePlayTest, APlayAskedForBeforeTheManagerStartsBeginsInInitialize) {
+    TEST_F(AppPlayTest, APlayAskedForBeforeTheManagerStartsBeginsInInitialize) {
         Session().RequestPlay();
 
         AppManager::GetInstance().Initialize();
@@ -248,7 +248,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Session().GetState(), PlayState::Play);
     }
 
-    TEST_F(GamePlayTest, ASaveHoldsOnlyWhatWasAuthoredWhateverAGameWrites) {
+    TEST_F(AppPlayTest, ASaveHoldsOnlyWhatWasAuthoredWhateverAGameWrites) {
         ASSERT_NO_FATAL_FAILURE(StartManager());
         const String authored = Saved();
 
@@ -273,7 +273,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Saved(), authored);
     }
 
-    TEST_F(GamePlayTest, AnEditingFrameRunsMainThreadTasksAndAdvancesNothing) {
+    TEST_F(AppPlayTest, AnEditingFrameRunsMainThreadTasksAndAdvancesNothing) {
         ASSERT_NO_FATAL_FAILURE(StartManager());
         float tweened = 0.0f;
         const IntrusivePtr<TweenHandle> tween = CoreManager::GetTweens().Start<float>(0.0f, 1.0f, TweenSettings{.duration = kTweenSeconds}, [&tweened](const float& value) { tweened = value; });
@@ -303,7 +303,7 @@ namespace BECore::Tests {
         Session().Stop();
     }
 
-    TEST_F(GamePlayTest, TheControlApiHasNoGameWhileEditingAndSaysToPlay) {
+    TEST_F(AppPlayTest, TheControlApiHasNoGameWhileEditingAndSaysToPlay) {
         ASSERT_NO_FATAL_FAILURE(StartManager());
 
         for (const StringView method : {StringView("get_state"), StringView("list_actions"), StringView("reset")}) {
@@ -328,7 +328,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_game->startCalls, 0);
     }
 
-    TEST_F(GamePlayTest, AStopEndsTheRecordingOfTheGame) {
+    TEST_F(AppPlayTest, AStopEndsTheRecordingOfTheGame) {
         ASSERT_NO_FATAL_FAILURE(StartManager());
         _game->replayable = true;
         Session().Play(true);

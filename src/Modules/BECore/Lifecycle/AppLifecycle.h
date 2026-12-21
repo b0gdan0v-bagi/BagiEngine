@@ -13,7 +13,7 @@ namespace BECore {
      *
      * The platform (`SDLEventsProvider`, from SDL's event watch, the only place SDL lets an app act before it blocks in the background) calls
      * EnterBackground(), EnterForeground(), OnLowMemory() and HandleBack(); the rest of the engine and the games read the state and the events
-     * of `LifecycleEvents.h`. Not GamePause: the tools' pause stays as it is across a stay in the background. Main thread only.
+     * of `LifecycleEvents.h`. Not PlayPause: the tools' pause stays as it is across a stay in the background. Main thread only.
      */
     class AppLifecycle {
     public:

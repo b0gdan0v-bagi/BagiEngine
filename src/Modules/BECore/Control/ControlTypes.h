@@ -1,6 +1,6 @@
 #pragma once
 
-#include <BECore/Time/GamePause.h>  // kDefaultStepSeconds
+#include <BECore/Time/PlayPause.h>  // kDefaultStepSeconds
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>

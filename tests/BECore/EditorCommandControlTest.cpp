@@ -166,7 +166,7 @@ namespace BECore::Tests {
         }
         EXPECT_EQ(sum, static_cast<int64_t>(CountListed()));
         EXPECT_TRUE(HasGroup(groups, "view"));
-        EXPECT_TRUE(HasGroup(groups, "game"));
+        EXPECT_TRUE(HasGroup(groups, "play"));
         for (const StringView denied : {"file", "mode", "project", "mcpConnect", "terminal", "editLayer"}) {
             EXPECT_FALSE(HasGroup(groups, denied)) << String(denied).c_str();
         }
@@ -220,11 +220,11 @@ namespace BECore::Tests {
         ASSERT_TRUE(reply.IsOk());
         EXPECT_EQ(MemberOf(reply.Result(), "rows").Size(), kMaxCommandRows);
         EXPECT_EQ(BoolOf(reply.Result(), "truncated"), true);
-        EXPECT_FALSE(MemberOf(List(R"({"group":"game"})").Result(), "truncated").IsValid());
+        EXPECT_FALSE(MemberOf(List(R"({"group":"play"})").Result(), "truncated").IsValid());
     }
 
     TEST_F(EditorCommandControlTest, ARowInFullSaysItsArgumentPanelAndChord) {
-        const ControlReply timeScale = List(R"({"id":"game.timeScale"})");
+        const ControlReply timeScale = List(R"({"id":"play.timeScale"})");
         ASSERT_TRUE(timeScale.IsOk());
         const JsonView argument = MemberOf(timeScale.Result(), "argument");
         EXPECT_EQ(StringOf(argument, "kind"), "Number");
@@ -275,12 +275,12 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, AMalformedCallIsInvalidParams) {
         CommandRecorder recorder;
-        for (const StringView params : {R"({})", R"({"id":5})", R"({"id":"game.timeScale"})", R"({"id":"game.timeScale","argument":"fast"})", R"({"id":"game.play","argument":"x"})",
-                                        R"({"id":"profiler.trace","argument":"bogus"})", R"({"id":"game.play","argument":true})"}) {
+        for (const StringView params : {R"({})", R"({"id":5})", R"({"id":"play.timeScale"})", R"({"id":"play.timeScale","argument":"fast"})", R"({"id":"play.play","argument":"x"})",
+                                        R"({"id":"profiler.trace","argument":"bogus"})", R"({"id":"play.play","argument":true})"}) {
             const ControlReply reply = Run(params);
             EXPECT_EQ(reply.ErrorCode(), String(ControlErrors::kInvalidParams)) << String(params).c_str();
         }
-        for (const StringView params : {R"({"id":"game.play","group":"game"})", R"({"id":"game.play","query":"play"})", R"({"group":3})", R"({"query":true})"}) {
+        for (const StringView params : {R"({"id":"play.play","group":"play"})", R"({"id":"play.play","query":"play"})", R"({"group":3})", R"({"query":true})"}) {
             EXPECT_EQ(List(params).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(params).c_str();
         }
         EXPECT_TRUE(recorder.ids.empty());
@@ -358,7 +358,7 @@ namespace BECore::Tests {
     TEST_F(EditorCommandControlTest, TheSubscriberHearsTheArgumentAsText) {
         CommandRecorder recorder;
         ASSERT_TRUE(Run(R"({"id":"layouts.load","argument":"Mine"})").IsOk());
-        ASSERT_TRUE(Run(R"({"id":"game.timeScale","argument":2})").IsOk());
+        ASSERT_TRUE(Run(R"({"id":"play.timeScale","argument":2})").IsOk());
         ASSERT_TRUE(Run(R"({"id":"profiler.trace","argument":"stop"})").IsOk());
         ASSERT_EQ(recorder.arguments.size(), 3u);
         EXPECT_EQ(recorder.arguments[0], "Mine");
@@ -396,11 +396,11 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, ARealNumberRowTakesAFractionAndRefusesANonFiniteOne) {
         CommandRecorder recorder;
-        ASSERT_TRUE(Run(R"({"id":"game.timeScale","argument":0.5})").IsOk());
+        ASSERT_TRUE(Run(R"({"id":"play.timeScale","argument":0.5})").IsOk());
         ASSERT_EQ(recorder.arguments.size(), 1u);
         EXPECT_EQ(recorder.arguments[0], "0.5");
         for (const StringView argument : {"\"nan\"", "\"inf\"", "\"-inf\""}) {
-            EXPECT_EQ(Run(Format(R"({{"id":"game.timeScale","argument":{}}})", argument)).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(argument).c_str();
+            EXPECT_EQ(Run(Format(R"({{"id":"play.timeScale","argument":{}}})", argument)).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(argument).c_str();
         }
         EXPECT_EQ(recorder.arguments.size(), 1u);
     }

@@ -340,7 +340,7 @@ class TargetTest(DeployTestCase):
         code, _, err, runner = self.run_script("--target", "mahjong-editor", "--dry-run")
         self.assertEqual(code, 2)
         self.assertIn("targets.json", err)
-        for changes in ({"service": "--x"}, {"address": "https://h/"}, {"game": "a b"}, {"preset": "release"}):
+        for changes in ({"service": "--x"}, {"address": "https://h/"}, {"app": "a b"}, {"preset": "release"}):
             with self.subTest(changes=changes):
                 self.write_targets(**changes)
                 code, out, err, runner = self.run_script("--target", "mahjong-editor")

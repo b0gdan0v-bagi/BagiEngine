@@ -55,7 +55,7 @@ namespace BECore {
         /**
          * @brief Advance by @p seconds of frame time (negative values and NaN count as zero, long ones are clamped).
          *
-         * Tests call it directly with a fake clock; a stepped frame of a paused game (GamePause) uses it too. It also
+         * Tests call it directly with a fake clock; a stepped frame of a paused game (PlayPause) uses it too. It also
          * moves the wall-clock mark of Tick() to now when the clock has started, so a Tick() after the step measures
          * from the step and not from the last real frame.
          */
@@ -65,7 +65,7 @@ namespace BECore {
         void AdvanceAt(double seconds, Clock::time_point now);
 
         /**
-         * @brief A frame in which the game does not move (GamePause, Held): nothing advances.
+         * @brief A frame in which the game does not move (PlayPause, Held): nothing advances.
          *
          * Total time and frame count stand still, the frame time and the fixed steps read zero (the fixed-step
          * remainder is kept), and the wall-clock mark of Tick() moves to now, so the first Tick() after the pause

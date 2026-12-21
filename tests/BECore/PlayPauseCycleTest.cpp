@@ -2,7 +2,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/TimeTest.h>
 #include <Common/EngineEnvironment.h>
@@ -58,7 +58,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The game side of the frame that Application::RunFrame runs (the decision, the clock, the part a pause skips), over the real services and a scene with a probe.
-    class GamePauseCycleTest : public ::testing::Test {
+    class PlayPauseCycleTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -103,7 +103,7 @@ namespace BECore::Tests {
 
         /// One frame as Application::RunFrame does it, with a fake clock for the running ones
         FrameKind RunFrame() {
-            GamePause& pause = CoreManager::GetPause();
+            PlayPause& pause = CoreManager::GetPause();
             Time& time = CoreManager::GetTime();
             const FrameDecision frame = pause.BeginFrame();
             switch (frame.kind) {
@@ -131,7 +131,7 @@ namespace BECore::Tests {
         TaskProbe _workerProbe;
     };
 
-    TEST_F(GamePauseCycleTest, ARunningGameAdvancesEverything) {
+    TEST_F(PlayPauseCycleTest, ARunningGameAdvancesEverything) {
         ASSERT_EQ(RunFrame(), FrameKind::Running);
 
         EXPECT_EQ(_probe->updateCount, 1);
@@ -142,7 +142,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(_twoSteps.ranOnMainThread.load());
     }
 
-    TEST_F(GamePauseCycleTest, HeldFramesAdvanceNothing) {
+    TEST_F(PlayPauseCycleTest, HeldFramesAdvanceNothing) {
         CoreManager::GetPause().SetPaused(true);
 
         for (int frame = 0; frame < 10; ++frame) {
@@ -161,7 +161,7 @@ namespace BECore::Tests {
         EXPECT_EQ(CoreManager::GetTime().GetFixedStepCount(), 0u);
     }
 
-    TEST_F(GamePauseCycleTest, AStepAdvancesEverythingByExactlyOneStepAndTheNextFrameIsHeld) {
+    TEST_F(PlayPauseCycleTest, AStepAdvancesEverythingByExactlyOneStepAndTheNextFrameIsHeld) {
         CoreManager::GetPause().SetPaused(true);
         CoreManager::GetPause().RequestSteps(1);
 
@@ -183,7 +183,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(_twoSteps.ranOnMainThread.load());
     }
 
-    TEST_F(GamePauseCycleTest, StepsOfAnotherLengthAdvanceByThatLength) {
+    TEST_F(PlayPauseCycleTest, StepsOfAnotherLengthAdvanceByThatLength) {
         constexpr double kStep = 1.0 / 8;
         CoreManager::GetPause().SetPaused(true);
         CoreManager::GetPause().RequestSteps(2, kStep);
@@ -197,7 +197,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_twoSteps.ranOnMainThread.load());
     }
 
-    TEST_F(GamePauseCycleTest, ResumingContinuesFromWhereThePauseStopped) {
+    TEST_F(PlayPauseCycleTest, ResumingContinuesFromWhereThePauseStopped) {
         CoreManager::GetPause().SetPaused(true);
         for (int frame = 0; frame < 3; ++frame) {
             RunFrame();
@@ -211,7 +211,7 @@ namespace BECore::Tests {
         EXPECT_NEAR(_tweenValue, kRunningFrameSeconds / kTweenSeconds, kTolerance);
     }
 
-    TEST_F(GamePauseCycleTest, ATaskFinishedOnAWorkerWhilePausedContinuesOnlyInTheNextGameFrame) {
+    TEST_F(PlayPauseCycleTest, ATaskFinishedOnAWorkerWhilePausedContinuesOnlyInTheNextGameFrame) {
         if (TaskManager::GetInstance().GetWorkerCount() == 0) {
             GTEST_SKIP() << "needs worker threads";
         }

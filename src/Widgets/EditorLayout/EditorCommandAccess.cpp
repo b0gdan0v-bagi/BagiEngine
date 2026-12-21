@@ -65,7 +65,7 @@ namespace BECore {
         }
 
         const EditorArgumentRow kArguments[] = {
-            {"game.timeScale", Number("game seconds per real second")},
+            {"play.timeScale", Number("game seconds per real second")},
             {"profiler.trace", Literal("what the Chrome trace does", kProfilerTraceValues)},
             {"artgen.service", Literal("what the button of the service line does", kArtGenServiceValues)},
             {"artgen.setup", Literal("what the button of the setup section does", kArtGenSetupValues)},

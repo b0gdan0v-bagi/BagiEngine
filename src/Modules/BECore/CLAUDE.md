@@ -50,7 +50,7 @@ A game starts in Play mode by shipping its own `config/ApplicationConfig.xml` wi
 
 | # | Stage | Where | Does |
 |---|-------|-------|------|
-| 0 | Clock | `GamePause::BeginFrame`, then `Time::Tick`, `Advance` or `Hold` | Fixes the frame kind and time for the rest of the frame |
+| 0 | Clock | `PlayPause::BeginFrame`, then `Time::Tick`, `Advance` or `Hold` | Fixes the frame kind and time for the rest of the frame |
 | 0b | Frame | `IRenderer::BeginFrame(clearColor)` | Names the frame's colour before any widget |
 | 1 | Input | `EventsProviderManager::ProcessEvents`, `Clipboard`, `UITextInput`, `FileWatcher`, `ShaderReloader` | Events become `SDLEvents`, the mouse through `UIInput` first (`Input/CLAUDE.md`), where pointer targets emit `InputEvents::ActionEvent` |
 | 1b | Commands | `ControlService::Drain` | Control requests see this frame's input |
@@ -70,7 +70,7 @@ On the manual clock (`--manual-clock`) a frame runs only when a `step` or anothe
 
 **Time** (`CoreManager::GetTime()`): `GetTotalTime()` is game time and can exceed the sum of the frame times after a skipped wait of the loop (`Time/CLAUDE.md`). A frame time is clamped to `Time::kMaxFrameTime`, so a debugger pause is one long frame and not a jump. Scale movement by `SceneUpdateEvent::deltaTime`, never "per frame". Logic that must give the same result at any frame rate (integration, replays) goes into `SceneFixedUpdateEvent`, whose `deltaTime` is always the fixed step; leftover time carries over.
 
-**Pause** (`CoreManager::GetPause()`, `Time/GamePause.h`) is the one object that stops the game: the editor, the control API and the manual clock all drive it, none keeps a pause of its own. A frame is `Running`, `Stepped` (paused, uses up one pending step) or `Held` (paused, nothing pending). Resuming drops pending steps, pausing keeps them. A held frame is not a game frame: total time and frame count stay, delta and fixed steps read 0, and the first frame after the pause does not measure the time spent paused. Window, input, control API and drawing still run.
+**Pause** (`CoreManager::GetPause()`, `Time/PlayPause.h`) is the one object that stops the game: the editor, the control API and the manual clock all drive it, none keeps a pause of its own. A frame is `Running`, `Stepped` (paused, uses up one pending step) or `Held` (paused, nothing pending). Resuming drops pending steps, pausing keeps them. A held frame is not a game frame: total time and frame count stay, delta and fixed steps read 0, and the first frame after the pause does not measure the time spent paused. Window, input, control API and drawing still run.
 
 The GoogleTest executable brings up the same services through `OnTestEnvironmentInit`, which skips the runtime `ITest`s and disables `DebugBreakHandler`, so a failed assert is reported by gtest instead of trapping the process.
 

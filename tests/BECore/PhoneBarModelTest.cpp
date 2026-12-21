@@ -125,7 +125,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhoneBarModelTest, ACommandOfAnotherModelIsNotHandled) {
-        EXPECT_FALSE(_model->RunCommand(EditorCommandIds::kGamePlay.View(), ""));
+        EXPECT_FALSE(_model->RunCommand(EditorCommandIds::kPlayPlay.View(), ""));
     }
 
     TEST_F(PhoneBarModelTest, WithNoHostTheListIsEmptyAndTheCommandDoesNothing) {

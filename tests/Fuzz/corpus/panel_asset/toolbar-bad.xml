@@ -3,9 +3,9 @@
   <elements>
     <element type="PanelRow" id="row" align="Middle">
       <elements>
-        <element type="PanelButton" id="noFill" icon="pause" fillWhen="play.paused" command="game.pause"/>
-        <element type="PanelButton" id="badCondition" icon="pause" fill="Accent" fillWhen="play.paused and" command="game.pause"/>
-        <element type="PanelButton" id="badFill" icon="pause" fill="Primary" repeat="maybe" command="game.pause"/>
+        <element type="PanelButton" id="noFill" icon="pause" fillWhen="play.paused" command="play.pause"/>
+        <element type="PanelButton" id="badCondition" icon="pause" fill="Accent" fillWhen="play.paused and" command="play.pause"/>
+        <element type="PanelButton" id="badFill" icon="pause" fill="Primary" repeat="maybe" command="play.pause"/>
       </elements>
     </element>
   </elements>

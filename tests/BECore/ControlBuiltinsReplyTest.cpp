@@ -6,7 +6,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/Utils/EngineVersion.h>
@@ -59,7 +59,7 @@ namespace BECore::Tests {
                 return text;
             }
 
-            GamePause pause;
+            PlayPause pause;
             ControlService service;
         };
 

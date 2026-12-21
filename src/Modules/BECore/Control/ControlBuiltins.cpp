@@ -103,7 +103,7 @@ namespace BECore {
         void HandleStatus(ControlCall& call, const ControlService& service) {
             // A line logged earlier in this frame is still in the ring buffer: handlers run outside Flush(), on the thread that flushes
             LogEvent::Flush();
-            const GamePause* pause = service.GetPause();
+            const PlayPause* pause = service.GetPause();
             ControlStatusAnswer answer;
             static_cast<ControlClock&>(answer) = ControlClock::Read();
             answer.engineVersion = TextView(kEngineVersion);
@@ -134,7 +134,7 @@ namespace BECore {
 
         /// `pause` and `resume`: the pause is the one the editor drives too. The manual clock is a pause that only `step` lifts frames out of, so it is always paused
         void HandlePause(ControlCall& call, const ControlService& service) {
-            GamePause* pause = service.GetPause();
+            PlayPause* pause = service.GetPause();
             if (pause == nullptr) {
                 call.Fail(ControlErrors::kInternalError, "this service has no pause to drive");
                 return;
@@ -146,7 +146,7 @@ namespace BECore {
         }
 
         void HandleResume(ControlCall& call, const ControlService& service) {
-            GamePause* pause = service.GetPause();
+            PlayPause* pause = service.GetPause();
             if (pause == nullptr) {
                 call.Fail(ControlErrors::kInternalError, "this service has no pause to drive");
                 return;

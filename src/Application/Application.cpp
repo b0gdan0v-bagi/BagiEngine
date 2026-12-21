@@ -31,7 +31,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/FrameDemand.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/Utils/EngineVersion.h>
@@ -361,7 +361,7 @@ namespace BECore {
         }
 #endif
 
-        GamePause& pause = CoreManager::GetPause();
+        PlayPause& pause = CoreManager::GetPause();
         Time& time = CoreManager::GetTime();
         if (CoreManager::GetLifecycle().IsInBackground()) {
             // No GPU work in the background (a phone may have taken the surface); the events still come, and with them the return

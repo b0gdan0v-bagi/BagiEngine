@@ -39,7 +39,7 @@ namespace BECore {
         StringView title;  // shown in the palette and in the hotkey table
         Optional<KeyChord> defaultChord;
         bool rebindable = true;  // false: the chord is fixed and not in the map's reach (mode.toggle)
-        bool repeats = false;    // the hotkey fires again while the chord is held (game.step)
+        bool repeats = false;    // the hotkey fires again while the chord is held (play.step)
         /// A fixed chord that DispatchEditorHotkeys runs all the same, once no text field has the keyboard and no item is active (edit.undo)
         bool idleOnly = false;
         /// A menu whose category is this row's lists it by itself (the panel toggles and plain commands); the stateful items stay explicit in the menu asset
@@ -133,13 +133,13 @@ namespace BECore {
         BE_EDITOR_COMMAND(kConfigSave, "config.save", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kTextureSave, "texture.save", CATEGORY = Assets);
         /// Play / Stop of the main toolbar: requests a Play of the PlaySession while the scenes are edited and a Stop while the game runs
-        BE_EDITOR_COMMAND(kGamePlay, "game.play", CATEGORY = Game);
-        /// Pauses or resumes the game through the engine's GamePause (the same state as the toolbar's Pause button and the control API)
-        BE_EDITOR_COMMAND(kGamePause, "game.pause", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kPlayPlay, "play.play", CATEGORY = Game);
+        /// Pauses or resumes the game through the engine's PlayPause (the same state as the toolbar's Pause button and the control API)
+        BE_EDITOR_COMMAND(kPlayPause, "play.pause", CATEGORY = Game);
         /// One stepped frame while the game is paused; repeats while its hotkey is held
-        BE_EDITOR_COMMAND(kGameStep, "game.step", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kPlayStep, "play.step", CATEGORY = Game);
         /// The speed of the running game (argument: the number of game seconds per real second); the toolbar's speed buttons
-        BE_EDITOR_COMMAND(kGameTimeScale, "game.timeScale", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kPlayTimeScale, "play.timeScale", CATEGORY = Game);
         /// Flips what a press in the viewport is for, Play (the game gets it) or Edit (the editor does). ViewportToolbarModel owns the action.
         BE_EDITOR_COMMAND(kViewportInputMode, "viewport.inputMode", CATEGORY = Scene);
         /// The gizmo tool, the World / Local space of the gizmo and the snap switches (ViewportToolbarModel owns them), and the camera frame of the viewport (ViewportWidget). No default chord:

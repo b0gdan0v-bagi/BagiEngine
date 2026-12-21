@@ -5,7 +5,7 @@
     python3 tools/rooms/docker_check.py --image bagi-room-server   # an image that exists: no build
     python3 tools/rooms/docker_check.py --postgres           # the server over a Postgres in a container of its own
 
-The container gets PORT, BAGI_ROOMS_TEST_GAMES (the `cards` game), BAGI_ROOMS_ORIGINS and BAGI_ROOMS_SHUTDOWN_GRACE_MS; its port is published on a free
+The container gets PORT, BAGI_ROOMS_TEST_APPS (the `cards` game), BAGI_ROOMS_ORIGINS and BAGI_ROOMS_SHUTDOWN_GRACE_MS; its port is published on a free
 port of 127.0.0.1. Checks, in order: the listening line for PORT and the settings line in `docker logs`; GET /healthz is 200 `ok`; a foreign Origin
 gets 403, the listed one and a program without one get in; a `cards` room is created (`joined`); `docker stop` ends the container with exit code 0 inside
 its time and the connected client is closed with 1001 `server_stopping`. The container is always removed; the image stays (the next run builds from cache).
@@ -125,7 +125,7 @@ class DockerCheck:
     def environment(self) -> dict[str, str]:
         return {
             "PORT": str(CONTAINER_PORT),
-            "BAGI_ROOMS_TEST_GAMES": "1",
+            "BAGI_ROOMS_TEST_APPS": "1",
             "BAGI_ROOMS_ORIGINS": GOOD_ORIGIN,
             "BAGI_ROOMS_SHUTDOWN_GRACE_MS": str(SHUTDOWN_GRACE_MS),
         }

@@ -6,7 +6,7 @@
  * name, and every path that starts at it, in `on`, `call`, `when`, `args`, `expr`, `from` and `path`, starts at `app`. A string literal keeps what it says. A
  * context that declares `app` beside `game` is refused: two levels cannot take one name.
  *
- * A panel asset (`<PanelAsset>`): the command ids of the App panel, and `bind` of the source `game` unless the asset declares a source of that name itself.
+ * A panel asset (`<PanelAsset>`): the command ids of the App panel and of the play mode, and `bind` of the source `game` unless the asset declares a source of that name itself.
  *
  * `GamesConfig.xml`: `defaultGame` is `defaultApp` and the file is `AppsConfig.xml`. A file that has both elements is refused.
  *
@@ -172,9 +172,9 @@ namespace BECore::Migrate {
             StringView to;
         };
 
-        constexpr Array<RenamedCommand, 2> kCommands{
-            RenamedCommand{"view.game", "view.app"},
-            RenamedCommand{"gamePanel.", "appPanel."},
+        constexpr Array<RenamedCommand, 6> kCommands{
+            RenamedCommand{"view.game", "view.app"},    RenamedCommand{"gamePanel.", "appPanel."}, RenamedCommand{"game.play", "play.play"},
+            RenamedCommand{"game.pause", "play.pause"}, RenamedCommand{"game.step", "play.step"},  RenamedCommand{"game.timeScale", "play.timeScale"},
         };
 
         Optional<String> RenamedCommandId(StringView id) {

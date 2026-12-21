@@ -29,7 +29,7 @@ namespace BECore::Tests {
 
     TEST(HotkeyMapTest, TheGameCommandsAreListedWithAllowedUniqueChords) {
         const HotkeyMap map;
-        for (const PoolString id : {PoolString(kGamePause), PoolString(kGameStep)}) {
+        for (const PoolString id : {PoolString(kPlayPause), PoolString(kPlayStep)}) {
             const EditorCommand* command = FindEditorCommand(id);
             ASSERT_NE(command, nullptr) << id.CStr();
             EXPECT_TRUE(command->rebindable) << id.CStr();
@@ -40,12 +40,12 @@ namespace BECore::Tests {
             EXPECT_EQ(map.Find(*command->defaultChord), id);
         }
         // Play has no chord of its own (F5 would reload a browser editor's page), and the speed takes an argument a chord cannot give
-        EXPECT_FALSE(Require(FindEditorCommand(kGamePlay)).defaultChord.has_value());
-        EXPECT_TRUE(Require(FindEditorCommand(kGamePlay)).rebindable);
-        EXPECT_FALSE(Require(FindEditorCommand(kGameTimeScale)).rebindable);
+        EXPECT_FALSE(Require(FindEditorCommand(kPlayPlay)).defaultChord.has_value());
+        EXPECT_TRUE(Require(FindEditorCommand(kPlayPlay)).rebindable);
+        EXPECT_FALSE(Require(FindEditorCommand(kPlayTimeScale)).rebindable);
         // Only the step repeats while held
-        EXPECT_FALSE(Require(FindEditorCommand(kGamePause)).repeats);
-        EXPECT_TRUE(Require(FindEditorCommand(kGameStep)).repeats);
+        EXPECT_FALSE(Require(FindEditorCommand(kPlayPause)).repeats);
+        EXPECT_TRUE(Require(FindEditorCommand(kPlayStep)).repeats);
     }
 
     TEST(HotkeyMapTest, TheViewportInputModeCommandIsRebindableOnF8) {

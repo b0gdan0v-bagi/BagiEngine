@@ -3,7 +3,7 @@
 
     python3 tools/rooms/load.py --preset macos-profile [--clients 4] [--messages 40] [--out DIR] [--top 25]
 
-Starts `BagiRoomServer --test-games --port 0 --bind loopback --max-per-address 0 --computer-delay-ms 0 --trace=<out>/server.json`, runs
+Starts `BagiRoomServer --test-apps --port 0 --bind loopback --max-per-address 0 --computer-delay-ms 0 --trace=<out>/server.json`, runs
 `BagiRoomClientProbe --clients N --messages M --trace=<out>/probe.json` against its port (N clients in one process, M actions each, paced below the
 hub's rate bucket), ends the server with SIGTERM (it has to exit 0 within 10 s) and prints `tools/perf/trace_summary.py` of both traces: the
 zones by self and total time and, in a build with ENGINE_PROFILER_ALLOC, the allocation names and sizes. The traces stay in --out (default

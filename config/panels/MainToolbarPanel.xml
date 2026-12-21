@@ -14,18 +14,18 @@
         <element type="PanelButton" id="workspaceChat" text="Chat" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == Chat" command="workspace.chat" tooltip="The Chat workspace: the chat windows and the Viewport"/>
         <element type="PanelButton" id="todo" icon="list-checks" text="Todo" command="view.todo" tooltip="Open or close the Todo panel"/>
         <element type="PanelButton" id="newChat" icon="plus" text="New chat" command="terminal.newChat" tooltip="Start a chat with an agent in its own window"/>
-        <element type="PanelButton" id="play" icon="play" visible="play.stopped" fill="Accent" command="game.play" tooltip="Play: run the game on the edited scenes"/>
-        <element type="PanelButton" id="stop" icon="square" visible="!play.stopped" command="game.play" tooltip="Stop: end the game and bring the scenes back as they were at Play"/>
-        <element type="PanelButton" id="pause" icon="pause" enableWhen="play.canPause" fill="Muted" fillWhen="play.paused" command="game.pause" tooltip="Pause or resume the game"/>
-        <element type="PanelButton" id="step" icon="step-forward" enableWhen="play.canStep" repeat="true" command="game.step" tooltip="Step one frame while paused; hold to repeat"/>
+        <element type="PanelButton" id="play" icon="play" visible="play.stopped" fill="Accent" command="play.play" tooltip="Play: run the game on the edited scenes"/>
+        <element type="PanelButton" id="stop" icon="square" visible="!play.stopped" command="play.play" tooltip="Stop: end the game and bring the scenes back as they were at Play"/>
+        <element type="PanelButton" id="pause" icon="pause" enableWhen="play.canPause" fill="Muted" fillWhen="play.paused" command="play.pause" tooltip="Pause or resume the game"/>
+        <element type="PanelButton" id="step" icon="step-forward" enableWhen="play.canStep" repeat="true" command="play.step" tooltip="Step one frame while paused; hold to repeat"/>
         <element type="PanelDropdown" id="speed" text="Speed" enableWhen="play.canSetSpeed" tooltip="The speed of the running game">
           <elements>
-            <element type="PanelButton" id="speedTenth" text="0.1x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 0.1" command="game.timeScale" argument="0.1" closePopup="true" tooltip="Run the game at 0.1x speed"/>
-            <element type="PanelButton" id="speedQuarter" text="0.25x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 0.25" command="game.timeScale" argument="0.25" closePopup="true" tooltip="Run the game at 0.25x speed"/>
-            <element type="PanelButton" id="speedHalf" text="0.5x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 0.5" command="game.timeScale" argument="0.5" closePopup="true" tooltip="Run the game at 0.5x speed"/>
-            <element type="PanelButton" id="speedNormal" text="1x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 1" command="game.timeScale" argument="1" closePopup="true" tooltip="Run the game at 1x speed"/>
-            <element type="PanelButton" id="speedDouble" text="2x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 2" command="game.timeScale" argument="2" closePopup="true" tooltip="Run the game at 2x speed"/>
-            <element type="PanelButton" id="speedQuadruple" text="4x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 4" command="game.timeScale" argument="4" closePopup="true" tooltip="Run the game at 4x speed"/>
+            <element type="PanelButton" id="speedTenth" text="0.1x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 0.1" command="play.timeScale" argument="0.1" closePopup="true" tooltip="Run the game at 0.1x speed"/>
+            <element type="PanelButton" id="speedQuarter" text="0.25x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 0.25" command="play.timeScale" argument="0.25" closePopup="true" tooltip="Run the game at 0.25x speed"/>
+            <element type="PanelButton" id="speedHalf" text="0.5x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 0.5" command="play.timeScale" argument="0.5" closePopup="true" tooltip="Run the game at 0.5x speed"/>
+            <element type="PanelButton" id="speedNormal" text="1x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 1" command="play.timeScale" argument="1" closePopup="true" tooltip="Run the game at 1x speed"/>
+            <element type="PanelButton" id="speedDouble" text="2x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 2" command="play.timeScale" argument="2" closePopup="true" tooltip="Run the game at 2x speed"/>
+            <element type="PanelButton" id="speedQuadruple" text="4x" enableWhen="play.canSetSpeed" fill="Muted" fillWhen="play.canSetSpeed and play.speed == 4" command="play.timeScale" argument="4" closePopup="true" tooltip="Run the game at 4x speed"/>
           </elements>
         </element>
       </elements>

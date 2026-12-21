@@ -31,7 +31,7 @@ namespace BECore {
      * request apply to every pending step. Pausing keeps the pending steps, so a step asked for just before a pause is
      * not lost; resuming drops them, so a later pause does not start with stale steps. Main thread only.
      */
-    class GamePause {
+    class PlayPause {
     public:
         /// Pause or resume; resuming drops the pending steps
         void SetPaused(bool paused);

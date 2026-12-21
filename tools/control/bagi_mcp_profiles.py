@@ -390,7 +390,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def play() -> dict[str, Any]:
         """Starts the game from the scenes being edited and answers {playState: "Play"}. Until stop the scene cannot be saved.
 
-        A project of data and scripts runs the open scene, a C++ game shows its own. It acts at once and the game then runs on between calls: editor_command("game.pause") (a toggle, released by stop) holds it, and step runs exactly its frames. Refused with not_editor in the Play run mode.
+        A project of data and scripts runs the open scene, a C++ game shows its own. It acts at once and the game then runs on between calls: editor_command("play.pause") (a toggle, released by stop) holds it, and step runs exactly its frames. Refused with not_editor in the Play run mode.
         """
         return call("play", {})
 
@@ -406,7 +406,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
         """Runs frames (1 to 36000) of dt seconds (0 to 0.25) and answers the clock after them.
 
-        The editor runs on its real clock, also between calls, unless editor_command("game.pause") (a toggle) holds the game: then exactly these frames run. The call waits until they are drawn and ignores dt. Keep frames to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+        The editor runs on its real clock, also between calls, unless editor_command("play.pause") (a toggle) holds the game: then exactly these frames run. The call waits until they are drawn and ignores dt. Keep frames to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
         """
         params: dict[str, Any] = {"frames": frames}
         if dt is not None:

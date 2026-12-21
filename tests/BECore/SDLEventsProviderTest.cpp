@@ -13,7 +13,7 @@
 #include <BECore/Threading/Thread.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/FrameWake.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <Common/Printers.h>
 #include <Common/RecordingTextHandler.h>
 #include <Common/Wait.h>

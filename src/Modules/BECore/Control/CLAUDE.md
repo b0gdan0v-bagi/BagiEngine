@@ -59,7 +59,7 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 
 A call that defers frames for another reason (`screenshot`: one frame of `dt` 0) uses the same machinery.
 
-**The manual clock is a pause** (`CoreManager::GetPause()`, `Time/GamePause.h`). How a deferred call requests its frames, a `step` on a paused real clock, the `pause` / `resume` answers and what a **held** frame runs: `.claude/rules/control-clock.md`.
+**The manual clock is a pause** (`CoreManager::GetPause()`, `Time/PlayPause.h`). How a deferred call requests its frames, a `step` on a paused real clock, the `pause` / `resume` answers and what a **held** frame runs: `.claude/rules/control-clock.md`.
 
 For a client of the manual clock, game time and the frame number stand still between steps:
 

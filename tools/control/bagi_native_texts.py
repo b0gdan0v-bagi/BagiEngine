@@ -205,11 +205,11 @@ TEXTS: dict[str, Text] = {
     "job_list": Text("Lists the jobs, the running first."),
     "play": Text(
         "Starts the game on the open scene; no scene save until stop.",
-        next="The game runs between calls too: editor_command game.pause (a toggle, stop releases) makes step exact; stop ends it.",
+        next="The game runs between calls too: editor_command play.pause (a toggle, stop releases) makes step exact; stop ends it.",
     ),
     "stop": Text("Stops the game; scenes are as at play."),
     "step": Text(
-        "Runs frames. The game runs between calls too unless editor_command game.pause (a toggle, stop releases) holds it.",
+        "Runs frames. The game runs between calls too unless editor_command play.pause (a toggle, stop releases) holds it.",
         {"frames": "1 to 36000; keep to hundreds", "dt": "ignored here"},
     ),
     "status": Text("The editor's clock, playState, runMode, window and log counts."),

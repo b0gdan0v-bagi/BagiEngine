@@ -4,7 +4,7 @@
     python tools/rooms/smoke.py --exe <path of the built BagiRoomServer> [--probe <path of the built BagiRoomClientProbe>]
     python tools/rooms/smoke.py --preset macos-debug            # build/macos-debug/bin/BagiRoomServer and BagiRoomClientProbe
 
-Scenarios, on a server with --test-games --computer-delay-ms 0 --reconnect-grace-ms 300:
+Scenarios, on a server with --test-apps --computer-delay-ms 0 --reconnect-grace-ms 300:
   * a room of two humans and two computers plays a hand to the end;
   * a human drops mid-hand, a computer plays its seat once the grace has passed, the human returns with its token and plays on;
   * the same hand on `cards-leaky` must make the judge report a leak (the negative control: a judge that cannot fail proves nothing);
@@ -187,7 +187,7 @@ class RoomServer:
     def __init__(self, exe: Path, extra_args: list[str], environment: dict[str, str] | None = None):
         # A server given PORT in its environment gets no --port: the variable is what is tried
         port_flags = [] if environment and "PORT" in environment else ["--port", "0"]
-        self.command = [str(exe), "--test-games", *port_flags, "--computer-delay-ms", "0", "--reconnect-grace-ms", str(RECONNECT_GRACE_MS), "--bind", "loopback", *extra_args]
+        self.command = [str(exe), "--test-apps", *port_flags, "--computer-delay-ms", "0", "--reconnect-grace-ms", str(RECONNECT_GRACE_MS), "--bind", "loopback", *extra_args]
         self.environment = server_environment(environment)
         self.exe = exe
         self.port = 0
@@ -764,7 +764,7 @@ def scenario_records(exe: Path) -> bool:
             reader.close()
             run.outputs.append(end_and_read_log(server))
 
-        start = ["--test-games", "--port", "0", "--bind", "loopback"]
+        start = ["--test-apps", "--port", "0", "--bind", "loopback"]
         refusals = [
             ("a database without the ticket secret", start, {DATABASE_VARIABLE: url}, DATABASE_VARIABLE),
             ("an unknown scheme", start, {**environment, DATABASE_VARIABLE: UNUSABLE_URL}, DATABASE_VARIABLE),

@@ -71,7 +71,7 @@ namespace BECore::Tests {
         EXPECT_EQ(args->pingInterval, 20s);
         EXPECT_EQ(args->statsInterval, 30s);
         EXPECT_EQ(args->shutdownGrace, 1s);
-        EXPECT_FALSE(args->testGames);
+        EXPECT_FALSE(args->testApps);
         EXPECT_FALSE(args->help);
     }
 
@@ -96,7 +96,7 @@ namespace BECore::Tests {
                                  "2000",
                                  "--shutdown-grace-ms",
                                  "2500",
-                                 "--test-games"});
+                                 "--test-apps"});
         ASSERT_TRUE(args.has_value());
         EXPECT_EQ(args->port, 9001);
         EXPECT_EQ(args->bind, SocketBind::Loopback);
@@ -109,7 +109,7 @@ namespace BECore::Tests {
         EXPECT_EQ(args->pingInterval, 1500ms);
         EXPECT_EQ(args->statsInterval, 2000ms);
         EXPECT_EQ(args->shutdownGrace, 2500ms);
-        EXPECT_TRUE(args->testGames);
+        EXPECT_TRUE(args->testApps);
     }
 
     TEST(RoomServerArgsTest, StatsIntervalZeroTurnsTheLineOffAndNegativeIsAnError) {
@@ -182,7 +182,7 @@ namespace BECore::Tests {
 
         const String usage = GetRoomServerUsage().c_str();
         for (const char* flag : {"--port", "--bind", "--origin", "--max-connections", "--max-per-address", "--computer-delay-ms", "--reconnect-grace-ms", "--ping-interval-ms", "--stats-interval-ms",
-                                 "--shutdown-grace-ms", "--trace=", "--profiler=", "--delete-account", "--test-games", "--help"}) {
+                                 "--shutdown-grace-ms", "--trace=", "--profiler=", "--delete-account", "--test-apps", "--help"}) {
             EXPECT_NE(usage.find(flag), String::npos) << flag;
         }
     }
@@ -408,7 +408,7 @@ namespace BECore::Tests {
         EXPECT_EQ(args->maxConnections, defaults.maxConnections);
         EXPECT_EQ(args->maxConnectionsPerAddress, defaults.maxConnectionsPerAddress);
         EXPECT_EQ(args->pingInterval, defaults.pingInterval);
-        EXPECT_FALSE(args->testGames);
+        EXPECT_FALSE(args->testApps);
     }
 
     TEST(RoomServerArgsTest, EveryVariableIsRead) {
@@ -422,7 +422,7 @@ namespace BECore::Tests {
                                            {"BAGI_ROOMS_PING_INTERVAL_MS", "1500"},
                                            {"BAGI_ROOMS_STATS_INTERVAL_MS", "2000"},
                                            {"BAGI_ROOMS_SHUTDOWN_GRACE_MS", "2500"},
-                                           {"BAGI_ROOMS_TEST_GAMES", "1"}});
+                                           {"BAGI_ROOMS_TEST_APPS", "1"}});
         ASSERT_TRUE(args.has_value());
         EXPECT_EQ(args->port, 9001);
         EXPECT_EQ(args->bind, SocketBind::Loopback);
@@ -435,16 +435,16 @@ namespace BECore::Tests {
         EXPECT_EQ(args->pingInterval, 1500ms);
         EXPECT_EQ(args->statsInterval, 2000ms);
         EXPECT_EQ(args->shutdownGrace, 2500ms);
-        EXPECT_TRUE(args->testGames);
+        EXPECT_TRUE(args->testApps);
     }
 
     TEST(RoomServerArgsTest, EmptyVariableIsUnset) {
-        const auto args = ReadEnvironment({{"PORT", ""}, {"BAGI_ROOMS_BIND", ""}, {"BAGI_ROOMS_ORIGINS", ""}, {"BAGI_ROOMS_MAX_CONNECTIONS", ""}, {"BAGI_ROOMS_TEST_GAMES", ""}});
+        const auto args = ReadEnvironment({{"PORT", ""}, {"BAGI_ROOMS_BIND", ""}, {"BAGI_ROOMS_ORIGINS", ""}, {"BAGI_ROOMS_MAX_CONNECTIONS", ""}, {"BAGI_ROOMS_TEST_APPS", ""}});
         ASSERT_TRUE(args.has_value());
         EXPECT_EQ(args->port, RoomServerArgs{}.port);
         EXPECT_EQ(args->bind, RoomServerArgs{}.bind);
         EXPECT_TRUE(args->origins.empty());
-        EXPECT_FALSE(args->testGames);
+        EXPECT_FALSE(args->testApps);
     }
 
     TEST(RoomServerArgsTest, PortZeroPicksAFreePort) {
@@ -479,7 +479,7 @@ namespace BECore::Tests {
             {"BAGI_ROOMS_PING_INTERVAL_MS", "1.5"},
             {"BAGI_ROOMS_STATS_INTERVAL_MS", "-1"},
             {"BAGI_ROOMS_SHUTDOWN_GRACE_MS", "60001"},
-            {"BAGI_ROOMS_TEST_GAMES", "yes"},
+            {"BAGI_ROOMS_TEST_APPS", "yes"},
         };
         for (const auto& [name, value] : bad) {
             const String error = EnvironmentErrorOf({{name, value}});
@@ -494,16 +494,16 @@ namespace BECore::Tests {
         EXPECT_NE(error.find("example.com"), String::npos) << error;
     }
 
-    TEST(RoomServerArgsTest, TestGamesVariableTakesOneZeroTrueFalse) {
+    TEST(RoomServerArgsTest, TestAppsVariableTakesOneZeroTrueFalse) {
         for (const char* on : {"1", "true"}) {
-            const auto args = ReadEnvironment({{"BAGI_ROOMS_TEST_GAMES", on}});
+            const auto args = ReadEnvironment({{"BAGI_ROOMS_TEST_APPS", on}});
             ASSERT_TRUE(args.has_value());
-            EXPECT_TRUE(args->testGames) << on;
+            EXPECT_TRUE(args->testApps) << on;
         }
         for (const char* off : {"0", "false"}) {
-            const auto args = ReadEnvironment({{"BAGI_ROOMS_TEST_GAMES", off}});
+            const auto args = ReadEnvironment({{"BAGI_ROOMS_TEST_APPS", off}});
             ASSERT_TRUE(args.has_value());
-            EXPECT_FALSE(args->testGames) << off;
+            EXPECT_FALSE(args->testApps) << off;
         }
     }
 
@@ -637,7 +637,7 @@ namespace BECore::Tests {
                                  "BAGI_ROOMS_PING_INTERVAL_MS",
                                  "BAGI_ROOMS_STATS_INTERVAL_MS",
                                  "BAGI_ROOMS_SHUTDOWN_GRACE_MS",
-                                 "BAGI_ROOMS_TEST_GAMES",
+                                 "BAGI_ROOMS_TEST_APPS",
                                  "/healthz",
                                  "--max-rooms-per-address",
                                  "--lobby-timeout-ms",

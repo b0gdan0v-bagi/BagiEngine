@@ -1,15 +1,15 @@
-#include "GamePause.h"
+#include "PlayPause.h"
 
 namespace BECore {
 
-    void GamePause::SetPaused(bool paused) {
+    void PlayPause::SetPaused(bool paused) {
         if (_paused && !paused) {
             _pendingSteps = 0;
         }
         _paused = paused;
     }
 
-    void GamePause::RequestSteps(uint32_t count, double seconds) {
+    void PlayPause::RequestSteps(uint32_t count, double seconds) {
         if (count == 0) {
             return;
         }
@@ -17,7 +17,7 @@ namespace BECore {
         _stepSeconds = seconds;
     }
 
-    FrameDecision GamePause::BeginFrame() {
+    FrameDecision PlayPause::BeginFrame() {
         if (!_paused) {
             return {FrameKind::Running, 0.0};
         }

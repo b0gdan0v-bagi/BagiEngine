@@ -62,7 +62,7 @@ namespace BECore::Tests {
                                     "help.cancelUpdate"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();
         }
-        for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "game.pause", "workspace.profiling", "help.getEditor"}) {
+        for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "play.pause", "workspace.profiling", "help.getEditor"}) {
             EXPECT_TRUE(IsEditorCommandAvailable(id)) << id.data();
         }
     }

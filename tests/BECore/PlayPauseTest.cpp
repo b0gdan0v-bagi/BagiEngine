@@ -1,4 +1,4 @@
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -11,16 +11,16 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(GamePauseTest, StartsRunning) {
-        GamePause pause;
+    TEST(PlayPauseTest, StartsRunning) {
+        PlayPause pause;
 
         EXPECT_FALSE(pause.IsPaused());
         EXPECT_EQ(pause.GetPendingSteps(), 0u);
         EXPECT_EQ(pause.BeginFrame().kind, FrameKind::Running);
     }
 
-    TEST(GamePauseTest, RunningFramesCarryNoSeconds) {
-        GamePause pause;
+    TEST(PlayPauseTest, RunningFramesCarryNoSeconds) {
+        PlayPause pause;
 
         const FrameDecision frame = pause.BeginFrame();
 
@@ -28,8 +28,8 @@ namespace BECore::Tests {
         EXPECT_EQ(frame.seconds, 0.0);
     }
 
-    TEST(GamePauseTest, PausedWithNothingRequestedHoldsEveryFrame) {
-        GamePause pause;
+    TEST(PlayPauseTest, PausedWithNothingRequestedHoldsEveryFrame) {
+        PlayPause pause;
         pause.SetPaused(true);
 
         for (int frame = 0; frame < 5; ++frame) {
@@ -40,8 +40,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(pause.IsPaused());
     }
 
-    TEST(GamePauseTest, ResumingRunsAgain) {
-        GamePause pause;
+    TEST(PlayPauseTest, ResumingRunsAgain) {
+        PlayPause pause;
         pause.SetPaused(true);
         ASSERT_EQ(pause.BeginFrame().kind, FrameKind::Held);
 
@@ -50,8 +50,8 @@ namespace BECore::Tests {
         EXPECT_EQ(pause.BeginFrame().kind, FrameKind::Running);
     }
 
-    TEST(GamePauseTest, ARequestGivesExactlyThatManySteppedFramesThenHeldAgain) {
-        GamePause pause;
+    TEST(PlayPauseTest, ARequestGivesExactlyThatManySteppedFramesThenHeldAgain) {
+        PlayPause pause;
         pause.SetPaused(true);
         pause.RequestSteps(3);
 
@@ -66,8 +66,8 @@ namespace BECore::Tests {
         EXPECT_EQ(pause.BeginFrame().kind, FrameKind::Held);
     }
 
-    TEST(GamePauseTest, SteppedFramesCarryTheSecondsOfTheRequest) {
-        GamePause pause;
+    TEST(PlayPauseTest, SteppedFramesCarryTheSecondsOfTheRequest) {
+        PlayPause pause;
         pause.SetPaused(true);
         pause.RequestSteps(2, kHalfStep);
 
@@ -76,16 +76,16 @@ namespace BECore::Tests {
         EXPECT_EQ(pause.BeginFrame().seconds, kHalfStep);
     }
 
-    TEST(GamePauseTest, DefaultStepIsOneFrameAtSixtyFps) {
-        GamePause pause;
+    TEST(PlayPauseTest, DefaultStepIsOneFrameAtSixtyFps) {
+        PlayPause pause;
         pause.SetPaused(true);
         pause.RequestSteps(1);
 
         EXPECT_EQ(pause.BeginFrame().seconds, kDefaultStepSeconds);
     }
 
-    TEST(GamePauseTest, RequestsAddUpAndTheLatestSecondsApplyToAll) {
-        GamePause pause;
+    TEST(PlayPauseTest, RequestsAddUpAndTheLatestSecondsApplyToAll) {
+        PlayPause pause;
         pause.SetPaused(true);
         pause.RequestSteps(2, kHalfStep);
         pause.RequestSteps(1, kQuarterStep);
@@ -96,8 +96,8 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(GamePauseTest, ZeroStepsAddNothingAndKeepTheSeconds) {
-        GamePause pause;
+    TEST(PlayPauseTest, ZeroStepsAddNothingAndKeepTheSeconds) {
+        PlayPause pause;
         pause.SetPaused(true);
         pause.RequestSteps(1, kHalfStep);
 
@@ -107,8 +107,8 @@ namespace BECore::Tests {
         EXPECT_EQ(pause.GetStepSeconds(), kHalfStep);
     }
 
-    TEST(GamePauseTest, StepsRequestedWhileRunningAreTakenOnlyOnceItIsPaused) {
-        GamePause pause;
+    TEST(PlayPauseTest, StepsRequestedWhileRunningAreTakenOnlyOnceItIsPaused) {
+        PlayPause pause;
         pause.RequestSteps(1, kHalfStep);
 
         EXPECT_FALSE(pause.IsStepDue());
@@ -120,8 +120,8 @@ namespace BECore::Tests {
         EXPECT_EQ(pause.BeginFrame().kind, FrameKind::Stepped);
     }
 
-    TEST(GamePauseTest, PausingKeepsThePendingSteps) {
-        GamePause pause;
+    TEST(PlayPauseTest, PausingKeepsThePendingSteps) {
+        PlayPause pause;
         pause.SetPaused(true);
         pause.RequestSteps(2);
         ASSERT_EQ(pause.BeginFrame().kind, FrameKind::Stepped);
@@ -132,8 +132,8 @@ namespace BECore::Tests {
         EXPECT_EQ(pause.BeginFrame().kind, FrameKind::Stepped);
     }
 
-    TEST(GamePauseTest, ResumingDropsThePendingSteps) {
-        GamePause pause;
+    TEST(PlayPauseTest, ResumingDropsThePendingSteps) {
+        PlayPause pause;
         pause.SetPaused(true);
         pause.RequestSteps(2);
 

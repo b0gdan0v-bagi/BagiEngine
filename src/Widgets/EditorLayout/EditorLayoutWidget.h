@@ -44,7 +44,7 @@ namespace BECore {
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the workspaces of WorkspaceSwitcher) and runs the commands it is in charge of
     // (EditorCommandEvent): quit, switch mode, switch the workspace, choose the layout of the windows (`view.layout*`, EditorLayoutKind.h), reset its dock layout and open the palette
     // (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by `EditorDialogsModel`). It also turns the chords of the hotkey map into those events. The menu bar is the
-    // asset `MainMenuPanel` and the toolbar's buttons the asset `MainToolbarPanel`, both drawn through `PanelBarsRegistry`; the `game.*` commands change the engine (`EditorPlayCommands.h`), which is
+    // asset `MainMenuPanel` and the toolbar's buttons the asset `MainToolbarPanel`, both drawn through `PanelBarsRegistry`; the `play.*` commands change the engine (`EditorPlayCommands.h`), which is
     // the single truth: the play model is copied from it every frame.
     //
     // It is the IEditorLayoutHost of the editor (registered in Initialize, for its lifetime): the models of the panel assets reach the

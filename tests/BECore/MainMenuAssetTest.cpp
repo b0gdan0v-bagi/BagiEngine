@@ -44,7 +44,7 @@ namespace BECore::Tests {
         constexpr const char* kHostName = "##Host";
         constexpr StringView kAlpha = "Alpha";
         constexpr StringView kBeta = "Beta";
-        constexpr StringView kPauseId = "game.pause";
+        constexpr StringView kPauseId = "play.pause";
 
         /// The commands a panel's subscriber would see, with their arguments
         class CommandRecorder : public SubscriptionHolder {
@@ -494,30 +494,30 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("game"));
         ASSERT_NO_FATAL_FAILURE(Click("step"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGameStep), 0u) << "a disabled item gives no click";
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayStep), 0u) << "a disabled item gives no click";
 
         // The click left the menu open
         _host->playModel.Sync(false, true, 1.0);
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("step"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGameStep), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayStep), 1u);
     }
 
     TEST_F(MainMenuAssetTest, TheGameMenuPlaysAndStopsAndPausesOnlyARunningGame) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("game"));
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 0u) << "a disabled item gives no click";
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 0u) << "a disabled item gives no click";
 
         // The click left the menu open
         _host->playModel.Sync(false, false, 1.0);
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 1u);
 
         ASSERT_NO_FATAL_FAILURE(Click("game"));
         ASSERT_NO_FATAL_FAILURE(Click("playStop"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePlay), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPlay), 1u);
     }
 
     TEST_F(MainMenuAssetTest, WithoutALayoutsFolderTheThreeLayoutItemsAreDisabled) {
@@ -637,10 +637,10 @@ namespace BECore::Tests {
         EXPECT_FALSE(before.empty());
 
         const KeyChord moved{ImGuiKey_K, kChordModCtrl};
-        ASSERT_EQ(_host->settings->GetHotkeys().Assign(EditorCommandIds::kGamePause, moved).status, AssignStatus::Assigned);
+        ASSERT_EQ(_host->settings->GetHotkeys().Assign(EditorCommandIds::kPlayPause, moved).status, AssignStatus::Assigned);
         EXPECT_EQ(String(chords.ChordOf(kPauseId)), ToString(moved));
 
-        _host->settings->GetHotkeys().Unbind(EditorCommandIds::kGamePause);
+        _host->settings->GetHotkeys().Unbind(EditorCommandIds::kPlayPause);
         EXPECT_TRUE(chords.ChordOf(kPauseId).empty());
     }
 

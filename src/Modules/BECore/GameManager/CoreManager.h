@@ -33,7 +33,7 @@ namespace BECore {
     struct FramePlan;
     struct FrameSources;
     class FrameStatsCollector;
-    class GamePause;
+    class PlayPause;
     class AppLifecycle;
     class Device;
     class IMainWindow;
@@ -163,8 +163,8 @@ namespace BECore {
             return *GetInstance()._time;
         }
 
-        /// Whether the game runs, is paused or steps: the single truth for the editor, the control API and the manual clock (`Time/GamePause.h`). Main thread only
-        static GamePause& GetPause() {
+        /// Whether the game runs, is paused or steps: the single truth for the editor, the control API and the manual clock (`Time/PlayPause.h`). Main thread only
+        static PlayPause& GetPause() {
             return *GetInstance()._pause;
         }
 
@@ -319,7 +319,7 @@ namespace BECore {
         // Starts the platform backend of the FileWatcher when @p enabled (ShouldWatchFiles decides), else leaves it idle. Before OnApplicationInit, so what it creates can watch
         void StartFileWatching(PassKey<Application>, bool enabled);
 
-        // The game cycle of one frame; @p kind is what GamePause decided. A Held frame still polls input, answers the control API, updates the widgets and draws,
+        // The game cycle of one frame; @p kind is what PlayPause decided. A Held frame still polls input, answers the control API, updates the widgets and draws,
         // but advances neither game time, tasks, tweens nor the scene
         void OnGameCycle(PassKey<Application>, FrameKind kind);
 
@@ -411,7 +411,7 @@ namespace BECore {
         UniquePtr<FontAtlasLibrary> _fontAtlasLibrary;
         UniquePtr<UIBoxTextureCache> _uiBoxTextureCache;
         UniquePtr<Time> _time;
-        UniquePtr<GamePause> _pause;
+        UniquePtr<PlayPause> _pause;
         UniquePtr<AppLifecycle> _lifecycle;
         UniquePtr<Device> _device;
         // A setter may point into a scene: OnApplicationDeinit and OnTestEnvironmentDeinit Clear() it first. Declared after _sceneManager on purpose: the

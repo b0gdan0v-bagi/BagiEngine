@@ -8,7 +8,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
@@ -126,7 +126,7 @@ namespace BECore {
         SetActiveEditorLayout(DefaultEditorLayout());
         SetActiveImGuiSizeProfile(ImGuiSizeProfile::Pointer);
         ClearPhonePageArea();
-        GamePause& pause = CoreManager::GetPause();
+        PlayPause& pause = CoreManager::GetPause();
         if (pause.IsPaused() && !CoreManager::GetControlService().IsManualClock()) {
             pause.SetPaused(false);
         }

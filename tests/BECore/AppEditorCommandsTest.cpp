@@ -46,7 +46,7 @@ namespace BECore::Tests {
         class EditorNamedGame : public IApp {
         public:
             PoolString GetName() const override {
-                return "Game"_intern;
+                return "Play"_intern;
             }
 
             PoolString GetSceneName() const override {
@@ -280,7 +280,7 @@ namespace BECore::Tests {
         _runner.SetTools(&tools);
 
         _commands.Sync(&tools);
-        EditorCommandEvent::Emit(EditorCommandIds::kGamePause);
+        EditorCommandEvent::Emit(EditorCommandIds::kPlayPause);
 
         EXPECT_EQ(_commands.GetCommands().data(), GetEditorCommands().data());
         EXPECT_EQ(game.runs, 0);

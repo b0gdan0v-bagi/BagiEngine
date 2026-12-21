@@ -10,7 +10,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/FrameWake.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <Common/EngineEnvironment.h>

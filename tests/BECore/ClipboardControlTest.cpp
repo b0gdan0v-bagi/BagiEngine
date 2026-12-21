@@ -197,7 +197,7 @@ namespace BECore::Tests {
 
     TEST_F(ClipboardControlTest, TheReadsWorkWithTheManualClock) {
         service.SetManualClock(true);
-        GamePause pause;
+        PlayPause pause;
         pause.SetPaused(true);
         service.SetPause(&pause);
         Fake().SetContent("manual");

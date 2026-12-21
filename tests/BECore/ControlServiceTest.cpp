@@ -101,7 +101,7 @@ namespace BECore::Tests {
 
             /// The application loop over a pause: a frame is decided by the pause, the clock follows it, the requests run in it. Ends once @p answers answers are in or the guard
             /// stops it; returns the kind of every frame that ran. Without the manual clock a frame runs every pass, with it only while a step is due
-            Vector<FrameKind> RunFramesUntilAnswered(GamePause& pause, size_t answers) {
+            Vector<FrameKind> RunFramesUntilAnswered(PlayPause& pause, size_t answers) {
                 constexpr int kGuard = 1000;
                 Vector<FrameKind> kinds;
                 while (responses.size() < answers && static_cast<int>(kinds.size()) < kGuard) {
@@ -1773,7 +1773,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ControlServiceTest, StepOnAPausedRealClockMakesSteppedFramesOfDt) {
-        GamePause pause;
+        PlayPause pause;
         service.SetPause(&pause);
         RegisterControlBuiltins(service);
         CoreManager::GetTime().Reset();
@@ -1793,7 +1793,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ControlServiceTest, StepOnAPausedRealClockCountsTheFrameThatDrainsItOnlyOnce) {
-        GamePause pause;
+        PlayPause pause;
         service.SetPause(&pause);
         RegisterControlBuiltins(service);
         CoreManager::GetTime().Reset();
@@ -1811,7 +1811,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ControlServiceTest, StepOnARunningGameCountsFramesAndIgnoresDt) {
-        GamePause pause;
+        PlayPause pause;
         service.SetPause(&pause);
         RegisterControlBuiltins(service);
         CoreManager::GetTime().Reset();
@@ -1827,7 +1827,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ControlServiceTest, PauseAndResumeToggleTheStatus) {
-        GamePause pause;
+        PlayPause pause;
         service.SetPause(&pause);
         RegisterControlBuiltins(service);
 
@@ -1859,7 +1859,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ControlServiceTest, ResumeWithTheManualClockFailsAndPauseAnswersOk) {
-        GamePause pause;
+        PlayPause pause;
         service.SetPause(&pause);
         service.SetManualClock(true);
         pause.SetPaused(true);
@@ -1878,7 +1878,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ControlServiceTest, StepWhilePausedAdvancesTheFrameByNAndStaysPaused) {
-        GamePause pause;
+        PlayPause pause;
         service.SetPause(&pause);
         RegisterControlBuiltins(service);
         CoreManager::GetTime().Reset();
@@ -1898,7 +1898,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ControlServiceTest, ManualClockStepsThroughThePause) {
-        GamePause pause;
+        PlayPause pause;
         service.SetPause(&pause);
         service.SetManualClock(true);
         pause.SetPaused(true);
@@ -1922,7 +1922,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ControlServiceTest, ManualClockDeferredCallOfZeroSecondsStepsTheFrameCounterOnly) {
-        GamePause pause;
+        PlayPause pause;
         service.SetPause(&pause);
         service.SetManualClock(true);
         pause.SetPaused(true);
@@ -1940,7 +1940,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ControlServiceTest, ADeferredCallOnAPausedRealClockNeedsNoStep) {
-        GamePause pause;
+        PlayPause pause;
         service.SetPause(&pause);
         pause.SetPaused(true);
         service.RegisterHandler("capture", [](ControlCall& call) { call.DeferFrames(1, 0.0, [](ControlCall& done) { done.ReplyEmpty(); }); });

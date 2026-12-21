@@ -24,7 +24,7 @@ namespace BECore {
     /**
      * @brief The model of the main toolbar (an asset of the window kind `Bar`): a copy of the host's `EditorPlayModel` and active workspace in `Update`
      *
-     * The buttons run `workspace.*` and `game.*`, which `EditorLayoutWidget` owns, so the model runs no command. With no host the
+     * The buttons run `workspace.*` and `play.*`, which `EditorLayoutWidget` owns, so the model runs no command. With no host the
      * view is a stopped game, and every workspace button and every button that needs the game is disabled.
      */
     class MainToolbarModel : public IPanelModel {

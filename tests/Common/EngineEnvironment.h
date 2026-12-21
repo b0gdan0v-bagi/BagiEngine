@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BECore/RefCounted/IntrusivePtr.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Types/Types.h>
 #include <Common/AssertBridge.h>
 #include <gtest/gtest.h>

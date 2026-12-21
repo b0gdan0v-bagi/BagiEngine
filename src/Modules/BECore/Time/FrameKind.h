@@ -5,7 +5,7 @@
 
 namespace BECore {
 
-    /// What the game does in one frame, as GamePause::BeginFrame() decides it
+    /// What the game does in one frame, as PlayPause::BeginFrame() decides it
     CORE_ENUM(FrameKind, uint8_t, Running, Stepped, Held)
 
 }  // namespace BECore
