@@ -312,12 +312,12 @@ namespace BECore {
                 return;
             }
             if (AsciiText::ToLowerString(PathExtension(*source)) != kModelExtension) {
-                call.Fail(AssetFilesControlErrors::kUnsupportedAsset, Format("'{}' is not a .glb: model_check reads a binary glTF", PathFilename(*source)));
+                call.Fail(AssetFilesControlErrors::kUnsupportedAsset, Format("'{}' is not a .glb: model_check reads a binary glTF", ShownClientText(PathFilename(*source))));
                 return;
             }
             const Path file = absolute ? Path(*source) : widget.GetHost().Files().ResolvePath(*source);
             if (file.Empty()) {
-                call.Fail(AssetFilesControlErrors::kSourceNotFound, Format("'{}' is not a file of the app", *source));
+                call.Fail(AssetFilesControlErrors::kSourceNotFound, Format("'{}' is not a file of the app", ShownClientText(*source)));
                 return;
             }
             const std::expected<Vector<uint8_t>, AssetImportError> bytes = ReadImportSource(file.View());

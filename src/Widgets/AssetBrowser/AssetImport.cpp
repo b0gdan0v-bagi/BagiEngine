@@ -1,6 +1,7 @@
 #include "AssetImport.h"
 
 #include <BECore/Audio/AudioDecode.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -32,22 +33,30 @@ namespace BECore {
             return bytes.size() >= magic.size() && eastl::equal(magic.begin(), magic.end(), bytes.begin());
         }
 
+        std::expected<FileInfo, AssetImportError> FindSourceFile(StringView source) {
+            const Optional<FileInfo> info = GetFileInfo(source);
+            if (!info || info->kind != FileKind::File) {
+                return Refuse(AssetImportCode::SourceNotFound, Format("'{}' is not an existing file", ShownClientText(source)));
+            }
+            return *info;
+        }
+
         bool IsImportedKind(AssetKind kind) {
             return !DefaultImportFolder(kind).empty();
         }
 
         /// The sentence for a file that no import takes, naming the door that does
         String UnsupportedSentence(StringView source, StringView extension, AssetKind kind) {
+            const String shown = ShownClientText(PathFilename(source));
             for (const StringView script : kScriptExtensions) {
                 if (extension == script) {
-                    return Format("'{}' is a script: write it with script_write", PathFilename(source));
+                    return Format("'{}' is a script: write it with script_write", shown);
                 }
             }
             if (kind == AssetKind::None) {
-                return Format("'{}' is not a file the engine reads: an import takes a picture (.png .jpg .jpeg .bmp), a sound (.wav .ogg .flac), a font (.ttf .otf) or a model (.glb)",
-                              PathFilename(source));
+                return Format("'{}' is not a file the engine reads: an import takes a picture (.png .jpg .jpeg .bmp), a sound (.wav .ogg .flac), a font (.ttf .otf) or a model (.glb)", shown);
             }
-            return Format("'{}' is a {} file, which an import does not bring in: a scene, node file, screen, material or config is made with the doc_* and scene_* tools", PathFilename(source),
+            return Format("'{}' is a {} file, which an import does not bring in: a scene, node file, screen, material or config is made with the doc_* and scene_* tools", shown,
                           EnumUtils<AssetKind>::ToString(kind));
         }
 
@@ -62,14 +71,14 @@ namespace BECore {
                 return String(folder);
             }
             if (!folder.starts_with(kAssetsMount) || folder.size() <= kAssetsMount.size() || folder[kAssetsMount.size()] != '/') {
-                return Refuse(AssetImportCode::InvalidParams, Format("The folder '{}' is not under assets: {}", given, rule));
+                return Refuse(AssetImportCode::InvalidParams, Format("The folder '{}' is not under assets: {}", ShownClientText(given), rule));
             }
             size_t depth = 0;
             StringView rest = folder.substr(kAssetsMount.size() + 1);
             while (true) {
                 const size_t slash = rest.find('/');
                 if (!IsAssetStem(rest.substr(0, slash), false)) {
-                    return Refuse(AssetImportCode::InvalidParams, Format("The folder '{}' has a part that is no name: {}", given, rule));
+                    return Refuse(AssetImportCode::InvalidParams, Format("The folder '{}' has a part that is no name: {}", ShownClientText(given), rule));
                 }
                 ++depth;
                 if (slash == StringView::npos) {
@@ -78,7 +87,7 @@ namespace BECore {
                 rest = rest.substr(slash + 1);
             }
             if (depth > kMaxImportFolderDepth) {
-                return Refuse(AssetImportCode::InvalidParams, Format("The folder '{}' is too deep: {}", given, rule));
+                return Refuse(AssetImportCode::InvalidParams, Format("The folder '{}' is too deep: {}", ShownClientText(given), rule));
             }
             return String(folder);
         }
@@ -91,30 +100,31 @@ namespace BECore {
 
         /// Whether @p bytes are what the extension of @p source says, as far as the engine can tell cheaply; a picture also gives its size
         std::expected<Judged, AssetImportError> JudgeContent(AssetKind kind, const Path& source, Span<const uint8_t> bytes) {
+            const String shown = ShownClientText(source.Filename().View());
             switch (kind) {
                 case AssetKind::Texture: {
                     const auto image = ReadImageFile(source, kMaxImportImageSide);
                     if (!image) {
-                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a picture the engine reads: {}", source.Filename().View(), image.error()));
+                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a picture the engine reads: {}", shown, image.error()));
                     }
                     return Judged{image->width, image->height};
                 }
                 case AssetKind::Sound: {
                     const auto sound = DecodeAudio(bytes);
                     if (!sound) {
-                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a sound the engine reads: {}", source.Filename().View(), sound.error()));
+                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a sound the engine reads: {}", shown, sound.error()));
                     }
                     return Judged{};
                 }
                 case AssetKind::Font:
                     if (!StartsWithMagic(bytes, kTrueTypeMagic) && !StartsWithMagic(bytes, kTrueTypeAppleMagic) && !StartsWithMagic(bytes, kOpenTypeMagic)) {
-                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a TrueType or OpenType font: its first bytes say another format", source.Filename().View()));
+                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a TrueType or OpenType font: its first bytes say another format", shown));
                     }
                     return Judged{};
                 default: {
                     auto report = InspectModel(bytes);
                     if (!report) {
-                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a model the engine reads: {}", source.Filename().View(), report.error()));
+                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a model the engine reads: {}", shown, report.error()));
                     }
                     return Judged{{}, {}, std::move(*report)};
                 }
@@ -149,16 +159,16 @@ namespace BECore {
     }
 
     std::expected<Vector<uint8_t>, AssetImportError> ReadImportSource(StringView source) {
-        const Optional<FileInfo> info = GetFileInfo(source);
-        if (!info || info->kind != FileKind::File) {
-            return Refuse(AssetImportCode::SourceNotFound, Format("'{}' is not an existing file", source));
+        const auto info = FindSourceFile(source);
+        if (!info) {
+            return std::unexpected(info.error());
         }
         if (info->size > kMaxImportBytes) {
-            return Refuse(AssetImportCode::InvalidParams, Format("'{}' is {} bytes, over the {} an import takes", PathFilename(source), info->size, kMaxImportBytes));
+            return Refuse(AssetImportCode::InvalidParams, Format("'{}' is {} bytes, over the {} an import takes", ShownClientText(PathFilename(source)), info->size, kMaxImportBytes));
         }
         auto bytes = ReadFileBytes(source, kMaxImportBytes);
         if (!bytes) {
-            return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be read: {}", source, bytes.error()));
+            return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be read: {}", ShownClientText(source), bytes.error()));
         }
         return std::move(*bytes);
     }
@@ -166,7 +176,12 @@ namespace BECore {
     std::expected<AssetImportPlan, AssetImportError> CheckAssetImport(const FileSystem& fileSystem, const AssetImportRequest& request, const TextureLibrary* library) {
         const StringView source = request.source;
         if (!PathIsAbsolute(source)) {
-            return Refuse(AssetImportCode::InvalidParams, Format("The source '{}' is not an absolute path of a file on this machine", source));
+            return Refuse(AssetImportCode::InvalidParams, Format("The source '{}' is not an absolute path of a file on this machine", ShownClientText(source)));
+        }
+
+        // Ahead of the kind: a name says nothing of a file that is not there, and a folder has no extension to judge
+        if (const auto found = FindSourceFile(source); !found) {
+            return std::unexpected(found.error());
         }
 
         const String extension = AsciiText::ToLowerString(PathExtension(source));
@@ -182,20 +197,20 @@ namespace BECore {
 
         const StringView name = request.name.empty() ? StringView(PathStem(PathFilename(source))) : StringView(request.name);
         if (name.size() > kMaxImportNameLength || !IsAssetStem(name, true)) {
-            return Refuse(AssetImportCode::InvalidParams,
-                          Format("The name '{}' is not a file name: it is made of A-Z a-z 0-9 _ - and single dots between them, at most {} long; give name", name, kMaxImportNameLength));
+            return Refuse(AssetImportCode::InvalidParams, Format("The name '{}' is not a file name: it is made of A-Z a-z 0-9 _ - and single dots between them, at most {} long; give name",
+                                                                 ShownClientText(name), kMaxImportNameLength));
         }
 
         const bool withSprite = !request.sprite.empty();
         if (withSprite) {
             if (kind != AssetKind::Texture) {
-                return Refuse(AssetImportCode::InvalidParams, Format("A sprite entry is for a picture, and '{}' is a {}", PathFilename(source), EnumUtils<AssetKind>::ToString(kind)));
+                return Refuse(AssetImportCode::InvalidParams, Format("A sprite entry is for a picture, and '{}' is a {}", ShownClientText(PathFilename(source)), EnumUtils<AssetKind>::ToString(kind)));
             }
             if (library == nullptr) {
                 return Refuse(AssetImportCode::InvalidParams, String("The app has no sprite library to take a sprite entry"));
             }
             if (!IsValidSpriteName(request.sprite)) {
-                return Refuse(AssetImportCode::InvalidParams, Format("The sprite name '{}' is made of A-Z a-z 0-9 _ -, at most {} long", request.sprite, kMaxSpriteNameLength));
+                return Refuse(AssetImportCode::InvalidParams, Format("The sprite name '{}' is made of A-Z a-z 0-9 _ -, at most {} long", ShownClientText(request.sprite), kMaxSpriteNameLength));
             }
         }
 
@@ -215,7 +230,7 @@ namespace BECore {
             return Refuse(AssetImportCode::AssetExists, Format("{}; an import does not replace a file", free.error()));
         }
         if (withSprite && library->GetSprite(PoolString::Intern(request.sprite)) != nullptr) {
-            return Refuse(AssetImportCode::SpriteExists, Format("The sprite '{}' is in the library already", request.sprite));
+            return Refuse(AssetImportCode::SpriteExists, Format("The sprite '{}' is in the library already", ShownClientText(request.sprite)));
         }
 
         String path = Format("{}/{}", *folder, fileName);
@@ -225,7 +240,7 @@ namespace BECore {
             return Refuse(AssetImportCode::ImportFailed, String("The app has no assets folder to write into"));
         }
         if (!target.IsUnder(mountRoot) || IsReachedThroughLink(target, mountRoot)) {
-            return Refuse(AssetImportCode::ImportFailed, Format("'{}' would be written through a symbolic link or outside the assets folder {}", path, mountRoot.View()));
+            return Refuse(AssetImportCode::ImportFailed, Format("'{}' would be written through a symbolic link or outside the assets folder {}", ShownClientText(path), mountRoot.View()));
         }
 
         AssetImportPlan plan;
@@ -248,7 +263,7 @@ namespace BECore {
             return std::unexpected(std::move(plan.error()));
         }
         if (auto written = WriteFileAtomically(plan->target.View(), Span<const uint8_t>(plan->bytes.data(), plan->bytes.size())); !written) {
-            return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be written: {}", plan->path, written.error()));
+            return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be written: {}", ShownClientText(plan->path), written.error()));
         }
         services.evict(plan->path);
 
@@ -257,9 +272,9 @@ namespace BECore {
             const SpriteEntry entry = AcceptedSpriteEntry(*services.library, PoolString::Intern(*plan->sprite), PoolString::Intern(plan->path), *plan->width, *plan->height);
             const auto stored = StoreSpriteEntry(*services.library, entry, services.saveLibrary);
             if (!stored) {
-                String message = Format("The sprite entry '{}' was not saved: {}; the library is as it was", *plan->sprite, stored.error());
+                String message = Format("The sprite entry '{}' was not saved: {}; the library is as it was", ShownClientText(*plan->sprite), stored.error());
                 if (auto removed = RemoveFile(plan->target.View()); removed) {
-                    message += Format("; the copied file {} was removed", plan->path);
+                    message += Format("; the copied file {} was removed", ShownClientText(plan->path));
                 } else {
                     message += Format("; the copied file {} could not be removed: {}", plan->target.View(), removed.error());
                 }

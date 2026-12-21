@@ -439,7 +439,7 @@ namespace BECore {
             return InsertFactoryElement(**document, *target, history, at, type, element);
         }
         if (element && !type.empty()) {
-            return RefuseParams("'type' goes with 'value' on a list of classes only: this list holds plain values");
+            return RefuseParams("'type' does not go with 'value' on a list inside an object: 'value' is the whole element as a file holds it, so leave 'type' out");
         }
         if (const auto inner = RequireInnerList(*target); !inner) {
             return std::unexpected(inner.error());
