@@ -4,10 +4,10 @@
     <source name="app" model="ActiveAppSourceModel"/>
   </sources>
   <elements>
-    <element type="PanelEmptyState" id="noGame" icon="gamepad-2" text="No game is active" visible="!panel.hasGame"/>
-    <element type="PanelRow" id="header" visible="panel.hasGame">
+    <element type="PanelEmptyState" id="noApp" icon="gamepad-2" text="No app is active" visible="!panel.hasApp"/>
+    <element type="PanelRow" id="header" visible="panel.hasApp">
       <elements>
-        <element type="PanelText" id="gameName" bind="panel.gameName"/>
+        <element type="PanelText" id="appName" bind="panel.appName"/>
         <element type="PanelText" id="version" bind="panel.versionText" style="Disabled" mono="true" visible="panel.isControllable"/>
         <element type="PanelText" id="notControllable" text="(not controllable)" style="Disabled" visible="panel.notControllable"/>
         <element type="PanelButton" id="appReset" icon="rotate-ccw" text="Reset" command="appPanel.reset" enableWhen="panel.isControllable"/>

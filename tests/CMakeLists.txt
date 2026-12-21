@@ -175,6 +175,9 @@ if(Python3_FOUND)
     add_test(NAME BagiPoolStrings
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_pool_strings.py --root ${BAGI_ENGINE_DIR}
             --allowlist ${BAGI_ENGINE_DIR}/CI/pool_strings_allowlist.txt)
+    # the names the rename of "game" (the product) to "app" removed do not come back, a merge of an older branch included: CI/scripts/check_removed_names.py
+    add_test(NAME BagiRemovedNames
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_removed_names.py --root ${BAGI_ENGINE_DIR})
     # the type rules of BECore/Types/CLAUDE.md as a check (raw std::/eastl:: types, allocating calls: CI/scripts/check_types.py).
     # The engine still holds lines that other entries own (file streams, directory iterators, ...), so the check has a baseline,
     # CI/types_baseline.txt: it only shrinks, a fix removes its lines, and a new hit or a line that is gone fails the test.
@@ -238,7 +241,7 @@ if(Python3_FOUND)
     add_test(NAME BagiSkeletonSample
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/make_sample_skeleton.py --check)
     # The hygiene checks read the whole tree and none of them tests behaviour: the full run (<preset>-all) has them, the everyday one does not
-    set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
+    set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiRemovedNames BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()
 
 # A real TLS handshake of the platform's backend against local servers: tls_local_check.py starts a Python `ssl` WebSocket echo server

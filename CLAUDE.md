@@ -62,7 +62,7 @@ tools/            Python and helper tools (tools/CLAUDE.md)
 - `#include "..."` only for a source including its own header; every other include is `<...>` from an include root. A header compiles alone. Ctests `BagiIncludeStyle`, `BagiHeadersStandalone`.
 - **Zero allocations in a steady frame:** rebuild only when a key moved, keep lists as members. Check in `macos-profile` (`Profiler/CLAUDE.md`); for scripts the line is drawn in `LuauHost/CLAUDE.md`.
 
-**DON'T:** `std::string` / `std::string_view` / `fmt::` where the engine types fit (a real boundary says `//-NoStd: <why>`; ctest `BagiTypesCheck`); names like an alias (`Span`, `Map`); `enum class`; C-style casts; `+` string concatenation; unnamed magic numbers; globals; circular module dependencies; abstractions the task does not need.
+**DON'T:** bring back a `game` name of the product that is now `app` (ctest `BagiRemovedNames`, `CI/scripts/check_removed_names.py --table`); `std::string` / `std::string_view` / `fmt::` where the engine types fit (a real boundary says `//-NoStd: <why>`; ctest `BagiTypesCheck`); names like an alias (`Span`, `Map`); `enum class`; C-style casts; `+` string concatenation; unnamed magic numbers; globals; circular module dependencies; abstractions the task does not need.
 
 ## After making changes
 
