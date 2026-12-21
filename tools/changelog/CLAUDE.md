@@ -33,7 +33,7 @@ One fragment per merge of an engine entry, `changelog/<key>.md`, a file of its o
 
 ## Added            (each section optional: `- ` bullets, indented lines continue a bullet)
 ## Changed
-## Breaking         (every bullet carries `Adapt: <how an app follows>.`)
+## Breaking         (only what docs/guide/compatibility.md calls stable, an experimental break is a Changed bullet starting `Experimental:`; every bullet carries `Adapt: <how an app follows>.`)
 ## Migration        (what an app runs: the migrate command and the step)
 ```
 
