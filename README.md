@@ -64,7 +64,7 @@ A part marked experimental may change in any release ([Compatibility](#compatibi
 
 - **A scene graph with components.** A scene is a tree of nodes with components, loaded from an XML file that the editor writes back, and a node written once can be used many times with its own changes ([Your first scene](docs/guide/first-scene.md), [A prefab](docs/guide/prefab.md)).
 - **Its own in-app UI**, adaptive to the window size, the aspect and the safe area, with screens in XML or in HTML and CSS, and a validator that checks a screen on a matrix of devices ([A UI screen](docs/guide/ui-screen.md)).
-- **An editor** on desktop, in the browser and in an Android APK (experimental, as Android is). It can also be packed as [one download](docs/guide/editor-app.md) for macOS or Windows ([The editor](docs/guide/editor.md)).
+- **An editor** on desktop, in the browser and in an Android APK (experimental, as Android is). It can also be packed as [one download](docs/guide/editor-app.md) for macOS ([The editor](docs/guide/editor.md)).
 - **Physics in 2D and 3D** (experimental), Box2D and Jolt behind the same components ([Physics](docs/guide/physics.md)).
 - **3D models and skeletal animation** from `.glb` files (experimental, [An animated 3D model](docs/guide/animated-model.md)).
 - **2D skeletons** of parts, with converters from Spine and glTF (experimental, [A 2D skeleton](docs/guide/skeleton.md)).
@@ -73,7 +73,7 @@ A part marked experimental may change in any release ([Compatibility](#compatibi
 - **Particles** in 2D and 3D, **audio** (WAV, Ogg, FLAC) and **saves** ([A save](docs/guide/save-game.md)).
 - **Boards** of tiles and pieces assembled from data (experimental, [A board](docs/guide/board.md)).
 - **Reflection and hot reload.** Marking a class and its fields generates their serialization. In the editor or a debug build on desktop, a changed config file is read again while the app runs ([Config and reflection](docs/guide/config-and-reflection.md)).
-- **Art generation** from the editor or a coding agent: images, sounds and 3D models with a ComfyUI install of your own, or images with a paid Gemini account.
+- **Art generation** (experimental) from the editor or a coding agent: images, sounds and 3D models with a ComfyUI install of your own, or images with a paid Gemini account.
 - **Android** (experimental): an app is built into an APK.
 - **Online rooms** with a headless room server over WebSocket.
 - **A control API** over WebSocket, to drive a running app from [Python](docs/guide/control-api.md) or from a [coding agent](docs/guide/agent-setup.md) through an MCP server. Its editor methods and the MCP tools are experimental.
