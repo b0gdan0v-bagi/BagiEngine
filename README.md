@@ -1,5 +1,8 @@
 # BagiEngine
 
+[![macOS](https://github.com/b0gdan0v-bagi/BagiEngine/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/b0gdan0v-bagi/BagiEngine/actions/workflows/macos.yml)
+[![Windows](https://github.com/b0gdan0v-bagi/BagiEngine/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/b0gdan0v-bagi/BagiEngine/actions/workflows/windows.yml)
+
 A C++23 game engine on a scene graph of `SceneNode` + components. It runs on SDL3, on desktop and in the browser (Emscripten), with a Vulkan, SDL GPU or WebGL 2 renderer, and SDL's own for 2D.
 
 ## What it has

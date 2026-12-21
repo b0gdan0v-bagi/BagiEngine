@@ -1,0 +1,21 @@
+{
+    "note": "The least number of tests each preset may register (CI/scripts/check_test_count.py). null means not counted yet: set it from the first run on that platform. A floor is lowered only in the commit that removes the tests.",
+    "presets": {
+        "macos-debug": {
+            "ctest_entries": 99,
+            "gtest_cases": 18952,
+            "pytest": {
+                "tools/control/tests": 919,
+                "tools/todo/tests": 7
+            }
+        },
+        "windows-clang-debug": {
+            "ctest_entries": null,
+            "gtest_cases": null,
+            "pytest": {
+                "tools/control/tests": 919,
+                "tools/todo/tests": 7
+            }
+        }
+    }
+}

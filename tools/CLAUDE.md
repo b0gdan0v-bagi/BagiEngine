@@ -38,6 +38,16 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `natvis` | debugger views of EASTL |
 | `vscode` | the `bagi-dev` panel (the Todo Workers panel comes from BagiApp: `todo/CLAUDE.md`) |
 
+## GitHub workflows
+
+`.github/workflows/` is the public face of the repository (a clean machine builds it and the README shows it); the main CI is the owner's, `pipelines.toml` below. The repository is public, so a workflow runs on GitHub-hosted runners only, uses only `actions/*`, reads no secret and publishes, signs or deploys nothing. One file per OS (`macos.yml`, `windows.yml`), because GitHub's status badge is per workflow.
+
+`CI/scripts/setup_vulkan_sdk.py` gives a macOS or Windows runner the Vulkan SDK (`glslc`, `slangc`, `spirv-cross`; on Windows also the `vulkan-1.dll` a runner without a GPU driver lacks): the version and the SHA-256s are pinned in it, and its install stays inside one folder, without `sudo` or a registry write. Tests: `.venv/bin/python -m pytest CI/scripts/tests/test_setup_vulkan_sdk.py`.
+
+After the build both workflows run the default ctest preset, then the pytest suites `tools/control/tests` and `tools/todo/tests`, then the check of the number of tests; a failed ctest run leaves the other two running.
+
+`CI/scripts/check_test_count.py --preset <p>` guards against a silent drop in the number of tests, against the floors of the preset in `CI/test_count_floor.json`: the ctest entries of the test preset, the gtest cases of its executables (the entries are mostly shards, whose number stays when cases or whole source files go) and the pytest cases collected in the two suites. A `null` floor is a count not taken yet: set it from the first run on that platform. A floor is lowered only in the commit that removes the tests. Tests: `.venv/bin/python -m pytest CI/scripts/tests/test_check_test_count.py`.
+
 ## pipelines.toml
 
 The root's `pipelines.toml` is what the owner's CI builds of this repository (`demo`, `macos`, `editor`, `desktop`, `windows-tests`): jobs, what they need, the gate where the owner says yes, the files they hand on. The CI reads it from the commit it builds, so a branch can change its own pipeline. It is a service of the owner's outside this repository, so the file names no address of it and no secret: the scripts read the `.env` of the main checkout. A step is one command without a shell, the same on macOS and Windows.
