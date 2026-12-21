@@ -1,6 +1,6 @@
 #include "AppEditorCommands.h"
 
-#include <Games/AppEditorTools.h>
+#include <Apps/AppEditorTools.h>
 
 namespace BECore {
 

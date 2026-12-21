@@ -2,6 +2,8 @@
 // inspector window and a game's panels, in an ImGui context with no backend and the Touch sizes the layout puts in force. Every case builds its own editor at one
 // display size: a display that shrinks while a popup is open does not refit it, and no editor starts that way.
 
+#include <Apps/AppEditorTools.h>
+#include <Apps/AppManager.h>
 #include <BECore/AppControlTest.h>
 #include <BECore/AssetInspectorProbe.h>
 #include <BECore/Config/ConfigManager.h>
@@ -16,8 +18,6 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
-#include <Games/AppEditorTools.h>
-#include <Games/AppManager.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>

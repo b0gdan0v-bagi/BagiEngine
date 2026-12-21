@@ -1,9 +1,9 @@
 #pragma once
 
+#include <Apps/AppControl.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Types/Types.h>
-#include <Games/AppControl.h>
 #include <expected>
 
 namespace BECore::Tests {

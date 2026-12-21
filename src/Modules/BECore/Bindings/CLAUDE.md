@@ -127,7 +127,7 @@ A canvas or element name that finds nothing is one warning.
 
 ## Sources
 
-`GetBindingSources()` is a `PanelDataSources` of its own (`Widgets/PanelAssets/CLAUDE.md`, "Reading a bound value"): the owner of an object registers it under the name a document uses for the level and keeps the handle. The runner does not read it: its host decides where the object of a level comes from. The engine registers one source, `app`: the active app by its most derived type (`Games/CLAUDE.md`).
+`GetBindingSources()` is a `PanelDataSources` of its own (`Widgets/PanelAssets/CLAUDE.md`, "Reading a bound value"): the owner of an object registers it under the name a document uses for the level and keeps the handle. The runner does not read it: its host decides where the object of a level comes from. The engine registers one source, `app`: the active app by its most derived type (`Apps/CLAUDE.md`).
 
 ## Seeing the state
 

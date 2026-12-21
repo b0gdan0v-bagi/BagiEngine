@@ -1,9 +1,9 @@
 #include "ControlLink.h"
 
+#include <Apps/IControllableApp.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/JsonWriter.h>
 #include <EASTL/algorithm.h>
-#include <Games/IControllableApp.h>
 
 namespace BECore {
 

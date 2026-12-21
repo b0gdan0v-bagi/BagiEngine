@@ -1,8 +1,8 @@
 #include "ReplayPlayer.h"
 
+#include <Apps/IControllableApp.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
-#include <Games/IControllableApp.h>
 
 namespace BECore {
 

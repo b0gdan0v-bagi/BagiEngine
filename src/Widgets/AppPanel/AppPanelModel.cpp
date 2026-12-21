@@ -1,5 +1,8 @@
 #include "AppPanelModel.h"
 
+#include <Apps/AppText.h>
+#include <Apps/IApp.h>
+#include <Apps/IControllableApp.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
 #include <BECore/Control/JsonTape.h>
@@ -8,9 +11,6 @@
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/TypedRef.h>
-#include <Games/AppText.h>
-#include <Games/IApp.h>
-#include <Games/IControllableApp.h>
 #include <Widgets/Console/ConsoleCommandLine.h>
 
 namespace BECore {

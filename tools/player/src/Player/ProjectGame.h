@@ -1,10 +1,10 @@
 #pragma once
 
+#include <Apps/IApp.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Strings.h>
-#include <Games/IApp.h>
 
 namespace BECore::Player {
 

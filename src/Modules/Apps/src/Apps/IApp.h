@@ -56,7 +56,7 @@ namespace BECore {
         }
 
 #if BE_WITH_EDITOR
-        /// Where the app adds its editor commands, debug panels and component categories (`.claude/rules/games-editor-tools.md`), called each time it has become active, after Start().
+        /// Where the app adds its editor commands, debug panels and component categories (`.claude/rules/apps-editor-tools.md`), called each time it has become active, after Start().
         /// It exists only in a build with the editor, so an app guards its override with `#if BE_WITH_EDITOR` too. A command that changes the state goes through
         /// ControlledReset / ControlledAction / ControlledSetState, or a recording does not replay
         virtual void RegisterEditorTools(AppEditorTools& /*tools*/) {}

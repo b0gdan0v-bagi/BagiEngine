@@ -1,9 +1,9 @@
 #pragma once
 
+#include <Apps/IControllableApp.h>
+#include <Apps/SeatedAnswers.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
-#include <Games/IControllableApp.h>
-#include <Games/SeatedAnswers.h>
 
 namespace BECore {
 
@@ -25,7 +25,7 @@ namespace BECore {
      *  - ChooseComputerAction() is how a computer plays an empty or abandoned seat. The server sends the result through
      *    PerformSeatAction() like a person's action, so a computer cannot do what a seat may not.
      *
-     * The answers are the game's own `BE_CLASS` structs derived from SeatedView, SeatedAction and SeatedOutcome (Games/SeatedAnswers.h);
+     * The answers are the game's own `BE_CLASS` structs derived from SeatedView, SeatedAction and SeatedOutcome (Apps/SeatedAnswers.h);
      * the server writes them through the generated `WriteJson` and needs no game type. A view holds no hidden part of another seat in any
      * field. ChooseComputerAction() writes the action as the text a client would send: the room tapes it and hands the view to
      * PerformSeatAction(), so a computer has no second way in.
@@ -36,7 +36,7 @@ namespace BECore {
      * integer: the methods answer invalid_seat for one outside the range.
      *
      * One thread at a time: the server serializes every call. Not a BE_CLASS: no scene, no reflection; a game is created by name
-     * through SeatedGameRegistry (Games/SeatedGameRegistry.h).
+     * through SeatedGameRegistry (Apps/SeatedGameRegistry.h).
      */
     class ISeatedGame {
     public:
@@ -100,7 +100,7 @@ namespace BECore {
         [[nodiscard]] virtual bool IsFinished() const = 0;
 
         /**
-         * @brief Writes what the game's record rule (Games/SeatedRecords.h) needs of the match as it stands, finished or not (IsFinished() tells):
+         * @brief Writes what the game's record rule (Apps/SeatedRecords.h) needs of the match as it stands, finished or not (IsFinished() tells):
          * exactly one object.
          *
          * Read by a server that keeps records. The text goes to the rule only, never to a client, so it may hold what no view does.

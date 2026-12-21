@@ -1,9 +1,9 @@
 #pragma once
 
+#include <Apps/SeatedAnswers.h>
+#include <Apps/SeatedRecords.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
-#include <Games/SeatedAnswers.h>
-#include <Games/SeatedRecords.h>
 #include <Rooms/RoomLimits.h>
 #include <Rooms/RoomTypes.h>
 #include <chrono>

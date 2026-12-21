@@ -11,7 +11,7 @@ checkout: `~/.cache/bagi-web-venv/<version>` (Windows: `%LOCALAPPDATA%\\bagi-web
 
 Any working directory does; in an app run it as `python engine/CI/scripts/setup_web_venv.py`.
 
-Why per machine: the smoke (`tools/web/tests/web_smoke.py`, `web_target.py --smoke`, `web_game.py`) needs Playwright and the one
+Why per machine: the smoke (`tools/web/tests/web_smoke.py`, `web_target.py --smoke`, `web_app.py`) needs Playwright and the one
 Chromium build its version names. A venv inside a checkout's `build/` was made by hand, went with `git clean`, was missing on the
 other PCs and in a CI job's cleaned worktree, and two venvs with different Playwright versions each wanted their own Chromium, so
 the smoke skipped where a browser of the wrong build was installed. `PLAYWRIGHT_VERSION` is the only pin: the folder is named after

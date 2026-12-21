@@ -3,7 +3,7 @@
 // A registration here claims that the file reads the same from its XML and from its `.bin`: `ContentCookEquivalenceTest` checks it over the
 // shipped `config/` (`VerifyCooked`), and a config whose type does not round-trip is left out and copied (the test lists it with the reason).
 // A config that no reflected type reads (`UIConfig`, `TextConfig`, `UIStrings`, `UIThemes`, `SDLWindowConfig`: the path in `ApplicationConfig` names the `.xml`) has no
-// registrar and is copied, as is `WidgetsConfig` (below). The Games module registers `AppsConfig` beside its type.
+// registrar and is copied, as is `WidgetsConfig` (below). The Apps module registers `AppsConfig` beside its type.
 
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Application/RunMode.h>

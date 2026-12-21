@@ -1,5 +1,6 @@
 #include "ScenesPanelModel.h"
 
+#include <Apps/AppManager.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -14,7 +15,6 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <EASTL/algorithm.h>
-#include <Games/AppManager.h>
 #include <Generated/ScenesPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>

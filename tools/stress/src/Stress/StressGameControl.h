@@ -1,7 +1,7 @@
 #pragma once
 
+#include <Apps/IControllableApp.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Games/IControllableApp.h>
 #include <Stress/StressState.h>
 
 namespace BECore::Stress {

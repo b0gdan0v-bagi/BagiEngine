@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Apps/AppManager.h>
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Bindings/BindingsComponent.h>
@@ -28,7 +29,6 @@
 #include <Common/UIInputEvents.h>
 #include <CoreSDL/ImageFile.h>
 #include <Demo/DemoNames.h>
-#include <Games/AppManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Demo::Tests {

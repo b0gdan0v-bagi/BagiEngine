@@ -28,7 +28,7 @@ target_compile_definitions(BagiFuzzTargets PRIVATE
 get_filename_component(TESTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
 target_include_directories(BagiFuzzTargets PUBLIC ${TESTS_DIR} ${CMAKE_BINARY_DIR})
 
-target_link_libraries(BagiFuzzTargets PUBLIC BECoreModule GamesModule LuauHostModule SDLModule)
+target_link_libraries(BagiFuzzTargets PUBLIC BECoreModule AppsModule LuauHostModule SDLModule)
 if(ENGINE_WITH_REMOTE_CONTROL)
     target_link_libraries(BagiFuzzTargets PUBLIC RemoteControlModule RoomsModule RoomStoreModule RoomServerModule)
 endif()

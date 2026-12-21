@@ -1,11 +1,11 @@
 #include "AssetPanelWidget.h"
 
+#include <Apps/AppEditorTools.h>
+#include <Apps/AppManager.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
-#include <Games/AppEditorTools.h>
-#include <Games/AppManager.h>
 #include <Generated/AssetPanelWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>

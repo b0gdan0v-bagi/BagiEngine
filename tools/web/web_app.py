@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An app in a browser page that is started like an app executable: for `smoke.py`-style harnesses, `bagi_play.py` and the QA tools.
 
-    BAGI_WEB_DIST=<dist> tools/web/web_game.py --control [--control-port=N] [--headless] [--manual-clock] [--window=WxH] [--density=D]
+    BAGI_WEB_DIST=<dist> tools/web/web_app.py --control [--control-port=N] [--headless] [--manual-clock] [--window=WxH] [--density=D]
 
 It serves a dist folder (tools/web/package.py) of a web Debug build, runs the control bridge (tools/control/bagi_bridge.py) on the
 control port and opens the page, which dials the bridge: the control API is then on that port, as of a desktop app. The page's
@@ -47,7 +47,7 @@ BROWSERS = ("chromium", "webkit")
 VENV_DIR = setup_web_venv.venv_dir()
 
 DEFAULT_VIEWPORT = (1280, 720)
-LOAD_TIMEOUT_SECONDS = 60.0  # for the document alone; how long the game may take to dial is the harness's start-up timeout
+LOAD_TIMEOUT_SECONDS = 60.0  # for the document alone; how long the app may take to dial is the harness's start-up timeout
 PUMP_MILLISECONDS = 100  # how often the console and page events of the browser are handled
 UNLINK_TIMEOUT_SECONDS = 5.0  # for the page's last answer to reach the bridge before the browser is closed
 
@@ -71,7 +71,7 @@ class Flags:
 
 
 def parse_flags(argv: list[str]) -> Flags:
-    """The flags of a game that mean something for a page. A flag given twice keeps its first value, as in the engine."""
+    """The flags of an app that mean something for a page. A flag given twice keeps its first value, as in the engine."""
     values: dict[str, str] = {}
     for argument in argv:
         name, equals, value = argument.partition("=")
@@ -82,7 +82,7 @@ def parse_flags(argv: list[str]) -> Flags:
             if not value:
                 raise UsageError(f"{name} needs a value: {name}=...")
         else:
-            raise UsageError(f"a game in a page does not take '{argument}'")
+            raise UsageError(f"an app in a page does not take '{argument}'")
         values.setdefault(name, value)
     if "--control" not in values:
         raise UsageError("--control is needed: without the control API there is nothing to do with the page")
@@ -116,7 +116,7 @@ def page_url(base: str, flags: Flags, token: str, page_port: int) -> str:
 
 
 def console_outcome(text: str) -> int | None:
-    """The exit code when the console line says that the game is over, else None."""
+    """The exit code when the console line says that the app is over, else None."""
     if text.startswith(ABORTED_PREFIX):
         return EXIT_FAILED
     ended = ENDED_LINE.match(text)
@@ -150,12 +150,12 @@ def restart_under_venv(venv: Path, argv: list[str]) -> int:
 
 
 def say(text: str) -> None:
-    # A harness reads the file stdout goes to while the game runs
+    # A harness reads the file stdout goes to while the app runs
     print(text, flush=True)
 
 
 def play(playwright, browser_name: str, headed: bool, url: str, flags: Flags, errors: type[Exception], bridge: Bridge) -> int:
-    """Opens the page and stays until the game is over; the exit code."""
+    """Opens the page and stays until the app is over; the exit code."""
     options = {"headless": not headed}
     if browser_name == "chromium":
         options["args"] = list(DEFAULT_CHROMIUM_ARGS)
@@ -176,9 +176,9 @@ def play(playwright, browser_name: str, headed: bool, url: str, flags: Flags, er
             outcomes.append(outcome)
 
     def lost(why: str) -> None:
-        # The [Fatal] tag makes the line a finding for whoever reads the log of the "game" (app_process.log_problems)
+        # The [Fatal] tag makes the line a finding for whoever reads the log of the "app" (app_process.log_problems)
         if not outcomes:
-            say(f"[Fatal] web_game: {why}")
+            say(f"[Fatal] web_app: {why}")
             outcomes.append(EXIT_FAILED)
 
     try:
@@ -214,7 +214,7 @@ def main(argv: list[str] | None = None, environ=None, venv: Path = VENV_DIR) -> 
         if browser_name not in BROWSERS:
             raise UsageError(f"{BROWSER_VARIABLE} is one of {', '.join(BROWSERS)}, not '{browser_name}'")
     except UsageError as error:
-        print(f"web_game: {error}", file=sys.stderr, flush=True)
+        print(f"web_app: {error}", file=sys.stderr, flush=True)
         return EXIT_USAGE
     dist = find_dist(environ.get(DIST_VARIABLE))
     if dist is None:
@@ -228,7 +228,7 @@ def main(argv: list[str] | None = None, environ=None, venv: Path = VENV_DIR) -> 
     try:
         page_port = bridge.start()
     except OSError as error:
-        say(f"[Fatal] web_game: {error}")
+        say(f"[Fatal] web_app: {error}")
         return EXIT_FAILED
     try:
         with served(dist) as base, playwright_api.sync_playwright() as playwright:

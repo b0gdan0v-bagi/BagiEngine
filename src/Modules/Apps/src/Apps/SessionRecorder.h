@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Apps/ReplayFile.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
@@ -7,7 +8,6 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
-#include <Games/ReplayFile.h>
 #include <expected>
 
 namespace BECore {

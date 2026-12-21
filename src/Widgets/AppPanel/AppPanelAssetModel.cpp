@@ -1,7 +1,7 @@
 #include "AppPanelAssetModel.h"
 
-#include <Games/AppManager.h>
-#include <Games/IApp.h>
+#include <Apps/AppManager.h>
+#include <Apps/IApp.h>
 #include <Generated/AppPanelAssetModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>

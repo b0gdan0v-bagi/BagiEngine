@@ -1,3 +1,5 @@
+#include <Apps/AppEditorTools.h>
+#include <Apps/AppManager.h>
 #include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
@@ -11,8 +13,6 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Require.h>
-#include <Games/AppEditorTools.h>
-#include <Games/AppManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

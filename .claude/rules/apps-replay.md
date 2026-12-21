@@ -1,13 +1,13 @@
 ---
 paths:
-  - "src/Modules/Games/**/*"
+  - "src/Modules/Apps/**/*"
   - "tests/BECore/Replay*"
   - "tests/BECore/Session*"
 ---
 
 # Record and replay of an app session
 
-The module: `src/Modules/Games/CLAUDE.md`.
+The module: `src/Modules/Apps/CLAUDE.md`.
 
 A recording is the control API form of a session: the start (the seed included), then every accepted `reset`, `perform_action` and `set_state` in order. It is the app's own record (it replays headless or in a window and checks outcomes); the client's session of `tools/control/scenario.py` is another thing (`.claude/rules/control-qa-api.md`). The file is JSON lines, UTF-8, written and flushed line by line, so a crashed app keeps it:
 
@@ -35,6 +35,6 @@ Line 1 is the header; `replay` is the format version (a reader refuses another n
 
 `mismatch` is `{index, line, kind, entry, error?, expected?, actual?}` for the first entry that differs, `index` 0-based among the entries and `line` of the file: `refused` (the app answered `error` to a call it accepted), `outcome_differs` (`expected` and `actual` outcome) or `start_differs` (after a `reset` what `WriteReplayStart()` wrote is not the params of the entry). `record_start` and `replay` take any path of the host: a control client can overwrite or read any file the process can; the API is a loopback tool of the person at the machine (`RemoteControl/CLAUDE.md`), so no sandbox.
 
-Files (`Games/`): `ReplayFile` (format, parser), `SessionRecorder`, `ReplayPlayer` (no frames of its own: `PeekGap()`, let it pass, `Apply()`), `ReplayControl` (the three methods, `--record`).
+Files (`Apps/`): `ReplayFile` (format, parser), `SessionRecorder`, `ReplayPlayer` (no frames of its own: `PeekGap()`, let it pass, `Apply()`), `ReplayControl` (the three methods, `--record`).
 
 Adopting it, in four steps: (1) draw the seed in `Reset` when none is given and keep it, `WriteReplayStart()` writes `{"seed": ..}`; (2) keep every delayed or animated step on game time; (3) `IsReplayable()` returns true, the app's own start (a new game from a menu) goes through `ControlledReset`, and a person's swap or click through `ControlledAction`; (4) record a session with `--record=FILE`, commit the file next to the app's tests and add `EXPECT_REPLAY_FINAL_STATE(game, path, expectedStateJson, step?)` of `<Common/ReplayCheck.h>` (the expected state is JSON text, compared as values; `PlayReplayFile` returns the first mismatch, `ReplayMismatchText` names it; its default frame advances the clock and updates the active scene, an app with more to advance passes its own `ReplayStepFn`). The engine's case is `tests/BECore/ReplayCheckTest.cpp` with `tests/BECore/replays/replay_test_game.jsonl`, recorded from `ReplayTestGame` (a dice game with an `arm` lock that runs down on game time).

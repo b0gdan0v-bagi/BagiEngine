@@ -5,7 +5,7 @@
 be_add_module(RoomServer LINK
     BECoreModule
     EventsModule
-    GamesModule
+    AppsModule
     RoomsModule
     RoomStoreModule
     RemoteControlModule

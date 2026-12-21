@@ -1,8 +1,8 @@
 #pragma once
 
+#include <Apps/IApp.h>
 #include <Demo/DemoGameControl.h>
 #include <Events/SubscriptionHolder.h>
-#include <Games/IApp.h>
 
 namespace BECore::InputEvents {
     struct ActionEvent;

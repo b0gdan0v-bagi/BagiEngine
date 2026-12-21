@@ -1,7 +1,7 @@
 // The room server executable: a registry of the demo games and RunRoomServer(). A product game writes its own main the same way,
 // with its own ISeatedGame in the registry instead (RoomServer/CLAUDE.md, "A server main")
 
-#include <Games/SeatedGameRegistry.h>
+#include <Apps/SeatedGameRegistry.h>
 #include <RoomServer/DemoCardGame.h>
 #include <RoomServer/RoomServerMain.h>
 #include <cstdio>

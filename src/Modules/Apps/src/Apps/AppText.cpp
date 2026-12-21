@@ -1,9 +1,9 @@
 #include "AppText.h"
 
+#include <Apps/IControllableApp.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
-#include <Games/IControllableApp.h>
 
 namespace BECore {
 

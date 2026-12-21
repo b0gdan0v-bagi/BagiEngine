@@ -1,3 +1,4 @@
+#include <Apps/SessionRecorder.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/AudioTestSupport.h>
 #include <BECore/FakeAudioBackend.h>
@@ -10,7 +11,6 @@
 #include <Common/FrameLoopHarness.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Games/SessionRecorder.h>
 #include <TaskSystem/Awaitables.h>
 #include <TaskSystem/TaskManager.h>
 #include <atomic>

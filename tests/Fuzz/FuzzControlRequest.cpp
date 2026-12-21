@@ -1,3 +1,4 @@
+#include <Apps/AppControl.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlRoots.h>
@@ -28,7 +29,6 @@
 #include <Fuzz/FuzzProbeAccess.h>
 #include <Fuzz/FuzzTargets.h>
 #include <Fuzz/MemoryDocuments.h>
-#include <Games/AppControl.h>
 
 namespace BECore::Fuzz {
 

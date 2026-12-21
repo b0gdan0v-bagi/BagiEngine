@@ -1,3 +1,5 @@
+#include <Apps/AppEditorTools.h>
+#include <Apps/AppManager.h>
 #include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
@@ -9,8 +11,6 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Events/SubscriptionHolder.h>
-#include <Games/AppEditorTools.h>
-#include <Games/AppManager.h>
 #include <Widgets/AppPanel/AppCommandRunner.h>
 #include <Widgets/AppPanel/AppEditorCommands.h>
 #include <Widgets/EditorLayout/CommandFilter.h>

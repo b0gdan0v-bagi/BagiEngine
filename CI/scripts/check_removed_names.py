@@ -50,6 +50,8 @@ WIDE_NOTES = (
     "it rewrites the app's XML and `.jsonl` files and renames the files it knows.",
     "Registered type names follow the C++ ones (`list_types`, `describe_type`, `schema`, Luau stubs).",
     "Nothing has an alias: CMake ignores an argument it does not know, so a left-over `GAME_ROOT` or `GAME` changes a build without a message.",
+    "The module `Games` and `tools/web/web_game.py` were renamed with no forwarding header and no old target: "
+    "a left-over `GamesModule` or `<Games/...>` breaks the build of an app.",
 )
 
 
@@ -93,6 +95,10 @@ MIGRATION = "the migration names the file it renames"
 
 ROWS: tuple[Row, ...] = (
     # C++
+    # A folder called Games is a real one (test data holds some), so the bare word is no hit: only the forms that name the module
+    text("module `Games`: `GamesModule`, `<Games/...>`, `src/Modules/Games/`", "`Apps`: `AppsModule`, `<Apps/...>`, `src/Modules/Apps/`",
+         r"(?<![A-Za-z0-9_])GamesModule(?![A-Za-z0-9_])|Modules/Games(?![A-Za-z0-9_])|(?:<|`|src/)Games(?:/|`)"
+         r"|(?<![A-Za-z0-9_])Games/(?:CLAUDE\.md|(?:App|IApp|IControllableApp|ISeatedGame|Replay|Seated|SessionRecorder)\w*)"),
     names("IGame", "IApp"),
     names("IControllableGame", "IControllableApp"),
     # `BECore/GameManager/` (the folder of CoreManager) keeps its name
@@ -182,6 +188,8 @@ ROWS: tuple[Row, ...] = (
     flag("--game-flag", "`--app-flag`"),
     flag("--game-exe", "`--app-exe`"),
     # files
+    text("`web_game.py`, `test_web_game.py` of `tools/web`", "`web_app.py`, `test_web_app.py`", r"(?<![A-Za-z0-9])web_game(?![A-Za-z0-9])"),
+    text("rules `games-replay.md`, `games-editor-tools.md`", "`apps-replay.md`, `apps-editor-tools.md`", r"games-(?:replay|editor-tools)(?![\w-])"),
     text("`NEW_GAME.md`", "`NEW_APP.md`", r"(?<![A-Za-z0-9_])NEW_GAME(?![A-Za-z0-9_])"),
     text("`GameParticlePresets.xml`, `GameFieldHelpConfig.xml`", "`AppParticlePresets.xml`, `AppFieldHelpConfig.xml`", r"Game(?:ParticlePresets|FieldHelpConfig)",
          {"src/Modules/BECore/Migrate/MigrationRun.cpp": MIGRATION, "src/Modules/BECore/Migrate/CLAUDE.md": MIGRATION}),

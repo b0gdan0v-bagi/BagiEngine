@@ -1,12 +1,12 @@
 #include "TodoContextSource.h"
 
+#include <Apps/AppManager.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogHistory.h>
 #include <BECore/Logger/LogHistorySink.h>
 #include <BECore/Logger/LoggerManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
-#include <Games/AppManager.h>
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Viewport/ViewportCapture.h>

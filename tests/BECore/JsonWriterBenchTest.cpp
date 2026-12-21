@@ -1,6 +1,10 @@
 // Disabled benchmarks of the writer paths (`.claude/rules/perf-project.md`): allocations and time of a message written with `JsonWriter`. The numbers of the DOM
 // path they replaced are in the notes of the entry `json-deserializer`.
 
+#include <Apps/AppControl.h>
+#include <Apps/AppManager.h>
+#include <Apps/AppText.h>
+#include <Apps/ReplayFile.h>
 #include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
@@ -19,10 +23,6 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
-#include <Games/AppControl.h>
-#include <Games/AppManager.h>
-#include <Games/AppText.h>
-#include <Games/ReplayFile.h>
 #include <Rooms/RoomProtocol.h>
 #include <chrono>
 #include <gtest/gtest.h>

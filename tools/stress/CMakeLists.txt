@@ -5,7 +5,7 @@
 be_add_module(Stress LINK
     BECoreModule
     EventsModule
-    GamesModule
+    AppsModule
     PhysicsModule
     SDLModule
 )

@@ -1,3 +1,4 @@
+#include <Apps/AppsConfig.h>
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Bindings/BindingData.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
@@ -6,7 +7,6 @@
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/ConfigFilesCheck.h>
 #include <Common/ContentFilesCheck.h>
-#include <Games/AppsConfig.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {

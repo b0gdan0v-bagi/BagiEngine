@@ -2,6 +2,7 @@
 
 #include "BindingsComponentTest.h"
 
+#include <Apps/AppManager.h>
 #include <BECore/Bindings/BindingData.h>
 #include <BECore/Bindings/BindingSources.h>
 #include <BECore/Bindings/BindingsComponent.h>
@@ -29,7 +30,6 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/InputEvents.h>
-#include <Games/AppManager.h>
 #include <Generated/BindingsComponentTest.gen.hpp>
 #include <gtest/gtest.h>
 

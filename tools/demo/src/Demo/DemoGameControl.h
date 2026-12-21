@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Games/IControllableApp.h>
+#include <Apps/IControllableApp.h>
 
 namespace BECore::Demo {
 

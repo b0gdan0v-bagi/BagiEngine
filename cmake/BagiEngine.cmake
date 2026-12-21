@@ -514,7 +514,7 @@ function(be_link_engine TARGET_NAME)
     if(ARG_WITH_RUNTIME)
         target_link_libraries(${TARGET_NAME} PRIVATE
             $<LINK_LIBRARY:WHOLE_ARCHIVE,SDLModule>
-            $<LINK_LIBRARY:WHOLE_ARCHIVE,GamesModule>
+            $<LINK_LIBRARY:WHOLE_ARCHIVE,AppsModule>
             $<LINK_LIBRARY:WHOLE_ARCHIVE,RuntimeModule>
         )
         if(ENGINE_WITH_VULKAN)
@@ -552,7 +552,7 @@ endfunction()
 
 # be_add_headless_executable(<Name> SOURCES <files>... [LINK <targets>...] [NOTICES <file>])
 # A console program on the engine core, with no window and no Application (the room server): its own main(), the engine
-# core with WHOLE_ARCHIVE (be_link_engine without WITH_RUNTIME: no renderer, no SDL runtime) and GamesModule. LINK adds the
+# core with WHOLE_ARCHIVE (be_link_engine without WITH_RUNTIME: no renderer, no SDL runtime) and AppsModule. LINK adds the
 # program's own modules as ordinary static libraries. It reuses the PCH of BECoreModule like every other target.
 # Its third-party notices are <Name>.notices.txt next to it (cmake/BagiNotices.cmake, PER_TARGET: it shares the folder with games).
 # NOTICES (default <top-level source dir>/THIRD_PARTY_NOTICES.md when it exists): the app's own table for that file.
@@ -571,7 +571,7 @@ function(be_add_headless_executable NAME)
     target_compile_definitions(${NAME} PRIVATE IMGUI_VULKAN_AVAILABLE=1 REFLECTION_GENERATED=1)
 
     be_link_engine(${NAME})
-    target_link_libraries(${NAME} PRIVATE GamesModule ${ARG_LINK})
+    target_link_libraries(${NAME} PRIVATE AppsModule ${ARG_LINK})
 
     if(APPLE)
         set_target_properties(${NAME} PROPERTIES
@@ -778,12 +778,12 @@ if(ENGINE_WITH_WEBGL)
 endif()
 
 # Game infrastructure (IApp, AppManager). Concrete games live outside the engine and register through it.
-add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Games)
+add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Apps)
 
 # The Luau binding of BECore/Scripting and ScriptComponent; be_link_engine() links it into every executable
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/LuauHost)
 
-# Rooms of an online game by code: protocol, room logic, hub (pure code over Games' ISeatedGame; no sockets yet)
+# Rooms of an online game by code: protocol, room logic, hub (pure code over Apps' ISeatedGame; no sockets yet)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Rooms)
 
 # The client of the rooms: the protocol client and the transports under it. Unconditional, unlike RoomServer: the web build has the browser's
@@ -1078,7 +1078,7 @@ if(ENGINE_BUILD_TESTS)
         target_include_directories(${NAME} PRIVATE ${CMAKE_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
 
         be_link_engine(${NAME})
-        target_link_libraries(${NAME} PRIVATE BagiEngineTestSupport SDLModule GamesModule ${ARG_LINK})
+        target_link_libraries(${NAME} PRIVATE BagiEngineTestSupport SDLModule AppsModule ${ARG_LINK})
         # Modules whose components must be creatable by name from a scene file (the registration is a static initializer that a plain link drops
         # when no test names the class), the way be_add_app_executable links the game's modules
         foreach(MODULE ${ARG_WHOLE_ARCHIVE})

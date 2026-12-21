@@ -13,8 +13,8 @@ file(GLOB_RECURSE TESTS_SOURCES
 if(NOT BE_EDITOR_ENABLED)
     file(GLOB_RECURSE SEARCHED_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Common/*.h")
     list(APPEND SEARCHED_SOURCES ${TESTS_SOURCES})
-    # Games/AppEditorTools.h is empty without the editor
-    set(EDITOR_INCLUDES "Widgets/(${BE_EDITOR_WIDGET_FOLDERS})/|Games/AppEditorTools\\.h")
+    # Apps/AppEditorTools.h is empty without the editor
+    set(EDITOR_INCLUDES "Widgets/(${BE_EDITOR_WIDGET_FOLDERS})/|Apps/AppEditorTools\\.h")
     while(EDITOR_INCLUDES)
         set(EDITOR_TEST_HEADERS)
         foreach(SOURCE IN LISTS SEARCHED_SOURCES)

@@ -1,10 +1,10 @@
 // The mismatch of `replay` is a reflected struct (ReplayAnswers.h); its bytes are pinned here, `ReplayMismatchText` writes the same document.
 
+#include <Apps/ReplayAnswers.h>
+#include <Apps/ReplayPlayer.h>
 #include <BECore/Control/JsonWriteReflect.h>
 #include <BECore/Control/JsonWriter.h>
 #include <Common/Printers.h>
-#include <Games/ReplayAnswers.h>
-#include <Games/ReplayPlayer.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

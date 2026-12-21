@@ -41,6 +41,13 @@ def found(root: Path, files: list[str], rows=removed.ROWS) -> list[str]:
         "MemTag::Game",
         '<context game="Demo"/>',
         "GameManager::GetInstance()",
+        "#include <Games/AppManager.h>",
+        "LINK GamesModule",
+        "add_subdirectory(x/src/Modules/Games)",
+        "`Games/CLAUDE.md`",
+        "tools/web/web_game.py",
+        "test_web_game.py",
+        "games-replay.md",
     ],
 )
 def test_a_name_that_came_back_is_found(tmp_path, text):
@@ -61,6 +68,10 @@ def test_a_name_that_came_back_is_found(tmp_path, text):
         "bagi_game",
         "--gamepad",
         "a game mechanic",
+        "D:/Games/Chess",
+        "/Users/dev/Documents/My Games/w1",
+        "~/Games/data.bin",
+        "check gameweb/config",
     ],
 )
 def test_a_name_that_stays_is_no_finding(tmp_path, text):
@@ -68,9 +79,10 @@ def test_a_name_that_stays_is_no_finding(tmp_path, text):
     assert found(tmp_path, files) == []
 
 
-def test_a_file_named_as_a_removed_one_is_found_by_its_path(tmp_path):
-    files = [write(tmp_path, "config/GameWidgetsConfig.xml", "<Widgets/>")]
-    assert [line.split(": ")[0] for line in found(tmp_path, files)] == ["config/GameWidgetsConfig.xml:0"]
+@pytest.mark.parametrize("path", ["config/GameWidgetsConfig.xml", "src/Modules/Games/CMakeLists.txt"])
+def test_a_file_named_as_a_removed_one_is_found_by_its_path(tmp_path, path):
+    files = [write(tmp_path, path, "")]
+    assert [line.split(": ")[0] for line in found(tmp_path, files)] == [f"{path}:0"]
 
 
 def test_an_allowed_path_keeps_the_old_name(tmp_path):

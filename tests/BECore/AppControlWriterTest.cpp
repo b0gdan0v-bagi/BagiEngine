@@ -1,6 +1,8 @@
 // get_state, list_actions and the state_changed push write through the writing forms of IControllableApp (WriteState, WriteActions): the bytes are
 // pinned as literals (keys in byte order).
 
+#include <Apps/AppControl.h>
+#include <Apps/AppManager.h>
 #include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
@@ -9,8 +11,6 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
-#include <Games/AppControl.h>
-#include <Games/AppManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

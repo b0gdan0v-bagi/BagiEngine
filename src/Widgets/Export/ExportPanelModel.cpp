@@ -1,5 +1,6 @@
 #include "ExportPanelModel.h"
 
+#include <Apps/AppManager.h>
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
@@ -8,7 +9,6 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
-#include <Games/AppManager.h>
 #include <Generated/ExportPanelModel.gen.hpp>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_misc.h>

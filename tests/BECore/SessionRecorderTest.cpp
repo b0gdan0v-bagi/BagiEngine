@@ -1,3 +1,7 @@
+#include <Apps/AppControl.h>
+#include <Apps/AppManager.h>
+#include <Apps/ReplayFile.h>
+#include <Apps/SessionRecorder.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -11,10 +15,6 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Games/AppControl.h>
-#include <Games/AppManager.h>
-#include <Games/ReplayFile.h>
-#include <Games/SessionRecorder.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

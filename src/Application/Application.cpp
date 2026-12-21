@@ -2,6 +2,8 @@
 
 #include <Application/ControlLinkPage.h>
 #include <Application/ReplayRequest.h>
+#include <Apps/AppManager.h>
+#include <Apps/ReplayControl.h>
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Application/ApplicationFabric.h>
 #include <BECore/Application/CommandLine.h>
@@ -40,8 +42,6 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Events/SDLEvents.h>
-#include <Games/AppManager.h>
-#include <Games/ReplayControl.h>
 #include <LuauHost/ScriptControl.h>
 #include <Physics/PhysicsDebugControl.h>
 #include <Physics/PhysicsSimulationControl.h>

@@ -20,11 +20,11 @@ ctest --preset macos-debug-all       # every test (build-project.md, "Tests")
 
 ## Architecture
 
-**Engine and apps:** the engine knows no concrete app. An app is its own repository carrying this one as `engine/` (`NEW_APP.md`), uses only `cmake/BagiEngine.cmake` (`be_add_*`) and registers an `IApp` (`src/Modules/Games/CLAUDE.md`). One executable is one app; `src/main.cpp` is compiled into each.
+**Engine and apps:** the engine knows no concrete app. An app is its own repository carrying this one as `engine/` (`NEW_APP.md`), uses only `cmake/BagiEngine.cmake` (`be_add_*`) and registers an `IApp` (`src/Modules/Apps/CLAUDE.md`). One executable is one app; `src/main.cpp` is compiled into each.
 
 **Module order** (bottom → top; every module links `BECoreModule`, which provides the PCH):
 ```
-BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulkan / SdlGpu / WebGl → Games → Rooms → RoomClient → RoomStore → RoomServer → Runtime (src/Application, src/Widgets) → app → executable
+BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulkan / SdlGpu / WebGl → Apps → Rooms → RoomClient → RoomStore → RoomServer → Runtime (src/Application, src/Widgets) → app → executable
 ```
 `BECore` includes headers of Events, TaskSystem and the SDL3 **library** (input types, files), never of the SDL module or of any module above it. `LuauHost` (the Luau binding of `BECore/Scripting` and `ScriptComponent`) stands on `BECore` and Events; `be_link_engine` links it into every executable.
 

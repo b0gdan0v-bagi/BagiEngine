@@ -2,7 +2,7 @@
 
 ## Overview
 
-The engine's own file layer over SDL3 (`SDL_IOStream`, `SDL_GetPathInfo`, `SDL_RenamePath`), in `File.h`; `File.cpp` is the only file that includes SDL for it. Why not `std::` streams: no `filebuf`, locale or `std::string`, the layer's own memory goes through the allocation tracker (SDL's allocator is routed to it, `Profiler/Alloc/CLAUDE.md`), and one atomic write replaces the three copies that were written by hand. The whole-file readers, the save and XML writers, the log sink, the editor's user files and the Games recorders go through it (`StringXmlWriter` is in `Config/`, it needs pugixml). The layer is not in `pch.h`: include `<BECore/File/File.h>` (`<BECore/File/Path.h>` for the path type).
+The engine's own file layer over SDL3 (`SDL_IOStream`, `SDL_GetPathInfo`, `SDL_RenamePath`), in `File.h`; `File.cpp` is the only file that includes SDL for it. Why not `std::` streams: no `filebuf`, locale or `std::string`, the layer's own memory goes through the allocation tracker (SDL's allocator is routed to it, `Profiler/Alloc/CLAUDE.md`), and one atomic write replaces the three copies that were written by hand. The whole-file readers, the save and XML writers, the log sink, the editor's user files and the Apps recorders go through it (`StringXmlWriter` is in `Config/`, it needs pugixml). The layer is not in `pch.h`: include `<BECore/File/File.h>` (`<BECore/File/Path.h>` for the path type).
 
 | API | Does |
 |-----|------|

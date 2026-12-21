@@ -13,7 +13,7 @@ Playwright is not a dependency of the repository and the tests never install it.
 ```bash
 python CI/scripts/setup_web_venv.py                                # once per machine; about 170 MB of browser, a cache outside the repository
 PY=$(python CI/scripts/setup_web_venv.py --python)                 # its interpreter
-$PY -m playwright install webkit                                   # optional: the other browser of web_game.py
+$PY -m playwright install webkit                                   # optional: the other browser of web_app.py
 $PY tools/web/tests/web_smoke.py --selftest                 # the script itself, on its generated page
 python tools/web/package.py build/web-release/bin dist
 $PY tools/web/tests/web_smoke.py --dist dist                # --click 320,240 aims the click, --viewport 800x600 sizes the window, --no-saves-check leaves out (8)

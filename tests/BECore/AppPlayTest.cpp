@@ -1,6 +1,8 @@
-// A game under a PlaySession (Games/AppManager as its host): selected and not started while the scenes are edited, active in a Play, and what that
+// A game under a PlaySession (Apps/AppManager as its host): selected and not started while the scenes are edited, active in a Play, and what that
 // means for the frame, the control API, the recording and the save of the scene.
 
+#include <Apps/AppManager.h>
+#include <Apps/SessionRecorder.h>
 #include <BECore/Animation/TweenManager.h>
 #include <BECore/AppControlTest.h>
 #include <BECore/AppPlayTest.h>
@@ -27,8 +29,6 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SceneEvents.h>
-#include <Games/AppManager.h>
-#include <Games/SessionRecorder.h>
 #include <Generated/AppPlayTest.gen.hpp>
 #include <TaskSystem/Task.h>
 #include <TaskSystem/TaskManager.h>

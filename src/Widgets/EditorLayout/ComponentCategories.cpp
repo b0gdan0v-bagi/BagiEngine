@@ -1,10 +1,10 @@
 #include "ComponentCategories.h"
 
+#include <Apps/AppEditorTools.h>
+#include <Apps/AppManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
-#include <Games/AppEditorTools.h>
-#include <Games/AppManager.h>
 
 namespace BECore {
 

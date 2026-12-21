@@ -75,7 +75,7 @@ namespace BECore {
      * @brief The editor commands, debug panels and component categories of the active app (IApp::RegisterEditorTools).
      *
      * AppManager owns the one instance, activates it for the app that became active and clears it before that app stops. A command is a control method
-     * `<prefix>.<name>` while it is registered. The contract, the naming and the lifetime: `.claude/rules/games-editor-tools.md`. Main thread only.
+     * `<prefix>.<name>` while it is registered. The contract, the naming and the lifetime: `.claude/rules/apps-editor-tools.md`. Main thread only.
      */
     class AppEditorTools {
     public:

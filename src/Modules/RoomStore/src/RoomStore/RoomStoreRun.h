@@ -1,7 +1,7 @@
 #pragma once
 
+#include <Apps/SeatedGameRegistry.h>
 #include <BECore/Control/ControlTypes.h>
-#include <Games/SeatedGameRegistry.h>
 #include <RoomStore/IRoomStore.h>
 #include <Rooms/RoomRecords.h>
 

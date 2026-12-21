@@ -1,11 +1,11 @@
 # RoomStore Module CMake Configuration
 # What a server keeps about its players: the storage interface, a backend in memory, one over SQLite and one over Postgres. Pure code over the record
-# types of Games and Rooms with no static initializers, so executables link it as an ordinary static library. Added only with
+# types of Apps and Rooms with no static initializers, so executables link it as an ordinary static library. Added only with
 # ENGINE_WITH_REMOTE_CONTROL: a store is for a server.
 
 be_add_module(RoomStore LINK
     BECoreModule
-    GamesModule
+    AppsModule
     RoomsModule
 )
 

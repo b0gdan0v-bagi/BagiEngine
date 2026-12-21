@@ -1,13 +1,13 @@
 #pragma once
 
+#include <Apps/AppEditorTools.h>
+#include <Apps/IApp.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
-#include <Games/AppEditorTools.h>
-#include <Games/IApp.h>
 
 namespace BECore {
 

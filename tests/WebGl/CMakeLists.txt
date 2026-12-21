@@ -18,7 +18,7 @@ target_include_directories(BagiWebGlTests PRIVATE ${CMAKE_BINARY_DIR} ${BAGI_ENG
 
 be_link_engine(BagiWebGlTests)
 # The module whole: what registers itself in it is named by no case
-target_link_libraries(BagiWebGlTests PRIVATE BagiEngineTestSupport SDLModule GamesModule $<LINK_LIBRARY:WHOLE_ARCHIVE,WebGlModule>)
+target_link_libraries(BagiWebGlTests PRIVATE BagiEngineTestSupport SDLModule AppsModule $<LINK_LIBRARY:WHOLE_ARCHIVE,WebGlModule>)
 
 set(_SHELL_FILE "${CMAKE_CURRENT_SOURCE_DIR}/shell.html")
 target_link_options(BagiWebGlTests PRIVATE

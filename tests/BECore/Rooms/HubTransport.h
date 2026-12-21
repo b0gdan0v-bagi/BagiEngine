@@ -1,10 +1,10 @@
 #pragma once
 
+#include <Apps/SeatedGameRegistry.h>
 #include <BECore/Rooms/ManualClock.h>
 #include <BECore/Rooms/TestRandom.h>
 #include <BECore/Types/Fifo.h>
 #include <Common/SharedPtr.h>
-#include <Games/SeatedGameRegistry.h>
 #include <RoomClient/RoomTransport.h>
 #include <RoomServer/DemoCardGame.h>
 #include <RoomServer/RoomWebSocketServer.h>

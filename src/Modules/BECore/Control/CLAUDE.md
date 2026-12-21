@@ -23,7 +23,7 @@ push      {"event": "state_changed", "data": {"app": "Stress", "version": 12, "s
 
 The `id` is echoed as written; an unparsable request gets `"id": null`. Error codes are strings and part of the protocol (`ControlErrors`); a method adds its own. `ping` reports `ControlService::kProtocolVersion`: bump it on an incompatible format (version 2 renamed the game words of version 1 to app).
 
-`state_changed` (`Games/CLAUDE.md`) is sent at the end of the frame in which the state version of the active app moved, whoever moved it; `data` is what `get_state` answers. A subscribed global event is pushed as `{"event": <type name>, "data": <its fields>}`, an event of an object as `{"event": "object_event", "data": {"data", "event", "path", "root"}}`, both to every client. A subscription of a dead object ends **silently** (`EventControl.h`).
+`state_changed` (`Apps/CLAUDE.md`) is sent at the end of the frame in which the state version of the active app moved, whoever moved it; `data` is what `get_state` answers. A subscribed global event is pushed as `{"event": <type name>, "data": <its fields>}`, an event of an object as `{"event": "object_event", "data": {"data", "event", "path", "root"}}`, both to every client. A subscription of a dead object ends **silently** (`EventControl.h`).
 
 ## Frame and threads
 
@@ -103,7 +103,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Values/Explain/ValueExplainControl` | `explain_value`; `Values/Explain/CLAUDE.md` |
 | `Widgets/EditorLayout/EditorCommandControl` | `editor_commands`, `editor_command`; `control-editor-api.md` |
 | `Widgets/PanelAssets/PanelRootControl` | `editor_panels`, `editor_panel_set`: a panel's model by its asset, no root; `control-editor-api.md` |
-| `Games/AppControl` | `list_apps`, `switch_app`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay`; `Games/CLAUDE.md`, `run_until`: `control-qa-api.md`. The params of `perform_action` and `set_state` are the app's |
+| `Apps/AppControl` | `list_apps`, `switch_app`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay`; `Apps/CLAUDE.md`, `run_until`: `control-qa-api.md`. The params of `perform_action` and `set_state` are the app's |
 
 ## Adding a method
 

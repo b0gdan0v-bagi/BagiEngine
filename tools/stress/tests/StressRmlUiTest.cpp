@@ -1,5 +1,6 @@
 // The scene `rmlui`: it exists only in a build with the RmlUi host (STRESS_WITH_RMLUI). The settings and the game first, then the scene itself.
 
+#include <Apps/AppText.h>
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
@@ -16,7 +17,6 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
-#include <Games/AppText.h>
 #include <Stress/RmlUi/RmlUiField.h>
 #include <Stress/RmlUi/StressRmlUiComponent.h>
 #include <Stress/StressContext.h>

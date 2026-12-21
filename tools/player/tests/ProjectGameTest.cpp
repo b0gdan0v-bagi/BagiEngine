@@ -1,3 +1,4 @@
+#include <Apps/AppManager.h>
 #include <BECore/Bindings/BindingsComponent.h>
 #include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/Config/ContentVersion.h>
@@ -29,7 +30,6 @@
 #include <Common/TestFiles.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UILayoutMatrix.h>
-#include <Games/AppManager.h>
 #include <LuauHost/ScriptComponent.h>
 #include <Player/ProjectGame.h>
 #include <gtest/gtest.h>

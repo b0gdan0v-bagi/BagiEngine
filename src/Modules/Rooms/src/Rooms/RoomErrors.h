@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Games/ISeatedGame.h>
+#include <Apps/ISeatedGame.h>
 
 namespace BECore {
 

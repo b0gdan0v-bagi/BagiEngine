@@ -1,9 +1,9 @@
 #pragma once
 
+#include <Apps/SeatedRecords.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
-#include <Games/SeatedRecords.h>
 #include <Rooms/RoomRecords.h>
 #include <expected>
 

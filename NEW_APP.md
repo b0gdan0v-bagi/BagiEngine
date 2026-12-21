@@ -1,6 +1,6 @@
 # A new app in a repository of its own
 
-Adding an app is making a repository like **BagiEngine-Chess**: it lives in its own git repository and carries this engine as the git submodule `engine/`. The files to copy from Chess are named below. This guide is written for an agent that does the setup with the owner. What an app is (the `IApp`, the CMake functions, the scene, the config) is in [src/Modules/Games/CLAUDE.md](src/Modules/Games/CLAUDE.md), "Adding an app". This file covers the repository around it: git, the identity of the commits, the submodule, the shared skills and the todo store.
+Adding an app is making a repository like **BagiEngine-Chess**: it lives in its own git repository and carries this engine as the git submodule `engine/`. The files to copy from Chess are named below. This guide is written for an agent that does the setup with the owner. What an app is (the `IApp`, the CMake functions, the scene, the config) is in [src/Modules/Apps/CLAUDE.md](src/Modules/Apps/CLAUDE.md), "Adding an app". This file covers the repository around it: git, the identity of the commits, the submodule, the shared skills and the todo store.
 
 Names used below: `<Name>` is the app in CamelCase (`Chess`). The executable is `Bagi<Name>`, the module `<Name>Module` and the tests `<Name>Tests`. `<area>` is the id of the app in the todo store, in lower case (`chess`). `<repo>` is the repository name (`BagiEngine-<Name>`).
 
@@ -59,7 +59,7 @@ Copy them from BagiEngine-Chess and replace the names:
 
 | File | What it holds |
 |------|---------------|
-| `CMakeLists.txt` | the standalone block (`if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)` → `project(Bagi<Name>)` + `include(engine/cmake/BagiEngine.cmake)`), then `be_add_module`, `be_add_app_reflection`, `be_add_app_executable`, `be_add_app_tests` ([src/Modules/Games/CLAUDE.md](src/Modules/Games/CLAUDE.md), [.claude/rules/cmake-rules.md](.claude/rules/cmake-rules.md)) |
+| `CMakeLists.txt` | the standalone block (`if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)` → `project(Bagi<Name>)` + `include(engine/cmake/BagiEngine.cmake)`), then `be_add_module`, `be_add_app_reflection`, `be_add_app_executable`, `be_add_app_tests` ([src/Modules/Apps/CLAUDE.md](src/Modules/Apps/CLAUDE.md), [.claude/rules/cmake-rules.md](.claude/rules/cmake-rules.md)) |
 | `CMakePresets.json` | `{"version": 6, "cmakeMinimumRequired": {"major": 3, "minor": 31, "patch": 0}, "include": ["engine/CMakePresets.json"]}`; it defines no preset of its own and names no `targets` |
 | `.clang-format`, `.gitattributes` | copies of the engine's |
 | `.clang-format-ignore` | `engine/`, `build/`, `.venv/` (the format scripts run with `--root .`) |

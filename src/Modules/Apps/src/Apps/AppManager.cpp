@@ -1,5 +1,9 @@
 #include "AppManager.h"
 
+#include <Apps/AppControl.h>
+#include <Apps/AppsConfig.h>
+#include <Apps/ReplayControl.h>
+#include <Apps/SessionRecorder.h>
 #include <BECore/Bindings/BindingSources.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlService.h>
@@ -9,10 +13,6 @@
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Widgets/WidgetManager.h>
-#include <Games/AppControl.h>
-#include <Games/AppsConfig.h>
-#include <Games/ReplayControl.h>
-#include <Games/SessionRecorder.h>
 
 namespace BECore {
 

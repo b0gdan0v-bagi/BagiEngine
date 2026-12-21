@@ -1,3 +1,7 @@
+#include <Apps/AppControl.h>
+#include <Apps/AppManager.h>
+#include <Apps/ReplayFile.h>
+#include <Apps/SessionRecorder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Random/Rng.h>
 #include <BECore/ReplayTestGame.h>
@@ -9,10 +13,6 @@
 #include <Common/ReplayCheck.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Games/AppControl.h>
-#include <Games/AppManager.h>
-#include <Games/ReplayFile.h>
-#include <Games/SessionRecorder.h>
 #include <gtest/gtest-spi.h>
 #include <gtest/gtest.h>
 

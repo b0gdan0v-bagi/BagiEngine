@@ -1,5 +1,7 @@
 // The answers of the game methods are pinned as text: the bytes a client has always got (keys alphabetical, the version of the state after the call).
 
+#include <Apps/AppControl.h>
+#include <Apps/AppManager.h>
 #include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
@@ -10,8 +12,6 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
-#include <Games/AppControl.h>
-#include <Games/AppManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
