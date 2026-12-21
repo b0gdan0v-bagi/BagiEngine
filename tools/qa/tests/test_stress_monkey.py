@@ -18,7 +18,7 @@ WALK_KINDS = (KIND_ACTION, KIND_CLICK, KIND_STEP, KIND_RESET)
 
 
 def answer(scenes=SCENES):
-    return {"game": "Stress", "version": 1, "state": {"scene": "sprites", "count": 500, "language": "en", "maxCount": 1_000_000, "scenes": scenes}}
+    return {"app": "Stress", "version": 1, "state": {"scene": "sprites", "count": 500, "language": "en", "maxCount": 1_000_000, "scenes": scenes}}
 
 
 def set_count(count):

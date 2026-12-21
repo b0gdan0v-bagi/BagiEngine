@@ -45,7 +45,7 @@ namespace BECore {
         /// The answer of a call that changed the active game and says nothing else
         AppVersionAnswer MakeVersionAnswer(const ActiveGame& active) {
             AppVersionAnswer answer;
-            answer.game = active.game->GetName();
+            answer.app = active.game->GetName();
             answer.version = active.control->GetStateVersion();
             return answer;
         }
@@ -87,7 +87,7 @@ namespace BECore {
                 JsonWriter stateWriter(_state);
                 const bool hasState = active->control->WriteState(stateWriter).has_value() && stateWriter.IsComplete();
                 AppStateAnswer answer;
-                answer.game = active->game->GetName();
+                answer.app = active->game->GetName();
                 if (hasState) {
                     answer.state = JsonPayload::Text(_state);
                 }
@@ -106,12 +106,12 @@ namespace BECore {
             String _state;  // the text of the state being pushed; keeps its capacity
         };
 
-        /// `get_state` as a document, {"game", "state", "version"}, written into @p out (cleared first): what the `pointer` of `run_until` is evaluated against
+        /// `get_state` as a document, {"app", "state", "version"}, written into @p out (cleared first): what the `pointer` of `run_until` is evaluated against
         std::expected<void, ControlError> WriteStateDocument(const ActiveGame& active, String& out) {
             out.clear();
             JsonWriter writer(out);
             writer.BeginObject();
-            writer.Member("game", active.game->GetName());
+            writer.Member("app", active.game->GetName());
             writer.Key("state");
             if (auto written = active.control->WriteState(writer); !written) {
                 return std::unexpected(written.error());
@@ -178,7 +178,7 @@ namespace BECore {
             if (control == nullptr) {
                 AppManager::GetInstance().ResetActive();
                 AppVersionAnswer answer;
-                answer.game = game->GetName();
+                answer.app = game->GetName();
                 call.ReplyObject(answer);
                 return;
             }
@@ -198,7 +198,7 @@ namespace BECore {
             }
             const auto writeState = [&](JsonWriter& writer) { return active->control->WriteState(writer); };
             AppStateAnswer answer;
-            answer.game = active->game->GetName();
+            answer.app = active->game->GetName();
             answer.state = JsonPayload::Streamed(writeState);
             answer.version = active->control->GetStateVersion();
             call.ReplyObject(answer);
@@ -213,7 +213,7 @@ namespace BECore {
             const auto writeActions = [&](JsonWriter& writer) { return active->control->WriteActions(writer); };
             AppActionsAnswer answer;
             answer.actions = JsonPayload::Streamed(writeActions);
-            answer.game = active->game->GetName();
+            answer.app = active->game->GetName();
             answer.version = active->control->GetStateVersion();
             call.ReplyObject(answer);
         }
@@ -230,7 +230,7 @@ namespace BECore {
                 return;
             }
             AppActionAnswer answer;
-            answer.game = active->game->GetName();
+            answer.app = active->game->GetName();
             answer.outcome = JsonPayload::Text(outcome);
             answer.version = active->control->GetStateVersion();  // the one after the action
             call.ReplyObject(answer);
@@ -452,7 +452,7 @@ namespace BECore {
             answer.met = reason.has_value();
             answer.reason = reason;
             if (const auto active = FindActiveControllable()) {
-                answer.game = active->game->GetName();
+                answer.app = active->game->GetName();
                 answer.version = active->control->GetStateVersion();
             }
             return answer;

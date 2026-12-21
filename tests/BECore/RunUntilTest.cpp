@@ -186,7 +186,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(BoolOf(result, "met").value_or(false));
         EXPECT_EQ(IntOf(result, "frames").value_or(-1), 3);
         EXPECT_EQ(StringOf(result, "reason"), "pointer");
-        EXPECT_EQ(StringOf(result, "game"), "FakeControllable");
+        EXPECT_EQ(StringOf(result, "app"), "FakeControllable");
         EXPECT_EQ(IntOf(result, "version").value_or(-1), 1);
         EXPECT_EQ(IntOf(result, "frame").value_or(-1), 3);
     }
@@ -303,7 +303,7 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, PointerCanNameTheWholeAnswerOrTheVersion) {
-        const JsonView result = RunUntil(RunUntilParams(ConditionPointer("", R"({"game":"FakeControllable","state":{"counter":0},"version":0})")));
+        const JsonView result = RunUntil(RunUntilParams(ConditionPointer("", R"({"app":"FakeControllable","state":{"counter":0},"version":0})")));
 
         ASSERT_TRUE(result.IsObject());
         EXPECT_TRUE(BoolOf(result, "met").value_or(false));
@@ -396,7 +396,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(result.IsObject());
         EXPECT_TRUE(BoolOf(result, "met").value_or(false));
-        EXPECT_FALSE(MemberOf(result, "game").IsValid());
+        EXPECT_FALSE(MemberOf(result, "app").IsValid());
         EXPECT_FALSE(MemberOf(result, "version").IsValid());
     }
 

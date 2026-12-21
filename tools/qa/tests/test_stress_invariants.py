@@ -16,7 +16,7 @@ def module():
 
 
 def answer(version=1, scene="sprites", count=500, language="en", max_count=1_000_000):
-    return {"game": "Stress", "version": version, "state": {"scene": scene, "count": count, "language": language, "maxCount": max_count, "scenes": SCENES}}
+    return {"app": "Stress", "version": version, "state": {"scene": scene, "count": count, "language": language, "maxCount": max_count, "scenes": SCENES}}
 
 
 def names(violations):
@@ -43,7 +43,7 @@ def test_a_good_state_has_no_violation(module):
         (answer(count=2.5), "count_out_of_range"),
         (answer(count=True), "count_out_of_range"),
         (answer(language="de"), "language_unknown"),
-        ({"game": "Stress", "version": 1}, "state_shape"),
+        ({"app": "Stress", "version": 1}, "state_shape"),
     ],
 )
 def test_a_state_out_of_range_is_named(module, bad, expected):
@@ -61,7 +61,7 @@ def test_the_version_follows_the_state(module):
 def test_an_action_shows_what_was_asked(module):
     before, after = answer(version=1), answer(version=2, count=100)
     action = {"type": "set_count", "count": 100}
-    shown = {"game": "Stress", "version": 2, "outcome": {"scene": "sprites", "count": 100, "language": "en"}}
+    shown = {"app": "Stress", "version": 2, "outcome": {"scene": "sprites", "count": 100, "language": "en"}}
     assert module.check_action(action, shown, before, after) == []
     assert names(module.check_action(action, shown, before, answer(version=2, count=99))) == ["set_count_not_shown", "action_answer_differs"]
     assert names(module.check_action(action, {**shown, "outcome": {**shown["outcome"], "count": 99}}, before, after)) == ["action_answer_differs"]

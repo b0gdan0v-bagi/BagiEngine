@@ -62,12 +62,12 @@ namespace BECore::Tests {
 
             /// The answer to get_state with the counter of the fake and the version it has now
             static String StateReply(int counter) {
-                return Format(R"({{"id":{},"ok":true,"result":{{"game":"FakeControllable","state":{{"counter":{}}},"version":{}}}}})", kRequestId, counter, Fake().version);
+                return Format(R"({{"id":{},"ok":true,"result":{{"app":"FakeControllable","state":{{"counter":{}}},"version":{}}}}})", kRequestId, counter, Fake().version);
             }
 
             /// The answer to list_actions
             static String ActionsReply() {
-                return Format(R"({{"id":{},"ok":true,"result":{{"actions":[{{"type":"inc"}}],"game":"FakeControllable","version":{}}}}})", kRequestId, Fake().version);
+                return Format(R"({{"id":{},"ok":true,"result":{{"actions":[{{"type":"inc"}}],"app":"FakeControllable","version":{}}}}})", kRequestId, Fake().version);
             }
 
             ControlService service;
@@ -112,7 +112,7 @@ namespace BECore::Tests {
         service.EndFrame();
 
         ASSERT_EQ(pushes.size(), 1u);
-        EXPECT_EQ(pushes[0], Format(R"({{"data":{{"game":"FakeControllable","state":{{"counter":3}},"version":{}}},"event":"state_changed"}})", Fake().version));
+        EXPECT_EQ(pushes[0], Format(R"({{"data":{{"app":"FakeControllable","state":{{"counter":3}},"version":{}}},"event":"state_changed"}})", Fake().version));
     }
 
     TEST_F(AppControlWriterTest, AStateThatFailsLeavesStateOutOfThePushAndThePushStillGoes) {
@@ -124,12 +124,12 @@ namespace BECore::Tests {
         service.EndFrame();
 
         ASSERT_EQ(pushes.size(), 1u);
-        EXPECT_EQ(pushes[0], String(R"({"data":{"game":"FakeControllable","version":1},"event":"state_changed"})"));
+        EXPECT_EQ(pushes[0], String(R"({"data":{"app":"FakeControllable","version":1},"event":"state_changed"})"));
     }
 
     TEST_F(AppControlWriterTest, AnObserverOfRunUntilSeesStateChangedWithTheState) {
         service.EndFrame();  // records the version
-        service.Post(MakeRequestText(1, "run_until", R"({"condition":{"event":{"equal":{"game":"FakeControllable"},"name":"state_changed"}},"maxFrames":3})"),
+        service.Post(MakeRequestText(1, "run_until", R"({"condition":{"event":{"equal":{"app":"FakeControllable"},"name":"state_changed"}},"maxFrames":3})"),
                      [this](const String& text) { answers.emplace_back(text.c_str(), text.size()); });
         service.Drain();
         ASSERT_TRUE(answers.empty());  // deferred until a frame ends
@@ -161,7 +161,7 @@ namespace BECore::Tests {
         const JsonView state = MemberOf(seen[0].View(), "state");
         ASSERT_TRUE(state.IsObject());
         EXPECT_EQ(IntOf(state, "counter").value_or(-1), 6);
-        EXPECT_EQ(StringOf(seen[0].View(), "game"), String("FakeControllable"));
+        EXPECT_EQ(StringOf(seen[0].View(), "app"), String("FakeControllable"));
     }
 
     TEST_F(AppControlWriterTest, AGameThatCannotBeControlledPushesNothing) {

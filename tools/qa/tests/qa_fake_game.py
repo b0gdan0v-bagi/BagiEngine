@@ -88,7 +88,7 @@ def main() -> int:
         Path(editor_dir_out).write_text(os.environ.get("BAGI_EDITOR_DIR", "") + "\n", encoding="utf-8")
 
     def full_state() -> dict:
-        return {"game": "Fake", "version": state["version"], "state": {"count": state["count"]}}
+        return {"app": "Fake", "version": state["version"], "state": {"count": state["count"]}}
 
     def inc() -> None:
         state["count"] += 1
@@ -190,7 +190,7 @@ def main() -> int:
         if method == "get_state":
             return full_state()
         if method == "list_actions":
-            return {"game": "Fake", "version": state["version"], "actions": [{"type": "noop"}, {"type": "inc"}]}
+            return {"app": "Fake", "version": state["version"], "actions": [{"type": "noop"}, {"type": "inc"}]}
         if method == "perform_action":
             state["actions"] += 1
             number = state["actions"]
@@ -208,14 +208,14 @@ def main() -> int:
             if number == 1 and os.environ.get("QA_FAKE_LATE_WARNING"):
                 late.append("[Warning] [12:00:00.000] a late warning")
             if number == knob("QA_FAKE_QUIT_AT"):
-                raise QuitServer({"game": "Fake", "version": state["version"]})
-            return {"game": "Fake", "version": state["version"], "outcome": params}
+                raise QuitServer({"app": "Fake", "version": state["version"]})
+            return {"app": "Fake", "version": state["version"], "outcome": params}
         if method == "reset":
             if os.environ.get("QA_FAKE_REFUSE_RESET"):
                 raise FakeError("invalid_params", "no such start")
             state["count"] = params.get("count", 0)
             state["version"] += 1
-            return {"game": "Fake", "version": state["version"]}
+            return {"app": "Fake", "version": state["version"]}
         if method == "step":
             state["frame"] += params.get("frames", 1)
             return {"frame": state["frame"]}

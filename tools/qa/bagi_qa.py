@@ -256,7 +256,7 @@ class QaSession:
             raise error
         self._launched = True
         self.content_overlay = overlay
-        self.game = description.get("game")
+        self.game = description.get("app")
         self.flags = [HEADLESS_FLAG, MANUAL_CLOCK_FLAG, *([EDITOR_FLAG] if editor else []), *extra]
         if not replay:
             self._step(LAUNCH_SETTLE_FRAMES, None, ui=True)

@@ -19,7 +19,7 @@ For every game:
 
 A Python file whose path is in the game's `.claude/rules/qa-project.md`, loaded by `load_invariants(path)` by path, never through `sys.path` and without a byte-code cache. Every member is optional:
 
-- `check_state(answer, previous) -> list[Violation]`: `answer` is a full `get_state` result `{game, version, state}`, `previous` the last one or `None`.
+- `check_state(answer, previous) -> list[Violation]`: `answer` is a full `get_state` result `{app, version, state}`, `previous` the last one or `None`.
 - `check_action(action, result, before, after) -> list[Violation]`: `result` is the answer of the action (`None` when refused), `before` / `after` the `get_state` answers around it.
 - `monkey_moves(answer, moves) -> list[Move]`: the monkey's candidates (`answer` a full `get_state` result, `moves` the generic ones) with what is too slow dropped and the game's own added; `Move(kind, method, params, label)` is importable from `bagi_qa_checks`. A module that raises or returns anything but a list of `Move` leaves `moves` unchanged.
 - `EDITOR_CONTENT_FILES`, `EDITOR_GENERATED` (scene to the nodes whose children a component makes), `EDITOR_ADDED_DEFAULTS` (component type to the attributes Save adds or leaves out, with values).

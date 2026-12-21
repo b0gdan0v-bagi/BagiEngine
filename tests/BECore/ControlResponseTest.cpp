@@ -418,7 +418,7 @@ namespace BECore::Tests {
         const auto push = [this] {
             service.Publish("state_changed", [](JsonWriter& writer) {
                 writer.BeginObject();
-                writer.Member("game", "Stress");
+                writer.Member("app", "Stress");
                 writer.Member("version", 12);
                 writer.EndObject();
             });

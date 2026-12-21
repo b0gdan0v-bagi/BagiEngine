@@ -15,7 +15,7 @@ namespace BECore {
     struct ReplayRecordStartAnswer {
         BE_CLASS(ReplayRecordStartAnswer)
 
-        BE_REFLECT_FIELD PoolString game;
+        BE_REFLECT_FIELD PoolString app;
         BE_REFLECT_FIELD TextView path;
     };
 

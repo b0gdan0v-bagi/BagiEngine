@@ -19,7 +19,7 @@ def module():
 
 
 def answer(scene, scenes=SCENES):
-    return {"game": "Stress", "version": 1, "state": {"scene": scene, "count": 20, "language": "en", "maxCount": 1_000_000, "scenes": scenes}}
+    return {"app": "Stress", "version": 1, "state": {"scene": scene, "count": 20, "language": "en", "maxCount": 1_000_000, "scenes": scenes}}
 
 
 def set_count(count):

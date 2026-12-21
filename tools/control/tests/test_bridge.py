@@ -116,7 +116,7 @@ def test_the_client_and_a_game_session_work_through_the_bridge(bridge):
         assert client.call("perform_action", {"type": "swap"}) == {"method": "perform_action", "params": {"type": "swap"}}
     session = AppSession()
     try:
-        assert session.connect(port=port)["activeGame"] == "Fake"
+        assert session.connect(port=port)["activeApp"] == "Fake"
         assert session.call("get_state") == {"method": "get_state", "params": None}
     finally:
         session.close()

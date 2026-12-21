@@ -449,8 +449,8 @@ def test_the_calls_topic_tells_the_three_classes_and_follows_long_work_with_a_bo
 def test_the_native_start_tells_how_to_tell_the_kind_of_game():
     text = bagi_guide.read("start", NATIVE)
 
-    assert "gameType" in text and "ProjectGame" in text and "C++ game" in text
-    assert "gameType" in bagi_guide.read("tools", NATIVE)
+    assert "appType" in text and "ProjectGame" in text and "C++ game" in text
+    assert "appType" in bagi_guide.read("tools", NATIVE)
 
 
 def test_the_colour_example_and_the_empty_selection_are_in_the_tools_and_content_topics():

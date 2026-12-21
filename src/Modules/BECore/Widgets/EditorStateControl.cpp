@@ -35,7 +35,7 @@ namespace BECore {
             }
             const TypedRef game = roots.Resolve("game");
             if (game) {
-                answer.gameType = TextView(game.type->Name());
+                answer.appType = TextView(game.type->Name());
             }
             call.ReplyObject(answer);
         }
@@ -44,8 +44,8 @@ namespace BECore {
 
     void RegisterEditorStateControl(ControlService& service, EditorDocuments& documents) {
         service.RegisterHandler("editor_state", [&documents, &service](ControlCall& call) { HandleEditorState(call, documents, service.Roots()); });
-        service.DescribeMethod("editor_state", {"The documents of the editor panels (scene, node files, selected config, sprite library) with their unsaved flags, and gameType (the type of the "
-                                                "active game); fails with not_editor in the Game mode",
+        service.DescribeMethod("editor_state", {"The documents of the editor panels (scene, node files, selected config, sprite library) with their unsaved flags, and appType (the type of the "
+                                                "object of the control root); fails with not_editor in the Game mode",
                                                 {},
                                                 /*quiet=*/true});
     }

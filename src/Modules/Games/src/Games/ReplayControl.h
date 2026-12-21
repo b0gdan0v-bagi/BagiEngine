@@ -12,7 +12,7 @@ namespace BECore {
     /**
      * @brief Registers the methods of the replay file in @p service: `record_start`, `record_stop` and `replay`.
      *
-     * `record_start` ({path, title?} to {path, game}) starts SessionRecorder on the active game; its errors are no_active_app,
+     * `record_start` ({path, title?} to {path, app}) starts SessionRecorder on the active game; its errors are no_active_app,
      * not_controllable, unsupported (the game is not replayable) and invalid_params (a recording runs, or the path cannot be
      * written). `record_stop` answers {entries} and fails with invalid_params when no recording runs. The path is a path of
      * the host the game runs on.

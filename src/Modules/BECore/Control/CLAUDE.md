@@ -18,7 +18,7 @@ JSON text, one message per request.
 request   {"id": 1, "method": "perform_action", "params": {...}}     id: integer or string, required; params: object, optional
 response  {"id": 1, "ok": true,  "result": {...}}
           {"id": 1, "ok": false, "error": {"code": "illegal_action", "message": "..."}}
-push      {"event": "state_changed", "data": {"game": "Stress", "version": 12, "state": {...}}}
+push      {"event": "state_changed", "data": {"app": "Stress", "version": 12, "state": {...}}}
 ```
 
 The `id` is echoed as written; an unparsable request gets `"id": null`. Error codes are strings and part of the protocol (`ControlErrors`); a method adds its own. `ping` reports `ControlService::kProtocolVersion`: bump it on an incompatible format.

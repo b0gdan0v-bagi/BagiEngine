@@ -20,13 +20,13 @@ namespace BECore {
         BE_REFLECT_FIELD TextView path;
     };
 
-    /// `editor_state`; `gameType` is the reflected type name of the object of the control root `game`, left out when there is none
+    /// `editor_state`; `appType` is the reflected type name of the object of the control root `game`, left out when there is none
     struct EditorStateAnswer {
         BE_CLASS(EditorStateAnswer)
 
         BE_REFLECT_FIELD bool anyDirty = false;
+        BE_REFLECT_FIELD Optional<TextView> appType;
         BE_REFLECT_FIELD ArenaVector<EditorStateDocument> documents;
-        BE_REFLECT_FIELD Optional<TextView> gameType;
     };
 
 }  // namespace BECore

@@ -256,11 +256,11 @@ namespace BECore::Tests {
         constexpr int kListedItems = 20;
         constexpr int kTableEntries = 10;
 
-        /// The envelope of get_state: the result `{game, state, version}` with the state written by @p writeState
+        /// The envelope of get_state: the result `{app, state, version}` with the state written by @p writeState
         template <typename TWriteState>
         void WriteStateResult(JsonWriter& writer, TWriteState&& writeState) {
             writer.BeginObject();
-            writer.Member("game", kBenchGame);
+            writer.Member("app", kBenchGame);
             writer.Key("state");
             writeState(writer);
             writer.Member("version", kBenchVersion);
@@ -277,7 +277,7 @@ namespace BECore::Tests {
             writer.BeginObject();
             writer.Key("data");
             writer.BeginObject();
-            writer.Member("game", kBenchGame);
+            writer.Member("app", kBenchGame);
             writer.Key("state");
             writer.Raw(StringView(scratch.data(), scratch.size()));
             writer.Member("version", kBenchVersion);

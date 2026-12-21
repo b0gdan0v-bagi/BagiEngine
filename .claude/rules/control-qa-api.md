@@ -36,9 +36,9 @@ Additive to protocol version 1. The module: `src/Modules/BECore/Control/CLAUDE.m
 
 ## `run_until`
 
-`{condition, maxFrames?, dt?}` to `{met, frames, reason?, game?, version?, <the clock of step>}`; registered by `RegisterAppControl` (it reads the state of the active game). `condition` has exactly one of:
+`{condition, maxFrames?, dt?}` to `{met, frames, reason?, app?, version?, <the clock of step>}`; registered by `RegisterAppControl` (it reads the state of the active game). `condition` has exactly one of:
 
-- `{"pointer": "/state/score", "equals": <json>}`: the RFC 6901 pointer into what `get_state` answers (`{game, version, state}`; `""` is the whole document) equals the value (JSON equality: `true` is not `1`). A path that leads nowhere is "not met", not an error; a pointer that is not syntactically a pointer is `invalid_params`.
+- `{"pointer": "/state/score", "equals": <json>}`: the RFC 6901 pointer into what `get_state` answers (`{app, version, state}`; `""` is the whole document) equals the value (JSON equality: `true` is not `1`). A path that leads nowhere is "not met", not an error; a pointer that is not syntactically a pointer is `invalid_params`.
 - `{"versionMoved": true}`: the state version of the active game differs from the one when the call began.
 - `{"event": {"name": "state_changed", "equal"?: {member: value}}}`: a push of that name whose `data` has these members arrives after the call began (also with no event sink).
 

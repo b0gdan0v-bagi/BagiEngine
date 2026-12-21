@@ -159,7 +159,7 @@ def test_a_session_reaches_its_tab_over_a_channel_of_its_own(link, caplog):
     page = link.page(hub, "secret-user-id", result={"secret": "content"})
     session = AppSession(client_name="agentchat", client_factory=functools.partial(TabClient, hub, "secret-user-id"))
 
-    assert session.connect()["game"] == "Fake"
+    assert session.connect()["app"] == "Fake"
     assert session.call("scene_tree", {"node": "A"}) == {"secret": "content"}
     assert page.next_request() == ("1", {"id": 4, "method": "scene_tree", "params": {"node": "A"}})
     session.close()

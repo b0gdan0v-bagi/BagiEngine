@@ -114,22 +114,22 @@ namespace BECore::Tests {
         AppManager::GetInstance().SwitchTo("FakePlain"_intern);
         const String plain = Ask("reset");
 
-        EXPECT_TRUE(Same(controllable, R"json({"id":1,"ok":true,"result":{"game":"FakeControllable","version":1}})json")) << controllable.c_str();
-        EXPECT_TRUE(Same(plain, R"json({"id":2,"ok":true,"result":{"game":"FakePlain"}})json")) << plain.c_str();
+        EXPECT_TRUE(Same(controllable, R"json({"id":1,"ok":true,"result":{"app":"FakeControllable","version":1}})json")) << controllable.c_str();
+        EXPECT_TRUE(Same(plain, R"json({"id":2,"ok":true,"result":{"app":"FakePlain"}})json")) << plain.c_str();
     }
 
     TEST_F(AppControlReplyTest, SetStateAnswersTheGameAndTheNewVersion) {
         const String text = Ask("set_state", R"({"counter":41})");
 
-        EXPECT_TRUE(Same(text, R"json({"id":1,"ok":true,"result":{"game":"FakeControllable","version":1}})json")) << text.c_str();
+        EXPECT_TRUE(Same(text, R"json({"id":1,"ok":true,"result":{"app":"FakeControllable","version":1}})json")) << text.c_str();
     }
 
     TEST_F(AppControlReplyTest, PerformActionAnswersTheOutcomeAndTheVersionAfterTheAction) {
         const String first = Ask("perform_action", R"({"type":"inc"})");
         const String second = Ask("perform_action", R"({"type":"inc"})");
 
-        EXPECT_TRUE(Same(first, R"json({"id":1,"ok":true,"result":{"game":"FakeControllable","outcome":{"counter":1},"version":1}})json")) << first.c_str();
-        EXPECT_TRUE(Same(second, R"json({"id":2,"ok":true,"result":{"game":"FakeControllable","outcome":{"counter":2},"version":2}})json")) << second.c_str();
+        EXPECT_TRUE(Same(first, R"json({"id":1,"ok":true,"result":{"app":"FakeControllable","outcome":{"counter":1},"version":1}})json")) << first.c_str();
+        EXPECT_TRUE(Same(second, R"json({"id":2,"ok":true,"result":{"app":"FakeControllable","outcome":{"counter":2},"version":2}})json")) << second.c_str();
     }
 
     TEST_F(AppControlReplyTest, RunUntilAnswersTheClockAndTheGameWhenAPointerIsMet) {
@@ -139,7 +139,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Same(
             text,
-            R"json({"id":1,"ok":true,"result":{"deltaTime":0.0,"fixedDeltaTime":0.01666666753590107,"frame":0,"frames":0,"game":"FakeControllable","met":true,"reason":"pointer","totalTime":0.0,"version":0}})json"))
+            R"json({"id":1,"ok":true,"result":{"app":"FakeControllable","deltaTime":0.0,"fixedDeltaTime":0.01666666753590107,"frame":0,"frames":0,"met":true,"reason":"pointer","totalTime":0.0,"version":0}})json"))
             << text.c_str();
     }
 
@@ -151,7 +151,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Same(
             text,
-            R"json({"id":1,"ok":true,"result":{"deltaTime":0.015625,"fixedDeltaTime":0.01666666753590107,"frame":2,"frames":1,"game":"FakeControllable","met":true,"reason":"versionMoved","totalTime":0.03125,"version":1}})json"))
+            R"json({"id":1,"ok":true,"result":{"app":"FakeControllable","deltaTime":0.015625,"fixedDeltaTime":0.01666666753590107,"frame":2,"frames":1,"met":true,"reason":"versionMoved","totalTime":0.03125,"version":1}})json"))
             << text.c_str();
     }
 
@@ -160,7 +160,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Same(
             text,
-            R"json({"id":1,"ok":true,"result":{"deltaTime":0.015625,"fixedDeltaTime":0.01666666753590107,"frame":2,"frames":2,"game":"FakeControllable","met":false,"totalTime":0.03125,"version":0}})json"))
+            R"json({"id":1,"ok":true,"result":{"app":"FakeControllable","deltaTime":0.015625,"fixedDeltaTime":0.01666666753590107,"frame":2,"frames":2,"met":false,"totalTime":0.03125,"version":0}})json"))
             << text.c_str();
     }
 

@@ -22,7 +22,7 @@ namespace BECore {
 
     /// Events that the game layer pushes to the clients of the control API
     namespace AppControlEvents {
-        /// {"game", "version", "state"}: the state version of the active game moved (published at the end of a frame)
+        /// {"app", "version", "state"}: the state version of the active game moved (published at the end of a frame)
         inline constexpr StringView kStateChanged = "state_changed";
     }  // namespace AppControlEvents
 

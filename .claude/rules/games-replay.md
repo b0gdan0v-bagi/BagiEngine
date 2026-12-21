@@ -28,7 +28,7 @@ Line 1 is the header; `replay` is the format version (a reader refuses another n
 | Where | What |
 |-------|------|
 | `--record=FILE` | records the active game from the start; needs no control API. A bad value or a game that cannot is one log error and no recording; a recording that still runs is closed in `AppManager::Shutdown()` |
-| `record_start` `{path, title?}` | to `{path, game}`; `no_active_app`, `not_controllable`, `unsupported`, `invalid_params` (a bad path, a recording runs) |
+| `record_start` `{path, title?}` | to `{path, app}`; `no_active_app`, `not_controllable`, `unsupported`, `invalid_params` (a bad path, a recording runs) |
 | `record_stop` | to `{entries}`; `invalid_params` when none runs |
 | `replay` `{path}` | plays the file on the manual clock: for every entry it steps the gap, then applies the entry through the adapter (never through the recorder, so a replay does not record). `{ok: true, entries, frames}` and the clock of `step`, or `{ok: false, mismatch}`: a mismatch is a result like `met: false` of `run_until`, not an error. `invalid_params` (no path, a file that cannot be read or parsed, with its line; a file of another game; a recording runs), `no_active_app`, `not_controllable`, `unsupported`, `replay_needs_manual_clock` |
 | `--replay=FILE`, `--replay-exit` | `Application` posts `replay` once the game is up; they need `--control` and `--manual-clock`, and `--replay-exit` needs `--replay=`. The exit code is 0 for a played replay, 1 for a mismatch or an error; with `--replay-exit` the application then quits, without it the game stays up on the manual clock to look at |

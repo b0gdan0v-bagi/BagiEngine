@@ -73,4 +73,4 @@ def test_launch_by_preset_names_the_missing_file(session, monkeypatch, tmp_path)
 def test_launch_by_preset_starts_the_game_of_that_folder(session, monkeypatch, tmp_path):
     write_executable(tmp_path / "build" / "p" / "bin" / "G", run_script(FAKE_GAME))
     monkeypatch.setattr(app_process, "REPOSITORY_ROOT", tmp_path)
-    assert session.launch(preset="p", app="G")["activeGame"] == "Fake"
+    assert session.launch(preset="p", app="G")["activeApp"] == "Fake"

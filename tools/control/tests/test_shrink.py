@@ -126,7 +126,7 @@ def test_shrink_writes_the_shortest_scenario_that_still_fails(fake_game_exe, tmp
     bad = {"method": "perform_action", "params": {"type": "bad"}, "expect": {"error": "game_over"}}
     path = write(
         tmp_path,
-        {"method": "get_state", "expect": {"equal": {"game": "Fake"}}},
+        {"method": "get_state", "expect": {"equal": {"app": "Fake"}}},
         {"method": "perform_action", "params": {"type": "noop"}, "expect": {"versionStep": 1}},
         {"method": "step", "params": {"frames": 2}},
         {"method": "perform_action", "params": {"type": "noop"}, "expect": {"versionStep": 1}},

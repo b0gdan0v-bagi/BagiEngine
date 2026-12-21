@@ -147,17 +147,17 @@ namespace BECore::Tests {
         EXPECT_FALSE(collected[0].dirty) << "the earlier source wins";
     }
 
-    TEST_F(EditorStateControlTest, GameTypeIsTheReflectedTypeOfTheGameRoot) {
+    TEST_F(EditorStateControlTest, AppTypeIsTheReflectedTypeOfTheGameRoot) {
         EditorStateDocument game;
         _service.Roots().Register("game", ControlRoot{[&game] { return TypedRef::Of(game); }});
 
         const ControlReply reply = Call();
 
         ASSERT_TRUE(reply.IsOk());
-        EXPECT_EQ(StringOf(reply.Result(), "gameType"), "EditorStateDocument");
+        EXPECT_EQ(StringOf(reply.Result(), "appType"), "EditorStateDocument");
     }
 
-    TEST_F(EditorStateControlTest, GameTypeIsLeftOutWithoutAnObjectOfTheGameRoot) {
+    TEST_F(EditorStateControlTest, AppTypeIsLeftOutWithoutAnObjectOfTheGameRoot) {
         _service.Roots().Register("game", ControlRoot{[] { return TypedRef{}; }});
 
         const ControlReply reply = Call();

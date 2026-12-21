@@ -83,7 +83,7 @@ def selected_app(games: Any) -> str | None:
 
 
 def pointer_equals(pointer: str, equals: Any) -> dict[str, Any]:
-    """A `run_until` condition: the JSON pointer into what get_state answers (`{game, version, state}`, e.g. "/state/score") equals `equals`."""
+    """A `run_until` condition: the JSON pointer into what get_state answers (`{app, version, state}`, e.g. "/state/score") equals `equals`."""
     return {"pointer": pointer, "equals": equals}
 
 
@@ -152,7 +152,7 @@ class AppSession:
         The game is given either as `exe` (a path) or as `preset` + `app` (build/<preset>/bin/<app>, see preset_executable); exactly one of the two.
         `window` ("WxH" in window units) and `density` are the start size and pixel density of a headless window (`--window=`, `--density=`), which
         set_window changes later. `editor` starts the game in the Editor run mode (`--editor`; a build without the editor runs Game: `status.runMode` says which).
-        An editor starts with its scenes edited (`status.playState` `Edit`): no game is active until `call("play")`, and the answer's `game` names the one it is on.
+        An editor starts with its scenes edited (`status.playState` `Edit`): no game is active until `call("play")`, and the answer's `app` names the one it is on.
         `content_overlay` is a folder (made when missing) that every write through the config save, the node-file save and the mounted paths goes into instead of the content files, in either run mode (`--content-overlay=`; the Generate panel's presets and sets are not redirected); it has to lie outside every git work tree, so that a QA session never leaves a change
         in a repository, and it is not part of a recording's header (a path of this machine). `project` is a project folder for the game to run
         (`--project=`), not part of the header for the same reason. `extra` are more start flags for the game. `record` is the path of a scenario file to record the session to (start_recording).
@@ -505,13 +505,13 @@ class AppSession:
             raise SessionError("no game is connected: call launch_app or connect first")
         if self._recording is not None:
             raise SessionError(f"already recording to {self._recording.path}; call record_stop first")
-        game = selected_app(self._call_raw("list_apps"))
-        if not game:
+        app = selected_app(self._call_raw("list_apps"))
+        if not app:
             raise SessionError("the game reports no active game, so the scenario header cannot name it")
         flags = self._flags if self._flags is not None else (["--manual-clock"] if self._call_raw("status").get("manualClock") else [])
-        header = scenario.Header(scenario.SCENARIO_VERSION, game, list(flags))
+        header = scenario.Header(scenario.SCENARIO_VERSION, app, list(flags))
         self._recording = _Recording(target.expanduser().resolve(), expect, header, scenario.VersionTracker(), [])
-        answer: dict[str, Any] = {"path": str(self._recording.path), "expect": expect, "game": game, "flags": header.flags}
+        answer: dict[str, Any] = {"path": str(self._recording.path), "expect": expect, "app": app, "flags": header.flags}
         if self._app is None:
             answer["note"] = "this game was not started by the session, so it may be past its start: the file replays from a fresh start of the game"
         elif self._calls_made > 0:
@@ -564,7 +564,7 @@ class AppSession:
         games = self._call_raw("list_apps")
         members = games if isinstance(games, dict) else {}  # the other end of a tab link is a page, which may answer any shape
         status = self._call_raw("status")
-        return {"port": port, "status": status, "game": selected_app(games), "activeGame": members.get("active"), "games": members.get("apps", [])}
+        return {"port": port, "status": status, "app": selected_app(games), "activeApp": members.get("active"), "apps": members.get("apps", [])}
 
     @classmethod
     def _wait_timeout(cls, method: str, params: dict[str, Any] | None) -> float | None:

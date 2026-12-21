@@ -49,7 +49,7 @@ namespace BECore {
             }
 
             ReplayRecordStartAnswer answer;
-            answer.game = game->GetName();
+            answer.app = game->GetName();
             answer.path = TextView(StringView(*path));
             call.ReplyObject(answer);
         }

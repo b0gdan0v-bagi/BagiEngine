@@ -230,7 +230,7 @@ def main() -> int:
 
     def raise_version() -> None:
         state["version"] += 1
-        publish("state_changed", {"game": "Fake", "version": state["version"]})
+        publish("state_changed", {"app": "Fake", "version": state["version"]})
 
     def tick() -> None:
         """One frame: the counter moves and the "later" actions that are due take effect."""
@@ -354,7 +354,7 @@ def main() -> int:
             tick()
             frames += 1
             reason = met()
-        answer = {"met": reason is not None, "frames": frames, **clock(), "game": "Fake", "version": state["version"]}
+        answer = {"met": reason is not None, "frames": frames, **clock(), "app": "Fake", "version": state["version"]}
         if reason is not None:
             answer["reason"] = reason
         return answer
@@ -382,9 +382,9 @@ def main() -> int:
             games = {"apps": [{"name": "Fake", "controllable": True}]}
             return games if editing["now"] else {"active": "Fake", **games}
         if method == "get_state":
-            return {"game": "Fake", "version": state["version"], "state": {"flags": flags, "imguiEvents": list(imgui_events)}}
+            return {"app": "Fake", "version": state["version"], "state": {"flags": flags, "imguiEvents": list(imgui_events)}}
         if method == "list_actions":
-            return {"game": "Fake", "version": state["version"], "actions": [{"type": "noop"}]}
+            return {"app": "Fake", "version": state["version"], "actions": [{"type": "noop"}]}
         if method == "perform_action":
             if (params or {}).get("type") == "bad":
                 raise FakeError("illegal_action", "not allowed")
@@ -394,9 +394,9 @@ def main() -> int:
                 editor_scene["dirty"] = True
             if (params or {}).get("type") == "later":
                 later.append(frame["count"] + (params or {}).get("frames", 1))
-                return {"game": "Fake", "version": state["version"], "outcome": params}
+                return {"app": "Fake", "version": state["version"], "outcome": params}
             raise_version()
-            return {"game": "Fake", "version": state["version"], "outcome": params}
+            return {"app": "Fake", "version": state["version"], "outcome": params}
         if method == "editor_state":
             return editor_state()
         if method == "warn":

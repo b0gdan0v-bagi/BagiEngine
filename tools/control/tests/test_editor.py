@@ -31,7 +31,7 @@ def test_an_editor_that_edits_runs_no_game_and_the_description_still_names_it(fa
     game = AppSession()
     try:
         description = game.launch(str(fake_game_exe), editor=True)
-        assert (description["game"], description["activeGame"]) == ("Fake", None)
+        assert (description["app"], description["activeApp"]) == ("Fake", None)
         assert description["status"]["playState"] == "Edit"
     finally:
         game.close()

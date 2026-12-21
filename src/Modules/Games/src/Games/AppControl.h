@@ -22,7 +22,7 @@ namespace BECore {
      *
      * get_state, list_actions and the push write the state and the actions through IControllableApp::WriteState / WriteActions, with no tree.
      *
-     * It also installs a frame end hook that pushes {"event":"state_changed","data":{"game","version","state"}} when the state
+     * It also installs a frame end hook that pushes {"event":"state_changed","data":{"app","version","state"}} when the state
      * version of the active game moved (an action, a reset, a click of a person); see AppControlEvents.
      *
      * It registers the control root `game`, the active game as a `TypedRef`, for the by-name methods.

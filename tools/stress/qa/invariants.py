@@ -76,7 +76,7 @@ def check_state(answer, previous):
 
 
 def check_action(action, result, before, after):
-    """A refused action changes nothing; an accepted one shows what was asked, in its outcome (`result` is the whole answer: game, outcome, version) and in the state."""
+    """A refused action changes nothing; an accepted one shows what was asked, in its outcome (`result` is the whole answer: app, outcome, version) and in the state."""
     found = []
     state_before, state_after = before.get("state", {}), after.get("state", {})
     if result is None:

@@ -30,7 +30,7 @@ def play(fake_game_exe: Path, path: Path, *extra: str) -> int:
 def test_a_passing_scenario_exits_zero_and_counts_the_calls(fake_game_exe, tmp_path, capsys):
     path = write(
         tmp_path,
-        {"method": "get_state", "expect": {"equal": {"game": "Fake"}, "pointers": {"/state/flags/0": "--control"}}},
+        {"method": "get_state", "expect": {"equal": {"app": "Fake"}, "pointers": {"/state/flags/0": "--control"}}},
         {"method": "perform_action", "params": ACTION, "expect": {"versionStep": 1, "pointers": {"/outcome/type": "noop"}}},
         {"method": "perform_action", "params": {"type": "bad"}, "expect": {"error": "illegal_action"}},
         {"method": "step", "params": {"frames": 3}, "expect": {"result": {"frame": 3}}},
@@ -57,7 +57,7 @@ def test_a_failing_version_step_names_the_line_the_call_the_expected_and_the_act
 
 def test_a_blank_line_does_not_shift_the_line_number_of_a_failure(fake_game_exe, tmp_path, capsys):
     path = write(tmp_path, {"method": "get_state"})
-    path.write_text(path.read_text() + "\n\n" + json.dumps({"method": "get_state", "expect": {"equal": {"game": "Other"}}}) + "\n")
+    path.write_text(path.read_text() + "\n\n" + json.dumps({"method": "get_state", "expect": {"equal": {"app": "Other"}}}) + "\n")
     assert play(fake_game_exe, path) == EXIT_FAILED
     assert f"FAILED {path}:5  get_state" in capsys.readouterr().out
 

@@ -119,7 +119,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(started.IsOk());
         const JsonView startedResult = started.Result();
         ASSERT_TRUE(startedResult.IsObject());
-        EXPECT_EQ(StringOf(startedResult, "game"), "ReplayTest");
+        EXPECT_EQ(StringOf(startedResult, "app"), "ReplayTest");
         EXPECT_EQ(StringOf(startedResult, "path"), PathText());
 
         ASSERT_TRUE(Call("reset", R"({"seed":9})").IsOk());
@@ -146,7 +146,7 @@ namespace BECore::Tests {
     TEST_F(ReplayControlTest, TheRecordingAnswersHaveExactlyTheirKeys) {
         const ControlReply started = Call("record_start", PathParams());
         ASSERT_TRUE(started.IsOk());
-        EXPECT_EQ(KeysOf(started.Result()), (Vector<String>{"game", "path"}));
+        EXPECT_EQ(KeysOf(started.Result()), (Vector<String>{"app", "path"}));
 
         ASSERT_TRUE(Call("reset", R"({"seed":9})").IsOk());
         const ControlReply stopped = Call("record_stop");

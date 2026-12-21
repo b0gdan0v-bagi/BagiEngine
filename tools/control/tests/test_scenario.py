@@ -214,8 +214,8 @@ def test_result_is_the_whole_answer():
 
 
 def test_equal_checks_members_of_the_answer():
-    assert evaluate({"equal": {"game": "G", "version": 3}}, ok({"game": "G", "version": 3, "more": 1})) is None
-    failure = evaluate({"equal": {"game": "G", "version": 3}}, ok({"game": "G", "version": 4}))
+    assert evaluate({"equal": {"app": "G", "version": 3}}, ok({"app": "G", "version": 3, "more": 1})) is None
+    failure = evaluate({"equal": {"app": "G", "version": 3}}, ok({"app": "G", "version": 4}))
     assert (failure.expectation, failure.expected, failure.actual) == ("equal", "version = 3", "version = 4")
     assert evaluate({"equal": {"x": 1}}, ok({})).actual == "x = <absent>"
     assert evaluate({"equal": {"x": 1}}, ok([1])).actual == "x = <absent>"
@@ -241,7 +241,7 @@ def test_version_step_is_relative_and_not_checked_without_a_version_before():
 
 
 def test_event_needs_a_matching_push_among_those_taken():
-    push = {"event": "state_changed", "data": {"version": 5, "game": "G"}}
+    push = {"event": "state_changed", "data": {"version": 5, "app": "G"}}
     other = {"event": "log", "data": {}}
     expect = {"event": {"name": "state_changed", "equal": {"version": 5}}}
     assert evaluate(expect, ok(events=[other, push])) is None

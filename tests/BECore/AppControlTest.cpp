@@ -409,7 +409,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(Succeeded(response));
         const JsonView result = Result(response);
         ASSERT_TRUE(result.IsObject());
-        EXPECT_EQ(StringOf(result, "game"), String("FakeControllable"));
+        EXPECT_EQ(StringOf(result, "app"), String("FakeControllable"));
         EXPECT_EQ(IntOf(result, "version"), 9);
         const JsonView state = MemberOf(result, "state");
         ASSERT_TRUE(state.IsObject());
@@ -520,7 +520,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(Succeeded(response));
         EXPECT_EQ(Find<FakePlainGame>()->resetCalls, 1);
-        EXPECT_EQ(StringOf(Result(response), "game"), String("FakePlain"));
+        EXPECT_EQ(StringOf(Result(response), "app"), String("FakePlain"));
         EXPECT_FALSE(MemberOf(Result(response), "version").IsValid());  // it has no version to report
     }
 
@@ -592,7 +592,7 @@ namespace BECore::Tests {
         EXPECT_EQ(EventName(collector.events[0]), "state_changed");
         const JsonView data = EventData(collector.events[0]);
         ASSERT_TRUE(data.IsObject());
-        EXPECT_EQ(StringOf(data, "game"), String("FakeControllable"));
+        EXPECT_EQ(StringOf(data, "app"), String("FakeControllable"));
         EXPECT_EQ(IntOf(data, "version").value_or(-1), 1);
         const JsonView state = MemberOf(data, "state");
         ASSERT_TRUE(state.IsObject());

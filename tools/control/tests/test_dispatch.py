@@ -28,11 +28,11 @@ def echo_handler(method: str, params: dict | None):
     if method == "list_apps":
         return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
     if method == "get_state":
-        return {"game": "Fake", "version": 3, "state": {"board": "x"}}
+        return {"app": "Fake", "version": 3, "state": {"board": "x"}}
     if method == "perform_action":
         if (params or {}).get("type") == "bad":
             raise FakeError("illegal_action", "not allowed")
-        return {"game": "Fake", "version": 4, "outcome": params}
+        return {"app": "Fake", "version": 4, "outcome": params}
     if method == "step":
         return {"frame": 8, "params": params}
     if method in ("play", "stop"):
@@ -122,7 +122,7 @@ def test_connect_describes_the_game(session, server):
     description = session.connect(port=server.port)
     assert description["port"] == server.port
     assert description["status"] == {"frame": 7, "manualClock": True}
-    assert description["activeGame"] == "Fake"
+    assert description["activeApp"] == "Fake"
     assert session.is_connected
 
 
@@ -236,7 +236,7 @@ def test_a_game_that_was_only_connected_to_has_no_log(session, server):
 
 def test_launch_runs_the_game_headless_on_the_manual_clock(session, fake_game_exe):
     description = session.launch(str(fake_game_exe))
-    assert description["activeGame"] == "Fake"
+    assert description["activeApp"] == "Fake"
     assert description["status"]["manualClock"] is True
     assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock"]
     assert "listening on" in session.app_log()

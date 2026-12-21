@@ -291,10 +291,10 @@ Describes one reflected type: `{name, parent?, bases, purpose, icon, abstract, c
 ## editor_state
 <!-- keywords: editor_state, editor state, unsaved, dirty, documents -->
 
-The unsaved changes of the editor panels, and the kind of game: `{anyDirty, documents, gameType?}`, the documents sorted by `id`.
+The unsaved changes of the editor panels, and the kind of game: `{anyDirty, documents, appType?}`, the documents sorted by `id`.
 
 - A document is `{id, kind, name, dirty, path, file}`: `kind` is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or `doc_save`, for a document no panel holds) would write; `path` is the virtual path (`config/SceneConfig.xml`) and `file` the real file a save writes (the copy in the `content_overlay`, when one was given).
-- `gameType` is the type of the active game: `ProjectGame` is a data-only game, any other a C++ game (topic `start`, recipe "Which game is open"). Left out when no game is active, which is the editing mode: it is there while the game plays.
+- `appType` is the type of the active game: `ProjectGame` is a data-only game, any other a C++ game (topic `start`, recipe "Which game is open"). Left out when no game is active, which is the editing mode: it is there while the game plays.
 - A game in the Game run mode is an error.
 
 ## script_list

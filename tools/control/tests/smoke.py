@@ -156,7 +156,7 @@ def check_state_push(client: BagiControlClient, action_outcome: dict) -> None:
     """The push that follows an action: the same version and the same state that get_state gives."""
     event = wait_for_event(client, "state_changed", action_outcome["version"])
     data = event["data"]
-    check(data["game"] == action_outcome["game"], f"state_changed is about the game '{data['game']}', the action was in '{action_outcome['game']}'")
+    check(data["app"] == action_outcome["app"], f"state_changed is about the game '{data['app']}', the action was in '{action_outcome['app']}'")
     check(data["state"] == client.call("get_state")["state"], "state_changed carries another state than get_state")
 
 

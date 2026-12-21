@@ -26,12 +26,12 @@ class Game:
         if method == "list_apps":
             return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
         if method == "get_state":
-            return {"game": "Fake", "version": self.version, "state": {"board": "x"}}
+            return {"app": "Fake", "version": self.version, "state": {"board": "x"}}
         if method == "perform_action":
             if (params or {}).get("type") == "bad":
                 raise FakeError("illegal_action", "not allowed")
             self.version += self.stride
-            return {"game": "Fake", "version": self.version, "outcome": params}
+            return {"app": "Fake", "version": self.version, "outcome": params}
         if method == "step":
             return {"frame": 8}
         if method == "screenshot":
@@ -80,7 +80,7 @@ def test_a_recorded_session_has_a_header_and_a_line_per_call(session, game, tmp_
     path = tmp_path / "play.jsonl"
     session.connect(port=game.port)
     answer = session.start_recording(str(path))
-    assert answer["game"] == "Fake" and answer["flags"] == ["--manual-clock"] and answer["path"] == str(path.resolve())
+    assert answer["app"] == "Fake" and answer["flags"] == ["--manual-clock"] and answer["path"] == str(path.resolve())
     assert "note" in answer  # a game that was only connected to may be past its start
     assert session.is_recording
 
@@ -134,7 +134,7 @@ def test_full_mode_records_the_answers_and_reduces_a_screenshot(session, game, t
     text = path.read_text(encoding="utf-8")
     assert "PNG" not in text and "png_base64" not in text
     expects = [step.expect for step in load(path)[1]]
-    assert expects[0] == {"result": {"game": "Fake", "version": 3, "state": {"board": "x"}}}
+    assert expects[0] == {"result": {"app": "Fake", "version": 3, "state": {"board": "x"}}}
     assert expects[1]["versionStep"] == 1 and expects[1]["result"]["outcome"] == {"type": "move"}
     assert expects[2] == {"equal": {"width": 2, "height": 1}}
 

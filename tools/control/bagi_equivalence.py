@@ -87,8 +87,8 @@ def play_side(side: Side, exe: Path, header: scenario.Header, path: Path, calls:
         except SessionError as error:
             run.failures.append(f"the game did not start: {error}")
             return run
-        if description.get("game") != header.game:
-            run.failures.append(f"the game that started is {description.get('game')!r}, the scenario names {header.game!r}")
+        if description.get("app") != header.game:
+            run.failures.append(f"the game that started is {description.get('app')!r}, the scenario names {header.game!r}")
             return run
         _play_calls(session, side, path, calls, run)
         try:

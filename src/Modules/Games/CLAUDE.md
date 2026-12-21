@@ -16,12 +16,12 @@ A program or a model plays a game through `IControllableApp` (`Games/IControllab
 |--------|--------|--------|
 | `list_apps` | none | `{"active": name, "apps": [{"name", "scene", "controllable"}]}`; `active` is left out when no app is active |
 | `switch_app` | `{"name"}` | `{"active"}` (while editing: the selected game, not started) |
-| `reset` | the game's options (e.g. a seed) | `{"game", "version"}`; a game that is not controllable gets a plain `IApp::Reset()` and no version |
-| `get_state` | none | `{"game", "version", "state"}` |
-| `list_actions` | none | `{"game", "version", "actions": [..]}` |
-| `perform_action` | the action object itself, one of `actions` | `{"game", "version", "outcome"}` (`version` is the one after the action) |
-| `set_state` | the game's state (Chess: `{"fen"}`) | `{"game", "version"}` |
-| `run_until` | `{condition, maxFrames?, dt?}`: a state pointer equals a value, the version moved, or an event arrived | `{met, frames, reason?, game?, version?}` and the clock of `step`; the limit is `met: false` (`.claude/rules/control-qa-api.md`) |
+| `reset` | the game's options (e.g. a seed) | `{"app", "version"}`; a game that is not controllable gets a plain `IApp::Reset()` and no version |
+| `get_state` | none | `{"app", "version", "state"}` |
+| `list_actions` | none | `{"app", "version", "actions": [..]}` |
+| `perform_action` | the action object itself, one of `actions` | `{"app", "version", "outcome"}` (`version` is the one after the action) |
+| `set_state` | the game's state (Chess: `{"fen"}`) | `{"app", "version"}` |
+| `run_until` | `{condition, maxFrames?, dt?}`: a state pointer equals a value, the version moved, or an event arrived | `{met, frames, reason?, app?, version?}` and the clock of `step`; the limit is `met: false` (`.claude/rules/control-qa-api.md`) |
 
 - Error codes of the methods and of a game: `AppControlErrors` in `IControllableApp.h`; a bad parameter is `ControlErrors::kInvalidParams`.
 - The control root `game` (`Control/CLAUDE.md`, `ControlRoots`) is the active game by its most derived type, empty when none is active. It keeps `allowInterning` off, so a client cannot grow the `PoolString` pool. A game adds what a client may do beyond the table by marking a method of its `IApp` `BE_FUNCTION` (`call_method`) and a field `BE_REFLECT_FIELD` (`get_property` / `set_property`; `BECore/Reflection/CLAUDE.md`, "Reflection methods"); `BagiStress` is the example. The binding source `game` is the same object (`BECore/Bindings/CLAUDE.md`, "Sources").

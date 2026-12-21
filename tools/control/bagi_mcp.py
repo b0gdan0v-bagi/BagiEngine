@@ -141,7 +141,7 @@ def status() -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def get_state() -> dict[str, Any]:
-    """The state of the active game: {game, version, state}. `version` grows with every change of the state.
+    """The state of the active game: {app, version, state}. `version` grows with every change of the state.
 
     The shape of `state` is the game's own: every game documents it in its control adapter (BagiStress: scene, count, language).
     """
@@ -151,7 +151,7 @@ def get_state() -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def list_actions() -> dict[str, Any]:
-    """The actions the game takes right now: {game, version, actions}. Pass one of them to perform_action unchanged.
+    """The actions the game takes right now: {app, version, actions}. Pass one of them to perform_action unchanged.
 
     Each game lists its own action types (BagiStress: {"type": "set_count", "count": N}, {"type": "set_scene", "scene": "ui"}).
     """
@@ -305,9 +305,9 @@ def run_until(
     max_frames: int = 600,
     dt: float | None = None,
 ) -> dict[str, Any]:
-    """Runs frames until a condition holds, instead of polling get_state with step: {met, frames, reason?, game?, version?, frame, totalTime, ...}.
+    """Runs frames until a condition holds, instead of polling get_state with step: {met, frames, reason?, app?, version?, frame, totalTime, ...}.
 
-    Give exactly one condition. pointer (with equals): the JSON pointer (RFC 6901, "/state/score") into what get_state answers ({game, version, state}) equals
+    Give exactly one condition. pointer (with equals): the JSON pointer (RFC 6901, "/state/score") into what get_state answers ({app, version, state}) equals
     `equals` (JSON equality; `equals` left out means null); a missing path is not met. version_moved: the state version differs from the one at the start of
     the call. event: the name of a push that arrives after the call began ("state_changed"), event_equal the members its data has to carry.
     The condition is checked before the first frame (`frames: 0`) and after every frame. max_frames (1 to 36000, default 600) and dt (seconds per frame on the

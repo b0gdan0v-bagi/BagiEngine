@@ -431,8 +431,8 @@ namespace BECore::Stress::Tests {
         // The answer is the document of the adapter inside `result`, with the game and the version; the members of the answer are in byte order
         const String name(game.GetName().ToStringView());
         const uint64_t version = control.GetStateVersion();
-        EXPECT_EQ(Ask("get_state"), Format(R"({{"id":1,"ok":true,"result":{{"game":"{}","state":{},"version":{}}}}})", name, *StateText(control), version));
-        EXPECT_EQ(Ask("list_actions"), Format(R"({{"id":1,"ok":true,"result":{{"actions":{},"game":"{}","version":{}}}}})", *ActionsText(control), name, version));
+        EXPECT_EQ(Ask("get_state"), Format(R"({{"id":1,"ok":true,"result":{{"app":"{}","state":{},"version":{}}}}})", name, *StateText(control), version));
+        EXPECT_EQ(Ask("list_actions"), Format(R"({{"id":1,"ok":true,"result":{{"actions":{},"app":"{}","version":{}}}}})", *ActionsText(control), name, version));
     }
 
 }  // namespace BECore::Stress::Tests

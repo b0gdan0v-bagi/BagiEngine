@@ -38,17 +38,17 @@ namespace BECore {
     struct AppVersionAnswer {
         BE_CLASS(AppVersionAnswer)
 
-        BE_REFLECT_FIELD PoolString game;
+        BE_REFLECT_FIELD PoolString app;
         BE_REFLECT_FIELD Optional<uint64_t> version;
     };
 
-    /// `run_until`: the clock of `step` and how the wait ended. `game` and `version` are left out when no game can be read (an `event` wait needs none)
+    /// `run_until`: the clock of `step` and how the wait ended. `app` and `version` are left out when no game can be read (an `event` wait needs none)
     struct AppRunUntilAnswer : ControlClock {
         BE_CLASS(AppRunUntilAnswer)
 
+        BE_REFLECT_FIELD Optional<PoolString> app;
         BE_REFLECT_FIELD uint32_t frames = 0;
         BE_REFLECT_FIELD bool met = false;
-        BE_REFLECT_FIELD Optional<PoolString> game;
         BE_REFLECT_FIELD Optional<PoolString> reason;
         BE_REFLECT_FIELD Optional<uint64_t> version;
     };
@@ -57,7 +57,7 @@ namespace BECore {
     struct AppStateAnswer {
         BE_CLASS(AppStateAnswer)
 
-        BE_REFLECT_FIELD PoolString game;
+        BE_REFLECT_FIELD PoolString app;
         BE_REFLECT_FIELD Optional<JsonPayload> state;
         BE_REFLECT_FIELD uint64_t version = 0;
     };
@@ -67,7 +67,7 @@ namespace BECore {
         BE_CLASS(AppActionsAnswer)
 
         BE_REFLECT_FIELD JsonPayload actions;
-        BE_REFLECT_FIELD PoolString game;
+        BE_REFLECT_FIELD PoolString app;
         BE_REFLECT_FIELD uint64_t version = 0;
     };
 
@@ -75,7 +75,7 @@ namespace BECore {
     struct AppActionAnswer {
         BE_CLASS(AppActionAnswer)
 
-        BE_REFLECT_FIELD PoolString game;
+        BE_REFLECT_FIELD PoolString app;
         BE_REFLECT_FIELD JsonPayload outcome;
         BE_REFLECT_FIELD uint64_t version = 0;
     };

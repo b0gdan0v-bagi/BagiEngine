@@ -78,8 +78,8 @@ def capture_profile(profile: Profile, exe: Path, header: scenario.Header, steps:
         except SessionError as error:
             result.unavailable = str(error).strip().splitlines()[0] if str(error).strip() else "the game did not start"
             return result
-        if description.get("game") != header.game:
-            result.unavailable = f"the game that started is {description.get('game')!r}, the scenario names {header.game!r}"
+        if description.get("app") != header.game:
+            result.unavailable = f"the game that started is {description.get('app')!r}, the scenario names {header.game!r}"
             return result
         for step in steps:
             try:
