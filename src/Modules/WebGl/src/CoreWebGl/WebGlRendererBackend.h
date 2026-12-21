@@ -61,6 +61,7 @@ namespace BECore {
         void Clear(const Color& color) override;
         void Present() override;
         void RequestCapture(CaptureCallback callback) override;
+        void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) override;
 
         [[nodiscard]] std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override;
         using IRenderer::CreateTexture;
@@ -186,7 +187,6 @@ namespace BECore {
         void OnImGuiRender();
         void ShutdownImGui();
         [[nodiscard]] CaptureResult ReadCapture() const;
-        void AnswerCapture(CaptureResult result);
 
         SDL_GLContextState* _context = nullptr;
         // The window of Initialize(), null for an offscreen start
@@ -240,8 +240,8 @@ namespace BECore {
         // Of --webgl-lose-context, 0 for none
         uint64_t _loseContextAtFrame = 0;
         uint64_t _presentedFrames = 0;
-        // The capture request not yet served
-        CaptureCallback _captureCallback;
+        // The capture request not yet served; its target is a WebGlRenderTarget of this start
+        PendingCapture _capture;
     };
 
 }  // namespace BECore
