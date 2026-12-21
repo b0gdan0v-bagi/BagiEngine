@@ -177,6 +177,15 @@ def test_cells_do_not_overlap_and_the_grid_is_centred(tmp_path):
     assert min(model["position"][0] for model in models) == -max(model["position"][0] for model in models)
 
 
+def test_a_tall_model_in_front_does_not_hide_a_label_from_the_view(tmp_path):
+    models, _ = model_scene.layout(rows_of(tmp_path, 1, 1))
+    far, near = models
+    # As tall as a model can be and half as deep: what it covers of the floor behind it, seen from the view's elevation
+    elevation = math.radians(model_scene.view_of(1.0, 1.0)["elevation"])
+    covered_to = near["position"][1] + model_scene.MODEL_SIZE / 4 + model_scene.MODEL_SIZE / math.tan(elevation)
+    assert covered_to < far["labelPosition"][1] - far["labelSize"] / 2
+
+
 def test_a_long_name_gets_a_smaller_label_that_stays_in_its_column():
     assert model_scene.label_size("vase_1") == model_scene.LABEL_SIZE
     long = "a_very_long_name_of_an_object_1234567890"
@@ -190,11 +199,13 @@ def test_the_view_takes_in_the_grid_from_the_front_and_above(width, depth):
     view = model_scene.view_of(width, depth)
     elevation = math.radians(view["elevation"])
     assert 0 < elevation < math.pi / 2
-    assert view["center"][:2] == [0.0, 0.0]
+    center = view["center"]
+    assert center[0] == 0.0 and center[2] == 0.0
     half_width = view["sensor"] / 2 / view["lens"]
-    eye = (0.0, -view["distance"] * math.cos(elevation), view["distance"] * math.sin(elevation))
+    eye = (0.0, center[1] - view["distance"] * math.cos(elevation), view["distance"] * math.sin(elevation))
     forward = (0.0, math.cos(elevation), -math.sin(elevation))
     up = (0.0, math.sin(elevation), math.cos(elevation))
+    filled = 0.0
     for x in (-width / 2, width / 2):
         for y in (-depth / 2, depth / 2):
             for z in (0.0, model_scene.MODEL_SIZE):
@@ -204,6 +215,9 @@ def test_the_view_takes_in_the_grid_from_the_front_and_above(width, depth):
                 assert 0 < ahead < view["clipEnd"]
                 assert abs(x) <= ahead * half_width
                 assert abs(above) <= ahead * half_width * ASPECT
+                filled = max(filled, abs(x) / (ahead * half_width), abs(above) / (ahead * half_width * ASPECT))
+    # Nothing is cut off, and the camera is no farther than that needs: the grid reaches the frame
+    assert filled > 0.9
 
 
 # --- the run
@@ -220,7 +234,8 @@ def test_the_job_says_what_to_build(batch, run):
     assert job["modelSize"] == model_scene.MODEL_SIZE and job["view"]["distance"] > 0
     assert [(model["label"], model["row"]) for model in job["models"]] == [
         ("teapot_999", "teapot"), ("teapot_1000", "teapot"), ("vase_1", "vase")]
-    assert [Path(model["file"]) for model in job["models"]] == [(batch / f"{model['label']}.glb").resolve() for model in job["models"]]
+    for model in job["models"]:
+        assert Path(model["file"]) == (batch / f"{model['label']}.glb").resolve()
     assert Path(job["out"]) != out and job["out"].endswith(".blend")
     assert blender.command[1:5] == ["--background", "--factory-startup", "--python-exit-code", "1"]
     assert blender.command[blender.command.index("--python") + 1] == str(model_scene.SCRIPT)

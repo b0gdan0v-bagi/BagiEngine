@@ -47,6 +47,23 @@ In order: import the file; drop shape keys (a Decimate modifier cannot be applie
 
 **Which Blender.** `artgen_blender.find_blender(explicit)` takes the first existing executable file of: `explicit` (`--blender`), `blenderProgram` of the git-ignored `../local.json`, `blender` on `PATH`, the standard places (`/Applications/Blender.app/Contents/MacOS/Blender`, the newest `Program Files\Blender Foundation\Blender *\blender.exe`, `/usr/bin/blender`, `/snap/bin/blender`); a name that is no file falls through to the next. `clean_model` runs the script with a time limit and answers `{ok, report}` or `{ok: false, error}`, raising nothing; Blender writes a temporary name beside the target, moved on success, so a failure leaves no half file.
 
+## A scene of a batch
+
+```bash
+python3 tools/artgen/model3d/model_scene.py <folder> --out <file.blend> [--texture-size N] [--blender P]
+```
+
+One `.blend` with every model of a folder side by side, to turn them over by eye. Exit 0: the scene is written with at least one model, and the ones that failed are listed on stderr. Exit 1: Blender failed or no model could be placed; nothing is written and an earlier file of that name stays. Exit 2: refused before Blender starts (no such folder, no `.glb` in it, `--out` not a `.blend`, a texture size under 1, no Blender). `--out` has no default, since the folder may be read only. `build_scene()` of the same file is the call without a command line: it answers `{ok, placed, failed, error}` and raises nothing.
+
+- **Which files:** every `.glb` at any depth except `*.raw.glb`; no provenance is needed. The sources are only read.
+- **Names:** a label is its file's stem, the name a picture of that model goes by. The object is the provenance's `name`, else the stem without its trailing `_<seed>`. Files of one stem in different folders are all placed, under the same label.
+- **Grid:** a row per object, rows by name, the variants of a row by the numbers of their stems. Every model has the same longest side of its bounding box and stands on the floor, its label lying before it. All keep the glTF forward axis as imported: a model's front cannot be told from its mesh.
+- **The scene:** a collection per object, so that hiding it hides the row; a model under an empty named after its label, which alone is moved and scaled, so its own transforms and clips stay. A light and a camera, and the file opens in Material Preview over the whole grid. Every texture is packed into the file, scaled to `--texture-size` in the scene only, so that the batch fits into the GPU's memory.
+- **A failed model** (the import raises or brings no mesh) is named, its label stays in a warning colour and the others are placed.
+- It only shows: marks are made on the CI page (`../ci/CLAUDE.md`), and nothing in the scene takes a pick.
+
+`model_scene.py` runs on the system Python and decides every number of the layout and the view; `blender_scene.py` runs inside Blender and builds what the job file says, so the layout is tested without Blender.
+
 ## Picks of a CI run
 
 A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE.md`); its name may not be that of a model already in `assets/artgen`.

@@ -44,14 +44,15 @@ TAIL_LINES = 20
 # The longest side of a model's bounding box
 MODEL_SIZE = 1.0
 COLUMN_STEP = 1.5
-ROW_STEP = 2.0
+# Wide enough for a tall model of the row in front not to hide a label, seen at the elevation of the view
+ROW_STEP = 2.4
 # Where a model's centre and its label are from the centre of their cell, along Y
 MODEL_OFFSET_Y = 0.2
 LABEL_OFFSET_Y = -0.55
 LABEL_SIZE = 0.18
 LABEL_WIDTH = 0.9 * COLUMN_STEP
 # The advance of a character of Blender's font as a share of the text size, rounded up
-LABEL_CHARACTER_WIDTH = 0.65
+LABEL_CHARACTER_WIDTH = 0.6
 
 # The view the file opens with: from the front and above. The lens and sensor are those of a viewport, the aspect is that of the
 # 3D view of a wide screen (height over width).
@@ -134,18 +135,22 @@ def view_of(width, depth):
     """The view that takes in a grid of `width` by `depth` with the models standing on it: what it looks at, from how far and how
     high."""
     elevation = math.radians(VIEW_ELEVATION_DEG)
+    sine, cosine = math.sin(elevation), math.cos(elevation)
     half_width = VIEW_SENSOR_MM / 2 / VIEW_LENS_MM
     half_height = half_width * VIEW_ASPECT
+    # Where the far top edge and the near bottom edge need the same distance: looking at the grid's middle, perspective would
+    # leave the top of the frame empty and push the camera back
+    middle = (MODEL_SIZE * (cosine + sine * half_height) - depth * cosine * half_height) / (2 * sine)
     distance = 0.0
     for x in (-width / 2, width / 2):
         for y in (-depth / 2, depth / 2):
             for z in (0.0, MODEL_SIZE):
-                along = y * math.cos(elevation) - z * math.sin(elevation)
-                above = y * math.sin(elevation) + z * math.cos(elevation)
+                along = (y - middle) * cosine - z * sine
+                above = (y - middle) * sine + z * cosine
                 distance = max(distance, abs(x) / half_width - along, abs(above) / half_height - along)
     distance *= VIEW_MARGIN
     return {
-        "center": [0.0, 0.0, 0.0],
+        "center": [0.0, middle, 0.0],
         "distance": distance,
         "elevation": VIEW_ELEVATION_DEG,
         "lens": VIEW_LENS_MM,
