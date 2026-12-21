@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<PanelAsset id="DemoMap" title="Demo Map" window="Floating" width="320" height="300">
+  <sources>
+    <item name="map" model="DemoMapPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelText" id="name" bind="map.title" style="Disabled"/>
+    <element type="PanelText" id="rows" bind="map.rows" mono="true"/>
+    <element type="PanelRow" id="brushes">
+      <elements>
+        <element type="PanelButton" id="brushEmpty" text="Empty" command="demomap.brush" argument="empty" enableWhen="map.open"/>
+        <element type="PanelButton" id="brushWall" text="Wall" command="demomap.brush" argument="wall" enableWhen="map.open"/>
+        <element type="PanelButton" id="brushWater" text="Water" command="demomap.brush" argument="water" enableWhen="map.open"/>
+        <element type="PanelText" id="brush" bind="map.brush"/>
+      </elements>
+    </element>
+    <element type="PanelRow" id="actions">
+      <elements>
+        <element type="PanelButton" id="fill" text="Fill" command="demomap.fill" enableWhen="map.open"/>
+        <element type="PanelButton" id="clear" text="Clear" command="demomap.clear" enableWhen="map.open"/>
+        <element type="PanelButton" id="save" text="Save" command="document.save" enableWhen="map.open"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

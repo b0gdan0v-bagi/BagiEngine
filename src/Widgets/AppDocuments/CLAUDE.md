@@ -4,7 +4,7 @@ A document of an app (a map, a level) that the engine's editor opens, saves and 
 
 ## What an app implements
 
-A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocuments::Discover` makes one of each. The module that declares it links `RuntimeModule`, and the class and everything it needs from the editor sit under `#if BE_WITH_EDITOR`.
+A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocuments::Discover` makes one of each. The module that declares it links `RuntimeModule`, and the class and everything it needs from the editor sit under `#if BE_WITH_EDITOR`. The example: BagiDemo's map (`tools/demo/CLAUDE.md`, "The map document").
 
 - **Kind** (`GetKind`): `[a-z][a-z0-9_]*`, unique, not the prefix of an engine command (`edit`, `scene`, `view`, ...), else the document is refused with one error line.
 - **One history per document.** Every change is a step of its `CommandHistory`; `JumpTo` applies the commands and answers `NothingToDo` while `TakesSteps()` is false. Ask `TakesSteps()` before any edit of your own.
