@@ -30,7 +30,7 @@ def make_build(root: Path) -> android_apk.GameBuild:
     write(game / "config" / "A.xml", "<game/>")
     write(game / "mobile" / "config" / "ApplicationConfig.xml", "<game-mobile/>")
     return android_apk.GameBuild(target="BagiDemo", abi="arm64-v8a", min_sdk=26, build_type="Debug", engine_root=engine,
-                                 game_root=game, notices=root / "notices.txt", libraries=(root / "libBagiDemo.so",))
+                                 app_root=game, notices=root / "notices.txt", libraries=(root / "libBagiDemo.so",))
 
 
 def test_bundle_has_both_roots_and_the_game_mobile_config_over_the_engine_one(tmp_path):
@@ -48,7 +48,7 @@ def test_bundle_has_both_roots_and_the_game_mobile_config_over_the_engine_one(tm
 
 def with_shaders(build: android_apk.GameBuild, cook: Path | None, engine=("Lit",), game=()) -> android_apk.GameBuild:
     """The roots hold descriptors and their sources; the cook (layer0 the engine's, layer1 the game's) holds the .shaderbin files."""
-    for root, names in ((build.engine_root, engine), (build.game_root, game)):
+    for root, names in ((build.engine_root, engine), (build.app_root, game)):
         for name in names:
             write(root / "config" / "shaders" / f"{name}.shader", "<shader/>")
             write(root / "config" / "shaders" / f"{name}.slang", "source")
@@ -134,7 +134,7 @@ def test_index_names_the_marker_and_every_file_and_the_stamp_follows_the_content
     assert (folder / "bagi-package.txt").read_text() == "BagiDemo\n"
     assert all((folder / name).is_file() for name in lines[1:])
     assert android_apk.write_bundle(build, folder) == stamp
-    write(build.game_root / "config" / "A.xml", "<changed/>")
+    write(build.app_root / "config" / "A.xml", "<changed/>")
     assert android_apk.write_bundle(build, folder) != stamp
 
 
@@ -189,7 +189,7 @@ def test_log_judge_finds_the_start_and_the_failures():
 def test_build_description_is_read_and_a_wrong_one_is_refused(tmp_path):
     good = write(tmp_path / "good.json", json.dumps({
         "format": 1, "target": "BagiDemo", "abi": "arm64-v8a", "minSdk": 26, "buildType": "Release", "engineRoot": "/e",
-        "gameRoot": "/g", "notices": "/n.txt", "libraries": ["/libBagiDemo.so", "/libSDL3.so"]}))
+        "appRoot": "/g", "notices": "/n.txt", "libraries": ["/libBagiDemo.so", "/libSDL3.so"]}))
     build = android_apk.read_build(good)
     assert build.target == "BagiDemo" and build.min_sdk == 26 and len(build.libraries) == 2
     assert build.shader_dir is None

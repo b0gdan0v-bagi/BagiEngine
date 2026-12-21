@@ -29,8 +29,8 @@ class MacGame(FakeGame):
         super().__init__(root, preset)
         header = "".join(f"#define BE_ENGINE_VERSION_{name} {number}\n" for name, number in zip(("MAJOR", "MINOR", "PATCH"), (1, 2, 3)))
         write(self.engine_root / "src/Modules/BECore/Utils/EngineVersion.h", header)
-        write(self.game_root / "templates" / "empty" / "project.xml")
-        write(self.game_root / "templates" / "empty" / ".secret")
+        write(self.app_root / "templates" / "empty" / "project.xml")
+        write(self.app_root / "templates" / "empty" / ".secret")
         write(self.engine_root / "config" / "shaders" / "Draw.shader")
 
 
@@ -226,7 +226,7 @@ def test_an_executable_that_would_not_find_its_libraries_is_refused(tmp_path):
 def test_a_failed_step_keeps_the_previous_package(tmp_path, failing):
     game = MacGame(tmp_path)
     out = make(game, tmp_path / "out")
-    write(game.game_root / "config" / "New.xml")
+    write(game.app_root / "config" / "New.xml")
     before = tree(tmp_path)
 
     with pytest.raises(PackageError):
@@ -480,7 +480,7 @@ APP = f"{TARGET}.app"
 
 def make_game(root: Path, preset: str = "preset") -> MacGame:
     game = MacGame(root, preset)
-    write(game.game_root / "config" / "ApplicationConfig.xml", APPLICATION_CONFIG)
+    write(game.app_root / "config" / "ApplicationConfig.xml", APPLICATION_CONFIG)
     write(game.engine_root / "config" / "ApplicationConfig.xml", '<root renderer="EngineOnly" path="config/Engine.xml"/>')
     return game
 
@@ -514,7 +514,7 @@ def test_a_game_app_is_named_after_its_target(tmp_path):
     assert plist["CFBundleIconFile"] == "AppIcon"
     assert plist["CFBundleShortVersionString"] == VERSION
     assert plist["CFBundleVersion"] == "7"
-    assert roots == [game.game_root]
+    assert roots == [game.app_root]
     assert "NSDocumentsFolderUsageDescription" not in plist
 
 
@@ -535,7 +535,7 @@ def test_a_game_app_draws_over_metal_with_the_rest_of_the_games_own_config(tmp_p
 
 def test_a_game_without_an_application_config_takes_the_engines(tmp_path):
     game = make_game(tmp_path)
-    (game.game_root / "config" / "ApplicationConfig.xml").unlink()
+    (game.app_root / "config" / "ApplicationConfig.xml").unlink()
 
     overlay = overlay_of(make(game, tmp_path / "out", game=True))
 
@@ -548,7 +548,7 @@ def test_a_game_without_an_application_config_takes_the_engines(tmp_path):
 @pytest.mark.parametrize("config", ["", "<notRoot/>", "<!-- <root/> -->"])
 def test_a_game_whose_application_config_cannot_be_set_is_refused_before_anything_is_written(tmp_path, config):
     game = make_game(tmp_path)
-    path = game.game_root / "config" / "ApplicationConfig.xml"
+    path = game.app_root / "config" / "ApplicationConfig.xml"
     if config:
         path.write_text(config, encoding="utf-8")
     else:
@@ -577,7 +577,7 @@ def test_a_release_game_app_ships_cooked_config_and_a_debug_one_xml(tmp_path, re
 def test_a_games_own_icon_replaces_the_engines(tmp_path):
     game = make_game(tmp_path)
     default = make(game, tmp_path / "default", game=True)
-    write(game.game_root / "macos" / "AppIcon.icns", "the game's own")
+    write(game.app_root / "macos" / "AppIcon.icns", "the game's own")
 
     own = make(game, tmp_path / "own", game=True)
 

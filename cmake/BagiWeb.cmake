@@ -12,7 +12,7 @@
 #       The content as a preloaded package: one "--preload-file <dir>@<virtual dir>" entry per config/ and assets/ folder that exists,
 #       in the order of the layers (engine, app, web, app web: lowest priority first, as AddContentRoot in src/main.cpp). The virtual
 #       roots are BE_WEB_ENGINE_ROOT, BE_WEB_APP_ROOT, BE_WEB_WEB_ROOT and BE_WEB_APP_WEB_ROOT, the values of BAGI_ENGINE_ROOT /
-#       BAGI_GAME_ROOT / BAGI_WEB_ROOT / BAGI_GAME_WEB_ROOT.
+#       BAGI_APP_ROOT / BAGI_WEB_ROOT / BAGI_APP_WEB_ROOT.
 #       APP_WEB_ROOT (the game's web/ folder) gives its config/ only: the folder also holds what the page must not carry (app.json,
 #       icons, node packages), as the phone overlay of a game takes mobile/config/ alone.
 #       An "@" in a source path is written "@@", which is how emcc's file packager takes a literal "@" (the single "@" splits the
@@ -67,12 +67,12 @@ include_guard(GLOBAL)
 # The page the link produces is <target>.html next to <target>.js, <target>.wasm and <target>.data
 set(BE_WEB_OUTPUT_SUFFIX ".html")
 
-# Where the content layers appear in the virtual file system of the page (the engine's config/ and assets/, the game's on top, then
-# the engine's web overlay and the game's own over it)
+# Where the content layers appear in the virtual file system of the page (the engine's config/ and assets/, the app's on top, then
+# the engine's web overlay and the app's own over it)
 set(BE_WEB_ENGINE_ROOT "/bagi/engine")
-set(BE_WEB_APP_ROOT "/bagi/game")
+set(BE_WEB_APP_ROOT "/bagi/app")
 set(BE_WEB_WEB_ROOT "/bagi/web")
-set(BE_WEB_APP_WEB_ROOT "/bagi/game-web")
+set(BE_WEB_APP_WEB_ROOT "/bagi/app-web")
 # A page has no command line to name a project folder, so src/main.cpp opens the one packed here, when there is one
 set(BE_WEB_PROJECT_ROOT "/bagi/project")
 
@@ -408,9 +408,9 @@ function(be_web_configure_target TARGET_NAME)
     # The content is in the virtual file system of the page, not at the paths of this checkout
     target_compile_definitions(${TARGET_NAME} PRIVATE
         "BAGI_ENGINE_ROOT=\"${BE_WEB_ENGINE_ROOT}\""
-        "BAGI_GAME_ROOT=\"${BE_WEB_APP_ROOT}\""
+        "BAGI_APP_ROOT=\"${BE_WEB_APP_ROOT}\""
         "BAGI_WEB_ROOT=\"${BE_WEB_WEB_ROOT}\""
-        "BAGI_GAME_WEB_ROOT=\"${BE_WEB_APP_WEB_ROOT}\""
+        "BAGI_APP_WEB_ROOT=\"${BE_WEB_APP_WEB_ROOT}\""
         "BAGI_WEB_PROJECT_ROOT=\"${BE_WEB_PROJECT_ROOT}\""
     )
 endfunction()

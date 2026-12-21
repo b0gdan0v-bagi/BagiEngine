@@ -555,7 +555,7 @@ endfunction()
 # core with WHOLE_ARCHIVE (be_link_engine without WITH_RUNTIME: no renderer, no SDL runtime) and GamesModule. LINK adds the
 # program's own modules as ordinary static libraries. It reuses the PCH of BECoreModule like every other target.
 # Its third-party notices are <Name>.notices.txt next to it (cmake/BagiNotices.cmake, PER_TARGET: it shares the folder with games).
-# NOTICES (default <top-level source dir>/THIRD_PARTY_NOTICES.md when it exists): the game's own table for that file.
+# NOTICES (default <top-level source dir>/THIRD_PARTY_NOTICES.md when it exists): the app's own table for that file.
 function(be_add_headless_executable NAME)
     cmake_parse_arguments(ARG "" "NOTICES" "SOURCES;LINK" ${ARGN})
 
@@ -974,7 +974,7 @@ function(be_add_app_executable NAME)
         set(_NOTICES_VERIFY ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/third_party_notices_bundle.py verify
             --root ${BAGI_ENGINE_DIR} --bundle "${_NOTICES_FILE}" --skip-missing ${BE_NOTICES_PLATFORM_ARGS})
         if(_APP_NOTICES)
-            list(APPEND _NOTICES_VERIFY --game-notices "${_APP_NOTICES}")
+            list(APPEND _NOTICES_VERIFY --app-notices "${_APP_NOTICES}")
         endif()
         add_test(NAME ${NAME}ThirdPartyNotices COMMAND ${_NOTICES_VERIFY})
         set_tests_properties(${NAME}ThirdPartyNotices PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS smoke)

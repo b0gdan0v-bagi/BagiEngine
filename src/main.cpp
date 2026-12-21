@@ -72,16 +72,16 @@ namespace {
 #endif
 
 int RunApplication(int argc, const char* const* argv) {
-    // Content roots, lowest priority first: the engine's config/ and assets/, then the game's on top of them.
-    // The web build's roots are virtual paths (-D defines of cmake/BagiWeb.cmake). Over the game's come two config overlays of the
-    // page: the engine's (BAGI_WEB_ROOT), then the game's own web/config/ (BAGI_GAME_WEB_ROOT).
+    // Content roots, lowest priority first: the engine's config/ and assets/, then the app's on top of them.
+    // The web build's roots are virtual paths (-D defines of cmake/BagiWeb.cmake). Over the app's come two config overlays of the
+    // page: the engine's (BAGI_WEB_ROOT), then the app's own web/config/ (BAGI_APP_WEB_ROOT).
 #ifdef BAGI_WEB_ROOT
     BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_ENGINE_ROOT);
-    BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_GAME_ROOT);
+    BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_APP_ROOT);
     BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_WEB_ROOT);
-    // Only the page of a game with web/config/ holds this folder, and a root without one would still become GetRootPath()
-    if (const auto gameWeb = BECore::GetFileInfo(BAGI_GAME_WEB_ROOT); gameWeb && gameWeb->kind == BECore::FileKind::Directory) {
-        BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_GAME_WEB_ROOT);
+    // Only the page of an app with web/config/ holds this folder, and a root without one would still become GetRootPath()
+    if (const auto appWeb = BECore::GetFileInfo(BAGI_APP_WEB_ROOT); appWeb && appWeb->kind == BECore::FileKind::Directory) {
+        BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_APP_WEB_ROOT);
     }
 #elif defined(PLATFORM_ANDROID)
     // The APK's content can be opened but not listed, so it is unpacked into the app's storage (once per build) and read from there:

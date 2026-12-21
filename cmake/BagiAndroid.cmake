@@ -36,7 +36,7 @@ function(be_android_configure_target TARGET_NAME)
   \"minSdk\": ${ANDROID_PLATFORM_LEVEL},
   \"buildType\": \"${CMAKE_BUILD_TYPE}\",
   \"engineRoot\": \"${BAGI_ENGINE_DIR}\",
-  \"gameRoot\": \"${ARG_APP_ROOT}\",
+  \"appRoot\": \"${ARG_APP_ROOT}\",
   \"notices\": \"${ARG_NOTICES_FILE}\",
   \"shaderDir\": \"${ENGINE_ANDROID_SHADER_DIR}\",
   \"libraries\": [

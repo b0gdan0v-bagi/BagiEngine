@@ -20,7 +20,7 @@ function(be_add_export_manifest TARGET_NAME)
     set(_COMMON
 "  \"target\": \"${TARGET_NAME}\",
   \"engineRoot\": \"${BAGI_ENGINE_DIR}\",
-  \"gameRoot\": \"${_APP_ROOT}\"")
+  \"appRoot\": \"${_APP_ROOT}\"")
     if(ENGINE_TARGET_WEB)
         file(GENERATE OUTPUT "${_MANIFEST}" CONTENT "{\n${_COMMON}\n}\n")
         return()

@@ -88,7 +88,7 @@ class GameBuild:
     min_sdk: int
     build_type: str
     engine_root: Path
-    game_root: Path
+    app_root: Path
     notices: Path
     libraries: tuple[Path, ...]
     # The folder of a desktop cook (<desktop build>/cooked/<Target>); None in a description from before the field
@@ -109,7 +109,7 @@ def read_build(path: Path) -> GameBuild:
             min_sdk=int(data["minSdk"]),
             build_type=str(data["buildType"]),
             engine_root=Path(data["engineRoot"]),
-            game_root=Path(data["gameRoot"]),
+            app_root=Path(data["appRoot"]),
             notices=Path(data["notices"]),
             libraries=tuple(Path(item) for item in data["libraries"]),
             shader_dir=Path(data["shaderDir"]) if data.get("shaderDir") else None,
@@ -166,7 +166,7 @@ def _cooked_shaders(build: GameBuild, roots: list[tuple[str, Path]]) -> dict[str
 def bundle_sources(build: GameBuild) -> dict[str, Path]:
     """Every file of the bundle by its path below the bundle folder; a later layer of the platform overlay wins over an earlier one."""
     sources: dict[str, Path] = {}
-    all_roots = ((ENGINE_FOLDER, build.engine_root), (GAME_FOLDER, build.game_root))
+    all_roots = ((ENGINE_FOLDER, build.engine_root), (GAME_FOLDER, build.app_root))
     for name, root in all_roots:
         for mount in MOUNT_FOLDERS:
             folder = root / mount
@@ -178,7 +178,7 @@ def bundle_sources(build: GameBuild) -> dict[str, Path]:
                     sources[f"{CONTENT_FOLDER}/{name}/{mount}/{relative}"] = file
     sources.update(_cooked_shaders(build, [(name, root) for name, root in all_roots if (root / "config").is_dir()]))
     # The phone's settings: the engine's mobile/config, then the game's own mobile/config over it, file by file
-    for overlay in (build.engine_root / "mobile" / "config", build.game_root / "mobile" / "config"):
+    for overlay in (build.engine_root / "mobile" / "config", build.app_root / "mobile" / "config"):
         if overlay.is_dir():
             for file in _files_below(overlay):
                 sources[f"{CONTENT_FOLDER}/{PLATFORM_FOLDER}/config/{file.relative_to(overlay).as_posix()}"] = file
@@ -407,7 +407,7 @@ def build_apk(build: GameBuild, options: ApkOptions, tools: Tools, signing: Sign
         shutil.rmtree(work)
     work.mkdir(parents=True)
 
-    log(f"bundle: {build.engine_root} + {build.game_root}")
+    log(f"bundle: {build.engine_root} + {build.app_root}")
     assets = work / "assets"
     stamp = write_bundle(build, assets / BUNDLE_FOLDER)
     shutil.copyfile(build.notices, assets / NOTICES_NAME)

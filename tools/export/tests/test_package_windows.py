@@ -29,8 +29,8 @@ class WindowsGame(FakeGame):
                                  encoding="utf-8")
         header = "".join(f"#define BE_ENGINE_VERSION_{name} {number}\n" for name, number in zip(("MAJOR", "MINOR", "PATCH"), (1, 2, 3)))
         write(self.engine_root / "src/Modules/BECore/Utils/EngineVersion.h", header)
-        write(self.game_root / "templates" / "empty" / "project.xml")
-        write(self.game_root / "templates" / "empty" / ".secret")
+        write(self.app_root / "templates" / "empty" / "project.xml")
+        write(self.app_root / "templates" / "empty" / ".secret")
         write(self.engine_root / "config" / "shaders" / "Draw.shader")
 
 
@@ -159,7 +159,7 @@ def test_a_shipped_library_is_found_whatever_the_case_of_the_import(tmp_path):
 def test_a_failed_cook_keeps_the_previous_package(tmp_path):
     game = WindowsGame(tmp_path)
     out = make(game, tmp_path / "out")
-    write(game.game_root / "config" / "New.xml")
+    write(game.app_root / "config" / "New.xml")
     before = tree(tmp_path)
 
     with pytest.raises(PackageError, match="cook failed"):

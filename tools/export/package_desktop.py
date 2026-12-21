@@ -50,7 +50,7 @@ class Library:
 class Manifest:
     executable: Path
     engine_root: Path
-    game_root: Path
+    app_root: Path
     notices: Path
     libraries: tuple[Library, ...]
 
@@ -62,7 +62,7 @@ def read_manifest(path: Path) -> Manifest:
         manifest = Manifest(
             executable=Path(data["executable"]),
             engine_root=Path(data["engineRoot"]),
-            game_root=Path(data["gameRoot"]),
+            app_root=Path(data["appRoot"]),
             notices=Path(data["notices"]),
             libraries=tuple(Library(Path(entry["source"]), entry["name"]) for entry in data["libraries"]),
         )
@@ -145,7 +145,7 @@ def _assemble(manifest: Manifest, folder: Path, checkpoint: Callable[[], None]) 
     for library in manifest.libraries:
         shutil.copy(library.source, folder / library.name)
     shutil.copyfile(manifest.notices, folder / NOTICES_NAME)
-    for name, root in ((ENGINE_FOLDER, manifest.engine_root), (GAME_FOLDER, manifest.game_root)):
+    for name, root in ((ENGINE_FOLDER, manifest.engine_root), (GAME_FOLDER, manifest.app_root)):
         copy_content(root, folder / CONTENT_FOLDER / name, checkpoint)
 
 
@@ -223,7 +223,7 @@ def package(manifest_file: Path, out_dir: Path, *, release: bool, project_dir: P
     manifest = read_manifest(manifest_file)
     out = out_dir.resolve()
     # The manifest lies in <build folder>/export/
-    check_output(out, (manifest.engine_root, manifest.game_root), project_dir, manifest_file.resolve().parent.parent)
+    check_output(out, (manifest.engine_root, manifest.app_root), project_dir, manifest_file.resolve().parent.parent)
     with partial_package(out) as partial:
         _assemble(manifest, partial, checkpoint)
         if excluded_scenes:

@@ -113,7 +113,7 @@ def test_a_cooked_file_on_top_is_refused(tmp_path):
 def game_with_scenes(tmp_path: Path) -> FakeGame:
     game = FakeGame(tmp_path, preset="macos-debug")
     write(game.engine_root / "config" / "SceneConfig.xml", ENGINE_CONFIG)
-    write(game.game_root / "config" / "SceneConfig.xml", GAME_CONFIG)
+    write(game.app_root / "config" / "SceneConfig.xml", GAME_CONFIG)
     return game
 
 
@@ -126,13 +126,13 @@ def export_without(game: FakeGame, *names: str, more: tuple[str, ...] = ()) -> i
 
 def test_the_package_lacks_the_excluded_scenes_and_the_sources_keep_them(tmp_path):
     game = game_with_scenes(tmp_path)
-    sources = [tree(root) for root in (game.engine_root, game.game_root)]
+    sources = [tree(root) for root in (game.engine_root, game.app_root)]
 
     assert export_without(game, "Level", "Last") == 0
 
     content = game.project / "dist" / f"{TARGET}-debug" / "content"
     assert list(scenes_of(content / "game" / "config" / "SceneConfig.xml")) == ["Menu", "Credits & thanks"]
-    assert [tree(root) for root in (game.engine_root, game.game_root)] == sources
+    assert [tree(root) for root in (game.engine_root, game.app_root)] == sources
 
 
 def test_the_cook_reads_content_without_the_excluded_scenes(tmp_path):

@@ -21,15 +21,15 @@ class FakeWebGame:
     def __init__(self, root: Path, preset: str = "web-debug"):
         self.project = root / "project"
         self.engine_root = self.project / "engine"
-        self.game_root = self.project / "game"
+        self.app_root = self.project / "game"
         self.build = self.project.resolve() / "build" / "export" / preset
         self.emsdk = root / "emsdk"
         for name in build_and_deploy.SDK_FILES:
             write(self.emsdk / name)
         write(self.engine_root / "config" / "App.xml", "<engine/>")
         write(self.engine_root / "config" / "SceneConfig.xml", SCENES.replace("Menu", "EngineScene"))
-        write(self.game_root / "config" / "SceneConfig.xml", SCENES)
-        write(self.game_root / "assets" / "art.png")
+        write(self.app_root / "config" / "SceneConfig.xml", SCENES)
+        write(self.app_root / "assets" / "art.png")
         self.codes = {}  # the exit code of a command whose line holds the key
         self.calls = []  # the commands of the page's own build
         self.cooks = []  # the commands that cook its shaders on the desktop
@@ -43,7 +43,7 @@ class FakeWebGame:
         self.calls.append(command)
         if "--preset" in command:
             write(self.build / "export" / f"{TARGET}.json", json.dumps(
-                {"target": TARGET, "engineRoot": str(self.engine_root), "gameRoot": str(self.game_root)}))
+                {"target": TARGET, "engineRoot": str(self.engine_root), "appRoot": str(self.app_root)}))
             content = next((word for word in command if word.startswith("-DENGINE_WEB_COOKED_DIR=")), "").partition("=")[2]
             if content:
                 self.content_at_configure.append(tree(Path(content)))
@@ -144,7 +144,7 @@ def test_package_py_gets_the_kind_of_page_and_the_games_app_file(tmp_path, prese
 
 def test_scenes_left_out_reach_the_build_through_a_copy_of_the_config_folders(tmp_path, capsys):
     game = FakeWebGame(tmp_path)
-    sources = [tree(root) for root in (game.engine_root, game.game_root)]
+    sources = [tree(root) for root in (game.engine_root, game.app_root)]
     write(game.build / "export-content" / "layer7" / "config" / "Old.xml")
 
     assert game.export("--exclude-scene", "Level") == 0
@@ -162,7 +162,7 @@ def test_scenes_left_out_reach_the_build_through_a_copy_of_the_config_folders(tm
     assert b'name="Menu"' in staged["layer1/config/SceneConfig.xml"] and b"Level" not in staged["layer1/config/SceneConfig.xml"]
     unchanged = content / "layer0" / "config" / "App.xml"
     assert unchanged.stat().st_mtime_ns == (game.engine_root / "config" / "App.xml").stat().st_mtime_ns
-    assert [tree(root) for root in (game.engine_root, game.game_root)] == sources
+    assert [tree(root) for root in (game.engine_root, game.app_root)] == sources
 
 
 def test_a_root_without_config_takes_no_layer_number(tmp_path):
@@ -178,7 +178,7 @@ def test_a_root_without_config_takes_no_layer_number(tmp_path):
 
 def test_one_folder_as_both_roots_gives_two_layers_and_the_upper_one_is_edited(tmp_path):
     game = FakeWebGame(tmp_path)
-    game.engine_root = game.game_root
+    game.engine_root = game.app_root
 
     assert game.export("--exclude-scene", "Level") == 0
 
@@ -213,7 +213,7 @@ def test_a_dry_run_needs_no_sdk_and_writes_nothing(tmp_path, capsys):
 @pytest.mark.parametrize("make_out, reason", [
     (lambda game: write(game.project.parent / "mine" / "photo.png").parent, "is not empty and is no package"),
     (lambda game: game.engine_root / "web" / "config" / "page", "inside the content folder"),
-    (lambda game: game.game_root / "web" / "config" / "page", "inside the content folder"),
+    (lambda game: game.app_root / "web" / "config" / "page", "inside the content folder"),
     (lambda game: game.build / "page", "inside the build folder"),
 ])
 def test_a_refused_output_folder_stops_before_the_build(tmp_path, capsys, make_out, reason):
@@ -236,7 +236,7 @@ def test_a_refused_scene_stops_before_the_build(tmp_path, capsys):
 
 def test_scenes_cannot_be_left_out_of_a_game_with_scenes_for_its_page(tmp_path, capsys):
     game = FakeWebGame(tmp_path)
-    overlay = write(game.game_root / "web" / "config" / "SceneConfig.xml", SCENES)
+    overlay = write(game.app_root / "web" / "config" / "SceneConfig.xml", SCENES)
 
     assert game.export("--exclude-scene", "Level") == 1
 

@@ -95,13 +95,13 @@ A macOS app is signed with the certificate "BagiEngine Mac" of the keychain, or 
 - The build takes the plain preset (`macos-release` / `macos-debug`), so a release has no editor. The bundle is named after the target, its id is `dev.bagiengine.<target>` (lower case, letters and digits, a leading `bagi` cut).
 - The marker's second line is `app`: the writes go to a per-user folder under the executable's name, so two games share no saves.
 - `content/` has `config/` and `assets/` only. A release ships the cooked config, as a desktop package does; a debug one the XML and the cooked shaders.
-- `content/platform/config/ApplicationConfig.xml` is the file the game reads (the game root's, else the engine's) with `renderer` and `fallbackRenderer` of `macos/config/` and `mode="Game"`, the rest kept: the game's window and colour stay, and a game without a file of its own does not open in the editor. It is XML in a release too, and the upper layer wins over the cooked file.
+- `content/platform/config/ApplicationConfig.xml` is the file the game reads (the app root's, else the engine's) with `renderer` and `fallbackRenderer` of `macos/config/` and `mode="Game"`, the rest kept: the game's window and colour stay, and a game without a file of its own does not open in the editor. It is XML in a release too, and the upper layer wins over the cooked file.
 
 **Publish:** `app_target.py --publish <page> [--file ZIP]` (no `--file`: `$TODO_PUBLISH_FILE`) uploads a zip that this command made and signed, and neither builds nor signs: the people who try it get the bytes that were tried. Two pipelines of `pipelines.toml` publish an **editor** app (not a game's app), each after the owner's try: `macos` builds the demo's (`--target BagiDemo --app --chat --zip-name`) and publishes it to `demo-macos`; `editor` builds the plain one (`--target BagiPlayer --app --zip-name`, no `--chat`: the program of this section with `content/game/templates/`, where File > New game and Open project work) and publishes it to `editor-macos`. The demo's app has no projects. Each build passes `--release-url` of the page it publishes to (`https://<site>/api/v1/apps/<page>/latest`), so an app asks its own page. Before any upload it refuses a file that is no zip of one `<Name>.app` with `Contents/Info.plist` and an executable in `Contents/MacOS/`, then the gate of the APK (`tools/alltests/publish_gate.py`: no `todo/` branch, the worktree at `TODO_BUILD_SHA`, a green full run, run when the commit has none). It goes through the Drive to `site_upload.MACOS_APP` with the access `approved` (`tools/web/DEPLOY.md`, "A site page"); exit 0, 1 a refusal (one `error:` line), 2 a bad argument.
 
 **Bundle ids:** a game's app `dev.bagiengine.<target>` ("A game's app"); the editor's app `dev.bagiengine.editor`, except a target in `EDITOR_BUNDLE_IDS` of `package_app.py`: `BagiDemo` gets `dev.bagi.demoeditor` (the site's page `demo-macos` expects it), `BagiPlayer` gets `dev.bagi.editor` (page `editor-macos`), so the two apps share no settings or permissions on a Mac. A page's id gets a row there, never a guess from the name.
 
-**The icon** of either app is `<game root>/macos/AppIcon.icns` when the game has one, else `macos/AppIcon.icns` here, copied before the bundle is signed.
+**The icon** of either app is `<app root>/macos/AppIcon.icns` when the game has one, else `macos/AppIcon.icns` here, copied before the bundle is signed.
 
 ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
 
@@ -129,7 +129,7 @@ Refused, with the old package kept: an unknown name, the first scene (the game o
 
 ## Manifest
 
-`<build folder>/export/<Target>.json`, written at generate time for every game executable of a Ninja build (`cmake/BagiExport.cmake`). A web one has `target`, `engineRoot` and `gameRoot`. A desktop one has also `executable`, `notices` and `libraries`, a list of `{source, name}`: `name` is the file name the executable asks the system's loader for, which is not always the name of the source file. Every file it names must exist, else the target is not built.
+`<build folder>/export/<Target>.json`, written at generate time for every game executable of a Ninja build (`cmake/BagiExport.cmake`). A web one has `target`, `engineRoot` and `appRoot`. A desktop one has also `executable`, `notices` and `libraries`, a list of `{source, name}`: `name` is the file name the executable asks the system's loader for, which is not always the name of the source file. Every file it names must exist, else the target is not built.
 
 ## Safety of the output folder
 

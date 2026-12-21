@@ -94,7 +94,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     version = package_app.engine_version(manifest.engine_root)
     out = out_dir.resolve()
     # The manifest lies in <build folder>/export/
-    package_desktop.check_output(out, (manifest.engine_root, manifest.game_root), project_dir, manifest_file.resolve().parent.parent)
+    package_desktop.check_output(out, (manifest.engine_root, manifest.app_root), project_dir, manifest_file.resolve().parent.parent)
     with package_desktop.partial_package(out) as partial:
         partial.mkdir(parents=True)
         # First: it makes what a killed export leaves behind replaceable

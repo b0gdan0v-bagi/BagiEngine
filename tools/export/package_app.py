@@ -146,7 +146,7 @@ def editor_bundle_id(target: str) -> str:
 
 def game_application_config(manifest: Manifest) -> bytes:
     """The application config of a game's app: the file the game reads, set to draw over Metal and to start the game."""
-    sources = [root / "config" / APPLICATION_CONFIG_NAME for root in (manifest.game_root, manifest.engine_root)]
+    sources = [root / "config" / APPLICATION_CONFIG_NAME for root in (manifest.app_root, manifest.engine_root)]
     source = next((path for path in sources if path.is_file()), None)
     if source is None:
         raise PackageError(f"there is no {sources[0]} and no {sources[1]}")
@@ -158,8 +158,8 @@ def game_application_config(manifest: Manifest) -> bytes:
     return text
 
 
-def app_icon(game_root: Path) -> Path:
-    own = game_root / MACOS_FOLDER / ICON_FILE
+def app_icon(app_root: Path) -> Path:
+    own = app_root / MACOS_FOLDER / ICON_FILE
     return own if own.is_file() else DEFAULT_ICON
 
 
@@ -222,9 +222,9 @@ def _assemble(manifest: Manifest, app: Path, version: str, build: int, game: boo
     # The executable reads Resources/content because of the marker beside it
     (resources / MARKER_NAME).write_text(f"{manifest.executable.name}\n{APP_LINE if game else EDITOR_LINE}\n", encoding="utf-8")
     shutil.copyfile(manifest.notices, resources / NOTICES_NAME)
-    shutil.copyfile(app_icon(manifest.game_root), resources / ICON_FILE)
+    shutil.copyfile(app_icon(manifest.app_root), resources / ICON_FILE)
     if game:
-        for name, root in ((ENGINE_FOLDER, manifest.engine_root), (GAME_FOLDER, manifest.game_root)):
+        for name, root in ((ENGINE_FOLDER, manifest.engine_root), (GAME_FOLDER, manifest.app_root)):
             package_desktop.copy_content(root, resources / CONTENT_FOLDER / name, checkpoint)
     else:
         copy_editor_content(manifest, resources / CONTENT_FOLDER, checkpoint)
@@ -234,7 +234,7 @@ def _assemble(manifest: Manifest, app: Path, version: str, build: int, game: boo
 def copy_editor_content(manifest: Manifest, content: Path, checkpoint: Callable[[], None]) -> None:
     """Copies the content of the two roots into `content`, the game's templates of new projects among it."""
     package_desktop.copy_content(manifest.engine_root, content / ENGINE_FOLDER, checkpoint)
-    package_desktop.copy_content(manifest.game_root, content / GAME_FOLDER, checkpoint, (*package_desktop.MOUNT_FOLDERS, TEMPLATES_FOLDER))
+    package_desktop.copy_content(manifest.app_root, content / GAME_FOLDER, checkpoint, (*package_desktop.MOUNT_FOLDERS, TEMPLATES_FOLDER))
 
 
 def _dependencies(listing: str) -> list[str]:
@@ -334,7 +334,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         raise PackageError("--chat is the editor's: a game's app opens its own game")
     manifest = package_desktop.read_manifest(manifest_file)
     version = engine_version(manifest.engine_root)
-    build = build_number(manifest.game_root if game else manifest.engine_root)
+    build = build_number(manifest.app_root if game else manifest.engine_root)
     # Read before anything is written, so a game without a usable file is refused at once
     game_config = game_application_config(manifest) if game else b""
     name = manifest.executable.name if game else APP_NAME
@@ -343,7 +343,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     out = out_dir.resolve()
     signer = identity or AD_HOC
     # The manifest lies in <build folder>/export/
-    package_desktop.check_output(out, (manifest.engine_root, manifest.game_root), project_dir, manifest_file.resolve().parent.parent)
+    package_desktop.check_output(out, (manifest.engine_root, manifest.app_root), project_dir, manifest_file.resolve().parent.parent)
     with package_desktop.partial_package(out) as partial:
         partial.mkdir(parents=True)
         # First: it makes what a killed export leaves behind replaceable

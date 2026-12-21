@@ -6,7 +6,7 @@
 #
 #   be_add_third_party_notices(<target> [APP_NOTICES <file>] [PER_TARGET])
 #       After <target> is linked, CI/scripts/third_party_notices_bundle.py writes the notices of the engine's THIRD_PARTY_NOTICES.md
-#       (and of <file>, a game's own table of the same format, its paths relative to the folder of <file>) next to the product:
+#       (and of <file>, an app's own table of the same format, its paths relative to the folder of <file>) next to the product:
 #         desktop           <the folder of the executable>/THIRD_PARTY_NOTICES.txt
 #         macOS app bundle  <X.app>/Contents/Resources/THIRD_PARTY_NOTICES.txt (a target with MACOSX_BUNDLE)
 #         web               <the folder of the page>/<target>.notices.txt (tools/web/package.py publishes it)
@@ -22,7 +22,7 @@
 #       Sets <var> to the generator expression of the file be_add_third_party_notices writes for <target> (the ctest entry reads it).
 #
 #   be_app_notices_table(<var> <default folder> <file>)
-#       Sets <var> to the absolute path of the game's own table for a product: <file> (a relative one is taken from the calling
+#       Sets <var> to the absolute path of the app's own table for a product: <file> (a relative one is taken from the calling
 #       folder), or, when <file> is empty, <default folder>/THIRD_PARTY_NOTICES.md if it exists. Empty without such a table and for the
 #       engine's own, which is never taken as a game's.
 #
@@ -83,7 +83,7 @@ function(be_add_third_party_notices TARGET_NAME)
     if(ARG_APP_NOTICES)
         get_filename_component(_APP_NOTICES "${ARG_APP_NOTICES}" ABSOLUTE)
         get_filename_component(_APP_ROOT "${_APP_NOTICES}" DIRECTORY)
-        list(APPEND _APP_ARGS --game-notices "${_APP_NOTICES}" --game-root "${_APP_ROOT}")
+        list(APPEND _APP_ARGS --app-notices "${_APP_NOTICES}" --app-root "${_APP_ROOT}")
         list(APPEND _DEPENDS "${_APP_NOTICES}")
     endif()
 
