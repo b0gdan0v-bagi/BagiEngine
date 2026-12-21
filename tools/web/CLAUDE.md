@@ -70,7 +70,7 @@ Off unless `MATCH_STORE` names a folder. A page posts a match log to its own ser
 
 **Threaded is the default, and the headers follow it** through `threads` of `manifest.json`, not a guess from file names. The shell cannot know its build, so `be_web_generate_shell` writes a copy of `web/shell.html` with `@BAGI_WEB_THREADS@` into the build folder. The threaded copy tests `crossOriginIsolated` and `SharedArrayBuffer` and, when either is missing, names the two headers (and a secure context when that is the cause) instead of starting the module, whose own error is cryptic.
 
-Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" / "stopped" (`onAbort`, page errors and `unhandledrejection`, because emcc's package loader is an async function nobody awaits); "The game has ended" after Quit (emsdk 4.0.23 calls `Module.onExit` with no status).
+Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" / "stopped" (`onAbort`, page errors and `unhandledrejection`, because emcc's package loader is an async function nobody awaits); "The app has ended" after Quit (emsdk 4.0.23 calls `Module.onExit` with no status).
 
 **Fullscreen and the home-screen app.** The page names no app; it links `manifest.webmanifest`, the touch icon and the app meta tags. A fullscreen button shows when the API exists and the page is not installed; on a coarse pointer the first touch asks for fullscreen once (`?fullscreen=0` turns it off), then locks the manifest's `orientation`. No API, a refusal or an installed app never stop the app: the code runs after the WebGL test in a `try`, every promise handled, or `unhandledrejection` would show "could not be loaded".
 

@@ -52,8 +52,8 @@ PUMP_MILLISECONDS = 100  # how often the console and page events of the browser 
 UNLINK_TIMEOUT_SECONDS = 5.0  # for the page's last answer to reach the bridge before the browser is closed
 
 # The lines web/shell.html prints from the runtime's onExit and onAbort
-ENDED_LINE = re.compile(r"^The game ended(?: \(exit status (-?\d+)\))?$")
-ABORTED_PREFIX = "The game aborted: "
+ENDED_LINE = re.compile(r"^The app ended(?: \(exit status (-?\d+)\))?$")
+ABORTED_PREFIX = "The app aborted: "
 
 _WINDOW = re.compile(r"([0-9]{1,5})x([0-9]{1,5})")
 

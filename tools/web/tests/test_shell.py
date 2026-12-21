@@ -309,7 +309,7 @@ class ShellScriptTest(unittest.TestCase):
         self.assertRegex(text, r"lock\(orientation\);\s*if \(result && typeof result\.catch === \"function\"\) \{\s*result\.catch")
 
     def test_every_promise_of_the_fullscreen_code_has_a_rejection_handler(self):
-        # the page's handler of "unhandledrejection" would show "The game could not be loaded" for one without
+        # the page's handler of "unhandledrejection" would show "The app could not be loaded" for one without
         text = self.fullscreen_script()
         self.assertRegex(text, r"\}\)\.catch\(function \(\) \{\}\);")  # the manifest read
         self.assertIn("result.then(function () {}, logRefusal)", text)
