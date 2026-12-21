@@ -10,7 +10,7 @@ From 1.0.0:
 
 | Level | Patch release | Minor release | Major release | A change that breaks you is listed |
 |-------|---------------|---------------|---------------|------------------------------------|
-| stable | fixes, breaks nothing | adds, breaks nothing | may break | under `Breaking`, with `Adapt:` |
+| stable | fixes, may add, breaks nothing | adds, breaks nothing | may break | under `Breaking`, with `Adapt:` |
 | experimental | may change | may change | may change | under `Changed`, starting `Experimental:` |
 | internal | may change | may change | may change | nowhere, not even as a line |
 
@@ -46,55 +46,55 @@ The folders of `src/Modules/BECore/`:
 
 | Folder | Level |
 |--------|-------|
-| `Animation` | stable |
-| `Application` | stable |
-| `Assert` | stable |
-| `Audio` | stable |
-| `Bindings` | experimental |
-| `Board` | experimental |
-| `Clipboard` | stable |
-| `Clips` | experimental |
-| `Config` | stable |
-| `Control` | stable |
-| `Cook` | experimental |
-| `Device` | stable |
-| `Edit` | experimental |
-| `File` | stable |
-| `FileSystem` | stable |
-| `Format` | stable |
-| `GameManager` | stable |
-| `Input` | stable |
-| `Lifecycle` | stable |
-| `Logger` | stable |
-| `MainWindow` | internal |
-| `Math` | stable |
-| `Mcp` | internal |
-| `Memory` | experimental |
-| `Migrate` | experimental |
-| `Model` | experimental |
-| `Particles` | stable |
-| `PoolString` | stable |
-| `Profiler` | experimental |
-| `Random` | stable |
-| `RefCounted` | stable |
-| `Reflection` | stable |
-| `Renderer` | experimental |
-| `Resource` | stable |
-| `Rules` | experimental |
-| `Save` | stable |
-| `Scene` | stable |
-| `Scripting` | experimental |
-| `Skeleton2D` | experimental |
-| `Tests` | internal |
-| `Text` | stable |
-| `Threading` | stable |
-| `Time` | stable |
-| `Tutorial` | experimental |
-| `Types` | stable |
-| `UI` | stable |
-| `Utils` | stable |
-| `Values` | experimental |
-| `Widgets` | internal |
+| `Animation/` | stable |
+| `Application/` | stable |
+| `Assert/` | stable |
+| `Audio/` | stable |
+| `Bindings/` | experimental |
+| `Board/` | experimental |
+| `Clipboard/` | stable |
+| `Clips/` | experimental |
+| `Config/` | stable |
+| `Control/` | stable |
+| `Cook/` | experimental |
+| `Device/` | stable |
+| `Edit/` | experimental |
+| `File/` | stable |
+| `FileSystem/` | stable |
+| `Format/` | stable |
+| `GameManager/` | stable |
+| `Input/` | stable |
+| `Lifecycle/` | stable |
+| `Logger/` | stable |
+| `MainWindow/` | internal |
+| `Math/` | stable |
+| `Mcp/` | internal |
+| `Memory/` | experimental |
+| `Migrate/` | experimental |
+| `Model/` | experimental |
+| `Particles/` | stable |
+| `PoolString/` | stable |
+| `Profiler/` | experimental |
+| `Random/` | stable |
+| `RefCounted/` | stable |
+| `Reflection/` | stable |
+| `Renderer/` | experimental |
+| `Resource/` | stable |
+| `Rules/` | experimental |
+| `Save/` | stable |
+| `Scene/` | stable |
+| `Scripting/` | experimental |
+| `Skeleton2D/` | experimental |
+| `Tests/` | internal |
+| `Text/` | stable |
+| `Threading/` | stable |
+| `Time/` | stable |
+| `Tutorial/` | experimental |
+| `Types/` | stable |
+| `UI/` | stable |
+| `Utils/` | stable |
+| `Values/` | experimental |
+| `Widgets/` | internal |
 
 The other modules and code:
 
