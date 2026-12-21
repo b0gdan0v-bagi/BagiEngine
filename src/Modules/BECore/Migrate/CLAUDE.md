@@ -1,6 +1,6 @@
 # Migrate (BECore)
 
-Rewrites content files, and the documents a step names, to what the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own), the step API and registry, the engine's steps (`Steps/`), what they do to one file in memory, the run over a folder and the command of `BagiMigrate`. An older project is migrated on open by the program itself (`FileSystem/ProjectMigration.h`), so every program carries the engine's steps and its game's. There is no other implementation: `tools/migrate/migrate.py` runs `BagiMigrate` (`tools/migrate/CLAUDE.md`).
+Rewrites content files, and the documents a step names, to what the engine reads. Here: the lossless XML model a step edits (`XmlTextDocument.h`; `XmlTextParser.h` is its own), the step API and registry, the engine's steps (`Steps/`), what they do to one file in memory, the run over a folder and the command of `BagiMigrate`. An older project is migrated on open by the program itself (`FileSystem/ProjectMigration.h`), so every program carries the engine's steps and its game's. There is no other implementation: `tools/migrate/migrate.py` runs `BagiMigrate` (`tools/migrate/CLAUDE.md`). The one exception is that command's own pass over the headers of `.jsonl` scenario and replay files, which are no XML.
 
 ## Steps
 

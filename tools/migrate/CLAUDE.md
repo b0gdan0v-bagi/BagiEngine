@@ -7,7 +7,7 @@ Rewrites the content files of a game to the format the engine reads now: `python
 | File | Purpose |
 |------|---------|
 | `BagiMigrate.cpp`, `CMakeLists.txt` | the program: a headless executable of every default build but the web's and Android's, a game's included |
-| `migrate.py` | the command: finds or builds the program, runs it, makes the `--diff`. Standard library only, Python 3.10+ |
+| `migrate.py` | the command: finds or builds the program, runs it, makes the `--diff`, then rewrites the `.jsonl` headers. Standard library only, Python 3.10+ |
 | `tests/` | `tests/fixtures/<step>/<case>.before.xml` and `.after.xml`, read by the gtests of the steps; pytest of the command: `.venv/bin/python -m pytest tools/migrate/tests` |
 
 ## The command
@@ -25,6 +25,14 @@ python3 engine/tools/migrate/migrate.py [FOLDER | --root DIR] [--check] [--diff]
 - Run it twice: the second run changes nothing.
 - `--backup DIR` copies each file to `DIR/<path below the root>` before it rewrites it, and leaves a file it cannot copy. Nothing in `DIR` is written over (`<name>.2`, ...): a user's project may be in no version control.
 - `--content-version N` fails without writing unless the steps end at N.
+
+## Scenario and replay headers
+
+After the program, `migrate.py` makes a pass of its own over the `*.jsonl` files below the root: a header is a line of JSON, which the program's XML model does not read. It runs over a folder only, not when the program opens a project: these are test files a developer keeps.
+
+- A file is a scenario or a replay when its first non-blank line is a JSON object with an integer `scenario` or `replay`; any other `.jsonl` is left alone without a word. Its key `game` becomes `app`: only the key changes, every other byte stays. A header with both is an error and the file is not written. The format numbers do not move.
+- The folders skipped, `--check`, `--diff`, `--backup` and the exit codes are the program's (the command exits with the higher of the two). A `--content-version` other than the checkout's skips the pass, and `--backup DIR` is not searched.
+- A replay or a scenario kept outside the game folder is migrated with `--root <its folder>`.
 
 ## The format version
 
