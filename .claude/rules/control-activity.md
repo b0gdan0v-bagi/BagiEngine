@@ -10,7 +10,7 @@ paths:
 
 # Who asks the control API (`ControlClient`, `client_hello`), the activity journal and the touch record
 
-The module: `src/Modules/BECore/Control/CLAUDE.md`; the transport: `src/Modules/RemoteControl/CLAUDE.md`. Additive to protocol version 1.
+The module: `src/Modules/BECore/Control/CLAUDE.md`; the transport: `src/Modules/RemoteControl/CLAUDE.md`. Additive to protocol version 2.
 
 ## Clients
 

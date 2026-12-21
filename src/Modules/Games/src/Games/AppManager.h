@@ -76,8 +76,8 @@ namespace BECore {
         Vector<IntrusivePtr<IApp>> _games;
         IntrusivePtr<IApp> _selected;
         IntrusivePtr<IApp> _active;
-        /// The binding source `game`
-        PanelSourceHandle _gameSource;
+        /// The binding source `app`
+        PanelSourceHandle _appSource;
 #if BE_WITH_EDITOR
         AppEditorTools _editorTools;
 #endif

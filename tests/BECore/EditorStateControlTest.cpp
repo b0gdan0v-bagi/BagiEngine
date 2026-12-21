@@ -147,9 +147,9 @@ namespace BECore::Tests {
         EXPECT_FALSE(collected[0].dirty) << "the earlier source wins";
     }
 
-    TEST_F(EditorStateControlTest, AppTypeIsTheReflectedTypeOfTheGameRoot) {
+    TEST_F(EditorStateControlTest, AppTypeIsTheReflectedTypeOfTheAppRoot) {
         EditorStateDocument game;
-        _service.Roots().Register("game", ControlRoot{[&game] { return TypedRef::Of(game); }});
+        _service.Roots().Register("app", ControlRoot{[&game] { return TypedRef::Of(game); }});
 
         const ControlReply reply = Call();
 
@@ -157,8 +157,8 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(reply.Result(), "appType"), "EditorStateDocument");
     }
 
-    TEST_F(EditorStateControlTest, AppTypeIsLeftOutWithoutAnObjectOfTheGameRoot) {
-        _service.Roots().Register("game", ControlRoot{[] { return TypedRef{}; }});
+    TEST_F(EditorStateControlTest, AppTypeIsLeftOutWithoutAnObjectOfTheAppRoot) {
+        _service.Roots().Register("app", ControlRoot{[] { return TypedRef{}; }});
 
         const ControlReply reply = Call();
 
@@ -175,9 +175,9 @@ namespace BECore::Tests {
         EXPECT_EQ(reply.ErrorCode(), "not_editor");
     }
 
-    TEST_F(EditorStateControlTest, TheGameModeWithAGameRootStillAnswersNotEditor) {
+    TEST_F(EditorStateControlTest, TheGameModeWithAnAppRootStillAnswersNotEditor) {
         EditorStateDocument game;
-        _service.Roots().Register("game", ControlRoot{[&game] { return TypedRef::Of(game); }});
+        _service.Roots().Register("app", ControlRoot{[&game] { return TypedRef::Of(game); }});
         SetMode(RunMode::Game);
 
         const ControlReply reply = Call();

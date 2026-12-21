@@ -2,7 +2,7 @@
 <PanelAsset id="AppPanel" title="App" command="view.app" category="Game" open="false" width="420" height="560">
   <sources>
     <item name="panel" model="AppPanelAssetModel"/>
-    <item name="game" model="ActiveAppSourceModel"/>
+    <item name="app" model="ActiveAppSourceModel"/>
   </sources>
   <elements>
     <element type="PanelEmptyState" id="noGame" icon="gamepad-2" text="No game is active" visible="!panel.hasGame"/>
@@ -11,7 +11,7 @@
         <element type="PanelText" id="gameName" bind="panel.gameName"/>
         <element type="PanelText" id="version" bind="panel.versionText" style="Disabled" mono="true" visible="panel.isControllable" tooltip="The state version: it grows with every change a controller has to see"/>
         <element type="PanelText" id="notControllable" text="(not controllable)" style="Disabled" visible="panel.notControllable" tooltip="The game hands out no IControllableApp: it has no state or actions, only its reflected fields and methods"/>
-        <element type="PanelButton" id="gameReset" icon="rotate-ccw" text="Reset" command="appPanel.reset" tooltip="Start the game over (IControllableApp::Reset with no options, or IApp::Reset)"/>
+        <element type="PanelButton" id="appReset" icon="rotate-ccw" text="Reset" command="appPanel.reset" tooltip="Start the game over (IControllableApp::Reset with no options, or IApp::Reset)"/>
       </elements>
     </element>
     <element type="PanelText" id="resultOk" bind="panel.lastResult" style="Success" wrap="true" visible="panel.resultOk"/>
@@ -20,7 +20,7 @@
       <elements>
         <element type="PanelRow" id="filterRow">
           <elements>
-            <element type="PanelInput" id="gameActionFilter" bind="panel.filter" hint="Filter actions" icon="filter" width="14" tooltip="Actions whose label holds this (upper and lower case alike)"/>
+            <element type="PanelInput" id="appActionFilter" bind="panel.filter" hint="Filter actions" icon="filter" width="14" tooltip="Actions whose label holds this (upper and lower case alike)"/>
             <element type="PanelText" id="count" bind="panel.countText" style="Disabled"/>
           </elements>
         </element>
@@ -35,7 +35,7 @@
     </element>
     <element type="PanelSection" id="fields" title="Fields" visible="panel.hasGame">
       <elements>
-        <element type="PanelFields" id="gameFields" bind="game"/>
+        <element type="PanelFields" id="appFields" bind="app"/>
       </elements>
     </element>
     <element type="PanelSection" id="methods" title="Methods" visible="panel.showMethods">
@@ -50,7 +50,7 @@
     </element>
     <element type="PanelSection" id="state" title="State" defaultOpen="false" visible="panel.isControllable">
       <elements>
-        <element type="PanelButton" id="gameStateCopy" icon="copy" text="Copy" command="appPanel.copyState" tooltip="Copy the state as JSON"/>
+        <element type="PanelButton" id="appStateCopy" icon="copy" text="Copy" command="appPanel.copyState" tooltip="Copy the state as JSON"/>
         <element type="PanelText" id="stateText" bind="panel.stateText" mono="true" maxLines="12"/>
       </elements>
     </element>

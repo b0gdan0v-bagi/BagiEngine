@@ -98,9 +98,9 @@ return Slider
 <!-- keywords: bagi.root, bagi.get, bagi.set, roots, paths, lists -->
 
 ```lua
-local game = bagi.root("game")                    -- a root of the control API
-local first = bagi.get(game, "items[1].name")     -- a path with indexes and keys
-bagi.set(game, "slots[0]", 3)
+local app = bagi.root("app")                     -- a root of the control API
+local first = bagi.get(app, "items[1].name")     -- a path with indexes and keys
+bagi.set(app, "slots[0]", 3)
 ```
 
 The block shows the form only: the roots and their fields differ from game to game, and `script_guide` with no type lists the ones this game has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle`.

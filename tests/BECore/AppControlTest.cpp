@@ -234,7 +234,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(AppControlTest, TheGameRootResolvesTheActiveGameToItsMostDerivedType) {
+    TEST_F(AppControlTest, TheAppRootResolvesTheActiveAppToItsMostDerivedType) {
         const ControlRoots& roots = CoreManager::GetControlService().Roots();
         ASSERT_NE(roots.Find(kAppRootName), nullptr);
         EXPECT_FALSE(Require(roots.Find(kAppRootName)).allowInterning);
@@ -246,14 +246,20 @@ namespace BECore::Tests {
         EXPECT_EQ(ref.Address(), static_cast<void*>(Find<FakeControllableGame>()));
     }
 
-    TEST_F(AppControlTest, TheGameRootFollowsTheActiveGame) {
+    TEST_F(AppControlTest, TheRootIsNamedAppAndTheNameOfProtocolOneIsGone) {
+        const ControlRoots& roots = CoreManager::GetControlService().Roots();
+        EXPECT_TRUE(roots.Resolve("app"));
+        EXPECT_EQ(roots.Find("game"), nullptr);
+    }
+
+    TEST_F(AppControlTest, TheAppRootFollowsTheActiveApp) {
         AppManager::GetInstance().SwitchTo("FakePlain"_intern);
         const TypedRef ref = CoreManager::GetControlService().Roots().Resolve(kAppRootName);
         ASSERT_TRUE(ref);
         EXPECT_EQ(ref.type->Name(), "FakePlainGame");
     }
 
-    TEST_F(AppControlTest, TheGameRootIsEmptyWithoutAnActiveGame) {
+    TEST_F(AppControlTest, TheAppRootIsEmptyWithoutAnActiveApp) {
         AppManager::GetInstance().Shutdown();
         EXPECT_FALSE(CoreManager::GetControlService().Roots().Resolve(kAppRootName));
     }

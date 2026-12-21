@@ -10,7 +10,7 @@ paths:
 
 # Long operations an agent follows: `job_status`, `job_cancel`, `job_list`
 
-The registry: `src/Modules/BECore/Control/ControlJobs.h`; the methods: `ControlJobsControl.{h,cpp}`, registered by `CoreManager`. Additive to protocol version 1. A job is a **view over a panel's own operation** (an export, a generate run): the Export and Generate windows and the status bar show the same run, and Cancel in the window and `job_cancel` take the same path.
+The registry: `src/Modules/BECore/Control/ControlJobs.h`; the methods: `ControlJobsControl.{h,cpp}`, registered by `CoreManager`. Additive to protocol version 2. A job is a **view over a panel's own operation** (an export, a generate run): the Export and Generate windows and the status bar show the same run, and Cancel in the window and `job_cancel` take the same path.
 
 ## What is a job
 

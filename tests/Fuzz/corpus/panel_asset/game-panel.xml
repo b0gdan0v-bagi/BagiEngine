@@ -1,7 +1,7 @@
 <PanelAsset id="AppPanel" title="App" command="view.app" open="false" width="420" height="560">
   <sources>
     <source name="panel" model="AppPanelAssetModel"/>
-    <source name="game" model="ActiveAppSourceModel"/>
+    <source name="app" model="ActiveAppSourceModel"/>
   </sources>
   <elements>
     <element type="PanelEmptyState" id="noGame" icon="gamepad-2" text="No game is active" visible="!panel.hasGame"/>
@@ -10,14 +10,14 @@
         <element type="PanelText" id="gameName" bind="panel.gameName"/>
         <element type="PanelText" id="version" bind="panel.versionText" style="Disabled" mono="true" visible="panel.isControllable"/>
         <element type="PanelText" id="notControllable" text="(not controllable)" style="Disabled" visible="panel.notControllable"/>
-        <element type="PanelButton" id="gameReset" icon="rotate-ccw" text="Reset" command="appPanel.reset" enableWhen="panel.isControllable"/>
+        <element type="PanelButton" id="appReset" icon="rotate-ccw" text="Reset" command="appPanel.reset" enableWhen="panel.isControllable"/>
       </elements>
     </element>
     <element type="PanelText" id="resultOk" bind="panel.lastResult" style="Success" visible="panel.resultOk"/>
     <element type="PanelText" id="resultError" bind="panel.lastResult" style="Error" wrap="true" visible="panel.resultError"/>
     <element type="PanelSection" id="actions" title="Actions" visible="panel.isControllable">
       <elements>
-        <element type="PanelInput" id="gameActionFilter" bind="panel.filter" hint="Filter actions" icon="filter"/>
+        <element type="PanelInput" id="appActionFilter" bind="panel.filter" hint="Filter actions" icon="filter"/>
         <element type="PanelText" id="actionCount" bind="panel.countText" style="Disabled"/>
         <element type="PanelTable" id="actionList" source="panel.actions" header="false" scrollRows="10" visible="panel.showActionsList">
           <columns>
@@ -30,7 +30,7 @@
     </element>
     <element type="PanelSection" id="fields" title="Fields">
       <elements>
-        <element type="PanelFields" id="gameFields" bind="game"/>
+        <element type="PanelFields" id="appFields" bind="app"/>
       </elements>
     </element>
     <element type="PanelSection" id="methods" title="Methods" visible="panel.showMethods">

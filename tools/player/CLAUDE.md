@@ -47,15 +47,15 @@ A game template is data and scripts only, with its own names and art, a script o
 **Scenes are switched from data.** A bindings document names the game as a level and calls it, and each scene that needs it holds a `BindingsComponent` with that document:
 
 ```xml
-<context game="ProjectGame"/>
-<binding id="play" on="ActionEvent" when="event.action == 'SamplePlay'" call="game.ShowScene" args="'Level'"/>
+<context app="ProjectGame"/>
+<binding id="play" on="ActionEvent" when="event.action == 'SamplePlay'" call="app.ShowScene" args="'Level'"/>
 ```
 
-A control client shows a scene with `call_method {root: "game", method: "ShowSceneNamed", arguments: {name}}`: `ShowScene` takes a `PoolString`, which a client may not intern.
+A control client shows a scene with `call_method {root: "app", method: "ShowSceneNamed", arguments: {name}}`: `ShowScene` takes a `PoolString`, which a client may not intern.
 
 ## Scripts
 
-A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/`, with no build step. A script switches scenes by `bagi.root("game"):ShowSceneNamed(name)`; `ShowScene` refuses it with `interning`. The lifecycle, hot reload and the `script_*` methods are those of `src/Modules/LuauHost/CLAUDE.md`, and a `script_write` goes into the project.
+A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/`, with no build step. A script switches scenes by `bagi.root("app"):ShowSceneNamed(name)`; `ShowScene` refuses it with `interning`. The lifecycle, hot reload and the `script_*` methods are those of `src/Modules/LuauHost/CLAUDE.md`, and a `script_write` goes into the project.
 
 ## Cook
 

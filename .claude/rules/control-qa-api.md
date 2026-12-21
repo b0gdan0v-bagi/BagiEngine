@@ -8,7 +8,7 @@ paths:
 
 # The QA methods of the control API (`log_*`, `batch`, `run_until`)
 
-Additive to protocol version 1. The module: `src/Modules/BECore/Control/CLAUDE.md`; the Python side: `tools/control/CLAUDE.md`. Every answer below is the `result` of an ordinary response; every method has a `DescribeMethod` (`list_methods`).
+Additive to protocol version 2. The module: `src/Modules/BECore/Control/CLAUDE.md`; the Python side: `tools/control/CLAUDE.md`. Every answer below is the `result` of an ordinary response; every method has a `DescribeMethod` (`list_methods`).
 
 ## The log
 

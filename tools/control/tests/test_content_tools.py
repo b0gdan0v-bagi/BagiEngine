@@ -37,7 +37,7 @@ ROWS = [
     ("scene_find", {"component": "SpriteRendererComponent", "field": "visible", "value": False}, "scene_find", {"component": "SpriteRendererComponent", "field": "visible", "value": False}),
     ("scene_find", {"component": "TextComponent", "field": "text", "value": "Play"}, "scene_find", {"component": "TextComponent", "field": "text", "value": "Play"}),
     ("scene_find", {"component": "TransformComponent", "field": "x", "value": 1.5}, "scene_find", {"component": "TransformComponent", "field": "x", "value": 1.5}),
-    # the tool says `component` as its neighbours do; the control method keeps its `type` (protocol version 1)
+    # the tool says `component` as its neighbours do; the control method keeps its `type`
     ("scene_add_component", {"node": "Cell", "component": "SpriteRendererComponent"}, "scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent"}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}),
@@ -124,10 +124,10 @@ ROWS = [
         {"document": "scene:Main", "path": "layer", "node": "Board", "component": "C", "index": 2},
     ),
     ("doc_save", {"document": "uiDocument:assets/ui/main.ui.xml"}, "doc_save", {"document": "uiDocument:assets/ui/main.ui.xml"}),
-    ("get_property", {"root": "game", "path": "count"}, "get_property", {"root": "game", "path": "count"}),
-    ("set_property", {"root": "game", "path": "count", "value": 3}, "set_property", {"root": "game", "path": "count", "value": 3}),
-    ("call_method", {"root": "game", "method": "Reset"}, "call_method", {"root": "game", "method": "Reset"}),
-    ("call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": 4}}, "call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": 4}}),
+    ("get_property", {"root": "app", "path": "count"}, "get_property", {"root": "app", "path": "count"}),
+    ("set_property", {"root": "app", "path": "count", "value": 3}, "set_property", {"root": "app", "path": "count", "value": 3}),
+    ("call_method", {"root": "app", "method": "Reset"}, "call_method", {"root": "app", "method": "Reset"}),
+    ("call_method", {"root": "app", "method": "SetObjectCount", "arguments": {"count": 4}}, "call_method", {"root": "app", "method": "SetObjectCount", "arguments": {"count": 4}}),
     ("list_types", {}, "list_types", {}),
     ("list_types", {"base": "IComponent", "recursive": False, "creatable": True}, "list_types", {"base": "IComponent", "recursive": False, "creatable": True}),
     (

@@ -168,7 +168,7 @@ def main() -> int:
     def handle(method: str, params: dict | None):
         params = params or {}
         if method == "ping":
-            return {"pong": True, "protocol": 1}
+            return {"pong": True, "protocol": 2}
         if method == "status":
             answer = {"frame": state["frame"], "manualClock": "--manual-clock" in args, "runMode": "Editor" if editor else "Game"}
             if window_served:

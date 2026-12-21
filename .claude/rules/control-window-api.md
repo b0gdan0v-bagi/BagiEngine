@@ -10,7 +10,7 @@ paths:
 
 # The simulated window of a headless game (`set_window`, `status.window`, `--window`, `--density`)
 
-Additive to protocol version 1 (`kProtocolVersion` stays). A headless game has a window the control API can change: its size, the pixel density, the user scale and the safe area, so a QA run sees a phone, a Retina display or a notch without a device. The module: `src/Modules/BECore/Control/CLAUDE.md`; the type and its limits: `BECore/MainWindow/WindowSimulation.h`; the Python side: `tools/control/CLAUDE.md`.
+Additive to protocol version 2 (`kProtocolVersion` stays). A headless game has a window the control API can change: its size, the pixel density, the user scale and the safe area, so a QA run sees a phone, a Retina display or a notch without a device. The module: `src/Modules/BECore/Control/CLAUDE.md`; the type and its limits: `BECore/MainWindow/WindowSimulation.h`; the Python side: `tools/control/CLAUDE.md`.
 
 ## Decisions
 

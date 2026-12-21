@@ -70,7 +70,7 @@ namespace BECore::Tests {
             _interpreter.Prepare(_asset);
 
             _panelHandle = _sources.Register("panel", [this] { return _panel.GetObject(); });
-            _gameHandle = _sources.Register("game", [this] { return _active.GetObject(); });
+            _gameHandle = _sources.Register("app", [this] { return _active.GetObject(); });
             SetGame(&_game);
         }
 
@@ -169,7 +169,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetTest, TheControlsHaveTheLabelsAClientFindsThemBy) {
-        ASSERT_NE(Find("##gameActionFilter"), nullptr);
+        ASSERT_NE(Find("##appActionFilter"), nullptr);
         ASSERT_NE(Find("inc"), nullptr);
         ASSERT_NE(Find("Reset"), nullptr);
         EXPECT_NE(Find("AddToCounter(amount)##call"), nullptr);
@@ -178,7 +178,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppPanelAssetTest, ATextTypedIntoTheFilterNarrowsTheActions) {
-        ASSERT_NO_FATAL_FAILURE(Click("##gameActionFilter"));
+        ASSERT_NO_FATAL_FAILURE(Click("##appActionFilter"));
         Type("zzz");
 
         EXPECT_EQ(Find("inc##perform"), nullptr);
@@ -236,7 +236,7 @@ namespace BECore::Tests {
         FakePlainGame plain;
         SetGame(&plain);
 
-        EXPECT_EQ(Find("##gameActionFilter"), nullptr);
+        EXPECT_EQ(Find("##appActionFilter"), nullptr);
         EXPECT_EQ(Find("State"), nullptr);
         EXPECT_NE(Find("Reset"), nullptr);
     }
@@ -246,7 +246,7 @@ namespace BECore::Tests {
 
         EXPECT_NE(ImGui::FindWindowByName(_windowName.c_str()), nullptr);
         EXPECT_EQ(Find("Reset"), nullptr);
-        EXPECT_EQ(Find("##gameActionFilter"), nullptr);
+        EXPECT_EQ(Find("##appActionFilter"), nullptr);
         EXPECT_EQ(Find("Fields"), nullptr);
     }
 

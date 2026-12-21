@@ -862,7 +862,7 @@ def doc_save(document: str) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def get_property(root: str, path: str) -> dict[str, Any]:
-    """Reads a property of an object under a root (`game` is the active game) by path: {root, path, value}.
+    """Reads a property of an object under a root (`app` is the active app) by path: {root, path, value}.
 
     `path` is field names joined by dots, [i] for a list element. Errors: unknown_root, no_object, invalid_path, not_found, not_a_value, invalid_params.
     """

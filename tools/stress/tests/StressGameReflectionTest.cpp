@@ -1,4 +1,4 @@
-// The reflected surface of StressGame: what the control API's by-name methods reach under the root `game`.
+// The reflected surface of StressGame: what the control API's by-name methods reach under the root `app`.
 
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Control/JsonDeserializer.h>

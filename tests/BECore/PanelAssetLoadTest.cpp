@@ -142,15 +142,15 @@ namespace BECore::Tests {
     }
 
     TEST(PanelAssetLoadTest, FieldsTakesAWholeObjectAndTheOthersNeedAPath) {
-        const PanelLoadResult whole = LoadPanelAsset(StringView(Wrap(R"(<element type="PanelFields" id="f" bind="game"/>)")));
+        const PanelLoadResult whole = LoadPanelAsset(StringView(Wrap(R"(<element type="PanelFields" id="f" bind="app"/>)")));
         EXPECT_TRUE(whole.issues.empty()) << Joined(whole.issues);
-        const PanelLoadResult path = LoadPanelAsset(StringView(Wrap(R"(<element type="PanelFields" id="f" bind="game.fields"/>)")));
+        const PanelLoadResult path = LoadPanelAsset(StringView(Wrap(R"(<element type="PanelFields" id="f" bind="app.fields"/>)")));
         EXPECT_TRUE(path.issues.empty()) << Joined(path.issues);
 
         ExpectSingleIssue(R"(<element type="PanelFields" id="f"/>)", "f", "bind is required");
-        ExpectSingleIssue(R"(<element type="PanelFields" id="f" bind="!game"/>)", "f", "'!' is allowed in a condition only");
-        ExpectSingleIssue(R"(<element type="PanelFields" id="f" bind="1game"/>)", "f", "source name");
-        ExpectSingleIssue(R"(<element type="PanelField" id="f" bind="game"/>)", "f", "bind: expected 'source.path'");
+        ExpectSingleIssue(R"(<element type="PanelFields" id="f" bind="!app"/>)", "f", "'!' is allowed in a condition only");
+        ExpectSingleIssue(R"(<element type="PanelFields" id="f" bind="1app"/>)", "f", "source name");
+        ExpectSingleIssue(R"(<element type="PanelField" id="f" bind="app"/>)", "f", "bind: expected 'source.path'");
     }
 
     TEST(PanelAssetLoadTest, ScrollRegionsAreBounded) {

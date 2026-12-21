@@ -20,7 +20,7 @@ namespace BECore {
         BE_REFLECT_FIELD TextView path;
     };
 
-    /// `editor_state`; `appType` is the reflected type name of the object of the control root `game`, left out when there is none
+    /// `editor_state`; `appType` is the reflected type name of the object of the control root `app`, left out when there is none
     struct EditorStateAnswer {
         BE_CLASS(EditorStateAnswer)
 

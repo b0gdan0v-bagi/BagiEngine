@@ -72,6 +72,9 @@ namespace BECore {
     inline constexpr bool kSavedFilesPersist = true;
 #endif
 
+    /// The control root of the active app (`ControlService::Roots()`); no active app is an empty reference
+    inline constexpr StringView kAppRootName = "app";
+
     /// Error codes of the control protocol. They are part of the protocol: clients match on them.
     namespace ControlErrors {
         inline constexpr StringView kParseError = "parse_error";

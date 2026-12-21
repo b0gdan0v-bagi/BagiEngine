@@ -52,7 +52,7 @@ def test_every_topic_loads_and_its_includes_resolve(profile):
 def test_an_included_file_is_the_one_the_engine_runs_without_its_comments():
     text = bagi_guide.read("bindings", EDITOR)
 
-    assert 'call="game.ShowScene"' in text and '<machine id="tweens"' in text
+    assert 'call="app.ShowScene"' in text and '<machine id="tweens"' in text
     assert "<!--" not in text and "<?xml" not in text
 
 

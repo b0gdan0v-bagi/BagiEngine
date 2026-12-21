@@ -113,7 +113,7 @@ def _rmlui_moves():
         Move(CLICK_KIND, WHEEL_METHOD, {"x": PANEL_X, "y": PANEL_Y, "dx": dx, "dy": dy, "flipped": flipped}, f"wheel {dx},{dy}{' flipped' if flipped else ''}")
         for dx, dy, flipped in WHEELS
     ]
-    return wheels + [Move(CLICK_KIND, CALL_METHOD, {"root": "game", "method": "ReloadRmlUiDocuments"}, "reload documents")]
+    return wheels + [Move(CLICK_KIND, CALL_METHOD, {"root": "app", "method": "ReloadRmlUiDocuments"}, "reload documents")]
 
 
 def _too_big(move):

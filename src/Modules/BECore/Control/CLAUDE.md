@@ -6,7 +6,7 @@ The core of the external control API: a program or a model sends commands, the e
 
 One service: `CoreManager::GetControlService()`. Not to be guessed from the names:
 
-- **`ControlRoots`** are the named objects the by-name methods reach (`game` is the active game). Names are never interned (`allowInterning`, default off).
+- **`ControlRoots`** are the named objects the by-name methods reach (`app` is the active app). Names are never interned (`allowInterning`, default off).
 - **`ControlJobs`** (`service.Jobs()`): long operations an agent follows. A panel model registers an `IControlJobKind`; `Adopt` makes a job only for an operation the call itself started.
 - Clients (`ControlClient`) and the journal of calls that act (`service.Activity()`): `.claude/rules/control-activity.md`.
 
@@ -21,7 +21,7 @@ response  {"id": 1, "ok": true,  "result": {...}}
 push      {"event": "state_changed", "data": {"app": "Stress", "version": 12, "state": {...}}}
 ```
 
-The `id` is echoed as written; an unparsable request gets `"id": null`. Error codes are strings and part of the protocol (`ControlErrors`); a method adds its own. `ping` reports `ControlService::kProtocolVersion`: bump it on an incompatible format.
+The `id` is echoed as written; an unparsable request gets `"id": null`. Error codes are strings and part of the protocol (`ControlErrors`); a method adds its own. `ping` reports `ControlService::kProtocolVersion`: bump it on an incompatible format (version 2 renamed the game words of version 1 to app).
 
 `state_changed` (`Games/CLAUDE.md`) is sent at the end of the frame in which the state version of the active game moved, whoever moved it; `data` is what `get_state` answers. A subscribed global event is pushed as `{"event": <type name>, "data": <its fields>}`, an event of an object as `{"event": "object_event", "data": {"data", "event", "path", "root"}}`, both to every client. A subscription of a dead object ends **silently** (`EventControl.h`).
 

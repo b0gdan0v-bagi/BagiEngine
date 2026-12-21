@@ -11,7 +11,7 @@ namespace BECore::Player {
     /**
      * @brief The one IApp of BagiPlayer: it stands for the project the file system has open and has no rules of its own
      *
-     * What a project does is its data. Its bindings reach this object as the level `game` to switch scenes, and a control client as the
+     * What a project does is its data. Its bindings reach this object as the level `app` to switch scenes, and a control client as the
      * root of the same name (`tools/player/CLAUDE.md`).
      */
     class ProjectGame : public IApp {

@@ -883,23 +883,23 @@ namespace BECore::Tests {
         EXPECT_TRUE(sawEmpty);
     }
 
-    TEST_F(ReflectionControlTest, EveryMethodAnswersNoObjectForTheGameRootWithoutAnActiveGame) {
+    TEST_F(ReflectionControlTest, EveryMethodAnswersNoObjectForTheAppRootWithoutAnActiveApp) {
         RegisterAppControl(service);
-        EXPECT_EQ(Get("game", "x").ErrorCode(), "no_object");
-        EXPECT_EQ(Set("game", "x", "1").ErrorCode(), "no_object");
-        EXPECT_EQ(Ask("call_method", R"({"root":"game","method":"Anything"})").ErrorCode(), "no_object");
+        EXPECT_EQ(Get("app", "x").ErrorCode(), "no_object");
+        EXPECT_EQ(Set("app", "x", "1").ErrorCode(), "no_object");
+        EXPECT_EQ(Ask("call_method", R"({"root":"app","method":"Anything"})").ErrorCode(), "no_object");
 
         const ControlReply schema = Ask("schema");
         const JsonView roots = ResultMember(schema, "roots");
         ASSERT_TRUE(roots.IsArray());
-        bool sawGame = false;
+        bool sawApp = false;
         for (const JsonView root : roots.Items()) {
-            if (StringOf(root, "name") == "game") {
-                sawGame = true;
+            if (StringOf(root, "name") == "app") {
+                sawApp = true;
                 EXPECT_FALSE(MemberOf(root, "type").IsValid());
             }
         }
-        EXPECT_TRUE(sawGame);
+        EXPECT_TRUE(sawApp);
         EXPECT_TRUE(Ask("list_types").IsOk());
     }
 

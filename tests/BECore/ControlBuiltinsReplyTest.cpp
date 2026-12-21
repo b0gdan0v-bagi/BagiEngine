@@ -66,7 +66,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(ControlBuiltinsReplyTest, PingIsPinnedToItsText) {
-        EXPECT_EQ(Ask(1, "ping"), String(R"({"id":1,"ok":true,"result":{"pong":true,"protocol":1}})"));
+        EXPECT_EQ(Ask(1, "ping"), String(R"({"id":1,"ok":true,"result":{"pong":true,"protocol":2}})"));
     }
 
     TEST_F(ControlBuiltinsReplyTest, StatusIsX) {

@@ -25,7 +25,7 @@ The bindings document holds the rules. Once the editor runs, doc_list_insert add
 
 ## Rules that compute
 
-A bindings rule calls a method when an event happens: enough to set a text, show a canvas or switch a scene. What has to remember or work something out (a count, a score, turns, an opponent) is a Luau script, with no C++. script_write makes the file under `assets/`, and a `ScriptComponent` whose field `script` names it runs it on its node while the game plays. A node holds one `ScriptComponent`, so put everything that node does into one script. A script switches scenes by the method `ShowSceneNamed` of the root `game`. guide("scripts") says how a script runs and how to test one, and `script_guide()` lists what this game's scripts can reach.
+A bindings rule calls a method when an event happens: enough to set a text, show a canvas or switch a scene. What has to remember or work something out (a count, a score, turns, an opponent) is a Luau script, with no C++. script_write makes the file under `assets/`, and a `ScriptComponent` whose field `script` names it runs it on its node while the game plays. A node holds one `ScriptComponent`, so put everything that node does into one script. A script switches scenes by the method `ShowSceneNamed` of the root `app`. guide("scripts") says how a script runs and how to test one, and `script_guide()` lists what this game's scripts can reach.
 
 ## Steps
 
@@ -101,7 +101,7 @@ stop()
 ## Screens and scenes
 
 - The simplest way to several screens is one scene with a node per screen: give each a `UICanvasComponent`, set `visible` of the hidden ones to false, and switch them with rules that call `ui.SetCanvasVisible`.
-- project_new(..., scenes=["Menu", "Level"]) makes several scenes; a rule with `call="game.ShowScene" args="'Level'"` switches them while the game plays.
+- project_new(..., scenes=["Menu", "Level"]) makes several scenes; a rule with `call="app.ShowScene" args="'Level'"` switches them while the game plays.
 - The editor edits the start scene only. To edit another scene: quit(), set `startScene` of the document `config:project` (doc_open(path="project.xml"), doc_set, doc_save) to it, launch_app again (the next launch reads it, so the restart stays), and set it back when done.
 
 ## Physics

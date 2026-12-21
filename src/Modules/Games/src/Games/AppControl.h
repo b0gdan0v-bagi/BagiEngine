@@ -10,9 +10,6 @@ namespace BECore {
     class ControlService;
     class IControllableApp;
 
-    /// The control root of the active game (`ControlService::Roots()`); no active game is an empty reference
-    inline constexpr StringView kAppRootName = "game";
-
     /**
      * @brief Registers the game methods of the control API in @p service.
      *
@@ -25,7 +22,7 @@ namespace BECore {
      * It also installs a frame end hook that pushes {"event":"state_changed","data":{"app","version","state"}} when the state
      * version of the active game moved (an action, a reset, a click of a person); see AppControlEvents.
      *
-     * It registers the control root `game`, the active game as a `TypedRef`, for the by-name methods.
+     * It registers the control root kAppRootName, the active game as a `TypedRef`, for the by-name methods.
      *
      * The methods act on AppManager's active game, looked up on every call. Errors: no_active_app, not_controllable,
      * unknown_app, plus the game's own (AppControlErrors in IControllableApp.h). AppManager::Initialize() calls this.

@@ -32,7 +32,7 @@ Each scene has a node `Field` for the scene's component and a node `Run` (after 
 - A malformed or out-of-range value is `invalid_params`; a well-formed action that changes nothing is accepted (the version does not move); `illegal_action` is only for an unknown `type`.
 - `reset` takes an optional `{"scene", "count"}` and puts the rest to the defaults; the options are checked before anything changes. The `get_state` version is `StressState::Version()`. Replies are written without a DOM, so nothing allocates once the reply text has grown.
 
-**The reflected surface** (the root `game`, `src/Modules/BECore/Control/CLAUDE.md`) proves `get_property`, `set_property` and `call_method` on a real game: `runNumber`, the readonly `stateVersion` (synced by `StressRunComponent` each update, so it lags a control action by up to one frame), `SetObjectCount(count)` (clamps to `kMaxCount`, where the `set_count` action refuses) and the const `Describe()`.
+**The reflected surface** (the root `app`, `src/Modules/BECore/Control/CLAUDE.md`) proves `get_property`, `set_property` and `call_method` on a real game: `runNumber`, the readonly `stateVersion` (synced by `StressRunComponent` each update, so it lags a control action by up to one frame), `SetObjectCount(count)` (clamps to `kMaxCount`, where the `set_count` action refuses) and the const `Describe()`.
 
 ## Fixed mode
 

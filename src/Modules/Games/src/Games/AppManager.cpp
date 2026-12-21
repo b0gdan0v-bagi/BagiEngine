@@ -19,7 +19,7 @@ namespace BECore {
     namespace {
 
         /// The level a bindings document reaches the active game by
-        constexpr StringView kGameSourceName = "game";
+        constexpr StringView kAppSourceName = "app";
 
     }  // namespace
 
@@ -27,7 +27,7 @@ namespace BECore {
         BE_PROFILE_SCOPE("AppManager::Initialize");
         RegisterAppControl(CoreManager::GetControlService());
         CoreManager::GetPlaySession().SetHost(this);
-        _gameSource = GetBindingSources().Register(kGameSourceName, [this] { return _active ? TypedRef::Of(*_active) : TypedRef{}; });
+        _appSource = GetBindingSources().Register(kAppSourceName, [this] { return _active ? TypedRef::Of(*_active) : TypedRef{}; });
 
         const auto& metas = AbstractFactory<IApp>::GetInstance().GetRegisteredTypes();
         _games.reserve(metas.size());
@@ -69,7 +69,7 @@ namespace BECore {
 
     void AppManager::Shutdown() {
         CoreManager::GetPlaySession().SetHost(nullptr);
-        _gameSource.Reset();
+        _appSource.Reset();
         if (SessionRecorder::IsInstanceCreated()) {
             SessionRecorder::GetInstance().Stop();
         }

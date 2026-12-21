@@ -66,7 +66,7 @@ self:component("TransformComponent")               -- of its node; nil when ther
 self:find("Board/Door", "AudioSourceComponent")    -- of another node of the scene, the path from its root
 ```
 
-Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `game` root stays as registered.
+Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `app` root stays as registered.
 
 ## Hot reload
 
@@ -114,7 +114,7 @@ function Door:onAction(event) end                                          -- ev
 ## Script API
 
 ```lua
-local player = bagi.root("game").player    -- the roots of the control API
+local player = bagi.root("app").player    -- the roots of the control API
 player.hp = player.hp + 1                  -- a field
 player.weapon.ammo = 0                     -- an object held by value
 player:Heal(5)                             -- a BE_FUNCTION method

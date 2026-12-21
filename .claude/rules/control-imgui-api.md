@@ -7,7 +7,7 @@ paths:
 
 # ImGui over the control API (`imgui_input`, `imgui_find`)
 
-Additive to protocol version 1. A client drives and reads the editor's ImGui the way a person does with a mouse and a keyboard: find an item by name, click its centre, type, press a chord. The code: `src/Modules/BECore/Input/CLAUDE.md` ("The ImGui control methods"); the protocol: `src/Modules/BECore/Control/CLAUDE.md`; the Python side: `tools/control/CLAUDE.md`. Both methods have a `DescribeMethod` (`list_methods`).
+Additive to protocol version 2. A client drives and reads the editor's ImGui the way a person does with a mouse and a keyboard: find an item by name, click its centre, type, press a chord. The code: `src/Modules/BECore/Input/CLAUDE.md` ("The ImGui control methods"); the protocol: `src/Modules/BECore/Control/CLAUDE.md`; the Python side: `tools/control/CLAUDE.md`. Both methods have a `DescribeMethod` (`list_methods`).
 
 ## Scope and errors
 

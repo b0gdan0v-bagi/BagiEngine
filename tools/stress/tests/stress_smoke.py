@@ -89,7 +89,7 @@ CONTENT_OVERLAY_FLAG = "--content-overlay="
 EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps its per-user files (widgets-module.md): a temp folder, never the real one
 NO_EDITOR_WARNING = "this build has no editor"  # the one Warning a build without the editor logs for --editor
 APP_PANEL_WINDOW = "App"  # the window of "App Panel" in the Game menu: its title is `App###AppPanel`
-ACTION_FILTER = "##gameActionFilter"  # the InputText that narrows the action buttons of the App panel
+ACTION_FILTER = "##appActionFilter"  # the InputText that narrows the action buttons of the App panel
 FILTER_TEXT = "count"  # keeps `set_count ...` and drops `set_scene ...`
 CLICKED_ACTION_TYPE = "set_count"  # a listed action whose button is labelled `set_count count=N` (the Console's syntax); the listed counts depend on the current one
 RUN_NUMBER_MAX = 1000  # the range of the field `runNumber` of StressGame
@@ -431,7 +431,7 @@ def scenario_rmlui(client: BagiControlClient) -> None:
     check(rmlui_counter(client, "scroll x") < right, "a flipped wheel to the right did not scroll x back")
 
     reloads = rmlui_counter(client, "reloads")
-    client.call("call_method", {"root": "game", "method": "ReloadRmlUiDocuments"})
+    client.call("call_method", {"root": "app", "method": "ReloadRmlUiDocuments"})
     client.call("step", {"frames": SETTLE_FRAMES})
     check(rmlui_counter(client, "reloads") == reloads + 1, f"the reloads counter is {rmlui_counter(client, 'reloads')} after one request")
     check(rmlui_counter(client, "scroll x") == 0 and rmlui_counter(client, "scroll y") == 0, "the panel is still scrolled after a reload")
@@ -495,21 +495,21 @@ def check_stress_game_description(client: BagiControlClient) -> None:
 
 
 def check_properties(client: BagiControlClient) -> None:
-    first = client.call("get_property", {"root": "game", "path": "runNumber"})
-    check(first == {"root": "game", "path": "runNumber", "value": 0}, f"get_property runNumber: {first}")
-    written = client.call("set_property", {"root": "game", "path": "runNumber", "value": 42})
+    first = client.call("get_property", {"root": "app", "path": "runNumber"})
+    check(first == {"root": "app", "path": "runNumber", "value": 0}, f"get_property runNumber: {first}")
+    written = client.call("set_property", {"root": "app", "path": "runNumber", "value": 42})
     check(written["value"] == 42, f"set_property answered {written}, not the value read back")
-    check(client.call("get_property", {"root": "game", "path": "runNumber"})["value"] == 42, "the written runNumber was not read back")
+    check(client.call("get_property", {"root": "app", "path": "runNumber"})["value"] == 42, "the written runNumber was not read back")
 
-    expect_error("out_of_range", lambda: client.call("set_property", {"root": "game", "path": "runNumber", "value": RUN_NUMBER_MAX + 1}), "runNumber over its range")
-    expect_error("type_mismatch", lambda: client.call("set_property", {"root": "game", "path": "runNumber", "value": "seven"}), "a text for a number")
-    expect_error("invalid_params", lambda: client.call("set_property", {"root": "game", "path": "runNumber", "value": None}), "a null value")
-    expect_error("read_only", lambda: client.call("set_property", {"root": "game", "path": "stateVersion", "value": 1}), "the read-only stateVersion")
-    expect_error("not_found", lambda: client.call("get_property", {"root": "game", "path": "noSuchField"}), "a path that does not exist")
-    expect_error("invalid_path", lambda: client.call("get_property", {"root": "game", "path": "[["}), "a bad path")
+    expect_error("out_of_range", lambda: client.call("set_property", {"root": "app", "path": "runNumber", "value": RUN_NUMBER_MAX + 1}), "runNumber over its range")
+    expect_error("type_mismatch", lambda: client.call("set_property", {"root": "app", "path": "runNumber", "value": "seven"}), "a text for a number")
+    expect_error("invalid_params", lambda: client.call("set_property", {"root": "app", "path": "runNumber", "value": None}), "a null value")
+    expect_error("read_only", lambda: client.call("set_property", {"root": "app", "path": "stateVersion", "value": 1}), "the read-only stateVersion")
+    expect_error("not_found", lambda: client.call("get_property", {"root": "app", "path": "noSuchField"}), "a path that does not exist")
+    expect_error("invalid_path", lambda: client.call("get_property", {"root": "app", "path": "[["}), "a bad path")
     expect_error("unknown_root", lambda: client.call("get_property", {"root": "nowhere", "path": "runNumber"}), "an unknown root")
     expect_error("invalid_params", lambda: client.call("get_property", {"path": "runNumber"}), "get_property without a root")
-    check(client.call("get_property", {"root": "game", "path": "runNumber"})["value"] == 42, "a refused write changed runNumber")
+    check(client.call("get_property", {"root": "app", "path": "runNumber"})["value"] == 42, "a refused write changed runNumber")
 
 
 def described_state(state: dict) -> str:
@@ -518,29 +518,29 @@ def described_state(state: dict) -> str:
 
 
 def check_methods(client: BagiControlClient) -> None:
-    described = client.call("call_method", {"root": "game", "method": "Describe"})
-    check(described == {"root": "game", "method": "Describe", "result": described_state(stress_state(client))}, f"Describe answered {described}")
+    described = client.call("call_method", {"root": "app", "method": "Describe"})
+    check(described == {"root": "app", "method": "Describe", "result": described_state(stress_state(client))}, f"Describe answered {described}")
 
     version = client.call("get_state")["version"]
-    outcome = client.call("call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": REFLECTION_COUNT * 2}})
+    outcome = client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": {"count": REFLECTION_COUNT * 2}})
     check("result" not in outcome, f"SetObjectCount answered a result: {outcome}")
     frame = settle(client)
     state = stress_state(client)
     check(state["count"] == REFLECTION_COUNT * 2, f"SetObjectCount did not change the count: {state}")
     check(frame["counters"].get(OBJECTS_COUNTER) == REFLECTION_COUNT * 2, f"the counter '{OBJECTS_COUNTER}' is {frame['counters'].get(OBJECTS_COUNTER)} after SetObjectCount")
     check(client.call("get_state")["version"] > version, "SetObjectCount did not move the state version")
-    check(client.call("call_method", {"root": "game", "method": "Describe"})["result"] == described_state(state), "Describe does not follow get_state after SetObjectCount")
-    check(client.call("get_property", {"root": "game", "path": "stateVersion"})["value"] == client.call("get_state")["version"], "stateVersion is not the state version")
+    check(client.call("call_method", {"root": "app", "method": "Describe"})["result"] == described_state(state), "Describe does not follow get_state after SetObjectCount")
+    check(client.call("get_property", {"root": "app", "path": "stateVersion"})["value"] == client.call("get_state")["version"], "stateVersion is not the state version")
 
     version = client.call("get_state")["version"]
     for bad, description in (("many", "a text"), (-1, "a negative count"), (1.5, "a fraction")):
-        expect_error("bad_arguments", lambda bad=bad: client.call("call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": bad}}), f"SetObjectCount with {description}")
-    expect_error("bad_arguments", lambda: client.call("call_method", {"root": "game", "method": "SetObjectCount"}), "SetObjectCount without its count")
-    expect_error("bad_arguments", lambda: client.call("call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": 5, "extra": 1}}), "SetObjectCount with an argument it has not")
+        expect_error("bad_arguments", lambda bad=bad: client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": {"count": bad}}), f"SetObjectCount with {description}")
+    expect_error("bad_arguments", lambda: client.call("call_method", {"root": "app", "method": "SetObjectCount"}), "SetObjectCount without its count")
+    expect_error("bad_arguments", lambda: client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": {"count": 5, "extra": 1}}), "SetObjectCount with an argument it has not")
     check(stress_state(client)["count"] == REFLECTION_COUNT * 2 and client.call("get_state")["version"] == version, "a refused call changed the state")
-    expect_error("unknown_function", lambda: client.call("call_method", {"root": "game", "method": "NoSuchMethod"}), "an unknown method")
+    expect_error("unknown_function", lambda: client.call("call_method", {"root": "app", "method": "NoSuchMethod"}), "an unknown method")
     expect_error("unknown_root", lambda: client.call("call_method", {"root": "nowhere", "method": "Describe"}), "a call on an unknown root")
-    expect_error("invalid_params", lambda: client.call("call_method", {"root": "game", "method": "SetObjectCount", "arguments": [1]}), "arguments that are not an object")
+    expect_error("invalid_params", lambda: client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": [1]}), "arguments that are not an object")
 
 
 def check_schema(client: BagiControlClient) -> dict:
@@ -551,7 +551,7 @@ def check_schema(client: BagiControlClient) -> dict:
     named(schema["types"], "IApp", "the types of the schema")
     games = [entry for entry in schema["factories"] if entry["base"] == "IApp"]
     check(len(games) == 1 and "StressGame" in games[0]["derived"], f"IApp as a factory base: {games}")
-    game_root = named(schema["roots"], "game", "the roots of the schema")
+    game_root = named(schema["roots"], "app", "the roots of the schema")
     check(game_root.get("type") == "StressGame", f"the root game is of the type {game_root.get('type')}")
     names = [entry["name"] for entry in schema["types"]]
     check(names == sorted(names), "the types of the schema are not sorted by name")
@@ -562,7 +562,7 @@ def check_schema(client: BagiControlClient) -> dict:
 def check_script_stubs(schema: dict) -> None:
     """The script stubs made from the live schema (`tools/schema`) type the game's root and name its methods."""
     lines = [line.strip() for line in build_stubs(schema).splitlines()]
-    expected = ("---@class StressGame : IApp", "---@field runNumber integer", "function StressGame:SetObjectCount(count) end", '---@overload fun(name: "game"): StressGame')
+    expected = ("---@class StressGame : IApp", "---@field runNumber integer", "function StressGame:SetObjectCount(count) end", '---@overload fun(name: "app"): StressGame')
     for text in expected:
         check(any(line.startswith(text) for line in lines), f"the script stubs have no line '{text}'")
 

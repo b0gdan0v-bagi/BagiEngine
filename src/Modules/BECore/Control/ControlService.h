@@ -45,7 +45,7 @@ namespace BECore {
         static constexpr size_t kMaxRequestDepth = 128;
 
         /// Version of the request and response format, reported by the "ping" method
-        static constexpr int kProtocolVersion = 1;
+        static constexpr int kProtocolVersion = 2;
 
         using Handler = MoveOnlyFunction<void(ControlCall&)>;
         using EventSink = MoveOnlyFunction<void(const String&)>;

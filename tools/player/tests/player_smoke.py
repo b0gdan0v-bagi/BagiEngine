@@ -130,7 +130,7 @@ def check_play(client: BagiControlClient, headless: bool) -> None:
     click(client, "Back", "SampleMenu")
     check_shown(client, "Menu", "Play")
 
-    client.call("call_method", {"root": "game", "method": "ShowSceneNamed", "arguments": {"name": "Level"}})
+    client.call("call_method", {"root": "app", "method": "ShowSceneNamed", "arguments": {"name": "Level"}})
     check_shown(client, "Level", "Back")
     client.call("stop")
     check_clean_log(client)
@@ -283,7 +283,7 @@ def make_recipe_project(folder: Path, calls: list[tuple[str, dict]]) -> list[tup
 def check_script_guide(client: BagiControlClient) -> None:
     """What `script_guide` makes of the real schema names what a first script needs, whole."""
     text = bagi_scripts.script_guide(client.call)
-    missing = [line for line in ("- game: ", "- ActionEvent: ", "- ScriptComponent: ") if f"\n{line}" not in text]
+    missing = [line for line in ("- app: ", "- ActionEvent: ", "- ScriptComponent: ") if f"\n{line}" not in text]
     check(not missing, f"script_guide of the player has no lines {missing}")
     check(GUIDE_CUT_MARK not in text, "script_guide of the player is over its limit and cut")
 

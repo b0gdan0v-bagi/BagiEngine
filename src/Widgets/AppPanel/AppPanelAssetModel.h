@@ -107,7 +107,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The source `game` of the App panel: the active game itself, for `PanelFields bind="game"`
+     * @brief The source `app` of the App panel: the active app itself, for `PanelFields bind="app"`
      *
      * `GetObject()` finds the game again at every read, so a game switched while the panel is open is followed and a game that is gone gives no
      * object. It has no command.

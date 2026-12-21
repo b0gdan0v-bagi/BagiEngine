@@ -28,11 +28,11 @@ The root is `<Bindings>`, with these children in this order:
 A document with any mistake is refused as a whole, and the game's log says where and why.
 
 ## What can be called
-<!-- keywords: bind button, scene switch, call a method, game.ShowScene, what can be called -->
+<!-- keywords: bind button, scene switch, call a method, app.ShowScene, what can be called -->
 
 - An object of type `BindingUi`, by convention `ui`, works on the scene of the component: `ui.SetCanvasVisible` (node, visible), `ui.SetElementVisible` (element, visible), `ui.SetVar` (name, value), `ui.SetVarBool`, `ui.SetVarInt`, `ui.Act` (action, value). A text `{name}` in a UI shows the variable.
 - A component type, for example `anim="AnimationPlayerComponent"`: the first such component on the node, else the first in the scene. describe_type(name) lists its methods.
-- In a data-only game, `game="ProjectGame"`: `game.ShowScene` with the scene name in single quotes shows that scene. A C++ game has no `ProjectGame` (`describe_type` answers `unknown_type`), and its own type is the one `editor_state` calls `appType` while it plays.
+- In a data-only game, `app="ProjectGame"`: `app.ShowScene` with the scene name in single quotes shows that scene. A C++ game has no `ProjectGame` (`describe_type` answers `unknown_type`), and its own type is the one `editor_state` calls `appType` while it plays.
 
 ## Examples
 <!-- keywords: bindings example, button to scene, tween, state machine example -->

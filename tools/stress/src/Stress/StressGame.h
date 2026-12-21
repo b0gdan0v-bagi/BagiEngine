@@ -17,7 +17,7 @@ namespace BECore::Stress {
      * Owns the adapter of the external control API (StressGameControl), which changes that state; a change of the scene switches the active scene.
      *
      * The reflected members are the surface the control API's by-name methods (`get_property`, `set_property`, `call_method`) reach under the
-     * root `game`: the proof that they work on a real game, with nothing the scenes show depending on them.
+     * root `app`: the proof that they work on a real game, with nothing the scenes show depending on them.
      */
     class StressGame : public IApp {
         BE_CLASS(StressGame)
@@ -40,7 +40,7 @@ namespace BECore::Stress {
         BE_FUNCTION String Describe() const;
 
         /// Asks the scene `rmlui` to load its documents again; the scene compares GetRmlUiReloadRequests() with the number it has served.
-        /// A method and no `perform_action`: it reaches a controller through `call_method` on the root `game` (Stress/RmlUi/CLAUDE.md). Nothing happens in another scene.
+        /// A method and no `perform_action`: it reaches a controller through `call_method` on the root `app` (Stress/RmlUi/CLAUDE.md). Nothing happens in another scene.
         BE_FUNCTION void ReloadRmlUiDocuments();
 
         /// How many times ReloadRmlUiDocuments() was called; not reflected, the scene reads it

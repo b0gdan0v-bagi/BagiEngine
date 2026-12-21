@@ -361,7 +361,7 @@ def main() -> int:
 
     def handle(method: str, params: dict | None):
         if method == "ping":
-            return {"pong": True, "protocol": 1}
+            return {"pong": True, "protocol": 2}
         if method == "status":
             return {"frame": frame["count"], "manualClock": manual_clock, "log": counts(), "runMode": "Editor" if "--editor" in args else "Game",
                     "playState": "Edit" if editing["now"] else "Play", "window": window_object(window, headless)}

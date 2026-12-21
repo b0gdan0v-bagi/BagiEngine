@@ -80,7 +80,7 @@ HINTS: dict[str, str] = {
     # Objects and methods
     "unknown_script": "No such script: list the script files again, and reload only a script that a ScriptComponent of a scene holds.",
     "write_failed": "Nothing was written; the message says why.",
-    "unknown_root": f"The root `game` is the running game; schema lists the roots ({LOCAL_ONLY}).",
+    "unknown_root": f"The root `app` is the running game; schema lists the roots ({LOCAL_ONLY}).",
     "unknown_function": "describe_type(name, fields=[\"methods\"]) lists the methods of a type.",
     "not_callable": "describe_type(name, fields=[\"methods\"]) lists the methods of a type and which can be called.",
     "const_object": "The object is read only, so only a method that changes nothing can be called on it.",
@@ -115,7 +115,7 @@ NATIVE_HINTS: dict[str, str] = {
     "interning": "A new name is taken only in the Editor run mode (status.runMode, a play included): use a name the game already has, or tell the person which new name is needed.",
     "edit_open": "An edit group is open and belongs to the editor or the chat: wait until its owner ends it, or ask the person to.",
     "no_edit": "No edit group is open: this server has no tool to open one, the editor or the chat does, so wait and repeat the call, or ask the person.",
-    "unknown_root": "No such root: the root `game` is the running game and exists only while it plays; for anything else name the reflected type with describe_type(name) or say it is out of reach.",
+    "unknown_root": "No such root: the root `app` is the running game and exists only while it plays; for anything else name the reflected type with describe_type(name) or say it is out of reach.",
     "unknown_event": "No event has that name: describe_type(name, fields=[\"allEvents\"]) lists the events of a type; if it has none to name, say the event is out of reach.",
     "not_dispatchable": "That type cannot be subscribed to by name: take an event that describe_type(name, fields=[\"allEvents\"]) lists, or say it is out of reach.",
     "illegal_action": "The game does not take that action now: this server runs no action by name, so press its button with ui_click or tell the person.",
