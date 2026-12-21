@@ -22,7 +22,7 @@ A connection's name (`client_hello`, `.claude/rules/control-activity.md`) is wha
 
 A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broken file is a `ScenarioError` with file and line.
 
-- **Header (line 1):** `{"scenario": 1, "game": "Stress", "flags": [...], "title": "..."}`. An unknown version is refused; `game` is checked against `list_games.active`; `flags` are the start flags but `--control*` (`--headless` / `--manual-clock` map onto launch options, the rest go to the game).
+- **Header (line 1):** `{"scenario": 1, "game": "Stress", "flags": [...], "title": "..."}`. An unknown version is refused; `game` is checked against `list_apps.active`; `flags` are the start flags but `--control*` (`--headless` / `--manual-clock` map onto launch options, the rest go to the game).
 - **Other lines:** one call each, `{"method", "params"?, "expect"?, "note"?}`, sent in order on one connection.
 - **`expect`** (all members optional, all must hold):
   - `error`: the code the call must answer. An unexpected error fails the line (except in `lenient` mode), so does a missing one.
@@ -32,7 +32,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
   - `event`: `{"name", "equal"?, "timeout"?}`: a matching push arrives; it is consumed.
   - `logClean: true`: no Warning or above in the game's log since start.
 - **A recording** writes only `error` and `versionStep` in the default `minimal` mode, so a scenario survives data changes and fails on what the API promises; `full` adds `result` (a screenshot gets `width` / `height` in `equal`, never the picture). The other members are written by hand.
-- Not recorded: the session's own `list_games` / `status`, a `SessionError` or a trailing `quit`.
+- Not recorded: the session's own `list_apps` / `status`, a `SessionError` or a trailing `quit`.
 - A node id of a scene call or answer belongs to one run, so a scenario names nodes by path and pins no `id` of a scene answer (`full` mode writes it into `result`: cut it).
 
 ### Playing a scenario

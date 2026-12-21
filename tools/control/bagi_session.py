@@ -72,13 +72,13 @@ class _Recording:
 
 
 def selected_app(games: Any) -> str | None:
-    """The game a `list_games` answer is on: the active one, else the only one it lists. An editor whose scenes are edited runs no game, so the answer has no
+    """The game a `list_apps` answer is on: the active one, else the only one it lists. An editor whose scenes are edited runs no game, so the answer has no
     `active` there; with several games the answer does not say which one is selected."""
     if not isinstance(games, dict):
         return None
     if games.get("active"):
         return games["active"]
-    listed = games.get("games")
+    listed = games.get("apps")
     return listed[0].get("name") if isinstance(listed, list) and len(listed) == 1 and isinstance(listed[0], dict) else None
 
 
@@ -505,7 +505,7 @@ class AppSession:
             raise SessionError("no game is connected: call launch_app or connect first")
         if self._recording is not None:
             raise SessionError(f"already recording to {self._recording.path}; call record_stop first")
-        game = selected_app(self._call_raw("list_games"))
+        game = selected_app(self._call_raw("list_apps"))
         if not game:
             raise SessionError("the game reports no active game, so the scenario header cannot name it")
         flags = self._flags if self._flags is not None else (["--manual-clock"] if self._call_raw("status").get("manualClock") else [])
@@ -561,10 +561,10 @@ class AppSession:
         self._events.clear()
 
     def _describe(self, port: int) -> dict[str, Any]:
-        games = self._call_raw("list_games")
+        games = self._call_raw("list_apps")
         members = games if isinstance(games, dict) else {}  # the other end of a tab link is a page, which may answer any shape
         status = self._call_raw("status")
-        return {"port": port, "status": status, "game": selected_app(games), "activeGame": members.get("active"), "games": members.get("games", [])}
+        return {"port": port, "status": status, "game": selected_app(games), "activeGame": members.get("active"), "games": members.get("apps", [])}
 
     @classmethod
     def _wait_timeout(cls, method: str, params: dict[str, Any] | None) -> float | None:

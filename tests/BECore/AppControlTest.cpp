@@ -317,15 +317,15 @@ namespace BECore::Tests {
         EXPECT_EQ(plain.AsControllable(), nullptr);
     }
 
-    TEST_F(AppControlTest, ListGamesShowsEveryRegisteredGameAndTheActiveOne) {
-        const ControlReply response = Call("list_games");
+    TEST_F(AppControlTest, ListAppsShowsEveryRegisteredAppAndTheActiveOne) {
+        const ControlReply response = Call("list_apps");
 
         ASSERT_TRUE(Succeeded(response));
         const JsonView result = Result(response);
         ASSERT_TRUE(result.IsObject());
         EXPECT_EQ(StringOf(result, "active"), String("FakeControllable"));
 
-        const JsonView games = MemberOf(result, "games");
+        const JsonView games = MemberOf(result, "apps");
         ASSERT_TRUE(games.IsArray());
         ASSERT_EQ(games.Size(), 3u);  // the two fakes and ReplayTestGame
         int controllable = 0;
@@ -345,17 +345,17 @@ namespace BECore::Tests {
         EXPECT_EQ(plain, 1);
     }
 
-    TEST_F(AppControlTest, ListGamesWithoutAnActiveGameLeavesActiveOut) {
+    TEST_F(AppControlTest, ListAppsWithoutAnActiveAppLeavesActiveOut) {
         AppManager::GetInstance().Shutdown();
 
-        const ControlReply response = Call("list_games");
+        const ControlReply response = Call("list_apps");
 
         ASSERT_TRUE(Succeeded(response));
         EXPECT_FALSE(MemberOf(Result(response), "active").IsValid());
     }
 
-    TEST_F(AppControlTest, SwitchGameActivatesTheNamedGame) {
-        const ControlReply response = Call("switch_game", R"({"name":"FakePlain"})");
+    TEST_F(AppControlTest, SwitchAppActivatesTheNamedApp) {
+        const ControlReply response = Call("switch_app", R"({"name":"FakePlain"})");
 
         ASSERT_TRUE(Succeeded(response));
         EXPECT_EQ(StringOf(Result(response), "active"), String("FakePlain"));
@@ -364,17 +364,17 @@ namespace BECore::Tests {
     }
 
     TEST_F(AppControlTest, AnAppThatDoesNotOverrideGetSceneNameIsSwitchedToAndListedWithAnEmptyScene) {
-        const ControlReply switched = Call("switch_game", R"({"name":"ReplayTest"})");
+        const ControlReply switched = Call("switch_app", R"({"name":"ReplayTest"})");
 
         ASSERT_TRUE(Succeeded(switched));
         ASSERT_NE(AppManager::GetInstance().GetActive(), nullptr);
         EXPECT_EQ(AppManager::GetInstance().GetActive()->GetName(), "ReplayTest"_intern);
         EXPECT_TRUE(AppManager::GetInstance().GetActive()->GetSceneName().Empty());
 
-        const ControlReply listed = Call("list_games");
+        const ControlReply listed = Call("list_apps");
         ASSERT_TRUE(Succeeded(listed));
         int found = 0;
-        for (const JsonView game : MemberOf(Result(listed), "games").Items()) {
+        for (const JsonView game : MemberOf(Result(listed), "apps").Items()) {
             if (StringOf(game, "name") == "ReplayTest") {
                 EXPECT_TRUE(MemberOf(game, "scene").TextEquals(""));
                 ++found;
@@ -383,16 +383,21 @@ namespace BECore::Tests {
         EXPECT_EQ(found, 1);
     }
 
-    TEST_F(AppControlTest, SwitchGameRefusesAnUnknownOrMissingName) {
-        EXPECT_EQ(Call("switch_game", R"({"name":"NoSuchGame"})").ErrorCode(), "unknown_game");
-        EXPECT_EQ(Call("switch_game").ErrorCode(), "invalid_params");
-        EXPECT_EQ(Call("switch_game", R"({"name":7})").ErrorCode(), "invalid_params");
+    TEST_F(AppControlTest, SwitchAppRefusesAnUnknownOrMissingName) {
+        EXPECT_EQ(Call("switch_app", R"({"name":"NoSuchGame"})").ErrorCode(), "unknown_app");
+        EXPECT_EQ(Call("switch_app").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("switch_app", R"({"name":7})").ErrorCode(), "invalid_params");
         EXPECT_EQ(AppManager::GetInstance().GetActive()->GetName(), "FakeControllable"_intern);
     }
 
-    TEST_F(AppControlTest, SwitchGameDoesNotInternTheNameOfAClient) {
-        EXPECT_EQ(Call("switch_game", R"({"name":"client_only_game_7f3a91"})").ErrorCode(), "unknown_game");
+    TEST_F(AppControlTest, SwitchAppDoesNotInternTheNameOfAClient) {
+        EXPECT_EQ(Call("switch_app", R"({"name":"client_only_game_7f3a91"})").ErrorCode(), "unknown_app");
         EXPECT_FALSE(PoolString::Find(StringView{"client_only_game_7f3a91"}).has_value());
+    }
+
+    TEST_F(AppControlTest, TheMethodNamesOfProtocolOneHaveNoAlias) {
+        EXPECT_EQ(Call("list_games").ErrorCode(), "unknown_method");
+        EXPECT_EQ(Call("switch_game", R"({"name":"FakePlain"})").ErrorCode(), "unknown_method");
     }
 
     TEST_F(AppControlTest, GetStateWrapsTheStateOfTheGame) {

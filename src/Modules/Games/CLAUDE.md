@@ -14,8 +14,8 @@ A program or a model plays a game through `IControllableApp` (`Games/IControllab
 
 | Method | Params | Result |
 |--------|--------|--------|
-| `list_games` | none | `{"active": name, "games": [{"name", "scene", "controllable"}]}`; `active` is left out when no game is active |
-| `switch_game` | `{"name"}` | `{"active"}` (while editing: the selected game, not started) |
+| `list_apps` | none | `{"active": name, "apps": [{"name", "scene", "controllable"}]}`; `active` is left out when no app is active |
+| `switch_app` | `{"name"}` | `{"active"}` (while editing: the selected game, not started) |
 | `reset` | the game's options (e.g. a seed) | `{"game", "version"}`; a game that is not controllable gets a plain `IApp::Reset()` and no version |
 | `get_state` | none | `{"game", "version", "state"}` |
 | `list_actions` | none | `{"game", "version", "actions": [..]}` |
@@ -33,7 +33,7 @@ Writing the adapter of a game (the interface contract is in the header):
 - `GetStateVersion()` must grow on every change a controller has to see and never go back.
 - The parameters of `PerformAction`, `Reset` and `SetState` come from a client, untrusted: read them with the checked helpers of `BECore/Control/ControlParams.h`; a bad value is an error, not an assert, and a view is valid for the call only. `illegal_action` means the action is well-formed but not legal now.
 - The state and the actions are for a model to read: short, self-explanatory names, a board as strings, no internal ids.
-- `switch_game` looks the name up among the games; do not intern a client's string into `PoolString`.
+- `switch_app` looks the name up among the apps; do not intern a client's string into `PoolString`.
 - `Games/AppText.h` gives the text forms for the App panel and tests; they never record. The engine-level methods are tested with fake games (`tests/BECore/AppControlTest.*`), a game's adapter in the game's own tests.
 
 ## Record and replay
@@ -63,7 +63,7 @@ A game whose content is many documents of a few types registers a content root i
 `Singleton<AppManager>`, driven by `Application`.
 
 - **Selected and active.** `GetSelected()` is the game the program is on, `GetActive()` the one that runs. They differ only while the scenes are edited (`BECore/Edit/CLAUDE.md`, "Play session"): the selected game's scene is the active one, but its `Start()` has not run, it has no editor tools and no game is active. So a component writes a field the scene file holds only while its game is active, or a save keeps it.
-- **The scene of a Play.** A Play shows `GetSceneName()` of the selected game, then starts it. An empty name (the default of `IApp::GetSceneName()`, an app with no scene of its own) shows nothing: the open scene stays, `list_games` writes an empty `scene`, and the export and the Scenes panel take no scene from it. A game that says `PlaysOpenScene()` (a data-only one) is started on the scene open in the editor instead.
+- **The scene of a Play.** A Play shows `GetSceneName()` of the selected game, then starts it. An empty name (the default of `IApp::GetSceneName()`, an app with no scene of its own) shows nothing: the open scene stays, `list_apps` writes an empty `scene`, and the export and the Scenes panel take no scene from it. A game that says `PlaysOpenScene()` (a data-only one) is started on the scene open in the editor instead.
 - `Initialize()` creates one instance of every registered `IApp` and selects the default of an optional `GamesConfig.xml` (`Games/GamesConfig.h`), else the first registered; a game executable has one, so it needs no file.
 - `SwitchTo(name)`: see `AppManager.h`; an unknown or already selected name is a no-op.
 - The end of a Play stops the game and ends its recording.

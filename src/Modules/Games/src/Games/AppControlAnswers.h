@@ -10,7 +10,7 @@
 
 namespace BECore {
 
-    /// One game of `list_games`
+    /// One app of `list_apps`
     struct AppListedApp {
         BE_CLASS(AppListedApp)
 
@@ -19,15 +19,15 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString scene;
     };
 
-    /// `list_games`: no `active` member while no game is active
+    /// `list_apps`: no `active` member while no app is active
     struct AppListAnswer {
         BE_CLASS(AppListAnswer)
 
         BE_REFLECT_FIELD Optional<PoolString> active;
-        BE_REFLECT_FIELD ArenaVector<AppListedApp> games;
+        BE_REFLECT_FIELD ArenaVector<AppListedApp> apps;
     };
 
-    /// `switch_game`
+    /// `switch_app`
     struct AppSwitchAnswer {
         BE_CLASS(AppSwitchAnswer)
 

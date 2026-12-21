@@ -92,8 +92,8 @@ def announced(opcode: int, length: int, fin: bool = True) -> bytes:
 
 
 def game(method: str, params: dict | None):
-    if method == "list_games":
-        return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+    if method == "list_apps":
+        return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
     if method == "status":
         return {"frame": 7, "manualClock": True}
     return {"method": method, "params": params}

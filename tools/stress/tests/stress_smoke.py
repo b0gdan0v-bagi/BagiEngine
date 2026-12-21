@@ -127,7 +127,7 @@ def stress_state(client: BagiControlClient) -> dict:
 def check_state(client: BagiControlClient, scene: str, count: int) -> None:
     state = stress_state(client)
     check(state["scene"] == scene and state["count"] == count, f"get_state shows {state['scene']} {state['count']}, expected {scene} {count}")
-    check(client.call("list_games")["active"] == "Stress", f"list_games does not say Stress: {client.call('list_games')}")
+    check(client.call("list_apps")["active"] == "Stress", f"list_apps does not say Stress: {client.call('list_apps')}")
     frame = settle(client)
     check(frame["counters"].get(OBJECTS_COUNTER) == count, f"the counter '{OBJECTS_COUNTER}' is {frame['counters'].get(OBJECTS_COUNTER)}, the count is {count}")
 
@@ -373,7 +373,7 @@ def scenario_scenes(client: BagiControlClient) -> None:
     frame = settle(client)
     check(stress_state(client)["scene"] == "ui" and frame["drawCalls"] > 0, f"after set_scene ui the frame drew {frame['drawCalls']}")
     check_ui_tree(client, "StressUi")
-    check(client.call("list_games")["active"] == "Stress", "list_games lost the game after set_scene")
+    check(client.call("list_apps")["active"] == "Stress", "list_apps lost the game after set_scene")
 
 
 def rmlui_counters(client: BagiControlClient) -> dict[str, float]:
@@ -721,7 +721,7 @@ def check_starts_editing(client: BagiControlClient) -> None:
     """A fresh editor edits its scenes: the game is selected, not running, so nothing answers for it until `play`."""
     status = client.call("status")
     check(status.get("playState") == "Edit", f"status.playState is {status.get('playState')!r} in a fresh editor")
-    games = client.call("list_games")
+    games = client.call("list_apps")
     check("active" not in games, f"a fresh editor runs a game: {games}")
     expect_error("no_active_game", lambda: client.call("get_state"), "get_state in a fresh editor")
 

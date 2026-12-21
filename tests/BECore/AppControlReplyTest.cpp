@@ -86,25 +86,25 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(AppControlReplyTest, ListGamesAnswersTheGamesAndTheActiveOne) {
-        const String text = Ask("list_games");
+    TEST_F(AppControlReplyTest, ListAppsAnswersTheAppsAndTheActiveOne) {
+        const String text = Ask("list_apps");
 
         EXPECT_TRUE(Same(
             text,
-            R"json({"id":1,"ok":true,"result":{"active":"FakeControllable","games":[{"controllable":true,"name":"FakeControllable","scene":""},{"controllable":false,"name":"FakePlain","scene":""},{"controllable":true,"name":"ReplayTest","scene":""}]}})json"))
+            R"json({"id":1,"ok":true,"result":{"active":"FakeControllable","apps":[{"controllable":true,"name":"FakeControllable","scene":""},{"controllable":false,"name":"FakePlain","scene":""},{"controllable":true,"name":"ReplayTest","scene":""}]}})json"))
             << text.c_str();
     }
 
-    TEST_F(AppControlReplyTest, ListGamesWithoutAnActiveGameLeavesActiveOut) {
+    TEST_F(AppControlReplyTest, ListAppsWithoutAnActiveAppLeavesActiveOut) {
         AppManager::GetInstance().Shutdown();
 
-        const String text = Ask("list_games");
+        const String text = Ask("list_apps");
 
-        EXPECT_TRUE(Same(text, R"json({"id":1,"ok":true,"result":{"games":[]}})json")) << text.c_str();
+        EXPECT_TRUE(Same(text, R"json({"id":1,"ok":true,"result":{"apps":[]}})json")) << text.c_str();
     }
 
-    TEST_F(AppControlReplyTest, SwitchGameAnswersTheNewActiveGame) {
-        const String text = Ask("switch_game", R"({"name":"FakePlain"})");
+    TEST_F(AppControlReplyTest, SwitchAppAnswersTheNewActiveApp) {
+        const String text = Ask("switch_app", R"({"name":"FakePlain"})");
 
         EXPECT_TRUE(Same(text, R"json({"id":1,"ok":true,"result":{"active":"FakePlain"}})json")) << text.c_str();
     }

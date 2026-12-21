@@ -41,7 +41,7 @@ OTHER_PLACEHOLDER = b"@OTHER@"
 ID_PLACEHOLDER = b'"@ID@"'  # a JSON string, so a line with it can be changed as JSON
 CALL_HEADER = b"x-call"
 CALL_ARGUMENTS = {"scene_add_node": {"name": "A"}}
-HANDSHAKE_METHODS = ("client_hello", "list_games", "status")
+HANDSHAKE_METHODS = ("client_hello", "list_apps", "status")
 BOB_TOOL = "history"
 BOB_ANSWER = "the second user's own tab"
 # Small, so that mutations reach the refusals of a long message and of a flood
@@ -49,7 +49,7 @@ LIMITS = TabLimits(page_message_bytes=4096, unasked_per_minute=4)
 ITERATION_SHARE = 5  # a link input makes several round trips, so it gets this share of the run's iterations
 HEAD_SHARE = 0.2
 PIECES = (
-    b"@CHANNEL@ ", b"0 ", b"@OTHER@ ", b'"@ID@"', b'{"id":"@ID@","ok":true,"result":', b'"ok":false', b'"event":"x",', b'"games":', b'"active":',
+    b"@CHANNEL@ ", b"0 ", b"@OTHER@ ", b'"@ID@"', b'{"id":"@ID@","ok":true,"result":', b'"ok":false', b'"event":"x",', b'"apps":', b'"active":',
     b'{"bagiControlLink":1}', b"\\ud800", b"[" * 900 + b"]" * 900,
 )  # fmt: skip
 
@@ -132,7 +132,7 @@ class SecondUser:
             channel, request = asked
             if request["method"] not in HANDSHAKE_METHODS:
                 return call, channel, request["id"]
-            result = {"active": "Fake", "games": [{"name": "Fake"}]} if request["method"] == "list_games" else {}
+            result = {"active": "Fake", "apps": [{"name": "Fake"}]} if request["method"] == "list_apps" else {}
             self.socket.send(channel + b" " + json.dumps({"id": request["id"], "ok": True, "result": result}).encode("utf-8"))
 
     async def answer(self, call: asyncio.Task, channel: bytes, request_id: int) -> None:

@@ -63,9 +63,9 @@ class Page:
             return
         channel, space, text = message["text"].partition(" ")
         request = json.loads(text) if space else None
-        if request is not None and request["method"] in ("client_hello", "status", "list_games"):
-            games = {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
-            self.answer(channel, request, games if request["method"] == "list_games" else {})
+        if request is not None and request["method"] in ("client_hello", "status", "list_apps"):
+            games = {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
+            self.answer(channel, request, games if request["method"] == "list_apps" else {})
             return
         self.messages.put(message["text"])
         if request is not None and self._result is not None:

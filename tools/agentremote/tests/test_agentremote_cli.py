@@ -113,7 +113,7 @@ def test_serve_answers_a_token_logs_the_call_and_neither_the_request_nor_the_tok
     pytest.importorskip("mcp")
     from gateway_client import answered, post
 
-    editor = FakeControlServer(lambda method, params: {"games": []} if method == "list_games" else {"editor": "alice"})
+    editor = FakeControlServer(lambda method, params: {"apps": []} if method == "list_apps" else {"editor": "alice"})
     store = TokenStore(tmp_path / "tokens.json")
     token, record = store.issue("alice", "127.0.0.1", editor.start())
     try:

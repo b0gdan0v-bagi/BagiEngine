@@ -40,8 +40,8 @@ def game_serving(image):
     def handler(method, params):
         if method == "status":
             return {"frame": 1, "manualClock": True}
-        if method == "list_games":
-            return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
         if method == "screenshot":
             return {"width": image.width, "height": image.height, "png_base64": base64.b64encode(png_ops.encode_png(image)).decode("ascii")}
         raise AssertionError(method)

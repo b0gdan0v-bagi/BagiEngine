@@ -13,7 +13,7 @@ from fake_control_server import FakeControlServer, FakeError
 
 TOOL_DIR = Path(__file__).resolve().parent.parent
 
-HANDSHAKE_METHODS = ("status", "list_games", "client_hello")
+HANDSHAKE_METHODS = ("status", "list_apps", "client_hello")
 
 # (tool, arguments the model gives, method that reaches the game, exact params of that request)
 ROWS = [
@@ -165,8 +165,8 @@ REFUSALS = [
 def game(method: str, params: dict | None):
     if method == "status":
         return {"frame": 1, "manualClock": True}
-    if method == "list_games":
-        return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+    if method == "list_apps":
+        return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
     if method == "edit_begin" and (params or {}).get("label") == "refused":
         raise FakeError("edit_open", "an edit group is open")
     if method == "doc_open" and (params or {}).get("path") == "config/Missing.xml":

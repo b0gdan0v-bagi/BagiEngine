@@ -334,10 +334,10 @@ namespace BECore::Tests {
 
     TEST_F(SessionRecorderTest, SwitchingGameEndsTheRecordingButSwitchingToTheActiveOneDoesNot) {
         ASSERT_TRUE(StartRecording().has_value());
-        ASSERT_TRUE(Call("switch_game", R"({"name":"ReplayTest"})").IsOk());
+        ASSERT_TRUE(Call("switch_app", R"({"name":"ReplayTest"})").IsOk());
         EXPECT_TRUE(SessionRecorder::GetInstance().IsRecording());
 
-        ASSERT_TRUE(Call("switch_game", R"({"name":"FakePlain"})").IsOk());
+        ASSERT_TRUE(Call("switch_app", R"({"name":"FakePlain"})").IsOk());
 
         EXPECT_FALSE(SessionRecorder::GetInstance().IsRecording());
     }

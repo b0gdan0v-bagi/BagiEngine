@@ -124,24 +124,24 @@ namespace BECore {
             return {};
         }
 
-        void HandleListGames(ControlCall& call) {
+        void HandleListApps(ControlCall& call) {
             const AppManager& manager = AppManager::GetInstance();
             const IApp* active = manager.GetActive();
             AppListAnswer answer;
             if (active != nullptr) {
                 answer.active = active->GetName();
             }
-            answer.games.reserve(manager.GetAll().size());
-            for (const IntrusivePtr<IApp>& game : manager.GetAll()) {
-                AppListedApp& listed = answer.games.emplace_back();
-                listed.controllable = game->AsControllable() != nullptr;
-                listed.name = game->GetName();
-                listed.scene = game->GetSceneName();
+            answer.apps.reserve(manager.GetAll().size());
+            for (const IntrusivePtr<IApp>& app : manager.GetAll()) {
+                AppListedApp& listed = answer.apps.emplace_back();
+                listed.controllable = app->AsControllable() != nullptr;
+                listed.name = app->GetName();
+                listed.scene = app->GetSceneName();
             }
             call.ReplyObject(answer);
         }
 
-        void HandleSwitchGame(ControlCall& call) {
+        void HandleSwitchApp(ControlCall& call) {
             const auto name = GetParamString(call.Params(), "name");
             if (!name) {
                 call.Fail(ControlErrors::kInvalidParams, "'name' has to be a string");
@@ -164,7 +164,7 @@ namespace BECore {
                     return;
                 }
             }
-            call.Fail(AppControlErrors::kUnknownGame, Format("no game is named '{}'", *name));
+            call.Fail(AppControlErrors::kUnknownApp, Format("no app is named '{}'", *name));
         }
 
         void HandleReset(ControlCall& call) {
@@ -555,8 +555,8 @@ namespace BECore {
     }
 
     void RegisterAppControl(ControlService& service) {
-        service.RegisterHandler("list_games", HandleListGames);
-        service.RegisterHandler("switch_game", HandleSwitchGame);
+        service.RegisterHandler("list_apps", HandleListApps);
+        service.RegisterHandler("switch_app", HandleSwitchApp);
         service.RegisterHandler("reset", HandleReset);
         service.RegisterHandler("get_state", HandleGetState);
         service.RegisterHandler("list_actions", HandleListActions);
@@ -570,9 +570,9 @@ namespace BECore {
                                      return game == nullptr ? TypedRef{} : TypedRef::Of(*game);
                                  }});
 
-        service.DescribeMethod("list_games", {"The registered games and the active one", {}, /*quiet=*/true});
-        service.DescribeMethod("switch_game", {"Makes another game the active one; while the scenes are edited it is only selected, and play starts it",
-                                               {{"name", "string", true, "The name of the game, as list_games gives it"}}});
+        service.DescribeMethod("list_apps", {"The registered apps and the active one", {}, /*quiet=*/true});
+        service.DescribeMethod("switch_app", {"Makes another app the active one; while the scenes are edited it is only selected, and play starts it",
+                                              {{"name", "string", true, "The name of the app, as list_apps gives it"}}});
         service.DescribeMethod("reset", {"Starts the active game again; the parameters are the game's own", {}});
         service.DescribeMethod("get_state", {"The state of the active game and its version", {}, /*quiet=*/true});
         service.DescribeMethod("list_actions", {"The actions the active game accepts now", {}, /*quiet=*/true});

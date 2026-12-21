@@ -23,8 +23,8 @@ class Game:
     def handle(self, method: str, params: dict | None):
         if method == "status":
             return {"frame": 7, "manualClock": True}
-        if method == "list_games":
-            return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
         if method == "get_state":
             return {"game": "Fake", "version": self.version, "state": {"board": "x"}}
         if method == "perform_action":
@@ -105,7 +105,7 @@ def test_the_internal_calls_of_the_session_are_not_recorded(session, game, tmp_p
     session.connect(port=game.port, record=str(path))
     session.stop_recording()
     assert load(path)[1] == []
-    assert [name for name, _ in game.server.requests] == ["list_games", "status", "list_games", "status"]  # asked, never written
+    assert [name for name, _ in game.server.requests] == ["list_apps", "status", "list_apps", "status"]  # asked, never written
 
 
 def test_version_steps_are_relative_to_the_last_version_seen(session, tmp_path):
@@ -169,8 +169,8 @@ def test_a_caller_changing_its_params_afterwards_does_not_change_the_recording(s
 
 def test_a_session_error_is_not_recorded(session, tmp_path):
     def handler(method: str, params: dict | None):
-        if method == "list_games":
-            return {"active": "Fake", "games": []}
+        if method == "list_apps":
+            return {"active": "Fake", "apps": []}
         if method == "status":
             return {"manualClock": False}
         raise QuitServer({"bye": True})
@@ -322,7 +322,7 @@ def test_take_event_without_a_game_is_refused(session):
 
 
 def test_take_event_reports_a_game_that_is_gone(session):
-    fake = FakeControlServer(lambda method, params: {"active": "Fake", "games": []} if method == "list_games" else {})
+    fake = FakeControlServer(lambda method, params: {"active": "Fake", "apps": []} if method == "list_apps" else {})
     port = fake.start()
     session.connect(port=port)
     fake.stop()

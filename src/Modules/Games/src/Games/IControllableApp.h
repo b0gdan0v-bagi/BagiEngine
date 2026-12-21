@@ -13,7 +13,7 @@ namespace BECore {
     namespace AppControlErrors {
         inline constexpr StringView kNoActiveApp = ControlErrors::kNoActiveApp;
         inline constexpr StringView kNotControllable = "not_controllable";
-        inline constexpr StringView kUnknownGame = "unknown_game";
+        inline constexpr StringView kUnknownApp = "unknown_app";
         inline constexpr StringView kNoActiveModel = "no_active_model";
         inline constexpr StringView kIllegalAction = "illegal_action";
         inline constexpr StringView kUnsupported = "unsupported";

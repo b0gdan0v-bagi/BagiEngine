@@ -40,13 +40,13 @@ def test_an_editor_that_edits_runs_no_game_and_the_description_still_names_it(fa
 @pytest.mark.parametrize(
     "answer, expected",
     [
-        ({"active": "B", "games": [{"name": "A"}, {"name": "B"}]}, "B"),
-        ({"games": [{"name": "A"}]}, "A"),
-        ({"games": [{"name": "A"}, {"name": "B"}]}, None),  # nothing says which one an editor is on
-        ({"games": []}, None),
+        ({"active": "B", "apps": [{"name": "A"}, {"name": "B"}]}, "B"),
+        ({"apps": [{"name": "A"}]}, "A"),
+        ({"apps": [{"name": "A"}, {"name": "B"}]}, None),  # nothing says which one an editor is on
+        ({"apps": []}, None),
     ],
 )
-def test_the_selected_app_of_a_list_games_answer(answer, expected):
+def test_the_selected_app_of_a_list_apps_answer(answer, expected):
     assert selected_app(answer) == expected
 
 

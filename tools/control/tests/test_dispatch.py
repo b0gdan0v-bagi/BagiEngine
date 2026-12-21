@@ -25,8 +25,8 @@ def echo_handler(method: str, params: dict | None):
     """Answers like a small game; a request is echoed so that a test can see what arrived."""
     if method == "status":
         return {"frame": 7, "manualClock": True}
-    if method == "list_games":
-        return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+    if method == "list_apps":
+        return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
     if method == "get_state":
         return {"game": "Fake", "version": 3, "state": {"board": "x"}}
     if method == "perform_action":
@@ -193,8 +193,8 @@ def test_the_game_going_away_mid_session_is_a_session_error(session):
     def handler(method: str, params: dict | None):
         if method == "status":
             return {"manualClock": True}
-        if method == "list_games":
-            return {"active": None, "games": []}
+        if method == "list_apps":
+            return {"active": None, "apps": []}
         raise QuitServer({"bye": True})
 
     fake = FakeControlServer(handler)
@@ -213,8 +213,8 @@ def test_a_call_that_takes_too_long_drops_the_connection(session):
     def handler(method: str, params: dict | None):
         if method == "slow":
             time.sleep(0.6)
-        if method == "list_games":
-            return {"active": None, "games": []}
+        if method == "list_apps":
+            return {"active": None, "apps": []}
         return {}
 
     fake = FakeControlServer(handler)
@@ -554,8 +554,8 @@ def test_the_mcp_image_diff_answers_stats_and_an_image_and_errors_as_text(tmp_pa
     def game(method: str, params: dict | None):
         if method == "status":
             return {"frame": 1, "manualClock": True}
-        if method == "list_games":
-            return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
         if method == "screenshot":
             return {"width": 2, "height": 1, "png_base64": base64.b64encode(png_2x1()).decode("ascii")}
         raise FakeError("unknown_method", method)

@@ -554,8 +554,8 @@ namespace BECore::Fuzz {
             add("pause.bin", Request("5", "pause"));
             add("resume.bin", Request("6", "resume"));
             add("quit.bin", Request(R"("quit-1")", "quit"));
-            add("list-games.bin", Request("7", "list_games"));
-            add("switch-game.bin", Request("8", "switch_game", R"({"name":"Stress"})"));
+            add("list-games.bin", Request("7", "list_apps"));
+            add("switch-game.bin", Request("8", "switch_app", R"({"name":"Stress"})"));
             add("reset.bin", Request("9", "reset", R"({"seed":42})"));
             add("get-state.bin", Request("10", "get_state"));
             add("list-actions.bin", Request("11", "list_actions"));

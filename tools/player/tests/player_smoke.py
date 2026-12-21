@@ -119,11 +119,11 @@ def click(client: BagiControlClient, element: str, action: str) -> None:
 
 
 def check_play(client: BagiControlClient, headless: bool) -> None:
-    games = client.call("list_games")
-    check([game["name"] for game in games["games"]] == ["Sample"], f"list_games does not name the project: {games}")
+    games = client.call("list_apps")
+    check([game["name"] for game in games["apps"]] == ["Sample"], f"list_apps does not name the project: {games}")
 
     client.call("play")
-    check(client.call("list_games").get("active") == "Sample", "play did not start the project's game")
+    check(client.call("list_apps").get("active") == "Sample", "play did not start the project's game")
     check_shown(client, "Menu", "Play")
     click(client, "Play", "SamplePlay")
     check_shown(client, "Level", "Back")

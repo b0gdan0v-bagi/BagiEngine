@@ -334,7 +334,7 @@ def test_a_refused_call_over_stdio_keeps_the_code_line_and_says_what_to_do():
     def game(method: str, params: dict | None):
         if method == "scene_get":
             raise FakeError("node_not_found", "no node at 'Nothing'")
-        return {"games": []} if method == "list_games" else {}
+        return {"apps": []} if method == "list_apps" else {}
 
     fake = FakeControlServer(game)
     port = fake.start()

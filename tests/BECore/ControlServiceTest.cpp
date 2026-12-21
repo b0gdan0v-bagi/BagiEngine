@@ -1464,14 +1464,14 @@ namespace BECore::Tests {
 
         Post(MakeRequestText(1, "ui_click"));
         Post(MakeRequestText(2, "clipboard_set"));
-        Post(MakeRequestText(3, "switch_game"));
+        Post(MakeRequestText(3, "switch_app"));
         service.Drain();
 
         ASSERT_EQ(responses.size(), 3u);
         EXPECT_EQ(responses[0].ErrorCode(), "invalid_params");
         EXPECT_EQ(responses[1].ErrorCode(), "invalid_params");
         EXPECT_EQ(responses[2].ErrorCode(), "invalid_params");
-        EXPECT_EQ(RequiredParams(methods, "switch_game"), Vector<String>{"name"});
+        EXPECT_EQ(RequiredParams(methods, "switch_app"), Vector<String>{"name"});
     }
 
     TEST_F(ControlServiceTest, TheTypesOfADescriptionAreTheOnesTheHandlerChecks) {

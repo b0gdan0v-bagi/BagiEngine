@@ -5,7 +5,7 @@
     python tools/control/tests/smoke.py --preset macos-debug --app BagiStress     # build/macos-debug/bin/BagiStress
 
 The game is started twice, once on the real clock and once with --manual-clock (game time moves only on `step`). The default
-scenario is game-neutral: it uses no game rules (the methods `ping`, `list_games`, `status`, `step`, `frame_stats`, `zone_allocs`,
+scenario is game-neutral: it uses no game rules (the methods `ping`, `list_apps`, `status`, `step`, `frame_stats`, `zone_allocs`,
 `memory_stats`, the answer to garbage and to an unknown method, a screenshot, the UI tree, the scene by path, the log marks, `batch`,
 `run_until` and `set_window`), so it fits any game that implements the control API.
 A game with rules brings its own script that imports the helpers of this file and calls run_smoke() with its scenarios
@@ -136,9 +136,9 @@ def play_basics(client: BagiControlClient) -> None:
     pong = client.call("ping")
     check(pong.get("pong") is True and isinstance(pong.get("protocol"), int), f"ping answered {pong}")
 
-    games = client.call("list_games")
+    games = client.call("list_apps")
     check(games.get("active") is not None, "no game is active")
-    check(any(game["name"] == games["active"] for game in games["games"]), f"the active game is not in the list: {games}")
+    check(any(game["name"] == games["active"] for game in games["apps"]), f"the active game is not in the list: {games}")
 
     expect_error("unknown_method", lambda: client.call("no_such_method"), "an unknown method")
     if client.call("status")["runMode"] == "Game":
@@ -377,8 +377,8 @@ def check_log_and_batch(client: BagiControlClient) -> None:
 
 def check_run_until(client: BagiControlClient, manual_clock: bool) -> None:
     """`run_until` ends at its limit when nothing moves the state; a game that cannot be read answers what `get_state` does."""
-    games = client.call("list_games")
-    active = next(game for game in games["games"] if game["name"] == games["active"])
+    games = client.call("list_apps")
+    active = next(game for game in games["apps"] if game["name"] == games["active"])
     condition = {"versionMoved": True}
     if not active["controllable"]:
         expect_error("not_controllable", lambda: client.call("run_until", {"condition": condition}), "run_until of a game that is not controllable")

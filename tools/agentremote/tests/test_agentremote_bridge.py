@@ -24,8 +24,8 @@ class Page:
         self.link = FakePage(bridge.page_port, bridge.token, json_answers(self._respond))
 
     def _respond(self, method: str, params: dict | None):
-        if method == "list_games":
-            return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
         if method in ("status", "client_hello"):
             return {}
         self.calls.append((method, params))

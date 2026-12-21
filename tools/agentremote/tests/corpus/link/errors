@@ -5,6 +5,6 @@ cookie: session=@SESSION@
 
 {"bagiControlLink":1}
 @CHANNEL@ {"id":"@ID@","ok":false,"error":{"code":"unknown_method","message":"no"}}
-@CHANNEL@ {"id":"@ID@","ok":true,"result":{"active":"Fake","games":[{"name":"Fake","controllable":true}]}}
+@CHANNEL@ {"id":"@ID@","ok":true,"result":{"active":"Fake","apps":[{"name":"Fake","controllable":true}]}}
 @CHANNEL@ {"id":"@ID@","ok":true,"result":{}}
 @CHANNEL@ {"id":"@ID@","ok":false,"error":{"code":"no_scene","message":"no"}}

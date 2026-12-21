@@ -16,7 +16,7 @@ namespace BECore {
     /**
      * @brief Registers the game methods of the control API in @p service.
      *
-     * The methods are list_games, switch_game, reset, get_state, list_actions, perform_action, set_state and run_until (frames until
+     * The methods are list_apps, switch_app, reset, get_state, list_actions, perform_action, set_state and run_until (frames until
      * a condition of the state, its version or a pushed event holds); their params and results are in Games/CLAUDE.md ("Control API").
      * The recording methods record_start and record_stop (ReplayControl.h) are registered with them.
      *
@@ -28,7 +28,7 @@ namespace BECore {
      * It registers the control root `game`, the active game as a `TypedRef`, for the by-name methods.
      *
      * The methods act on AppManager's active game, looked up on every call. Errors: no_active_game, not_controllable,
-     * unknown_game, plus the game's own (AppControlErrors in IControllableApp.h). AppManager::Initialize() calls this.
+     * unknown_app, plus the game's own (AppControlErrors in IControllableApp.h). AppManager::Initialize() calls this.
      * Registering twice replaces the handlers.
      */
     void RegisterAppControl(ControlService& service);

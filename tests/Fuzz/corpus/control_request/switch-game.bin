@@ -1,1 +1,1 @@
-{"id":8,"method":"switch_game","params":{"name":"Stress"}}
+{"id":8,"method":"switch_app","params":{"name":"Stress"}}

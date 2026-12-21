@@ -318,7 +318,7 @@ namespace BECore::Tests {
             EXPECT_NE(refused.ErrorMessage().find("'play'"), String::npos) << refused.ErrorMessage().c_str();
         }
 
-        const ControlReply switched = Call("switch_game", R"({"name":"FakePlain"})");
+        const ControlReply switched = Call("switch_app", R"({"name":"FakePlain"})");
         ASSERT_TRUE(switched.IsOk());
         EXPECT_EQ(StringOf(switched.Result(), "active"), "FakePlain");
         EXPECT_EQ(AppManager::GetInstance().GetSelected(), _plain);

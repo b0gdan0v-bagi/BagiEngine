@@ -8,13 +8,13 @@ the 2x1 one (a test makes the picture of the game change this way); FAKE_GAME_WI
 FAKE_GAME_NO_WINDOW makes such a start exit at once (no display). FAKE_GAME_NO_PICTURE makes `screenshot` answer without a picture.
 
 Methods: ping, status (also `log`: the totals of warnings and errors, and `window`), set_window (the limits of WindowLimits; on a start without `--headless`
-`not_headless`; `--window=WxH` and `--density=D` give the start size, the picture served by `screenshot` keeps its own size), list_games, get_state (echoes the flags), list_actions, perform_action (a refusal for {"type": "bad"}, and for
+`not_headless`; `--window=WxH` and `--density=D` give the start size, the picture served by `screenshot` keeps its own size), list_apps, get_state (echoes the flags), list_actions, perform_action (a refusal for {"type": "bad"}, and for
 {"type": "needs_noop"} until some action has run; it raises the state version by one and pushes state_changed behind its answer; {"type": "later", "frames": N} raises
 it by one after N frames instead), step, screenshot (a 2x1 PNG; one frame on the manual
 clock, as the real game), warn (logs a line of the given level, "Warning" by default: {"level": "Error", "text": "..."}),
 log_mark, log_since, log_subscribe (a `log` push behind each `warn` while on), batch (runs `handle` per call), run_until (the frames of a wait tick the frame
 counter), imgui_find / imgui_input (only with `--editor`, else `no_imgui`: IMGUI_MATCHES filtered like the engine does; imgui_input keeps the
-events it took, `get_state` shows them as `imguiEvents`), play / stop (only with `--editor`, else `not_editor`: an editor starts editing, where `list_games`
+events it took, `get_state` shows them as `imguiEvents`), play / stop (only with `--editor`, else `not_editor`: an editor starts editing, where `list_apps`
 names no active game and get_state, list_actions and perform_action are `no_active_game`), quit (exits the process). Runs until quit, or until WATCHDOG_SECONDS have passed: on Windows the
 tests start it through a .bat, and killing the .bat (AppProcess.stop) would leave this process listening.
 """
@@ -378,8 +378,8 @@ def main() -> int:
             window.update(merged_window(window, params or {}))
             tick()  # the answer waits one frame
             return window_object(window, headless)
-        if method == "list_games":
-            games = {"games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            games = {"apps": [{"name": "Fake", "controllable": True}]}
             return games if editing["now"] else {"active": "Fake", **games}
         if method == "get_state":
             return {"game": "Fake", "version": state["version"], "state": {"flags": flags, "imguiEvents": list(imgui_events)}}

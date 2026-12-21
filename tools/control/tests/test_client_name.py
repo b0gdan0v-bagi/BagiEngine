@@ -19,8 +19,8 @@ def serve():
                 if isinstance(hello, FakeError):
                     raise hello
                 return {"id": 1, "name": params["name"]}
-            if method == "list_games":
-                return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+            if method == "list_apps":
+                return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
             if method == "status":
                 return {"manualClock": True}
             return {"method": method}
