@@ -59,6 +59,12 @@ def local_presets(game_root):
     )
 
 
+def model_presets(game_root):
+    """Those of `local_presets` that make 3D models."""
+    presets = artgen_preset.find_presets(game_root)
+    return [name for name in local_presets(game_root) if presets[name].kind == artgen_preset.KIND_MODEL]
+
+
 def _is_local(preset):
     return artgen_providers.spec_of(preset.provider, preset.name).capabilities.local_setup
 

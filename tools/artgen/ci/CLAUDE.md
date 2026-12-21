@@ -1,6 +1,6 @@
 # Art from the owner's CI
 
-A person orders a batch of pictures or sounds from the CI page (a game's pipeline `artgen`), marks the good ones and approves; later the picks are taken into the game through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `artgen_ci.py`, `artgen_picks.py`, `artgen_import.py`); this folder holds only this contract. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
+A person orders a batch of pictures, sounds or 3D models from the CI page (a game's pipeline `artgen`), marks the good ones and approves; later the picks are taken into the game through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `artgen_ci.py`, `artgen_ci_models.py`, `artgen_store.py`, `artgen_picks.py`, `artgen_import.py`); this folder holds only this contract. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
 
 ## The pipeline
 
@@ -33,6 +33,16 @@ gate = "Mark the good ones. Approve ends the picking."
 - **The folder.** The images and their `.artgen.json` go to `artgen/out/ci` (the constant `CI_OUT` of `artgen_ci.py`, the pipeline's artifact path): a run's folder is its own, and a non-empty one is refused. The game ignores `artgen/out/`.
 - **The gate `pick`.** The person marks pictures on the page; Approve ends the picking. The reference image of a run is not a CI parameter (a parameter cannot carry a file): later.
 - **The check a game's test calls:** `python engine/tools/artgen/artgen.py pipeline --check pipelines.toml --game-root .` prints what no longer fits (a preset added or removed, a changed key, a `${params.subject}` in a step), exit 1, or `ok`; it holds the env form and the todo form (a `todo` table on `subject`: area `artgen`, a tag of the CI's rule, the file in the `generate` step only, no `env.ARTGEN_SUBJECT`), and `--todo-tag T` demands the todo form with that tag; exit 77 below Python 3.11 (`tomllib`). The game's own test runs it, so a new preset shows up as a red test until the block is printed again.
+
+## Model runs
+
+A run whose presets make 3D models differs in what it leaves. A run that mixes them with pictures or sounds, or finds no Blender, is refused.
+
+- **The store.** The models are generated into `<BAGI_CI_HOME or ~/.bagi-ci>/artgen/<game>/<run>/` (`artgen_store.py`), outside the worktree the next job cleans: an Accept takes them from there long after the job. The runner prunes only its own run folders and worktrees, so **the store grows until a person removes old runs**. `<game>` is the name of the main checkout's folder (a job's worktree is named by a number), `<run>` the CI's run number, else `local-<time>`. A folder that holds anything is never emptied, `<run>-2` is taken instead: a local run can carry a server run's number.
+- **Three outputs**, made once ComfyUI is taken down, so that its video memory is Blender's (one started by hand keeps it). The images' folder holds a picture of each model with its sidecar and nothing else (`../model3d/CLAUDE.md`, "Pictures of a model"); the sidecar's `modelFile.path` is the model's `/`-separated path under the store, what an Accept finds it by. Beside it `<folder>-scene/` holds one scene of them all (`../model3d/CLAUDE.md`, "A scene of a batch") and `<folder>-models/` the models with their provenance. All three must be empty or new. A scene that cannot be made is a `warning:` and a `none.txt` with the reason; a run where no model got a picture exits 1, its models staying in the store.
+- **Raw files.** The generator's `*.raw.glb` of a cleanup that passed is deleted from the store however the run ended; a failed cleanup keeps it. Only the CI run does this: the editor and `artgen.py generate` keep raw files.
+- **`none.txt`.** The pipeline of a game with a model preset of its own declares the scene and the models for every run, and the CI fails a job whose declared artifact is missing: a picture or sound run of such a game puts a `none.txt` into both folders.
+- **Progress.** `[k/n]` stays the generation's; the lines of the pictures and of the scene start `pictures:` and `scene:`.
 
 ## Taking the picks
 

@@ -15,15 +15,18 @@ ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
 import artgen  # noqa: E402
+import artgen_blender  # noqa: E402
 import artgen_bridge  # noqa: E402
+import artgen_ci_models  # noqa: E402
 import artgen_comfyui  # noqa: E402
 import artgen_import  # noqa: E402
 import artgen_model  # noqa: E402
 import artgen_picks  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_service  # noqa: E402
+import ci_generate  # noqa: E402
 import comfyui_check  # noqa: E402
-import fake_bagi_ci  # noqa: E402
+import fake_blender  # noqa: E402
 from artgen_generators import FakeGenerator, GeneratorState, GeneratorStatus, RequestError, tiny_glb  # noqa: E402
 from test_artgen_bridge import WAIT_LIMIT_S, FakeEditor  # noqa: E402
 from test_artgen_headless import debug_stress_executable  # noqa: E402
@@ -279,10 +282,17 @@ def test_the_bridge_takes_the_program_of_its_flag_else_of_the_settings(monkeypat
 
 
 @pytest.fixture
-def picked(tmp_path):
+def picked(tmp_path, monkeypatch):
+    """The `.glb` files of a model run as picks."""
+    blender = fake_blender.install(tmp_path / "blender")
+    monkeypatch.setattr(artgen_blender, "find_blender", lambda explicit=None: explicit or blender.program)
     source_game = tmp_path / "source_game"
     write_model_preset(source_game)
-    return fake_bagi_ci.make_source(tmp_path / "source", [("toy", "white rook", 1, 7)], source_game)
+    monkeypatch.setenv(ci_generate.SUBJECT_ENV, "white rook")
+    out = tmp_path / "source"
+    assert ci_generate.main(["--game-root", str(source_game), "--preset", "toy", "--count", "1", "--seed", "7",
+                             "--out", str(out), "--generator", "fake"]) == ci_generate.EXIT_OK
+    return artgen_ci_models.models_folder(out)
 
 
 def test_a_glb_pick_is_named_past_the_models_the_game_has(picked, tmp_path):
