@@ -4,6 +4,6 @@
   </sources>
   <elements>
     <element type="PanelFields" id="fields" bind="game"/>
-    <element type="PanelText" id="name" bind="game.name"/>
+    <element type="PanelText" id="name" bind="game.name" visible="!game.hidden and game.ready"/>
   </elements>
 </PanelAsset>

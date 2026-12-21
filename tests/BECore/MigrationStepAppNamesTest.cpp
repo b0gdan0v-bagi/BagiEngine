@@ -5,6 +5,7 @@
 #include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/BindingsTestTypes.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/MigrationFixtures.h>
 
 namespace BECore::Tests {
@@ -46,6 +47,14 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(linked.has_value()) << (linked ? "" : linked.error().front().c_str());
         EXPECT_NE(migrated.text.find(R"(app="BndFacts")"), String::npos) << migrated.text.c_str();
+    }
+
+    TEST(MigrationStepAppNamesTest, TheMigratedOldAppPanelLoadsWithNoIssue) {
+        const StepRun migrated = RunDocumentStep(kFromVersion, "GamePanel.xml", ReadFile(FixtureFolder("app_names") / "panel_old_engine.before.xml"));
+
+        const PanelLoadResult loaded = LoadPanelAsset(StringView(migrated.text));
+
+        EXPECT_TRUE(loaded.issues.empty()) << (loaded.issues.empty() ? "" : loaded.issues.front().message.c_str());
     }
 
     TEST(MigrationStepAppNamesTest, AMigratedApplicationConfigAsksForThePlayMode) {

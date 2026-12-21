@@ -6,7 +6,10 @@
  * name, and every path that starts at it, in `on`, `call`, `when`, `args`, `expr`, `from` and `path`, starts at `app`. A string literal keeps what it says. A
  * context that declares `app` beside `game` is refused: two levels cannot take one name.
  *
- * A panel asset (`<PanelAsset>`): the command ids of the App panel and of the play mode, and `bind` of the source `game` unless the asset declares a source of that name itself.
+ * A panel asset (`<PanelAsset>`): the command ids of the App panel and of the play mode, the renamed models of `<sources>`, and every path of the source `game`: in
+ * `bind`, `source`, `items` and each attribute that ends in `Bind`, and in the conditions `visible`, `enableWhen`, `open` and `fillWhen`. A path of a table's row is
+ * of no source. A declared source `game` of the model `ActiveGameSourceModel` is the engine's old one, so it takes the name `app` (an asset that declares `app`
+ * beside it is refused); a declared source `game` of another model is the game's own: its name and paths stay.
  *
  * `GamesConfig.xml`: `defaultGame` is `defaultApp` and the file is `AppsConfig.xml`. A file that has both elements is refused.
  *
@@ -87,7 +90,7 @@ namespace BECore::Migrate {
             return AsciiText::IsAlpha(before) || AsciiText::IsDigit(before) || before == '_' || before == '.';
         }
 
-        /// The source text of a value with every path of the level `game` starting at `app`; string literals keep theirs
+        /// The source text of a formula or a condition with every path that starts at `game` starting at `app`; string literals keep theirs
         String RenameLevelPaths(StringView raw) {
             String out;
             char literal = 0;  // the mark of the string literal the scan is in
@@ -110,6 +113,15 @@ namespace BECore::Migrate {
                 at += character.length;
             }
             return out;
+        }
+
+        /// Writes @p raw as the source text of @p attribute; a value the model refuses fails the file
+        void WriteRaw(XmlTextElement& element, StringView attribute, StringView raw, StringView note, MigrationContext& context) {
+            if (!element.SetRaw(attribute, raw)) {
+                context.Fail(&element, Format("<{} {}>: the value cannot be written with the new name", element.Name(), attribute));
+                return;
+            }
+            context.Report(&element, note);
         }
 
         void MigrateBindings(XmlTextElement& root, MigrationContext& context) {
@@ -139,7 +151,10 @@ namespace BECore::Migrate {
             }
 
             if (shorthand) {
-                declaration->RenameAttribute(kOldLevel, kNewLevel);
+                if (!declaration->RenameAttribute(kOldLevel, kNewLevel)) {
+                    context.Fail(declaration, "<context>: the level game cannot take the name app");
+                    return;
+                }
                 context.Report(declaration, "<context>: the level game is app");
             }
             if (listed != nullptr) {
@@ -154,31 +169,41 @@ namespace BECore::Migrate {
                     }
                     const String renamed = RenameLevelPaths(*raw);
                     if (renamed != *raw) {
-                        element->SetRaw(attribute, renamed);
-                        context.Report(element, Format("<{} {}>: the paths of the level game start at app", element->Name(), attribute));
+                        WriteRaw(*element, attribute, renamed, Format("<{} {}>: the paths of the level game start at app", element->Name(), attribute), context);
                     }
                 }
             }
         }
 
         constexpr StringView kSourcesElement = "sources";
-        constexpr StringView kBindAttribute = "bind";
+        constexpr StringView kModelAttribute = "model";
+        constexpr StringView kOldSourceModel = "ActiveGameSourceModel";
         constexpr StringView kCommandAttribute = "command";
         constexpr StringView kCommandSuffix = "Command";
+        constexpr StringView kBindingSuffix = "Bind";
 
-        /// A command id, or with a trailing `.` a prefix of ids
-        struct RenamedCommand {
+        /// The attributes of a panel asset that hold a path of a source, besides those that end in `Bind`
+        constexpr Array<StringView, 3> kBindingAttributes{"bind", "source", "items"};
+        constexpr Array<StringView, 4> kConditionAttributes{"visible", "enableWhen", "open", "fillWhen"};
+
+        /// A name of the engine that changed; a command id with a trailing `.` is a prefix of ids
+        struct RenamedName {
             StringView from;
             StringView to;
         };
 
-        constexpr Array<RenamedCommand, 6> kCommands{
-            RenamedCommand{"view.game", "view.app"},    RenamedCommand{"gamePanel.", "appPanel."}, RenamedCommand{"game.play", "play.play"},
-            RenamedCommand{"game.pause", "play.pause"}, RenamedCommand{"game.step", "play.step"},  RenamedCommand{"game.timeScale", "play.timeScale"},
+        constexpr Array<RenamedName, 6> kCommands{
+            RenamedName{"view.game", "view.app"},    RenamedName{"gamePanel.", "appPanel."}, RenamedName{"game.play", "play.play"},
+            RenamedName{"game.pause", "play.pause"}, RenamedName{"game.step", "play.step"},  RenamedName{"game.timeScale", "play.timeScale"},
+        };
+
+        constexpr Array<RenamedName, 2> kModels{
+            RenamedName{"GamePanelAssetModel", "AppPanelAssetModel"},
+            RenamedName{kOldSourceModel, "ActiveAppSourceModel"},
         };
 
         Optional<String> RenamedCommandId(StringView id) {
-            for (const RenamedCommand& command : kCommands) {
+            for (const RenamedName& command : kCommands) {
                 if (command.from.ends_with(".") ? id.starts_with(command.from) : id == command.from) {
                     return Format("{}{}", command.to, id.substr(command.from.size()));
                 }
@@ -186,38 +211,80 @@ namespace BECore::Migrate {
             return std::nullopt;
         }
 
-        Optional<String> RenamedBind(StringView path) {
+        /// A binding is one path, or a source alone
+        String RenameBindingPath(StringView path) {
             if (path == kOldLevel) {
                 return String(kNewLevel);
             }
             if (path.starts_with(kOldPath)) {
                 return Format("{}{}", kNewPath, path.substr(kOldPath.size()));
             }
-            return std::nullopt;
+            return String(path);
         }
 
-        bool DeclaresSource(const XmlTextElement& root, StringView name) {
+        XmlTextElement* DeclaredSource(const XmlTextElement& root, StringView name) {
             const XmlTextElement* sources = root.Child(kSourcesElement);
             if (sources == nullptr) {
-                return false;
+                return nullptr;
             }
             const Vector<XmlTextElement*> declared = sources->Elements();
-            return eastl::any_of(declared.begin(), declared.end(), [name](const XmlTextElement* source) { return StringView(source->Get(kNameAttribute).value_or(String{})) == name; });
+            const auto found = eastl::find_if(declared.begin(), declared.end(), [name](const XmlTextElement* source) { return StringView(source->Get(kNameAttribute).value_or(String{})) == name; });
+            return found != declared.end() ? *found : nullptr;
+        }
+
+        void MigrateSourceModels(const XmlTextElement& root, MigrationContext& context) {
+            const XmlTextElement* sources = root.Child(kSourcesElement);
+            if (sources == nullptr) {
+                return;
+            }
+            for (XmlTextElement* source : sources->Elements()) {
+                const String model = source->Get(kModelAttribute).value_or(String{});
+                const auto renamed = eastl::find_if(kModels.begin(), kModels.end(), [&model](const RenamedName& entry) { return entry.from == StringView(model); });
+                if (renamed != kModels.end()) {
+                    source->Set(kModelAttribute, renamed->to);
+                    context.Report(source, Format("<{} model>: {} is {}", source->Name(), renamed->from, renamed->to));
+                }
+            }
+        }
+
+        /// The paths of @p attribute that start at the source `game`, renamed; other attributes hold none
+        void MigrateSourcePaths(XmlTextElement& element, StringView attribute, MigrationContext& context) {
+            const bool binding = attribute.ends_with(kBindingSuffix) || eastl::find(kBindingAttributes.begin(), kBindingAttributes.end(), attribute) != kBindingAttributes.end();
+            const bool condition = eastl::find(kConditionAttributes.begin(), kConditionAttributes.end(), attribute) != kConditionAttributes.end();
+            if (!binding && !condition) {
+                return;
+            }
+            const String raw = element.GetRaw(attribute).value_or(String{});
+            const String renamed = binding ? RenameBindingPath(raw) : RenameLevelPaths(raw);
+            if (renamed != raw) {
+                WriteRaw(element, attribute, renamed, Format("<{} {}>: {} is {}", element.Name(), attribute, raw, renamed), context);
+            }
         }
 
         void MigratePanelAsset(XmlTextElement& root, MigrationContext& context) {
-            const bool ownSource = DeclaresSource(root, kOldLevel);
+            XmlTextElement* declared = DeclaredSource(root, kOldLevel);
+            const bool engineSource = declared != nullptr && StringView(declared->Get(kModelAttribute).value_or(String{})) == kOldSourceModel;
+            const bool ownSource = declared != nullptr && !engineSource;
+            if (engineSource) {
+                if (DeclaredSource(root, kNewLevel) != nullptr) {
+                    context.Fail(declared, "<sources> declares the engine's source game beside a source app: rename the source app and the paths that start at it");
+                    return;
+                }
+                declared->Set(kNameAttribute, kNewLevel);
+                context.Report(declared, "<sources>: the source game is app");
+            }
+            MigrateSourceModels(root, context);
+
             for (XmlTextElement* element : root.Descendants()) {
                 for (const String& attribute : element->AttributeNames()) {
-                    const bool command = StringView(attribute) == kCommandAttribute || StringView(attribute).ends_with(kCommandSuffix);
-                    if (!command && (ownSource || StringView(attribute) != kBindAttribute)) {
-                        continue;
-                    }
-                    const String value = element->Get(attribute).value_or(String{});
-                    const Optional<String> renamed = command ? RenamedCommandId(value) : RenamedBind(value);
-                    if (renamed) {
-                        element->Set(attribute, *renamed);
-                        context.Report(element, Format("<{} {}>: {} is {}", element->Name(), attribute, value, *renamed));
+                    if (StringView(attribute) == kCommandAttribute || StringView(attribute).ends_with(kCommandSuffix)) {
+                        const String id = element->Get(attribute).value_or(String{});
+                        if (const Optional<String> renamed = RenamedCommandId(id)) {
+                            element->Set(attribute, *renamed);
+                            context.Report(element, Format("<{} {}>: {} is {}", element->Name(), attribute, id, *renamed));
+                        }
+                    } else if (!ownSource) {
+                        MigrateSourcePaths(*element, attribute, context);
                     }
                 }
             }
