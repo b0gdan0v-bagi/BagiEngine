@@ -21,6 +21,11 @@ TESTS_DIR = Path(__file__).resolve().parent
 TOOL_DIR = TESTS_DIR.parent
 
 
+def answered(result) -> dict:
+    """The JSON a tool answered; versions of the `mcp` package space it differently."""
+    return json.loads(result.content[0].text)
+
+
 def echo_handler(method: str, params: dict | None):
     """Answers like a small game; a request is echoed so that a test can see what arrived."""
     if method == "status":
@@ -383,9 +388,9 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
             assert not stepped.is_error
 
             played = await client.call_tool("play", {})
-            assert not played.is_error and '"playState": "Play"' in played.content[0].text
+            assert not played.is_error and answered(played)["playState"] == "Play"
             stopped = await client.call_tool("stop", {})
-            assert not stopped.is_error and '"playState": "Edit"' in stopped.content[0].text
+            assert not stopped.is_error and answered(stopped)["playState"] == "Edit"
 
             tree = await client.call_tool("ui_tree", {})
             assert not tree.is_error and "canvases" in tree.content[0].text
@@ -450,20 +455,20 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
             assert not searched.is_error
 
             editor = await client.call_tool("editor_state", {})
-            assert not editor.is_error and '"anyDirty": false' in editor.content[0].text
+            assert not editor.is_error and answered(editor)["anyDirty"] is False
 
             marked = await client.call_tool("log_mark", {})
-            assert not marked.is_error and '"mark": 5' in marked.content[0].text
+            assert not marked.is_error and answered(marked)["mark"] == 5
             since = await client.call_tool("log_since", {"mark": 5, "level": "error"})
             assert not since.is_error and "dropped" in since.content[0].text
             refused_mark = await client.call_tool("log_since", {"mark": -1})
             assert refused_mark.is_error and "invalid_params" in refused_mark.content[0].text
             subscribed = await client.call_tool("log_subscribe", {"enabled": True})
-            assert not subscribed.is_error and '"enabled": true' in subscribed.content[0].text
+            assert not subscribed.is_error and answered(subscribed)["enabled"] is True
             ran = await client.call_tool("batch", {"calls": [{"method": "ping"}, {"method": "step", "params": {"frames": 2}}], "continue_on_error": True})
             assert not ran.is_error and "results" in ran.content[0].text
             waited = await client.call_tool("run_until", {"pointer": "/state/score", "equals": 3, "max_frames": 7, "dt": 0.5})
-            assert not waited.is_error and '"met": false' in waited.content[0].text
+            assert not waited.is_error and answered(waited)["met"] is False
             moved_version = await client.call_tool("run_until", {"version_moved": True})
             assert not moved_version.is_error
             happened = await client.call_tool("run_until", {"event": "state_changed", "event_equal": {"version": 2}, "max_frames": 4})
@@ -623,7 +628,7 @@ def test_the_mcp_server_records_a_session_as_a_scenario(fake_game_exe, tmp_path)
 
             stopped = await client.call_tool("record_stop", {})
             assert not stopped.is_error
-            assert "bug.jsonl" in stopped.content[0].text and '"calls": 3' in stopped.content[0].text
+            assert "bug.jsonl" in answered(stopped)["path"] and answered(stopped)["calls"] == 3
 
             missing = await client.call_tool("record_stop", {})
             assert missing.is_error and "not recording" in missing.content[0].text

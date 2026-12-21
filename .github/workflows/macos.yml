@@ -57,6 +57,7 @@ jobs:
         run: cmake --preset macos-debug
 
       - name: Build
+        id: build
         run: cmake --build --preset macos-debug
 
       # Also after a failed build: what did compile is not built again by the next run
@@ -70,6 +71,16 @@ jobs:
       - name: Test
         # The preset's job count suits a developer machine; on a small runner it presses the time limits of the tests
         run: ctest --preset macos-debug -j "$(sysctl -n hw.ncpu)"
+
+      # These two also after a failed ctest run: every run that built delivers the Python results and the counts
+      - name: Test the Python tools
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 15
+        run: .venv/bin/python3 -m pytest tools/control/tests tools/todo/tests
+
+      - name: Check the number of tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: .venv/bin/python3 CI/scripts/check_test_count.py --preset macos-debug
 
       - name: Upload the test logs
         if: failure()

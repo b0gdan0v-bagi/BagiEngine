@@ -178,7 +178,7 @@ About 6 to 8 times faster with 8 jobs (Mahjong set 6, engine set 6.5). 14 jobs (
 
 ### Windows check
 
-The only CI on Windows is the GitHub workflow `.github/workflows/windows.yml`: it configures and builds `windows-clang-debug` and runs its default tests on a runner without a GPU or a screen; the list below stays for the rest (`-all`, ASan, the editor charter, a window, the web build, a game). After a change that can behave differently there (the toolchain, files, processes, sockets, paths in a tool, coroutines), and before a release, a person or an agent at a Windows PC goes through this list, in Git Bash, `python` being `.venv/Scripts/python.exe` (a game: `engine/.venv/Scripts/python.exe`):
+The only CI on Windows is the GitHub workflow `.github/workflows/windows.yml`: it configures and builds `windows-clang-debug`, runs its default tests and the pytest suites `tools/control/tests` and `tools/todo/tests`, and checks the number of tests (`CI/scripts/check_test_count.py`), on a runner without a GPU or a screen; the list below stays for the rest (`-all`, ASan, the editor charter, a window, the web build, a game). After a change that can behave differently there (the toolchain, files, processes, sockets, paths in a tool, coroutines), and before a release, a person or an agent at a Windows PC goes through this list, in Git Bash, `python` being `.venv/Scripts/python.exe` (a game: `engine/.venv/Scripts/python.exe`):
 
 1. A new clone with its submodules and `CI/setup_venv.bat --no-login`: ends with `[OK]`, `git status` stays clean.
 2. `cmake --preset windows-clang-debug`, the build and `ctest --preset windows-clang-debug-all`, in the engine and in a game.

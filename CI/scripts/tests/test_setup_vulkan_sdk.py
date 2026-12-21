@@ -165,6 +165,18 @@ def test_a_github_job_gets_vulkan_sdk_and_its_tools(tmp_path, monkeypatch, capsy
     assert path.read_text() == f"{root / tools}\n"
 
 
+def test_the_default_root_on_windows_is_under_localappdata(tmp_path):
+    root = setup_vulkan_sdk.default_root("Windows", {"LOCALAPPDATA": str(tmp_path)})
+
+    assert root == tmp_path / "bagi-vulkan-sdk" / VERSION
+
+
+def test_without_localappdata_the_default_root_is_still_the_folder_the_workflow_caches():
+    root = setup_vulkan_sdk.default_root("Windows", {})
+
+    assert root == Path.home() / "AppData" / "Local" / "bagi-vulkan-sdk" / VERSION
+
+
 def test_the_pinned_sdk_carries_the_slangc_the_engine_needs():
     header = (ENGINE / "src" / "Modules" / "BECore" / "Renderer" / "Shader" / "ShaderToolRun.h").read_text(encoding="utf-8")
     needed = re.search(r'kMinSlangcVulkanSdk = "([\d.]+)"', header).group(1)
