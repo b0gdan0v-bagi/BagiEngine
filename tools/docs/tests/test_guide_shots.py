@@ -176,6 +176,27 @@ def test_the_extra_flags_of_a_row_reach_the_game_and_a_bad_list_is_exit_1(tmp_pa
     assert run(bad, tmp_path / "img", "--bin", str(fake_bin)).returncode == 1
 
 
+def test_a_gpu_row_launches_a_hidden_window_instead_of_a_headless_app(tmp_path, fake_bin, monkeypatch):
+    seen = []
+    launch = guide_shots.AppSession.launch
+
+    def recording_launch(self, *args, **kwargs):
+        seen.append((kwargs["headless"], kwargs["extra"]))
+        return launch(self, *args, **kwargs)
+
+    monkeypatch.setattr(guide_shots.AppSession, "launch", recording_launch)
+    manifest = write_manifest(tmp_path, [row(gpu=True, extra=["--catalog"]), {**row(), "name": "two"}])
+    assert guide_shots.main(["--manifest", str(manifest), "--out", str(tmp_path / "img"), "--bin", str(fake_bin)]) == 0
+    assert seen == [(False, ["--hidden-window", "--catalog"]), (True, [])]
+
+
+@pytest.mark.parametrize("fields", [{"gpu": True, "window": "1280x720"}, {"gpu": True, "density": 2}, {"gpu": "yes"}])
+def test_a_gpu_row_with_a_size_of_its_own_or_no_bool_is_exit_1_naming_the_row(tmp_path, capsys, fields):
+    manifest = write_manifest(tmp_path, [row(name="shot-row", **fields)])
+    assert guide_shots.main(["--manifest", str(manifest), "--out", str(tmp_path / "img"), "--bin", str(tmp_path)]) == 1
+    assert "shot-row" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("overlay", ["examples/missing", "examples/one/config/Marker.txt"])
 def test_a_content_overlay_that_is_no_folder_is_exit_1_naming_the_row(tmp_path, fake_bin, monkeypatch, capsys, overlay):
     overlay_tree(tmp_path, monkeypatch)

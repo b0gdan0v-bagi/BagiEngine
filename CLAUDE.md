@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-BagiEngine: a C++23 game engine on a scene graph of `SceneNode` + `IComponent`, with dense lists per subsystem derived from the components (`src/Modules/BECore/Scene/CLAUDE.md`, "Object model"). Code, comments, docs and commits are in English; explanations to the user in Russian when the user writes in Russian.
+BagiEngine: a C++23 engine for apps and games on a scene graph of `SceneNode` + `IComponent`, with dense lists per subsystem derived from the components (`src/Modules/BECore/Scene/CLAUDE.md`, "Object model"). Code, comments, docs and commits are in English; explanations to the user in Russian when the user writes in Russian.
 
 ## Build and test
 
