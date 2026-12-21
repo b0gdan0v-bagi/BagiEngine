@@ -57,8 +57,8 @@ namespace BECore {
         /**
          * @brief What @p seat may see now: its own hidden parts, public parts, the count of the hidden parts of the others.
          *
-         * Never the hidden parts of another seat. Valid before Start() too (then a view with no content is fine). invalid_seat for
-         * a seat out of range.
+         * Never the hidden parts of another seat. Valid before Start() too (then a view with no content is fine). Non-null on success.
+         * invalid_seat for a seat out of range.
          */
         [[nodiscard]] virtual std::expected<UniquePtr<SeatedView>, ControlError> GetSeatView(int seat) const = 0;
 
@@ -68,7 +68,7 @@ namespace BECore {
          *
          * Empty when the seat cannot act (not its turn, the game is finished or not started). A list that is not empty means the seat has
          * to act: a room with a turn limit starts the seat's time on it. Any room may have one (the server's, or the one its host asked
-         * for), so every seated game has to be ready for it. invalid_seat for a seat out of range.
+         * for), so every seated game has to be ready for it. Non-null on success, also when empty. invalid_seat for a seat out of range.
          */
         [[nodiscard]] virtual std::expected<UniquePtr<SeatedActions>, ControlError> GetSeatActions(int seat) const = 0;
 

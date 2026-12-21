@@ -266,7 +266,10 @@ namespace BECore {
                 continue;
             }
             const auto actions = _game->GetSeatActions(member.seat);
-            if (!actions || (*actions)->Count() == 0) {
+            if (actions && !*actions) {
+                LOG_ERROR("Room: the game answered no actions for seat {}", member.seat);
+            }
+            if (!actions || !*actions || (*actions)->Count() == 0) {
                 member.turnEnd.reset();
             } else if (!member.turnEnd || mover == member.seat) {
                 member.turnEnd = now + _timings.turnLimit;
@@ -392,10 +395,10 @@ namespace BECore {
             if (!_game->ChooseComputerAction(seat, writer)) {
                 continue;
             }
-            // The text goes through the tape like a person's action, so a game that writes nothing, two values or half an object is
-            // skipped instead of reaching PerformSeatAction
-            if (!writer.IsComplete() || !_scratchTape.Parse(_scratchText)) {
-                LOG_ERROR("Room: the game wrote no complete action for the computer of seat {}", seat);
+            // The text goes through the tape like a person's action, so a game that writes nothing, two values, half an object or no
+            // object is skipped instead of reaching PerformSeatAction
+            if (!writer.IsComplete() || !_scratchTape.Parse(_scratchText) || !JsonView(_scratchTape, 0).IsObject()) {
+                LOG_ERROR("Room: the game wrote no complete action object for the computer of seat {}", seat);
                 continue;
             }
             if (auto performed = _game->PerformSeatAction(seat, JsonView(_scratchTape, 0)); !performed) {

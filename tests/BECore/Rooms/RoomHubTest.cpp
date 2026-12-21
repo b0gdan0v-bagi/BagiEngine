@@ -1,5 +1,6 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
 #include <BECore/Rooms/TestClient.h>
+#include <Common/LogRecorder.h>
 #include <Common/Require.h>
 #include <Rooms/RoomCode.h>
 
@@ -221,6 +222,55 @@ namespace BECore::Tests {
         EXPECT_EQ(harness.Client(host).received.size(), received);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        }
+    }
+
+    namespace {
+
+        /// A game that reports success with a null view, or with null actions, as a game with a bug would
+        class NullAnswerGame : public FakeSeatedGame {
+        public:
+            explicit NullAnswerGame(bool noView) : _noView(noView) {}
+
+            std::expected<UniquePtr<SeatedView>, ControlError> GetSeatView(int seat) const override {
+                if (_noView) {
+                    return UniquePtr<SeatedView>();
+                }
+                return FakeSeatedGame::GetSeatView(seat);
+            }
+
+            std::expected<UniquePtr<SeatedActions>, ControlError> GetSeatActions(int seat) const override {
+                if (!_noView) {
+                    return UniquePtr<SeatedActions>();
+                }
+                return FakeSeatedGame::GetSeatActions(seat);
+            }
+
+        private:
+            bool _noView = false;
+        };
+
+    }  // namespace
+
+    TEST(RoomHubTest, ANullViewOrNullActionsOfAGameAreLoggedOnceAndSendNoView) {
+        for (const bool noView : {true, false}) {
+            RoomHubSettings settings = HubHarness::MakeSettings();
+            settings.timings.turnLimit = seconds(30);  // the turn clocks ask for the actions too
+            HubHarness harness(settings, false, MakeSequence(42), [noView](HubHarness& owner, SeatedGameRegistry& registry) {
+                EXPECT_TRUE(registry.Register(SeatedGameInfo{"fake", FakeSeatedGame::kSeatCount}, [&owner, noView] { return owner.MakeTracked<NullAnswerGame>(noView); }));
+            });
+            // The host has the first turn, so no computer moves the game on while the ticks run
+            const Vector<ConnectionId> ids = harness.MakeLobby(1, "fake", R"({"firstSeat":0})");
+            const LogRecorder log;
+            harness.Start(ids.front());
+            LogEvent::Flush();
+            const size_t errors = log.Messages(LogLevel::Error, {}).size();
+            EXPECT_GT(errors, 0u) << "noView " << noView;
+            harness.Tick();
+            harness.Tick();
+            LogEvent::Flush();
+            EXPECT_EQ(log.Messages(LogLevel::Error, {}).size(), errors) << "a tick logs nothing more, noView " << noView;
+            EXPECT_EQ(harness.Client(ids.front()).Last(RoomMessageTypes::kView), nullptr) << "noView " << noView;
         }
     }
 

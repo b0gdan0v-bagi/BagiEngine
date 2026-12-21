@@ -454,7 +454,7 @@ namespace BECore::Tests {
         /// A game whose computer reports success with a document that is not one complete object, as a game with a bug would
         class BrokenWriterGame : public DocumentRecorder {
         public:
-            enum class Fault { Nothing, TwoValues, HalfAnObject };
+            enum class Fault { Nothing, TwoValues, HalfAnObject, NotAnObject };
 
             bool ChooseComputerAction(int, JsonWriter& action) const override {
                 ++proposals;
@@ -468,6 +468,9 @@ namespace BECore::Tests {
                     case Fault::HalfAnObject:
                         action.BeginObject();
                         break;
+                    case Fault::NotAnObject:
+                        action.Value(5);
+                        break;
                 }
                 return true;
             }
@@ -479,7 +482,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(RoomPlayTest, AComputerActionThatIsNotOneCompleteObjectIsSkippedLoggedAndMovesNothing) {
-        for (const auto fault : {BrokenWriterGame::Fault::Nothing, BrokenWriterGame::Fault::TwoValues, BrokenWriterGame::Fault::HalfAnObject}) {
+        for (const auto fault : {BrokenWriterGame::Fault::Nothing, BrokenWriterGame::Fault::TwoValues, BrokenWriterGame::Fault::HalfAnObject, BrokenWriterGame::Fault::NotAnObject}) {
             auto game = MakeShared<BrokenWriterGame*>(nullptr);
             SeatedGameFactory factory = [game, fault]() -> UniquePtr<ISeatedGame> {
                 auto made = MakeUnique<BrokenWriterGame>();
