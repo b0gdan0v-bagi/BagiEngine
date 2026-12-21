@@ -219,7 +219,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(Call("reset", R"({"seed":2})").IsOk());
         EXPECT_EQ(SessionRecorder::GetInstance().Stop(), 1u);
 
-        EXPECT_EQ(ParseRecording().header.game, "ReplayTest");
+        EXPECT_EQ(ParseRecording().header.app, "ReplayTest");
     }
 
     TEST_F(ReplayControlTest, TheRecordFlagOnAGameThatCannotRecordLeavesNoRecording) {
@@ -426,7 +426,7 @@ namespace BECore::Tests {
 
     TEST_F(ReplayPlayControlTest, AGapLongerThanOneStepIsSteppedInChunks) {
         constexpr int kGapFrames = static_cast<int>(kMaxStepFrames) + 4;
-        WriteFile(Format("{{\"replay\":1,\"game\":\"ReplayTest\",\"engine\":\"x\"}}\n"
+        WriteFile(Format("{{\"replay\":1,\"app\":\"ReplayTest\",\"engine\":\"x\"}}\n"
                          "{{\"op\":\"reset\",\"params\":{{\"seed\":1}},\"gap\":{{\"frames\":0,\"seconds\":0}}}}\n"
                          "{{\"op\":\"action\",\"params\":{{\"type\":\"roll\"}},\"gap\":{{\"frames\":{},\"seconds\":0}}}}\n",
                          kGapFrames));
@@ -454,10 +454,10 @@ namespace BECore::Tests {
         PostReplay(1, R"({})");
         PostReplay(2, R"({"path":""})");
         PostReplay(3, PathParamsOf(String((_path / "no" / "such.jsonl").View())));
-        WriteFile("{\"replay\":1,\"game\":\"ReplayTest\",\"engine\":\"x\"}\n{\"op\":\"jump\",\"params\":{},\"gap\":{\"frames\":0,\"seconds\":0}}\n");
+        WriteFile("{\"replay\":1,\"app\":\"ReplayTest\",\"engine\":\"x\"}\n{\"op\":\"jump\",\"params\":{},\"gap\":{\"frames\":0,\"seconds\":0}}\n");
         PostReplay(4, PathParams());
         _service.Drain();
-        WriteFile("{\"replay\":1,\"game\":\"Other\",\"engine\":\"x\"}\n");
+        WriteFile("{\"replay\":1,\"app\":\"Other\",\"engine\":\"x\"}\n");
         PostReplay(5, PathParams());
         _service.Drain();
 

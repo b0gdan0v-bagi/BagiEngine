@@ -13,7 +13,7 @@ from png_reader import PngImage, read_png
 import png_ops  # noqa: E402
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-HEADER = {"scenario": 1, "game": "Fake", "flags": ["--headless", "--manual-clock"]}
+HEADER = {"scenario": 1, "app": "Fake", "flags": ["--headless", "--manual-clock"]}
 ACTION = {"type": "noop"}
 
 
@@ -106,10 +106,10 @@ def test_log_clean_passes_on_a_clean_log(fake_game_exe, tmp_path):
 
 
 def test_a_game_that_is_not_the_one_of_the_header_fails_line_one(fake_game_exe, tmp_path, capsys):
-    path = write(tmp_path, {"method": "get_state"}, header={**HEADER, "game": "Sample"})
+    path = write(tmp_path, {"method": "get_state"}, header={**HEADER, "app": "Sample"})
     assert play(fake_game_exe, path) == EXIT_FAILED
     output = capsys.readouterr().out
-    assert f"FAILED {path}:1" in output and "expected game: Sample" in output and "actual: Fake" in output
+    assert f"FAILED {path}:1" in output and "expected app: Sample" in output and "actual: Fake" in output
 
 
 def test_the_flags_of_the_header_start_the_game(fake_game_exe, tmp_path):

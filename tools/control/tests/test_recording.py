@@ -207,7 +207,7 @@ def test_a_launched_game_records_its_flags_and_the_extra_ones(session, fake_game
     assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock"]  # the fake echoes the flags without "="
     session.quit()
     header = load(path)[0]
-    assert header.flags == ["--headless", "--manual-clock", "--seed=7"] and header.game == "Fake"
+    assert header.flags == ["--headless", "--manual-clock", "--seed=7"] and header.app == "Fake"
 
     session.launch(str(fake_game_exe), headless=False, manual_clock=False, record=str(path))
     session.close()

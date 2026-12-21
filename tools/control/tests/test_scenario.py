@@ -7,7 +7,7 @@ import pytest
 import scenario
 from scenario import ABSENT, Header, Outcome, ScenarioError, Step, VersionTracker, evaluate
 
-HEADER_LINE = '{"scenario": 1, "game": "Sample", "flags": ["--headless", "--manual-clock"], "title": "A tour"}'
+HEADER_LINE = '{"scenario": 1, "app": "Sample", "flags": ["--headless", "--manual-clock"], "title": "A tour"}'
 
 
 def parse_error(text: str) -> ScenarioError:
@@ -57,26 +57,27 @@ def test_a_dumped_file_loads_and_dumps_to_the_same_text(tmp_path):
 
 
 def test_a_header_without_title_and_flags_is_valid():
-    header, steps = scenario.parse('{"scenario": 1, "game": "G"}')
+    header, steps = scenario.parse('{"scenario": 1, "app": "G"}')
     assert header == Header(1, "G", [], None) and steps == []
-    assert scenario.dumps(header, steps) == '{"scenario": 1, "game": "G", "flags": []}\n'
+    assert scenario.dumps(header, steps) == '{"scenario": 1, "app": "G", "flags": []}\n'
 
 
 @pytest.mark.parametrize(
     "text, fragment",
     [
         ("", "empty"),
-        ('{"scenario": 1, "game": "G"', "not JSON"),
+        ('{"scenario": 1, "app": "G"', "not JSON"),
         ("[1]", "JSON object"),
-        ('{"game": "G"}', "header"),
-        ('{"scenario": "1", "game": "G"}', "header"),
-        ('{"scenario": true, "game": "G"}', "header"),
-        ('{"scenario": 2, "game": "G"}', "version 2 is not known"),
-        ('{"scenario": 1}', "\"game\""),
-        ('{"scenario": 1, "game": "G", "flags": "--headless"}', "list of strings"),
-        ('{"scenario": 1, "game": "G", "flags": [1]}', "list of strings"),
-        ('{"scenario": 1, "game": "G", "title": 3}', "\"title\""),
-        ('{"scenario": 1, "game": "G", "extra": 3}', "unknown member \"extra\""),
+        ('{"app": "G"}', "header"),
+        ('{"scenario": "1", "app": "G"}', "header"),
+        ('{"scenario": true, "app": "G"}', "header"),
+        ('{"scenario": 2, "app": "G"}', "version 2 is not known"),
+        ('{"scenario": 1}', "\"app\""),
+        ('{"scenario": 1, "app": "G", "flags": "--headless"}', "list of strings"),
+        ('{"scenario": 1, "app": "G", "flags": [1]}', "list of strings"),
+        ('{"scenario": 1, "app": "G", "title": 3}', "\"title\""),
+        ('{"scenario": 1, "app": "G", "extra": 3}', "unknown member \"extra\""),
+        ('{"game": "G", "scenario": 1}', "unknown member \"game\""),
     ],
 )
 def test_a_bad_header_is_a_scenario_error_with_the_place(text, fragment):

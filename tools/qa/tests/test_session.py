@@ -46,7 +46,7 @@ def test_recording_loads_and_matches_the_call_count(qa_game_exe, out_dir):
     session.act(INC)
     session.finish()
     header, steps = scenario.load(session.scenario_path)
-    assert header.game == "Fake" and header.flags == ["--headless", "--manual-clock"] == session.flags
+    assert header.app == "Fake" and header.flags == ["--headless", "--manual-clock"] == session.flags
     assert len(steps) == session.calls
     assert [step.method for step in steps].count("perform_action") == 1
     assert steps[0].method == "step"

@@ -95,7 +95,7 @@ namespace BECore::Tests {
         SessionRecorder::GetInstance().Stop();
 
         const ParsedReplay replay = ParseRecording();
-        EXPECT_EQ(replay.header.game, "ReplayTest");
+        EXPECT_EQ(replay.header.app, "ReplayTest");
         EXPECT_EQ(replay.header.title, "three calls");
         ASSERT_EQ(replay.entries.size(), 3u);
         EXPECT_EQ(replay.entries[0].op, ReplayOp::Reset);

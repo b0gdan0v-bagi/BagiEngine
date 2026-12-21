@@ -87,8 +87,8 @@ def play_side(side: Side, exe: Path, header: scenario.Header, path: Path, calls:
         except SessionError as error:
             run.failures.append(f"the game did not start: {error}")
             return run
-        if description.get("app") != header.game:
-            run.failures.append(f"the game that started is {description.get('app')!r}, the scenario names {header.game!r}")
+        if description.get("app") != header.app:
+            run.failures.append(f"the game that started is {description.get('app')!r}, the scenario names {header.app!r}")
             return run
         _play_calls(session, side, path, calls, run)
         try:
@@ -233,8 +233,8 @@ def make_side(name: str, flags: list[str], setup_path: Path | None, header: scen
     if setup_path is None:
         return side
     setup_header, side.setup = read_calls(setup_path)
-    if setup_header.game != header.game:
-        raise ValueError(f"the setup {setup_path} is of the game {setup_header.game!r}, the scenario of {header.game!r}")
+    if setup_header.app != header.app:
+        raise ValueError(f"the setup {setup_path} is of the game {setup_header.app!r}, the scenario of {header.app!r}")
     unused = [flag for flag in setup_header.flags if flag not in header.flags and flag not in flags]
     if unused:
         raise ValueError(f"the header flags of a setup are not used, and {setup_path} has {' '.join(unused)}: give them with --{name.lower()}-flag")

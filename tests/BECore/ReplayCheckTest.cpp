@@ -104,7 +104,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(recorded.has_value());
 
         // The engine version of the header is the one that wrote the file: it moves with every release
-        EXPECT_EQ(committed->header.game, recorded->header.game);
+        EXPECT_EQ(committed->header.app, recorded->header.app);
         EXPECT_EQ(committed->header.title, recorded->header.title);
         EXPECT_EQ(committed->entries.size(), recorded->entries.size());
         for (size_t i = 0; i < std::min(committed->entries.size(), recorded->entries.size()); ++i) {

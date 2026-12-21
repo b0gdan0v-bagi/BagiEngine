@@ -155,7 +155,7 @@ def test_a_flagged_finding_says_replay_does_not_show_it_until_it_has_a_scenario_
     assert "`bagi_qa.py replay` does not show it" in uncut.body and "bagi_qa.py replay --exe" not in uncut.repro_markdown
     assert "state seed 1. It showed" not in uncut.body and "state seed 1.\n" in uncut.body
     scenario_file = tmp_path / "hud_seed.jsonl"
-    scenario_file.write_text('{"scenario": 1, "game": "Fake", "flags": []}\n{"method": "ui_tree", "expect": {"pointers": {}}}\n', encoding="utf-8")
+    scenario_file.write_text('{"scenario": 1, "app": "Fake", "flags": []}\n{"method": "ui_tree", "expect": {"pointers": {}}}\n', encoding="utf-8")
     cut = report_module.draft_bug(flagged, report, scenario_file)
     assert "it fails on its last line" in cut.body and "bagi_play.py <executable>" in cut.repro_markdown
     assert "bagi_qa.py replay --exe" not in cut.repro_markdown

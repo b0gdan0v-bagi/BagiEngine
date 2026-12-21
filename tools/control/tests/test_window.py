@@ -10,7 +10,7 @@ from bagi_control_client import ControlError
 from bagi_play import EXIT_FAILED, EXIT_PASSED, main
 from bagi_session import AppSession
 
-HEADER = {"scenario": 1, "game": "Fake", "flags": ["--headless", "--manual-clock"]}
+HEADER = {"scenario": 1, "app": "Fake", "flags": ["--headless", "--manual-clock"]}
 NO_INSETS = {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}
 
 

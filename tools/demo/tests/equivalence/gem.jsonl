@@ -1,4 +1,4 @@
-{"scenario": 1, "game": "Demo", "flags": ["--headless", "--manual-clock", "--catalog"], "title": "the gem hops on Burst: the script and its C++ twin"}
+{"scenario": 1, "app": "Demo", "flags": ["--headless", "--manual-clock", "--catalog"], "title": "the gem hops on Burst: the script and its C++ twin"}
 {"method": "step", "params": {"frames": 2}}
 {"method": "scene_get", "params": {"node": "Sprites/Gem", "component": "TransformComponent"}, "expect": {"pointers": {"/fields/y": 138}}, "note": "before the first Burst"}
 {"method": "ui_click", "params": {"name": "Burst"}}

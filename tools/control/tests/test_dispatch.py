@@ -668,6 +668,6 @@ def test_the_mcp_server_records_a_session_as_a_scenario(fake_game_exe, tmp_path)
 
     asyncio.run(run())
     header, steps = scenario.load(target)
-    assert header.game == "Fake" and header.flags == ["--headless", "--manual-clock"]
+    assert header.app == "Fake" and header.flags == ["--headless", "--manual-clock"]
     assert [step.method for step in steps] == ["get_state", "perform_action", "perform_action"]
     assert steps[2].expect == {"error": "illegal_action"}

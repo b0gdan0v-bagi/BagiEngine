@@ -73,7 +73,7 @@ def test_a_recording_keeps_editor_in_its_flags_and_replays_in_the_editor(fake_ga
         recorder.close()
 
     header, _ = scenario.load(path)
-    assert header.game == "Fake" and "--editor" in header.flags
+    assert header.app == "Fake" and "--editor" in header.flags
 
     assert main([str(fake_game_exe), str(path)]) == EXIT_PASSED
     assert "PASSED" in capsys.readouterr().out

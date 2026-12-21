@@ -184,13 +184,13 @@ A **scenario** is a session as a file: one JSON line per call, the header first.
 
 <!-- illustration: the file the lines above record, as it is before the next step edits it -->
 ```json
-{"scenario": 1, "game": "Demo", "flags": ["--headless", "--manual-clock", "--catalog"]}
+{"scenario": 1, "app": "Demo", "flags": ["--headless", "--manual-clock", "--catalog"]}
 {"method": "scene_set", "params": {"node": "Text/Title", "component": "TextComponent", "path": "text", "value": "Hello from a scenario"}}
 {"method": "step", "params": {"frames": 2, "dt": 0.016666666666666666}}
 {"method": "screenshot", "params": {"maxSize": 400}}
 ```
 
-The header names the game and the flags it starts with, so the player starts it the same way. A recording writes only what the API promises, an error code and the steps of a version, and the demo has neither: until you add a `reference`, the file fails only when a call is refused. That is what lets a scenario survive a change of the scene's data.
+The header names the app and the flags it starts with, so the player starts it the same way. A recording writes only what the API promises, an error code and the steps of a version, and the demo has neither: until you add a `reference`, the file fails only when a call is refused. That is what lets a scenario survive a change of the scene's data.
 
 Now the picture. The script adds a `reference` to the screenshot line, the PNG the player compares with:
 

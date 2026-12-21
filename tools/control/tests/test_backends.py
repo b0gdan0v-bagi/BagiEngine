@@ -13,7 +13,7 @@ from png_reader import PngImage, read_png
 import png_ops  # noqa: E402
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-HEADER = {"scenario": 1, "game": "Fake", "flags": ["--headless", "--manual-clock"]}
+HEADER = {"scenario": 1, "app": "Fake", "flags": ["--headless", "--manual-clock"]}
 SHOT = {"method": "screenshot", "params": {"maxSize": 400}, "expect": {"reference": {"png": "references/none.png"}}}
 
 
@@ -141,7 +141,7 @@ def test_a_missing_executable_is_skipped(tmp_path, capsys):
 
 
 def test_the_game_of_the_header_is_checked(fake_game_exe, tmp_path, capsys):
-    path = write(tmp_path, SHOT, header={**HEADER, "game": "Other"})
+    path = write(tmp_path, SHOT, header={**HEADER, "app": "Other"})
     assert run(fake_game_exe, path, tmp_path / "out") == EXIT_PASSED
     output = capsys.readouterr().out
     assert output.count("not available: the game that started is 'Fake'") == 2

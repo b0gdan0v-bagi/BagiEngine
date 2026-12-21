@@ -10,7 +10,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr StringView kHeaderLine = R"({"replay":1,"game":"Dice","engine":"0.1.5"})";
+        constexpr StringView kHeaderLine = R"({"replay":1,"app":"Dice","engine":"0.1.5"})";
         constexpr StringView kResetLine = R"({"op":"reset","params":{"seed":7},"gap":{"frames":0,"seconds":0.0}})";
 
         String Lines(std::initializer_list<StringView> lines) {
@@ -57,7 +57,7 @@ namespace BECore::Tests {
         const auto parsed = ParseReplay(text);
 
         ASSERT_TRUE(parsed.has_value()) << DescribeReplayError(parsed.error()).c_str();
-        EXPECT_EQ(parsed->header.game, header.game);
+        EXPECT_EQ(parsed->header.app, header.app);
         EXPECT_EQ(parsed->header.engine, header.engine);
         EXPECT_EQ(parsed->header.title, header.title);
         ASSERT_EQ(parsed->entries.size(), entries.size());
@@ -75,7 +75,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(FormatReplayEntry(entry), R"({"op":"action","params":{"a":1,"type":"roll"},"outcome":{"value":4},"gap":{"frames":3,"seconds":0.5}})");
         EXPECT_EQ(FormatReplayHeader(ReplayHeader{"Dice", "0.1.5", ""}), kHeaderLine);
-        EXPECT_EQ(FormatReplayHeader(ReplayHeader{"Dice", "0.1.5", "x"}), R"({"replay":1,"game":"Dice","engine":"0.1.5","title":"x"})");
+        EXPECT_EQ(FormatReplayHeader(ReplayHeader{"Dice", "0.1.5", "x"}), R"({"replay":1,"app":"Dice","engine":"0.1.5","title":"x"})");
     }
 
     TEST(ReplayFileTest, EveryShapeOfALineIsTheBytesTheFormatHasAlwaysHad) {
@@ -87,7 +87,7 @@ namespace BECore::Tests {
                                       FormatReplayEntry(MakeEntry(ReplayOp::Action, R"({"type":"roll"})", StringView(R"({})"), 3, 0.30000000000000004)), FormatReplayEntry(nested)};
 
         ExpectTexts(lines,
-                    {R"json({"replay":1,"game":"Di\"ce","engine":"0.1.5","title":"café \\ � end\n"})json", R"json({"op":"reset","params":{"seed":8},"gap":{"frames":0,"seconds":0.0}})json",
+                    {R"json({"replay":1,"app":"Di\"ce","engine":"0.1.5","title":"café \\ � end\n"})json", R"json({"op":"reset","params":{"seed":8},"gap":{"frames":0,"seconds":0.0}})json",
                      R"json({"op":"state","params":{},"gap":{"frames":7,"seconds":0.1}})json",
                      R"json({"op":"action","params":{"type":"roll"},"outcome":{},"gap":{"frames":3,"seconds":0.30000000000000004}})json",
                      R"json({"op":"action","params":{"type":"roll","z":[1,2.5,{"a":"x\ty","b":null}]},"outcome":{"big":9223372036854775808,"value":-4},"gap":{"frames":120,"seconds":2.0}})json"});
@@ -127,7 +127,7 @@ namespace BECore::Tests {
         EXPECT_EQ(line.find('\n'), String::npos);
         const auto parsed = ParseReplay(Lines({StringView(line.c_str(), line.size()), kResetLine}));
         ASSERT_TRUE(parsed.has_value());
-        EXPECT_EQ(parsed->header.game, header.game);
+        EXPECT_EQ(parsed->header.app, header.app);
         EXPECT_EQ(parsed->header.title, header.title);
     }
 
@@ -157,7 +157,7 @@ namespace BECore::Tests {
     }
 
     TEST(ReplayFileTest, AnUnknownVersionIsRefusedAtLineOne) {
-        const ReplayError error = Refused(Lines({R"({"replay":2,"game":"Dice","engine":"9.9.9"})", kResetLine}));
+        const ReplayError error = Refused(Lines({R"({"replay":2,"app":"Dice","engine":"9.9.9"})", kResetLine}));
 
         EXPECT_EQ(error.line, 1u);
         EXPECT_NE(error.message.find("unknown replay version 2"), String::npos) << error.message.c_str();
@@ -172,11 +172,18 @@ namespace BECore::Tests {
     }
 
     TEST(ReplayFileTest, EveryBadHeaderNamesItsLine) {
-        EXPECT_EQ(Refused(Lines({"", R"({"replay":"1","game":"Dice","engine":"0"})"})).line, 2u);
+        EXPECT_EQ(Refused(Lines({"", R"({"replay":"1","app":"Dice","engine":"0"})"})).line, 2u);
         EXPECT_EQ(Refused(Lines({R"({"replay":1,"engine":"0"})"})).line, 1u);
-        EXPECT_EQ(Refused(Lines({R"({"replay":1,"game":"Dice"})"})).line, 1u);
-        EXPECT_EQ(Refused(Lines({R"({"replay":1,"game":"Dice","engine":"0","title":5})"})).line, 1u);
-        EXPECT_EQ(Refused(Lines({R"({"replay":1,"game":"Dice","engine":"0","extra":5})"})).line, 1u);
+        EXPECT_EQ(Refused(Lines({R"({"replay":1,"app":"Dice"})"})).line, 1u);
+        EXPECT_EQ(Refused(Lines({R"({"replay":1,"app":"Dice","engine":"0","title":5})"})).line, 1u);
+        EXPECT_EQ(Refused(Lines({R"({"replay":1,"app":"Dice","engine":"0","extra":5})"})).line, 1u);
+    }
+
+    TEST(ReplayFileTest, TheHeaderKeyOfAnEarlierEngineIsRefused) {
+        const ReplayError error = Refused(Lines({R"({"replay":1,"engine":"0","game":"Dice"})"}));
+
+        EXPECT_EQ(error.line, 1u);
+        EXPECT_NE(error.message.find("'game'"), String::npos) << error.message.c_str();
     }
 
     TEST(ReplayFileTest, ALineThatIsNotAnObjectIsRefused) {

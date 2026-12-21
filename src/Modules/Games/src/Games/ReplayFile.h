@@ -22,7 +22,7 @@ namespace BECore {
 
     /// Line 1 of a replay file
     struct ReplayHeader {
-        String game;    ///< IApp::GetName() of the recorded game
+        String app;     ///< IApp::GetName() of the recorded app
         String engine;  ///< The engine version that wrote the file (informational)
         String title;   ///< Free text; empty is left out of the file
     };
@@ -61,7 +61,7 @@ namespace BECore {
     /// "line N: <message>"
     [[nodiscard]] String DescribeReplayError(const ReplayError& error);
 
-    /// The header as one line of JSON without a newline; members in the order `replay`, `game`, `engine`, `title`
+    /// The header as one line of JSON without a newline; members in the order `replay`, `app`, `engine`, `title`
     [[nodiscard]] String FormatReplayHeader(const ReplayHeader& header);
 
     /// Appends an entry to @p out as one line of JSON without a newline; members in the order `op`, `params`, `outcome`, `gap`, so two recordings of one

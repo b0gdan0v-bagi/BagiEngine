@@ -107,8 +107,8 @@ def replay_steps(exe: str | Path, header: scenario.Header, steps: Sequence[scena
         _launch(session, exe, game_flags)
         run = ReplayRun()
         try:
-            if session.game != header.game:
-                raise ReproError(f"the scenario is for the game '{header.game}', but '{exe}' started '{session.game}'")
+            if session.game != header.app:
+                raise ReproError(f"the scenario is for the game '{header.app}', but '{exe}' started '{session.game}'")
             for index, step in enumerate(steps):
                 before = len(session.findings)
                 try:

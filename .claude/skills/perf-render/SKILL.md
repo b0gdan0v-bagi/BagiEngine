@@ -17,7 +17,7 @@ description: Investigates why the rendering of one benchmark or scenario is slow
    - A game: `python3 <engine>/tools/perf/headless_frames.py --exe <exe> --frames 600` gives the counts a headless run has (`drawCalls`, `primitives`, `triangles`, `textureSwitches`). The breaks, the upload bytes and the GPU time come from a windowed run of its own in the profile build: a scenario file in the scratchpad played by `python3 <engine>/tools/control/bagi_play.py <exe> <scratchpad>/render.jsonl`, then `trace_summary.py` on its trace.
 
      ```json
-     {"scenario": 1, "game": "<name of list_apps>", "flags": ["--hidden-window", "--backend=vulkan", "--manual-clock", "--trace=<scratchpad>/game.json"], "title": "render"}
+     {"scenario": 1, "app": "<name of list_apps>", "flags": ["--hidden-window", "--backend=vulkan", "--manual-clock", "--trace=<scratchpad>/game.json"], "title": "render"}
      {"method": "step", "params": {"frames": 300}}
      {"method": "quit"}
      ```
@@ -30,7 +30,7 @@ description: Investigates why the rendering of one benchmark or scenario is slow
 7. **The frame for the eye,** when the numbers do not say what is drawn: the `screenshot` of the control API on the headless SDL renderer, or for `BagiStress` on Vulkan `python3 <engine>/tools/stress/qa/vulkan_look.py --exe <exe> --scene sprites --count <N> --out <scratchpad>/look` (it opens a window: ask first; `--dry-run` shows what it would start). A headless picture is a two-line header and calls played by `python3 <engine>/tools/control/bagi_backends.py <exe> <scenario> --out <scratchpad>/pictures --backends software`:
 
    ```json
-   {"scenario": 1, "game": "<name of list_apps>", "flags": ["--headless", "--manual-clock"], "title": "frame"}
+   {"scenario": 1, "app": "<name of list_apps>", "flags": ["--headless", "--manual-clock"], "title": "frame"}
    {"method": "step", "params": {"frames": 30}}
    {"method": "screenshot"}
    ```

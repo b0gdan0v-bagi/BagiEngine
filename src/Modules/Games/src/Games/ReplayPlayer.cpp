@@ -67,8 +67,8 @@ namespace BECore {
         if (!parsed) {
             return std::unexpected(std::move(parsed.error()));
         }
-        if (StringView(parsed->header.game) != gameName) {
-            return std::unexpected(ReplayError{1, Format("the file is of the game '{}', the active game is '{}'", parsed->header.game, gameName)});
+        if (StringView(parsed->header.app) != gameName) {
+            return std::unexpected(ReplayError{1, Format("the file is of the app '{}', the active app is '{}'", parsed->header.app, gameName)});
         }
         _replay = std::move(*parsed);
         _next = 0;

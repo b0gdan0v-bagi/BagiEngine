@@ -1,4 +1,4 @@
-{"scenario": 1, "game": "Stress", "flags": ["--headless", "--manual-clock"], "title": "BagiStress: get_state, set_count (a change and a no-op), a bad count, set_scene, step, ui_tree"}
+{"scenario": 1, "app": "Stress", "flags": ["--headless", "--manual-clock"], "title": "BagiStress: get_state, set_count (a change and a no-op), a bad count, set_scene, step, ui_tree"}
 {"method": "step", "params": {"frames": 2}}
 {"method": "get_state", "expect": {"pointers": {"/state/scene": "sprites"}}}
 {"method": "perform_action", "params": {"type": "set_count", "count": 40}, "expect": {"versionStep": 1}}

@@ -122,7 +122,7 @@ def test_an_editor_that_edits_has_no_state_to_check_and_the_next_play_starts_its
     session.act(INC)
     finished = session.finish()
     assert session.findings == [] and session.game == "Fake"
-    assert scenario.load(finished.scenario)[0].game == "Fake"  # recorded from a launch that ran no game
+    assert scenario.load(finished.scenario)[0].app == "Fake"  # recorded from a launch that ran no game
 
 
 def test_the_ui_of_an_editor_that_edits_is_not_checked_until_the_game_plays(qa_game_exe, out_dir, content_file, monkeypatch):

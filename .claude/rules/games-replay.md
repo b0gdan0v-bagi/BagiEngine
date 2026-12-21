@@ -12,7 +12,7 @@ The module: `src/Modules/Games/CLAUDE.md`.
 A recording is the control API form of a session: the start (the seed included), then every accepted `reset`, `perform_action` and `set_state` in order. It is the game's own record (it replays headless or in a window and checks outcomes); the client's session of `tools/control/scenario.py` is another thing (`.claude/rules/control-qa-api.md`). The file is JSON lines, UTF-8, written and flushed line by line, so a crashed game keeps it:
 
 ```
-{"replay":1,"game":"ReplayTest","engine":"0.1.5","title":"replay test game"}
+{"replay":1,"app":"ReplayTest","engine":"0.1.5","title":"replay test game"}
 {"op":"reset","params":{"seed":8},"gap":{"frames":0,"seconds":0.0}}
 {"op":"action","params":{"type":"roll"},"outcome":{"value":5},"gap":{"frames":1,"seconds":0.25}}
 ```

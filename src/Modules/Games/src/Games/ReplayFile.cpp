@@ -14,7 +14,7 @@ namespace BECore {
         constexpr StringView kOpState = "state";
 
         constexpr StringView kKeyReplay = "replay";
-        constexpr StringView kKeyGame = "game";
+        constexpr StringView kKeyApp = "app";
         constexpr StringView kKeyEngine = "engine";
         constexpr StringView kKeyTitle = "title";
         constexpr StringView kKeyOp = "op";
@@ -83,20 +83,20 @@ namespace BECore {
             if (*version != kReplayFormatVersion) {
                 return std::unexpected(MakeError(line, Format("unknown replay version {}, this build reads {}", *version, kReplayFormatVersion)));
             }
-            if (const String unknown = FindUnknownMember(object, {kKeyReplay, kKeyGame, kKeyEngine, kKeyTitle}); !unknown.empty()) {
+            if (const String unknown = FindUnknownMember(object, {kKeyReplay, kKeyApp, kKeyEngine, kKeyTitle}); !unknown.empty()) {
                 return std::unexpected(MakeError(line, Format("the header has no member '{}'", unknown)));
             }
 
             ReplayHeader header;
-            auto game = ReadString(object, kKeyGame, line);
-            if (!game) {
-                return std::unexpected(game.error());
+            auto app = ReadString(object, kKeyApp, line);
+            if (!app) {
+                return std::unexpected(app.error());
             }
             auto engine = ReadString(object, kKeyEngine, line);
             if (!engine) {
                 return std::unexpected(engine.error());
             }
-            header.game = std::move(*game);
+            header.app = std::move(*app);
             header.engine = std::move(*engine);
             if (object.Find(kKeyTitle)) {
                 auto title = ReadString(object, kKeyTitle, line);
@@ -232,7 +232,7 @@ namespace BECore {
         JsonWriter writer(line);
         writer.BeginObject();
         writer.Member(kKeyReplay, kReplayFormatVersion);
-        writer.Member(kKeyGame, StringView(header.game));
+        writer.Member(kKeyApp, StringView(header.app));
         writer.Member(kKeyEngine, StringView(header.engine));
         if (!header.title.empty()) {
             writer.Member(kKeyTitle, StringView(header.title));

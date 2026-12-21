@@ -168,7 +168,7 @@ def test_replay_and_shrink_exit_codes(qa_game_exe, tmp_path, capsys):
 
 def test_a_bad_scenario_file_is_a_usage_error(qa_game_exe, tmp_path, capsys):
     bad = tmp_path / "bad.jsonl"
-    bad.write_text('{"scenario": 1, "game": "Fake", "flags": ["--headless", "--manual-clock"]}\n{"method": 5}\n')
+    bad.write_text('{"scenario": 1, "app": "Fake", "flags": ["--headless", "--manual-clock"]}\n{"method": 5}\n')
     assert cli("replay", "--exe", str(qa_game_exe), str(bad)) == repro.EXIT_USAGE
     assert "bad.jsonl:2" in capsys.readouterr().out
 

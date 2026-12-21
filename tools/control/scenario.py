@@ -16,7 +16,7 @@ from typing import Any
 
 SCENARIO_VERSION = 1
 
-HEADER_MEMBERS = ("scenario", "game", "flags", "title")
+HEADER_MEMBERS = ("scenario", "app", "flags", "title")
 STEP_MEMBERS = ("method", "params", "expect", "note")
 # The order in which an expect is checked, reported and written
 EXPECT_MEMBERS = ("error", "result", "equal", "pointers", "reference", "versionStep", "event", "logClean")
@@ -67,7 +67,7 @@ ABSENT = _Absent()
 @dataclass
 class Header:
     version: int
-    game: str
+    app: str
     flags: list[str] = field(default_factory=list)
     title: str | None = None
 
@@ -335,7 +335,7 @@ def dump(path: Path, header: Header, steps: list[Step]) -> None:
 
 
 def dumps(header: Header, steps: list[Step]) -> str:
-    head: dict[str, Any] = {"scenario": header.version, "game": header.game, "flags": header.flags}
+    head: dict[str, Any] = {"scenario": header.version, "app": header.app, "flags": header.flags}
     if header.title is not None:
         head["title"] = header.title
     lines = [_line(head)]
@@ -399,16 +399,16 @@ def _parse_header(value: dict[str, Any]) -> Header:
         raise ScenarioError("the first line has to be the header with an integer \"scenario\" (the format version)")
     if version != SCENARIO_VERSION:
         raise ScenarioError(f"scenario format version {version} is not known (this tool reads version {SCENARIO_VERSION}); use a newer tool")
-    game = value.get("game")
-    if not isinstance(game, str) or not game:
-        raise ScenarioError("the header needs \"game\", the name of the game as a string")
+    app = value.get("app")
+    if not isinstance(app, str) or not app:
+        raise ScenarioError("the header needs \"app\", the name of the app as a string")
     flags = value.get("flags", [])
     if not isinstance(flags, list) or not all(isinstance(flag, str) for flag in flags):
         raise ScenarioError("\"flags\" has to be a list of strings")
     title = value.get("title")
     if title is not None and not isinstance(title, str):
         raise ScenarioError("\"title\" has to be a string")
-    return Header(version, game, flags, title)
+    return Header(version, app, flags, title)
 
 
 def _parse_step(value: dict[str, Any]) -> Step:

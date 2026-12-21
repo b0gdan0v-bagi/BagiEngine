@@ -182,7 +182,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReplayPlayerTest, AFileWithoutOutcomesChecksOnlyThatTheActionsAreAccepted) {
-        const String text = R"({"replay":1,"game":"ReplayTest","engine":"x"})"
+        const String text = R"({"replay":1,"app":"ReplayTest","engine":"x"})"
                             "\n"
                             R"({"op":"reset","params":{"seed":4},"gap":{"frames":0,"seconds":0}})"
                             "\n"
@@ -242,7 +242,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReplayPlayerTest, AResetTheGameRefusesIsRefused) {
-        const String text = R"({"replay":1,"game":"ReplayTest","engine":"x"})"
+        const String text = R"({"replay":1,"app":"ReplayTest","engine":"x"})"
                             "\n"
                             R"({"op":"reset","params":{"seed":"x"},"gap":{"frames":0,"seconds":0}})"
                             "\n";
@@ -267,7 +267,7 @@ namespace BECore::Tests {
         EXPECT_EQ(other.error().line, 1u);
         EXPECT_NE(other.error().message.find("ReplayTest"), String::npos);
 
-        const auto broken = player.Load(R"({"replay":1,"game":"ReplayTest","engine":"x"})"
+        const auto broken = player.Load(R"({"replay":1,"app":"ReplayTest","engine":"x"})"
                                         "\n{not json}\n",
                                         "ReplayTest");
         ASSERT_FALSE(broken.has_value());

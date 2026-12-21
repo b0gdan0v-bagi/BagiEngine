@@ -26,7 +26,7 @@ A connection's name (`client_hello`, `.claude/rules/control-activity.md`) is wha
 
 A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broken file is a `ScenarioError` with file and line.
 
-- **Header (line 1):** `{"scenario": 1, "game": "Stress", "flags": [...], "title": "..."}`. An unknown version is refused; `game` is checked against `list_apps.active`; `flags` are the start flags but `--control*` (`--headless` / `--manual-clock` map onto launch options, the rest go to the game).
+- **Header (line 1):** `{"scenario": 1, "app": "Stress", "flags": [...], "title": "..."}`. An unknown version is refused; `app` is checked against `list_apps.active`; `flags` are the start flags but `--control*` (`--headless` / `--manual-clock` map onto launch options, the rest go to the game).
 - **Other lines:** one call each, `{"method", "params"?, "expect"?, "note"?}`, sent in order on one connection.
 - **`expect`** (all members optional, all must hold):
   - `error`: the code the call must answer. An unexpected error fails the line (except in `lenient` mode), so does a missing one.
