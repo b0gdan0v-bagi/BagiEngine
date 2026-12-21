@@ -275,4 +275,4 @@ def _built_list(root: Path) -> str:
         command = f"cmake --preset {preset} && cmake --build --preset {preset} --target BagiPlayer"
         return f"## Built on this machine\nNo game is built in {root}: run `{command}` there (`cmake --list-presets` names the presets)."
     lines = [f'- preset "{preset}": {", ".join(names)}' for preset, names in built.items()]
-    return "\n".join(["## Built on this machine", f"In {root}, for launch_app's `preset` and `game` (a game built elsewhere: its path as `exe`):", *lines])
+    return "\n".join(["## Built on this machine", f"In {root}, for launch_app's `preset` and `app` (a game built elsewhere: its path as `exe`):", *lines])

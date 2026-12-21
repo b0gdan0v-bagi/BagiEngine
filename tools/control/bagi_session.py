@@ -435,7 +435,7 @@ class AppSession:
         return self.call(BATCH_METHOD, request)
 
     def run_until(self, condition: dict[str, Any], max_frames: int = DEFAULT_RUN_UNTIL_FRAMES, dt: float | None = None) -> dict[str, Any]:
-        """Runs frames until `condition` holds: `{met, frames, reason?, game?, version?, <clock>}`; reaching `max_frames` is `met: false`, not an error.
+        """Runs frames until `condition` holds: `{met, frames, reason?, app?, version?, <clock>}`; reaching `max_frames` is `met: false`, not an error.
 
         `condition` comes from pointer_equals, version_moved or event_occurs. It is checked before the first frame and after every frame.
         """

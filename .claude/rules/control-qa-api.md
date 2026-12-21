@@ -42,7 +42,7 @@ Additive to protocol version 2. The module: `src/Modules/BECore/Control/CLAUDE.m
 - `{"versionMoved": true}`: the state version of the active game differs from the one when the call began.
 - `{"event": {"name": "state_changed", "equal"?: {member: value}}}`: a push of that name whose `data` has these members arrives after the call began (also with no event sink).
 
-`maxFrames` is 1 to `kMaxStepFrames` (default 600), `dt` as in `step`. The condition is checked once before any frame (`frames: 0`, `met: true`) and at the end of every frame, after the frame end hooks, so the `state_changed` of that frame counts. **Reaching the limit is not an error**: `{met: false, frames: maxFrames}`, the client decides. `reason` is `pointer`, `versionMoved` or `event` when met. `pointer` and `versionMoved` need an active controllable game (`no_active_app`, `not_controllable`); `event` needs none (`game` and `version` are then left out). A bad condition (none or several keys, a bad pointer, a bad `maxFrames`) is `invalid_params`.
+`maxFrames` is 1 to `kMaxStepFrames` (default 600), `dt` as in `step`. The condition is checked once before any frame (`frames: 0`, `met: true`) and at the end of every frame, after the frame end hooks, so the `state_changed` of that frame counts. **Reaching the limit is not an error**: `{met: false, frames: maxFrames}`, the client decides. `reason` is `pointer`, `versionMoved` or `event` when met. `pointer` and `versionMoved` need an active controllable game (`no_active_app`, `not_controllable`); `event` needs none (`app` and `version` are then left out). A bad condition (none or several keys, a bad pointer, a bad `maxFrames`) is `invalid_params`.
 
 ## Python and the QA skills
 
