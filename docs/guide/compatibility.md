@@ -1,6 +1,6 @@
 # What you can rely on
 
-**Proposed for 1.0.0.** The promise holds from that release on. Below 1.0.0 any minor release may break: a break of something stable is listed under `Breaking` in the [changelog](../../CHANGELOG.md), with `Adapt:` and how to follow. A patch breaks nothing stable.
+**The promise holds from release 1.0.0 on.** Below 1.0.0 any minor release may break: a break of something stable is listed under `Breaking` in the [changelog](../../CHANGELOG.md), with `Adapt:` and how to follow. A patch breaks nothing stable.
 
 Before you build on a part of the engine, find it in a table below. What this page does not list is internal.
 
@@ -140,8 +140,14 @@ The other modules and code:
 | Every other `be_*` function | internal |
 | The preset names of `CMakePresets.json` | stable |
 | `BE_WITH_EDITOR` | stable |
-| The `ENGINE_*` options of the [options table](../../.claude/rules/cmake-rules.md), but for the one in the next row | stable |
+| `ENGINE_BUILD_TESTS` | stable |
+| `ENGINE_ENABLE_ASSERTS`, `ENGINE_ENABLE_EXPECTS` | stable |
+| `ENGINE_WITH_VULKAN`, `ENGINE_WITH_SDL_GPU` | stable |
+| `ENGINE_WITH_REMOTE_CONTROL` | stable |
+| `ENGINE_STATIC_SDL` | stable |
+| `ENGINE_SINGLE_THREAD` | stable |
 | `ENGINE_UI_RMLUI` | experimental |
+| Every other `ENGINE_*` option of the [options table](../../.claude/rules/cmake-rules.md) (sanitizers, coverage, the profiler, ccache and the like) | internal |
 
 The oldest version of a tool the build takes (CMake, the compiler, the Vulkan SDK) may rise in a minor release. It is then listed under `Changed`.
 
@@ -155,9 +161,10 @@ The oldest version of a tool the build takes (CMake, the compiler, the Vulkan SD
 | `record_start`, `record_stop`, `replay` | stable |
 | `get_property`, `set_property`, `call_method`, `schema` | stable |
 | `step`, `status` | stable |
+| `play`, `stop`, `pause`, `resume`, `quit` | stable |
 | `set_window`, `screenshot` | stable |
 | `ui_tree`, `ui_click`, `ui_type`, `click_at`, `wheel_at` | stable |
-| Every other method: the editor, documents, scene editing, validation, art generation, ImGui input, jobs, activity, events, logs, the web link, `batch`, `pause`, `play`, `quit` and the rest | experimental |
+| Every other method: the editor, documents, scene editing, validation, art generation, ImGui input, jobs, activity, events, logs, the web link, `batch` and the rest | experimental |
 | MCP tool names, their parameters and guide topics (a model reads the list in each session) | experimental |
 | Python: `bagi_control_client` | stable |
 | Python: `AppSession` of `bagi_session` | stable |
@@ -195,9 +202,9 @@ How content of an older release keeps opening:
 | The save file and `SaveGameService` | stable |
 | The place of saves and user files: on a desktop, in an exported app and in the browser | stable |
 
-- A later release loads what an earlier one saved: the save format reads all its older versions.
+- A later release loads what an earlier one of the same major release saved. A major release may stop loading older saves; the changelog then says so under `Breaking`.
 - An older release may refuse a newer save.
-- The content migration does not touch saves. So a rename of an engine field that your app can save is breaking.
+- The content migration does not touch saves. So a rename of an engine field that your app can save is breaking, and waits for a major release.
 - The version of your own state (`SaveSchema`) is yours. Raise it when your data changes its meaning.
 
 ## Replays and rooms

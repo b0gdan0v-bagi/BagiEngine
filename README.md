@@ -28,7 +28,7 @@ A C++23 game engine on a scene graph of `SceneNode` + components. It runs on SDL
 
 ## Compatibility
 
-From 1.0.0, what [the compatibility page](docs/guide/compatibility.md) calls stable changes only in a major release, and what it calls experimental may change in any release. Content and saves of an older release keep opening. 1.0 targets macOS (Apple Silicon), Windows x64 and the web; the page lists the other platforms.
+From 1.0.0, what [the compatibility page](docs/guide/compatibility.md) calls stable changes only in a major release, and what it calls experimental may change in any release. Content of an older release keeps opening, and saves load within one major release. 1.0 targets macOS (Apple Silicon), Windows x64 and the web; the page lists the other platforms.
 
 ## Build it
 
