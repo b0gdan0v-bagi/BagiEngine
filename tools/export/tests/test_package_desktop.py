@@ -66,6 +66,16 @@ def test_the_package_holds_the_program_its_libraries_and_the_content(tmp_path):
     assert sorted(path.name for path in out.parent.iterdir()) == ["Game-debug"]
 
 
+def test_only_a_release_package_asks_for_the_user_folder_of_its_program(tmp_path):
+    game = FakeGame(tmp_path)
+
+    release = make(game, tmp_path / "release", release=True, runner=FakeCook(layers=2))
+    debug = make(game, tmp_path / "debug")
+
+    assert (release / "bagi-package.txt").read_text(encoding="utf-8").splitlines() == [TARGET, "app"]
+    assert (debug / "bagi-package.txt").read_text(encoding="utf-8").splitlines() == [TARGET]
+
+
 def test_one_folder_may_be_both_content_roots(tmp_path):
     game = FakeGame(tmp_path)
     manifest = json.loads(game.manifest.read_text(encoding="utf-8"))

@@ -49,9 +49,9 @@ Exit codes: 0 ok, 1 failed, 2 a wrong command line (no result line), 3 cancelled
 |----------------|------|
 | `<exe>` | the executable, with its runtime libraries and `THIRD_PARTY_NOTICES.txt` beside it |
 | `content/engine/`, `content/app/` | `config/` and `assets/` of the two content roots, also when one folder is both |
-| `bagi-package.txt` | the marker; its first line is the executable's file name |
+| `bagi-package.txt` | the marker; its first line is the executable's file name; a **release** package has the second line `app` (a debug one has none) |
 
-The executable reads `content/` only because of the marker (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Content roots and layers"), so the names are written twice: `package_desktop.py` and `PackagedContent.h`.
+The executable reads `content/` only because of the marker (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Content roots and layers"), so the names are written twice: `package_desktop.py` (which owns the two marker lines `package_app.py` and `package_windows.py` use too) and `PackagedContent.h`. The second line `app` moves a release package's writes (saves, `engine.log`, the no-project overlay) to the per-user folder named after the program without `.exe`, so a plain folder next to a double click leaves no file in it; saves an old executable left beside it are not moved.
 
 Left out of the content: dot files and folders, `imgui.ini` (the editor's window layout) and `*.artgen.json` (the art pipeline's records). A **release** package ships cooked config (`src/Modules/BECore/Cook/CLAUDE.md`): the packaged executable cooks its own packaged content with `--cook-verify`, so what is checked is what will be read, and each packaged `config/` is replaced by its `layer<k>/config`, `k` counting only the roots that have a `config/`, lowest first. The cook runs in the temp folder, because the executable leaves a log file where it runs. A debug package ships the XML.
 

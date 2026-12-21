@@ -21,6 +21,10 @@ MARKER_NAME = "bagi-package.txt"
 CONTENT_FOLDER = "content"
 ENGINE_FOLDER = "engine"
 APP_FOLDER = "app"
+# The marker's second line: the program keeps its writes out of a package of the editor, and out of a release package of an app (an app's
+# macOS app, a Windows package, a plain folder), which writes to the user folder of its own
+EDITOR_LINE = "editor"
+BUNDLE_LINE = "app"
 
 MOUNT_FOLDERS = ("config", "assets")
 NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
@@ -140,10 +144,12 @@ def copy_content(root: Path, packaged: Path, checkpoint: Callable[[], None], fol
             shutil.copytree(root / folder, packaged / folder, ignore=_skipped, copy_function=copy_file)
 
 
-def _assemble(manifest: Manifest, folder: Path, checkpoint: Callable[[], None]) -> None:
+def _assemble(manifest: Manifest, folder: Path, release: bool, checkpoint: Callable[[], None]) -> None:
     folder.mkdir(parents=True)
-    # First: it makes what a killed export leaves behind replaceable, and the cook reads the packaged content because of it
-    (folder / MARKER_NAME).write_text(manifest.executable.name + "\n", encoding="utf-8")
+    # First: it makes what a killed export leaves behind replaceable, and the cook reads the packaged content because of it. A debug package
+    # keeps writing into its own folder, as the developer who runs it expects
+    marker = manifest.executable.name + "\n" + (BUNDLE_LINE + "\n" if release else "")
+    (folder / MARKER_NAME).write_text(marker, encoding="utf-8")
     shutil.copy2(manifest.executable, folder / manifest.executable.name)
     for library in manifest.libraries:
         shutil.copy(library.source, folder / library.name)
@@ -228,7 +234,7 @@ def package(manifest_file: Path, out_dir: Path, *, release: bool, project_dir: P
     # The manifest lies in <build folder>/export/
     check_output(out, (manifest.engine_root, manifest.app_root), project_dir, manifest_file.resolve().parent.parent)
     with partial_package(out) as partial:
-        _assemble(manifest, partial, checkpoint)
+        _assemble(manifest, partial, release, checkpoint)
         if excluded_scenes:
             layers = [partial / CONTENT_FOLDER / name / "config" for name in (ENGINE_FOLDER, APP_FOLDER)]
             scenes.exclude_scenes(layers, excluded_scenes)

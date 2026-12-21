@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "changelog"))
 import changelog  # noqa: E402
 import package_desktop  # noqa: E402
 import scenes  # noqa: E402
-from package_desktop import APP_FOLDER, CONTENT_FOLDER, ENGINE_FOLDER, MARKER_NAME, NOTICES_NAME, Manifest, PackageError, Runner  # noqa: E402
+from package_desktop import APP_FOLDER, BUNDLE_LINE, CONTENT_FOLDER, EDITOR_LINE, ENGINE_FOLDER, MARKER_NAME, NOTICES_NAME, Manifest, PackageError, Runner  # noqa: E402
 
 APP_NAME = "BagiEngine"
 BUNDLE_NAME = f"{APP_NAME}.app"  # the editor's
@@ -36,9 +36,6 @@ ARCHITECTURE = "arm64"
 DOCUMENTS_USAGE = "BagiEngine opens and saves the project folders you choose."
 # src/Modules/BECore/FileSystem/PackagedContent.h reads them
 PLATFORM_FOLDER = "platform"
-# The marker's second line: the program keeps its writes out of a package of the editor, and out of an app's macOS app
-EDITOR_LINE = "editor"
-BUNDLE_LINE = "app"
 # The identity the macOS apps are signed with, the environment variable that names another one, and what codesign takes for none
 SIGNING_IDENTITY = "BagiEngine Mac"
 SIGNING_IDENTITY_VARIABLE = "BAGIENGINE_MAC_IDENTITY"

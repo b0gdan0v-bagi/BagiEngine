@@ -117,7 +117,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         (partial / MARKER_NAME).write_text(f"{app_folder}/{app_folder}{suffix}\n", encoding="utf-8")
         folder = partial / app_folder
         # The suffix of the build's own file: none where the layout is made from a build of another system
-        binaries = _assemble(manifest, folder, f"{app_folder}{suffix}", package_app.BUNDLE_LINE if play else package_app.EDITOR_LINE)
+        binaries = _assemble(manifest, folder, f"{app_folder}{suffix}", package_desktop.BUNDLE_LINE if play else package_desktop.EDITOR_LINE)
         _check_imports(binaries, manifest.executable.parent, imports)
         content = folder / CONTENT_FOLDER
         if play:
