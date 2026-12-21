@@ -1,6 +1,7 @@
 """artgen_picks.py: fetching the picks of a CI run, reading them and giving them names, over a fake `bagi-ci`."""
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -10,6 +11,7 @@ ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
 import artgen_picks  # noqa: E402
+import artgen_store  # noqa: E402
 import fake_bagi_ci  # noqa: E402
 
 
@@ -187,3 +189,109 @@ def test_a_name_the_game_has_is_refused_unless_replaced():
     with pytest.raises(artgen_picks.PicksRefused, match="already in the game.*--replace"):
         artgen_picks.check_names(["Rook"], picks, {"rook"})
     assert artgen_picks.check_names(["Rook"], picks, {"rook"}, replace=True) == ["Rook"]
+
+
+# Marked pictures of 3D models
+
+@pytest.fixture
+def pictures(tmp_path, monkeypatch):
+    """What a person marked of a model run: two chairs and a lamp, their models in the store."""
+    return fake_bagi_ci.make_model_source(tmp_path / "marked", monkeypatch, [("chair", "a wooden chair"), ("lamp", "a brass lamp")])
+
+
+def models_of(pictures):
+    return pictures.with_name(pictures.name + "-models")
+
+
+def in_store(name):
+    return artgen_store.root() / "marked_game" / "12" / name
+
+
+def refusal(folder, models=None):
+    with pytest.raises(artgen_picks.PicksRefused) as caught:
+        artgen_picks.find(folder, models)
+    return str(caught.value)
+
+
+def edit(sidecar, change):
+    data = json.loads(sidecar.read_text(encoding="utf-8"))
+    change(data)
+    sidecar.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_a_marked_picture_of_a_model_is_the_model_of_the_store(pictures):
+    picks = artgen_picks.find(pictures)
+    assert [(pick.path, pick.picture, pick.provenance_path) for pick in picks] == [
+        (in_store(f"{stem}.glb"), pictures / f"{stem}.png", pictures / f"{stem}.artgen.json") for stem in ("chair_5", "lamp_6")]
+    chair = picks[0]
+    assert (chair.kind, chair.subject, chair.seed, chair.preset) == (artgen_picks.KIND_MODEL, "a wooden chair", 5, "toy")
+    assert chair.preset_data == chair.provenance["presetData"]
+    assert artgen_picks.derive_names(picks, {"chair"}) == ["chair_2", "lamp"]
+
+
+def test_a_named_folder_of_models_is_searched_by_file_name(pictures, tmp_path, monkeypatch):
+    monkeypatch.setenv(artgen_store.HOME_ENV, str(tmp_path / "another machine"))
+    deep = tmp_path / "unzipped" / "models" / "sub"
+    deep.parent.mkdir(parents=True)
+    models_of(pictures).rename(deep)
+    assert [pick.path for pick in artgen_picks.find(pictures, tmp_path / "unzipped")] == [deep / "chair_5.glb", deep / "lamp_6.glb"]
+    assert "not there" in refusal(pictures)
+
+
+def test_a_folder_of_models_that_is_not_there_is_refused(pictures, tmp_path):
+    assert "no folder of models" in refusal(pictures, tmp_path / "nowhere")
+
+
+def test_every_missing_and_changed_model_is_named_with_where_it_was_looked_for(pictures, tmp_path):
+    in_store("chair_5.glb").unlink()
+    in_store("lamp_6.glb").write_bytes(b"another model")
+    message = refusal(pictures)
+    assert "2 of the picks" in message
+    chair, lamp = message.splitlines()[1:]
+    assert "chair_5.png" in chair and "is not there" in chair and str(in_store("chair_5.glb")) in chair and "is changed" not in chair
+    assert "lamp_6.png" in lamp and "is changed" in lamp and str(in_store("lamp_6.glb")) in lamp and "is not there" not in lamp
+    (models_of(pictures) / "chair_5.glb").unlink()
+    (models_of(pictures) / "lamp_6.glb").write_bytes(b"another model")
+    chair, lamp = refusal(pictures, models_of(pictures)).splitlines()[1:]
+    assert f"no file named chair_5.glb under {models_of(pictures)}" in chair and "is changed" in lamp
+
+
+@pytest.mark.parametrize("key, value", [
+    ("path", "marked_game/../marked_game/12/chair_5.glb"), ("path", "/marked_game/12/chair_5.glb"), ("path", "C:/chair_5.glb"),
+    ("path", "marked_game\\12\\chair_5.glb"), ("path", "marked_game/12/lamp_6.glb"), ("path", None),
+    ("file", "../chair_5.glb"), ("file", "12/chair_5.glb"), ("file", "chair_5.png"), ("file", None), ("sha256", None)])
+def test_a_model_file_that_is_no_plain_name_or_path_in_the_store_is_refused(pictures, key, value):
+    edit(pictures / "chair_5.artgen.json", lambda data: data["modelFile"].update({key: value}))
+    message = refusal(pictures)
+    assert "1 of the picks" in message and "chair_5.png" in message and "modelFile" in message
+
+
+def test_a_path_that_leaves_the_store_through_a_link_is_refused(pictures, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "chair_5.glb").write_bytes(in_store("chair_5.glb").read_bytes())
+    link = in_store("linked")
+    try:
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(str(outside), str(link))
+        else:
+            os.symlink(outside, link, target_is_directory=True)
+    except OSError as error:
+        pytest.skip(f"this system makes no link: {error}")
+    edit(pictures / "chair_5.artgen.json", lambda data: data["modelFile"].update(path="marked_game/12/linked/chair_5.glb"))
+    assert "leads out of the model store" in refusal(pictures)
+
+
+def test_a_model_without_generation_provenance_is_sent_to_stock(pictures):
+    edit(pictures / "chair_5.artgen.json", lambda data: [data.pop(key) for key in list(data) if key != "modelFile"])
+    message = refusal(pictures)
+    assert "chair_5.png" in message and "no generation provenance" in message
+    assert f'artgen.py" stock "{in_store("chair_5.glb")}"' in message
+    assert all(flag in message for flag in ("--author", "--source", "--licence"))
+
+
+def test_a_picture_of_a_model_that_says_it_is_something_else_is_refused(pictures):
+    edit(pictures / "chair_5.artgen.json", lambda data: data.update(kind="image"))
+    assert "says 'image'" in refusal(pictures)

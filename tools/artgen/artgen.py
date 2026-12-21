@@ -18,7 +18,8 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
     python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
                                             [--todo-tag TAG] [--check <pipelines.toml>]
     python3 tools/artgen/artgen.py accept   --ci-run <N> --game-root <game repository> [--exe <the game's Debug editor>]
-                                            [--into <folder>] [--name a,b,c] [--replace] [--dry-run] [--bagi-ci <program>]
+                                            [--into <folder>] [--models <folder>] [--name a,b,c] [--replace] [--dry-run]
+                                            [--bagi-ci <program>]
     python3 tools/artgen/artgen.py stock    <file.glb> --game-root <game repository> --name <name> --title <title> --author <author>
                                             --source <url> --licence CC0-1.0|CC-BY-3.0|CC-BY-4.0 [--exe <the game's Debug editor>]
                                             [--replace] [--dry-run] [--clean [--triangles N] [--blender <Blender>]]
@@ -47,8 +48,10 @@ holds either form without it.
 `accept` takes the picks marked in run N of the owner's CI (tools/artgen/ci/CLAUDE.md) into the game: `bagi-ci picks N --into <folder>`
 (default `<game root>/artgen/out/ci-N`) downloads them, each gets a name (`<subject>_<n>`, or `--name a,b,c` in the order of the list)
 and the game's own headless Debug editor (`--exe`) Accepts them: the files and the library entries are the editor's, to be reviewed
-with git and committed by the person. `--dry-run` downloads and lists, no editor starts. Exit 0, 1 (a download, the editor or an
-Accept failed), 2 (a refusal: a bad name, no pick, no `--exe`, no `bagi-ci`).
+with git and committed by the person. A marked picture of a 3D model takes the model, from this machine's model store, or with
+`--models <folder>` by its file name from a folder of them, and only unchanged. `--dry-run` downloads and lists, no editor starts.
+Exit 0, 1 (a download, the editor or an Accept failed), 2 (a refusal: a bad name, no pick, a model that is not there or changed,
+no `--exe`, no `bagi-ci`).
 
 `stock` takes a model somebody else made into the game through the same Accept, with who made it in its provenance and, for a
 CC-BY licence, a row in the game's THIRD_PARTY_NOTICES.md (tools/artgen/model3d/CLAUDE.md). `--dry-run` checks the fields, the
@@ -277,7 +280,7 @@ def cmd_pipeline(args):
 
 
 def describe_accept(pick, name, folder):
-    return f"{name} <- {pick.path.relative_to(folder).as_posix()} ({pick.subject}, {pick.preset})"
+    return f"{name} <- {(pick.picture or pick.path).relative_to(folder).as_posix()} ({pick.subject}, {pick.preset})"
 
 
 def accepted_line(pick, name, answer):
@@ -303,7 +306,7 @@ def cmd_accept(args):
         if not args.dry_run and not args.exe:
             raise artgen_picks.PicksRefused("--exe (the game's Debug editor) is needed, or --dry-run to only list the picks")
         artgen_picks.fetch(args.ci_run, folder, command)
-        picks = artgen_picks.find(folder)
+        picks = artgen_picks.find(folder, args.models)
         taken = artgen_picks.taken_names(game_root)
         if args.name:
             names = artgen_picks.check_names([part.strip() for part in args.name.split(",")], picks, taken, args.replace)
@@ -483,6 +486,7 @@ def main(argv=None):
     accept.add_argument("--game-root", required=True, help="the game repository")
     accept.add_argument("--exe", help="the game's Debug editor (a build with the editor); not needed with --dry-run")
     accept.add_argument("--into", help="where the picks are downloaded (default <game root>/artgen/out/ci-N)")
+    accept.add_argument("--models", metavar="FOLDER", help="where the models of marked pictures are, by file name (default: this machine's model store)")
     accept.add_argument("--name", help="one name per pick, in the order of the list, comma-separated (default: derived from the subjects)")
     accept.add_argument("--replace", action="store_true", help="let a --name replace a sprite or a file the game already has")
     accept.add_argument("--dry-run", action="store_true", help="download and list the picks with their names, change nothing in the game")

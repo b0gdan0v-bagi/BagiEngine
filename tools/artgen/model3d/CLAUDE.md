@@ -62,7 +62,7 @@ Exit 0: every model has its picture; 1: at least one failed, the others are made
 - **Selection:** the given file, or every `.glb` under the folder at any depth, never the generator's `*.raw.glb`. No provenance is needed. The picture is `<stem>.png` with `<stem>.artgen.json` beside it, in the model's subfolder mirrored under `--out`.
 - **`--out` may not hold the models:** the sidecar has the file name of a model's own provenance and would replace it, so a folder that holds `<stem>.glb` is refused. The sources are never written.
 - **The picture:** a three-quarter view from above on top; side, back and top (front at the bottom) below. The front is the glTF's +Z as the file stands: nothing is guessed from the mesh. The importer's bone shapes are not part of the model; its materials and textures are shown as imported.
-- **The sidecar** is the model's `.artgen.json` with its keys unchanged, plus `modelFile: {file, sha256, triangles, bounds}` (measured in Blender, `bounds` in glTF axes); a provenance that is missing or no object leaves `modelFile` alone. Its `kind` stays the model's, so `artgen_picks.read_pick` refuses the picture as a pick.
+- **The sidecar** is the model's `.artgen.json` with its keys unchanged, plus `modelFile: {file, sha256, triangles, bounds}` (measured in Blender, `bounds` in glTF axes); a provenance that is missing or no object leaves `modelFile` alone. Its `kind` stays the model's: a marked picture stands for its model ("Picks of a CI run").
 - **A failed model** has no picture, not even an earlier run's. A Blender that dies or stalls on a model fails that one and is started again for the rest; one that never gets to a model fails them all.
 
 ## A scene of a batch
@@ -86,7 +86,7 @@ One `.blend` with every model of a folder side by side, to turn them over by eye
 
 ## Picks of a CI run
 
-A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE.md`); its name may not be that of a model already in `assets/artgen`.
+A model is picked by its picture, or as a `.glb` file with its provenance; either is named and accepted by `name` like a sound (`../ci/CLAUDE.md`, "Taking the picks"). Its name may not be that of a model already in `assets/artgen`.
 
 ## A stock model
 
