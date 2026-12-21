@@ -24,6 +24,13 @@ namespace BECore::Migrate {
         void Report(const XmlTextElement* element, StringView text);
         /// The step cannot change @p element: the file is left as it was
         void Fail(const XmlTextElement* element, StringView reason);
+        /// Of a document: the file takes the name @p fileName in its folder. A content file keeps its own, whatever a step says
+        void Rename(StringView fileName) {
+            _renamedTo = String(fileName);
+        }
+        [[nodiscard]] Optional<String>& RenamedTo() {
+            return _renamedTo;
+        }
 
         [[nodiscard]] Vector<MigrationNote>& Notes() {
             return _notes;
@@ -35,6 +42,7 @@ namespace BECore::Migrate {
     private:
         Vector<MigrationNote> _notes;
         Vector<MigrationNote> _failures;
+        Optional<String> _renamedTo;
     };
 
     using MigrationStepFunction = void (*)(XmlTextDocument& document, MigrationContext& context);

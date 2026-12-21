@@ -144,10 +144,11 @@ def _exit_code(returncode: int) -> int:
     return EXIT_ERROR
 
 
-def _write_diff(out, rel: str, before: bytes, after: bytes) -> None:
-    lines = difflib.unified_diff(before.decode("utf-8", errors="replace").splitlines(keepends=True),
+def _write_diff(out, rel: str, before: Optional[bytes], after: bytes) -> None:
+    """`before` None: a file the root does not have, which a step that renames one writes."""
+    lines = difflib.unified_diff((before or b"").decode("utf-8", errors="replace").splitlines(keepends=True),
                                  after.decode("utf-8", errors="replace").splitlines(keepends=True),
-                                 fromfile=f"a/{rel}", tofile=f"b/{rel}")
+                                 fromfile="/dev/null" if before is None else f"a/{rel}", tofile=f"b/{rel}")
     for line in lines:
         out.write((line if line.endswith("\n") else line + "\n\\ No newline at end of file\n").encode("utf-8"))
 
@@ -162,7 +163,8 @@ def _run_with_diff(command: List[str], root: Path) -> int:
         out.write(b"".join(lines))
         for after in sorted(path for path in Path(folder).rglob("*") if path.is_file()):
             rel = after.relative_to(folder).as_posix()
-            _write_diff(out, rel, (root / rel).read_bytes(), after.read_bytes())
+            source = root / rel
+            _write_diff(out, rel, source.read_bytes() if source.exists() else None, after.read_bytes())
         out.write(summary)
         out.flush()
     return _exit_code(done.returncode)

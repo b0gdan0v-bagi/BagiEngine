@@ -177,7 +177,7 @@ The audit of the entry `editor-mcp-doc-writes`: each row was made a call on a he
 
 | File | Document id | Way | `doc_put`, `doc_list_insert`, `doc_list_remove` |
 |------|-------------|-----|---------------------------------------------------|
-| `ApplicationConfig`, `AssertHandlersConfig`, `AudioConfig`, `LoggerConfig`, `TestsConfig`, `GamesConfig`, `GameWidgetsConfig` (scope `editor`) | `config:<stem>` | reflected, `CookableConfig<T>` | a whole top-level field; the root's lists where it has them (`sinks`, `handlers`, `tests`, `widgets`: `type` names the class) |
+| `ApplicationConfig`, `AssertHandlersConfig`, `AudioConfig`, `LoggerConfig`, `TestsConfig`, `AppsConfig`, `GameWidgetsConfig` (scope `editor`) | `config:<stem>` | reflected, `CookableConfig<T>` | a whole top-level field; the root's lists where it has them (`sinks`, `handlers`, `tests`, `widgets`: `type` names the class) |
 | `SDLWindowConfig` | `config:SDLWindowConfig` | reflected, `EditableConfig<SDLWindowFile>` | `window` (an object) or a leaf; no list (`not_a_list`) |
 | `ParticlePresets`, `GameParticlePresets` (a game's own) | `config:<stem>` | reflected, `EditableConfig<ParticlePresetsFile>` | `presets` insert, remove, put |
 | A bindings document (`DemoBindings`, `GameBindings`) | `config:<stem>` | reflected, `EditableConfig<BindingsDocument>` by root element | `bindings` and `machines`; the link check runs at `doc_save` (`save_failed` for a rule that calls with the wrong arguments) |

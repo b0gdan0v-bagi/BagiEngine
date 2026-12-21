@@ -25,11 +25,22 @@ namespace BECore::Migrate {
         constexpr StringView kRepositoryMark = ".git";
         constexpr StringView kEngineMark = "tools/migrate/migrate.py";
 
-        /// The files of a `config` folder that carry no version and a step may rewrite, told by their root element
-        constexpr Array<StringView, 2> kDocumentRoots{"Bindings", "PanelAsset"};
+        /// The files of a `config` folder that carry no version and a step may rewrite
+        struct DocumentKind {
+            StringView root;
+            /// Empty: any name; a `<root>` config is told apart by its name alone
+            StringView fileName;
+        };
 
-        bool IsDocument(StringView rootName) {
-            return eastl::find(kDocumentRoots.begin(), kDocumentRoots.end(), rootName) != kDocumentRoots.end();
+        constexpr Array<DocumentKind, 3> kDocumentKinds{
+            DocumentKind{"Bindings", ""},
+            DocumentKind{"PanelAsset", ""},
+            DocumentKind{"root", "GamesConfig.xml"},
+        };
+
+        bool IsDocument(StringView rootName, StringView fileName) {
+            return eastl::any_of(kDocumentKinds.begin(), kDocumentKinds.end(),
+                                 [rootName, fileName](const DocumentKind& kind) { return kind.root == rootName && (kind.fileName.empty() || kind.fileName == fileName); });
         }
 
         struct ScannedFile {
@@ -168,7 +179,7 @@ namespace BECore::Migrate {
                         const String rootName = RootNameOf(file);
                         if (IsContentRoot(rootName)) {
                             scan.content.push_back({file, relOf(name)});
-                        } else if (IsDocument(rootName)) {
+                        } else if (IsDocument(rootName, name)) {
                             scan.documents.push_back({file, relOf(name)});
                         }
                     }
@@ -202,6 +213,20 @@ namespace BECore::Migrate {
             return entry;
         }
 
+        /// Whether the name is in use, by a link that points nowhere too: opening such a link would write where it points
+        bool IsTaken(const Path& path) {
+            return GetFileInfo(path.View()).has_value() || IsSymbolicLink(path.View());
+        }
+
+        /// A rename onto a file that exists would lose it
+        void RefuseTakenName(Processed& entry) {
+            MigrationFileResult& result = entry.result;
+            if (result.renamedTo && IsTaken(entry.path.Parent() / *result.renamedTo)) {
+                result.error = Format("{}: cannot be renamed to {}: a file of that name exists", result.rel, *result.renamedTo);
+                result.after.reset();
+            }
+        }
+
         /// The manifests come last: one is stamped only after what is below it
         Vector<Processed> ProcessFiles(const Scan& scan, const MigrationRegistry& registry) {
             Vector<Processed> processed;
@@ -210,6 +235,7 @@ namespace BECore::Migrate {
             }
             for (const ScannedFile& file : scan.documents) {
                 processed.push_back(ProcessOne(file, ProcessedKind::Document, &ProcessDocumentFile, registry));
+                RefuseTakenName(processed.back());
             }
             for (const ScannedFile& file : scan.manifests) {
                 const auto bytes = ReadTextFile(file.path.View());
@@ -248,6 +274,9 @@ namespace BECore::Migrate {
                     AppendFormat(output, "  {}: {}\n", Place(result.rel, note.line), note.text);
                 }
             }
+            if (result.renamedTo) {
+                AppendFormat(output, "{}: renamed to {}\n", result.rel, *result.renamedTo);
+            }
         }
 
         void ReportPending(const Processed& processed, String& output) {
@@ -274,11 +303,6 @@ namespace BECore::Migrate {
             if (!result.failures.empty()) {
                 AppendFormat(errors, "{}: not changed: a step failed\n", result.rel);
             }
-        }
-
-        /// Whether the name is in use, by a link that points nowhere too: opening such a link would write where it points
-        bool IsTaken(const Path& path) {
-            return GetFileInfo(path.View()).has_value() || IsSymbolicLink(path.View());
         }
 
         /// On the disk before the call returns; nothing stays of a copy that failed
@@ -336,11 +360,13 @@ namespace BECore::Migrate {
             return WriteNewFile(candidate, *bytes);
         }
 
-        /// Puts the new text of a file where the options say
+        /// Puts the new text of a file where the options say, under its new name when it has one: the old file goes after that
         std::expected<void, String> WriteResult(const Processed& processed, const MigrationRunOptions& options) {
             const String& text = *processed.result.after;
+            const Optional<String>& renamedTo = processed.result.renamedTo;
             if (options.out) {
-                if (auto written = WriteFileAtomically((*options.out / processed.result.rel).View(), text, WriteDurability::Flushed); !written) {
+                const Path rel(processed.result.rel);
+                if (auto written = WriteFileAtomically((*options.out / (renamedTo ? rel.Parent() / *renamedTo : rel).View()).View(), text, WriteDurability::Flushed); !written) {
                     return std::unexpected(Format("cannot be written: {}", written.error()));
                 }
                 return {};
@@ -348,13 +374,23 @@ namespace BECore::Migrate {
             if (options.check) {
                 return {};
             }
+            const Path target = renamedTo ? processed.path.Parent() / *renamedTo : processed.path;
+            // Two files of a run may want one name
+            if (renamedTo && IsTaken(target)) {
+                return std::unexpected(Format("cannot be renamed to {}: a file of that name exists", *renamedTo));
+            }
             if (options.backup) {
                 if (auto kept = BackUp(processed.path, *options.backup / processed.result.rel); !kept) {
                     return std::unexpected(Format("cannot be backed up, so it is not changed: {}", kept.error()));
                 }
             }
-            if (auto written = WriteFileAtomically(processed.path.View(), text); !written) {
+            if (auto written = WriteFileAtomically(target.View(), text); !written) {
                 return std::unexpected(Format("cannot be written: {}", written.error()));
+            }
+            if (renamedTo) {
+                if (auto removed = RemoveFile(processed.path.View()); !removed) {
+                    return std::unexpected(Format("is written as {} and cannot be removed: {}", *renamedTo, removed.error()));
+                }
             }
             return {};
         }

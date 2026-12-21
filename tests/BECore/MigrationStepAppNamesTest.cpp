@@ -14,8 +14,11 @@ namespace BECore::Tests {
 
         constexpr uint32_t kFromVersion = 8;
 
-        /// A document is told by its root element, so the name of a case is as good as any
+        /// A `<root>` config is told by its file name; another document by its root element, so the name of its case does
         String FileNameOfCase(StringView caseName) {
+            if (caseName.starts_with("games_config")) {
+                return String("GamesConfig.xml");
+            }
             return Format("{}.xml", caseName);
         }
 

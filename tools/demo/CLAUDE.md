@@ -60,7 +60,7 @@ Every scene of `config/SceneConfig.xml` ends with `<node ref="nodes/SceneSwitche
 
 ## The stress scenes
 
-The `Stress*` scenes are copies of those of the same names in `tools/stress/config/SceneConfig.xml`, with a node `StressState` (a `StressStateComponent`), the panel and the switcher added; `StressRunComponent` stays and, with the default settings, measures nothing. `StressEntities` sets `markers` and `StressPhysics3D` `meshes`, so they draw here. `StressGame` is registered and never started (`config/GamesConfig.xml`).
+The `Stress*` scenes are copies of those of the same names in `tools/stress/config/SceneConfig.xml`, with a node `StressState` (a `StressStateComponent`), the panel and the switcher added; `StressRunComponent` stays and, with the default settings, measures nothing. `StressEntities` sets `markers` and `StressPhysics3D` `meshes`, so they draw here. `StressGame` is registered and never started (`config/AppsConfig.xml`).
 
 - **The copies and their source:** BagiStress's `config/SceneConfig.xml` is the source of the scenes, and `tools/stress/assets/` of the copied files. `DemoStressDriftTest` compares them (but for what the demo adds); a scene added to BagiStress fails there until the copy follows.
 - **The state is the scene's own:** `StressStateComponent` makes the context that `FindStressContext` finds, so `StressGame::GetActive()` is null and nothing reads the stress flags or a page's `?stress-*` query. Its `count` is small so a Debug frame stays fast (`DemoStressNames` in `DemoNames.h` holds it and the caps).

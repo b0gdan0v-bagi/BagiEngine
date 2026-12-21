@@ -7,6 +7,8 @@
  * context that declares `app` beside `game` is refused: two levels cannot take one name.
  *
  * A panel asset (`<PanelAsset>`): the command ids of the App panel, and `bind` of the source `game` unless the asset declares a source of that name itself.
+ *
+ * `GamesConfig.xml`: `defaultGame` is `defaultApp` and the file is `AppsConfig.xml`. A file that has both elements is refused.
  */
 
 #include <BECore/Migrate/MigrationStep.h>
@@ -21,6 +23,12 @@ namespace BECore::Migrate {
 
         constexpr StringView kBindingsRoot = "Bindings";
         constexpr StringView kPanelAssetRoot = "PanelAsset";
+        constexpr StringView kConfigRoot = "root";
+
+        constexpr StringView kGamesConfigFile = "GamesConfig.xml";
+        constexpr StringView kAppsConfigFile = "AppsConfig.xml";
+        constexpr StringView kDefaultGameElement = "defaultGame";
+        constexpr StringView kDefaultAppElement = "defaultApp";
 
         constexpr StringView kOldLevel = "game";
         constexpr StringView kNewLevel = "app";
@@ -204,16 +212,30 @@ namespace BECore::Migrate {
             }
         }
 
+        void MigrateAppsConfig(XmlTextElement& root, MigrationContext& context) {
+            if (XmlTextElement* defaultGame = root.Child(kDefaultGameElement)) {
+                if (root.Child(kDefaultAppElement) != nullptr) {
+                    context.Fail(defaultGame, "<defaultGame> stands beside <defaultApp>: remove one of them");
+                    return;
+                }
+                defaultGame->Rename(kDefaultAppElement);
+                context.Report(defaultGame, "<defaultGame> is <defaultApp>");
+            }
+            context.Rename(kAppsConfigFile);
+        }
+
     }  // namespace
 
     void MigrateAppNames(XmlTextDocument& /*document*/, MigrationContext& /*context*/) {}
 
-    void MigrateAppNameDocuments(XmlTextDocument& document, StringView /*fileName*/, MigrationContext& context) {
+    void MigrateAppNameDocuments(XmlTextDocument& document, StringView fileName, MigrationContext& context) {
         XmlTextElement& root = document.Root();
         if (StringView(root.Name()) == kBindingsRoot) {
             MigrateBindings(root, context);
         } else if (StringView(root.Name()) == kPanelAssetRoot) {
             MigratePanelAsset(root, context);
+        } else if (StringView(root.Name()) == kConfigRoot && fileName == kGamesConfigFile) {
+            MigrateAppsConfig(root, context);
         }
     }
 

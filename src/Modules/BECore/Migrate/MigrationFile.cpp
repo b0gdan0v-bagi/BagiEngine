@@ -89,6 +89,7 @@ namespace BECore::Migrate {
         }
         XmlTextDocument& document = **parsed;
         const StringView fileName = rel.substr(rel.find_last_of('/') + 1);
+        String name(fileName);
         String text(bytes);
         for (const MigrationTrack& track : registry.Tracks()) {
             for (const MigrationStep& step : track.steps) {
@@ -96,7 +97,7 @@ namespace BECore::Migrate {
                     continue;
                 }
                 MigrationContext context;
-                step.documents(document, fileName, context);
+                step.documents(document, name, context);
                 if (!context.Failures().empty()) {
                     for (MigrationNote& note : context.Failures()) {
                         result.failures.push_back(MigrationFailure{step, std::move(note)});
@@ -104,13 +105,20 @@ namespace BECore::Migrate {
                     return result;
                 }
                 String changed = document.ToText();
-                if (changed != text || !context.Notes().empty()) {
+                const Optional<String>& renamedTo = context.RenamedTo();
+                if (changed != text || renamedTo || !context.Notes().empty()) {
                     result.applied.push_back(MigrationApplied{step, std::move(context.Notes())});
                     text = std::move(changed);
                 }
+                if (renamedTo) {
+                    name = *renamedTo;
+                }
             }
         }
-        if (StringView(text) != bytes) {
+        if (StringView(name) != fileName) {
+            result.renamedTo = std::move(name);
+        }
+        if (result.renamedTo || StringView(text) != bytes) {
             result.after = std::move(text);
         }
         return result;

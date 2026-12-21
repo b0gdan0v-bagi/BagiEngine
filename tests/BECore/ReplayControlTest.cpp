@@ -234,7 +234,7 @@ namespace BECore::Tests {
     }
 
     // The default game of the test binary is the first registered one, which this test does not choose: it holds the flag to what that game can do
-    TEST_F(ReplayControlTest, InitializeReadsTheRecordFlagForTheDefaultGame) {
+    TEST_F(ReplayControlTest, InitializeReadsTheRecordFlagForTheDefaultApp) {
         AppManager::GetInstance().Shutdown();
         const String flag = Format("--record={}", PathText());
         CoreManager::GetCommandLine().Set(Vector<String>{flag});

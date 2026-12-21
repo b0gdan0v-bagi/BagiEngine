@@ -47,7 +47,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 **A config DOM holds comments**, so a reader walks elements only: `XmlNode::Children()` does, a loop over a pugi node tests `node_element`.
 
-- Prefer a reflected struct plus `MakeFromConfig<T>` (`ApplicationConfig`, `GamesConfig` are the shape) over hand-written attribute loops, which are for small fixed shapes not yet reflected. Do not construct an `XmlDeserializer` for a named config.
+- Prefer a reflected struct plus `MakeFromConfig<T>` (`ApplicationConfig`, `AppsConfig` are the shape) over hand-written attribute loops, which are for small fixed shapes not yet reflected. Do not construct an `XmlDeserializer` for a named config.
 - A caller of `CreateDeserializer` or `OpenDeserializer` whose document holds `Value` fields opens its own `ValueLinkScope(name)`.
 - `SetStrictValues(true)` is opt-in for a config whose bad boolean or number must be an error and not a zero (`ApplicationConfig`).
 

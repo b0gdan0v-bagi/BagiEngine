@@ -10,7 +10,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Games/AppControl.h>
-#include <Games/GamesConfig.h>
+#include <Games/AppsConfig.h>
 #include <Games/ReplayControl.h>
 #include <Games/SessionRecorder.h>
 
@@ -48,17 +48,17 @@ namespace BECore {
         }
 
         PoolString defaultName;
-        if (const auto deserializer = CoreManager::GetConfigManager().CreateDeserializer("GamesConfig"_intern)) {
-            GamesConfig config;
+        if (const auto deserializer = CoreManager::GetConfigManager().CreateDeserializer("AppsConfig"_intern)) {
+            AppsConfig config;
             config.Deserialize(*deserializer);
             deserializer->FinishLoad();
-            LogDeserializeErrors("GamesConfig", *deserializer);
-            defaultName = config._defaultGame._name;
+            LogDeserializeErrors("AppsConfig", *deserializer);
+            defaultName = config._defaultApp._name;
         }
 
         if (defaultName.Empty()) {
             defaultName = _games.front()->GetName();
-            LOG_INFO("AppManager: defaultGame not set, falling back to '{}'", defaultName.ToStringView());
+            LOG_INFO("AppManager: defaultApp not set, falling back to '{}'", defaultName.ToStringView());
         }
 
         SwitchTo(defaultName);

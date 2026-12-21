@@ -39,8 +39,17 @@ namespace BECore::Tests {
             }
         }
 
+        constexpr StringView kOldConfig = "<root><kept/></root>\n";
+
+        void RenameDocumentFile(XmlTextDocument& document, StringView fileName, MigrationContext& context) {
+            RenameOld(document, fileName, context);
+            if (fileName == "GamesConfig.xml") {
+                context.Rename("AppsConfig.xml");
+            }
+        }
+
         MigrationRegistry Registry() {
-            const Array<MigrationStep, 1> steps{MigrationStep{1, "refuse-bad", &RefuseBad, Migrate::kEngineTrack, "", &RenameOld}};
+            const Array<MigrationStep, 1> steps{MigrationStep{1, "refuse-bad", &RefuseBad, Migrate::kEngineTrack, "", &RenameDocumentFile}};
             auto registry = MigrationRegistry::Create(steps);
             EXPECT_TRUE(registry.has_value());
             return std::move(*registry);
@@ -159,6 +168,51 @@ namespace BECore::Tests {
         EXPECT_NE(report.errors.find("config/Panel.xml:1: refuse-bad: cannot\n"), String::npos) << report.errors.c_str();
         EXPECT_EQ(Read("config/Panel.xml"), String("<PanelAsset><bad/></PanelAsset>\n"));
         EXPECT_EQ(Read("project.xml"), String(kManifest));
+    }
+
+    TEST_F(MigrationRunTest, ARenamedDocumentIsWrittenUnderItsNewNameAndTheOldFileGoes) {
+        Write("config/GamesConfig.xml", kOldConfig);
+        const Path backup = _base / "backup";
+
+        const MigrationRunReport report = Run({.backup = backup});
+
+        EXPECT_EQ(report.exitCode, Migrate::kMigrationExitOk);
+        EXPECT_NE(report.output.find("config/GamesConfig.xml: renamed to AppsConfig.xml\n"), String::npos) << report.output.c_str();
+        EXPECT_EQ(Read("config/AppsConfig.xml"), String(kOldConfig));
+        EXPECT_FALSE(PathExists(_root / "config/GamesConfig.xml"));
+        EXPECT_EQ(ReadFile(backup / "config/GamesConfig.xml"), String(kOldConfig));
+        EXPECT_NE(Run().output.find("0 changed"), String::npos);
+    }
+
+    TEST_F(MigrationRunTest, ACheckAndAnOutFolderSeeARenameAndLeaveTheFile) {
+        Write("config/GamesConfig.xml", kOldConfig);
+
+        const MigrationRunReport checked = Run({.check = true});
+        const MigrationRunReport aside = Run({.out = _base / "out"});
+
+        EXPECT_EQ(checked.exitCode, Migrate::kMigrationExitPending);
+        EXPECT_NE(checked.output.find("config/GamesConfig.xml: needs migration (refuse-bad)\n"), String::npos) << checked.output.c_str();
+        EXPECT_EQ(aside.exitCode, Migrate::kMigrationExitOk);
+        EXPECT_EQ(ReadFile(_base / "out" / "config/AppsConfig.xml"), String(kOldConfig));
+        EXPECT_FALSE(PathExists(_base / "out" / "config/GamesConfig.xml"));
+        EXPECT_EQ(Read("config/GamesConfig.xml"), String(kOldConfig));
+        EXPECT_FALSE(PathExists(_root / "config/AppsConfig.xml"));
+    }
+
+    TEST_F(MigrationRunTest, ARenameOntoAFileThatExistsIsRefusedAndNothingOfItIsWritten) {
+        Write("config/GamesConfig.xml", "<root><old/></root>\n");
+        Write("config/AppsConfig.xml", kOldConfig);
+
+        for (const bool check : {true, false}) {
+            const MigrationRunReport report = Run({.check = check, .backup = _base / "backup"});
+
+            EXPECT_EQ(report.exitCode, Migrate::kMigrationExitError);
+            EXPECT_NE(report.errors.find("config/GamesConfig.xml: cannot be renamed to AppsConfig.xml"), String::npos) << report.errors.c_str();
+            EXPECT_EQ(Read("config/GamesConfig.xml"), String("<root><old/></root>\n"));
+            EXPECT_EQ(Read("config/AppsConfig.xml"), String(kOldConfig));
+            EXPECT_EQ(Read("project.xml"), String(kManifest));
+        }
+        EXPECT_FALSE(PathExists(_base / "backup" / "config/GamesConfig.xml"));
     }
 
     TEST_F(MigrationRunTest, ACheckWritesNothingAndSaysWhatNeedsAStep) {

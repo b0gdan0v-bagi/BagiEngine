@@ -222,6 +222,15 @@ def test_diff_compares_what_the_program_wrote_aside_and_leaves_the_sources(tree,
     assert source.read_text() == '<node contentVersion="4"/>'
 
 
+def test_diff_shows_a_file_under_a_new_name_as_new(tree, capfd):
+    tree.program(tree.game, "debug")
+
+    assert tree.run("--diff") == 0
+
+    out = capfd.readouterr().out.splitlines()
+    assert out[1:] == ["--- /dev/null", "+++ b/config/A.xml", "@@ -0,0 +1 @@", '+<node contentVersion="5"/>', "migrate: 1 content file: done"]
+
+
 def test_steps_are_refused_with_where_a_step_goes(tree, capfd):
     tree.program(tree.game, "debug")
 
