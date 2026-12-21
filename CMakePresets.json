@@ -384,7 +384,7 @@
         {
             "name": "android",
             "hidden": true,
-            "description": "An Android phone (arm64-v8a, API 26 and up) with the NDK that cmake/android/BagiAndroidToolchain.cmake finds (ANDROID_NDK_ROOT or the newest ndk/<version> of the SDK). The game is lib<Game>.so; tools/mobile/android_apk.py packs the APK. No tests, no editor",
+            "description": "An Android phone (arm64-v8a, API 26 and up) with the NDK that cmake/android/BagiAndroidToolchain.cmake finds (ANDROID_NDK_ROOT or the newest ndk/<version> of the SDK). The game is lib<Game>.so; tools/mobile/android_apk.py packs the APK. No tests; the editor only in android-editor",
             "inherits": "ninja",
             "toolchainFile": "${fileDir}/cmake/android/BagiAndroidToolchain.cmake",
             "cacheVariables": {
@@ -411,6 +411,12 @@
             "displayName": "Android arm64 Release stats (the light profiler)",
             "description": "Release plus the light profiler on a phone: zones into the frame ring, the overlay (three fingers), the trace export into the app's storage; allocations are not counted (ENGINE_PROFILER_ALLOC is forced off on Android)",
             "inherits": ["stats", "android", "release"]
+        },
+        {
+            "name": "android-editor",
+            "displayName": "Android arm64 Release with the editor",
+            "description": "android-release with the editor panels: the app starts in Editor mode. A build that can change everything: only for a person who is trusted with the content",
+            "inherits": ["editor", "android", "release"]
         },
         {
             "name": "web-editor",
@@ -654,6 +660,12 @@
             "displayName": "Android arm64 Release stats (the light profiler)",
             "inherits": "build-base",
             "configurePreset": "android-release-stats"
+        },
+        {
+            "name": "android-editor",
+            "displayName": "Android arm64 Release with the editor",
+            "inherits": "build-base",
+            "configurePreset": "android-editor"
         },
         {
             "name": "web-editor",

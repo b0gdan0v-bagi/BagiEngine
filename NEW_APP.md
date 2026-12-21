@@ -161,6 +161,8 @@ Ask the owner first (a key is the owner's). Make the app's own key once (`keytoo
 
 The page `<name>-android` must exist on the site first (a commit in BagiEngineSite). Details: `engine/tools/mobile/CLAUDE.md`, "Build targets".
 
+**An APK with the editor** (optional, for the people who check a build on a phone and change a value in it): the same app built with preset `android-editor`, under its own package id and label, so it installs beside the player APK and is signed with the same key. Add two jobs beside the player's: a build `${python} engine/tools/mobile/apk_target.py --target Bagi<Name> --editor --area <area> --no-tests` whose artifact is `build/android-editor/apk/Bagi<Name>Editor.apk`, and a publish `${python} engine/tools/mobile/apk_target.py --target Bagi<Name> --editor --publish <name>-android-editor --publish-file --area <area>` with the same gate, tests job and `env` as the player's publish, its `TODO_PUBLISH_FILE` the editor build's artifact. The page `<name>-android-editor` on the site is the owner's step. It is for approved accounts only, like every app page: whoever has this APK can change the content it runs with.
+
 Before an APK is released: its third-party notices lie in it as `assets/THIRD_PARTY_NOTICES.txt`, and no screen of the engine shows them. The file carries the NDK's licence texts of `engine/THIRD_PARTY_NOTICES.md`, "Android builds": the engine's build appends them and `apk_target.py` checks them (also on a `--publish-file`), so the app and its pipeline need no step for them.
 
 ### A web page from the CI (optional)

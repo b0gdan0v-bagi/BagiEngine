@@ -15,10 +15,10 @@ namespace BECore {
     [[nodiscard]] String MakeContentOverlayArgument(const Path& directory);
 
     /**
-     * @brief Whether the edits made in the editor outlive the page.
+     * @brief Whether the edits made in the editor outlive the run.
      *
-     * NotApplicable: not a browser build, so there is no page layer (a desktop editor writes into the project or into --content-overlay).
-     * Persistent: the page's edit layer folder is kept in the site's IndexedDB (web/edits.js). NotRemembered: a browser build whose edits
+     * NotApplicable: neither a browser build nor a folder layer, so there is no edit layer (a desktop editor writes into the project or into
+     * --content-overlay). Persistent: the page's edit layer folder is kept in the site's IndexedDB (web/edits.js), or a folder layer is set. NotRemembered: a browser build whose edits
      * are gone at the next reload (IndexedDB refused or did not answer, the page could not be named, or the page has no web/edits.js).
      */
     CORE_ENUM(EditLayerState, uint8_t, NotApplicable, Persistent, NotRemembered)
@@ -46,17 +46,27 @@ namespace BECore {
     /// For tests: replace what WebEditorFilesDirectory() reads. An empty function restores the default.
     void SetWebEditorFilesDirectoryHandler(MoveOnlyFunction<Path()> handler);
 
+    /**
+     * @brief Gives a build with no page (a phone's app) its edit layer: @p directory is the content overlay the editor writes into, and
+     * @p buildStamp names the content the program came with.
+     *
+     * The state, the base and the discard below then answer for this folder. The build the edits were made on is recorded in it, so an
+     * update of the app can say the edits are older. An empty directory takes the layer away (tests). Main thread only.
+     */
+    void SetFolderEditLayer(const Path& directory, StringView buildStamp);
+
     /// Whether the editor's edits are kept; see EditLayerState. Main thread only
     [[nodiscard]] EditLayerState GetEditLayerState();
 
     /**
      * @brief Ask the page to discard the layer: it empties the folder, flushes it and reloads the page, but only after a flush that worked.
      *
-     * The answer comes through ReadEditLayerDiscardState(), which reads Running at once when the page took the request. Main thread only.
+     * The answer comes through ReadEditLayerDiscardState(), which reads Running at once when the page took the request. A folder layer
+     * removes its `config/` and `assets/` before the call returns and restarts nothing: the program that has the old files loaded quits. Main thread only.
      */
     void RequestEditLayerDiscard();
 
-    /// The state of the last RequestEditLayerDiscard(). One call into the page, no allocation; Idle off the web. A page without the script reads Failed
+    /// The state of the last RequestEditLayerDiscard(). One call into the page, no allocation; Idle with neither a page nor a folder layer. A page without the script reads Failed
     [[nodiscard]] EditLayerDiscardState ReadEditLayerDiscardState();
 
     /// Why the discard failed (Module.bagiEdits.discardError); empty when it did not
@@ -94,7 +104,8 @@ namespace BECore {
      * @brief How the build the kept edits were made on compares with this page's build.
      *
      * None: no record (an empty layer, or the page cannot tell yet). Same: the same commits and content version. Changed: another build.
-     * Unknown: files in the layer with no valid record, or a record and a page that cannot be compared.
+     * Unknown: files in the layer with no valid record, or a record and a page that cannot be compared. A folder layer writes the record when
+     * it is read with no edits in the layer, and keeps it while there are some.
      */
     CORE_ENUM(EditLayerBaseState, uint8_t, None, Same, Changed, Unknown)
 
@@ -104,7 +115,7 @@ namespace BECore {
         String text;
     };
 
-    /// Module.bagiEdits.baseState and baseText, read once. None with an empty text off the web and on a page without the script. Main thread only
+    /// Module.bagiEdits.baseState and baseText, read once, or what a folder layer's record says. None with an empty text with neither and on a page without the script. Main thread only
     [[nodiscard]] EditLayerBase ReadEditLayerBase();
 
     /// For tests: replace what ReadEditLayerBase() reads. An empty function restores the default.

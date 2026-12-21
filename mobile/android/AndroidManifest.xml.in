@@ -18,6 +18,7 @@
         android:hardwareAccelerated="true">
 
         <meta-data android:name="dev.bagi.library" android:value="@LIBRARY@" />
+        <meta-data android:name="dev.bagi.editor" android:value="@EDITOR@" />
 
         <activity android:name="dev.bagi.engine.BagiActivity"
             android:label="@string/app_name"

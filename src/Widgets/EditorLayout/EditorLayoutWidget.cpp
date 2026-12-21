@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Time/PlayPause.h>
@@ -42,6 +43,7 @@ namespace BECore {
         // The ids of the two modals; the visible title of the notice depends on what is kept, and "###" makes the id independent of it
         constexpr const char* kReloadNoticeId = "###reloadNotice";
         constexpr const char* kDiscardEditsId = "Discard My Edits###discardEdits";
+        constexpr const char* kQuitId = "Quit with unsaved changes?###quitUnsaved";
         // The width of the text of a notice, in the height of the font
         constexpr float kNoticeWrapEm = 32.0f;
         // ImGui's own delay is too long for a page, which is reloaded without a clean exit that would write imgui.ini
@@ -49,6 +51,8 @@ namespace BECore {
         constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
         constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them. The "
                                                   "editor's preferences, hotkeys and layouts stay.";
+        constexpr const char* kDiscardEditsOnPhoneText = "Discard everything you changed and saved in this app? The app closes, and the next start shows the content it came with. The editor's "
+                                                         "preferences, hotkeys and layouts stay.";
 
         /// The registry of the active game's editor tools; null when there is no game manager
         AppEditorTools* ActiveAppTools() {
@@ -114,6 +118,9 @@ namespace BECore {
     }  // namespace
 
     EditorLayoutWidget::~EditorLayoutWidget() {
+        if (_backHandler != 0) {
+            CoreManager::GetLifecycle().RemoveBackHandler(_backHandler);
+        }
         if (_commandControlRegistered) {
             UnregisterEditorCommandControl(CoreManager::GetControlService());
             UnregisterPanelRootControl(CoreManager::GetControlService());
@@ -195,6 +202,7 @@ namespace BECore {
         RegisterEditorCommandControl(CoreManager::GetControlService(), [this] { return _gameCommands.GetCommands(); });
         RegisterPanelRootControl(CoreManager::GetControlService());
         _commandControlRegistered = true;
+        _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(); });
         return true;
     }
 
@@ -215,6 +223,38 @@ namespace BECore {
         const EditorLayoutKind layout = GetActiveEditorLayout();
         // ImGuiWidget puts the profile in force before its NewFrame, the next one after this
         SetActiveImGuiSizeProfile(layout == EditorLayoutKind::Phone ? ImGuiSizeProfile::Touch : ImGuiSizeProfile::Pointer);
+    }
+
+    bool EditorLayoutWidget::OnBack() {
+        const bool popupOpen = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+        const EditorBackAction action = DecideEditorBack(popupOpen, ShouldAskBeforeLeaving());
+        if (action == EditorBackAction::Pass) {
+            return false;
+        }
+        _backAction = action;
+        return true;
+    }
+
+    void EditorLayoutWidget::ApplyBack() {
+        const Optional<EditorBackAction> action = std::exchange(_backAction, std::nullopt);
+        if (!action) {
+            return;
+        }
+        if (*action == EditorBackAction::AskToQuit) {
+            _quitOpenPending = true;
+            return;
+        }
+        const ImGuiContext& context = *ImGui::GetCurrentContext();
+        if (context.OpenPopupStack.Size == 0) {
+            return;
+        }
+        const ImGuiPopupData& top = context.OpenPopupStack.back();
+        // A modal whose owner drew it is closed by the owner, which has a state to clear; anything else is ImGui's alone
+        if (top.Window != nullptr && top.Window->WasActive && (top.Window->Flags & ImGuiWindowFlags_Modal) != 0) {
+            RequestBackDismiss(top.PopupId);
+        } else {
+            ImGui::ClosePopupToLevel(context.OpenPopupStack.Size - 1, true);
+        }
     }
 
     void EditorLayoutWidget::OnCommand(const EditorCommandEvent& event) {
@@ -339,12 +379,14 @@ namespace BECore {
         AppEditorTools* const gameTools = ActiveAppTools();
         _gameCommands.Sync(gameTools);
         _gameRunner.SetTools(gameTools);
+        ApplyBack();
         if (const PoolString chosen = _palette.Draw(_settings->GetHotkeys(), _gameCommands.GetCommands(), _gameCommands.GetVersion()); !chosen.Empty()) {
             EditorCommandEvent::Emit(chosen);
         }
         _gameRunner.Draw();
         DrawReloadNotice();
         DrawDiscardEditsModal();
+        DrawQuitModal();
 
         if (!paged) {
             // It takes what the status bar leaves; the bars are children of the host, so no dock node can overlap them
@@ -426,7 +468,7 @@ namespace BECore {
 
     void EditorLayoutWidget::DrawReloadNotice() {
         if (_reloadNoticeLabel.empty()) {
-            return;  // the notice is due once per page load, and only in a browser
+            return;  // the notice is due once per page load or start, and only with an edit layer
         }
         if (_reloadNoticePending) {
             _reloadNoticePending = false;
@@ -448,6 +490,9 @@ namespace BECore {
                 }
             } else {
                 DrawBaseNoticeButtons();
+            }
+            if (TakeBackDismiss()) {
+                ImGui::CloseCurrentPopup();
             }
             ImGui::EndPopup();
         }
@@ -487,7 +532,7 @@ namespace BECore {
             return;
         }
         if (_discardRunning) {
-            // The page empties the layer, writes that to IndexedDB and reloads; a failure is the only way back to this window
+            // A page empties the layer, writes that to IndexedDB and reloads, so only a failure comes back to this window; a folder layer has answered already
             switch (ReadEditLayerDiscardState()) {
                 case EditLayerDiscardState::Failed:
                     _discardRunning = false;
@@ -497,6 +542,10 @@ namespace BECore {
                 case EditLayerDiscardState::Idle:
                     _discardRunning = false;
                     ImGui::CloseCurrentPopup();
+                    // The app has the discarded files loaded; a page reloads itself
+                    if (GetEditorHost() == EditorHostKind::Phone) {
+                        ApplicationEvents::QuitEvent::Emit();
+                    }
                     break;
                 case EditLayerDiscardState::Running:
                     break;
@@ -508,7 +557,7 @@ namespace BECore {
         } else if (!_discardError.empty()) {
             ImGui::Text("The discard failed: %s", _discardError.c_str());
         } else {
-            ImGui::TextUnformatted(kDiscardEditsText);
+            ImGui::TextUnformatted(GetEditorHost() == EditorHostKind::Phone ? kDiscardEditsOnPhoneText : kDiscardEditsText);
         }
         ImGui::PopTextWrapPos();
         if (!_discardRunning) {
@@ -520,9 +569,31 @@ namespace BECore {
             if (_discardError.empty()) {
                 ImGui::SameLine();
             }
-            if (ImGui::Button(_discardError.empty() ? "Cancel" : "Close")) {
+            if (ImGui::Button(_discardError.empty() ? "Cancel" : "Close") || TakeBackDismiss()) {
                 ImGui::CloseCurrentPopup();
             }
+        }
+        ImGui::EndPopup();
+    }
+
+    void EditorLayoutWidget::DrawQuitModal() {
+        if (_quitOpenPending) {
+            _quitOpenPending = false;
+            ImGui::OpenPopup(kQuitId);
+        }
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        ConstrainNextPopup();
+        if (!ImGui::BeginPopupModal(kQuitId, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+            return;
+        }
+        ImGui::TextUnformatted("What is not saved will be lost.");
+        if (ImGui::Button("Quit")) {
+            ImGui::CloseCurrentPopup();
+            ApplicationEvents::QuitEvent::Emit();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel") || TakeBackDismiss()) {
+            ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
     }

@@ -67,7 +67,39 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(EditorHostTest, ADesktopOffersEveryCommandOfTheTableButTheOnesOfTheBrowserAlone) {
+    TEST(EditorHostTest, APhoneOffersNothingABrowserDoesNotAndNoWayIntoPlayModeOrOutOfItsStorage) {
+        const ScopedProjectTemplates templates(true);
+        const ScopedEngineTools tools(true);
+        for (const EditorCommand& command : GetEditorCommands()) {
+            const StringView id = command.id.ToStringView();
+            bool inBrowser = false;
+            {
+                const ScopedEditorHost browser(EditorHostKind::Browser);
+                inBrowser = IsEditorCommandAvailable(id);
+            }
+            const ScopedEditorHost phone(EditorHostKind::Phone);
+            const bool phoneOnly = command.id == EditorCommandIds::kModeToggle || command.id == EditorCommandIds::kEditLayerExport || command.id == EditorCommandIds::kHelpGetEditor;
+            EXPECT_EQ(IsEditorCommandAvailable(id), inBrowser && !phoneOnly) << id.data();
+        }
+        const ScopedEditorHost phone(EditorHostKind::Phone);
+        EXPECT_TRUE(IsEditorCommandAvailable("editLayer.discard"));
+    }
+
+    TEST(EditorHostTest, APhoneOffersEveryCommandOfItsBar) {
+        const ScopedEditorHost host(EditorHostKind::Phone);
+        const String bar = ReadFile(Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "PhoneBarPanel.xml");
+        constexpr StringView kAttribute = "command=\"";
+        size_t commands = 0;
+        for (size_t at = bar.find(kAttribute.data()); at != String::npos; at = bar.find(kAttribute.data(), at + kAttribute.size())) {
+            const size_t from = at + kAttribute.size();
+            const String id = bar.substr(from, bar.find('"', from) - from);
+            EXPECT_TRUE(IsEditorCommandAvailable(StringView(id.data(), id.size()))) << id.c_str();
+            ++commands;
+        }
+        EXPECT_GT(commands, 0u);
+    }
+
+    TEST(EditorHostTest, ADesktopOffersEveryCommandOfTheTableButThoseOfAnEditLayerAndTheDownload) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(true);
         const ScopedEngineTools tools(true);
@@ -184,6 +216,31 @@ namespace BECore::Tests {
         // Nothing to warn about: the states that never open the window read as the plain notice
         EXPECT_EQ(BaseNoticeText(EditLayerBaseState::None).text, plain.text);
         EXPECT_EQ(BaseNoticeText(EditLayerBaseState::Same).text, plain.text);
+    }
+
+    TEST(EditorHostTest, APhonesNoticesSpeakOfThePhoneAndOfferNoExport) {
+        const ReloadNoticeContent browserKept = ReloadNoticeText(EditLayerState::Persistent);
+        const ScopedEditorHost host(EditorHostKind::Phone);
+        const ReloadNoticeContent kept = ReloadNoticeText(EditLayerState::Persistent);
+        const ReloadNoticeContent changed = BaseNoticeText(EditLayerBaseState::Changed);
+        const ReloadNoticeContent unknown = BaseNoticeText(EditLayerBaseState::Unknown);
+
+        EXPECT_NE(kept.text, browserKept.text);
+        EXPECT_NE(changed.text, unknown.text);
+        for (const ReloadNoticeContent& notice : {kept, changed, unknown}) {
+            EXPECT_EQ(notice.text.find("Export"), StringView::npos) << notice.text.data();
+            EXPECT_EQ(notice.text.find("page"), StringView::npos) << notice.text.data();
+            EXPECT_NE(notice.text.find("Discard My Edits"), StringView::npos) << notice.text.data();
+        }
+    }
+
+    TEST(EditorHostTest, APhoneHasANoticeOnceAndOnlyWithAnEditLayer) {
+        ReloadNotice notice;
+        EXPECT_FALSE(notice.Take(EditorHostKind::Phone));
+        SetFolderEditLayer(TestTempDirectory("editor_host_layer"), "stamp");
+        EXPECT_TRUE(notice.Take(EditorHostKind::Phone));
+        EXPECT_FALSE(notice.Take(EditorHostKind::Phone));
+        SetFolderEditLayer({}, {});
     }
 
     TEST(EditorHostTest, ThePaletteAndTheHotkeyRowsSkipWhatTheHostDoesNotOffer) {

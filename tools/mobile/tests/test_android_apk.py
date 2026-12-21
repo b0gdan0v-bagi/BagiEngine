@@ -165,6 +165,13 @@ def test_manifest_names_the_package_the_library_and_the_orientation():
     assert not re.search(r"@[A-Z_]+@", text)
 
 
+@pytest.mark.parametrize("editor, value", [(False, "false"), (True, "true")])
+def test_manifest_tells_the_activity_whether_the_app_has_the_editor(editor, value):
+    text = android_apk.manifest_text(package="dev.bagi.demo", library="BagiDemo", orientation="all", editor=editor)
+
+    assert f'android:name="dev.bagi.editor" android:value="{value}"' in text
+
+
 @pytest.mark.parametrize("package, orientation", [("demo", "landscape"), ("dev.bagi.demo", "sideways"), ("1dev.demo", "all")])
 def test_manifest_refuses_a_bad_package_or_orientation(package, orientation):
     with pytest.raises(android_apk.ApkError):
@@ -206,6 +213,42 @@ def test_build_description_is_read_and_a_wrong_one_is_refused(tmp_path):
         android_apk.read_build(write(tmp_path / "short.json", json.dumps({"format": 1, "target": "x"})))
 
 
+def test_build_description_says_whether_the_build_has_the_editor(tmp_path):
+    description = {"format": 1, "target": "BagiDemo", "abi": "arm64-v8a", "minSdk": 26, "buildType": "Release", "engineRoot": "/e",
+                   "appRoot": "/g", "notices": "/n.txt", "libraries": ["/libBagiDemo.so"]}
+    assert android_apk.read_build(write(tmp_path / "old.json", json.dumps(description))).editor is False
+    description["editor"] = True
+    assert android_apk.read_build(write(tmp_path / "editor.json", json.dumps(description))).editor is True
+
+
+def packed_options(tmp_path: Path, monkeypatch, editor: bool, *arguments: str) -> android_apk.ApkOptions:
+    """What `build` hands to the packer for a description with or without the editor."""
+    packed = []
+    monkeypatch.setattr(android_apk, "find_tools", lambda sdk: None)
+    monkeypatch.setattr(android_apk, "debug_signing", lambda tools: None)
+    monkeypatch.setattr(android_apk, "read_build", lambda path: replace(make_build(tmp_path), editor=editor))
+    monkeypatch.setattr(android_apk, "build_apk", lambda app, options, tools, signing: packed.append(options))
+    assert android_apk.main(["build", "--manifest", str(tmp_path / "out" / "android" / "BagiDemo.json"), *arguments]) == 0
+    return packed[0]
+
+
+def test_an_editor_apk_installs_beside_the_player_apk_and_turns_every_way(tmp_path, monkeypatch):
+    player = packed_options(tmp_path, monkeypatch, False)
+    editor = packed_options(tmp_path, monkeypatch, True)
+
+    assert (player.package, player.label, player.orientation, player.out.name) == ("dev.bagi.demo", "BagiDemo", "landscape",
+                                                                                  "BagiDemo.apk")
+    assert (editor.package, editor.label, editor.orientation, editor.out.name) == ("dev.bagi.demo.editor", "BagiDemo Editor", "all",
+                                                                                  "BagiDemoEditor.apk")
+
+
+def test_what_the_command_names_wins_over_the_editor_defaults(tmp_path, monkeypatch):
+    out = tmp_path / "Own.apk"
+    options = packed_options(tmp_path, monkeypatch, True, "--package", "dev.own.tool", "--label", "Tool", "--orientation", "portrait",
+                             "--out", str(out))
+    assert (options.package, options.label, options.orientation, options.out) == ("dev.own.tool", "Tool", "portrait", out.resolve())
+
+
 def test_a_named_key_needs_its_password_in_the_environment(tmp_path, monkeypatch):
     keystore = write(tmp_path / "game.jks", "key")
     monkeypatch.delenv("BAGI_TEST_PASS", raising=False)
@@ -239,6 +282,19 @@ def test_lifecycle_verdict_wants_every_step_and_no_failure():
     assert android_apk.lifecycle_verdict(lines[:1], steps) == [android_apk.FOREGROUND_LINE]
     failing = [*lines, "E/Bagi    ( 123): [Error] [12:00:02] a texture did not load"]
     assert android_apk.lifecycle_verdict(failing, steps) == [failing[-1]]
+
+
+@pytest.mark.parametrize("run_mode, presses", [("Run mode: Game", 1), ("Run mode: Editor", 2)])
+def test_lifecycle_gives_an_editor_a_back_for_its_start_notice(monkeypatch, run_mode, presses):
+    commands = []
+    monkeypatch.setattr(android_apk, "run_tool", lambda command, runner=None: commands.append(list(command)))
+    monkeypatch.setattr(android_apk, "_run", lambda command: type("Done", (), {"stdout": "123"})())
+    monkeypatch.setattr(android_apk, "_wait_for", lambda adb, expected, seconds: [])
+    monkeypatch.setattr(android_apk, "_logcat", lambda adb: [f"I/Bagi    ( 123): [Info] [12:00:00] {run_mode}"])
+    monkeypatch.setattr(android_apk.time, "sleep", lambda seconds: None)
+
+    assert android_apk.check_lifecycle(["adb"], "dev.bagi.demo", log=lambda line: None) == android_apk.EXIT_OK
+    assert [command for command in commands if "KEYCODE_BACK" in command] == [["adb", "shell", "input", "keyevent", "KEYCODE_BACK"]] * presses
 
 
 def test_pull_refuses_a_path_outside_the_storage(tmp_path):

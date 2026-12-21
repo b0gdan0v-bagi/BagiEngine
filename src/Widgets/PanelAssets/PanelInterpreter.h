@@ -63,7 +63,7 @@ namespace BECore {
      * goes). Unlike every other condition, one that cannot be read counts as closed: a modal opened by a broken file would block the editor. A click inside
      * is noted like any other, so the command that clears the bool takes effect on the next frame. The modal opens on the rising edge of `open` only. ImGui never closes a modal on Esc, so
      * a popup with a `closeCommand` does it: Esc in the focused popup closes it and notes the command, so the model clears the bool; the popup does not reopen while the bool still
-     * reads true. A popup with no `closeCommand` ignores Esc.
+     * reads true. A popup with no `closeCommand` ignores Esc. Android's Back (`EditorBack.h`) does the same as Esc.
      *
      * **A dropdown** (`PanelDropdown`) is a button that opens a non-modal popup (`##dropdown` under the element's id) under it; ImGui closes it on a click outside or Esc, so
      * no model state says it is open. The popup is a window of its own, so the ids of its controls start from that window's id.

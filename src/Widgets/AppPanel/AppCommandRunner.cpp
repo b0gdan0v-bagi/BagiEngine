@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/AppPanel/AppEditorCommands.h>
+#include <Widgets/EditorLayout/EditorBack.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -142,7 +143,7 @@ namespace BECore {
                 }
             }
             ImGui::SameLine();
-            close = IconTextButton(ICON_LC_X, "Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || close;
+            close = IconTextButton(ICON_LC_X, "Cancel") || TakeBackDismiss() || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || close;
         }
         if (close) {
             ImGui::CloseCurrentPopup();

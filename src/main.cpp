@@ -14,6 +14,11 @@
 // Renames main() below to SDL_main, which SDL's Java activity calls once the libraries are loaded
 #include <SDL3/SDL_main.h>
 #include <unistd.h>
+#if BE_WITH_EDITOR
+#include <BECore/Application/RunMode.h>
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/EditLayer.h>
+#endif
 #endif
 
 #if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
@@ -134,6 +139,29 @@ int RunApplication(int argc, const char* const* argv) {
     if (!editLayer.Empty()) {
         arguments.push_back(overlayArgument.c_str());
     }
+    BECore::Application::GetInstance().SetArguments(static_cast<int>(arguments.size()), arguments.data());
+#elif defined(PLATFORM_ANDROID) && BE_WITH_EDITOR
+    // The launcher passes no arguments, and the mobile overlay's mode="Play" (the player APK's) wins over the app's config. A start
+    // that names a mode itself (BagiActivity, a debuggable APK) keeps it
+    BECore::Vector<const char*> arguments(argv, argv + argc);
+    bool modeNamed = false;
+    for (const BECore::StringView argument : arguments) {
+        modeNamed = modeNamed || argument == BECore::RunModeArguments::kEditor || argument == BECore::RunModeArguments::kPlay;
+    }
+    if (!modeNamed) {
+        arguments.push_back(BECore::RunModeArguments::kEditor.data());
+    }
+    // An update unpacks the content anew, so the editor's saves go into a layer of its own in the storage, which outlives it
+    const auto indexText = BECore::ReadTextFile((*unpacked / BECore::BundleLayout::kIndexFile).View());
+    const auto index = indexText ? BECore::ParseBundleIndex(*indexText) : std::unexpected(indexText.error());
+    if (!index) {
+        SDL_Log("The index of the app's content cannot be read: %s", index.error().c_str());
+        return -1;
+    }
+    const BECore::Path editLayer = storage / "bagi-edits";
+    BECore::SetFolderEditLayer(editLayer, index->stamp);
+    const BECore::String overlayArgument = BECore::MakeContentOverlayArgument(editLayer);
+    arguments.push_back(overlayArgument.c_str());
     BECore::Application::GetInstance().SetArguments(static_cast<int>(arguments.size()), arguments.data());
 #else
     BECore::Application::GetInstance().SetArguments(argc, argv);

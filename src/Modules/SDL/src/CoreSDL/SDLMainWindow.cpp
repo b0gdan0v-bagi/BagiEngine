@@ -15,6 +15,9 @@
 #include <Generated/SDLWindowConfig.gen.hpp>
 #include <Generated/SDLWindowFile.gen.hpp>
 #include <cmath>
+#ifdef SDL_PLATFORM_ANDROID
+#include <jni.h>
+#endif
 
 namespace BECore {
 
@@ -49,6 +52,37 @@ namespace BECore {
             SDL_DestroyProperties(properties);
             return started;
         }
+
+#ifdef SDL_PLATFORM_ANDROID
+        /// The static field `keyboardInset` of the activity (BagiActivity): the pixels the on-screen keyboard covers, 0 for an activity without it.
+        /// The class and the field are looked up once, so a read allocates nothing
+        int AndroidKeyboardInsetPixels() {
+            static jclass activityClass = nullptr;
+            static jfieldID field = nullptr;
+            static bool lookedUp = false;
+            auto* const env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+            if (env == nullptr) {
+                return 0;
+            }
+            if (!lookedUp) {
+                const auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+                if (activity == nullptr) {
+                    return 0;
+                }
+                const jclass local = env->GetObjectClass(activity);
+                field = env->GetStaticFieldID(local, "keyboardInset", "I");
+                if (field == nullptr) {
+                    env->ExceptionClear();  // NoSuchFieldError: an app with an activity of its own
+                } else {
+                    activityClass = static_cast<jclass>(env->NewGlobalRef(local));
+                }
+                env->DeleteLocalRef(local);
+                env->DeleteLocalRef(activity);
+                lookedUp = true;
+            }
+            return field != nullptr ? env->GetStaticIntField(activityClass, field) : 0;
+        }
+#endif
 
     }  // namespace
 
@@ -278,6 +312,8 @@ namespace BECore {
     float SDLMainWindow::GetKeyboardInset() const {
 #ifdef __EMSCRIPTEN__
         return WebKeyboardInsetUnits(static_cast<float>(GetWidth()));
+#elif defined(SDL_PLATFORM_ANDROID)
+        return static_cast<float>(AndroidKeyboardInsetPixels()) / GetPixelDensity();
 #else
         return 0.0f;
 #endif

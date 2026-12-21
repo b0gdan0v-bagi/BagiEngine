@@ -9,6 +9,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Generated/PanelInterpreterProbe.gen.hpp>
+#include <Widgets/EditorLayout/EditorBack.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
@@ -1727,6 +1728,20 @@ namespace BECore::Tests {
         probe.dialog = true;
         Settle();
         EXPECT_TRUE(AnyPopupOpen());
+    }
+
+    TEST_F(PanelInterpreterTest, BackOnAPopupNotesItsCloseCommandAsEscDoes) {
+        Load(kClosingDialog);
+        probe.dialog = true;
+        Settle();
+        ASSERT_TRUE(AnyPopupOpen());
+
+        RequestBackDismiss(ImGui::GetCurrentContext()->OpenPopupStack.back().PopupId);
+        Frame();
+        Frame();
+        EXPECT_FALSE(AnyPopupOpen());
+        EXPECT_EQ(lastCommand, "probe.close");
+        EXPECT_EQ(clicks, 1);
     }
 
     TEST_F(PanelInterpreterTest, APopupWithNoCloseCommandIgnoresEsc) {

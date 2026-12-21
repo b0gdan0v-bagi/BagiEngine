@@ -11,6 +11,10 @@ namespace BECore {
     /// drawn while it is open and keeps its title bar and close button
     CORE_ENUM(PhoneWindowRole, uint8_t, Page, Floating)
 
+    /// The least height, in em, the content of a paged window is laid out in while an on-screen keyboard leaves it less: a landscape phone leaves a row or two,
+    /// and a field laid out in no room is dropped by ImGui with what it types
+    inline constexpr float kKeyboardPageMinHeightInEm = 16.0f;
+
     /// What the layout widget tells the windows in every frame of a paged layout: the panel that is the current page and the height of the bar the windows start under.
     /// Main thread; the windows come after the layout widget in the frame, so they read this frame's values
     void SetPhonePageArea(PoolString currentPage, float barHeight);
@@ -24,7 +28,8 @@ namespace BECore {
      * In the Desktop layout (GetActiveEditorLayout) it does nothing and answers true. In a paged layout it answers false for a panel that the Phone table hides and for a
      * Page that is not the current one: the caller then makes neither Begin nor End and goes on as for a window that ImGui did not draw (its models update, its open flag
      * stays). Otherwise it places the next window over the area under the bar, takes it out of every dock node and adds the flags that keep it there (no docking, moving,
-     * resizing or collapsing, nothing saved to imgui.ini, and no title bar for a Page).
+     * resizing or collapsing, nothing saved to imgui.ini, and no title bar for a Page). Under a keyboard the content keeps at least
+     * @ref kKeyboardPageMinHeightInEm and the window scrolls.
      */
     [[nodiscard]] bool BeginPhonePage(PoolString panelId, PhoneWindowRole role, ImGuiWindowFlags& flags);
 

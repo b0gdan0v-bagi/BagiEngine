@@ -3,6 +3,7 @@
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLimits.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
+#include <Widgets/EditorLayout/EditorBack.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -692,8 +693,9 @@ namespace BECore {
         }
         bool open = wanted;
         // ImGui never closes a modal on Esc. With a `closeCommand` the dialog is cancelled by it; the bool stays true until the model clears it, and the popup does not
-        // reopen meanwhile because it opens on the rising edge only. With none, Esc does nothing, as in ImGui
-        if (open && !popup.closeCommand.empty() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+        // reopen meanwhile because it opens on the rising edge only. With none, Esc and Back do nothing, as in ImGui
+        const bool back = TakeBackDismiss();
+        if (open && !popup.closeCommand.empty() && (back || (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)))) {
             NoteClick(popup.closeCommand, StringView{});
             open = false;
         }

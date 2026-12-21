@@ -21,11 +21,15 @@ namespace BECore::Tests {
         }
 
         int GetWidth() const override {
-            return 800;
+            return width;
         }
 
         int GetHeight() const override {
-            return 600;
+            return height;
+        }
+
+        Rect GetSafeArea() const override {
+            return safeArea ? *safeArea : IMainWindow::GetSafeArea();
         }
 
         float GetPixelDensity() const override {
@@ -51,7 +55,10 @@ namespace BECore::Tests {
         }
 
         Vector<TextInputRequest> starts;
+        Optional<Rect> safeArea;  ///< none: the whole window
         float keyboardInset = 0.0f;
+        int width = 800;
+        int height = 600;
         int stops = 0;
         bool active = false;
     };

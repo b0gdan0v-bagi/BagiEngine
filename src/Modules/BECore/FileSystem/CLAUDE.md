@@ -28,6 +28,8 @@ A **content root** is a directory with `config/` and/or `assets/` inside; roots 
 
 **A browser editor page** passes the flag itself when it has `Module.bagiEdits`: the overlay is a folder the page keeps in IndexedDB, so a reload shows the edits. Its other calls are in `EditLayer.h`, the page's side in `web/CLAUDE.md`, "`edits.js`". A removal cannot be made on a page.
 
+**A phone's editor** passes it too (`src/main.cpp`, Android with the editor): the overlay is `<storage>/bagi-edits`, beside the unpacked content, which an update replaces, so the saves outlive it. `SetFolderEditLayer` makes `EditLayer.h` answer for that folder: its `base.txt` records the content stamp and content version the edits were made on, so after an update the editor warns, and a file of the layer still wins over the new content. Discard removes the layer's `config` and `assets` and restarts nothing.
+
 ## Lookup and the rule for virtual paths
 
 `ResolvePath` tries: an absolute path as given, then the mount point of the first segment layer by layer from the top, then relative to each root, top first, then relative to the current directory. A missing file gives an empty path, not an error.

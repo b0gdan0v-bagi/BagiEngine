@@ -21,6 +21,13 @@ function(be_android_configure_target TARGET_NAME)
     set_target_properties(${TARGET_NAME} PROPERTIES OUTPUT_NAME ${TARGET_NAME})
     target_link_libraries(${TARGET_NAME} PRIVATE android log)
 
+    # Unset where this file is included alone (tools/mobile/tests)
+    if(BE_EDITOR_ENABLED)
+        set(_EDITOR true)
+    else()
+        set(_EDITOR false)
+    endif()
+
     set(_LIBRARIES "\"$<TARGET_FILE:${TARGET_NAME}>\"")
     foreach(_LIBRARY SDL3-shared SDL3_image-shared)
         if(TARGET ${_LIBRARY})
@@ -35,6 +42,7 @@ function(be_android_configure_target TARGET_NAME)
   \"abi\": \"${ANDROID_ABI}\",
   \"minSdk\": ${ANDROID_PLATFORM_LEVEL},
   \"buildType\": \"${CMAKE_BUILD_TYPE}\",
+  \"editor\": ${_EDITOR},
   \"engineRoot\": \"${BAGI_ENGINE_DIR}\",
   \"appRoot\": \"${ARG_APP_ROOT}\",
   \"notices\": \"${ARG_NOTICES_FILE}\",
