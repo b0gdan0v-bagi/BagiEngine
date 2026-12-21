@@ -53,4 +53,4 @@ A trigger for RARE.md, "Merge by hand" replaces steps 1-3.
 
 ## Forbidden
 
-`git push`, `fetch`, `--force`, `reset --hard`, `branch -D`, `clean`, `stash`, `--no-verify`; resolving conflicts; editing code or any file beyond what `worker.py` and RARE.md write; a write to the store other than theirs; a merge of an entry not in `review`; any change before the answer, except the `worker.py remarks` of a conflict round after its own yes.
+`git push`, `fetch`, `--force`, `reset --hard`, `branch -D`, `clean`, `stash`, `--no-verify`; resolving conflicts; editing code or any file beyond what `worker.py` and RARE.md write; a write to the store other than theirs; a merge of an entry not in `review`; any change before the answer, except `worker.py conflict-round` after its own yes.

@@ -665,7 +665,7 @@ if down == "all" or (down and down in args):
     print("todo: the todo service does not answer", file=sys.stderr)
     sys.exit(1)
 if "ping" in args:
-    print("ok: http://store, areas " + os.environ["FAKE_TODO_AREAS"] + ", live updates on")
+    print("ok: http://store, areas " + os.environ["FAKE_TODO_AREAS"] + os.environ.get("FAKE_TODO_NOTE", "") + ", live updates on")
 elif "get" in args:
     sys.exit(2)
 elif "put" in args:
@@ -689,6 +689,7 @@ def fake_store(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_TODO_AREAS", "engine, inbox, owner")
     monkeypatch.delenv("FAKE_TODO_PUT_ERROR", raising=False)
     monkeypatch.delenv("FAKE_TODO_DOWN", raising=False)
+    monkeypatch.delenv("FAKE_TODO_NOTE", raising=False)
     return log
 
 
@@ -712,6 +713,12 @@ def run_update(tmp_path, monkeypatch, *extra: str) -> tuple[int, Path]:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", ["perf.py", "--rules", str(rules), "--no-build", "--update-baseline", "--allow-dirty", *extra])
     return perf.main(), marker
+
+
+@pytest.mark.parametrize("note", ["", "; owner steps of them", "; no owner steps"])
+def test_the_areas_of_a_token_are_read_without_the_note_on_its_owner_steps(monkeypatch, fake_store, note):
+    monkeypatch.setenv("FAKE_TODO_NOTE", note)
+    assert perf_baseline.token_areas() == ["engine", "inbox", "owner"]
 
 
 def test_a_token_without_the_area_stops_before_measuring(tmp_path, monkeypatch, capsys, fake_store):

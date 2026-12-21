@@ -72,7 +72,7 @@ Two entries that would change the same file wait for each other: their branches 
 
 A stop is a `todo stop`: the status stays `in progress` and the note says why. There are two kinds.
 
-- **A park**: the entry is the problem (the architect found a missing premise, the same failure three times, two reviews without `APPROVE`, the work grew beyond the entry, a conflict with the base). The note starts with `parked:` and the loop goes on to the next entry. You read the reason (`todo.py show <id>`), then fix the entry, or answer the `Question:` entry it filed, and start it again with `/todo-loop <id>`, which continues an entry that is `in progress` on its branch.
+- **A park**: the entry is the problem (the architect found a missing premise, the same failure three times, two reviews without `APPROVE`, the work grew beyond the entry, a conflict with the base, unless the worker is set to resolve it with `worker.py queue <k> --on-conflict resolve`, off by default). The note starts with `parked:` and the loop goes on to the next entry. You read the reason (`todo.py show <id>`), then fix the entry, or answer the `Question:` entry it filed, and start it again with `/todo-loop <id>`, which continues an entry that is `in progress` on its branch.
 - **A pause**: the machine or the store is the problem (a red baseline, a dirty tree, the store not answering, the same environment failure twice). In a worker the queue is paused and nothing starts after it until you resume it with `worker.py queue <k> --resume`. Fix the cause first.
 
 ## What is yours
