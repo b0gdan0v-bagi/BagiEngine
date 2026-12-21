@@ -1,5 +1,7 @@
 #include "PhoneWindowPlacement.h"
 
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/IMainWindow.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhonePanelTable.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -48,6 +50,11 @@ namespace BECore {
         ImGui::SetNextWindowViewport(viewport->ID);
         ImGui::SetNextWindowPos(pos);
         ImGui::SetNextWindowSize(size);
+        const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+        const float leastHeight = ImGui::GetFontSize() * kKeyboardPageMinHeightInEm;
+        if (window && window->GetKeyboardInset() > 0.0f && size.y < leastHeight) {
+            ImGui::SetNextWindowContentSize(ImVec2(0.0f, leastHeight));
+        }
         // A window the dock layout holds stays in its node otherwise, whatever the flags say
         ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
         flags |= kPhoneWindowFlags;

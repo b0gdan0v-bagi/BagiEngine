@@ -59,7 +59,12 @@ What a finger needs beyond a mouse is behind `io.MouseSource == TouchScreen`, so
 
 ### Soft keyboard
 
-Every layout (`ImGuiSoftKeyboard`, owned by `ImGuiWidget`). Its IME hook chains to the SDL backend's and starts, moves or stops `IMainWindow` text input once per change (`DecideTextInput`), never stopping it while an app's field holds the text focus. `IMainWindow::GetKeyboardInset()` (0 on a native host) shrinks the main viewport's work area, so pages, popups, palette and toasts follow with no change of theirs; the field's window scrolls to the field when it starts typing and when the inset changes, not every frame. In a browser a hidden `<input>` types into ImGui through `ImGuiWebTextSink` (`SDL/CLAUDE.md`).
+Every layout (`ImGuiSoftKeyboard`, owned by `ImGuiWidget`). Its IME hook chains to the SDL backend's and starts, moves or stops `IMainWindow` text input once per change (`DecideTextInput`), never stopping it while an app's field holds the text focus. `IMainWindow::GetKeyboardInset()` shrinks the main viewport's work area, so pages, popups, palette and toasts follow with no change of theirs; the field's window scrolls to the field when it starts typing and when the inset changes, not every frame. In a browser a hidden `<input>` types into ImGui through `ImGuiWebTextSink` (`SDL/CLAUDE.md`).
+
+- **Who answers the inset.** A browser, and the APK of an app with the editor from API 30: `BagiActivity` reads the keyboard's insets and takes `adjustNothing`, else the system pans the whole window, bar and all (it still does below API 30). A player's APK and a desktop answer 0.
+- **Safe area.** Under the `Touch` sizes the same work area stays inside `GetSafeArea()`. A keyboard lies over the safe bottom, so the larger of the two counts, not their sum.
+- **Little room.** A page keeps a least content height while a keyboard is up (`kKeyboardPageMinHeightInEm`), so what lies lower is still laid out and can be scrolled to: ImGui drops the typing of a field it lays out in no room. A popup is moved up, not only scrolled, and put back when the keyboard is gone, because ImGui keeps a popup's place.
+- **A keyboard the person closes** (Android's Back) ends the field's typing: left active, its next move would open the keyboard again.
 
 ## Menus and categories
 

@@ -362,13 +362,17 @@ def default_names(target: str, editor: bool) -> ApkNames:
 PACKAGE_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$")
 
 
-def manifest_text(*, package: str, library: str, orientation: str) -> str:
+def manifest_text(*, package: str, library: str, orientation: str, editor: bool = False) -> str:
     if not PACKAGE_PATTERN.match(package):
         raise ApkError(f"'{package}' is not an Android package name (two or more dot-separated names)")
     if orientation not in ORIENTATIONS:
         raise ApkError(f"orientation '{orientation}': one of {', '.join(ORIENTATIONS)}")
     text = (ENGINE_ANDROID / "AndroidManifest.xml.in").read_text(encoding="utf-8")
-    return text.replace("@PACKAGE@", package).replace("@LIBRARY@", library).replace("@ORIENTATION@", ORIENTATIONS[orientation])
+    values = {"@PACKAGE@": package, "@LIBRARY@": library, "@ORIENTATION@": ORIENTATIONS[orientation],
+              "@EDITOR@": "true" if editor else "false"}
+    for name, value in values.items():
+        text = text.replace(name, value)
+    return text
 
 
 def _xml_text(text: str) -> str:
@@ -435,8 +439,8 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
     dex = compile_java(tools, work, build.min_sdk, runner)
 
     manifest = work / "AndroidManifest.xml"
-    manifest.write_text(manifest_text(package=options.package, library=build.target, orientation=options.orientation),
-                        encoding="utf-8")
+    manifest.write_text(manifest_text(package=options.package, library=build.target, orientation=options.orientation,
+                                      editor=build.editor), encoding="utf-8")
     resources = work / "res"
     write_resources(resources, options.label)
     compiled = work / "res.zip"
@@ -611,6 +615,7 @@ def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, s
 BACKGROUND_LINE = "Lifecycle: entering the background"
 FOREGROUND_LINE = "Lifecycle: back in the foreground"
 QUIT_LINE = "Lifecycle: Back with no handler"
+EDITOR_LINE = "Run mode: Editor"
 ACTIVITY_END_LINE = "onDestroy()"  # SDL's activity logs it under the tag SDL
 ARGUMENTS_EXTRA = "dev.bagi.args"  # BagiActivity.java
 LOSE_CONTEXT_FLAG = "--webgl-lose-context"  # WebGlRendererBackend
@@ -648,7 +653,11 @@ def check_lifecycle(adb: Sequence[str], package: str, log: Callable[[str], None]
         problems = _wait_for(adb, [BACKGROUND_LINE, FOREGROUND_LINE], LIFECYCLE_STEP_SECONDS)
     if not problems:
         time.sleep(1)  # a frame after the return
-        run_tool([*adb, "shell", "input", "keyevent", "KEYCODE_BACK"])
+        # An editor starts with its notice about the kept edits open: the first Back closes that popup, the next one quits
+        presses = 2 if any(EDITOR_LINE in line for line in _logcat(adb)) else 1
+        for _ in range(presses):
+            run_tool([*adb, "shell", "input", "keyevent", "KEYCODE_BACK"])
+            time.sleep(1)  # the popup is gone in the next frame
         problems = _wait_for(adb, [BACKGROUND_LINE, FOREGROUND_LINE, QUIT_LINE], LIFECYCLE_STEP_SECONDS)
     if not problems:
         # The activity ends; Android may keep the process cached, so the process is no answer (a later start makes a new one)

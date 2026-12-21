@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/MainWindow/TextInputRequest.h>
+#include <BECore/MainWindow/WindowSimulation.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -38,6 +39,17 @@ namespace BECore {
     [[nodiscard]] SoftKeyboardAction DecideTextInput(bool previousWantsText, bool wantsText, bool gameFieldHasFocus, bool requestChanged);
 
     /**
+     * @brief The insets of the main viewport's work area in the order of `Platform_GetWindowWorkAreaInsets` (left, top, right, bottom), in the viewport's units.
+     *
+     * Each is at least 0, and two opposite ones leave no less than nothing between them.
+     *
+     * @param safe what notches and system bars cover of the window, in window units; zero where the editor draws to the edges
+     * @param keyboard what an on-screen keyboard covers of the window's bottom, in window units. It lies over the safe bottom, so the larger of the two counts, not their sum
+     * @param windowSize the window in its units; the viewport may count in others (the one of a headless window is in output pixels)
+     */
+    [[nodiscard]] ImVec4 MainWorkAreaInsets(const WindowInsets& safe, float keyboard, Vec2 windowSize, ImVec2 viewportSize);
+
+    /**
      * @brief How far to scroll a window's content down (negative: up) so that a field lies inside it with @p margin to spare.
      *
      * 0 when it is inside already; a field taller than the room gets its top edge in view.
@@ -45,13 +57,14 @@ namespace BECore {
     [[nodiscard]] float ScrollToKeepVisible(float fieldTop, float fieldBottom, float windowTop, float windowBottom, float margin);
 
     /**
-     * @brief What ImGui's text fields need of the platform, beyond what the SDL backend does: the kind and the place of the keyboard, and room for it.
+     * @brief What ImGui needs of the platform beyond what the SDL backend does: the kind and the place of the keyboard, room for it, and a work area inside the safe area.
      *
      * Install puts two hooks into the platform interface of the current ImGui context: the IME data hook asks the main window for text input with the field's
-     * place (the SDL backend's own hook still runs, so SDL's text input starts as before), and the work-area hook answers the window's keyboard inset, so every
-     * user of the main viewport's `WorkSize` (the Phone pages, popups, the palette, the toasts) ends above the keyboard two frames after it changes. Update
-     * is called once per frame right after `ImGui::NewFrame` and scrolls the window that holds the field into view while the inset is set. Main thread, one
-     * context at a time: the hooks find the instance through the platform interface's `Platform_ImeUserData`.
+     * place (the SDL backend's own hook still runs, so SDL's text input starts as before), and the work-area hook answers the window's keyboard inset and, under
+     * the Touch size profile, its safe area, so every user of the main viewport's `WorkPos` and `WorkSize` (the Phone pages, popups, the palette, the toasts)
+     * keeps clear of both two frames after either changes. Update is called once per frame right after `ImGui::NewFrame` and scrolls the window that holds the
+     * field into view while the keyboard's inset is set; it ends the typing of a field whose keyboard the person closed. Main thread, one context at a time:
+     * the hooks find the instance through the platform interface's `Platform_ImeUserData`.
      */
     class ImGuiSoftKeyboard {
     public:
@@ -60,7 +73,9 @@ namespace BECore {
         void Uninstall();
         ~ImGuiSoftKeyboard();
 
-        /// Scrolls the field's window into view for a few frames after a field starts typing or the inset changes, and not otherwise: a person may scroll away
+        /// Ends the field's typing when a keyboard that covered the window is closed by the platform: left active, the field's next move would open it again.
+        /// Scrolls the field's window into view for a few frames after a field starts typing or the inset changes, and not otherwise: a person may scroll away.
+        /// A popup is moved instead, and put back where it stood before the keyboard: ImGui keeps a popup's place for the next time it opens
         void Update();
 
     private:
@@ -69,17 +84,24 @@ namespace BECore {
         static ImVec4 OnWorkAreaInsets(ImGuiViewport* viewport);
 
         void HandleImeData(ImGuiViewport* viewport, const ImGuiPlatformImeData& data);
-        [[nodiscard]] float ReadInset(const ImGuiViewport& viewport);
+        /// The work area's insets of the main viewport; a change of the keyboard's starts the frames of scrolling
+        [[nodiscard]] ImVec4 ReadInsets(const ImGuiViewport& viewport);
+        /// Both a keyboard's lift and ImGui's own push of a window into a work area that shrank end with the keyboard
+        void KeepPopupPlace();
 
         void (*_previousImeData)(ImGuiContext*, ImGuiViewport*, ImGuiPlatformImeData*) = nullptr;
         ImVec4 (*_previousInsets)(ImGuiViewport*) = nullptr;
         void* _previousUserData = nullptr;
         ImGuiContext* _context = nullptr;  ///< the context the hooks are in; null while not installed
         bool _wantsText = false;
+        bool _keyboardCovered = false;  ///< a keyboard has covered part of the window since this typing started
         Optional<TextInputRequest> _sent;
         ImGuiPlatformImeData _field;
-        float _inset = 0.0f;  ///< what the work-area hook answered last, in window units
+        float _inset = 0.0f;  ///< what the keyboard covered when the work-area hook answered last, in the viewport's units
         int _scrollFramesLeft = 0;
+        ImGuiID _popup = 0;  ///< the popup of the field being typed in; 0 when the field is in none
+        ImVec2 _popupPlace;  ///< where it stood with no keyboard
+        bool _popupDisplaced = false;
     };
 
     /**
