@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reads what the Telemetry of apps sent to their receiver (`tools/telemetry/CLAUDE.md`). Standard library only, Python 3.10+.
 
-    python3 <engine>/tools/telemetry/telemetry.py download [--url U] [--mirror DIR]
+    python3 <engine>/tools/telemetry/telemetry.py download|report|pull [--url U] [--mirror DIR]
 
 Exit 0: done. 1: the receiver could not be read whole. 2: a setting is missing or unusable.
 """
@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
 
 import site_upload  # noqa: E402
 import telemetry_receiver  # noqa: E402
+import telemetry_report  # noqa: E402
 from telemetry_receiver import Mirror, ReceiverError, SettingsError  # noqa: E402
 
 URL_VARIABLE = "BAGI_TELEMETRY_READ_URL"
@@ -70,13 +71,31 @@ def _download(arguments: argparse.Namespace, environ: Mapping[str, str], cwd: Pa
     return EXIT_FAILED if result.failures else EXIT_OK
 
 
+def _report(arguments: argparse.Namespace, environ: Mapping[str, str], cwd: Path) -> int:
+    # A named mirror needs no address, and the one of the environment may be another receiver's
+    address = None if arguments.mirror and not arguments.url else _address(arguments, environ, cwd)
+    mirror = Mirror.open(_mirror_folder(arguments, address), address, create=False)
+    print(f"report: {telemetry_report.write_report(mirror)}")
+    return EXIT_OK
+
+
+def _pull(arguments: argparse.Namespace, environ: Mapping[str, str], cwd: Path) -> int:
+    # A piece that could not be taken does not hide the report of the others
+    downloaded = _download(arguments, environ, cwd)
+    reported = _report(arguments, environ, cwd)
+    return downloaded or reported
+
+
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] = os.environ, cwd: Path | None = None) -> int:
     parser = argparse.ArgumentParser(prog="telemetry.py", description="Reads what the Telemetry of apps sent.", allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
-    download = commands.add_parser("download", help="mirror what the receiver holds", allow_abbrev=False)
-    download.add_argument("--url", help=f"the receiver's address (else {URL_VARIABLE})")
-    download.add_argument("--mirror", help="the mirror folder, outside any repository (default under ~/.bagi/telemetry/mirror)")
-    download.set_defaults(run=_download)
+    for name, run, help_text in (("download", _download, "mirror what the receiver holds"),
+                                 ("report", _report, "write <mirror>/report/ from the mirror"),
+                                 ("pull", _pull, "download, then report")):
+        command = commands.add_parser(name, help=help_text, allow_abbrev=False)
+        command.add_argument("--url", help=f"the receiver's address (else {URL_VARIABLE})")
+        command.add_argument("--mirror", help="the mirror folder, outside any repository (default under ~/.bagi/telemetry/mirror)")
+        command.set_defaults(run=run)
     arguments = parser.parse_args(argv)
     try:
         return arguments.run(arguments, environ, cwd or Path.cwd())

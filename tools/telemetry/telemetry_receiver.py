@@ -233,6 +233,9 @@ class Mirror:
             return []
         return sorted(path.name for path in self.streams.iterdir() if STREAM_PATTERN.fullmatch(path.name))
 
+    def remove_report(self) -> None:
+        _remove_tree(self.report)
+
     def store(self, stream: str, index: int, body: bytes, suffix: str) -> None:
         folder = self.streams / stream
         folder.mkdir(parents=True, exist_ok=True)
@@ -256,7 +259,7 @@ class Mirror:
             removed += len(gone)
             # Before the pieces: a run that stops between leaves them, so the next one still sees what to remove
             if gone or stream not in streams:
-                _remove_tree(self.report)
+                self.remove_report()
             if stream not in streams:
                 _remove_tree(folder)
                 continue

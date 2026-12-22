@@ -1,0 +1,3 @@
+{"event":"start","version":1,"stream":"33333333333333333333333333333333","index":0,"install":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","app":"Demo","appVersion":"1.0","engine":"0.51.0","platform":"macOS","started":1700002000,"dropped":0}
+{"event":"TelemetrySessionStarted","t":0.1,"data":{"platform":"macOS","windowWidth":1280,"windowHeight":720,"pixelDensity":2.0,"displayScale":2.0,"language":"en"}}
+{"event":"TelemetrySessionLoaded","t":0.1,"data":{"seconds":2.5}}

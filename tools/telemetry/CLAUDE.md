@@ -1,12 +1,14 @@
 # tools/telemetry
 
-Reads what the `Telemetry` of apps sent to their receiver (the three reading calls: `src/Modules/BECore/Telemetry/RECEIVER.md`). Standard library only, Python 3.10+, macOS, Linux and Windows. Tests: `python3 -m unittest discover -s tools/telemetry/tests` against a fake receiver on the loopback, ctest `BagiTelemetryTool`; no test reaches a real server.
+Reads what the `Telemetry` of apps sent to their receiver (the three reading calls: `src/Modules/BECore/Telemetry/RECEIVER.md`). Standard library only, Python 3.10+, macOS, Linux and Windows. Tests: `python3 -m unittest discover -s tools/telemetry/tests` against a fake receiver on the loopback, ctest `BagiTelemetryTool`; no test reaches a real server. The fixtures of the report name the members of the engine's records as the engine writes them (gtest `TelemetryReaderFixtureTest`): a renamed member changes the fixtures and the tool.
 
 | Command | What |
 |---------|------|
 | `telemetry.py download [--url U] [--mirror DIR]` | makes the mirror hold what the receiver lists |
+| `telemetry.py report [--url U] [--mirror DIR]` | writes `<mirror>/report/` from the mirror; no token, no request |
+| `telemetry.py pull [--url U] [--mirror DIR]` | both |
 
-Exit 0: done. 1: the receiver could not be read whole. 2: a setting is missing or unusable.
+Exit 0: done. 1: the receiver could not be read whole (`pull` still reports what it has). 2: a setting is missing or unusable.
 
 ## Settings
 
@@ -30,3 +32,22 @@ Both are read from the environment, else from `.env` of the current folder. A re
 | `report/` | what was made of the pieces; removed whenever a piece is |
 
 **The mirror follows the receiver:** what is no longer listed (the retention, a deletion request) is removed, so the retention and a deletion hold for the copy too. Only a listing that was read whole and has no damaged entry removes anything. A copy made of the mirror by hand is nobody's to clean.
+
+## The report
+
+`report/report.md`, and `report/feedback/<stream>-<index>/` with `feedback.md` and the files of each feedback. Rebuilt whole on every run. A damaged piece or line is counted and left out; deletion requests are skipped. No install id is written.
+
+A **build** is `app`, `appVersion`, `engine`, `platform` of a piece's start line. A **run** is a stream.
+
+| Column | What |
+|--------|------|
+| sessions | runs with a `TelemetrySessionStarted` |
+| installs | distinct install ids of those runs |
+| crashed | runs that a `TelemetryCrash` names, a failed assertion included. The record counts for the failed run's build as it gives it, not for the build of the run that sent it; one that names no run (a page that failed before it opened the channel) is counted under the table |
+| crash-free | the share of the runs that did not crash, among the sessions and the crashed runs together: a run that failed early may have sent no session record |
+| foreground s, p95 frame ms | the median over the runs, each by its latest `TelemetrySessionSummary` |
+| load s | the median of `TelemetrySessionLoaded` |
+| feedback | `TelemetryFeedback` records |
+| lost records | the sum over the runs of the largest `dropped` of their start lines |
+
+**App events** are all other records, counted by name per build. **A feedback's files** are found by the stream and the index its record gives, and only `screenshot.png` and `state.json` are taken.
