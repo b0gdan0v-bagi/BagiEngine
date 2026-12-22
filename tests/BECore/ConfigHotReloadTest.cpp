@@ -34,9 +34,14 @@ namespace BECore::Tests {
             WriteFile(_dir / "OtherConfig.xml", kOtherText);
         }
 
-        String HotValue() const {
-            const auto value = _manager.GetConfig(kHot).ParseAttribute<StringView>("value");
+        /// The `value` attribute of the root of the config @p name, empty when there is none
+        String ValueOf(PoolString name) const {
+            const auto value = _manager.GetConfig(name).ParseAttribute<StringView>("value");
             return value ? String(value->data(), value->size()) : String();
+        }
+
+        String HotValue() const {
+            return ValueOf(kHot);
         }
 
         Path HotPath() const {
@@ -218,6 +223,149 @@ namespace BECore::Tests {
         EXPECT_FALSE(_manager.ReloadConfig(kHot));
 
         EXPECT_TRUE(failures.names.empty());
+    }
+
+    TEST_F(ConfigHotReloadTest, ANewFileIsLoadedAndAnnouncedOnce) {
+        StartOnFake();
+        ChangeRecorder recorder;
+        const Path file = _dir / "NewConfig.xml";
+        WriteFile(file, "<NewConfig value=\"new\"/>\n");
+
+        PostAndSettle(file);
+        PostAndSettle(file);
+
+        ASSERT_TRUE(_manager.HasConfig("NewConfig"_intern));
+        EXPECT_EQ(ValueOf("NewConfig"_intern), "new");
+        ASSERT_EQ(recorder.names.size(), 1u);
+        EXPECT_EQ(recorder.names[0], "NewConfig"_intern);
+        EXPECT_EQ(recorder.causes[0], ConfigEvents::ConfigChangeCause::Added);
+    }
+
+    TEST_F(ConfigHotReloadTest, ANewFileInASubfolderIsLoadedByItsStemAndALaterEditReloadsIt) {
+        StartOnFake();
+        ChangeRecorder recorder;
+        MakeDirectory(_dir / "sub");
+        const Path file = _dir / "sub" / "Deep.xml";
+        WriteFile(file, "<Deep value=\"one\"/>\n");
+        PostAndSettle(file);
+
+        WriteFile(file, "<Deep value=\"two\"/>\n");
+        PostAndSettle(file);
+
+        const Vector<ConfigEvents::ConfigChangeCause> expected = {ConfigEvents::ConfigChangeCause::Added, ConfigEvents::ConfigChangeCause::Reloaded};
+        EXPECT_TRUE(recorder.causes == expected);
+        EXPECT_EQ(ValueOf("Deep"_intern), "two");
+    }
+
+    TEST_F(ConfigHotReloadTest, ANewFileThatDoesNotParseIsAFailureAndTheNextWriteLoadsIt) {
+        StartOnFake();
+        ChangeRecorder changes;
+        FailureRecorder failures;
+        const Path file = _dir / "Late.xml";
+        WriteFile(file, "");
+
+        PostAndSettle(file);
+
+        EXPECT_FALSE(_manager.HasConfig("Late"_intern));
+        EXPECT_TRUE(changes.names.empty());
+        ASSERT_EQ(failures.names.size(), 1u);
+        EXPECT_EQ(failures.names[0], "Late"_intern);
+        EXPECT_FALSE(failures.reasons[0].empty());
+        EXPECT_LT(failures.reasons[0].size(), kMaxReasonLength);
+
+        WriteFile(file, "<Late value=\"fixed\"/>\n");
+        PostAndSettle(file);
+
+        EXPECT_EQ(failures.names.size(), 1u);
+        ASSERT_EQ(changes.causes.size(), 1u);
+        EXPECT_EQ(changes.causes[0], ConfigEvents::ConfigChangeCause::Added);
+        EXPECT_EQ(ValueOf("Late"_intern), "fixed");
+    }
+
+    TEST_F(ConfigHotReloadTest, ANewFileOfALoadedStemIsNotRead) {
+        StartOnFake();
+        ChangeRecorder changes;
+        FailureRecorder failures;
+        MakeDirectory(_dir / "sub");
+        const Path file = _dir / "sub" / "HotConfig.xml";
+        WriteFile(file, "<HotConfig value=\"second\"/>\n");
+
+        PostAndSettle(file);
+
+        EXPECT_EQ(HotValue(), "one");
+        EXPECT_EQ(_manager.GetConfigFilePath(kHot), HotPath());
+        EXPECT_TRUE(changes.names.empty());
+        EXPECT_TRUE(failures.names.empty());
+    }
+
+    TEST_F(ConfigHotReloadTest, ANewStemWithAnXmlAndABinInOneFolderIsAFailure) {
+        StartOnFake();
+        ChangeRecorder changes;
+        FailureRecorder failures;
+        WriteFile(_dir / "Pair.xml", "<Pair/>\n");
+        WriteFile(_dir / "Pair.bin", "not read");
+
+        PostAndSettle(_dir / "Pair.xml");
+
+        EXPECT_FALSE(_manager.HasConfig("Pair"_intern));
+        EXPECT_TRUE(changes.names.empty());
+        ASSERT_EQ(failures.names.size(), 1u);
+        EXPECT_EQ(failures.names[0], "Pair"_intern);
+    }
+
+    TEST_F(ConfigHotReloadTest, ANewNodeFileYieldsItsStemToANewConfigFileAsAtStart) {
+        StartOnFake();
+        MakeDirectory(_dir / "nodes");
+        WriteFile(_dir / "Thing.xml", "<Thing value=\"config\"/>\n");
+        WriteFile(_dir / "nodes" / "Thing.xml", "<node value=\"node\"/>\n");
+
+        PostAndSettle(_dir / "nodes" / "Thing.xml");
+
+        EXPECT_EQ(ValueOf("Thing"_intern), "config");
+        EXPECT_EQ(_manager.GetConfigFilePath("Thing"_intern), _dir / "Thing.xml");
+    }
+
+    TEST_F(ConfigHotReloadTest, ApplyLoadsANewFileAndReportsOneThatCannotBeLoaded) {
+        StartOnFake();
+        WriteFile(_dir / "Good.xml", "<Good value=\"applied\"/>\n");
+        WriteFile(_dir / "Bad.xml", "<Bad value=\"broken\"");
+
+        const Vector<PendingFileChange> pending = _watcher.Rescan();
+        const Vector<AppliedFileChange> applied = _watcher.Apply();
+
+        ASSERT_EQ(pending.size(), 2u);
+        EXPECT_EQ(pending[0].kind, FileChangeKind::Added);
+        EXPECT_EQ(pending[1].kind, FileChangeKind::Added);
+        ASSERT_EQ(applied.size(), 2u);
+        for (const AppliedFileChange& change : applied) {
+            const bool good = change.virtualPath.ToStringView().ends_with("Good.xml");
+            EXPECT_EQ(change.ok, good);
+            EXPECT_EQ(change.error.empty(), good);
+        }
+        EXPECT_EQ(ValueOf("Good"_intern), "applied");
+        EXPECT_FALSE(_manager.HasConfig("Bad"_intern));
+    }
+
+    /// The folder also holds a config that does not parse at start
+    class ConfigHotReloadBrokenStartTest : public ConfigHotReloadTest {
+    protected:
+        void WriteConfigFiles() override {
+            ConfigHotReloadTest::WriteConfigFiles();
+            WriteFile(_dir / "Broken.xml", "<Broken value=\"one\"");
+        }
+    };
+
+    TEST_F(ConfigHotReloadBrokenStartTest, AConfigThatDidNotLoadAtStartIsLoadedWhenFixed) {
+        ASSERT_FALSE(_manager.HasConfig("Broken"_intern));
+        StartOnFake();
+        ChangeRecorder recorder;
+        WriteFile(_dir / "Broken.xml", "<Broken value=\"two\"/>\n");
+
+        PostAndSettle(_dir / "Broken.xml");
+
+        ASSERT_EQ(recorder.causes.size(), 1u);
+        EXPECT_EQ(recorder.causes[0], ConfigEvents::ConfigChangeCause::Added);
+        EXPECT_EQ(ValueOf("Broken"_intern), "two");
     }
 
     TEST_F(ConfigHotReloadTest, ARemovedFileAndAFileThatIsNoConfigEmitNothing) {
