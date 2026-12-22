@@ -2,6 +2,7 @@
 
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Utils/EngineVersion.h>
+#include <Generated/TelemetryEvents.gen.hpp>
 #include <SDL3/SDL_platform.h>
 #include <random>
 
@@ -54,12 +55,14 @@ namespace BECore {
             _sealedBytes += piece.bytes.size();
         }
         TrimToCap();
+        RecordSessionStart();
     }
 
     void Telemetry::Close() {
         if (!_open) {
             return;
         }
+        RecordSessionSummary();
         Flush();
         DropQueued();
         _spool = {};
@@ -87,6 +90,65 @@ namespace BECore {
                 _spool.RemovePieces();
             }
         }
+        RecordSessionStart();
+    }
+
+    void Telemetry::RecordLoaded(const TelemetryEnvironment& environment, double loadSeconds) {
+        _environment = environment;
+        _language = environment.language;
+        _loadSeconds = loadSeconds;
+        RecordSessionStart();
+    }
+
+    void Telemetry::AddFrame(const FrameStats& stats, PoolString language) {
+        if (!_open || _suppressed) {
+            return;
+        }
+        _language = language;
+        _frameTimes.Add(stats, std::chrono::duration<double>(Now() - *_sessionStart).count());
+    }
+
+    void Telemetry::EnterBackground() {
+        _backgroundSince = Now();  // first: the summary's foreground time ends here
+        RecordSessionSummary();
+        Flush();
+    }
+
+    void Telemetry::EnterForeground() {
+        if (_backgroundSince && _sessionStart) {
+            _backgroundTime += Now() - std::max(*_backgroundSince, *_sessionStart);
+        }
+        _backgroundSince.reset();
+    }
+
+    void Telemetry::RecordSessionStart() {
+        if (_sessionStartRecorded || !_loadSeconds || !IsRecording()) {
+            return;
+        }
+        _sessionStartRecorded = true;
+        Send(TelemetrySessionStarted{.platform = SDL_GetPlatform(),
+                                     .windowWidth = _environment.windowWidth,
+                                     .windowHeight = _environment.windowHeight,
+                                     .pixelDensity = _environment.pixelDensity,
+                                     .displayScale = _environment.displayScale,
+                                     .language = _environment.language});
+        Send(TelemetrySessionLoaded{.seconds = *_loadSeconds});
+    }
+
+    void Telemetry::RecordSessionSummary() {
+        // A run that showed no frame has nothing to sum up
+        if (_frameTimes.GetCount() == 0 || !IsRecording()) {
+            return;
+        }
+        const Clock::time_point end = _backgroundSince ? *_backgroundSince : Now();
+        const Span<const TelemetryWorstFrame> worst = _frameTimes.GetWorst();
+        Send(TelemetrySessionSummary{.foregroundSeconds = std::chrono::duration<double>(end - *_sessionStart - _backgroundTime).count(),
+                                     .frames = _frameTimes.GetCount(),
+                                     .p50Ms = _frameTimes.GetPercentileMs(50),
+                                     .p95Ms = _frameTimes.GetPercentileMs(95),
+                                     .p99Ms = _frameTimes.GetPercentileMs(99),
+                                     .worst = Vector<TelemetryWorstFrame>(worst.begin(), worst.end()),
+                                     .language = _language});
     }
 
     Telemetry::Clock::time_point Telemetry::Now() {

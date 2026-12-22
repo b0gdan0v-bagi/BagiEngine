@@ -37,6 +37,7 @@
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBoxTextureCache.h>
+#include <BECore/UI/UIStrings.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <BECore/Widgets/WidgetManager.h>
@@ -160,6 +161,7 @@ namespace BECore {
             LOG_INFO("Profiler: stats build (zones in the frame ring while the overlay is open; Ctrl+Shift+P)");
         }
 
+        _startedAt = std::chrono::steady_clock::now();
         _isRunning = true;
         Subscribe<ApplicationEvents::QuitEvent, &Application::StopApplication>(this);
 #if BE_WITH_EDITOR
@@ -428,6 +430,7 @@ namespace BECore {
             const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
             frameStats.EndFrame(renderer ? renderer->TakeRenderCounters() : RenderCounters{}, AllocTracker::GetTotals());
         }
+        ReportFrameToTelemetry();
         UpdateTelemetry(std::chrono::steady_clock::now());
 #if BE_WITH_EDITOR
         // The only safe point to replace the widgets: the frame is over, so no widget is inside its own call and no ImGui frame is open.
@@ -443,6 +446,25 @@ namespace BECore {
         FrameArena::Advance();
         BE_PROFILE_FRAME();
         return _isRunning;
+    }
+
+    void Application::ReportFrameToTelemetry() {
+        Telemetry& telemetry = CoreManager::GetTelemetry();
+        const PoolString language = CoreManager::GetUIStrings().GetLanguage();
+        if (_startedAt) {
+            TelemetryEnvironment environment{.language = language};
+            if (const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow()) {
+                environment.windowWidth = window->GetWidth();
+                environment.windowHeight = window->GetHeight();
+                environment.pixelDensity = window->GetPixelDensity();
+                environment.displayScale = window->GetDisplayScale();
+            }
+            telemetry.RecordLoaded(environment, std::chrono::duration<double>(std::chrono::steady_clock::now() - *_startedAt).count());
+            _startedAt.reset();
+        }
+        if (const FrameStats* const frame = CoreManager::GetFrameStats().GetLast()) {
+            telemetry.AddFrame(*frame, language);
+        }
     }
 
     void Application::UpdateTelemetry(std::chrono::steady_clock::time_point now) {

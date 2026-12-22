@@ -81,6 +81,9 @@ namespace BECore {
 #endif
         void Cleanup();
 
+        /// Hands the telemetry the frame that just ended, and with the first one of the run the environment and the load time
+        void ReportFrameToTelemetry();
+
         /// Drives the telemetry channel and asks for the frame it is next due in. Belongs outside the stages of a frame
         void UpdateTelemetry(std::chrono::steady_clock::time_point now);
 
@@ -114,6 +117,7 @@ namespace BECore {
         bool _coreStarted = false;  // the core services are up: a shutdown is the whole Cleanup()
         bool _finished = false;     // the shutdown has run (Finish(), or a failed Initialize()): it must run once
         int _exitCode = 0;
+        Optional<std::chrono::steady_clock::time_point> _startedAt;  // when Start() began, until the first frame ends
         bool _controlServerAllowed = true;
         bool _headless = false;               // a headless window gets no keys: the switch chord is ignored
         ControlIdleExit _idleExit;            // `--idle-exit`, with the default of an unseen run

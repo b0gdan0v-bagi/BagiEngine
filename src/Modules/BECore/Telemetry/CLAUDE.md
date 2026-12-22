@@ -17,9 +17,23 @@ CoreManager::GetTelemetry().Open({.directory = saveFolder, .app = "Name", .appVe
 | When | What the engine does |
 |------|----------------------|
 | `Application::Start` | `SetSuppressed` for `--headless`, `--replay` and the manual clock, before the app |
+| End of a frame | `RecordLoaded` with the first one (window, language, seconds since `Application::Start`), then `AddFrame` |
 | End of a frame, and between frames of an idle loop | `Update`, then `FrameDemand::WakeAt` of the next due time; while nothing waits, no frame is asked for |
-| `AppLifecycle::EnterBackground` | stores what is recorded, after the handlers of `EnterBackgroundEvent` |
+| `AppLifecycle::EnterBackground` | `EnterBackground()`, after the handlers of `EnterBackgroundEvent`: the summary, then what is recorded is stored |
+| `AppLifecycle::EnterForeground` | `EnterForeground()`: the time away ends |
 | `Application::Cleanup` | `Close()`, after the apps have shut down |
+
+## The session records
+
+An open and granted channel records these without any app code (`TelemetryEvents.h`):
+
+| Record | When | `data` |
+|--------|------|--------|
+| `TelemetrySessionStarted` | once a run, at the end of the first frame, or at the `Open` or grant that comes later | `platform`, `windowWidth`, `windowHeight` (window units), `pixelDensity`, `displayScale`, `language` |
+| `TelemetrySessionLoaded` | with the record above | `seconds` from `Application::Start` to the end of the first frame |
+| `TelemetrySessionSummary` | at every move to the background and at `Close()`, once a frame has been counted | `foregroundSeconds` since the first `Open`, `frames`, `p50Ms` / `p95Ms` / `p99Ms` of the frames' `cpuMs`, `worst` (the longest frames: `t`, `cpuMs` and the stage times of `FrameStats`), `language` |
+
+A summary covers the whole run up to it, so a receiver takes the latest one of a stream: a phone may end a process in the background without a word. Held frames are not counted. Percentiles come from the fixed buckets of `TelemetryFrameTimes`. The frames are counted in memory while the channel is open, whatever the consent; a record leaves them only when the consent is `Granted`.
 
 ## What a record may hold
 

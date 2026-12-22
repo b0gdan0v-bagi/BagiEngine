@@ -3,6 +3,8 @@
 #include <BECore/File/Path.h>
 #include <BECore/Telemetry/ITelemetryTransport.h>
 #include <BECore/Telemetry/TelemetryConsent.h>
+#include <BECore/Telemetry/TelemetryEvents.h>
+#include <BECore/Telemetry/TelemetryFrameTimes.h>
 #include <BECore/Telemetry/TelemetryLimits.h>
 #include <BECore/Telemetry/TelemetryPiece.h>
 #include <BECore/Telemetry/TelemetrySpool.h>
@@ -46,8 +48,23 @@ namespace BECore {
         /// Takes the consent, the install id and, when granted, the pieces that wait from the folder. An open channel is closed first.
         void Open(TelemetryOptions options);
 
-        /// Seals and stores what is recorded without waiting for the transport, then forgets all but the run's stream and counters
+        /// Records the session's summary, seals and stores what is recorded without waiting for the transport, then forgets all but what
+        /// is the run's: the stream, the counters and what the session records are made of
         void Close();
+
+        /**
+         * @brief The host's first frame of the run has ended, @p loadSeconds after the host started.
+         *
+         * The session's start and load time are recorded now, or at the Open() or the grant that comes later, once a run.
+         */
+        void RecordLoaded(const TelemetryEnvironment& environment, double loadSeconds);
+
+        /// Counts a finished frame of the host, which showed @p language, for the session's summary. Allocates nothing
+        void AddFrame(const FrameStats& stats, PoolString language);
+
+        /// The app leaves the screen: records the summary and stores what is recorded. The time until EnterForeground() is no part of the session
+        void EnterBackground();
+        void EnterForeground();
 
         /// For a run whose numbers must not count (headless, replay): every call records and writes nothing. Belongs before Open(),
         /// which then does not touch the folder.
@@ -122,6 +139,8 @@ namespace BECore {
 
         [[nodiscard]] Clock::time_point Now();
         void SendRecord(StringView name, FunctionRef<void(JsonWriter&)> writeData);
+        void RecordSessionStart();
+        void RecordSessionSummary();
         void AppendLine();
         void StartPiece();
         void Seal();
@@ -142,6 +161,14 @@ namespace BECore {
         String _stream;
         Optional<Clock::time_point> _sessionStart;
         int64_t _startedUnixSeconds = 0;
+
+        TelemetryFrameTimes _frameTimes;
+        TelemetryEnvironment _environment;  // of the first frame
+        Optional<double> _loadSeconds;
+        bool _sessionStartRecorded = false;
+        PoolString _language;  // of the newest frame
+        Optional<Clock::time_point> _backgroundSince;
+        Clock::duration _backgroundTime{0};  // the session's time away before _backgroundSince
 
         String _line;
         String _piece;  // the open piece: its start line and the events so far
