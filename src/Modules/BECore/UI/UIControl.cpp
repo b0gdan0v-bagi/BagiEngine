@@ -21,6 +21,7 @@
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIListView.h>
 #include <BECore/UI/UIPages.h>
 #include <BECore/UI/UIProgressBar.h>
 #include <BECore/UI/UIScrollView.h>
@@ -109,7 +110,7 @@ namespace BECore {
         /// `UIInputClicker`: that is another button, and what it shows is its own
         template <class T, class Accept>
         const T* FindInDescendants(const UIElement& element, const Accept& accept) {
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 if (child->GetComponent<UIInputClicker>() != nullptr) {
                     continue;
                 }
@@ -230,6 +231,16 @@ namespace BECore {
             return answer;
         }
 
+        UIListAnswer BuildList(const UIListView& list) {
+            UIListAnswer answer;
+            answer.bind = list.bind;
+            answer.columns = list.GetColumns();
+            answer.count = list.GetItemCount();
+            answer.first = list.GetFirstShown();
+            answer.shown = static_cast<uint32_t>(list.GetShownChildren().size());
+            return answer;
+        }
+
         /// Fills @p out from @p element and its subtree; @p depth is 1 for an element of the canvas, @p focused the element of the canvas that is typed into, @p cut the clip of the scroll
         /// views the element is in (UICanvasLayout::CutBelow)
         void BuildElement(UIElement& element, const UICanvasResolved* resolved, const UIElement* focused, const Optional<Rect>& cut, size_t depth, UITreeElement& out) {
@@ -308,17 +319,25 @@ namespace BECore {
             if (const auto* field = element.GetComponent<UITextFieldComponent>()) {
                 FillTextField(element, *field, focused, out);
             }
+            const UIListView* list = element.AsListView();
+            if (list != nullptr) {
+                out.list = BuildList(*list);
+            }
+            const auto shown = element.GetShownChildren();
             if (depth >= kMaxElementDepth) {
-                if (!element.children.empty()) {
+                if (!shown.empty()) {
                     out.truncated = true;
                 }
                 return;
             }
-            out.children.reserve(element.children.size());
+            out.children.reserve(shown.size());
             const Optional<Rect> below = UICanvasLayout::CutBelow(element, cut);
-            for (const auto& child : element.children) {
+            for (size_t i = 0; i < shown.size(); ++i) {
                 out.children.emplace_back();
-                BuildElement(*child, resolved, focused, below, depth + 1, out.children.back());
+                if (list != nullptr) {
+                    out.children.back().index = list->GetFirstShown() + static_cast<uint32_t>(i);
+                }
+                BuildElement(*shown[i], resolved, focused, below, depth + 1, out.children.back());
             }
         }
 
@@ -410,15 +429,17 @@ namespace BECore {
         }
 
         /// Why no element of this name can be clicked, kept while the canvases are searched so that the answer names the closest miss
-        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Hidden, NoArea, ScrolledOut, UnderScrollBar, Covered, CanvasCannotTakeInput, NotLaidOut)
+        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Hidden, NoArea, ScrolledOut, UnderScrollBar, Covered, CanvasCannotTakeInput, NotLaidOut, ListHidden, ItemNotShown)
 
         struct ClickTarget {
             IntrusivePtr<UICanvasComponent> canvas;
             IntrusivePtr<UIElement> element;
             PoolString canvasNode;
             ClickMiss miss = ClickMiss::None;
-            PoolString blocker;          ///< what the miss names: the element that covers it, or the scroll view in the way
+            PoolString blocker;          ///< what the miss names: the element that covers it, the scroll view in the way, or the list
             Pair<float, float> point{};  ///< where to press, in canvas units
+            uint32_t firstShown = 0;     ///< of the list of `ItemNotShown`, with `shownCount`
+            uint32_t shownCount = 0;
         };
 
         /// The elements of @p root named @p searched in depth first order
@@ -426,9 +447,38 @@ namespace BECore {
             if (root.name == searched) {
                 out.push_back(&root);
             }
-            for (const auto& child : root.children) {
+            for (const auto& child : root.GetShownChildren()) {
                 CollectNamed(*child, searched, out);
             }
+        }
+
+        /// The lists on the screen, @p root or below it, whose item template holds an element named @p searched
+        void CollectListsNaming(UIElement& root, PoolString searched, Vector<UIListView*>& out) {
+            if (UIListView* list = root.AsListView(); list != nullptr && !list->children.empty() && list->children.front()->FindByName(searched) != nullptr) {
+                out.push_back(list);
+            }
+            for (const auto& child : root.GetShownChildren()) {
+                CollectListsNaming(*child, searched, out);
+            }
+        }
+
+        /// The element of item @p index, null when the list does not show it
+        UIElement* FindShownItem(const UIListView& list, uint32_t index) {
+            const auto shown = list.GetShownChildren();
+            const uint32_t first = list.GetFirstShown();
+            return index >= first && index - first < shown.size() ? shown[index - first].Get() : nullptr;
+        }
+
+        /// Why nothing of @p canvas can be pressed, None when something may be
+        ClickMiss MissOfCanvas(const UICanvasComponent& canvas) {
+            // A disabled canvas is never drawn: no step would lay it out
+            if (!canvas.IsEnabled()) {
+                return ClickMiss::CanvasCannotTakeInput;
+            }
+            if (!canvas.GetLayout().HasLayout()) {
+                return ClickMiss::NotLaidOut;
+            }
+            return canvas.TakesInput() ? ClickMiss::None : ClickMiss::CanvasCannotTakeInput;
         }
 
         /// The dropdown that has @p option among its children (an option: `UIChoice::IsOption`), searched in @p root; null when @p option is not a child of any
@@ -440,7 +490,7 @@ namespace BECore {
                     }
                 }
             }
-            for (const auto& child : root.children) {
+            for (const auto& child : root.GetShownChildren()) {
                 if (UIDropdown* found = FindDropdownOf(*child, option)) {
                     return found;
                 }
@@ -465,7 +515,7 @@ namespace BECore {
             if (parent.HasPopupChildren() && !parent.IsPopupOpen()) {
                 return false;
             }
-            for (const auto& child : parent.children) {
+            for (const auto& child : parent.GetShownChildren()) {
                 if (child->active.visible && (child.Get() == &searched || IsShownBelow(*child, searched))) {
                     return true;
                 }
@@ -520,28 +570,53 @@ namespace BECore {
             return nullptr;
         }
 
-        /// Looks for the element to click. A candidate that cannot be clicked is remembered only until a better miss or a hit turns up
-        bool FindClickable(const Vector<CanvasEntry>& canvases, PoolString name, Optional<PoolString> onlyNode, float at, ClickTarget& target, bool& anyNamed) {
+        /// The elements named @p name inside item @p index of the lists of @p entry. A list that has the item and does not show it is the miss of @p target, unless one was found already
+        void CollectNamedInItems(const CanvasEntry& entry, PoolString name, uint32_t index, Vector<UIElement*>& named, ClickTarget& target, bool& anyNamed) {
+            Vector<UIListView*> lists;
+            CollectListsNaming(*entry.canvas->GetLayout().root, name, lists);
+            for (const UIListView* list : lists) {
+                if (UIElement* item = FindShownItem(*list, index)) {
+                    CollectNamed(*item, name, named);
+                    continue;
+                }
+                ClickMiss miss = MissOfCanvas(*entry.canvas);
+                if (miss == ClickMiss::None) {
+                    if (list->rect.IsEmpty()) {
+                        miss = ClickMiss::ListHidden;
+                    } else if (index < list->GetItemCount()) {
+                        miss = ClickMiss::ItemNotShown;
+                    } else {
+                        continue;  // there is no such item: `not_found`, unless another list has it
+                    }
+                }
+                anyNamed = true;
+                if (target.miss == ClickMiss::None) {
+                    target = {entry.canvas, {}, entry.node, miss, list->name, {}, list->GetFirstShown(), static_cast<uint32_t>(list->GetShownChildren().size())};
+                }
+            }
+        }
+
+        /// Looks for the element to click, with @p index inside that item of a list. A candidate that cannot be clicked is remembered only until a better miss or a hit turns up
+        bool FindClickable(const Vector<CanvasEntry>& canvases, PoolString name, Optional<PoolString> onlyNode, Optional<uint32_t> index, float at, ClickTarget& target, bool& anyNamed) {
             anyNamed = false;
             for (const CanvasEntry& entry : canvases) {
                 if (onlyNode && entry.node != *onlyNode) {
                     continue;
                 }
                 Vector<UIElement*> named;
-                CollectNamed(*entry.canvas->GetLayout().root, name, named);
+                if (index) {
+                    CollectNamedInItems(entry, name, *index, named, target, anyNamed);
+                } else {
+                    CollectNamed(*entry.canvas->GetLayout().root, name, named);
+                }
                 for (UIElement* element : named) {
                     anyNamed = true;
-                    ClickMiss miss = ClickMiss::None;
+                    ClickMiss miss = MissOfCanvas(*entry.canvas);
                     PoolString blocker;
                     Pair<float, float> point{};
                     const UICanvasLayout& layout = entry.canvas->GetLayout();
-                    // A disabled canvas is never drawn: no step would lay it out
-                    if (!entry.canvas->IsEnabled()) {
-                        miss = ClickMiss::CanvasCannotTakeInput;
-                    } else if (!layout.HasLayout()) {
-                        miss = ClickMiss::NotLaidOut;
-                    } else if (!entry.canvas->TakesInput()) {
-                        miss = ClickMiss::CanvasCannotTakeInput;
+                    if (miss != ClickMiss::None) {
+                        // the canvas says why
                     } else if (!element->IsInteractive()) {
                         miss = ClickMiss::NotInteractive;
                     } else if (element->rect.IsEmpty()) {
@@ -578,7 +653,7 @@ namespace BECore {
             return false;
         }
 
-        String DescribeMiss(const ClickTarget& target, PoolString name) {
+        String DescribeMiss(const ClickTarget& target, PoolString name, Optional<uint32_t> index) {
             const auto text = name.ToStringView();
             switch (target.miss) {
                 case ClickMiss::NotInteractive:
@@ -598,6 +673,12 @@ namespace BECore {
                     return Format("the canvas '{}' of '{}' is hidden or disabled, has input off or is in a scene that is not active", target.canvasNode.ToStringView(), text);
                 case ClickMiss::NotLaidOut:
                     return Format("the canvas '{}' of '{}' has not been drawn yet: step a frame first", target.canvasNode.ToStringView(), text);
+                case ClickMiss::ListHidden:
+                    return Format("'{}' is in the list '{}', which is hidden", text, target.blocker.ToStringView());
+                case ClickMiss::ItemNotShown: {
+                    const String shown = target.shownCount == 0 ? String("it shows none") : Format("it shows items {} to {}", target.firstShown, target.firstShown + target.shownCount - 1);
+                    return Format("item {} of the list '{}' is not shown ({}): turn wheel_at over the list, step and ask again", index.value_or(0), target.blocker.ToStringView(), shown);
+                }
                 case ClickMiss::None:
                     break;
             }
@@ -620,17 +701,35 @@ namespace BECore {
             return true;
         }
 
-        /// The element a method presses: the first of that name that can take a click. False when the call was failed with `not_found` or `not_clickable`
-        bool FindTarget(ControlCall& call, const Scene& scene, const Vector<CanvasEntry>& canvases, const String& nameText, Optional<PoolString> onlyNode, float at, ClickTarget& target) {
-            const auto name = PoolString::Find(StringView(nameText.c_str(), nameText.size()));
-            bool anyNamed = false;
-            if (name && FindClickable(canvases, *name, onlyNode, at, target, anyNamed)) {
+        /// The optional `index` param; false when the call was failed
+        bool ReadIndexParam(ControlCall& call, Optional<uint32_t>& index) {
+            const JsonView params = call.Params();
+            if (!FindParam(params, "index")) {
                 return true;
             }
-            if (!anyNamed) {
-                call.Fail(UIControlErrors::kNotFound, Format("no element named '{}' in the canvases of scene '{}'", nameText.c_str(), scene.GetName().ToStringView()));
+            const auto number = GetParamInt(params, "index");
+            if (!number || *number < 0 || *number > std::numeric_limits<uint32_t>::max()) {
+                call.Fail(ControlErrors::kInvalidParams, "'index' has to be the index of an item of a list, a whole number from 0");
+                return false;
+            }
+            index = static_cast<uint32_t>(*number);
+            return true;
+        }
+
+        /// The element a method presses: the first of that name that can take a click, with @p index in that item of a list. False when the call was failed with `not_found` or `not_clickable`
+        bool FindTarget(ControlCall& call, const Scene& scene, const Vector<CanvasEntry>& canvases, const String& nameText, Optional<PoolString> onlyNode, Optional<uint32_t> index, float at,
+                        ClickTarget& target) {
+            const auto name = PoolString::Find(StringView(nameText.c_str(), nameText.size()));
+            bool anyNamed = false;
+            if (name && FindClickable(canvases, *name, onlyNode, index, at, target, anyNamed)) {
+                return true;
+            }
+            if (anyNamed) {
+                call.Fail(UIControlErrors::kNotClickable, DescribeMiss(target, *name, index));
+            } else if (index) {
+                call.Fail(UIControlErrors::kNotFound, Format("no list of scene '{}' has an item {} with an element named '{}'", scene.GetName().ToStringView(), *index, nameText.c_str()));
             } else {
-                call.Fail(UIControlErrors::kNotClickable, DescribeMiss(target, *name));
+                call.Fail(UIControlErrors::kNotFound, Format("no element named '{}' in the canvases of scene '{}'", nameText.c_str(), scene.GetName().ToStringView()));
             }
             return false;
         }
@@ -672,7 +771,8 @@ namespace BECore {
                 return;
             }
             Optional<PoolString> onlyNode;
-            if (!ReadCanvasParam(call, onlyNode)) {
+            Optional<uint32_t> index;
+            if (!ReadCanvasParam(call, onlyNode) || !ReadIndexParam(call, index)) {
                 return;
             }
             float at = kDefaultAt;
@@ -696,7 +796,7 @@ namespace BECore {
             CollectCanvases(scene->GetRootNode(), canvases);
 
             ClickTarget target;
-            if (FindTarget(call, *scene, canvases, *nameText, onlyNode, at, target)) {
+            if (FindTarget(call, *scene, canvases, *nameText, onlyNode, index, at, target)) {
                 // Copy what the answer needs first: a click may switch the scene and destroy the canvas
                 const PoolString canvasNode = target.canvasNode;
                 const uint64_t canvasNodeId = target.canvas->GetNode().GetRuntimeId();
@@ -773,6 +873,7 @@ namespace BECore {
         struct TypeRequest {
             Optional<String> name;
             Optional<PoolString> onlyNode;
+            Optional<uint32_t> index;
             String text;
             Vector<const TypedKey*> keys;
             bool clear = false;
@@ -788,7 +889,11 @@ namespace BECore {
                     return false;
                 }
             }
-            if (!ReadCanvasParam(call, request.onlyNode)) {
+            if (!ReadCanvasParam(call, request.onlyNode) || !ReadIndexParam(call, request.index)) {
+                return false;
+            }
+            if (request.index && !request.name) {
+                call.Fail(ControlErrors::kInvalidParams, "'index' needs the 'name' of the field in that item");
                 return false;
             }
             if (FindParam(params, "text")) {
@@ -856,7 +961,7 @@ namespace BECore {
 
             ClickTarget target;
             if (request.name) {
-                if (!FindTarget(call, *scene, canvases, *request.name, request.onlyNode, kDefaultAt, target)) {
+                if (!FindTarget(call, *scene, canvases, *request.name, request.onlyNode, request.index, kDefaultAt, target)) {
                     return;
                 }
                 if (target.element->GetComponent<UITextFieldComponent>() == nullptr) {
@@ -915,10 +1020,12 @@ namespace BECore {
         service.DescribeMethod("ui_click", {"Clicks a visible button, toggle or slider by its name as a person would",
                                             {{"name", "string", true, "The name of the element"},
                                              {"canvas", "string", false, "The scene node of the canvas, when the name is not unique"},
+                                             {"index", "integer", false, "Looks for the name inside this item of a list"},
                                              {"at", "number", false, "The horizontal position inside the element, 0 to 1; sets a slider"}}});
         service.DescribeMethod("ui_type", {"Types into a text field as a person would: clicks the named one, else the one that has the focus",
                                            {{"name", "string", false, "The name of the field to click first"},
                                             {"canvas", "string", false, "The scene node of the canvas, when the name is not unique"},
+                                            {"index", "integer", false, "Looks for the name inside this item of a list"},
                                             {"clear", "boolean", false, "Empties the field before the text"},
                                             {"text", "string", false, "The text to type at the caret"},
                                             {"keys", "array", false, "Keys after the text: Enter, Escape, Backspace, Delete, Left, Right, Home, End, SelectAll, Shift+Left..."}}});

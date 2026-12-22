@@ -24,10 +24,9 @@ namespace BECore {
      * | Method | Params | Result |
      * |--------|--------|--------|
      * | ui_tree  | none | {"scene", "canvases": [Canvas]} |
-     * | ui_click | {"name": element name, "canvas": node name (optional), "at": 0..1 (optional)} | {"clicked", "canvas", "x", "y", "consumed", "takenBy", "action"?, "value"?}; errors `no_scene`,
-     * `not_found`, `not_clickable`, `invalid_params`, `no_active_app` (`FailClickWhileEditing`) |
-     * | ui_type  | {"name"?, "canvas"?, "clear"?: bool, "text"?, "keys"?: [key name]} | {"canvas", "element", "focused", "text"}; errors `no_scene`, `not_found`, `not_clickable`,
-     * `not_text_field`, `no_focus`, `invalid_params` |
+     * | ui_click | {"name": element name, "canvas": node name (optional), "index": item of a list (optional), "at": 0..1 (optional)} | {"clicked", "canvas", "x", "y", "consumed", "takenBy",
+     * "action"?, "value"?}; errors `no_scene`, `not_found`, `not_clickable`, `invalid_params`, `no_active_app` (`FailClickWhileEditing`) | | ui_type  | {"name"?, "canvas"?, "index"?, "clear"?: bool,
+     * "text"?, "keys"?: [key name]} | {"canvas", "element", "focused", "text"}; errors `no_scene`, `not_found`, `not_clickable`, `not_text_field`, `no_focus`, `invalid_params` |
      *
      * Canvas: {"node", "space", "visible", "modal", "inputEnabled", "takesInput", "inputOrder", "laidOut"} and, once laid out, "scale" (output pixels per UI
      * unit), "bounds", "safeBounds", "contentBounds" (rects in UI units), "elements" (the tree) and "issues" (the layout validator's findings: {"kind",
@@ -49,6 +48,12 @@ namespace BECore {
      * for a slider (an element with a `UISliderComponent`) "bind", "minValue", "maxValue", "step", "sliderValue" (a number: the variable as the slider reads it, clamped, the minimum when unset),
      * "fraction" (0..1, where the thumb stands), "action" and "disabled". (A slider has no "value" in the tree: its number is "sliderValue"; the `ui_click` answer's "value" is the text that the click
      * emits. A button's "value" is its text in both.) A rect is {"x","y","w","h"}. An element is visible when its rect is not empty.
+     *
+     * **Lists** (`UIListView`). Only the items near the view exist, so a list's "children" are those, never its item template. A list adds "list": {"bind", "count", "first", "shown",
+     * "columns"} (as of the last layout: "shown" items from item "first" of "count" exist, "columns" side by side) and the root element of each item "index". `ui_click` and `ui_type` take
+     * "index": "name" is then looked for inside that item of a list whose template has an element of that name (the item itself may be the target). `not_clickable` when the list does not
+     * show the item (the message says which it shows: turn `wheel_at` over it, `step`, ask again), `not_found` when no such list has that many items. Without "index" a name that every item
+     * has takes the first clickable one in index order. `ui_type` refuses "index" without "name".
      *
      * `selected` and `selectedValue` are those of **this moment**: `ui_tree` calls `UISegmented::SyncChildren()` on every group before it describes the
      * segments, so a variable that the game set since the last draw is already in the answer (the rects are still those of the last draw). So are `checked`,
