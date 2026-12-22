@@ -89,14 +89,47 @@ namespace BECore {
             LOG_ERROR("UICanvasComponent: cannot load the screen '{}'", _source.ToStringView());
             return;
         }
+        _document = IntrusivePtr<UIDocument>(document.Get());
+        InsertDocument(_layout.root->children.size());
+    }
+
+    void UICanvasComponent::InsertDocument(size_t position) {
         // Errors in the file are logged by Instantiate(); what could be read is used
         UIScreenContent content;
-        document->Instantiate(content);
-        _documentElements = content.elements.size();
-        for (const auto& element : content.elements) {
-            _layout.root->children.push_back(element);
+        _document->Instantiate(content);
+        Vector<IntrusivePtr<UIElement>>& shown = _layout.root->children;
+        shown.insert(shown.begin() + static_cast<ptrdiff_t>(position), content.elements.begin(), content.elements.end());
+        _layout.variants.insert(_layout.variants.begin(), content.variants.begin(), content.variants.end());
+        _documentRoots = std::move(content.elements);
+        _documentVariants = content.variants.size();
+    }
+
+    bool UICanvasComponent::ReplaceDocument(IntrusivePtr<UIDocument> document, PassKey<UIDocumentHotReload>) {
+        if (!_authoredAdopted || !document) {
+            return false;
         }
-        _layout.variants.insert(_layout.variants.end(), content.variants.begin(), content.variants.end());
+        const bool same = _document && _document->HasSameContent(*document);
+        _document = std::move(document);  // also when the content is the same: the new one may link a sheet the old one did not
+        if (same) {
+            return false;
+        }
+
+        CloseAllPopups();
+        ClearPointerState();  // the buttons the canvas took stay taken, so their release does not reach the app
+
+        Vector<IntrusivePtr<UIElement>>& shown = _layout.root->children;
+        const auto isOfDocument = [this](const IntrusivePtr<UIElement>& element) { return eastl::find(_documentRoots.begin(), _documentRoots.end(), element) != _documentRoots.end(); };
+        const auto first = eastl::find_if(shown.begin(), shown.end(), isOfDocument);
+        const size_t position = first == shown.end() ? 0 : static_cast<size_t>(first - shown.begin());
+        shown.erase(eastl::remove_if(shown.begin(), shown.end(), isOfDocument), shown.end());
+        const size_t oldVariants = eastl::min(_documentVariants, static_cast<size_t>(_layout.variants.size()));
+        _layout.variants.erase(_layout.variants.begin(), _layout.variants.begin() + static_cast<ptrdiff_t>(oldVariants));
+        InsertDocument(position);
+
+        _layout.Invalidate();
+        _textFocus.Check();  // after Invalidate(), so the field is searched in the new tree
+        CoreManager::GetFrameDemand().Request();
+        return true;
     }
 
     void UICanvasComponent::Initialize() {
@@ -139,7 +172,7 @@ namespace BECore {
             }
         }
         // A new element goes behind the authored one ahead of it, or behind the elements of the source. One that code took out of the root stays out
-        size_t next = eastl::min(_documentElements, static_cast<size_t>(shown.size()));
+        size_t next = eastl::min(static_cast<size_t>(_documentRoots.size()), static_cast<size_t>(shown.size()));
         for (const IntrusivePtr<UIElement>& element : _elements) {
             const auto found = eastl::find(shown.begin(), shown.end(), element);
             if (found != shown.end()) {

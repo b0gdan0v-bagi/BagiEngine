@@ -50,6 +50,7 @@ namespace BECore {
     class NodeFileSync;
     class ModelHotReload;
     class TextureHotReload;
+    class UIDocumentHotReload;
     class SceneDocumentSource;
     class UIFileDocumentSource;
     class XmlShapeDocumentSource;
@@ -257,6 +258,11 @@ namespace BECore {
             return *GetInstance()._textureHotReload;
         }
 
+        /// Takes changed screen files of `assets` into the canvases that show them (`UI/CLAUDE.md`, "A changed screen file"). Main thread only
+        static UIDocumentHotReload& GetUIDocumentHotReload() {
+            return *GetInstance()._uiDocumentHotReload;
+        }
+
         /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
         static AudioManager& GetAudio() {
             return *GetInstance()._audioManager;
@@ -393,8 +399,9 @@ namespace BECore {
         IntrusivePtr<AssertHandlerManager> _assertHandlerManager;
         UniquePtr<TestManager> _testManager;
         UniquePtr<ResourceManager> _resourceManager;
-        UniquePtr<ModelHotReload> _modelHotReload;      // over _resourceManager; its watch goes before _fileWatcher
-        UniquePtr<TextureHotReload> _textureHotReload;  // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<ModelHotReload> _modelHotReload;            // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<TextureHotReload> _textureHotReload;        // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<UIDocumentHotReload> _uiDocumentHotReload;  // over _resourceManager; its watch goes before _fileWatcher
         UniquePtr<WidgetManager> _widgetManager;
         UniquePtr<EventsProviderManager> _eventsProviderManager;
         UniquePtr<Clipboard> _clipboard;

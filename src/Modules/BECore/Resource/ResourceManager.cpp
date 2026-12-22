@@ -223,13 +223,7 @@ namespace BECore {
             return false;
         }
 
-        IntrusivePtr<IResource> loaded;
-        if (IResourceLoader* loader = FindLoaderForPath(path.ToStringView())) {
-            const uint64_t start = ProfilerClock::Now();
-            loaded = loader->LoadSync(path);
-            RecordLoad(path, start, loaded.Get());
-        }
-
+        IntrusivePtr<IResource> loaded = LoadUncached(path);
         auto* fresh = dynamic_cast<ITexture*>(loaded.Get());
         if (!fresh || !texture->TakeContent(*fresh)) {
             String error = Format("cannot reload the texture '{}', the old picture stays", path.ToStringView());
@@ -240,6 +234,18 @@ namespace BECore {
         _trimWanted = true;  // the new picture may take more than the old one, and no store tells it
         CoreManager::GetFrameDemand().Request();
         return true;
+    }
+
+    IntrusivePtr<IResource> ResourceManager::LoadUncached(PoolString path) {
+        BE_MEM_TAG(Resource);
+        IResourceLoader* const loader = FindLoaderForPath(path.ToStringView());
+        if (!loader) {
+            return {};
+        }
+        const uint64_t start = ProfilerClock::Now();
+        IntrusivePtr<IResource> loaded = loader->LoadSync(path);
+        RecordLoad(path, start, loaded.Get());
+        return loaded;
     }
 
     const ResourceCache& ResourceManager::GetCache() const {

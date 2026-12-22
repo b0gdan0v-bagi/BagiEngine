@@ -184,6 +184,13 @@ namespace BECore {
         void Replace(PoolString path, IntrusivePtr<IResource> resource);
 
         /**
+         * @brief What the loader of @p path makes of the file as it is now, past the cache: nothing is stored, for a caller that judges the result before a Replace()
+         *
+         * Recorded in the load statistics like any load. Null when no loader takes the path or it gives nothing.
+         */
+        [[nodiscard]] IntrusivePtr<IResource> LoadUncached(PoolString path);
+
+        /**
          * @brief Reads the file of a cached texture again into the same object, so that every holder of it shows the new picture
          *
          * What the object held before lives until the next Update(), because a draw of the running frame may name it. Main thread only.

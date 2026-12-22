@@ -53,6 +53,8 @@ IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
 - UVs a holder computed from the size at its load (a mesh material, a skeleton sprite with a sub-rect) stay until it loads again, and the rects of `TextureLibrary.xml` do not move.
 - A panel must not evict what `TextureHotReload::Takes`: the holders' object would leave the cache and no later change would reach it. A change that must show at the call (the editor's own write or delete, a rescan) goes through `Reload`, since the watch may be late or lose it. The editor's writes of atlases still evict, because rects move with the picture.
 
+A changed screen file of `assets` is another watcher's: `UIDocumentHotReload` (`UI/CLAUDE.md`, "A changed screen file").
+
 ## Asset parts
 
 One asset file holds the data of several consumers, so a headless run does not load what only a window needs. A reflected class has a purpose (`BE_CLASS(Name, PURPOSE=sim|visual|editor)`, default `Common`, declared per class and not inherited; `.claude/rules/reflection-module.md`), and `AssetParts.h` loads a file one part at a time.
@@ -73,6 +75,7 @@ One asset file holds the data of several consumers, so a headless run does not l
 | `RegisterLoader(loader)` | rarely needed, see below |
 | `ClearCache()` | releases every cached resource |
 | `Replace(path, resource)` | `Evict` and store a resource the caller made from the new file |
+| `LoadUncached(path)` | what the loader makes of the file now, stored nowhere: for a caller that judges it before a `Replace` |
 | `ReloadTexture(path)` | read the file of a cached texture again into the same object, so holders follow with no call; what it held is freed at the next `Update`, after a GPU wait, because a draw of the running frame may name it (main thread only) |
 
 `ClearCache`, `TrimCache`, `Evict` and `Replace` wait for the GPU before they destroy a resource (main thread only).
