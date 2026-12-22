@@ -36,7 +36,7 @@ namespace BECore::Tests {
 
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
         for (const StringView id : {"file.quit", "mode.toggle", "project.open", "project.new.create", "terminal.insertNode", "terminal.begin", "mcpConnect.stop", "mcpConnect.copySetup",
-                                    "mcpConnect.revoke", "preferences.rebind", "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate"}) {
+                                    "mcpConnect.revoke", "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             const Optional<StringView> reason = FindAgentRefusal(id);
             ASSERT_TRUE(reason.has_value()) << String(id).c_str();
@@ -45,9 +45,10 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, ARowThatStartsAProgramOrStopsShortOfTheBorderIsAllowed) {
-        for (const StringView id : {"shaders.open", "help.openRelease", "help.getEditor", "todo.entries.openDashboard", "export.openFolder", "export.run", "export.stop", "editLayer.export",
-                                    "editLayer.discard", "remote.attach", "remote.detach", "view.mcpConnect", "mcpConnect.start", "mcpConnect.showCalls", "preferences.clear", "preferences.reset",
-                                    "preferences.resetAll", "preferences.swap", "preferences.cancelRebind"}) {
+        for (const StringView id : {"shaders.open",      "help.openRelease",  "help.getEditor",       "todo.entries.openDashboard", "export.openFolder",
+                                    "export.run",        "export.stop",       "editLayer.export",     "editLayer.discard",          "remote.attach",
+                                    "remote.detach",     "view.mcpConnect",   "mcpConnect.start",     "mcpConnect.showCalls",       "preferences.rebind",
+                                    "preferences.clear", "preferences.reset", "preferences.resetAll", "preferences.swap",           "preferences.cancelRebind"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
         }
@@ -72,7 +73,7 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, TheOpenedRowsThatReadAnArgumentAskForIt) {
-        for (const StringView id : {"preferences.clear", "preferences.reset", "mcpConnect.showCalls", "shaders.open"}) {
+        for (const StringView id : {"preferences.rebind", "preferences.clear", "preferences.reset", "mcpConnect.showCalls", "shaders.open"}) {
             const EditorCommandArgument* argument = FindCommandArgument(id);
             ASSERT_NE(argument, nullptr) << String(id).c_str();
             EXPECT_EQ(argument->kind, EditorArgumentKind::Text) << String(id).c_str();

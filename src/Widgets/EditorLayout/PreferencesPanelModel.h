@@ -72,8 +72,8 @@ namespace BECore {
      * pressed the Rebind button is never taken.
      *
      * Commands (`EditorCommandIds`, run only while the panel is open): `preferences.commit`; `preferences.rebind`, `preferences.clear` and
-     * `preferences.reset` take a command id as the argument (an unknown or fixed one is ignored); `preferences.resetAll`, `preferences.swap` and
-     * `preferences.cancelRebind`, which is also the popup's `closeCommand`.
+     * `preferences.reset` take a command id as the argument (an unknown or fixed one is ignored), and `preferences.rebind` also takes `<command id> <chord>`
+     * (`PreferencesHotkeys::RebindTo`); `preferences.resetAll`, `preferences.swap` and `preferences.cancelRebind`, which is also the popup's `closeCommand`.
      */
     class PreferencesPanelModel : public IPanelModel {
         BE_CLASS(PreferencesPanelModel)

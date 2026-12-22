@@ -239,7 +239,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorCommandControlTest, ADeniedRowIsAnsweredWithItsReasonAndNeverEnabled) {
-        for (const StringView id : {"file.quit", "terminal.newChat", "project.open", "mcpConnect.revoke", "mcpConnect.copySetup", "preferences.rebind"}) {
+        for (const StringView id : {"file.quit", "terminal.newChat", "project.open", "mcpConnect.revoke", "mcpConnect.copySetup", "todo.signIn"}) {
             const ControlReply info = List(Format(R"({{"id":"{}"}})", id));
             ASSERT_TRUE(info.IsOk()) << String(id).c_str();
             EXPECT_FALSE(StringOf(info.Result(), "denied").empty()) << String(id).c_str();
@@ -252,14 +252,8 @@ namespace BECore::Tests {
             StringView id;
             StringView argument;
         };
-        const Attempt attempts[] = {{"file.quit", {}},
-                                    {"terminal.newChat", {}},
-                                    {"project.open", {}},
-                                    {"mcpConnect.stop", {}},
-                                    {"mcpConnect.copySetup", {}},
-                                    {"mcpConnect.revoke", "agent-1"},
-                                    {"preferences.rebind", "edit.undo"},
-                                    {"mode.toggle", {}}};
+        const Attempt attempts[] = {{"file.quit", {}},   {"terminal.newChat", {}}, {"project.open", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}}, {"mcpConnect.revoke", "agent-1"},
+                                    {"todo.signIn", {}}, {"mode.toggle", {}}};
         CommandRecorder recorder;
         for (const Attempt& attempt : attempts) {
             const String params = attempt.argument.empty() ? Format(R"({{"id":"{}"}})", attempt.id) : Format(R"({{"id":"{}","argument":"{}"}})", attempt.id, attempt.argument);

@@ -385,7 +385,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kPreferencesCommit, "preferences.commit", CATEGORY = View);
         /// The Preferences window's Hotkeys tab (config/panels/PreferencesPanel.xml names them). PreferencesPanelModel owns them and runs them only while its panel
         /// is open; rebind, clear and reset take the id of a command of the table as the argument and ignore an unknown or fixed one, the rest take none.
-        /// cancelRebind is also the `closeCommand` of the Rebind Shortcut popup
+        /// rebind also takes `<command id> <chord>` (the chord as ParseKeyChord reads it), which assigns with no key press: a conflict is the dialog's Conflict stage, what
+        /// cannot be done is the message of the tab. cancelRebind is also the `closeCommand` of the Rebind Shortcut popup
         BE_EDITOR_COMMAND(kPreferencesRebind, "preferences.rebind", CATEGORY = View);
         BE_EDITOR_COMMAND(kPreferencesClear, "preferences.clear", CATEGORY = View);
         BE_EDITOR_COMMAND(kPreferencesReset, "preferences.reset", CATEGORY = View);
