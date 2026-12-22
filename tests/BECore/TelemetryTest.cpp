@@ -51,6 +51,40 @@ namespace BECore::Tests {
 
         constexpr TelemetryLimits kSmallPieces{.pieceBytes = 512};
 
+        /// Updates until nothing is due at the time of the clock
+        void Pump(Telemetry& telemetry, const TelemetryTestClock& clock) {
+            constexpr int kEnough = 100;
+            for (int i = 0; i < kEnough; ++i) {
+                telemetry.Update(clock.now);
+            }
+        }
+
+        /// A granted channel with a fake receiver
+        struct SendingChannel {
+            explicit SendingChannel(const TelemetryLimits& limits = {}) {
+                telemetry.Open(MakeTelemetryOptions(clock, limits));
+                telemetry.SetConsent(TelemetryConsent::Granted);
+                fake = &SetFakeTransport(telemetry);
+            }
+
+            void SendLevels(int count) {
+                for (int i = 0; i < count; ++i) {
+                    telemetry.Send(TelemetryTestLevel{.level = i});
+                }
+            }
+
+            /// How long after now the next Update is due
+            std::chrono::milliseconds DueIn() const {
+                const auto due = telemetry.GetNextUpdate();
+                EXPECT_TRUE(due.has_value());
+                return due ? std::chrono::duration_cast<std::chrono::milliseconds>(*due - clock.now) : std::chrono::milliseconds{-1};
+            }
+
+            TelemetryTestClock clock;
+            Telemetry telemetry;
+            FakeTelemetryTransport* fake = nullptr;
+        };
+
     }  // namespace
 
     TEST(TelemetryTest, PieceBytes) {
@@ -195,6 +229,142 @@ namespace BECore::Tests {
             AppendLevels(piece.bytes, levels);
         }
         EXPECT_EQ(levels, (Vector<int64_t>{1, 2}));
+    }
+
+    TEST(TelemetryTest, OfflineThenOnlineDeliversEachPieceOnceInOrder) {
+        SendingChannel channel(kSmallPieces);
+        channel.SendLevels(30);
+        channel.telemetry.Flush();
+        const size_t pieces = channel.telemetry.GetSealedPieces().size();
+        ASSERT_GE(pieces, 3u);
+
+        channel.fake->answer = TelemetryPostResult::Retry;
+        Pump(channel.telemetry, channel.clock);
+        channel.clock.Advance(TelemetryLimits::kDefaultFirstRetryDelay);
+        Pump(channel.telemetry, channel.clock);
+        EXPECT_TRUE(channel.fake->delivered.empty());
+        EXPECT_EQ(channel.telemetry.GetSealedPieces().size(), pieces);
+        ASSERT_EQ(channel.fake->posts.size(), 2u) << "one post per wait";
+        EXPECT_EQ(channel.fake->posts[0].bytes, channel.fake->posts[1].bytes);
+
+        channel.fake->answer = TelemetryPostResult::Sent;
+        channel.clock.Advance(TelemetryLimits::kDefaultMaxRetryDelay);
+        Pump(channel.telemetry, channel.clock);
+        ASSERT_EQ(channel.fake->delivered.size(), pieces);
+        for (size_t i = 0; i < pieces; ++i) {
+            EXPECT_EQ(channel.fake->delivered[i].index, i);
+            EXPECT_EQ(StringView(channel.fake->delivered[i].stream), channel.telemetry.GetStreamId());
+        }
+        EXPECT_EQ(channel.fake->delivered[0].bytes, channel.fake->posts[0].bytes);
+        EXPECT_TRUE(channel.telemetry.GetSealedPieces().empty());
+        EXPECT_FALSE(channel.telemetry.GetNextUpdate().has_value());
+    }
+
+    TEST(TelemetryTest, TheFlushIntervalSealsTheOpenPiece) {
+        SendingChannel channel;
+        EXPECT_FALSE(channel.telemetry.GetNextUpdate().has_value());
+        channel.SendLevels(1);
+        channel.clock.Advance(milliseconds(1000));
+        channel.SendLevels(1);
+        EXPECT_EQ(channel.DueIn(), TelemetryLimits::kDefaultFlushInterval - milliseconds(1000)) << "counted from the first event";
+
+        channel.clock.Advance(channel.DueIn() - milliseconds(1));
+        Pump(channel.telemetry, channel.clock);
+        EXPECT_TRUE(channel.fake->posts.empty());
+
+        channel.clock.Advance(milliseconds(1));
+        Pump(channel.telemetry, channel.clock);
+        ASSERT_EQ(channel.fake->delivered.size(), 1u);
+        EXPECT_EQ(Lines(channel.fake->delivered[0].bytes).size(), 3u);
+    }
+
+    TEST(TelemetryTest, APendingPostIsReadAgainLater) {
+        SendingChannel channel;
+        channel.fake->answer = TelemetryPostResult::Pending;
+        channel.SendLevels(1);
+        channel.telemetry.Flush();
+        Pump(channel.telemetry, channel.clock);
+        EXPECT_EQ(channel.fake->posts.size(), 1u);
+        EXPECT_EQ(channel.DueIn(), Telemetry::kPostPollInterval);
+    }
+
+    TEST(TelemetryTest, TheRetryDelayDoublesUpToItsBound) {
+        SendingChannel channel;
+        channel.fake->answer = TelemetryPostResult::Retry;
+        channel.SendLevels(1);
+        channel.telemetry.Flush();
+
+        std::chrono::seconds expected = TelemetryLimits::kDefaultFirstRetryDelay;
+        for (int attempt = 0; attempt < 10; ++attempt) {
+            Pump(channel.telemetry, channel.clock);
+            EXPECT_EQ(channel.DueIn(), expected) << "after attempt " << attempt;
+            channel.clock.Advance(channel.DueIn());
+            expected = std::min(expected * 2, TelemetryLimits::kDefaultMaxRetryDelay);
+        }
+        EXPECT_EQ(expected, TelemetryLimits::kDefaultMaxRetryDelay);
+    }
+
+    TEST(TelemetryTest, ARefusedPieceIsDroppedAndCounted) {
+        SendingChannel channel;
+        channel.fake->answer = TelemetryPostResult::Refused;
+        channel.SendLevels(3);
+        channel.telemetry.Flush();
+        Pump(channel.telemetry, channel.clock);
+        EXPECT_EQ(channel.fake->posts.size(), 1u);
+        EXPECT_TRUE(channel.telemetry.GetSealedPieces().empty());
+        EXPECT_EQ(channel.telemetry.GetDroppedCount(), 3u);
+    }
+
+    TEST(TelemetryTest, ThePieceWithTheTransportIsNotPushedOut) {
+        SendingChannel channel(TelemetryLimits{.pieceBytes = 512, .storedBytes = 1200});
+        channel.fake->answer = TelemetryPostResult::Pending;
+        channel.SendLevels(1);
+        channel.telemetry.Flush();
+        Pump(channel.telemetry, channel.clock);
+        channel.SendLevels(60);
+        channel.telemetry.Flush();
+        EXPECT_GT(channel.telemetry.GetDroppedCount(), 0u);
+        EXPECT_EQ(channel.telemetry.GetSealedPieces().front().index, 0u);
+
+        channel.fake->answer = TelemetryPostResult::Sent;
+        Pump(channel.telemetry, channel.clock);
+        EXPECT_EQ(channel.fake->delivered.front().index, 0u);
+        EXPECT_TRUE(channel.telemetry.GetSealedPieces().empty());
+    }
+
+    TEST(TelemetryTest, PiecesWaitWithoutATransport) {
+        TelemetryTestClock clock;
+        Telemetry telemetry;
+        telemetry.Open(MakeTelemetryOptions(clock));
+        telemetry.SetConsent(TelemetryConsent::Granted);
+        telemetry.Send(TelemetryTestLevel{});
+        telemetry.Flush();
+        telemetry.Update(clock.now);
+        EXPECT_EQ(telemetry.GetSealedPieces().size(), 1u);
+        EXPECT_FALSE(telemetry.GetNextUpdate().has_value());
+    }
+
+    TEST(TelemetryTest, WhatAnHttpAnswerMeans) {
+        for (const int status : {200, 204}) {
+            EXPECT_EQ(TelemetryPostResultForHttp(status), TelemetryPostResult::Sent) << status;
+        }
+        for (const int status : {0, 429, 500, 503}) {
+            EXPECT_EQ(TelemetryPostResultForHttp(status), TelemetryPostResult::Retry) << status;
+        }
+        for (const int status : {301, 400, 403, 409, 413}) {
+            EXPECT_EQ(TelemetryPostResultForHttp(status), TelemetryPostResult::Refused) << status;
+        }
+    }
+
+    TEST(TelemetryTest, AnUpdateWithNothingDueAllocatesNothing) {
+        SendingChannel channel;
+        channel.SendLevels(1);
+        channel.telemetry.Update(channel.clock.now);
+
+        ExpectNoAllocations([&] {
+            channel.telemetry.Update(channel.clock.now);
+            EXPECT_TRUE(channel.telemetry.GetNextUpdate().has_value());
+        });
     }
 
     TEST(TelemetryTest, AWarmSendAllocatesNothing) {

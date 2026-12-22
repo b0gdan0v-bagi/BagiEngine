@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Telemetry/ITelemetryTransport.h>
 #include <BECore/Telemetry/Telemetry.h>
 #include <BECore/Types/Types.h>
 #include <chrono>
@@ -15,6 +16,39 @@ namespace BECore::Tests {
         BE_REFLECT_FIELD int32_t level = 0;
         BE_REFLECT_FIELD String name;
     };
+
+    /// A receiver a test drives by hand: every Start is kept, and Poll answers `answer`
+    class FakeTelemetryTransport final : public ITelemetryTransport {
+    public:
+        struct Post {
+            String stream;
+            uint32_t index = 0;
+            String bytes;
+        };
+
+        void Start(const TelemetryPiece& piece) override {
+            posts.push_back(Post{.stream = piece.stream, .index = piece.index, .bytes = piece.bytes});
+        }
+
+        TelemetryPostResult Poll() override {
+            if (answer == TelemetryPostResult::Sent) {
+                delivered.push_back(posts.back());
+            }
+            return answer;
+        }
+
+        TelemetryPostResult answer = TelemetryPostResult::Sent;
+        Vector<Post> posts;
+        Vector<Post> delivered;
+    };
+
+    /// Hands a fake to the channel, which owns it from then on
+    inline FakeTelemetryTransport& SetFakeTransport(Telemetry& telemetry) {
+        UniquePtr<FakeTelemetryTransport> transport = MakeUnique<FakeTelemetryTransport>();
+        FakeTelemetryTransport& fake = *transport;
+        telemetry.SetTransport(std::move(transport));
+        return fake;
+    }
 
     /// A clock a test moves by hand; it outlives the channel that reads it
     struct TelemetryTestClock {

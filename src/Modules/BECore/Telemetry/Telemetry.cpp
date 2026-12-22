@@ -86,6 +86,9 @@ namespace BECore {
             ++_dropped;
             return;
         }
+        if (_pieceEvents == 0) {
+            _sealAt = Now() + _limits.flushInterval;
+        }
         _piece.append(_line);
         ++_pieceEvents;
     }
@@ -109,6 +112,66 @@ namespace BECore {
         _piece.push_back('\n');
     }
 
+    void Telemetry::SetTransport(UniquePtr<ITelemetryTransport> transport) {
+        _transport = std::move(transport);
+        _posting = false;
+        _retryAt = {};
+        _retryDelay = {};
+    }
+
+    void Telemetry::Update(Clock::time_point now) {
+        if (!IsRecording()) {
+            return;
+        }
+        if (_pieceEvents > 0 && now >= _sealAt) {
+            Seal();
+        }
+        if (_posting) {
+            const TelemetryPostResult result = _transport->Poll();
+            if (result == TelemetryPostResult::Pending) {
+                _pollAt = now + kPostPollInterval;
+                return;
+            }
+            FinishPost(result, now);
+        }
+        if (_transport && !_sealed.empty() && now >= _retryAt) {
+            _transport->Start(_sealed.front());
+            _posting = true;
+            _pollAt = now + kPostPollInterval;
+        }
+    }
+
+    Optional<Telemetry::Clock::time_point> Telemetry::GetNextUpdate() const {
+        Optional<Clock::time_point> due;
+        if (!IsRecording()) {
+            return due;
+        }
+        if (_pieceEvents > 0) {
+            due = _sealAt;
+        }
+        if (_transport && !_sealed.empty()) {
+            const Clock::time_point post = _posting ? _pollAt : _retryAt;
+            due = due ? std::min(*due, post) : post;
+        }
+        return due;
+    }
+
+    void Telemetry::FinishPost(TelemetryPostResult result, Clock::time_point now) {
+        _posting = false;
+        if (result == TelemetryPostResult::Retry) {
+            _retryDelay = _retryDelay.count() == 0 ? _limits.firstRetryDelay : std::min(_retryDelay * 2, _limits.maxRetryDelay);
+            _retryAt = now + _retryDelay;
+            return;
+        }
+        if (result == TelemetryPostResult::Refused) {
+            LOG_WARNING("[Telemetry] the receiver refused piece {} with {} events", _sealed.front().index, _sealed.front().events);
+            _dropped += _sealed.front().events;
+        }
+        _retryAt = {};
+        _retryDelay = {};
+        RemoveSealed(0);
+    }
+
     void Telemetry::Flush() {
         Seal();
     }
@@ -126,12 +189,17 @@ namespace BECore {
     }
 
     void Telemetry::TrimToCap() {
-        while (_sealedBytes > _limits.storedBytes && !_sealed.empty()) {
-            const TelemetryPiece& oldest = _sealed.front();
-            _sealedBytes -= oldest.bytes.size();
-            _dropped += oldest.events;
-            _sealed.erase(_sealed.begin());
+        // A piece that is with the transport is not pushed out: its answer is still to come
+        const size_t oldest = _posting ? 1 : 0;
+        while (_sealedBytes > _limits.storedBytes && _sealed.size() > oldest) {
+            _dropped += _sealed[oldest].events;
+            RemoveSealed(oldest);
         }
+    }
+
+    void Telemetry::RemoveSealed(size_t position) {
+        _sealedBytes -= _sealed[position].bytes.size();
+        _sealed.erase(_sealed.begin() + position);
     }
 
     void Telemetry::DropQueued() {
@@ -139,6 +207,9 @@ namespace BECore {
         _pieceEvents = 0;
         _sealed.clear();
         _sealedBytes = 0;
+        _posting = false;
+        _retryAt = {};
+        _retryDelay = {};
     }
 
 }  // namespace BECore

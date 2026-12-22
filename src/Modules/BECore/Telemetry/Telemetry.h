@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Telemetry/ITelemetryTransport.h>
 #include <BECore/Telemetry/TelemetryConsent.h>
 #include <BECore/Telemetry/TelemetryLimits.h>
 #include <BECore/Telemetry/TelemetryPiece.h>
@@ -18,7 +19,7 @@ namespace BECore {
         String app;
         String appVersion;
         TelemetryLimits limits;
-        /// The time base of the events' `t`; empty: std::chrono::steady_clock
+        /// The time base of the events' `t`, of the flush interval and of the retries, the one Update() is told; empty: std::chrono::steady_clock
         MoveOnlyFunction<std::chrono::steady_clock::time_point()> clock;
     };
 
@@ -30,6 +31,9 @@ namespace BECore {
     class Telemetry {
     public:
         using Clock = std::chrono::steady_clock;
+
+        /// How often Update() is due while a post is pending: nothing announces the answer
+        static constexpr std::chrono::milliseconds kPostPollInterval{250};
 
         Telemetry();
         Telemetry(const Telemetry&) = delete;
@@ -55,6 +59,15 @@ namespace BECore {
                 SendRecord(T::GetStaticTypeName(), [&record](JsonWriter& writer) { record.WriteJson(writer); });
             }
         }
+
+        /// Where the sealed pieces go; without one they wait
+        void SetTransport(UniquePtr<ITelemetryTransport> transport);
+
+        /// Seals the open piece when its interval has passed, reads the pending post and starts the oldest piece that waits. @p now is on the clock of TelemetryOptions.
+        void Update(Clock::time_point now);
+
+        /// When Update() is next due, a moment in the past meaning at once; empty while nothing waits for it
+        [[nodiscard]] Optional<Clock::time_point> GetNextUpdate() const;
 
         /// Seals the open piece now
         void Flush();
@@ -96,6 +109,8 @@ namespace BECore {
         void Seal();
         void TrimToCap();
         void DropQueued();
+        void FinishPost(TelemetryPostResult result, Clock::time_point now);
+        void RemoveSealed(size_t position);
 
         bool _open = false;
         TelemetryConsent _consent = TelemetryConsent::NotAsked;
@@ -111,11 +126,18 @@ namespace BECore {
         String _line;
         String _piece;  // the open piece: its start line and the events so far
         uint32_t _pieceEvents = 0;
+        Clock::time_point _sealAt{};  // of the open piece; meaningful while it has events
         uint32_t _nextIndex = 0;
 
         Vector<TelemetryPiece> _sealed;
         size_t _sealedBytes = 0;
         uint64_t _dropped = 0;
+
+        UniquePtr<ITelemetryTransport> _transport;
+        bool _posting = false;                // the front of _sealed is with the transport
+        Clock::time_point _pollAt{};          // when a pending post is read again
+        Clock::time_point _retryAt{};         // no post starts before it
+        std::chrono::seconds _retryDelay{0};  // the last one, 0 after a final answer
     };
 
 }  // namespace BECore

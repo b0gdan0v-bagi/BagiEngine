@@ -10,10 +10,14 @@ namespace BECore {
         static constexpr size_t kDefaultPieceBytes = 64 * 1024;
         static constexpr size_t kDefaultStoredBytes = 1024 * 1024;
         static constexpr std::chrono::seconds kDefaultFlushInterval{120};
+        static constexpr std::chrono::seconds kDefaultFirstRetryDelay{30};
+        static constexpr std::chrono::seconds kDefaultMaxRetryDelay{3600};
 
-        size_t pieceBytes = kDefaultPieceBytes;                      ///< one piece, its start line included
-        size_t storedBytes = kDefaultStoredBytes;                    ///< the sealed pieces that wait, together
-        std::chrono::seconds flushInterval = kDefaultFlushInterval;  ///< from a piece's first event to its seal
+        size_t pieceBytes = kDefaultPieceBytes;                          ///< one piece, its start line included
+        size_t storedBytes = kDefaultStoredBytes;                        ///< the sealed pieces that wait, together
+        std::chrono::seconds flushInterval = kDefaultFlushInterval;      ///< from a piece's first event to its seal
+        std::chrono::seconds firstRetryDelay = kDefaultFirstRetryDelay;  ///< doubles after every further Retry
+        std::chrono::seconds maxRetryDelay = kDefaultMaxRetryDelay;
     };
 
 }  // namespace BECore
