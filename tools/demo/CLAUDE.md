@@ -10,6 +10,7 @@ build/macos-debug/bin/BagiDemo            # Play mode, on the showcase (a GPU wi
 build/macos-debug/bin/BagiDemo --catalog  # the components; --editor edits it (Ctrl+Shift+E switches)
 build/macos-debug/bin/BagiDemo --tutorial # the tour of the catalog starts at once
 build/macos-debug/bin/BagiDemo --board    # also --physics, --physics3d (a GPU window)
+build/macos-debug/bin/BagiDemo --catalog --telemetry=<folder>  # the feedback button works; what is sent waits in <folder>/telemetry/
 ```
 
 The macOS app of the editor: `export.py build --project . --target BagiDemo --config release --app --chat` (`tools/export/CLAUDE.md`). The editor in a browser: preset `web-editor` (`tools/web/CLAUDE.md`).
@@ -22,6 +23,7 @@ The macOS app of the editor: `export.py build --project . --target BagiDemo --co
 - `Skeleton` (`Puppet`): the file and picture are the engine's `assets/skeleton/`; the `Puppet*` sprites are rows of the demo's `TextureLibrary.xml`.
 - `Shaders`: the stock sprite materials (`Material/CLAUDE.md`). `Dissolve` is an inline looping clip that no toggle stops (a Save of a run takes its `material.x`). `SpriteFlash` **stays first in the file**: `DemoBindings.xml` calls `Play` of the first `AnimationPlayerComponent` of the scene, and `Flash` is plain until a Burst.
 - `Panel`: a `SceneView` canvas, so it scales with the editor's viewport. Nothing answers the text field `NameField`; it sits near the top for a phone's keyboard.
+- `Feedback` is the engine's form (`Telemetry/CLAUDE.md`, "The form") behind the panel's `FeedbackButton`. `--telemetry=<folder>` is the developer's consent: `DemoGame` opens the channel on that folder. Without it the channel stays closed and the button only logs a warning; a headless or manual-clock run is suppressed, so it has no form either. The demo has no transport.
 - `Bindings` runs `config/DemoBindings.xml` (`Bindings/CLAUDE.md`); `Tutorial` is the screen of the tour, empty until it runs (`Tutorial/CLAUDE.md`, "The screen").
 
 ## The board scene

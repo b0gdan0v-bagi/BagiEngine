@@ -929,11 +929,21 @@
                         <component type="UITextFieldComponent" bind="demoName" placeholder="Your name" maxLength="16" />
                       </components>
                     </element>
-                    <element type="UIElement" name="Burst" height="56" fontSize="24" color="214,110,52,255" cornerRadius="10">
-                      <components>
-                        <component type="UITextComponent" text="Burst" align="Center" verticalAlign="Center" wrap="false" />
-                        <component type="UIInputClicker" action="DemoBurst" />
-                      </components>
+                    <element type="UIElement" name="ButtonRow" height="56" layout="Stack" direction="Horizontal" spacing="10">
+                      <children>
+                        <element type="UIElement" name="Burst" flex="1" height="100%" fontSize="24" color="214,110,52,255" cornerRadius="10">
+                          <components>
+                            <component type="UITextComponent" text="Burst" align="Center" verticalAlign="Center" wrap="false" />
+                            <component type="UIInputClicker" action="DemoBurst" />
+                          </components>
+                        </element>
+                        <element type="UIElement" name="FeedbackButton" flex="1" height="100%" fontSize="24" color="62,66,84,255" cornerRadius="10">
+                          <components>
+                            <component type="UITextComponent" text="{#feedback.open}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit" />
+                            <component type="UIInputClicker" action="FeedbackOpen" />
+                          </components>
+                        </element>
+                      </children>
                     </element>
                     <element type="UIElement" name="Animate" height="56" layout="Stack" direction="Horizontal" padding="12,6,12,6" spacing="8" crossAlign="Center" color="58,74,118,255" cornerRadius="10">
                       <components>
@@ -969,6 +979,13 @@
               </elements>
             </component>
             <component type="DemoControlsComponent" emitterNode="Fountain" />
+          </components>
+        </node>
+        <!-- The engine's feedback form (BECore/Telemetry/CLAUDE.md, "The form"); it opens only while the channel is open, which the demo's telemetry flag does -->
+        <node name="Feedback" layer="90">
+          <components>
+            <component type="TelemetryFeedbackComponent" />
+            <component type="UICanvasComponent" source="assets/ui/feedback.ui.xml" space="Screen" scaleMode="ScaleWithScreen" referenceWidth="1280" referenceHeight="720" minScale="0.7" useSafeArea="true" modal="true" visible="false" />
           </components>
         </node>
         <!-- The screen of the demo's tour, over everything; it shows nothing until the tour runs (DemoTutorial.xml) -->

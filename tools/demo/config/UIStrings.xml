@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) of the buttons of the board scene, of the panel of the physics scene, of the title and the hint of the showcase scene, of the object count of the stress scenes and of the labels of the scene `StressUi` (the strings of tools/stress/config/UIStrings.xml).
+<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) of the buttons of the board scene, of the panel of the physics scene, of the title and the hint of the showcase scene, of the object count of the stress scenes, of the feedback form of the catalog (assets/ui/feedback.ui.xml) and its button, and of the labels of the scene `StressUi` (the strings of tools/stress/config/UIStrings.xml).
      English is the default. -->
 <UIStrings default="en">
     <language id="en">
@@ -18,6 +18,14 @@
         <string key="demo.physics3d.portion" text="Portion"/>
         <string key="demo.physics3d.hint" text="Click the field to pour balls, crates, capsules and crystals there."/>
         <string key="demo.stress.objects" text="Objects"/>
+        <string key="feedback.open" text="Feedback"/>
+        <string key="feedback.title" text="Tell the developers"/>
+        <string key="feedback.hint" text="What happened?"/>
+        <string key="feedback.note" text="A screenshot, the last log lines and the state of the demo go with your text."/>
+        <string key="feedback.send" text="Send"/>
+        <string key="feedback.cancel" text="Close"/>
+        <string key="feedback.saved" text="Saved, it will be sent."/>
+        <string key="feedback.failed" text="The message could not be saved."/>
         <string key="stress.label.0" text="Frame budget"/>
         <string key="stress.label.1" text="Draw calls"/>
         <string key="stress.label.2" text="Glyph atlas"/>
@@ -51,6 +59,14 @@
         <string key="demo.physics3d.portion" text="Порция"/>
         <string key="demo.physics3d.hint" text="Нажмите на поле, и туда посыплются шары, ящики, капсулы и кристаллы."/>
         <string key="demo.stress.objects" text="Объектов"/>
+        <string key="feedback.open" text="Отзыв"/>
+        <string key="feedback.title" text="Сообщить разработчикам"/>
+        <string key="feedback.hint" text="Что случилось?"/>
+        <string key="feedback.note" text="Вместе с текстом отправятся снимок экрана, последние строки журнала и состояние демо."/>
+        <string key="feedback.send" text="Отправить"/>
+        <string key="feedback.cancel" text="Закрыть"/>
+        <string key="feedback.saved" text="Сохранено, будет отправлено."/>
+        <string key="feedback.failed" text="Не удалось сохранить сообщение."/>
         <string key="stress.label.0" text="Бюджет кадра"/>
         <string key="stress.label.1" text="Вызовы отрисовки"/>
         <string key="stress.label.2" text="Атлас глифов"/>

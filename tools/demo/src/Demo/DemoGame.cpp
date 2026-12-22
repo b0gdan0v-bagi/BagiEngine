@@ -5,7 +5,9 @@
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Telemetry/Telemetry.h>
 #include <BECore/UI/UIValueText.h>
+#include <BECore/Utils/EngineVersion.h>
 #include <Demo/DemoNames.h>
 #include <Events/InputEvents.h>
 #include <Generated/DemoGame.gen.hpp>
@@ -19,6 +21,17 @@ namespace BECore::Demo {
         // Strict values, as ReadBindings reads: a release reads the cooked file
         const CookableConfig<BindingsDocument> kBindingsCooker{DemoNames::bindingsConfig, true};
         const CookableConfig<BindingsDocument> kBoardBindingsCooker{DemoBoardNames::bindingsConfig, true};
+
+        /// The flag is the developer's consent: without it the channel stays closed and nothing is written
+        void OpenTelemetry() {
+            const Optional<StringView> folder = CoreManager::GetCommandLine().FindValue(DemoNames::telemetryFlag);
+            Telemetry& telemetry = CoreManager::GetTelemetry();
+            if (!folder || folder->empty() || telemetry.IsOpen()) {
+                return;
+            }
+            telemetry.Open({.directory = Path(*folder), .app = "BagiDemo", .appVersion = String(kEngineVersion.data(), kEngineVersion.size())});
+            telemetry.SetConsent(TelemetryConsent::Granted);
+        }
 
     }  // namespace
 
@@ -45,6 +58,7 @@ namespace BECore::Demo {
     }
 
     void DemoGame::Start() {
+        OpenTelemetry();
         _control.NoteChange();
         Subscribe<InputEvents::ActionEvent, &DemoGame::OnAction>(this);
     }

@@ -6,7 +6,7 @@ The app's channel to its makers: `Telemetry` (`Telemetry.h`) takes typed records
 
 ## How an app uses it
 
-`CoreManager::GetTelemetry()` is the channel the engine drives. The app only opens it, in `IApp::Initialize`, and later passes the player's answer to `SetConsent`:
+`CoreManager::GetTelemetry()` is the channel the engine drives. The app only opens it, in its first `IApp::Start` (`Open` closes an open channel first), and later passes the player's answer to `SetConsent`:
 
 ```cpp
 CoreManager::GetTelemetry().Open({.directory = saveFolder, .app = "Name", .appVersion = version});
