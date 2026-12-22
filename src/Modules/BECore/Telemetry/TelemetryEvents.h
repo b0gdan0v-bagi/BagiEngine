@@ -63,7 +63,7 @@ namespace BECore {
     /// A crash or a failed assertion of an earlier run, recorded by the run that found its report
     struct TelemetryCrash {
         BE_EVENT(TelemetryCrash)
-        BE_REFLECT_FIELD String kind;    // "signal", "exception" (Windows), "assert" or "fatal"
+        BE_REFLECT_FIELD String kind;    // "signal", "exception" (Windows), "assert", "fatal"; a page's: "error", "rejection", "abort"
         BE_REFLECT_FIELD String reason;  // the signal or the exception code; for an assertion its site, expression and message
         BE_REFLECT_FIELD String stream;  // of the run that failed
         BE_REFLECT_FIELD int64_t started = 0;
