@@ -220,20 +220,24 @@ namespace BECore::Tests {
         EXPECT_TRUE(failures.names.empty());
     }
 
-    TEST_F(ConfigHotReloadTest, ANewFileARemovedFileAndAFileNoConfigOwnsEmitNothing) {
+    TEST_F(ConfigHotReloadTest, ARemovedFileAndAFileThatIsNoConfigEmitNothing) {
         StartOnFake();
         ChangeRecorder recorder;
-        WriteFile(_dir / "NewConfig.xml", "<NewConfig/>\n");
+        FailureRecorder failures;
         WriteFile(_dir / "notes.txt", "text");
+        WriteFile(_dir / "Fresh.xml.tmp", "<Fresh/>\n");
         const auto removed = RemoveFile(_dir / "OtherConfig.xml");
         ASSERT_TRUE(removed) << removed.error().c_str();
 
-        _fake->Emit(_dir / "NewConfig.xml");
         _fake->Emit(_dir / "notes.txt");
+        _fake->Emit(_dir / "Fresh.xml.tmp");
         PostAndSettle(_dir / "OtherConfig.xml");
 
         EXPECT_TRUE(recorder.names.empty());
-        EXPECT_EQ(HotValue(), "one");
+        ASSERT_EQ(failures.names.size(), 1u) << "the removed file of a loaded config only";
+        EXPECT_EQ(failures.names[0], "OtherConfig"_intern);
+        EXPECT_FALSE(_manager.HasConfig("Fresh"_intern));
+        EXPECT_FALSE(_manager.HasConfig("notes"_intern));
         EXPECT_TRUE(_manager.HasConfig("OtherConfig"_intern)) << "the loaded document stays";
     }
 
