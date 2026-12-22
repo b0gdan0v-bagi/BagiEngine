@@ -1,24 +1,31 @@
 # What this server cannot do
 
-When the person asks for one of these, say so and say what they do themselves. Do not look for another tool that might do it.
+What a person can do in the editor and the app you can too, but for what this page names. When they ask for one of these, say so and say what they do themselves. Do not look for another tool that might do it.
+
+## The person's alone
+<!-- keywords: cannot, limits, sign in, token, terminal, update, money -->
+
+- Signing in, anything that spends their money (a provider that charges), issuing and revoking tokens (so stopping the MCP server too), the terminal and the chats, which run any program, the program that opens their files, and updating the editor: those are their accounts and their machine.
+- Saving or discarding edits that are not yours, and deleting a scene or a file you did not make: that is their work. Ask first.
 
 ## Files, scenes and projects
 <!-- keywords: cannot, limits, import, new file, project -->
 
-- A file of this machine comes into the assets with `asset_import` (topic `content`, recipe "Bring a file in"): a picture, sound, font or model (a `.glb` is read by the engine's import first, `model_check` checks one without importing), never a replacement of a file; `asset_delete` removes a file of the app's `assets/` that nothing uses, and only one you made or were asked to remove. Another kind of file, and a file you do not have a path to, is the person's: ask them.
-- A new screen, bindings document or config of a known type is `doc_open` with `create` (topic `tools`); a node file is made from a node of the scene (`sceneEditor.newNodeFile`, topic `nodefiles`), a scene with `scene.new`. No other content file can be made from nothing: a material, a strings file or a config the program has no type for is the person's to create.
+- A file of this machine comes into the assets with `asset_import` (topic `content`, recipe "Bring a file in"): a picture, sound, font or model (a `.glb` is read by the engine's import first, `model_check` checks one without importing), never a replacement of a file; `asset_delete` removes a file of the app's `assets/` that nothing uses, and only one you made or were asked to remove. A file you do not have a path to is theirs: ask for the path.
+- A new screen, bindings document or config of a known type is `doc_open` with `create` (topic `tools`); a node file is made from a node of the scene (`sceneEditor.newNodeFile`, topic `nodefiles`), a scene with `scene.new`. The editor makes no other content file from nothing, for a person either: a material, a strings file or a config the program has no type for.
 - The demo's editor app has no projects at all: nothing to make, open or export (`editor_commands(id="project.new")` says `available: false`). What is saved goes to this editor's own local folder for this engine version only, and an update starts again from the shipped content, so tell the person when they want to keep a result. An app of their own is made in the plain BagiEngine editor, a separate program: its Mac app is at https://engine.bagiz.dev/editor-macos/ for approved accounts of that site, and the demo editor's File, Get the editor to make an app... opens that page.
 - The manifest is a document (`doc_open(path="project.xml")`, topic `format`): its name, start scene and description, not the stamped versions, and not under `--content-overlay`. A bindings document takes rules (topic `bindings`); point a `BindingsComponent` at it.
+- Quitting and restarting the editor, and opening or making a project, are rows you run (topic `format`).
 
 ## The running app
 <!-- keywords: click, type, press, play, cannot, app input, hear, sound -->
 
 - You can play(), step(), ui_click(), ui_type(), click_at(), drag_at(), scene_click(), key_down(), input_action(), ui_tree(), screenshot(), audio_state() and log_since(): you click and drag in the running app, type into its text fields, press its keys and actions, see it, read what it played and read its log.
-- You cannot hear a sound: audio_state() says which clip and bus were asked for; ask the person to judge how it sounds.
+- You cannot hear a sound, having no ears: audio_state() says which clip and bus were asked for; ask the person to judge how it sounds.
 
 ## Making and changing things
 <!-- keywords: generate art, picture, new component, action, app state, c++, script input -->
 
-- No tool generates a picture or a sound. The Generate panel's rows (`editor_commands(group="artgen")`) work through a service the person sets up; ask the person whether to use it.
-- No new component type, action or app state for a client: that is C++. A data-only app gets its rules from bindings and scripts, a C++ app from its own code (topic `start`, recipe "Which app is open").
-- A script hears a key or a gamepad only as an action or axis of `config/InputActions.xml` (topic `scripts`, recipe "Keyboard input"), never a raw key or a swipe.
+- Pictures, sounds and models are generated by the Generate panel's rows (`editor_commands(group="artgen")`; topic `commands`, "Long rows") through its service. A provider that charges is the person's to pick, and ask before anything that costs money.
+- No new component type, action or app state for a client: that is C++, and the editor adds none for a person either. A data-only app gets its rules from bindings and scripts, a C++ app from its own code (topic `start`, recipe "Which app is open").
+- A script hears a key or a gamepad only as an action or axis of `config/InputActions.xml` (topic `scripts`, recipe "Keyboard input"), never a raw key or a swipe. You add one: doc_open(path="config/InputActions.xml"), doc_list_insert(document="config:InputActions", path="actions", value={"action": "Fire", "key": "F"}), doc_save; it applies at once.

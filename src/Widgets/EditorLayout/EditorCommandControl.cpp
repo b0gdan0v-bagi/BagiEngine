@@ -520,8 +520,9 @@ namespace BECore {
                 // A switch of the run mode is no request to the application: it waits in the widget manager for the end of the frame
                 closing = listener.Heard() || (ending != nullptr && ending->ending == EditorEnding::Play && CoreManager::GetWidgetManager().HasPendingMode());
             }
-            call.DeferFrames(1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId, longRow, operationBefore,
-                                 ending = closing ? ending : nullptr, reconnect](ControlCall& done) {
+            const bool failed = ending != nullptr && !closing && !ending->failurePanel.empty();
+            call.DeferFrames(1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId = failed ? String(ending->failurePanel) : panelId,
+                                 longRow, operationBefore, ending = closing ? ending : nullptr, reconnect](ControlCall& done) {
                 const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
                 if (longRow != nullptr) {
                     Optional<String> job;

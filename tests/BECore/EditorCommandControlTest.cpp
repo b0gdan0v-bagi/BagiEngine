@@ -59,7 +59,7 @@ namespace BECore::Tests {
         /// A panel that names one button and an open command, and is open as the test says
         class FakePanel : public IPanelControl {
         public:
-            FakePanel() : _commands{String(kOpener), String(kButton)}, _openCommand(kOpener) {}
+            explicit FakePanel(StringView id = "FakePanel") : _id(id), _commands{String(kOpener), String(kButton)}, _openCommand(kOpener) {}
 
             bool open = false;
 
@@ -90,7 +90,7 @@ namespace BECore::Tests {
 
         private:
             PanelDataSources _sources;
-            String _id = "FakePanel";
+            String _id;
             String _title = "Fake Panel";
             Vector<String> _commands;
             String _openCommand;
@@ -334,11 +334,14 @@ namespace BECore::Tests {
             EXPECT_EQ(Run(params).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(params).c_str();
         }
 
-        // The model refuses a folder that does not open, and asks for nothing
+        // The model refuses a folder that does not open, and asks for nothing; the answer names the panel that says why
+        FakePanel why("NewAppPanel");
+        const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(why);
         const ControlReply refused = Run(R"({"id":"project.open","argument":"/some/project","discard":true})");
         ASSERT_TRUE(refused.IsOk()) << refused.Text().data();
         EXPECT_FALSE(MemberOf(refused.Result(), "closing").IsValid());
         EXPECT_FALSE(MemberOf(refused.Result(), "reconnect").IsValid());
+        EXPECT_EQ(StringOf(MemberOf(refused.Result(), "panel"), "id"), "NewAppPanel");
 
         recorder.asksToEnd = true;
         const ControlReply opened = Run(R"({"id":"project.open","argument":"/some/project","discard":true})");

@@ -270,7 +270,7 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
     def editor_commands(group: str | None = None, query: str | None = None, id: str | None = None) -> dict[str, Any]:
         """The command rows of the editor (menus, toolbar, palette). No argument: the groups and their counts. group or query: the rows {id, label}, at most 50.
 
-        id: one row, with its argument, chord, enabled, the panel it belongs to and, for a long row, the bindings to watch. A row that is the person's alone is not listed.
+        id: one row, with its argument, chord, enabled, the panel it belongs to and, for a long row, the bindings to watch. A row for the person alone is not listed.
         """
         params = {name: value for name, value in (("group", group), ("query", query), ("id", id)) if value is not None}
         return call("editor_commands", params)
@@ -293,7 +293,7 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
     def editor_panels(id: str | None = None, bind: str | None = None, since: str | None = None) -> dict[str, Any]:
         """The editor's panels and their fields. No argument: the panels {id, open, title}. id: the controls (bind, kind, value, enabled, shown, help), read-outs, state and a version.
 
-        bind: one binding, a table's rows too. since: a version; waits a few frames for it to move. A panel that is the person's alone is not listed.
+        bind: one binding, a table's rows too. since: a version; waits a few frames for it to move. A panel for the person alone is not listed.
         """
         params = {name: value for name, value in (("id", id), ("bind", bind), ("since", since)) if value is not None}
         return call("editor_panels", params)

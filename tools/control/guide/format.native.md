@@ -4,3 +4,8 @@ Whether this editor has File, New app... is the row `project.new`: read `editor_
 <!-- keywords: new app, new project, open project, make a project, switch project -->
 
 Only where `editor_commands(id="project.new")` says `available`. Make one: `editor_command(id="project.new")`, then `editor_panel_set` on `NewAppPanel` (`newApp.name`, `newApp.folder` as a full path, `newApp.templateIndex` by the template's name), then `editor_command(id="project.new.create", argument=...)`: `here` opens it in place of this editor, `only` just makes it. Open one with `editor_command(id="project.open", argument="/full/path")`, which also replaces this editor. Unsaved edits are `unsaved_changes`: save first. An answer with `closing` means the editor is restarting: wait a few seconds, then call `status`. Without it nothing was opened: `editor_panels(id="NewAppPanel")` says why in `newApp.error` or `newApp.openError`, and `project.open.close` closes that popup.
+
+## Quit and restart
+<!-- keywords: quit, restart, close the editor, reconnect, discard, mode.toggle -->
+
+`editor_command(id="file.quit")` ends the editor and `file.restart` starts it again on the same port and token; `mode.toggle` goes to the Play run mode and back. They, and opening a project, are `unsaved_changes` over unsaved edits: save first, or pass `discard: true` when the person said the edits may go. The answer says in `closing` what ends and in `reconnect` how to reach an editor again.

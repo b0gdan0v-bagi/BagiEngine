@@ -8,13 +8,18 @@ A panel holds fields a person types into, and buttons. `editor_commands(id=...)`
 ## Reading a panel
 <!-- keywords: editor_panels, read a panel, list panels, controls, readouts, state, version -->
 
-1. `editor_panels()` lists the panels you may use: `id`, `open`, `title`. A panel that is the person's alone (the chat, the terminal) is not listed, nor is one that names no field.
+1. `editor_panels()` lists the panels you may use: `id`, `open`, `title`. A panel for the person alone (the chats, which run any program) is not listed, nor is one that names no field.
 2. `editor_panels(id="StringTablePanel")` reads one: `controls` (`bind`, `kind`: text, bool, number or choice, `value`, `enabled`, `shown`, `help`, `min`, `max`, `values`), `readouts` (what it shows), `state` (the flags its buttons depend on, such as `strings.canSave`), `tables` and a `version`. `editor_panels(id=..., bind="strings.dirty")` reads one binding, a table's first rows too.
 ## Setting a field and pressing a button
 <!-- keywords: editor_panel_set, set a field, press a button, bind, value, panel_closed -->
 
 3. `editor_panel_set(id, bind, value)` sets a control as typing in it does: a string for a text or a choice (its text, never an index), a boolean for a check box, a number for a number (clamped to `min` and `max`). The answer is the value read back and the new `version`.
 4. A button runs with `editor_command`. The panel has to be open, or it is `panel_closed`; the editor never opens one for you.
+
+## Keyboard shortcuts
+<!-- keywords: rebind, hotkey, shortcut, key binding, preferences, chord -->
+
+With the Preferences window open (`editor_command(id="view.preferences")` shows and hides it), `editor_command(id="preferences.rebind", argument="scene.save Ctrl+Alt+S")` gives a command a chord; `preferences.clear` and `preferences.reset` with a command id remove it or bring the default back. A chord that is taken or reserved changes nothing.
 
 ## Refused fields and waiting
 <!-- keywords: control_disabled, control_hidden, enabled, since, version, wait, panel field refused -->

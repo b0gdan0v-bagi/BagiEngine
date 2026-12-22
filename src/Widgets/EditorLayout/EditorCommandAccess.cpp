@@ -27,7 +27,7 @@ namespace BECore {
             {"file.quit", {}, EditorEnding::Quit, "The editor quits, and its servers, its chats and a running export end with it."},
             {"file.restart", {}, EditorEnding::Restart, "The editor restarts, and its chats and a running export end."},
             {"mode.toggle", {}, EditorEnding::Play, "The editor's panels and their commands are gone: the program is in the Play run mode."},
-            {"project.open", {}, EditorEnding::Restart, kOtherProjectClosing},
+            {"project.open", {}, EditorEnding::Restart, kOtherProjectClosing, "NewAppPanel"},
             {"project.new.create", ProjectCreateArgs::kHere, EditorEnding::Restart, kOtherProjectClosing},
         };
 

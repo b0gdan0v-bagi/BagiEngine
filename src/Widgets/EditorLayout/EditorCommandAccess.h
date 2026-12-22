@@ -32,6 +32,8 @@ namespace BECore {
         EditorEnding ending = EditorEnding::Quit;
         /// One sentence for the agent: what ends with the editor
         StringView closing;
+        /// The panel that says why the row ended nothing, when it is not the row's own: the answer names it then
+        StringView failurePanel{};
     };
 
     /// The ending row @p id runs as with @p argument (empty for none), or nullptr
