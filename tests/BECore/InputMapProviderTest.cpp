@@ -5,7 +5,9 @@
 #include <BECore/Input/UIInput.h>
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/MainWindow/MainWindowManager.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/PlayPause.h>
+#include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingTextHandler.h>
@@ -23,6 +25,7 @@ namespace BECore::Tests {
 
         constexpr SDL_WindowID kWindowId = 1;
         constexpr SDL_TouchID kScreenTouch = 77;
+        constexpr SDL_JoystickID kPad = 7;
 
         void PushKey(SDL_Scancode scancode, bool down, bool repeat = false) {
             SDL_Event event{};
@@ -50,6 +53,48 @@ namespace BECore::Tests {
             event.tfinger.y = 0.5f;
             event.tfinger.windowID = kWindowId;
             ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+        }
+
+        void PushPadButton(bool down) {
+            SDL_Event event{};
+            event.type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
+            event.gbutton.which = kPad;
+            event.gbutton.button = SDL_GAMEPAD_BUTTON_SOUTH;
+            event.gbutton.down = down;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+        }
+
+        void PushStick(Sint16 value) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_GAMEPAD_AXIS_MOTION;
+            event.gaxis.which = kPad;
+            event.gaxis.axis = SDL_GAMEPAD_AXIS_LEFTX;
+            event.gaxis.value = value;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+        }
+
+        void PushPadRemoved() {
+            SDL_Event event{};
+            event.type = SDL_EVENT_GAMEPAD_REMOVED;
+            event.gdevice.which = kPad;
+            ASSERT_TRUE(SDL_PushEvent(&event)) << SDL_GetError();
+        }
+
+        class HeadlessWindow : public RecordingTextWindow {
+        public:
+            bool IsHeadless() const override {
+                return true;
+            }
+        };
+
+        /// A device without hardware that SDL reports and opens as any gamepad
+        SDL_JoystickID AttachVirtualPad() {
+            SDL_VirtualJoystickDesc desc;
+            SDL_INIT_INTERFACE(&desc);
+            desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+            desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+            desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+            return SDL_AttachVirtualJoystick(&desc);
         }
 
         /// Takes every press
@@ -90,7 +135,8 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The window's events through the provider to the global map, whose bindings here are Space and the left mouse button for Jump
+    /// The window's events through the provider to the global map, whose bindings here are Space, the left mouse button and the pad's south button for
+    /// Jump, and the left stick for Move
     class InputMapProviderTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -104,11 +150,16 @@ namespace BECore::Tests {
             CoreManager::GetMainWindowManager().SetMainWindow(New<RecordingTextWindow>());
 
             InputActions bindings;
-            bindings._actions.resize(2);
+            bindings._actions.resize(3);
             bindings._actions[0]._action = "Jump"_intern;
             bindings._actions[0]._key = "Space";
             bindings._actions[1]._action = "Jump"_intern;
             bindings._actions[1]._mouse = "left";
+            bindings._actions[2]._action = "Jump"_intern;
+            bindings._actions[2]._button = "a";
+            bindings._axes.resize(1);
+            bindings._axes[0]._axis = "Move"_intern;
+            bindings._axes[0]._gamepadAxis = "leftx";
             Map().SetBindings(bindings);
         }
 
@@ -132,6 +183,11 @@ namespace BECore::Tests {
         bool IsJumpDown() {
             _provider.ProcessEvents();
             return Map().IsDown("Jump"_intern);
+        }
+
+        float Move() {
+            _provider.ProcessEvents();
+            return Map().GetAxis("Move"_intern);
         }
 
         SDLEventsProvider _provider;
@@ -267,6 +323,143 @@ namespace BECore::Tests {
         CoreManager::GetPlaySession().Stop();
 
         EXPECT_FALSE(Map().IsAnyHeld());
+    }
+
+    TEST_F(InputMapProviderTest, AGamepadButtonAndStickDriveTheMap) {
+        ActionLog actions;
+
+        ASSERT_NO_FATAL_FAILURE(PushPadButton(true));
+        EXPECT_TRUE(IsJumpDown());
+        EXPECT_EQ(actions.Count("Jump"), 1u);
+        ASSERT_NO_FATAL_FAILURE(PushPadButton(false));
+        EXPECT_FALSE(IsJumpDown());
+
+        ASSERT_NO_FATAL_FAILURE(PushStick(SDL_JOYSTICK_AXIS_MAX));
+        EXPECT_FLOAT_EQ(Move(), 1.0f);
+        ASSERT_NO_FATAL_FAILURE(PushStick(SDL_JOYSTICK_AXIS_MIN));
+        EXPECT_FLOAT_EQ(Move(), -1.0f);
+        ASSERT_NO_FATAL_FAILURE(PushStick(0));
+        EXPECT_FLOAT_EQ(Move(), 0.0f);
+    }
+
+    TEST_F(InputMapProviderTest, ARemovedGamepadReleasesWhatItHeld) {
+        ASSERT_NO_FATAL_FAILURE(PushPadButton(true));
+        ASSERT_NO_FATAL_FAILURE(PushStick(SDL_JOYSTICK_AXIS_MAX));
+        ASSERT_TRUE(IsJumpDown());
+
+        ASSERT_NO_FATAL_FAILURE(PushPadRemoved());
+        _provider.ProcessEvents();
+
+        EXPECT_FALSE(Map().IsAnyHeld());
+    }
+
+    TEST_F(InputMapProviderTest, APausedOrEditedGameGetsNoGamepadInputAndNothingStaysHeld) {
+        ActionLog actions;
+        for (const bool edited : {false, true}) {
+            ASSERT_NO_FATAL_FAILURE(PushPadButton(true));
+            ASSERT_NO_FATAL_FAILURE(PushStick(SDL_JOYSTICK_AXIS_MAX));
+            ASSERT_TRUE(IsJumpDown());
+
+            if (edited) {
+                CoreManager::GetPlaySession().BeginEditing();
+            } else {
+                CoreManager::GetPause().SetPaused(true);
+            }
+            // The stick has not come to rest: the deflection it reports now is dropped, and the one before with it
+            ASSERT_NO_FATAL_FAILURE(PushPadButton(false));
+            ASSERT_NO_FATAL_FAILURE(PushStick(SDL_JOYSTICK_AXIS_MAX / 2));
+            _provider.ProcessEvents();
+            EXPECT_FALSE(Map().IsAnyHeld()) << edited;
+
+            ASSERT_NO_FATAL_FAILURE(PushPadButton(true));
+            EXPECT_FALSE(IsJumpDown()) << edited;
+            ASSERT_NO_FATAL_FAILURE(PushPadButton(false));
+            _provider.ProcessEvents();
+            CoreManager::GetPause().SetPaused(false);
+            CoreManager::GetPlaySession().Reset();
+        }
+        EXPECT_EQ(actions.Count("Jump"), 2u) << "the presses before the gates";
+    }
+
+    TEST_F(InputMapProviderTest, ImGuisCaptureDoesNotGateAGamepad) {
+        ImGui::CreateContext();
+        ImGui::GetIO().WantCaptureKeyboard = true;
+        ImGui::GetIO().WantCaptureMouse = true;
+
+        ASSERT_NO_FATAL_FAILURE(PushPadButton(true));
+        ASSERT_NO_FATAL_FAILURE(PushStick(SDL_JOYSTICK_AXIS_MAX));
+
+        EXPECT_TRUE(IsJumpDown());
+        EXPECT_FLOAT_EQ(Move(), 1.0f);
+    }
+
+    TEST_F(InputMapProviderTest, AButtonAndAPushedStickEndTheIdleTimeAndARestingStickDoesNot) {
+        FrameDemand& demand = CoreManager::GetFrameDemand();
+        const auto isIdleAfter = [this, &demand](auto push) {
+            demand.Reset();
+            demand.Configure({.mode = FramePacingMode::OnDemand, .idleSeconds = 60.0});
+            const auto now = std::chrono::steady_clock::now();
+            static_cast<void>(demand.Plan(now - std::chrono::hours(1), {}));
+            static_cast<void>(demand.Plan(now, {}));
+            push();
+            _provider.ProcessEvents();
+            return demand.IsDecorativeHeld();
+        };
+
+        EXPECT_TRUE(isIdleAfter([] { PushStick(2000); }));
+        EXPECT_FALSE(isIdleAfter([] { PushStick(SDL_JOYSTICK_AXIS_MIN); }));
+        EXPECT_FALSE(isIdleAfter([] { PushPadButton(true); }));
+        demand.Reset();
+    }
+
+    TEST_F(InputMapProviderTest, AWarmGamepadEventAllocatesNothing) {
+        const auto pushRound = [] {
+            PushPadButton(true);
+            PushStick(SDL_JOYSTICK_AXIS_MAX);
+            PushStick(0);
+            PushPadButton(false);
+        };
+        pushRound();
+        _provider.ProcessEvents();
+
+        pushRound();
+        ExpectNoAllocations([this] { _provider.ProcessEvents(); });
+    }
+
+    TEST_F(InputMapProviderTest, AWindowOnScreenStartsTheGamepadSubsystemAndAHeadlessOneDoesNot) {
+        EXPECT_EQ(SDL_WasInit(SDL_INIT_GAMEPAD), 0u) << "no window yet when the fixture's provider started";
+
+        _provider.Destroy();
+        CoreManager::GetMainWindowManager().SetMainWindow(New<HeadlessWindow>());
+        ASSERT_TRUE(_provider.Initialize());
+        EXPECT_EQ(SDL_WasInit(SDL_INIT_GAMEPAD), 0u);
+
+        _provider.Destroy();
+        CoreManager::GetMainWindowManager().SetMainWindow(New<RecordingTextWindow>());
+        ASSERT_TRUE(_provider.Initialize());
+        EXPECT_NE(SDL_WasInit(SDL_INIT_GAMEPAD), 0u);
+
+        _provider.Destroy();
+        EXPECT_EQ(SDL_WasInit(SDL_INIT_GAMEPAD), 0u);
+    }
+
+    TEST_F(InputMapProviderTest, AGamepadThatIsPluggedInIsOpenedAndOneThatIsPulledOutIsClosedAndReleased) {
+        _provider.Destroy();
+        ASSERT_TRUE(_provider.Initialize());
+        // Plugged in during a pause: it has to speak once the pause ends
+        CoreManager::GetPause().SetPaused(true);
+        const SDL_JoystickID pad = AttachVirtualPad();
+        ASSERT_NE(pad, 0u) << SDL_GetError();
+        _provider.ProcessEvents();
+        ASSERT_NE(SDL_GetGamepadFromID(pad), nullptr);
+        CoreManager::GetPause().SetPaused(false);
+
+        ASSERT_TRUE(SDL_SetJoystickVirtualButton(SDL_GetJoystickFromID(pad), SDL_GAMEPAD_BUTTON_SOUTH, true)) << SDL_GetError();
+        EXPECT_TRUE(IsJumpDown());
+
+        ASSERT_TRUE(SDL_DetachVirtualJoystick(pad)) << SDL_GetError();
+        EXPECT_FALSE(IsJumpDown());
+        EXPECT_EQ(SDL_GetGamepadFromID(pad), nullptr);
     }
 
 }  // namespace BECore::Tests

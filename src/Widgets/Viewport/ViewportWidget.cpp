@@ -42,6 +42,7 @@
 #include <Widgets/Viewport/ViewportUIDebug.h>
 #include <Widgets/Viewport/ViewportUIGizmos.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -543,6 +544,8 @@ namespace BECore {
         // ImGui's keyboard navigation claims the keyboard for a focused window, which would keep every key from the game. A text box of the editor keeps its own
         if (GameTakesKeys() && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::GetIO().WantTextInput) {
             ImGui::SetNextFrameWantCaptureKeyboard(false);
+            // ImGui's window switcher opens from a button of the pad in any window, NoNavInputs or not
+            ImGui::SetKeyOwner(ImGuiKey_NavGamepadMenu, ImGui::GetID("GameGamepad"));
         }
     }
 

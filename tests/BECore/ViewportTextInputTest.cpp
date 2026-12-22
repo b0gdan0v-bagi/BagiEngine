@@ -187,6 +187,25 @@ namespace BECore::Tests {
         EXPECT_TRUE(ImGui::GetIO().WantCaptureKeyboard) << "a paused game gets no keys";
     }
 
+    TEST_F(ViewportTextInputTest, TheWindowSwitcherButtonOfAPadIsAPlayingGamesInTheFocusedViewport) {
+        ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_HasGamepad;
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+        // Whether ImGui took a press of the button for its window switcher
+        const auto pressOpensTheSwitcher = [this] {
+            Frames(kViewport);
+            ImGui::GetIO().AddKeyEvent(ImGuiKey_GamepadFaceLeft, true);
+            Frames(kViewport);
+            const bool opened = ImGui::GetCurrentContext()->NavWindowingTarget != nullptr;
+            ImGui::GetIO().AddKeyEvent(ImGuiKey_GamepadFaceLeft, false);
+            Frames(kViewport);
+            return opened;
+        };
+        ASSERT_TRUE(pressOpensTheSwitcher());
+
+        CoreManager::GetPlaySession().Play(true);
+        EXPECT_FALSE(pressOpensTheSwitcher());
+    }
+
     TEST_F(ViewportTextInputTest, TheUndoChordIsNotTheEditorsWhileAFieldOfTheGameGetsTheKeys) {
         const CommandRecorder recorder;
         CoreManager::GetUIInput().GetTextInput().Focus(_field);
