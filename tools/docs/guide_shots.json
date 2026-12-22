@@ -1,16 +1,6 @@
 {
   "shots": [
     {
-      "name": "readme-demo",
-      "exe": "BagiDemo",
-      "gpu": true,
-      "steps": [
-        ["step", {"frames": 250, "dt": 0.016}]
-      ],
-      "maxSize": 480,
-      "about": "BagiDemo's opening 3D scene from a real GPU after four seconds, the picture of the repository README"
-    },
-    {
       "name": "demo-game",
       "exe": "BagiDemo",
       "extra": ["--catalog"],

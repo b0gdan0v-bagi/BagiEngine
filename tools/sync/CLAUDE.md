@@ -1,6 +1,6 @@
 # tools/sync
 
-`pc_sync.py` is the git side of the skill `/sync` (`.claude/skills/sync/SKILL.md`; the branch model: `NEW_APP.md`, section 1): `main`, the PC branch `<user>/<pc>` and the engine's game branches `<area>/<user>/<pc>`, one repository per run. It reads the state and makes only the moves that cannot lose work (fast-forwards, a version tag, a new branch), so the skill's decisions are tested code and its merges are the skill's; it runs no tests (`alltests` is the owner's, and `/sync merge-games`'). Standard library only, Python 3.10+, macOS and Windows; tests in `tests/` (pytest over real repositories in a temp folder: bare origins of an engine and of a game that carries it as `engine`; no network).
+`pc_sync.py` is the git side of the skill `/sync` (`.claude/skills/sync/SKILL.md`; the branch model below): `main`, the PC branch `<user>/<pc>` and the engine's game branches `<area>/<user>/<pc>`, one repository per run. It reads the state and makes only the moves that cannot lose work (fast-forwards, a version tag, a new branch), so the skill's decisions are tested code and its merges are the skill's; it runs no tests (`alltests` is the owner's, and `/sync merge-games`'). Standard library only, Python 3.10+, macOS and Windows; tests in `tests/` (pytest over real repositories in a temp folder: bare origins of an engine and of a game that carries it as `engine`; no network).
 
 ```bash
 python3 tools/sync/pc_sync.py status [--json]                           # the engine, from its main checkout
@@ -9,6 +9,14 @@ python3 ../BagiEngine/tools/sync/pc_sync.py status --repo .             # a game
 ```
 
 Commands: `status`, `fetch` (`git fetch origin --prune`, the one network read: in the engine also origin's tags into `refs/pc-sync/origin-tags/`, in a game also `engine/` with its tags), `follow` and `take [--tag vX.Y.Z]` (a game), `advance`, `adopt`, `pushes`; the module docstring says what each moves. Exit code 0 done, 2 refused (the row's `problem`), 1 an error (no PC name, a game without its area row, a worker folder, a submodule, `follow` or `take` from the engine). Never pushes, pulls, resets or forces.
+
+## The branch model
+
+The engine and every app have `main`, where the owner's PCs meet and the only branch deploys and pipelines take, and one branch per PC, `<user>/<pc>` (`bogdanov/macpro`). An app's `engine/` stands on the app's **engine branch** `<area>/<user>/<pc>` (`mahjong/bogdanov/macpro`; `<area>` the `app` row of the app's `.claude/rules/todo-project.md`), pushed from `engine/` to the engine's origin: the engine work this app does on this PC lives there, and such branches of different apps or PCs may diverge for days. The loop cuts `todo/<user>/<pc>/<id>` from the app's PC branch in the app and from the engine branch in `engine/`, and `todo-merge` merges them back.
+
+- **The engine's `main` is a showcase of releases**, each tagged `v<X.Y.Z>`; the engine branches reach it only by the owner's `/sync merge-games` (merges, `alltests` once, a new version and its tag).
+- **An app's `main` is a showcase too**: the engine commit it records is always on a branch of the engine's origin, so the engine branch is pushed before the app. `/sync engine` from the app merges a newer release tag into its engine branch (migration, pointer commit).
+- **A new app** on a PC with a name cuts its engine branch in `engine/` at the recorded commit and its PC branch after the first commit (skill `new-app`); `/sync adopt` moves an older repository onto the model.
 
 ## What it works on
 

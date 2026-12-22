@@ -18,15 +18,6 @@ CI/setup_venv.sh                  # Windows: CI\setup_venv.bat
 
 After a plain clone run `git submodule update --init --recursive`.
 
-**The identity of the commits is per clone**, and `engine/` has a git config of its own. In a new clone set it twice when the machine's global identity is not the one for this repository:
-
-```bash
-git config user.name "<name>"
-git config user.email "<email>"
-git -C engine config user.name "<name>"
-git -C engine config user.email "<email>"
-```
-
 **Windows:** the skills and agents under `.claude/` are symbolic links into `engine/`. Switch Developer Mode on (Settings, System, For developers) and run `CI\setup_venv.bat`; without it git writes them as text files and they do not load.
 
 ## Build, test, run
@@ -80,7 +71,7 @@ git add engine && git commit -m "Update engine"
 
 ## The todo store
 
-The entries, plans and reviews of the app (area `@Area@`) and of the engine are in the todo store, not in git: [TODO.md](TODO.md). Copy `.env.example` to `.env` and fill it, or sign in with `python3 engine/tools/todo/todo.py login <the address of the store>`. The branches of a machine and the engine branch of this app: `engine/NEW_APP.md`, "The branches: one per PC".
+The entries, plans and reviews of the app (area `@Area@`) and of the engine are in the todo store, not in git: [TODO.md](TODO.md). Copy `.env.example` to `.env` and fill it, or sign in with `python3 engine/tools/todo/todo.py login <the address of the store>`. The branches of a machine and the engine branch of this app: `engine/tools/sync/CLAUDE.md`, "The branch model".
 @EndTodo@
 
 ## Layout

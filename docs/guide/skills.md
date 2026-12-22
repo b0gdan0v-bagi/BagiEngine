@@ -8,7 +8,7 @@ You have read [Ask for a change](ask-for-a-change.md) and [The todo loop](todo-l
 
 A skill is a text file, `.claude/skills/<name>/SKILL.md`, that a coding agent reads and follows. You start one in a Claude Code session opened in the repository, in either of two ways: type `/<name>` with its arguments, or describe the task in your own words and the session picks the skill whose `description` fits. The `description:` line in the header of a `SKILL.md` is that description.
 
-An app keeps no copy of the skills. It links the engine's by symlink, and the script that starts an app makes the links ([NEW_APP.md](../../NEW_APP.md), section 4): `build`, `clang-format`, `strip-pch-includes`, `content-edit` and `script-port`, and for an app with an area in the todo store also `todo-loop`, `todo-merge`, `todo-add`, `todo-db` and `sync`. Any other skill is linked the same way. A skill is changed in the engine, never through the link in an app, because the link points at the engine's file.
+An app keeps no copy of the skills. It links the engine's by symlink, and the script that starts an app makes the links ([NEW_APP.md](../../NEW_APP.md), "Skills and agents"): `build`, `clang-format`, `strip-pch-includes`, `content-edit` and `script-port`, and for an app with an area in the todo store also `todo-loop`, `todo-merge`, `todo-add`, `todo-db` and `sync`. Any other skill is linked the same way. A skill is changed in the engine, never through the link in an app, because the link points at the engine's file.
 
 ## The map
 
