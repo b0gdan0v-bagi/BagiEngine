@@ -13,7 +13,7 @@ namespace BECore {
 
     namespace {
 
-        /// A piece's file is `<run's start>-<stream>-<index>.jsonl`, the numbers padded so that the names sort as the pieces are sent
+        /// A file of a run is `<run's start>-<stream>-<number><extension>`, the numbers padded so that the names sort as the pieces are sent
         constexpr size_t kStartedDigits = 12;
         constexpr size_t kIdDigits = 32;
         constexpr size_t kIndexDigits = 10;
@@ -22,12 +22,15 @@ namespace BECore {
             return text.size() == kIdDigits && text.find_first_not_of("0123456789abcdef") == StringView::npos;
         }
 
-        /// The address a piece's file name holds; nullopt for any other name
-        Optional<TelemetryPiece> ParsePieceName(StringView name) {
+        String FileName(int64_t started, StringView stream, uint32_t number, StringView extension) {
+            return Format("{:012}-{}-{:010}{}", started, stream, number, extension);
+        }
+
+        /// The address a file name of this extension holds, the number as the index; nullopt for any other name
+        Optional<TelemetryPiece> ParseFileName(StringView name, StringView extension) {
             constexpr size_t kStreamAt = kStartedDigits + 1;
             constexpr size_t kIndexAt = kStreamAt + kIdDigits + 1;
-            constexpr size_t kLength = kIndexAt + kIndexDigits + TelemetrySpool::kPieceExtension.size();
-            if (name.size() != kLength || !name.ends_with(TelemetrySpool::kPieceExtension) || name[kStreamAt - 1] != '-' || name[kIndexAt - 1] != '-') {
+            if (name.size() != kIndexAt + kIndexDigits + extension.size() || !name.ends_with(extension) || name[kStreamAt - 1] != '-' || name[kIndexAt - 1] != '-') {
                 return std::nullopt;
             }
             const auto started = StringUtils::ParseNumber<int64_t>(name.substr(0, kStartedDigits));
@@ -136,11 +139,11 @@ namespace BECore {
     Vector<TelemetryPiece> TelemetrySpool::LoadPieces(size_t maxPieceBytes) {
         Vector<TelemetryPiece> pieces;
         for (const String& name : ListFiles()) {
-            if (StringView(name) == kStateFileName) {
+            if (StringView(name) == kStateFileName || ParseFileName(name, kReportExtension)) {
                 continue;
             }
             const Path path = _folder / StringView(name);
-            Optional<TelemetryPiece> piece = ParsePieceName(name);
+            Optional<TelemetryPiece> piece = ParseFileName(name, kPieceExtension);
             if (piece) {
                 auto bytes = ReadTextFile(path, maxPieceBytes);
                 if (bytes) {
@@ -158,7 +161,21 @@ namespace BECore {
     }
 
     Path TelemetrySpool::PathOfPiece(const TelemetryPiece& piece) const {
-        return _folder / StringView(Format("{:012}-{}-{:010}{}", piece.started, piece.stream, piece.index, kPieceExtension));
+        return _folder / StringView(FileName(piece.started, piece.stream, piece.index, kPieceExtension));
+    }
+
+    Path TelemetrySpool::PathOfReport(int64_t started, StringView stream) const {
+        return _folder / StringView(FileName(started, stream, 0, kReportExtension));
+    }
+
+    void TelemetrySpool::MakeFolder() {
+        if (_folder.Empty()) {
+            return;
+        }
+        const auto made = CreateDirectories(_folder);
+        if (!made) {
+            LOG_WARNING("[Telemetry] {}", made.error());
+        }
     }
 
     void TelemetrySpool::Store(const TelemetryPiece& piece) {

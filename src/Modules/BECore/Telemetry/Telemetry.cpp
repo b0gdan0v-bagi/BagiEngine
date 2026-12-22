@@ -55,6 +55,7 @@ namespace BECore {
             _sealedBytes += piece.bytes.size();
         }
         TrimToCap();
+        UpdateCrashHandler();
         RecordSessionStart();
     }
 
@@ -69,6 +70,7 @@ namespace BECore {
         _consent = TelemetryConsent::NotAsked;
         _install.clear();
         _open = false;
+        UpdateCrashHandler();
     }
 
     void Telemetry::SetConsent(TelemetryConsent consent) {
@@ -90,6 +92,7 @@ namespace BECore {
                 _spool.RemovePieces();
             }
         }
+        UpdateCrashHandler();
         RecordSessionStart();
     }
 
@@ -149,6 +152,15 @@ namespace BECore {
                                      .p99Ms = _frameTimes.GetPercentileMs(99),
                                      .worst = Vector<TelemetryWorstFrame>(worst.begin(), worst.end()),
                                      .language = _language});
+    }
+
+    void Telemetry::UpdateCrashHandler() {
+        if (!IsRecording() || !_spool.HasFolder()) {
+            _crashHandler.reset();
+        } else if (!_crashHandler) {
+            _spool.MakeFolder();
+            _crashHandler = TelemetryCrashHandler::Install({.crashReport = _spool.PathOfReport(_startedUnixSeconds, _stream), .app = _app, .appVersion = _appVersion});
+        }
     }
 
     Telemetry::Clock::time_point Telemetry::Now() {

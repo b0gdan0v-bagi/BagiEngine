@@ -70,6 +70,7 @@ A retry posts the same bytes, and an answer can be lost after the receiver store
 |------|---------|
 | `state.json` | `TelemetryState`: consent and install id. Damaged, oversized or with a field it does not know, it reads as `NotAsked` |
 | `<started>-<stream>-<index>.jsonl` | one sealed piece, written at the seal and removed once its answer is final, the cap pushes it out or the consent is withdrawn |
+| `<started>-<stream>-<number>.crash` | a crash report, written by the handler of the run that crashed ("Crash reports"); removed when the consent is withdrawn |
 
 - **Order:** the names sort by the run's start, then the index, which is the order of sending; a run sends what earlier runs left.
 - **Exactly once:** a run can end after the receiver stored a piece and before the file went; the next run posts the same bytes under the same address.
@@ -77,6 +78,21 @@ A retry posts the same bytes, and an answer can be lost after the receiver store
 - **`Close()`** stores the open piece and does not wait for the transport.
 - **`SetSuppressed(true)`** (before `Open`) is a run that must not count: nothing is read, recorded or written.
 - Pieces are written with no disk sync (a seal is on the main thread); one that a power loss damaged fails the check of its lines and is removed. The state is synced.
+
+## Crash reports
+
+While a channel is open, granted, not suppressed and has a folder, it holds a `TelemetryCrashHandler`; a deny, `Close()` and the channel's destructor remove it. The hooks are the process's, so a second channel of one process gets none.
+
+| System | Hooked | The stack |
+|--------|--------|-----------|
+| macOS, iOS, Linux | `sigaction` for SEGV, ABRT, BUS, ILL, FPE and TRAP, then the previous action | `backtrace` with symbol names |
+| Android | the same | none |
+| Windows | `SetUnhandledExceptionFilter`, which then calls the previous filter; an `abort()` raises no exception | bare addresses |
+| Web | nothing | |
+
+A report is text: `kind` and `reason` lines, what was prepared at install (`engine`, `app`, `appVersion`, `contentVersion`, `platform`, `image` as the load address and the build identifier, by which a stack is read later), `stack:` with its lines, `log:` with the last lines the frame flush had delivered (`kTelemetryCrashLogLines`, each cut to `kTelemetryCrashLogLineBytes`).
+
+**In the handler** only async-signal-safe calls, on buffers and paths prepared at install (`TelemetryCrashText`, `Detail::CrashFile`): no allocation, no lock, no `printf`, no engine service. The alternate signal stack is the installing thread's, so a stack overflow of another thread leaves no report.
 
 ## Limits
 

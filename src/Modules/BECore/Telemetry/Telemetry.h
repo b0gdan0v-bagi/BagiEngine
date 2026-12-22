@@ -3,6 +3,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/Telemetry/ITelemetryTransport.h>
 #include <BECore/Telemetry/TelemetryConsent.h>
+#include <BECore/Telemetry/TelemetryCrashHandler.h>
 #include <BECore/Telemetry/TelemetryEvents.h>
 #include <BECore/Telemetry/TelemetryFrameTimes.h>
 #include <BECore/Telemetry/TelemetryLimits.h>
@@ -146,12 +147,15 @@ namespace BECore {
         void Seal();
         void TrimToCap();
         void DropQueued();
+        /// Keeps a crash handler exactly while the channel records into a folder
+        void UpdateCrashHandler();
         void FinishPost(TelemetryPostResult result, Clock::time_point now);
         void RemoveSealed(size_t position);
 
         bool _open = false;
         bool _suppressed = false;
         TelemetrySpool _spool;
+        UniquePtr<TelemetryCrashHandler> _crashHandler;
         TelemetryConsent _consent = TelemetryConsent::NotAsked;
         TelemetryLimits _limits;
         MoveOnlyFunction<Clock::time_point()> _clock;
