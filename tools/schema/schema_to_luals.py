@@ -101,6 +101,24 @@ function input:down(action) end
 function input:axis(axis) end
 """
 
+STORE_LIBRARY = """---@class storelib
+bagi.store = {}
+
+---The value kept under the name, else the default.
+---@param name string
+---@param default? any
+---@return any
+function bagi.store.get(name, default) end
+
+---Keeps the value between launches; nil removes it.
+---@param name string
+---@param value boolean|number|string|nil
+function bagi.store.set(name, value) end
+
+---Removes every value.
+function bagi.store.clear() end
+"""
+
 BAGI_ROOT_DOC = "---The object of a root of the control API; it follows the root (a restarted app is the new app).\n"
 
 BAGI_ACCESS = """---A field, or a path with indexes and keys such as "items[2].name".
@@ -245,7 +263,7 @@ def math_classes() -> str:
 def bagi_library(roots: list[dict[str, Any]], types: dict[str, Any]) -> str:
     overloads = "".join(f"---@overload fun(name: {quoted(root['name'])}): {root.get('type') if root.get('type') in types else 'userdata'}\n" for root in sorted(roots, key=lambda root: root["name"]))
     root = f"{BAGI_ROOT_DOC}{overloads}---@param name string\n---@return userdata\nfunction bagi.root(name) end\n"
-    return "\n".join(["---@class bagilib\nbagi = {}\n", root, BAGI_ACCESS])
+    return "\n".join(["---@class bagilib\nbagi = {}\n", root, BAGI_ACCESS, STORE_LIBRARY])
 
 
 def build_stubs(schema: dict[str, Any]) -> str:

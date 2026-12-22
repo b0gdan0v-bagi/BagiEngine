@@ -39,6 +39,25 @@ function input:down(action) end
 ---@return number
 function input:axis(axis) end
 )";
+        constexpr StringView kStoreHead = "\n### `bagi.store`: values kept between launches\n\n";
+        /// The annotations of `bagi.store`, the same bytes `tools/schema/schema_to_luals.py` writes
+        constexpr StringView kStoreLibrary = R"(---@class storelib
+bagi.store = {}
+
+---The value kept under the name, else the default.
+---@param name string
+---@param default? any
+---@return any
+function bagi.store.get(name, default) end
+
+---Keeps the value between launches; nil removes it.
+---@param name string
+---@param value boolean|number|string|nil
+function bagi.store.set(name, value) end
+
+---Removes every value.
+function bagi.store.clear() end
+)";
         /// The paths are here because the type stubs name `style` and a colour as `any`
         constexpr StringView kElementsHead =
             "\n### Elements of a canvas (`UICanvasComponent.elements`, no nodes)\n\n"
@@ -357,6 +376,8 @@ function input:axis(axis) end
                 text += "- {}: {}\n"_format(event.name.View(), FieldNames(event.name.View(), types));
             }
             // Before the components: the cut of a long index is at its end
+            Append(text, kStoreHead);
+            Append(text, kStoreLibrary);
             Append(text, kInputHead);
             Append(text, kInputLibrary);
             text += "\nActions: {}\nAxes: {}\n"_format(NameList(actions), NameList(axes));
