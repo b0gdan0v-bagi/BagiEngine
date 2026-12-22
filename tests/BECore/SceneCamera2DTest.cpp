@@ -11,6 +11,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/ScenePick.h>
+#include <BECore/UI/UICanvasComponent.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
@@ -112,6 +113,28 @@ namespace BECore::Tests {
       <component type="QuadRendererComponent"/>
     </components></node>
   </nodes></scene>
+  <scene type="Scene" name="Canvases" viewWidth="400" viewHeight="200"><nodes>
+    <node name="Camera"><components>
+      <component type="TransformComponent" x="300" y="150"/>
+      <component type="Camera2DComponent" zoom="2"/>
+    </components></node>
+    <node name="World" layer="1"><components>
+      <component type="TransformComponent" x="290" y="140"/>
+      <component type="RectComponent" width="20" height="20"/>
+      <component type="UICanvasComponent" space="World">
+        <elements>
+          <element type="UIElement" name="Go" width="20" height="20"><components><component type="UIInputClicker" action="WorldPressed"/></components></element>
+        </elements>
+      </component>
+    </components></node>
+    <node name="Hud" layer="2"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="Menu" width="50" height="50"><components><component type="UIInputClicker" action="HudPressed"/></components></element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
   <scene type="Scene" name="Clipped" viewWidth="400" viewHeight="200"><nodes>
     <node name="Camera"><components>
       <component type="TransformComponent" x="300" y="150"/>
@@ -130,6 +153,11 @@ namespace BECore::Tests {
     </children></node>
   </nodes></scene>
 </scenes></SceneManager>)";
+
+        void Click(float x, float y) {
+            CoreManager::GetUIInput().DispatchMouseButtonDown(Button(x, y, true));
+            CoreManager::GetUIInput().DispatchMouseButtonUp(Button(x, y, false));
+        }
 
         void ExpectRect(const Rect& rect, float x, float y, float w, float h) {
             EXPECT_NEAR(rect.x, x, 1e-3f);
@@ -341,6 +369,26 @@ namespace BECore::Tests {
         EXPECT_EQ(actions.Count("CameraMarker"), 1u);
         EXPECT_NEAR(MemberOf(response.Result(), "outputX").AsDouble().value_or(0.0), 400.0, 1e-3);
         EXPECT_NEAR(MemberOf(response.Result(), "outputY").AsDouble().value_or(0.0), 300.0, 1e-3);
+    }
+
+    TEST_F(SceneCamera2DTest, AWorldCanvasIsClickedWhereTheCameraShowsItAndAScreenCanvasStays) {
+        Scene& scene = Show("Canvases"_intern);
+        ActionLog actions;
+
+        Click(600.0f, 400.0f);  // where the world button would be without the camera
+        EXPECT_EQ(actions.Total(), 0u);
+        Click(400.0f, 300.0f);
+        EXPECT_EQ(actions.Count("WorldPressed"), 1u);
+        Click(25.0f, 25.0f);
+        EXPECT_EQ(actions.Count("HudPressed"), 1u);
+
+        // A camera that scrolled by 50 units: the button is 200 px to the left, the HUD where it was
+        MoveToX(TransformOf(scene, "Camera"), 350.0f);
+        Draw();
+        Click(200.0f, 300.0f);
+        EXPECT_EQ(actions.Count("WorldPressed"), 2u);
+        Click(25.0f, 25.0f);
+        EXPECT_EQ(actions.Count("HudPressed"), 2u);
     }
 
     TEST_F(SceneCamera2DTest, CullingFollowsTheCamera) {

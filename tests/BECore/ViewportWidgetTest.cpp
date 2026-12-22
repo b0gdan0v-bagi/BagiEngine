@@ -1,8 +1,10 @@
 // What the Viewport does with no picture to show: a render target that cannot be made, and input held while it is away. An ImGui context with no backend.
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
@@ -104,6 +106,7 @@ namespace BECore::Tests {
         void TearDown() override {
             _viewport.Reset();
             ImGui::DestroyContext();
+            CoreManager::GetPlaySession().Reset();
             EngineEnvironment::UseSceneManager({});
             _scenes.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
@@ -165,6 +168,41 @@ namespace BECore::Tests {
         MouseAt(offImage);
         MouseAt({offImage.x - 1.0f, offImage.y});
         EXPECT_EQ(game.motions, motionsBefore);
+    }
+
+    TEST_F(ViewportWidgetTest, ThePassOfTheViewportLeavesTheCameraOutWhileTheScenesAreEdited) {
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(R"(<SceneManager><scenes>
+  <scene type="Scene" name="Camera" viewWidth="400" viewHeight="200"><nodes>
+    <node name="Camera"><components>
+      <component type="TransformComponent" x="300" y="150"/>
+      <component type="Camera2DComponent" zoom="2"/>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)"));
+        _scenes->Deserialize(deserializer);
+        _scenes->Initialize();
+        _scenes->SetActiveScene("Camera"_intern);
+        Scene* const scene = _scenes->GetSceneByName("Camera"_intern);
+        ASSERT_NE(scene, nullptr);
+        const ViewTransform camera = ViewTransform::Camera(300.0f, 150.0f, 2.0f, 400.0f, 200.0f);
+        const auto fitOfThePass = [&] {
+            const Vec2 output = scene->GetDrawOutputSize();
+            return ViewTransform::Fit(400.0f, 200.0f, output.x, output.y);
+        };
+
+        CoreManager::GetPlaySession().BeginEditing();
+        Frame();
+        Frame();
+        EXPECT_EQ(scene->GetViewTransform(), fitOfThePass());
+
+        // The override lives for the pass alone
+        _scenes->DrawAll();
+        EXPECT_EQ(scene->GetCameraTransform(), camera);
+
+        CoreManager::GetPlaySession().Reset();
+        Frame();
+        EXPECT_EQ(scene->GetViewTransform(), fitOfThePass().Compose(camera));
     }
 
 }  // namespace BECore::Tests

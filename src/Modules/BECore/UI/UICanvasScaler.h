@@ -45,8 +45,9 @@ namespace BECore {
      *
      * Screen: scale = mode scale x user scale, kept between minScale and maxScale. bounds = output / scale.
      * SceneView and World: UI units are scene units and the scale is the fit of the scene's view to the output (the same
-     * ViewTransform::Fit that Scene::Draw() uses); scaleMode, the user scale and the limits do not apply, because the board the UI belongs to
-     * is scaled by that fit. A scene without a view size has the identity fit, so a SceneView canvas is the output then. SceneView bounds
+     * ViewTransform::Fit that Scene::Draw() uses), for World times the zoom of the 2D camera, which also moves it
+     * (`UILayoutContext::cameraTransform`); scaleMode, the user scale and the limits do not apply, because the board the UI belongs to
+     * is scaled that way. A scene without a view size has the identity fit, so a SceneView canvas is the output then. SceneView bounds
      * are the view, or with `extendToOutput` the whole output in scene units (the transform stays the fit, so a scene point is still where it was; `viewBounds` tells where the view lies);
      * World bounds are the node's box and its origin is the node's position. The safe area applies to Screen and SceneView only.
      */

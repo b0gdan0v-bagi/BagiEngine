@@ -40,7 +40,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 |---------|-------|------|-------|
 | `Screen` | the render output | by `scaleMode` | mode x user scale, within `minScale` / `maxScale` |
 | `SceneView` | the scene's **active** view, fitted (`extendToOutput`: the whole output) | a scene unit | the scene's fit |
-| `World` | the node's upright rect (`Scene/NodeBox.h`) | a scene unit | the scene's fit; follows the node |
+| `World` | the node's upright rect (`Scene/NodeBox.h`) | a scene unit | the scene's fit and 2D camera; follows the node |
 
 `scaleMode` is Screen only (`ScaleWithScreen`: `match` 0 width, 1 height, between them Unity's geometric blend). `useSafeArea`: `contentBounds` is the safe area, `bounds` stays the canvas (a root child with `ignoreSafeArea` is laid out in `bounds`, and the validator checks it and its descendants against `bounds` only).
 
