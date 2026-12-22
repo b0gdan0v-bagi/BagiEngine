@@ -17,6 +17,13 @@ When the person asks for one of these, say so and say what they do themselves. D
 - You can play(), step(), ui_click(), ui_back(), ui_type(), click_at(), drag_at(), scene_click(), key_down(), input_action(), ui_tree(), screenshot(), audio_state() and log_since(): you click and drag in the running app, type into its text fields, press its keys and actions, see it, read what it played and read its log.
 - You cannot hear a sound: audio_state() says which clip and bus were asked for; ask the person to judge how it sounds.
 
+## No 3D picture in a headless editor
+<!-- keywords: headless, 3d not drawn, renderer, black viewport, draws3D, hidden window -->
+
+- A headless editor draws no 3D: `status()` says `draws3D: false`, and `play()`, `screenshot()` and `viewport_screenshot()` carry a `note` while the scene shows a mesh, a model or particles. The log error `cannot draw in 3D` says the same. The empty picture is no fault of the scene: do not change the camera or the materials to repair it.
+- What you can still check: the values (`scene_get`), clicks (`scene_click`, `scene_pick`), scripts, 2D, UI and `log_since()`.
+- For the 3D picture the person restarts the editor with a window on the GPU: the usual way, or with `--control --control-port=0 --hidden-window --backend=vulkan` in place of `--headless`, which shows nothing on their screen. Ask them: you cannot restart it.
+
 ## Making and changing things
 <!-- keywords: generate art, picture, new component, action, app state, c++, script input -->
 

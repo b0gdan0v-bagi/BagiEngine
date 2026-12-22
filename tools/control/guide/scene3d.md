@@ -6,6 +6,7 @@
 <!-- keywords: 3d, camera, axes, coordinates, rotation, pivot, perspective -->
 
 - Right-handed, **Y up**, in world units, not pixels. 2D reads the same transform with y down, so make a node one or the other: no 3D node under a 2D parent, no `RectComponent` on it. 2D and UI are drawn over all the 3D.
+- A headless run draws no 3D: `status` says `draws3D: false` and the pictures come with a `note`. Check values and `scene_click` then, not the picture.
 - Without a shown `Camera3DComponent` nothing 3D is drawn. It looks along its node's -Z with +Y up, so an unturned camera at `z` 10 sees the origin. `fovYDegrees` is the vertical angle.
 - `rotation` is a quaternion (`rotation.x`, `.y`, `.z`, `.w`). A turn by an angle `a` about one axis is `math.sin(a/2)` in that member and `math.cos(a/2)` in `w`. A camera looking 30 degrees down at the origin: `y` 5, `z` 8.66, `rotation.x` -0.259, `rotation.w` 0.966.
 - To turn about a point, make an empty node there (the pivot), put the camera below it and turn the pivot.

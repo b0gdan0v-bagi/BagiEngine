@@ -156,6 +156,17 @@ The server asks for a token, so that no other program or web page can change you
 
 Treat it as a password. Delete the file to get a new one.
 
+### 3D needs a window on the GPU
+
+An editor started with `--headless` draws no 3D. The agent's pictures then show the 2D alone, and each comes with a note that says so. For 3D, start the editor with a window, as above. To keep that window off your screen, use these flags, and name a folder for the editor's own files. Without the name, the token goes into a temporary folder of this one run:
+
+<!-- illustration: the two folders are yours -->
+```bash
+BAGI_EDITOR_DIR=/path/to/agent-editor build/macos-debug/bin/BagiPlayer --project=/path/to/hello-app --editor --mcp --control --control-port=0 --hidden-window --backend=vulkan
+```
+
+The token is then the file `/path/to/agent-editor/mcp-token`. Press Ctrl+C in that terminal to stop the editor.
+
 ### Let a terminal agent find the editor by itself
 
 A new project already holds the files that tell a terminal agent where the editor is: `.mcp.json` for Claude Code, `opencode.json` for opencode and `.gemini/settings.json` for Gemini CLI. They name the server `bagi-editor` and read the address and the token from two environment variables, so they hold no secret and may be committed. The folder also holds `AGENTS.md`, a short note that says what the folder is and that the agent changes the app through the editor's tools, not by editing its files; opencode reads it, Gemini CLI is set to read it, and Claude Code reads it through the one-line `CLAUDE.md`. The engine's own checkout has the Claude file too, for an agent started beside `BagiDemo` or `BagiPlayer`.
