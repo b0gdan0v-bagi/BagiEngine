@@ -34,6 +34,9 @@ namespace BECore {
         /// A name that comes from data: a whole `{.x}` becomes the value the variable `<bind>.<index>.x` has now
         void BindData(PoolString from, PoolString& out) const;
 
+        /// Whether @p name is such a `{.x}`: it names nothing by itself, so a check of the references of a file passes over it
+        [[nodiscard]] static bool IsDataToken(PoolString name);
+
     private:
         /// The name @p compose makes for this item, after those of every item are interned
         [[nodiscard]] PoolString InternForAll(PoolString field, FunctionRef<void(uint32_t, ArenaString&)> compose) const;

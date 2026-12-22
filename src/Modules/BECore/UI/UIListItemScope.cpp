@@ -91,7 +91,7 @@ namespace BECore {
 
     void UIListItemScope::BindData(PoolString from, PoolString& out) const {
         const StringView field = from.ToStringView();
-        if (_bind.Empty() || !field.starts_with(kTextDataToken) || !field.ends_with('}')) {
+        if (_bind.Empty() || !IsDataToken(from)) {
             return;
         }
         const ScratchScope scratch;
@@ -101,6 +101,11 @@ namespace BECore {
         // Find: a variable nobody set has no name yet, and the refresh after its `Set` finds it
         const Optional<PoolString> known = PoolString::Find(View(name));
         out = PoolString::Intern(known ? CoreManager::GetUIVars().Get(*known) : StringView{});
+    }
+
+    bool UIListItemScope::IsDataToken(PoolString name) {
+        const StringView text = name.ToStringView();
+        return text.starts_with(kTextDataToken) && text.ends_with('}');
     }
 
     PoolString UIListItemScope::InternForAll(PoolString field, FunctionRef<void(uint32_t, ArenaString&)> compose) const {
