@@ -55,3 +55,5 @@ For the tool of the makers. All three need a collect token as `Authorization: Be
 | `GET <url>/` | `{"streams": [{"id": "<stream>", "pieces": [<index>, ...]}]}` |
 | `GET <url>/<stream>/<index>` | the bytes, with the `Content-Type` they came with |
 | `DELETE <url>/<stream>` | removes the stream |
+
+An answer says its length (`Content-Length`, or chunked): the tool keeps no body that it cannot tell from a cut one.
