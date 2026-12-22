@@ -10,8 +10,8 @@
  * three `#define` lines: keep each on a line of its own. The macros exist so that a game can branch with `#if`.
  */
 
-#define BE_ENGINE_VERSION_MAJOR 0
-#define BE_ENGINE_VERSION_MINOR 69
+#define BE_ENGINE_VERSION_MAJOR 1
+#define BE_ENGINE_VERSION_MINOR 0
 #define BE_ENGINE_VERSION_PATCH 0
 
 #define BE_ENGINE_VERSION_DETAIL_TO_STRING(x) #x
