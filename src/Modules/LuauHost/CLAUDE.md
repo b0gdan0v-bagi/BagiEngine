@@ -19,7 +19,7 @@ The one code that includes a header of the vendored Luau (`src/Modules/Luau`). I
 
 - **A spent frame** calls no `start`, `update`, `fixedUpdate` or handler until the next one, with one warning and no error: the call that spent it got the error, and an event that arrives meanwhile is lost. `stop`, `save` and `restore` belong to a removal or a reload, which cannot wait, so they are outside the frame budget.
 - **A memory error also drops the instance** (no `stop` or `save` later), so that its `self` can be collected. What it put into globals or the class table stays until the class is released or the scene dies, and the cap is shared: the script that allocates next gets the error, which need not be the one that holds the memory.
-- **What the engine keeps for a script** is not in the cap and is bounded apart: `self:on` subscriptions per instance (`limit_exceeded`) and the new texts interned into the `PoolString` pool (`BECore/Scripting/CLAUDE.md`).
+- **What the engine keeps for a script** is not in the cap and is bounded apart: `self:on` subscriptions per instance (`limit_exceeded`) and the new texts interned into the `PoolString` pool, by writes (`BECore/Scripting/CLAUDE.md`) and by the names of `bagi.vars.set`, each with a budget.
 
 ## The sandbox
 
@@ -71,22 +71,11 @@ Such a component is one value however it was asked for. A write through it calls
 
 ## Hot reload
 
-The file of a script is watched while a component that started it, or failed to, holds it (`FileWatcher`, so not on the web nor where watching is off). `script_reload` (`{path?}`) reads the files again in every build: it answers `{scripts: [{path, swapped, error?}]}`. A file a `ScriptComponent` of a loaded scene names but no class holds yet (nothing runs while a scene is edited) gets a row too, with the syntax or read error `content_validate` gives and `swapped` false; the file is read once per path, never at attach. `unknown_script` is a path no component names. A read acts only on a changed text.
-
-- The new chunk is compiled and run first. When that fails, or the file is gone, the old code keeps running, `error` of each instance says why and the log gets one line; the running text coming back clears it.
-- New code replaces each instance at its next update (a paused or edited scene takes it when it plays): `save()` of the old one when the new class has `restore`, its `stop()`, then a new instance with `start()` and `restore(state)`. Without both methods, or when `save` gives `nil`, it restarts. Subscriptions are the new instance's own.
-- An instance that an error stopped is replaced too, and one whose load failed starts: its `save` is tried, its `stop` is not called. A failing `save` or `restore` is an error of the instance, and the old code is still replaced.
-
-**On a web page** nothing watches files. `script_reload` (over the control link, so a web Debug build) or, in the editor page, a Stop and a new Play read them again, from the page's own file system. The browser's console gets each line of an error's stack trace as an error of its own, so a smoke that expects one allows them all.
+A running script takes the new text of its file, or keeps the old code: `src/LuauHost/CLAUDE.md`.
 
 ## Profiling
 
-`ScriptProfiler` says what of the scripts is hot, over every VM of the process. Off at start; `script_profile` switches it on, in every build, `ENGINE_PROFILER` or not.
-
-- **Hooks:** each `start`, `update`, `fixedUpdate`, `stop`, `save`, `restore` and event handler is counted per script file (a handler's row is named after the event's type): calls, total, longest. A time holds all the call did, a hook it caused included.
-- **Functions:** no sampling thread (the web has none). The VM's interrupt, always installed for the budgets, at each safepoint (call, return, loop back edge) charges the time since the last one to the script function on top, so a function's time is its own and an engine call it made is part of it. Engine time between hooks is charged to nothing.
-- **Zones:** with `BE_PROFILER` each call of a hook is a zone `assets/scripts/x.luau:update`, whether `script_profile` is on or not (`Profiler/CLAUDE.md`).
-- **Cost:** off, a hook and a safepoint each pay a check of the flag. On, every safepoint reads the clock and looks the function up, which inflates tight loops: compare the times with each other, not with a run that had profiling off.
+`script_profile` counts the hooks and functions of the scripts: `src/LuauHost/CLAUDE.md`.
 
 ## Control methods
 
@@ -126,6 +115,15 @@ bagi.set(player, "slots[0]", 3)
 - One handle is one Lua value, so `==` compares objects. A detached object stays a value and each use of it is `stale_handle`.
 - A field wins over a method of the same name. An unknown member is the error `not_found`, not `nil`.
 - A list, a map or a pointer is `not_a_value` as a member: name an element with `bagi.get` / `bagi.set`.
+
+`bagi.vars` is the UI variables (`UIVars`, `.claude/rules/ui-controls.md`), how a script reads a text field and sets what a toggle or a slider shows. No control root does it, since a root without interning could not take a new name:
+
+```lua
+bagi.vars.get("name", "")                  -- the text; the default for one nobody set, else nil
+bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil removes
+```
+
+A read finds the name and never interns it. An empty name or another value type is `bad_arguments`; a text no text field could hold, a new name a content file could not load, and new names past the binding's budget are `limit_exceeded`, nothing written. The table is made read-only by the binding, since the sandbox freezes only global tables.
 
 The global `input` is what is held of the action map (`BECore/Input/CLAUDE.md`, "Input actions"), for polling; a press is the event `ActionEvent` ("Events"):
 

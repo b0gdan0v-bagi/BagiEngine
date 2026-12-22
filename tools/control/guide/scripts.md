@@ -49,6 +49,18 @@ A button sends `ActionEvent`, and `event.action` is the action name the button w
 
 A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe.
 
+## UI variables
+<!-- keywords: bagi.vars, variables, text field, toggle, slider, bind -->
+
+A text on the screen shows `{name}` and a control holds `bind="name"`: both read a UI variable, which a script reads and writes.
+
+```lua
+local name = bagi.vars.get("name", "")     -- the default when nobody set it, else nil
+bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil removes
+```
+
+A value is a text: `get` gives `"true"` or `"7.5"`, so compare with a text or use `tonumber`. A text field writes its variable itself; a toggle and a slider only show it, so answer their `ActionEvent` with `bagi.vars.set(..., event.value)`. A variable lasts until Play stops.
+
 ## Keyboard input
 <!-- keywords: keyboard, key, gamepad, stick, input:down, input:axis, InputActions, move with arrows -->
 

@@ -4,7 +4,10 @@
 #include <BECore/Input/InputMap.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyPath.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/UI/UITextEdit.h>
+#include <BECore/UI/UIVars.h>
 #include <LuauHost/LuauLimits.h>
 #include <LuauHost/LuauValues.h>
 #include <LuauHost/LuauVm.h>
@@ -106,6 +109,17 @@ namespace BECore {
         lua_pushcfunction(state, &Shell<&LuauBinding::InputAxis>, "input.axis");
         lua_setfield(state, -2, "axis");
         lua_setglobal(state, "input");
+
+        lua_getglobal(state, "bagi");
+        lua_createtable(state, 0, 2);
+        lua_pushcfunction(state, &Shell<&LuauBinding::VarsGet>, "bagi.vars.get");
+        lua_setfield(state, -2, "get");
+        lua_pushcfunction(state, &Shell<&LuauBinding::VarsSet>, "bagi.vars.set");
+        lua_setfield(state, -2, "set");
+        // The sandbox freezes only the tables that are globals
+        lua_setreadonly(state, -1, true);
+        lua_setfield(state, -2, "vars");
+        lua_pop(state, 1);
     }
 
     int LuauBinding::InputDown(lua_State* state) {
@@ -197,6 +211,61 @@ namespace BECore {
             PushObject(state, **found);
         }
         return 1;
+    }
+
+    int LuauBinding::VarsGet(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 1);
+        if (!name || name->empty()) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.vars.get takes the name of a variable and, if wanted, a default");
+        }
+        const UIVars& variables = CoreManager::GetUIVars();
+        // Found, never interned: a read must not grow the pool
+        const Optional<PoolString> known = PoolString::Find(*name);
+        if (known && variables.Has(*known)) {
+            const StringView value = variables.Get(*known);
+            lua_pushlstring(state, value.data(), value.size());
+        } else if (lua_gettop(state) >= 2) {
+            lua_pushvalue(state, 2);
+        } else {
+            lua_pushnil(state);
+        }
+        return 1;
+    }
+
+    int LuauBinding::VarsSet(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 1);
+        const int type = lua_type(state, 2);
+        if (!name || name->empty() || (type != LUA_TSTRING && type != LUA_TNUMBER && type != LUA_TBOOLEAN && type != LUA_TNIL)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.vars.set takes the name of a variable and a text, a number, a boolean or nil");
+        }
+        UIVars& variables = CoreManager::GetUIVars();
+        Optional<PoolString> known = PoolString::Find(*name);
+        if (type == LUA_TNIL) {
+            if (known) {
+                variables.Remove(*known);
+            }
+            return 0;
+        }
+        const Optional<StringView> text = ToText(state, 2);
+        if (text && text->size() > UITextEdit::kMaxBytes) {
+            return PushError(state, kRaise, ScriptStatus::limit_exceeded, Format("a variable holds a text of at most {} bytes", UITextEdit::kMaxBytes));
+        }
+        if (!known) {
+            if (name->size() > ReaderLimits::kMaxPoolStringBytes || !_varNames.Take(*name)) {
+                return PushError(
+                    state, kRaise, ScriptStatus::limit_exceeded,
+                    Format("a new variable name is at most {} bytes, and the new names of one scene at most {} bytes in all", ReaderLimits::kMaxPoolStringBytes, ScriptHost::kMaxInternedBytes));
+            }
+            known = PoolString::Intern(*name);
+        }
+        if (text) {
+            variables.Set(*known, *text);
+        } else if (type == LUA_TBOOLEAN) {
+            variables.Set(*known, lua_toboolean(state, 2) != 0);
+        } else {
+            variables.Set(*known, lua_tonumber(state, 2));
+        }
+        return 0;
     }
 
     void LuauBinding::PushObject(lua_State* state, ScriptHandle handle) {
