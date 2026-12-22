@@ -35,6 +35,19 @@ A tab bar and its pages are two elements on one variable: a `UISegmented` (the b
 </element>
 ```
 
+In HTML + CSS (`ui-web.md`) the same kind of screen, here with badges and a counter:
+
+```html
+<div id="Tabs" data-widget="segmented" data-bind="tab" style="display: flex">
+  <button data-action="ShowTab" data-value="heroes" data-badge="badge.heroes">{#tab.heroes}</button>
+  <button data-action="ShowTab" data-value="shop" data-badge="badge.shop" data-badge-kind="count">{#tab.shop}</button>
+</div>
+<div id="Pages" data-widget="pages" data-bind="tab">
+  <div id="heroes"></div>
+  <div id="shop"><span data-counter="gold"></span></div>
+</div>
+```
+
 - **A page's value is its `name`.** When the variable names no page, the first visible child shows, so an editor preview and a screen before the app set the variable are not empty; the bar selects nothing then, so set the variable at start.
 - **The other pages are hidden**, not merely undrawn: no rect, no hit, no findings. `visible="false"` on the named page wins and nothing shows.
 - **Give the `UIPages` an anchor layout.** A page with a `UITransitionComponent` stays laid out while it leaves, so in a stack it and the page that arrives would both take room.

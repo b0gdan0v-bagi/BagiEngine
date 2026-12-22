@@ -34,6 +34,7 @@ button:hover { background: #3a6; }
 |------|---------|
 | `button` | a composed `UIElement` (`ui-controls.md`, "Components"): `data-action` (or `action`), `data-value`, `disabled` are its `UIInputClicker`, the text its `UITextComponent`, `title` a `UITooltipComponent` (`{#key}` allowed). `data-icon` (a sprite name; an empty button is icon-only) is a child with a `UIImageComponent`: alone `<id>Icon` centred, with text `<id>Icon` and `<id>Caption` in a stack (the forms are in `ui-controls.md`); `data-icon-position="above"` is **reported and left is used** (no composed form yet). A button directly inside `data-widget="segmented"` is composed too (a segment). `data-icon`, `data-icon-position`, `title` on anything else are reported |
 | container with `data-widget="segmented"` | `UISegmented`: `data-bind`, `disabled`, `<button data-value data-action>` children, composed like any button (the group finds them by the clicker). Needs `display: flex` (reported otherwise) |
+| `data-widget="pages"` | `UIPages` (`ui-tabs-badges.md`): `data-bind`; each child is a page and its `id` is the value that shows it (a child without one is reported, and so is a missing `data-bind`) |
 | `data-widget="toggle"` | the composed row (`ui-controls.md`, "Components"): text = the caption child, `data-bind`, `data-action`, `data-on` / `data-off` on `UIToggleComponent`, `disabled` on the clicker, the `-be-*` colours and shape on the switch child. A caption colour other than white also writes `trackColor` and `thumbColor` (the colour at 0.35 alpha, the colour), unless given |
 | `data-widget="slider"` | one element with a clicker (`stateLook="false"`) and `UISliderComponent`: `data-bind`, `data-action`, `data-min` / `data-max` / `data-step` |
 | `data-widget="progress"` | `UIProgressBar`: `data-bind`, `data-min`, `data-max`; never takes input |
@@ -43,6 +44,8 @@ button:hover { background: #3a6; }
 | element with only text / inline elements (`span`, `p`, `h1`-`h6`, `label`, `b`, `br`...) | a `UIElement` with a `UITextComponent` (white space collapsed, `<br>` a line break); its `background` stays the element's `color` |
 | any other with `background-image` | `UIPanel` |
 | any other | `UIElement` (a group) |
+| any of the above with `data-badge="<variables>"` | also a `UIBadgeComponent`; `data-badge-kind="dot\|count"` |
+| a text element, `button` or toggle with `data-counter="<variable>"` | also a `UICounterComponent` where the `UITextComponent` is, so the number replaces the content; `data-counter-time` (seconds) is its `duration`. An empty `<div>` becomes a text element for it, and an icon button with no text gets a caption. Anywhere else it is reported |
 
 A group takes clicks only with a visible `background` or `pointer-events: auto` (a full-screen wrapper must not swallow the app's clicks); `pointer-events: none` turns it off. A scroll view takes the pointer by itself, so only `pointer-events: none` writes `blocksInput="false"` on it. Text beside block elements is dropped and reported; an unknown tag is read as `div` and reported; every element needs its end tag. `data-*` attributes standing where nothing reads them are reported.
 
@@ -69,6 +72,7 @@ CSS's cascade: `!important`, `style=""`, specificity, source order. Selectors: t
 | `-be-track-color`, `-be-fill-color`, `-be-thumb-color` | of a toggle, slider, progress bar only; `-be-thumb-color` is also the `thumbColor` of a scroll view's bar |
 | `overflow`, `overflow-x`, `overflow-y`: `auto` \| `scroll`; `visible` is the default | a container becomes a `UIScrollView`, `scrollAxis` from the `-x` / `-y` that scrolls. Where both do (plain `overflow`), the axis the content runs along: the flex `direction`, crossed by `flex-wrap: wrap` (rows that wrap scroll down), vertical without `display: flex`. Reported: two axes asked for by name, `hidden` with no scrolling on the other axis (only a scroll view cuts its content), and scrolling on anything that is not a container. A `@media` or state rule cannot start, stop or turn it |
 | `-be-scroll-snap: none\|start\|center`, `-be-scroll-bar: auto\|always\|never` | `snap`, `scrollBar` of a scroll view (reported on anything else) |
+| `-be-badge-color` | `color` of the badge of `data-badge` (not inherited; reported without it) |
 | `-be-icon-color` | the `tint` of the icon of a button with `data-icon` (not inherited; reported on anything else and on a button without `data-icon`) |
 | `caret-color`, `-be-placeholder-color`, `-be-selection-color`, `-be-focus-color` | `caretColor`, `placeholderColor`, `selectionColor`, `focusColor` of an `input` (not inherited; reported on anything else). The focus look is the field's own: `:focus` is not read |
 | `opacity: <0..1 or %>` | `opacity` (paint only, the element and its subtree; out of range is reported) |
