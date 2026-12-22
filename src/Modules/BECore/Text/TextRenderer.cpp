@@ -10,9 +10,15 @@ namespace BECore {
 
     namespace {
 
-        /// One pass over the whole layout: a quad per inked glyph, moved by (shiftX, shiftY) output pixels
-        size_t DrawPass(IRenderer& renderer, const FontAtlas& atlas, const TextLayoutResult& layout, const ViewTransform& view, const Rect& originInOutput, float shiftX, float shiftY,
+        /// One pass over the whole layout: a quad per inked glyph, moved by (shiftX, shiftY) pixels of the layout; a pixel of the layout is `stretch` output pixels
+        size_t DrawPass(IRenderer& renderer, const FontAtlas& atlas, const TextLayoutResult& layout, const ViewTransform& view, const Rect& originInOutput, float stretch, float shiftX, float shiftY,
                         const Color& tint) {
+            // A stretched picture is resampled anyway, so only the origin of the text is snapped: corners rounded one by one would shake the baseline
+            const bool stretched = stretch != 1.0f;
+            const float originX = originInOutput.x + shiftX * stretch;
+            const float originY = originInOutput.y + shiftY * stretch;
+            const float baseX = stretched ? std::round(originX) : originX;
+            const float baseY = stretched ? std::round(originY) : originY;
             size_t drawn = 0;
             for (const PositionedGlyph& positioned : layout.glyphs) {
                 const AtlasGlyph* glyph = atlas.Find(positioned.glyph);
@@ -23,12 +29,16 @@ namespace BECore {
                 if (page == nullptr) {
                     continue;
                 }
-                // The corner of the picture in output pixels, on a whole pixel; then back to the units of the view
-                const float outputX = std::round(originInOutput.x + shiftX + positioned.x + glyph->offsetX);
-                const float outputY = std::round(originInOutput.y + shiftY + positioned.y + glyph->offsetY);
+                // The corner of the picture in output pixels (on a whole pixel when it is drawn 1:1); then back to the units of the view
+                float outputX = baseX + positioned.x * stretch + glyph->offsetX * stretch;
+                float outputY = baseY + positioned.y * stretch + glyph->offsetY * stretch;
+                if (!stretched) {
+                    outputX = std::round(outputX);
+                    outputY = std::round(outputY);
+                }
                 const float unitsX = view.ToViewX(outputX);
                 const float unitsY = view.ToViewY(outputY);
-                renderer.DrawTexture(*page, &glyph->source, unitsX, unitsY, glyph->source.w / view.scale, glyph->source.h / view.scale, tint);
+                renderer.DrawTexture(*page, &glyph->source, unitsX, unitsY, glyph->source.w * stretch / view.scale, glyph->source.h * stretch / view.scale, tint);
                 ++drawn;
             }
             return drawn;
@@ -57,7 +67,7 @@ namespace BECore {
     }
 
     size_t TextRenderer::Draw(IRenderer& renderer, FontAtlas& fillAtlas, FontAtlas* outlineAtlas, const TextLayoutResult& layout, float originX, float originY, const Color& tint,
-                              const TextEffects& effects) {
+                              const TextEffects& effects, Optional<float> layoutScale) {
         BE_PROFILE_SCOPE("TextRenderer::Draw");
         BE_MEM_TAG(Text);
         if (layout.glyphs.empty()) {
@@ -71,20 +81,22 @@ namespace BECore {
         }
 
         const ViewTransform view = renderer.GetViewTransform();
-        if (view.scale <= 0.0f) {
+        const float pixelsPerUnit = layoutScale.value_or(view.scale);
+        if (view.scale <= 0.0f || pixelsPerUnit <= 0.0f) {
             return 0;
         }
+        const float stretch = view.scale / pixelsPerUnit;
         const Rect originInOutput = view.ToOutput(originX, originY, 0.0f, 0.0f);
 
         size_t drawn = 0;
         if (effects.HasShadow()) {
             const FontAtlas& shadowAtlas = outlined ? *outlineAtlas : fillAtlas;
-            drawn += DrawPass(renderer, shadowAtlas, layout, view, originInOutput, effects.shadowOffsetX, effects.shadowOffsetY, effects.shadowColor);
+            drawn += DrawPass(renderer, shadowAtlas, layout, view, originInOutput, stretch, effects.shadowOffsetX, effects.shadowOffsetY, effects.shadowColor);
         }
         if (outlined) {
-            drawn += DrawPass(renderer, *outlineAtlas, layout, view, originInOutput, 0.0f, 0.0f, effects.outlineColor);
+            drawn += DrawPass(renderer, *outlineAtlas, layout, view, originInOutput, stretch, 0.0f, 0.0f, effects.outlineColor);
         }
-        drawn += DrawPass(renderer, fillAtlas, layout, view, originInOutput, 0.0f, 0.0f, tint);
+        drawn += DrawPass(renderer, fillAtlas, layout, view, originInOutput, stretch, 0.0f, 0.0f, tint);
         return drawn;
     }
 

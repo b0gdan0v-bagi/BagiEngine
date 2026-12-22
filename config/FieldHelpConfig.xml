@@ -21,6 +21,7 @@
     <item component="AudioSourceComponent" field="volume" text="The volume of this source: 0 is silent, 1 is full." />
     <item component="BindingsComponent" field="document" text="The name of the bindings config the node runs: events that call methods, and state machines." />
     <item component="BindingsComponent" field="machines" text="The current state of every state machine of the document that runs; read only, and not saved." />
+    <item component="Camera2DComponent" field="zoom" text="How much the camera magnifies the 2D scene about the place of its node, which is shown at the centre of the view: 2 is twice as large, 0.5 half. Held within 0.01 to 100; 0 and below count as 1." />
     <item component="Camera3DComponent" field="bloomKnee" text="The soft edge of the bloom threshold, 0 to 1 as a share of the threshold: 0 cuts sharply, 0.5 starts the halo a little below it. Not read without a tonemap." />
     <item component="Camera3DComponent" field="bloomLevels" text="How many levels the bloom blurs through, 1 to 8, each half the size of the one before: each doubles the radius of the halo. A small output gets fewer. Not read without a tonemap." />
     <item component="Camera3DComponent" field="bloomStrength" text="A factor of the glow around what is brighter than the bloom threshold, added before the tonemap; 0 is off. Needs a tonemap other than None and a device with float targets." />

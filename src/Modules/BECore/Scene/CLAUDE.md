@@ -108,6 +108,15 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 - `GetViewWidth()` / `GetViewHeight()` are the **active** view's (the default's before the first draw).
 - A tool forces a variant with `SetViewOverride()` (the editor's use: `UI/CLAUDE.md`, "Editor preview").
 
+## 2D camera
+
+`Camera2DComponent` moves and magnifies the 2D picture. The world position of its node is the scene point shown at the center of the view (the output for a scene without a view size), and `zoom` magnifies about that point, so a camera at the view center with zoom 1 changes nothing. The node's own rotation and scale are not read. The first camera that is shown (enabled, on a visible node the editor does not hide) in the order they were attached wins.
+
+- **One mapping.** The camera and then the fit of the view make the one `ViewTransform` of `Draw()`, so drawing, culling, clips, particles, pointer targets, picks, `click_at` in scene units and gizmos follow it. `GetCameraTransform()` is the camera alone; `SetCamera2DIgnored()` is a tool's way to draw without it.
+- **In screen space** stay the `Screen` and `SceneView` canvases (`extendToOutput` too), which set a transform of their own. `World` canvases follow the camera.
+- **While the scenes are edited** the editor viewport draws without the camera: the scene shows as authored, and a gizmo drag of the camera node does not move the view under the pointer.
+- The 3D pass has its own camera (`Spatial/CLAUDE.md`).
+
 ## Adding a component
 
 1. Class in `Components/` (or an app module's) deriving `IComponent`, reflected as `.claude/rules/reflection-module.md` says. One quad and one sprite renderer per node count.

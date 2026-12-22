@@ -394,6 +394,8 @@ namespace BECore {
             _boardPreviews = editingScenes;
             if (activeScene) {
                 activeScene->SetViewOverride(toolbar.GetForcedView(activeScene));
+                // A gizmo drag of the camera node, or of a parent of it, would move the view under the pointer
+                activeScene->SetCamera2DIgnored(editingScenes);
             }
             // A world paints the physics debug draw (the toolbar's Overlays) inside the pass, not over the image, so the pass a capture takes goes without it
             bool& physicsDebugDraw = PhysicsDebugDraw::GetInstance().GetOptions().enabled;
@@ -403,6 +405,7 @@ namespace BECore {
             physicsDebugDraw = physicsDebugDrawWanted;
             if (activeScene) {
                 activeScene->SetViewOverride(std::nullopt);
+                activeScene->SetCamera2DIgnored(false);
             }
             uiEnvironment.SetSafeAreaOverride(std::nullopt);
             uiEnvironment.SetPixelDensityOverride(std::nullopt);
