@@ -29,6 +29,12 @@ The contract of the service the channel posts to. The client side, the piece for
 - A deletion request is never dropped: the client posts it until it gets a 2xx, and sends nothing else before that.
 - `index` has gaps, a record can name an attachment that never comes and an attachment can have no record (`CLAUDE.md`, "The piece format"). None of this is an error.
 
+## Access
+
+- **A tester build of a desktop or a phone** sends `Authorization: Bearer <key>`, a key of its app that may `POST` and nothing else. It can be read out of the build, so it is no secret from whoever holds the build, and it must be easy to change.
+- **A page** posts to its own origin with what the visitor already has there, the sign-in session or Basic; no key is built into a page.
+- No CORS header. The `Content-Type` is matched exactly: none of the three is one a page of another origin can send without a preflight, so such a page cannot post with a visitor's session.
+
 ## Deletion
 
 A deletion request removes every stream in which a `start` line names the install, the attachments of those streams too, and answers 200 also when there is none. The request itself need not be kept. A stream that holds attachments only cannot be attributed and goes with the retention.

@@ -2,7 +2,7 @@
 
 An app on the engine can report back to the people who make it: crashes, how long it is played, how fast it runs, and what a player writes in a feedback form. This page says what goes, what never goes, how a player says no, and how you switch it on. Nothing is recorded until the app switches it on **and** the player says yes.
 
-The engine sends nothing by itself. It writes what is to be sent into the app's save folder, and an app gives it a transport that posts those files. No receiving server comes with the engine.
+A build sends nothing unless it was configured with the address of a server. Until then the engine only writes what is to be sent into the app's save folder. No receiving server comes with the engine.
 
 ## What is collected
 
@@ -37,6 +37,15 @@ The files are sealed every couple of minutes, and when the app goes to the backg
 - The feedback button asks again when the answer is not yes, because a feedback cannot be sent without it.
 
 ## How an app switches it on
+
+Tell the build where to send, when you configure it. For a desktop app the address is an `https://` one, with a key that may only post; `MyApp` is the name of your executable:
+
+<!-- illustration: the address and the key are the reader's own -->
+```bash
+cmake --preset macos-release -DBAGI_TELEMETRY_URL_MyApp=https://example.com/telemetry/myapp -DBAGI_TELEMETRY_KEY_MyApp=your-key
+```
+
+The key can be read out of the program you give away, so let the server accept nothing but new files with it.
 
 Open the channel once, in the app's start, with the folder the app saves into. The demo does it only when you ask with a flag:
 

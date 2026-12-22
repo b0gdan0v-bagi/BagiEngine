@@ -1,6 +1,6 @@
 # Telemetry
 
-The app's channel to its makers: `Telemetry` (`Telemetry.h`) takes typed records and blocks of bytes (`Attach`) and keeps them as sealed pieces. An app opts in with `Open(TelemetryOptions)`; nothing is recorded before that, nor while the consent is not `Granted`, which the player gives on the engine's own screen ("Consent screen"). The engine has no transport of its own: an app, or a test, hands one to `SetTransport`, and `Update(now)` drives it. What a receiver of the pieces implements: `RECEIVER.md`.
+The app's channel to its makers: `Telemetry` (`Telemetry.h`) takes typed records and blocks of bytes (`Attach`) and keeps them as sealed pieces. An app opts in with `Open(TelemetryOptions)`; nothing is recorded before that, nor while the consent is not `Granted`, which the player gives on the engine's own screen ("Consent screen"). `Update(now)` drives the transport of `SetTransport`; which one the application gives it: "Transports". What a receiver of the pieces implements: `RECEIVER.md`.
 
 **Thread:** main thread only.
 
@@ -16,12 +16,12 @@ CoreManager::GetTelemetry().Open({.directory = saveFolder, .app = "Name", .appVe
 
 | When | What the engine does |
 |------|----------------------|
-| `Application::Start` | `SetSuppressed` for `--headless`, `--replay` and the manual clock, and `SetHost` ("Feedback"), before the app |
+| `Application::Start` | `SetSuppressed` for `--headless`, `--replay` and the manual clock, `SetHost` ("Feedback") and `SetTransport`, before the app |
 | End of a frame | `RecordLoaded` with the first one (window, language, seconds since `Application::Start`), then `AddFrame` |
 | End of a frame, and between frames of an idle loop | `Update`, then `FrameDemand::WakeAt` of the next due time; while nothing waits, no frame is asked for |
 | `AppLifecycle::EnterBackground` | `EnterBackground()`, after the handlers of `EnterBackgroundEvent`: the summary, then what is recorded is stored and a post is started |
 | `AppLifecycle::EnterForeground` | `EnterForeground()`: the time away ends |
-| `Application::Cleanup` | `Close()`, after the apps have shut down |
+| `Application::Cleanup` | `Close()`, after the apps have shut down, then the transport goes |
 
 ## The session records
 
@@ -131,6 +131,16 @@ A receiver must accept gaps in `index`: a piece pushed out by the limits, refuse
 401, 403 and 404 are no refusal of the data: a sign-in can run out, a key be changed, a receiver not be deployed yet. The limits and the retention bound what waits.
 
 A retry posts the same bytes, and an answer can be lost after the receiver stored the piece. So **a receiver treats the same `(stream, index)` with the same bytes as success**, and other bytes under a stored address as a refusal.
+
+## Transports
+
+`MakeTelemetryTransport(url, key)` (`src/Application/TelemetryTransport.h`) picks one from what the build was configured with (`cmake/CLAUDE.md`, "The telemetry receiver"): no address, no transport, and the pieces wait. A transport posts `<url>/<stream>/<index>` as `RECEIVER.md` says.
+
+| Platform | How it posts | Needs |
+|----------|--------------|-------|
+| Desktop | `HttpClient` on a thread of its own (`ThreadedTelemetryTransport`) | a key, and `https://` with a TLS backend (macOS, Windows; `http://` only to the loopback) |
+
+A post that does not end in a status is `Retry`. Giving one up (a newer `Start()`, the end of the run) sends the piece again later, the same bytes. The key is in the build, the request header and no log line.
 
 ## Consent, install id and the folder
 

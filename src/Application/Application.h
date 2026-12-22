@@ -34,6 +34,13 @@ namespace BECore {
         /// Stores the command line without the program name. Call it before Initialize()
         void SetArguments(int argc, const char* const* argv);
 
+        /// Where the telemetry channel posts and with which write-only key, as the build was configured (cmake/CLAUDE.md, "The telemetry
+        /// receiver"); both empty: the pieces wait. Call it before Initialize()
+        void SetTelemetryReceiver(StringView url, StringView key) {
+            _telemetryUrl = url;
+            _telemetryKey = key;
+        }
+
         /// Whether this build may serve the control API (`--control`, `--mcp`, a config's `control`, StartControlServerRequestEvent): a release
         /// build of an app that did not declare it refuses them (cmake/CLAUDE.md, "The control server"). True until a host says otherwise,
         /// so the test executables keep the API. Call it before Initialize()
@@ -127,6 +134,8 @@ namespace BECore {
         bool _titleEditor = false;
         bool _titleApplied = false;
         Vector<String> _arguments;
+        String _telemetryUrl;
+        String _telemetryKey;
 #if BE_WITH_REMOTE_CONTROL
         UniquePtr<WebSocketServer> _controlServer;
 #endif

@@ -3,6 +3,7 @@
 #include <Application/ControlLinkPage.h>
 #include <Application/ReplayRequest.h>
 #include <Application/TelemetryHost.h>
+#include <Application/TelemetryTransport.h>
 #include <Apps/AppManager.h>
 #include <Apps/ReplayControl.h>
 #include <BECore/Application/ApplicationConfig.h>
@@ -243,6 +244,7 @@ namespace BECore {
         // A run that a tool drives is no session of a player. Before the app, which opens the channel
         CoreManager::GetTelemetry().SetSuppressed(controlSettings->headless || manualClock || !controlSettings->replayPath.empty());
         CoreManager::GetTelemetry().SetHost(MakeUnique<TelemetryHost>());
+        CoreManager::GetTelemetry().SetTransport(MakeTelemetryTransport(_telemetryUrl, _telemetryKey));
 
         // Before the first frame: the loop reads it from the start
         CoreManager::GetControlService().SetManualClock(manualClock);
@@ -644,7 +646,8 @@ namespace BECore {
         _controlLink.reset();  // as the server, before ControlService::Shutdown
 #endif
         AppManager::GetInstance().Shutdown();
-        CoreManager::GetTelemetry().Close();  // after the app, whose last events it stores
+        CoreManager::GetTelemetry().Close();                // after the app, whose last events it stores
+        CoreManager::GetTelemetry().SetTransport(nullptr);  // its thread ends while the services it logs through are still up
         // The glyph pages, the box textures and the widgets own GPU objects (a texture, the viewport's target, ImGui's descriptors): they go before
         // the renderer's own cleanup destroys the device. Direct calls, not handlers of ApplicationCleanUpEvent: the event channel
         // calls the handlers in the reverse order of the subscription, so the renderer's Destroy would run first
