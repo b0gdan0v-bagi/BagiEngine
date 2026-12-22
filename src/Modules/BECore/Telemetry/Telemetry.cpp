@@ -26,6 +26,9 @@ namespace BECore {
     Telemetry::Telemetry() : _stream(MakeRandomId()) {}
 
     void Telemetry::Open(TelemetryOptions options) {
+        if (_open) {
+            Close();
+        }
         _app = std::move(options.app);
         _appVersion = std::move(options.appVersion);
         _limits = options.limits;
@@ -37,6 +40,32 @@ namespace BECore {
         _line.reserve(_limits.pieceBytes);
         _piece.reserve(_limits.pieceBytes);
         _open = true;
+
+        _spool = _suppressed ? TelemetrySpool() : TelemetrySpool(options.directory);
+        TelemetryState state = _spool.LoadState();
+        _consent = state.consent;
+        _install = std::move(state.install);
+        if (_consent != TelemetryConsent::Granted) {
+            _spool.RemovePieces();
+            return;
+        }
+        _sealed = _spool.LoadPieces(_limits.pieceBytes);
+        for (const TelemetryPiece& piece : _sealed) {
+            _sealedBytes += piece.bytes.size();
+        }
+        TrimToCap();
+    }
+
+    void Telemetry::Close() {
+        if (!_open) {
+            return;
+        }
+        Flush();
+        DropQueued();
+        _spool = {};
+        _consent = TelemetryConsent::NotAsked;
+        _install.clear();
+        _open = false;
     }
 
     void Telemetry::SetConsent(TelemetryConsent consent) {
@@ -45,10 +74,18 @@ namespace BECore {
             return;
         }
         _consent = consent;
+        if (consent == TelemetryConsent::Granted && _install.empty()) {
+            _install = MakeRandomId();
+        }
+        // The answer is kept before anything is removed: a run that ends in between removes the pieces at its next Open
+        if (!_suppressed) {
+            _spool.SaveState(TelemetryState{.consent = _consent, .install = _install});
+        }
         if (consent != TelemetryConsent::Granted) {
             DropQueued();
-        } else if (_install.empty()) {
-            _install = MakeRandomId();
+            if (!_suppressed) {
+                _spool.RemovePieces();
+            }
         }
     }
 
@@ -173,15 +210,18 @@ namespace BECore {
     }
 
     void Telemetry::Flush() {
-        Seal();
+        if (IsRecording()) {
+            Seal();
+        }
     }
 
     void Telemetry::Seal() {
         if (_pieceEvents == 0) {
             return;
         }
-        _sealed.push_back(TelemetryPiece{.stream = _stream, .index = _nextIndex, .events = _pieceEvents, .bytes = _piece});
+        _sealed.push_back(TelemetryPiece{.stream = _stream, .index = _nextIndex, .events = _pieceEvents, .started = _startedUnixSeconds, .bytes = _piece});
         _sealedBytes += _piece.size();
+        _spool.Store(_sealed.back());
         ++_nextIndex;
         _piece.clear();
         _pieceEvents = 0;
@@ -198,6 +238,7 @@ namespace BECore {
     }
 
     void Telemetry::RemoveSealed(size_t position) {
+        _spool.Remove(_sealed[position]);
         _sealedBytes -= _sealed[position].bytes.size();
         _sealed.erase(_sealed.begin() + position);
     }

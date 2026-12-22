@@ -59,8 +59,8 @@ namespace BECore::Tests {
         }
     };
 
-    inline TelemetryOptions MakeTelemetryOptions(TelemetryTestClock& clock, const TelemetryLimits& limits = {}) {
-        return TelemetryOptions{.app = "TestApp", .appVersion = "1.2.3", .limits = limits, .clock = [&clock] { return clock.now; }};
+    inline TelemetryOptions MakeTelemetryOptions(TelemetryTestClock& clock, const TelemetryLimits& limits = {}, const Path& directory = {}) {
+        return TelemetryOptions{.directory = directory, .app = "TestApp", .appVersion = "1.2.3", .limits = limits, .clock = [&clock] { return clock.now; }};
     }
 
 }  // namespace BECore::Tests

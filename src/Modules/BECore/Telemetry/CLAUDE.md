@@ -31,6 +31,22 @@ A receiver must accept gaps in `index`: a piece pushed out by the limits, refuse
 
 A retry posts the same bytes, and an answer can be lost after the receiver stored the piece. So **a receiver treats the same `(stream, index)` with the same bytes as success**, and other bytes under a stored address as a refusal.
 
+## Consent, install id and the folder
+
+`TelemetryOptions::directory` is the app's save folder; the channel keeps `telemetry/` below it (`TelemetrySpool`) and no other file there survives an `Open`. Without a directory everything stays in memory. These are plain files, not save slots, so `SaveGameService::List()` does not show them; every write and removal is followed by `NotifySaveChanged()`, for the page.
+
+| File | Content |
+|------|---------|
+| `state.json` | `TelemetryState`: consent and install id. Damaged, oversized or with a field it does not know, it reads as `NotAsked` |
+| `<started>-<stream>-<index>.jsonl` | one sealed piece, written at the seal and removed once its answer is final, the cap pushes it out or the consent is withdrawn |
+
+- **Order:** the names sort by the run's start, then the index, which is the order of sending; a run sends what earlier runs left.
+- **Exactly once:** a run can end after the receiver stored a piece and before the file went; the next run posts the same bytes under the same address.
+- **Consent:** `SetConsent(Denied)` drops what is recorded and deletes the stored pieces, but keeps the install id: a later request to delete on the receiver needs it.
+- **`Close()`** stores the open piece and does not wait for the transport.
+- **`SetSuppressed(true)`** (before `Open`) is a run that must not count: nothing is read, recorded or written.
+- Pieces are written with no disk sync (a seal is on the main thread); one that a power loss damaged fails the check of its lines and is removed. The state is synced.
+
 ## Limits
 
 `TelemetryLimits` holds them. A piece is sealed when the next line does not fit; a line that does not fit an empty piece is dropped and counted. Over the total of the sealed pieces the oldest that is not being posted goes and its events are counted. A piece is also sealed by `Update` once its flush interval has passed. `Send` with warm buffers allocates nothing; sealing allocates.

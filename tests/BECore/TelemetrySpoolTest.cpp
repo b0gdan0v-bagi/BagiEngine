@@ -1,0 +1,339 @@
+#include <BECore/File/File.h>
+#include <BECore/Format/Format.h>
+#include <BECore/Save/SaveStorage.h>
+#include <BECore/Telemetry/Telemetry.h>
+#include <BECore/TelemetryTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <EASTL/sort.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+    namespace {
+
+        constexpr TelemetryLimits kSmallPieces{.pieceBytes = 512};
+
+        class TelemetrySpoolTest : public ::testing::Test {
+        protected:
+            /// A channel over the test's save folder, as the next run of the app has it
+            void Open(Telemetry& telemetry, const TelemetryLimits& limits = {}) {
+                telemetry.Open(MakeTelemetryOptions(_clock, limits, _save));
+            }
+
+            void OpenGranted(Telemetry& telemetry, const TelemetryLimits& limits = {}) {
+                Open(telemetry, limits);
+                telemetry.SetConsent(TelemetryConsent::Granted);
+            }
+
+            static void SendLevels(Telemetry& telemetry, int count) {
+                for (int i = 0; i < count; ++i) {
+                    telemetry.Send(TelemetryTestLevel{.level = i});
+                }
+            }
+
+            /// Updates until the channel has handed every piece to the receiver
+            void Deliver(Telemetry& telemetry) {
+                constexpr int kEnough = 100;
+                for (int i = 0; i < kEnough; ++i) {
+                    telemetry.Update(_clock.now);
+                }
+            }
+
+            Path Channel(StringView name = {}) const {
+                const Path channel = _save / TelemetrySpool::kFolderName;
+                return name.empty() ? channel : channel / name;
+            }
+
+            /// The names of the files of the channel's folder, sorted
+            Vector<String> Files() const {
+                Vector<String> names;
+                if (PathExists(Channel())) {
+                    EXPECT_TRUE(WalkDirectory(Channel(), WalkMode::Folder, [&names](StringView name, FileKind) {
+                                    names.emplace_back(name.data(), name.size());
+                                    return true;
+                                }).has_value());
+                }
+                eastl::sort(names.begin(), names.end());
+                return names;
+            }
+
+            Vector<String> PieceFiles() const {
+                Vector<String> names = Files();
+                names.erase(eastl::remove_if(names.begin(), names.end(), [](const String& name) { return StringView(name) == TelemetrySpool::kStateFileName; }), names.end());
+                return names;
+            }
+
+            TestTempFolder _folder{"telemetry"};
+            Path _save{_folder.PathOf("save")};
+            TelemetryTestClock _clock;
+        };
+
+    }  // namespace
+
+    TEST_F(TelemetrySpoolTest, TheConsentAndTheInstallIdPersist) {
+        String install;
+        {
+            Telemetry telemetry;
+            Open(telemetry);
+            EXPECT_EQ(telemetry.GetConsent(), TelemetryConsent::NotAsked);
+            telemetry.SetConsent(TelemetryConsent::Granted);
+            install = telemetry.GetInstallId();
+        }
+        {
+            Telemetry telemetry;
+            Open(telemetry);
+            EXPECT_EQ(telemetry.GetConsent(), TelemetryConsent::Granted);
+            EXPECT_EQ(telemetry.GetInstallId(), StringView(install));
+            telemetry.SetConsent(TelemetryConsent::Denied);
+        }
+        Telemetry telemetry;
+        Open(telemetry);
+        EXPECT_EQ(telemetry.GetConsent(), TelemetryConsent::Denied);
+        EXPECT_EQ(telemetry.GetInstallId(), StringView(install)) << "a later request to delete needs the id";
+        telemetry.SetConsent(TelemetryConsent::Granted);
+        EXPECT_EQ(telemetry.GetInstallId(), StringView(install));
+    }
+
+    TEST_F(TelemetrySpoolTest, StoredPiecesAreSentOnceByTheNextRun) {
+        Vector<String> sealed;
+        String stream;
+        {
+            Telemetry telemetry;
+            OpenGranted(telemetry, kSmallPieces);
+            SendLevels(telemetry, 30);
+            telemetry.Flush();
+            for (const TelemetryPiece& piece : telemetry.GetSealedPieces()) {
+                sealed.push_back(piece.bytes);
+            }
+            stream = telemetry.GetStreamId();
+            ASSERT_GE(sealed.size(), 3u);
+            EXPECT_EQ(PieceFiles().size(), sealed.size()) << "stored at the seal";
+        }
+        {
+            Telemetry telemetry;
+            Open(telemetry, kSmallPieces);
+            FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+            Deliver(telemetry);
+            ASSERT_EQ(fake.delivered.size(), sealed.size());
+            for (size_t i = 0; i < sealed.size(); ++i) {
+                EXPECT_EQ(StringView(fake.delivered[i].stream), StringView(stream));
+                EXPECT_EQ(fake.delivered[i].index, i);
+                EXPECT_EQ(fake.delivered[i].bytes, sealed[i]);
+            }
+            EXPECT_TRUE(PieceFiles().empty());
+        }
+        Telemetry telemetry;
+        Open(telemetry, kSmallPieces);
+        EXPECT_TRUE(telemetry.GetSealedPieces().empty());
+    }
+
+    TEST_F(TelemetrySpoolTest, RunsAreSentOldestFirst) {
+        String first;
+        {
+            Telemetry telemetry;
+            OpenGranted(telemetry);
+            SendLevels(telemetry, 1);
+            telemetry.Close();
+            first = telemetry.GetStreamId();
+        }
+        // Two runs that began in the same second are ordered by their random streams, so the later one gets a later name by hand
+        const Vector<String> files = PieceFiles();
+        ASSERT_EQ(files.size(), 1u);
+        const String older = Format("000000000001{}", StringView(files[0]).substr(StringView(files[0]).find('-')));
+        ASSERT_TRUE(RenameFile(Channel(files[0]), Channel(older)).has_value());
+        {
+            Telemetry telemetry;
+            Open(telemetry);
+            SendLevels(telemetry, 1);
+            telemetry.Close();
+        }
+
+        Telemetry telemetry;
+        Open(telemetry);
+        ASSERT_EQ(telemetry.GetSealedPieces().size(), 2u);
+        EXPECT_EQ(StringView(telemetry.GetSealedPieces()[0].stream), StringView(first));
+    }
+
+    TEST_F(TelemetrySpoolTest, CloseStoresTheOpenPieceWithoutATransportAnswer) {
+        Telemetry telemetry;
+        OpenGranted(telemetry);
+        FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+        fake.answer = TelemetryPostResult::Pending;
+        SendLevels(telemetry, 2);
+        telemetry.Close();
+        EXPECT_FALSE(telemetry.IsOpen());
+        EXPECT_TRUE(fake.posts.empty());
+        EXPECT_EQ(PieceFiles().size(), 1u);
+        EXPECT_TRUE(telemetry.GetSealedPieces().empty());
+
+        SendLevels(telemetry, 1);
+        telemetry.Flush();
+        EXPECT_EQ(PieceFiles().size(), 1u) << "a closed channel records nothing";
+    }
+
+    TEST_F(TelemetrySpoolTest, NothingIsOnTheDiskBeforeTheConsent) {
+        {
+            Telemetry telemetry;
+            Open(telemetry);
+            SendLevels(telemetry, 5);
+            telemetry.Flush();
+        }
+        EXPECT_FALSE(PathExists(Channel()));
+    }
+
+    TEST_F(TelemetrySpoolTest, ADenyRemovesTheStoredPieces) {
+        Telemetry telemetry;
+        OpenGranted(telemetry, kSmallPieces);
+        SendLevels(telemetry, 30);
+        ASSERT_FALSE(PieceFiles().empty());
+
+        telemetry.SetConsent(TelemetryConsent::Denied);
+        EXPECT_TRUE(PieceFiles().empty());
+        EXPECT_EQ(Files().size(), 1u) << "the state stays";
+    }
+
+    TEST_F(TelemetrySpoolTest, TheCapHoldsOnTheDisk) {
+        constexpr TelemetryLimits kLimits{.pieceBytes = 512, .storedBytes = 1200};
+        Vector<String> kept;
+        {
+            Telemetry telemetry;
+            OpenGranted(telemetry, kLimits);
+            SendLevels(telemetry, 60);
+            telemetry.Flush();
+            for (const TelemetryPiece& piece : telemetry.GetSealedPieces()) {
+                kept.push_back(piece.bytes);
+            }
+        }
+        size_t bytes = 0;
+        for (const String& name : PieceFiles()) {
+            bytes += ReadFile(Channel(name)).size();
+        }
+        EXPECT_LE(bytes, kLimits.storedBytes);
+        EXPECT_EQ(PieceFiles().size(), kept.size());
+
+        // A later run with a tighter cap drops the oldest of what it finds
+        Telemetry telemetry;
+        Open(telemetry, TelemetryLimits{.pieceBytes = 512, .storedBytes = 600});
+        ASSERT_EQ(telemetry.GetSealedPieces().size(), 1u);
+        EXPECT_EQ(telemetry.GetSealedPieces()[0].bytes, kept.back());
+        EXPECT_GT(telemetry.GetDroppedCount(), 0u);
+        EXPECT_EQ(PieceFiles().size(), 1u);
+    }
+
+    TEST_F(TelemetrySpoolTest, DamagedAndForeignFilesAreRemoved) {
+        String good;
+        {
+            Telemetry telemetry;
+            OpenGranted(telemetry);
+            SendLevels(telemetry, 3);
+            telemetry.Close();
+        }
+        ASSERT_EQ(PieceFiles().size(), 1u);
+        good = PieceFiles()[0];
+        const String bytes = ReadFile(Channel(good));
+        const String suffix(StringView(good).substr(StringView(good).find('-')));
+
+        const Vector<String> damaged{
+            "notes.txt",
+            "state.json.tmp",
+            Format("000000000001{}", suffix),                            // whole lines missing their last newline
+            Format("000000000002{}", suffix),                            // too large for a piece
+            Format("000000000003{}", suffix),                            // a start line and no event
+            Format("000000000004{}", suffix),                            // a line that is no JSON
+            Format("000000000005-{}-{:010}.jsonl", String(32, '0'), 0),  // another stream than its start line says
+        };
+        WriteFile(Channel(damaged[0]), "a file of somebody else");
+        WriteFile(Channel(damaged[1]), "{}");
+        WriteFile(Channel(damaged[2]), StringView(bytes).substr(0, bytes.size() - 1));
+        WriteFile(Channel(damaged[3]), String(TelemetryLimits::kDefaultPieceBytes + 1, '\n'));
+        WriteFile(Channel(damaged[4]), StringView(bytes).substr(0, bytes.find('\n') + 1));
+        WriteFile(Channel(damaged[5]), Format("{}{{\n", bytes));
+        WriteFile(Channel(damaged[6]), bytes);
+
+        Telemetry telemetry;
+        Open(telemetry);
+        ASSERT_EQ(telemetry.GetSealedPieces().size(), 1u);
+        EXPECT_EQ(telemetry.GetSealedPieces()[0].bytes, bytes);
+        EXPECT_EQ(telemetry.GetSealedPieces()[0].events, 3u);
+        EXPECT_EQ(PieceFiles(), Vector<String>{good});
+    }
+
+    TEST_F(TelemetrySpoolTest, ADamagedStateReadsAsNotAsked) {
+        const String id(32, 'a');
+        const Vector<String> states{
+            "",
+            "{",
+            "[]",
+            "{\"consent\":\"Maybe\"}",
+            "{\"consent\":1}",
+            "{\"consent\":\"Granted\"}",
+            "{\"consent\":\"Granted\",\"install\":\"../../x\"}",
+            Format("{{\"consent\":\"Granted\",\"install\":\"{}\",\"more\":1}}", id),
+            Format("{{\"consent\":\"Granted\",\"install\":\"{}\"}}{}", id, String(TelemetrySpool::kMaxStateBytes, ' ')),
+        };
+        for (const String& state : states) {
+            MakeEmptyDirectory(Channel());
+            WriteFile(Channel(TelemetrySpool::kStateFileName), state);
+            Telemetry telemetry;
+            Open(telemetry);
+            EXPECT_EQ(telemetry.GetConsent(), TelemetryConsent::NotAsked) << state.c_str();
+            EXPECT_TRUE(telemetry.GetInstallId().empty()) << state.c_str();
+            EXPECT_TRUE(Files().empty()) << state.c_str();
+        }
+
+        MakeEmptyDirectory(Channel());
+        WriteFile(Channel(TelemetrySpool::kStateFileName), Format("{{\"consent\":\"Granted\",\"install\":\"{}\"}}", id));
+        Telemetry telemetry;
+        Open(telemetry);
+        EXPECT_EQ(telemetry.GetConsent(), TelemetryConsent::Granted);
+        EXPECT_EQ(telemetry.GetInstallId(), StringView(id));
+    }
+
+    TEST_F(TelemetrySpoolTest, ASuppressedChannelDoesNotTouchTheFolder) {
+        {
+            Telemetry telemetry;
+            OpenGranted(telemetry);
+            SendLevels(telemetry, 1);
+            telemetry.Close();
+        }
+        WriteFile(Channel("notes.txt"), "left alone");
+        const Vector<String> before = Files();
+        ASSERT_EQ(before.size(), 3u) << "the state, a stored piece and the foreign file";
+        const String state = ReadFile(Channel(TelemetrySpool::kStateFileName));
+
+        Telemetry telemetry;
+        telemetry.SetSuppressed(true);
+        Open(telemetry);
+        FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+        telemetry.SetConsent(TelemetryConsent::Granted);
+        SendLevels(telemetry, 1);
+        telemetry.Flush();
+        Deliver(telemetry);
+        EXPECT_FALSE(telemetry.GetNextUpdate().has_value());
+        telemetry.SetConsent(TelemetryConsent::Denied);
+        telemetry.Close();
+
+        EXPECT_TRUE(fake.posts.empty());
+        EXPECT_EQ(Files(), before);
+        EXPECT_EQ(ReadFile(Channel(TelemetrySpool::kStateFileName)), state);
+    }
+
+    TEST_F(TelemetrySpoolTest, EveryWriteAndRemovalIsToldToTheStorage) {
+        int changes = 0;
+        SetSaveChangedHandler([&changes] { ++changes; });
+
+        Telemetry telemetry;
+        Open(telemetry);
+        telemetry.SetConsent(TelemetryConsent::Granted);
+        EXPECT_EQ(changes, 1) << "the state";
+        SendLevels(telemetry, 1);
+        telemetry.Flush();
+        EXPECT_EQ(changes, 2) << "a piece stored";
+        SetFakeTransport(telemetry);
+        Deliver(telemetry);
+        EXPECT_EQ(changes, 3) << "a piece removed";
+
+        SetSaveChangedHandler({});
+    }
+
+}  // namespace BECore::Tests

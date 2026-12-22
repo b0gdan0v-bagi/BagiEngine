@@ -1,9 +1,11 @@
 #pragma once
 
+#include <BECore/File/Path.h>
 #include <BECore/Telemetry/ITelemetryTransport.h>
 #include <BECore/Telemetry/TelemetryConsent.h>
 #include <BECore/Telemetry/TelemetryLimits.h>
 #include <BECore/Telemetry/TelemetryPiece.h>
+#include <BECore/Telemetry/TelemetrySpool.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -16,6 +18,8 @@ namespace BECore {
 
     /// What an app hands to Telemetry::Open
     struct TelemetryOptions {
+        /// The app's save folder, for the files in `telemetry/` below it (TelemetrySpool); empty: everything stays in memory
+        Path directory;
         String app;
         String appVersion;
         TelemetryLimits limits;
@@ -26,7 +30,7 @@ namespace BECore {
     /**
      * @brief The app's channel to its makers: typed records, kept as pieces of JSON lines (Telemetry/CLAUDE.md)
      *
-     * Records nothing until Open() and until the consent is Granted. Main thread only.
+     * Records nothing until Open(), until the consent is Granted and while suppressed. Main thread only.
      */
     class Telemetry {
     public:
@@ -39,13 +43,27 @@ namespace BECore {
         Telemetry(const Telemetry&) = delete;
         Telemetry& operator=(const Telemetry&) = delete;
 
+        /// Takes the consent, the install id and, when granted, the pieces that wait from the folder. An open channel is closed first.
         void Open(TelemetryOptions options);
+
+        /// Seals and stores what is recorded without waiting for the transport, then forgets all but the run's stream and counters
+        void Close();
+
+        /// For a run whose numbers must not count (headless, replay): every call records and writes nothing. Belongs before Open(),
+        /// which then does not touch the folder.
+        void SetSuppressed(bool suppressed) {
+            _suppressed = suppressed;
+        }
+
+        [[nodiscard]] bool IsSuppressed() const {
+            return _suppressed;
+        }
 
         [[nodiscard]] bool IsOpen() const {
             return _open;
         }
 
-        /// Anything but Granted also drops what is queued. Ignored before Open().
+        /// Kept in the folder. Anything but Granted also drops what is recorded, the stored pieces too. Ignored before Open().
         void SetConsent(TelemetryConsent consent);
 
         [[nodiscard]] TelemetryConsent GetConsent() const {
@@ -99,7 +117,7 @@ namespace BECore {
 
     private:
         [[nodiscard]] bool IsRecording() const {
-            return _open && _consent == TelemetryConsent::Granted;
+            return _open && !_suppressed && _consent == TelemetryConsent::Granted;
         }
 
         [[nodiscard]] Clock::time_point Now();
@@ -113,6 +131,8 @@ namespace BECore {
         void RemoveSealed(size_t position);
 
         bool _open = false;
+        bool _suppressed = false;
+        TelemetrySpool _spool;
         TelemetryConsent _consent = TelemetryConsent::NotAsked;
         TelemetryLimits _limits;
         MoveOnlyFunction<Clock::time_point()> _clock;

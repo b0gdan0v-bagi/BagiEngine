@@ -13,6 +13,7 @@ namespace BECore {
         String stream;
         uint32_t index = 0;
         uint32_t events = 0;  ///< event lines, the start line not counted
+        int64_t started = 0;  ///< Unix seconds at which the session of the piece began, the `started` of its start line
         String bytes;
     };
 
