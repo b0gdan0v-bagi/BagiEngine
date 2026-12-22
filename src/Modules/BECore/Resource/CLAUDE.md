@@ -47,11 +47,11 @@ IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
 
 ## Reload of a changed image
 
-`TextureHotReload` watches `assets` in both run modes and gives a changed image to `ReloadTexture`, so every holder of the cached texture shows it with no call of its own, also after `files_apply`. It watches before any widget or app can, so their callbacks see the new picture.
+`TextureHotReload` watches `assets` in both run modes and gives a changed image to `ReloadTexture`, so every holder of the cached texture shows it with no call of its own, also after `files_apply`; for a folder reported as itself, every cached texture below it. It watches before any widget or app can, so their callbacks see the new picture.
 
-- A file that does not decode is logged (an `Apply` reports it) and the old picture stays; a removed file keeps it too. A `Request` still on the way reads the file again before it delivers.
+- A file that does not decode is logged (an `Apply` reports it) and the old picture stays; a removed file keeps it too, unless an editor panel evicts it. A `Request` still on the way reads the file again before it delivers.
 - UVs a holder computed from the size at its load (a mesh material, a skeleton sprite with a sub-rect) stay until it loads again, and the rects of `TextureLibrary.xml` do not move.
-- A panel must not evict what `TextureHotReload::Takes`: the holders' object would leave the cache and no later change would reach it. The editor's writes of atlases still evict, because rects move with the picture.
+- A panel must not evict what `TextureHotReload::Takes`: the holders' object would leave the cache and no later change would reach it. A change that must show at the call (the editor's own write or delete, a rescan) goes through `Reload`, since the watch may be late or lose it. The editor's writes of atlases still evict, because rects move with the picture.
 
 ## Asset parts
 

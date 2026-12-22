@@ -76,7 +76,7 @@ namespace BECore {
     struct AssetImportServices {
         TextureLibrary* library = nullptr;    ///< null: no entry can be made, a request with a `sprite` is `InvalidParams`
         FunctionRef<bool()> saveLibrary;      ///< `TextureLibrary::Save` of the game's library
-        FunctionRef<void(StringView)> evict;  ///< drops a virtual path from the resource cache, so a failed earlier load of the name is not remembered
+        FunctionRef<void(StringView)> evict;  ///< drops a virtual path from the resource cache or reads it again, so a failed earlier load of the name is not remembered
     };
 
     /// The folder an import of @p kind uses when none is named: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models`; empty for a kind that is not imported

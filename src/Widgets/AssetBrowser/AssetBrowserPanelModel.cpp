@@ -345,7 +345,10 @@ namespace BECore {
             ShowMessage(done.error());
             return;
         }
-        Evict(oldPath);
+        // The panel's own change takes effect at the call: its notice may come late or never
+        if (_eviction || !CoreManager::GetTextureHotReload().Reload(oldPath)) {
+            Evict(oldPath);
+        }
         _catalogStale = true;
         Update();
         if (rename) {

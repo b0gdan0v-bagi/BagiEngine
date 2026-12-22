@@ -25,8 +25,12 @@ namespace BECore {
         /// Whether a change of @p path reloads its cached texture in place, so nobody has to evict it: false for a file that is gone
         [[nodiscard]] bool Takes(StringView path) const;
 
+        /// For a caller that cannot wait for the watch (its own write, a rescan): reloads @p path now when Takes() it. False: the caller evicts
+        [[nodiscard]] bool Reload(StringView path);
+
     private:
         void TakeInFile(FileChange& change);
+        void TakeInTexture(PoolString path, FileChange& change);
 
         const FileSystem& _fileSystem;
         ResourceManager& _resources;

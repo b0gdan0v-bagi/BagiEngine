@@ -193,8 +193,9 @@ namespace BECore {
     void AssetInspectorHost::Evict(StringView virtualPath) {
         if (_eviction) {
             _eviction(virtualPath);
-        } else if (!CoreManager::GetTextureHotReload().Takes(virtualPath)) {
-            // A texture that reloads in place stays cached: an eviction would leave its holders on an object no later change reaches
+        } else if (!CoreManager::GetTextureHotReload().Reload(virtualPath)) {
+            // A texture that reloads in place stays cached: an eviction would leave its holders on an object no later change reaches. It is
+            // read now, because the watch may be late or lose the change
             CoreManager::GetResourceManager().Evict(virtualPath);
         }
     }

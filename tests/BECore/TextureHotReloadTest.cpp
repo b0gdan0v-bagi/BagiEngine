@@ -274,7 +274,11 @@ namespace BECore::Tests {
 
         /// What the platform reports for the file, taken and delivered past the settle window
         void Deliver(const char* name = "picture.png") {
-            _backend->Emit(FileOf(name));
+            DeliverPath(FileOf(name));
+        }
+
+        void DeliverPath(const Path& path) {
+            _backend->Emit(path);
             _now += 1.0;
             _watcher.Update(_now);
             _now += 1.0;
@@ -301,6 +305,18 @@ namespace BECore::Tests {
 
         Write(kNewSide, kNewSide, kGreen);
         Deliver();
+
+        EXPECT_EQ(LoadPicture().Get(), texture.Get());
+        EXPECT_FLOAT_EQ(texture->GetWidth(), static_cast<float>(kNewSide));
+        ExpectDrawn(*texture, kGreen);
+    }
+
+    TEST_F(TextureFileWatchTest, AFolderReportedAsItselfReloadsTheTexturesBelowIt) {
+        const ResourceHandle<ITexture> texture = LoadPicture();
+        ASSERT_TRUE(texture);
+
+        Write(kNewSide, kNewSide, kGreen);
+        DeliverPath(FileOf("picture.png").Parent());
 
         EXPECT_EQ(LoadPicture().Get(), texture.Get());
         EXPECT_FLOAT_EQ(texture->GetWidth(), static_cast<float>(kNewSide));
