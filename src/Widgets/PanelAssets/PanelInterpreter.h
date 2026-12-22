@@ -109,6 +109,12 @@ namespace BECore {
         /// Holds @p asset and prepares its tree; null draws nothing. Call again only when the asset changed (it allocates)
         void Prepare(IntrusivePtr<PanelAsset> asset);
 
+        /// The text of @p bind was written from outside its field. ImGui writes the text of the field with the keyboard back over the bound one, which would undo the
+        /// write: the next Draw() makes that field read the bound text again
+        void NoteOutsideWrite(StringView bind) {
+            _outsideWrite.assign(bind.data(), bind.size());
+        }
+
         /// Draws the prepared asset. @p slots is where a `PanelSlot` finds its drawer (null: the global `PanelSlots`, when it exists). Clears @p result first
         void Draw(const PanelDataSources& sources, PanelDrawResult& result, PanelSlots* slots = nullptr);
 
@@ -216,6 +222,8 @@ namespace BECore {
         String _tooltipScratch;
         /// What the text field being drawn edits; one field is drawn at a time
         char _inputBuffer[kInputBufferSize] = {};
+        /// The bind written from outside since the last Draw
+        String _outsideWrite;
         /// The typed number being edited: ImGui reports the value only on the frames the text changed, and it is written when the field is left, so the last value is kept
         /// here under the field's id until then. One field is active at a time
         ImGuiID _typedId = 0;

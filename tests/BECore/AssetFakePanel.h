@@ -25,6 +25,8 @@ namespace BECore::Tests {
         /// What the panel's bindings read; a test registers its objects here
         PanelDataSources sources;
         bool open = true;
+        /// The bind of the last write the control told the panel of
+        String writtenBind;
 
         const String& GetPanelId() const override {
             return _id;
@@ -49,6 +51,10 @@ namespace BECore::Tests {
         }
         const PanelDataSources& GetPanelSources() const override {
             return sources;
+        }
+
+        void OnOutsideWrite(StringView bind) override {
+            writtenBind = String(bind);
         }
 
     private:

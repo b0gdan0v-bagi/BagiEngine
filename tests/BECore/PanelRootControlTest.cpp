@@ -252,6 +252,7 @@ namespace BECore::Tests {
         const ControlReply set = Set("p.title", R"("renamed")");
         ASSERT_TRUE(set.IsOk()) << set.Text().data();
         EXPECT_EQ(probe.title, "renamed");
+        EXPECT_EQ(panel.writtenBind, "p.title") << "the panel's field has to take the value over its own text";
         EXPECT_EQ(StringOf(set.Result(), "value"), "renamed");
         EXPECT_EQ(StringOf(set.Result(), "bind"), "p.title");
         EXPECT_NE(StringOf(set.Result(), "version"), before);

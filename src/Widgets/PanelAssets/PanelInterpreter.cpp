@@ -460,6 +460,7 @@ namespace BECore {
         _result = &result;
         _slots = slots != nullptr ? slots : (PanelSlots::IsInstanceCreated() ? &PanelSlots::GetInstance() : nullptr);
         DrawElements(_elements);
+        _outsideWrite.clear();
         _sources = nullptr;
         _result = nullptr;
         _slots = nullptr;
@@ -1022,6 +1023,11 @@ namespace BECore {
         _label.append(input.id);
         if (input.focus && ImGui::IsWindowAppearing()) {
             ImGui::SetKeyboardFocusHere();
+        }
+        if (StringView(_outsideWrite) == StringView(input.bind)) {
+            if (ImGuiInputTextState* const state = ImGui::GetInputTextState(ImGui::GetID(_label.c_str()))) {
+                state->ReloadUserBufAndKeepSelection();
+            }
         }
         // `EnterReturnsTrue` turns the result into "Enter was pressed", so a change is asked of the item; the loader keeps a submit off a multiline field
         const bool submits = !input.submitCommand.empty() && input.lines == 0;

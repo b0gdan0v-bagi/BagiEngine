@@ -1158,6 +1158,22 @@ namespace BECore::Tests {
         EXPECT_NE(probe.filter.find("cd"), String::npos);
     }
 
+    TEST_F(PanelInterpreterTest, AFieldWithTheKeyboardKeepsATextWrittenFromOutside) {
+        probe.filter = "ab";
+        Load(kInput);
+        ClickAt(Locate(Chain(HostId(), {"filter", "##filter"})));
+        Type("cd");
+
+        probe.filter = "written";
+        interpreter.NoteOutsideWrite("probe.filter");
+        Settle();
+        EXPECT_EQ(probe.filter, "written") << "the field wrote its own text back";
+
+        Type("!");
+        EXPECT_EQ(probe.filter.size(), 8u);
+        EXPECT_NE(probe.filter.find("written"), String::npos);
+    }
+
     TEST_F(PanelInterpreterTest, AnInputOverATextLongerThanItsBufferShowsACutAtACharacterAndKeepsTheTextValid) {
         // 'é' is two bytes and the buffer holds an odd number of them, so the cut falls inside a character
         probe.filter.clear();
