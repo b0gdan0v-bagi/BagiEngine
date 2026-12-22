@@ -54,6 +54,7 @@
 #include <Widgets/EditorLayout/AppUpdate/AppUpdater.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
+#include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/McpConnect/McpConnectHost.h>
 #endif
 
@@ -66,6 +67,11 @@ namespace BECore {
         constexpr bool kIsWeb = true;
 #else
         constexpr bool kIsWeb = false;
+#endif
+
+#if BE_WITH_REMOTE_CONTROL
+        /// How long an answer of the control API has to leave before the server is stopped
+        constexpr std::chrono::milliseconds kControlFlushLimit{2'000};
 #endif
 
 #if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
@@ -116,6 +122,10 @@ namespace BECore {
         if (argc > 0 && argv != nullptr && argv[0] != nullptr) {
             CoreManager::GetCommandLine().SetProgramPath(argv[0]);
         }
+        // Here, before anything can start a process that would inherit the secrets
+        if (const Optional<String> handover = TakeEnvironmentVariable(kMcpHandoverVariable.data())) {
+            _handover = ReadMcpHandoverText(*handover);
+        }
     }
 
     int Application::RunCook(const CookRequest& request) {
@@ -161,6 +171,7 @@ namespace BECore {
 
         _isRunning = true;
         Subscribe<ApplicationEvents::QuitEvent, &Application::StopApplication>(this);
+        Subscribe<ApplicationEvents::EndEditorRequestEvent, &Application::OnEndEditorRequest>(this);
 #if BE_WITH_EDITOR
         Subscribe<SDLEvents::SDLEventWrapper, &Application::OnSDLEvent>(this);
 #endif
@@ -243,6 +254,7 @@ namespace BECore {
         }
 
         _headless = controlSettings->headless;
+        _controlFromStart = controlSettings->enabled;
         _idleExit = ControlIdleExit(std::chrono::seconds(controlSettings->idleExitSeconds));
         _clearColor = config._clearColor;
 
@@ -348,6 +360,13 @@ namespace BECore {
     bool Application::RunFrame() {
 
         ControlService& control = CoreManager::GetControlService();
+        // Between two iterations, whatever their kind, so that the call that asked has its answer: at once, or after the frames it waited for
+        if (_endRequest && !control.HasPendingCall()) {
+            ServeEndRequest();
+            if (!_isRunning) {
+                return false;
+            }
+        }
 #if BE_CONTROL_LINK
         // Before either Drain() of a frame: the idle pass of the manual clock needs the requests too
         if (_controlLink) {
@@ -526,11 +545,14 @@ namespace BECore {
         }
         const Path folder = EditorUserDirectory();
         McpServerSettings settings;
-        settings.token = LoadOrCreateMcpToken(folder.Empty() ? Path() : folder / kMcpTokenFile);
+        settings.token = LoadOrCreateMcpToken(folder.Empty() ? Path() : folder / kMcpTokenFile, _handover ? StringView(_handover->token) : StringView());
         if (!folder.Empty()) {
             settings.journal.folder = String((folder / kMcpJournalFolder).View());
         }
         auto server = MakeUnique<McpServer>(CoreManager::GetControlService(), std::move(*table), std::move(settings));
+        if (_handover) {
+            server->RestoreClients(*_handover);  // before the port is open, so that the first request of such a client is admitted
+        }
 
         auto started = server->Start(port.value_or(kDefaultMcpPort));
         if (!started && !port) {
@@ -541,6 +563,7 @@ namespace BECore {
             return false;
         }
         _mcpServer = std::move(server);
+        _handover.reset();  // a server started after a Stop MCP admits none of them
         McpConnectHost::GetInstance().SetServer(_mcpServer.get());
         CoreManager::GetControlService().SetMcpStatus({.listening = true, .port = *started});
         LOG_INFO("MCP: listening on http://127.0.0.1:{}/mcp", *started);
@@ -597,6 +620,7 @@ namespace BECore {
 #if BE_WITH_REMOTE_CONTROL
         // The transport stops before ControlService::Shutdown (OnApplicationDeinit), as Control/CLAUDE.md asks
         if (_controlServer) {
+            _controlServer->Flush(kControlFlushLimit);  // the call that asked to quit has its answer queued
             _controlServer->Stop();
             _controlServer.reset();
             CoreManager::GetControlService().SetServerStatus({});
@@ -637,6 +661,79 @@ namespace BECore {
 
     void Application::StopApplication() {
         _isRunning = false;
+    }
+
+    void Application::OnEndEditorRequest(const ApplicationEvents::EndEditorRequestEvent& event) {
+        _endRequest = EndRequest{event.relaunch, event.projectFolder};
+    }
+
+    void Application::ServeEndRequest() {
+        const EndRequest request = std::move(*_endRequest);
+        _endRequest.reset();
+        if (request.relaunch) {
+            if (const auto started = StartReplacingProgram(request.projectFolder); !started) {
+                LOG_ERROR("Editor: not restarted: {}", started.error());
+                return;
+            }
+            LOG_INFO("Editor: restarting");
+        }
+        StopApplication();
+    }
+
+    std::expected<void, String> Application::StartReplacingProgram(StringView projectFolder) {
+#if BE_WITH_EDITOR
+        const auto program = ResolveExportExecutable(CoreManager::GetCommandLine().GetProgramPath());
+        if (!program) {
+            return std::unexpected(program.error());
+        }
+        EditorRelaunch relaunch;
+        if (!projectFolder.empty()) {
+            relaunch.projectFolder = String(projectFolder.data(), projectFolder.size());
+        }
+        Vector<EnvironmentVariable> environment;
+#if BE_WITH_REMOTE_CONTROL
+        if (_controlServer) {
+            if (_controlFromStart) {
+                relaunch.controlPort = _controlServer->GetPort();
+            }
+            _controlServer->Flush(kControlFlushLimit);
+        }
+        const uint16_t controlPort = _controlServer ? _controlServer->GetPort() : uint16_t{0};
+        if (_mcpServer) {
+            relaunch.mcpPort = _mcpServer->GetPort();
+            environment.push_back({String(kMcpHandoverVariable.data(), kMcpHandoverVariable.size()), MakeMcpHandoverText(_mcpServer->ExportHandover())});
+        }
+        // Stopped before the new program binds the ports. The objects stay: a start that fails takes them up again, with their tokens
+        if (_controlServer) {
+            _controlServer->Stop();
+        }
+        if (_mcpServer) {
+            _mcpServer->Stop();
+        }
+#endif
+        Vector<String> command{*program};
+        for (String& argument : MakeRelaunchArguments({_arguments.data(), _arguments.size()}, relaunch)) {
+            command.push_back(std::move(argument));
+        }
+        const auto started = StartDetachedProgramWith({command.data(), command.size()}, {environment.data(), environment.size()});
+#if BE_WITH_REMOTE_CONTROL
+        if (!started) {
+            if (_controlServer && !_controlServer->Start(controlPort)) {
+                LOG_ERROR("Control API: not listening on port {} again", controlPort);
+                _controlServer.reset();
+                CoreManager::GetControlService().SetServerStatus({});
+            }
+            if (_mcpServer && !_mcpServer->Start(*relaunch.mcpPort)) {
+                LOG_ERROR("MCP: not listening on port {} again", *relaunch.mcpPort);
+                StopMcpServer();
+            }
+        }
+#endif
+        return started;
+#else
+        static_cast<void>(projectFolder);
+        return std::unexpected(String("only an editor restarts itself"));
+#endif
     }
 
 }  // namespace BECore

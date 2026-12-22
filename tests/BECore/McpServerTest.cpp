@@ -643,6 +643,57 @@ namespace BECore::Tests {
         EXPECT_EQ(_pokes, 1);
     }
 
+    TEST_F(McpServerTest, ARestoredTokenIsServedUnderItsNameAndNoNameIsUsedAgain) {
+        McpHandover handover;
+        {
+            McpServer old(_service, _table, Settings());
+            static_cast<void>(old.IssueClient("agent"));
+            static_cast<void>(old.IssueClient("agent"));
+            EXPECT_TRUE(old.RevokeClient("agent-2"));
+            handover = old.ExportHandover();
+        }
+        ASSERT_EQ(handover.clients.size(), 1u);
+        EXPECT_EQ(handover.token, kServerToken);
+        McpServer server(_service, _table, Settings());
+        handover.clients.push_back({"agent-9", "not a token"});
+
+        server.RestoreClients(handover);
+        const uint16_t port = Start(server);
+
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPoke, handover.clients.front().token), HttpStatus::kOk));
+        EXPECT_EQ(_caller, "agent-1");
+        EXPECT_EQ(server.GetClientNames(), (Vector<String>{"agent-1"}));
+        EXPECT_EQ(server.IssueClient("agent").name, "agent-3");
+    }
+
+    TEST_F(McpServerTest, ACallAnsweredJustBeforeStopReachesItsClient) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        Socket client = ConnectLocal(port);
+        ASSERT_TRUE(client.SendAll(BytesOfText(MakeMcpPost(kPoke, kServerToken))));
+        ASSERT_TRUE(WaitUntil([&] { return _service.HasQueuedRequests(); }));
+        _service.Drain();
+        ASSERT_EQ(_pokes, 1);
+
+        server.Stop();
+
+        const String response = ReadToEnd(client);
+        EXPECT_TRUE(HasHttpStatus(response, HttpStatus::kOk)) << response.c_str();
+        EXPECT_NE(response.find(R"({\"poked\":true})"), String::npos) << response.c_str();
+    }
+
+    TEST(McpTokenTest, TheTokenOfTheReplacedEditorIsKeptWhereTheFileHoldsNone) {
+        TestTempFolder folder("mcp_token_handover");
+        const String file = folder.PathOf("mcp-token");
+        const String replaced = LoadOrCreateMcpToken(folder.PathOf("other/mcp-token"));
+
+        EXPECT_EQ(LoadOrCreateMcpToken(file, replaced), replaced);
+        EXPECT_EQ(LoadOrCreateMcpToken(file), replaced);
+        // The file is the truth, and only a token is taken over
+        EXPECT_EQ(LoadOrCreateMcpToken(file, String(replaced.size(), '0')), replaced);
+        EXPECT_NE(LoadOrCreateMcpToken(folder.PathOf("third"), "guessable"), "guessable");
+    }
+
     TEST(McpTokenTest, IsMadeOnceAndKeptForTheUserAlone) {
         TestTempFolder folder("mcp_token");
         const String file = folder.PathOf("editor/mcp-token");

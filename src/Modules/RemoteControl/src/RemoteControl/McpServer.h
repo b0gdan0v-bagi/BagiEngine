@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Application/EditorRelaunch.h>
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Mcp/McpProtocol.h>
@@ -111,6 +112,13 @@ namespace BECore {
         /// The names of the clients that hold a token, oldest first. Any thread
         [[nodiscard]] Vector<String> GetClientNames();
 
+        /// The tokens a relaunched editor needs so that the same clients still reach it: the lasting one and the issued ones. Secrets. Any thread
+        [[nodiscard]] McpHandover ExportHandover();
+
+        /// Admits the issued tokens of the server of an editor this one replaces, under their names, and goes on counting where it stopped. An
+        /// entry that is no token of a McpServer is left out; the lasting token is McpServerSettings::token. Main thread, before the first client
+        void RestoreClients(const McpHandover& handover);
+
         /// What each client that made a `tools/call` did in this run, the oldest last call first; no token is in it. The lasting token's client
         /// `mcp` and a turn's are listed like the rest. RevokeClient() drops the entry of its client. Any thread
         [[nodiscard]] Vector<McpClientStats> GetClientStats() {
@@ -169,6 +177,9 @@ namespace BECore {
 
         [[nodiscard]] HttpResponse Answer(const HttpRequest& request);
 
+        /// The entry of an issued client @p name that holds @p token
+        [[nodiscard]] IssuedEntry MakeIssuedEntry(String name, String token);
+
         /// Journals the call when the message was a `tools/call`; @p began is when its handling started
         void RecordCall(const Optional<McpToolCall>& call, StringView client, std::chrono::steady_clock::time_point began, const McpOutcome& outcome);
 
@@ -224,12 +235,12 @@ namespace BECore {
     [[nodiscard]] HttpResponse MakeMcpHttpResponse(Optional<String> message);
 
     /**
-     * @brief The token kept in @p file, or a new one that is written there for this user alone.
+     * @brief The token kept in @p file, or one that is written there for this user alone: @p fallback when it is a token, else a new one.
      *
      * It outlives the program, so the setup line a person gave their agent keeps working. An empty @p file, or one that cannot be written, gives a
-     * token of this run only, with a warning. The token is never logged.
+     * token of this run only, with a warning. The token is never logged. @p fallback is the token of the editor this one replaces.
      */
-    [[nodiscard]] String LoadOrCreateMcpToken(StringView file);
+    [[nodiscard]] String LoadOrCreateMcpToken(StringView file, StringView fallback = {});
 
     /// The three lines an agent's person pastes into a shell (POSIX syntax): the URL and the token as variables, then the `claude mcp add` that uses both
     [[nodiscard]] String MakeMcpSetupText(uint16_t port, StringView token);

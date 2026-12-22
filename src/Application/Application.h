@@ -1,11 +1,13 @@
 #pragma once
 
+#include <BECore/Application/EditorRelaunch.h>
 #include <BECore/Control/ControlIdleExit.h>
 #include <BECore/Math/Color.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
 #include <Events/SubscriptionHolder.h>
+#include <expected>
 
 #if BE_WITH_REMOTE_CONTROL
 #include <cstdint>
@@ -20,6 +22,9 @@ namespace BECore {
     class ApplicationMainAccess;
     class ControlLink;
     struct CookRequest;
+    namespace ApplicationEvents {
+        struct EndEditorRequestEvent;
+    }
 #if BE_WITH_REMOTE_CONTROL
     class WebSocketServer;
     class McpServer;
@@ -30,7 +35,8 @@ namespace BECore {
         Application();
         ~Application() override;
 
-        /// Stores the command line without the program name. Call it before Initialize()
+        /// Stores the command line without the program name, and takes what the editor this program replaces handed over (kMcpHandoverVariable).
+        /// Call it before Initialize(), and before the program starts another
         void SetArguments(int argc, const char* const* argv);
 
         /// Whether this build may serve the control API (`--control`, `--mcp`, a config's `control`, StartControlServerRequestEvent): a release
@@ -65,10 +71,22 @@ namespace BECore {
         }
 
     private:
+        /// An EndEditorRequestEvent that waits for its call to be answered
+        struct EndRequest {
+            bool relaunch = false;
+            String projectFolder;
+        };
+
         /// The start itself. A step that fails returns false and cleans nothing up: Initialize() does
         bool Start();
 
         void StopApplication();
+
+        void OnEndEditorRequest(const ApplicationEvents::EndEditorRequestEvent& event);
+        /// Quits, or starts the program that replaces this one and then quits
+        void ServeEndRequest();
+        /// Frees the ports of the servers and starts the replacing program; a start that fails brings the servers back. The error is for the log
+        [[nodiscard]] std::expected<void, String> StartReplacingProgram(StringView projectFolder);
 
         /// Posts the control method `replay` for @p path; the answer sets the exit code and, with @p quitWhenDone, stops the application
         void PostReplay(const String& path, bool quitWhenDone);
@@ -119,6 +137,9 @@ namespace BECore {
         bool _titleEditor = false;
         bool _titleApplied = false;
         Vector<String> _arguments;
+        Optional<EndRequest> _endRequest;
+        Optional<McpHandover> _handover;  // of the editor this one replaces, until the MCP server has it
+        bool _controlFromStart = false;   // the start asked for the control API
 #if BE_WITH_REMOTE_CONTROL
         UniquePtr<WebSocketServer> _controlServer;
 #endif

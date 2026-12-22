@@ -47,6 +47,18 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, String> StartDetachedProgram(Span<const String> argv);
 
+    struct EnvironmentVariable {
+        String name;
+        String value;
+    };
+
+    /// StartDetachedProgram() of a program whose environment is this one's with @p variables set. A value may be a secret: the error names no value
+    [[nodiscard]] std::expected<void, String> StartDetachedProgramWith(Span<const String> argv, Span<const EnvironmentVariable> variables);
+
+    /// The value of the environment variable @p name, which is removed, so that no process started afterwards inherits it. Nothing when it is not set.
+    /// Only before the program has a second thread
+    [[nodiscard]] Optional<String> TakeEnvironmentVariable(const char* name);
+
     /**
      * @brief Where a command line tool of the shader pipeline (`slangc`, `spirv-cross`) is.
      *

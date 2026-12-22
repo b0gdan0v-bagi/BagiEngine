@@ -113,6 +113,9 @@ namespace BECore {
         /// True from the end of the handshake until the connection is closing or dropped
         [[nodiscard]] bool IsOpen() const;
 
+        /// Whether a queued frame has not reached the socket yet; false for a dropped connection, which sends nothing more. Any thread
+        [[nodiscard]] bool HasUnsentFrames() const;
+
         /// Reads what has arrived (reader thread only); counts it in GetBytesReceived()
         [[nodiscard]] std::expected<size_t, SocketError> Receive(Span<uint8_t> buffer);
 
@@ -216,6 +219,7 @@ namespace BECore {
         size_t _outboxBytes = 0;
         bool _open = false;     // handshake done, the writer runs
         bool _closing = false;  // a close frame is queued: nothing may follow it
+        bool _sending = false;  // the writer has a frame it took from the queue
         bool _aborted = false;
         Optional<std::chrono::steady_clock::time_point> _closeDeadline;
         String _clientAddress;  // empty: the peer address

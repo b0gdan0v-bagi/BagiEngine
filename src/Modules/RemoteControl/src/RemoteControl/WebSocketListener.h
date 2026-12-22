@@ -109,6 +109,9 @@ namespace BECore {
         /// Closes the listener and every connection and joins the threads. Safe to call twice and when never started
         void Stop();
 
+        /// Waits until what is queued on every connection is on its socket, at most @p limit: Stop() drops a queue. Not from a handler
+        void Flush(std::chrono::milliseconds limit);
+
         [[nodiscard]] bool IsRunning() const {
             return _listener.IsValid();
         }
