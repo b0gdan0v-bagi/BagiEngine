@@ -33,7 +33,7 @@ namespace BECore {
             section.end = static_cast<uint32_t>(_entries.size());
         }
         _scopes.clear();
-        _scopes.reserve(_maxDepth);
+        _scopes.reserve(size_t{2} * _maxDepth);  // one for the opacity and the transition of an element, one for its clip
         _owners.resize(_ownerCount);
     }
 
@@ -59,10 +59,14 @@ namespace BECore {
     void UIDrawList::CloseScopes(IRenderer& renderer, uint32_t reached) {
         while (!_scopes.empty() && _scopes.back().end <= reached) {
             const Scope& scope = _scopes.back();
-            if (scope.viewChanged) {
-                renderer.SetViewTransform(scope.view);
+            if (scope.clip) {
+                renderer.PopClipRect();
+            } else {
+                if (scope.viewChanged) {
+                    renderer.SetViewTransform(scope.view);
+                }
+                renderer.SetOpacity(scope.opacity);
             }
-            renderer.SetOpacity(scope.opacity);
             _scopes.pop_back();
         }
     }
@@ -106,6 +110,12 @@ namespace BECore {
             }
             element.DrawSelf(renderer);
             element.DrawComponents(renderer);
+            if (element.ClipsChildren()) {
+                Scope& scope = _scopes.emplace_back();
+                scope.end = entry.subtreeEnd;
+                scope.clip = true;
+                renderer.PushClipRect(renderer.GetViewTransform().ToOutput(element.rect.x, element.rect.y, element.rect.w, element.rect.h));
+            }
         }
         CloseScopes(renderer, end);
     }

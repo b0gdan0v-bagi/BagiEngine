@@ -116,8 +116,8 @@ namespace BECore {
          * @brief The topmost hit-testable element at a point of the canvas, or null.
          *
          * Topmost is the one drawn last: a child before its parent, a later sibling before an earlier one. Hidden elements are not found.
-         * The rects of children are not clipped by their parent. The children of an open popup (`UIElement::HasPopupChildren`) are tested first, as they are drawn last; the normal pass
-         * never goes into the children of a popup element.
+         * A child is found outside its parent's rect unless the parent `ClipsChildren()`. The children of an open popup (`UIElement::HasPopupChildren`) are tested first, as they are drawn last; the
+         * normal pass never goes into the children of a popup element.
          */
         [[nodiscard]] UIElement* HitTest(float canvasX, float canvasY) const;
 
@@ -128,6 +128,12 @@ namespace BECore {
          * so a plain label or a colored panel is found although it takes no input. HitTest() and the game's input are not changed by it.
          */
         [[nodiscard]] UIElement* PickElement(float canvasX, float canvasY) const;
+
+        /**
+         * @brief The part of the rect of @p element that the elements that clip their children leave to be seen, in canvas units; the zero rect when nothing is left, or when the element is not
+         * in the tree. An ancestor of a popup element does not cut the popup's children. Allocates nothing
+         */
+        [[nodiscard]] Rect VisibleRect(const UIElement& element) const;
 
         /// Calls @p visit for each element with `HasPopupChildren()` that is open, in tree order; only visible ones, and a popup inside the children of another is not looked for.
         /// Allocates nothing. @p visit may call `ClosePopup()` on the element it is given (the walk has read the flag and does not enter it); nothing else may change the tree inside one

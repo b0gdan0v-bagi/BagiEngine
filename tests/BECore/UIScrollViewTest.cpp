@@ -3,6 +3,7 @@
 #include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UIScrollView.h>
 #include <Common/UICanvasRoundTrip.h>
+#include <Common/UILayoutMatrix.h>
 #include <Common/UITestSupport.h>
 #include <gtest/gtest.h>
 #include <limits>
@@ -298,6 +299,86 @@ namespace BECore::Tests {
         EXPECT_TRUE(down->blocksInput);
         EXPECT_EQ(xml.find("offset"), String::npos) << xml.c_str();
         ExpectSameElementXml(*canvas, *loaded);
+    }
+
+    TEST_F(UIScrollViewTest, WhatIsScrolledOutOfTheViewIsNotHitAndWhatIsBelowIs) {
+        UICanvasLayout canvas = MakeCanvas();
+        auto under = AddBox(*canvas.root, kViewX, 0.0f, kViewWidth, 600.0f);
+        under->blocksInput = true;
+        const auto view = AddList(canvas);
+        for (const auto& row : view->children) {
+            row->interactive = true;
+        }
+        canvas.Update(kOutput);
+        view->ScrollTo(kRow + kSpacing);
+
+        const float x = kViewX + 50.0f;
+        EXPECT_EQ(canvas.HitTest(x, kViewY + 20.0f), view->children[1].Get());
+        EXPECT_EQ(canvas.HitTest(x, kViewY - 20.0f), under.Get()) << "row 0 is above the view";
+        EXPECT_EQ(canvas.HitTest(x, kViewY + kViewHeight + 20.0f), under.Get()) << "a later row is below it";
+        EXPECT_EQ(canvas.PickElement(x, kViewY - 20.0f), under.Get());
+
+        EXPECT_EQ(canvas.VisibleRect(*view->children[0]), Rect{});
+        ExpectRect(canvas.VisibleRect(*view->children[1]), kViewX + kPadding, kViewY + kPadding, kViewWidth - kPadding, kRow);
+        ExpectRect(canvas.VisibleRect(*under), under->rect);
+        EXPECT_EQ(canvas.VisibleRect(*New<UIElement>()), Rect{}) << "not in the tree";
+    }
+
+    TEST_F(UIScrollViewTest, AViewInAViewShowsWhatBothLeave) {
+        UICanvasLayout canvas = MakeCanvas();
+        const auto outer = AddView(*canvas.root);
+        auto inner = AddView(*outer, UIScrollAxis::Horizontal);
+        Place(*inner, 0.0f, 280.0f, kViewWidth, 100.0f);
+        auto card = AddBox(*inner, 150.0f, 0.0f, 100.0f, 100.0f);
+        card->interactive = true;
+        canvas.Update(kOutput);
+
+        ExpectRect(canvas.VisibleRect(*card), kViewX + 150.0f, kViewY + 280.0f, 50.0f, 20.0f);
+        EXPECT_EQ(canvas.HitTest(kViewX + 160.0f, kViewY + 290.0f), card.Get());
+        EXPECT_EQ(canvas.HitTest(kViewX + 160.0f, kViewY + 320.0f), nullptr) << "inside the inner view, below the outer one";
+    }
+
+    TEST_F(UIScrollViewTest, ThePopupOfAnElementInAViewIsNotCut) {
+        UICanvasLayout canvas = MakeCanvas();
+        const auto view = AddView(*canvas.root);
+        auto dropdown = New<UIDropdown>();
+        Place(*dropdown, 0.0f, kViewHeight - kRow, 100.0f, kRow);
+        view->children.push_back(dropdown);
+        auto option = AddBox(*dropdown, 0.0f, 0.0f, 100.0f, kRow);
+        option->AddComponent<UIInputClicker>();
+        dropdown->Open();
+        canvas.Update(kOutput);
+
+        ASSERT_GE(option->rect.y, kViewY + kViewHeight);
+        EXPECT_EQ(canvas.HitTest(option->rect.x + 5.0f, option->rect.y + 5.0f), option.Get());
+        ExpectRect(canvas.VisibleRect(*option), option->rect);
+    }
+
+    TEST_F(UIScrollViewTest, APageWithAListInItPassesTheSizeMatrix) {
+        UICanvasLayout canvas;
+        canvas.params.minScale = 0.7f;
+        auto page = New<UIScrollView>();
+        page->style.rect.anchor = UIAnchor::Stretch;
+        page->style.rect.margin = {16.0f, 16.0f, 16.0f, 16.0f};
+        MakeStack(*page, UIStackDirection::Vertical);
+        page->style.stack.crossAlign = UIStackAlign::Stretch;
+        canvas.root->children.push_back(page);
+        auto list = New<UIScrollView>();
+        list->scrollAxis = UIScrollAxis::Horizontal;
+        list->style.rect.height = UILength::Px(100.0f);
+        MakeStack(*list, UIStackDirection::Horizontal);
+        page->children.push_back(list);
+        for (int i = 0; i < 20; ++i) {
+            AddBox(*list, 0.0f, 0.0f, 120.0f, 90.0f)->interactive = true;
+            AddBox(*page, 0.0f, 0.0f, 0.0f, 60.0f)->interactive = true;
+        }
+
+        const Vector<UIMatrixFailure> failures = ValidateOnMatrix(canvas);
+        EXPECT_TRUE(failures.empty()) << DescribeMatrixFailures(failures).c_str();
+
+        list->children[0]->style.rect.height = UILength::Px(120.0f);
+        canvas.Invalidate();
+        EXPECT_TRUE(HasIssue(ValidateOnMatrix(canvas), UILayoutIssueKind::OutsideScrollView)) << "a card taller than its list cannot be reached";
     }
 
 }  // namespace BECore::Tests

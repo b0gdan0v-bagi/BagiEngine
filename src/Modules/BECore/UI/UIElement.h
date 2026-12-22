@@ -100,6 +100,11 @@ namespace BECore {
             return nullptr;
         }
 
+        /// Nothing of the children shows outside `rect`: the draw is cut to it, and a hit test does not look into them from outside. The children of a popup are not cut by the popup's ancestors
+        [[nodiscard]] virtual bool ClipsChildren() const {
+            return false;
+        }
+
         /// Draws this element, not its children, with the view transform of the canvas in effect (units of the canvas). The base draws the box (`DrawBox`) of `color` and `box`
         virtual void DrawSelf(IRenderer& renderer);
 

@@ -13,6 +13,11 @@ namespace BECore {
             if (!element.active.visible) {
                 return nullptr;
             }
+            const Rect& rect = element.rect;
+            const bool inside = x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
+            if (!inside && element.ClipsChildren()) {
+                return nullptr;  // nothing under it shows here
+            }
             // The children of a popup element are found through the overlay pass of FindTopmost(), not here
             if (!element.HasPopupChildren()) {
                 for (auto it = element.children.rbegin(); it != element.children.rend(); ++it) {
@@ -21,9 +26,35 @@ namespace BECore {
                     }
                 }
             }
-            const Rect& rect = element.rect;
-            const bool inside = x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
             return inside && accept(element) ? &element : nullptr;
+        }
+
+        /// The part of @p rect inside @p cut; the zero rect when there is none
+        Rect Intersect(const Rect& rect, const Rect& cut) {
+            const float left = std::max(rect.x, cut.x);
+            const float top = std::max(rect.y, cut.y);
+            const float right = std::min(rect.x + rect.w, cut.x + cut.w);
+            const float bottom = std::min(rect.y + rect.h, cut.y + cut.h);
+            return right > left && bottom > top ? Rect{left, top, right - left, bottom - top} : Rect{};
+        }
+
+        /// The rect of @p searched cut by @p cut and by the clipping elements between @p element and it; nothing when it is not below @p element
+        Optional<Rect> FindVisibleRect(const UIElement& element, const UIElement& searched, const Optional<Rect>& cut) {
+            if (&element == &searched) {
+                return cut ? Intersect(element.rect, *cut) : element.rect;
+            }
+            Optional<Rect> below = cut;
+            if (element.HasPopupChildren()) {
+                below.reset();  // a popup is drawn over the whole tree
+            } else if (element.ClipsChildren()) {
+                below = cut ? Intersect(element.rect, *cut) : element.rect;
+            }
+            for (const auto& child : element.children) {
+                if (const Optional<Rect> found = FindVisibleRect(*child, searched, below)) {
+                    return found;
+                }
+            }
+            return {};
         }
 
         void VisitOpenPopups(UIElement& element, FunctionRef<void(UIElement&)> visit) {
@@ -256,6 +287,10 @@ namespace BECore {
         const UIElement* canvasRoot = root.Get();
         return FindTopmost(*this, canvasX, canvasY,
                            [canvasRoot](const UIElement& element) { return &element != canvasRoot && (element.IsHitTestable() || element.color.a > 0 || !element.components.empty()); });
+    }
+
+    Rect UICanvasLayout::VisibleRect(const UIElement& element) const {
+        return root ? FindVisibleRect(*root, element, {}).value_or(Rect{}) : Rect{};
     }
 
     Vector<UILayoutIssue> UICanvasLayout::Validate(const UILayoutValidatorOptions& options) const {

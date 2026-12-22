@@ -20,7 +20,7 @@ namespace BECore {
          * height gives a zero rect). A region that is not published leaves the element in its parent. A child of a stack and a child of a popup element have their place from the parent, so their
          * `region` is ignored; the stack itself or the popup element, like any element, may name one.
          *
-         * The direct children of a `UIScrollView` are laid out against its rect (their `region` is ignored too: they move with the content) and then shifted by its offset.
+         * The direct children of a `UIScrollView` are laid out against its rect and then shifted by its offset. The `region` of anything below a view is ignored: it moves with the content.
          */
         static void Run(UIElement& root, const Rect& contentBounds, const Rect& fullBounds, const UIRegionSet& regions = {});
     };

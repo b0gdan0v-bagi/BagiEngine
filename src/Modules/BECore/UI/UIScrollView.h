@@ -16,6 +16,8 @@ namespace BECore {
      * **`rect` is where an element is shown.** The layout places the direct children shifted by the offset, and a later change of the offset moves the laid-out rects of the whole subtree in place:
      * no `Invalidate()`, no relayout, no allocation. So nothing that reads a rect needs to know about scrolling.
      *
+     * The view cuts its content to its rect (`ClipsChildren`): a rectangle, whatever the corners of its box.
+     *
      * The offset is runtime state, like hover: neither reflected nor saved. It is the distance scrolled from the start of the content. The layout reads it and never changes it, so laying the canvas
      * out for another shape (UICanvasLayout::Probe) loses nothing; content that shrank can therefore leave it past `GetMaxOffset()`.
      */
@@ -29,6 +31,9 @@ namespace BECore {
 
         BE_REFLECT_FIELD UIScrollAxis scrollAxis = UIScrollAxis::Vertical;
 
+        [[nodiscard]] bool ClipsChildren() const override {
+            return true;
+        }
         [[nodiscard]] UIScrollView* AsScrollView() override {
             return this;
         }
