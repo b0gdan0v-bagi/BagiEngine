@@ -13,16 +13,13 @@ MAX_NOTE = 80
 MAX_NEXT = 120
 
 # The note of an argument that several tools share
-NODE = "path or id"
-INDEX = "of that type, from 0"
-DOCUMENT = "id from doc_list"
+SCENE_BY_DEFAULT = "none: the scene"
 CHILD_INDEX = "child position; none: last"
 TREE_LIMIT = "1 to 5000, default 500"
 FIELD_PATH = "x, color.r, elements[0].text"
 LIST_PATH = "ends at the list: elements, elements[0].children"
 DOC_LIST_PATH = "ends at the list: sprites, elements[0].children"
-DOC_NODE = "scene: path or id; node file: below its node"
-FILE_NODE = "node file: below its node"
+DOC_NODE = "node file: below its node"
 FILE_COMPONENT = "node file: a component type"
 
 
@@ -63,55 +60,55 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_get": Text(
         "Reads a component of a node, or one field of it.",
-        {"node": NODE, "component": "e.g. TransformComponent", "index": INDEX, "path": "x, color.r; none: every saved field"},
+        {"node": "path or id", "component": "e.g. TransformComponent", "path": "x, color.r; none: every saved field"},
     ),
     "scene_set": Text(
         "Writes one field of a component; the scene stays unsaved.",
-        {"node": NODE, "path": FIELD_PATH},
+        {"path": FIELD_PATH},
     ),
-    "scene_set_node": Text("Sets a node's draw layer; a higher one is drawn above.", {"node": NODE}),
+    "scene_set_node": Text("Sets a node's draw layer; a higher one is drawn above."),
     "scene_add_node": Text(
         "Adds an empty node; without `parent`, below the scene root.",
-        {"parent": NODE, "index": CHILD_INDEX},
+        {"index": CHILD_INDEX},
         next="scene_add_component gives the new node its components.",
     ),
-    "scene_remove_node": Text("Removes a node and what is below it.", {"node": NODE}),
-    "scene_move_node": Text("Moves a node below another.", {"node": NODE, "parent": "path or id; null is the scene root", "index": CHILD_INDEX}),
-    "scene_rename_node": Text("Renames a node; a path through the old name may then mean another node.", {"node": NODE}),
+    "scene_remove_node": Text("Removes a node and what is below it."),
+    "scene_move_node": Text("Moves a node below another.", {"parent": "path or id; null is the scene root", "index": CHILD_INDEX}),
+    "scene_rename_node": Text("Renames a node; a path through the old name may then mean another node."),
     "scene_duplicate_node": Text(
         "Copies a node with all below it and answers the copy.",
-        {"node": NODE, "name": "none: 'Name (copy)'"},
+        {"name": "none: 'Name (copy)'"},
         next="scene_set or scene_rename_node changes the copy.",
     ),
     "scene_add_component": Text(
         "Adds a component with default fields.",
-        {"node": NODE, "component": "from list_types"},
+        {"component": "from list_types"},
         next="scene_set writes its fields, scene_get reads them.",
     ),
-    "scene_remove_component": Text("Removes a component of a node by its type.", {"node": NODE}),
+    "scene_remove_component": Text("Removes a component of a node by its type."),
     "scene_list_insert": Text(
         "Inserts a default element into a list of a component.",
-        {"node": NODE, "index": INDEX, "path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several"},
+        {"path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several"},
     ),
     "scene_list_remove": Text(
         "Removes an element of a list of a component.",
-        {"node": NODE, "at": "position from 0"},
+        {"at": "position from 0"},
     ),
     "scene_snapshot": Text(
         "Reads a node and all below it as exact JSON, to edit and give to scene_put.",
         {"node": "path or id; none: the scene root", "depth": "0: the node alone; none: all"},
     ),
     "scene_put": Text(
-        "Makes a node and all below it match an edited snapshot, all or nothing.",
+        "Makes a node match an edited snapshot, all or nothing. A child without `id` is new; what a given children or components list omits is removed.",
         {"node": "path or id; null is the scene root", "snapshot": "from scene_snapshot"},
     ),
-    "undo": Text("Undoes steps of the scene's history, or of a document's.", {"steps": "default 1", "document": DOCUMENT + "; none: the scene"}),
-    "redo": Text("Redoes undone steps of the scene's history, or of a document's.", {"steps": "default 1", "document": DOCUMENT + "; none: the scene"}),
-    "history": Text("Lists the newest history steps of the scene, or of a document.", {"limit": "default 50", "document": DOCUMENT + "; none: the scene"}),
+    "undo": Text("Undoes steps of the scene's history, or of a document's.", {"document": SCENE_BY_DEFAULT}),
+    "redo": Text("Redoes undone steps of the scene's history, or of a document's.", {"document": SCENE_BY_DEFAULT}),
+    "history": Text("Lists the newest history steps of the scene, or of a document.", {"limit": "default 50", "document": SCENE_BY_DEFAULT}),
     "scene_save": Text("Writes the active scene to its file."),
     "content_validate": Text(
         "Checks the scene, a document or the whole project; writes nothing.",
-        {"cook": "also cook; use before a save", "document": DOCUMENT + "; none: the scene", "project": "every scene and document"},
+        {"cook": "also cook; use before a save", "document": SCENE_BY_DEFAULT, "project": "every scene and document"},
     ),
     "doc_list": Text(
         "Lists the content documents: id, kind, path, whether unsaved.",
@@ -126,7 +123,7 @@ TEXTS: dict[str, Text] = {
     "doc_set": Text("Writes one value of a document; in memory until doc_save.", {"node": DOC_NODE}),
     "doc_put": Text(
         "Replaces a value, object, list or element of a document by JSON.",
-        {"value": "JSON as doc_snapshot shows it", "node": FILE_NODE, "component": FILE_COMPONENT},
+        {"value": "JSON as doc_snapshot shows it", "node": DOC_NODE, "component": FILE_COMPONENT},
     ),
     "doc_list_insert": Text(
         "Adds an element to a list of a document.",
@@ -135,7 +132,7 @@ TEXTS: dict[str, Text] = {
             "at": "position from 0; none: the end",
             "type": "class, for a list of several",
             "value": "as a file holds it; none: a default one",
-            "node": FILE_NODE,
+            "node": DOC_NODE,
             "component": FILE_COMPONENT,
         },
     ),

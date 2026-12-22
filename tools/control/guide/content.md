@@ -22,7 +22,7 @@
 - Where a node is drawn: `x`, `y` of its `TransformComponent` are the top left corner of its box, not the middle, and `width`, `height` of its `RectComponent` the size. `pivotX`, `pivotY` of that component (0 to 1 of the box, 0.5 the middle) are the point a rotation and a scale turn about: they do not move the box.
 - A colour is four integers 0 to 255: scene_set takes one leaf, `path="color.r"` with `value=200` (then `g`, `b`, `a`), and refuses the whole `color`. scene_put takes it whole, `"color": {"r": 200, "g": 40, "b": 40, "a": 255}`. A UI element's `color` string "r,g,b,a" is another thing (below).
 - List elements: scene_list_insert (with `type` for a list that holds several classes) and scene_list_remove.
-- A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.
+- A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number) and each node's `id`: a child entry without one is a new node, and what a given `children` or `components` list leaves out is removed, a node with all below it (the answer names it in `removed` and `removedComponents`). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.
 - History: undo(), redo(), history().
 
 ## UI screens and elements

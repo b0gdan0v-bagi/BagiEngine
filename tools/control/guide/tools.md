@@ -147,7 +147,8 @@ Makes a node and what is below it match a snapshot entry (read with `scene_snaps
 
 - A member that a node entry leaves out stays as it is; a component or UI element entry is a whole object, so a field left out of it gets its default. `content` shows the shape.
 - `node` is required: pass null for the scene root.
-- Answers `{added, changed, id, node, scene}`; `changed` false is no step.
+- Keep the `id` of every node of the snapshot: a child entry without one is a new node. A live child that no entry of a given `children` list names is removed with what is below it, a component that no entry of a given `components` list matches is removed.
+- Answers `{added, changed, id, node, removed: [{id, path, components}], removedComponents: [{id, path, type}], scene}`, with the paths as before the put; `changed` false is no step.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `read_only`, `hidden`, `unknown_type`, `component_exists`, `bad_snapshot`, `invalid_params`.
 
 ## undo

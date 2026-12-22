@@ -68,6 +68,77 @@ namespace BECore {
             bool complete = true;
         };
 
+        /// A node the answer names as removed
+        struct RemovedNode {
+            uint64_t id = 0;
+            String path;
+            SmallVector<StringView, 8> components;  // class names (static storage)
+        };
+
+        /// A component the answer names as taken off a node that stays
+        struct RemovedComponent {
+            uint64_t id = 0;
+            String path;
+            StringView type;  // static storage
+        };
+
+        /// What a plan takes out, as the answer says it
+        struct PutRemovals {
+            Vector<RemovedNode> nodes;
+            Vector<RemovedComponent> components;
+        };
+
+        /// Read ahead of the write, after which a path is another or none
+        PutRemovals ReadRemovals(const ScenePutPlan& plan) {
+            PutRemovals removals;
+            removals.nodes.reserve(plan.leaving.size());
+            for (const IntrusivePtr<SceneNode>& node : plan.leaving) {
+                RemovedNode& removed = removals.nodes.emplace_back();
+                removed.id = node->GetRuntimeId();
+                AppendSceneNodePath(removed.path, *node);
+                for (const auto& component : node->GetComponents()) {
+                    removed.components.push_back(component->GetTypeMeta().typeName);
+                }
+            }
+            for (const ComponentListPut& list : plan.componentLists) {
+                for (const StringView type : list.removed) {
+                    RemovedComponent& removed = removals.components.emplace_back();
+                    removed.id = list.node->GetRuntimeId();
+                    AppendSceneNodePath(removed.path, *list.node);
+                    removed.type = type;
+                }
+            }
+            return removals;
+        }
+
+        void WriteRemovals(JsonWriter& answer, const PutRemovals& removals) {
+            answer.Key("removed");
+            answer.BeginArray();
+            for (const RemovedNode& node : removals.nodes) {
+                answer.BeginObject();
+                answer.Key("components");
+                answer.BeginArray();
+                for (const StringView type : node.components) {
+                    answer.Value(type);
+                }
+                answer.EndArray();
+                answer.Member("id", node.id);
+                answer.Member("path", StringView(node.path));
+                answer.EndObject();
+            }
+            answer.EndArray();
+            answer.Key("removedComponents");
+            answer.BeginArray();
+            for (const RemovedComponent& component : removals.components) {
+                answer.BeginObject();
+                answer.Member("id", component.id);
+                answer.Member("path", StringView(component.path));
+                answer.Member("type", component.type);
+                answer.EndObject();
+            }
+            answer.EndArray();
+        }
+
         /// Writes a plan into a scene as edits of its history, and notes what the touch record is told
         class PutWriter {
         public:
@@ -285,6 +356,7 @@ namespace BECore {
                 call.Fail(plan.error());
                 return;
             }
+            const PutRemovals removals = ReadRemovals(*plan);
             PutWriter writer(**scene, source.history);
             const String label = isRoot ? String("Put the scene") : Format("Put {}", target->GetName().ToStringView());
             const PutResult written = writer.Write(*plan, label);
@@ -313,6 +385,7 @@ namespace BECore {
                 answer.Member("changed", written.changed);
                 answer.Member("id", id);
                 answer.Member("node", StringView(path));
+                WriteRemovals(answer, removals);
                 answer.Member("scene", (*scene)->GetName());
                 answer.EndObject();
             });

@@ -69,7 +69,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 | `scene_list_insert` | `{node, component, index?, path, at?, type?}` | `{at, component, id, node, path, size}` |
 | `scene_list_remove` | `{node, component, index?, path, at}` | `{at, component, id, node, path, size}` |
 | `scene_snapshot` | `{node?, depth?}` | `{id, node, scene, snapshot, truncated}` |
-| `scene_put` | `{node, snapshot}` | `{added, changed, id, node, scene}` |
+| `scene_put` | `{node, snapshot}` | `{added, changed, id, node, removed: [{components, id, path}], removedComponents: [{id, path, type}], scene}` |
 | `undo` | `{steps?, document?}` | `{applied, canRedo, canUndo, count, dirty, dropped, position, scene}`; of a document `{applied, canRedo, canUndo, count, dirty, document, dropped, position}` |
 | `redo` | `{steps?, document?}` | as `undo` |
 | `history` | `{limit?, document?}` | `{canRedo, canUndo, count, dirty, group, position, saved, scene, steps: [{applied, author, index, label}], truncated}`; of a document the same with `document` in place of `group` and `scene` |
@@ -158,6 +158,7 @@ Makes a node and what is below it match an entry of the snapshot shape: read, ed
 - A member a **node** entry leaves out stays as it is; a list that is there is exact.
 - A **component** entry, a canvas element and a UI component are whole objects: each becomes what a load of the entry gives, so a field left out gets its default (the flat styles write only what is not one).
 - What the client changed is the difference between two loads, of the live node's own entry and of the given one; an entry that is JSON-equal to the live one is not loaded at all. So a value a file loaded out of range stays until the client writes another, and so does a field the given entry does not save (`IsFieldSaved`).
+- **What it took out** is named: `removed` every authored node that leaves, a removed one and what is still below it, parents first, with the types of its components; `removedComponents` those taken off nodes that stay. Both are always there, `[]` for none; a node the snapshot moved is in neither. The paths are those before the write. UI elements and UI components of a canvas are not listed.
 - **`children` of a node:** an entry with an `id` is that node, an authored one anywhere below the target, and moves it here if it was elsewhere; an entry without is a new node. An authored node under a list that is there which no entry names is removed with what is still below it. Generated nodes are neither listed nor removed. An id of no authored node below the target is `node_not_found`; an id twice, and the target's own below it, are `bad_snapshot`.
 - **A new node** needs a `name`; `type` is a name of the node factory (`unknown_type`), a plain node without; it takes the own fields of its subclass, `components`, `children` (new nodes and existing ones alike) and no `sourceRef` but an empty one.
 - **`components` of a node** are matched by type and by their order among those of the type. One that matches none is added at its place, one that no entry matches is removed; those that stay keep their order (`bad_snapshot`). A second of a type the node holds once is `component_exists`; where it holds several, their number cannot change (`bad_snapshot`: the history addresses the first of a type).

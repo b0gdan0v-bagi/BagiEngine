@@ -70,6 +70,17 @@ namespace BECore::Tests {
             }
         };
 
+        class SceneControlPutRemovedTest : public ScenePutFixture {
+        protected:
+            void SetUp() override {
+                LoadScene(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node name="Bindings"><components><component type="BindingsComponent" /></components></node>
+  <node name="Screen" layer="10" />
+</nodes></scene></scenes></SceneManager>
+)");
+            }
+        };
+
     }  // namespace
 
     TEST_F(SceneControlPutStructureTest, NewNodesTakeTheirPlacesAndTheAnswerNamesThemParentsFirst) {
@@ -96,7 +107,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsTouched(Node("Wrap").GetRuntimeId()));
         EXPECT_TRUE(IsTouched(made.GetRuntimeId()));
         const String after = Snapshot("Group");
-        EXPECT_EQ(BoolOf(Put("Group", after).Result(), "changed"), false);
+        const ControlReply same = Put("Group", after);
+        EXPECT_EQ(BoolOf(same.Result(), "changed"), false);
+        EXPECT_EQ(RawOf(same.Result(), "removed"), "[]");
+        EXPECT_EQ(RawOf(same.Result(), "removedComponents"), "[]");
         // The whole of the put list, without the braces of the entry that gave it
         const String put = WithoutIds(edited);
         EXPECT_NE(WithoutIds(after).find(put.substr(1, put.size() - 2)), String::npos) << WithoutIds(after).c_str();
@@ -120,8 +134,9 @@ namespace BECore::Tests {
         const String top = With(Snapshot("Group/Cell"), ListOf(Snapshot("Group/Cell/Deep")), ListOf(Snapshot("Group/Cell/Deep"), swapped));
         const String edited = RootOf(top, Snapshot("Pair"), Snapshot("Box"));
 
-        PutStructure("", edited);
+        const ControlReply reply = PutStructure("", edited);
 
+        EXPECT_EQ(RawOf(reply.Result(), "removed"), "[]");
         EXPECT_EQ(Snapshot(), edited);
         EXPECT_EQ(&Node("Cell"), cell);
         EXPECT_EQ(&Node("Group"), group);
@@ -143,6 +158,28 @@ namespace BECore::Tests {
         EXPECT_EQ(WithoutIds(Snapshot()), WithoutIds(edited));
     }
 
+    TEST_F(SceneControlPutStructureTest, TheAnswerNamesEveryAuthoredNodeThatGoesAndNoneThatMoved) {
+        ASSERT_TRUE(_scene->CreateNode("Spawned"_intern, &Node("Group")));
+        const uint64_t group = Node("Group").GetRuntimeId();
+        const uint64_t cell = Node("Cell").GetRuntimeId();
+        const uint64_t other = Node("Other").GetRuntimeId();
+
+        const ControlReply reply = Put("", RootOf(Snapshot("Box"), Snapshot("Pair"), NewNode("Wrap", ListOf(Snapshot("Group/Cell/Deep")))));
+
+        EXPECT_EQ(RawOf(reply.Result(), "removed"),
+                  Format(R"([{{"components":[],"id":{},"path":"Group"}},{{"components":[],"id":{},"path":"Group/Cell"}},{{"components":[],"id":{},"path":"Group/Other"}}])", group, cell, other));
+    }
+
+    TEST_F(SceneControlPutRemovedTest, AChildEntryWithoutAnIdReplacesTheNodeAndTheAnswerSaysWhatWentWithIt) {
+        const uint64_t bindings = Node("Bindings").GetRuntimeId();
+        const uint64_t screen = Node("Screen").GetRuntimeId();
+
+        const ControlReply reply = Put("", R"({"children":[{"name":"Bindings"},{"name":"Screen","layer":10}]})");
+
+        EXPECT_EQ(RawOf(reply.Result(), "removed"), Format(R"([{{"components":["BindingsComponent"],"id":{},"path":"Bindings"}},{{"components":[],"id":{},"path":"Screen"}}])", bindings, screen));
+        EXPECT_TRUE(Node("Bindings").GetComponents().empty());
+    }
+
     TEST_F(SceneControlPutStructureTest, ComponentsAreAddedAndRemovedAtTheirPlaces) {
         SceneNode& box = Node("Box");
         const IComponent* const probe = box.GetComponent<PutProbeComponent>().Get();
@@ -150,8 +187,10 @@ namespace BECore::Tests {
         const String edited = With(Snapshot("Box"), ListOf(entries[0], entries[1], entries[2], entries[3]),
                                    ListOf(With(entries[0], R"("x":10.0,)", R"("x":11.0,)"), entries[1], kClip, With(entries[3], R"("label":"probe")", R"("label":"kept")")));
 
-        PutStructure("Box", edited);
+        const ControlReply reply = PutStructure("Box", edited);
 
+        EXPECT_EQ(RawOf(reply.Result(), "removed"), "[]");
+        EXPECT_EQ(RawOf(reply.Result(), "removedComponents"), Format(R"([{{"id":{},"path":"Box","type":"QuadRendererComponent"}}])", box.GetRuntimeId()));
         EXPECT_EQ(ComponentTypes(box), "TransformComponent RectComponent ClipRectComponent PutProbeComponent");
         EXPECT_EQ(Snapshot("Box"), edited);
         EXPECT_EQ(box.GetComponent<PutProbeComponent>().Get(), probe);

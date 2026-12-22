@@ -152,6 +152,16 @@ namespace BECore {
                 return _claimed.find(node.GetRuntimeId()) != _claimed.end();
             }
 
+            /// Appends @p node, which the put takes out, and the authored nodes below it that no entry moves elsewhere
+            void AppendLeaving(SceneNode& node, Vector<IntrusivePtr<SceneNode>>& leaving) const {
+                leaving.emplace_back(&node);
+                for (const auto& child : node.GetChildren()) {
+                    if (!child->IsGenerated() && !IsClaimed(*child)) {
+                        AppendLeaving(*child, leaving);
+                    }
+                }
+            }
+
         private:
             uint64_t _target;  // 0 for the root, which no entry below can name
             HashMap<uint64_t, LiveNode> _below;
@@ -578,6 +588,9 @@ namespace BECore {
         ScenePutPlan plan;
         if (const auto planned = NodePlanner(subtree, names, plan).PlanNode(target, isRoot, live, given, {}, DepthOf(target)); !planned) {
             return std::unexpected(planned.error());
+        }
+        for (const IntrusivePtr<SceneNode>& node : plan.removed) {
+            subtree.AppendLeaving(*node, plan.leaving);
         }
         return plan;
     }
