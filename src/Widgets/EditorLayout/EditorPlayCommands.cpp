@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -41,6 +42,8 @@ namespace BECore {
             if (model.CanSetSpeed() && scale && *scale >= Time::kMinTimeScale && *scale <= Time::kMaxTimeScale) {
                 CoreManager::GetTime().SetTimeScale(*scale);
             }
+        } else if (id == kPlayClearSaves) {
+            CoreManager::GetScriptStore().Clear();
         } else {
             return false;
         }

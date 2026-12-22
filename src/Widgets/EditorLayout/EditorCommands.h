@@ -155,6 +155,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kPlayStep, "play.step", CATEGORY = App);
         /// The speed of the running game (argument: the number of game seconds per real second); the toolbar's speed buttons
         BE_EDITOR_COMMAND(kPlayTimeScale, "play.timeScale", CATEGORY = App);
+        /// Empties the store of `bagi.store` and deletes its file, so that the next Play starts as a first launch does
+        BE_EDITOR_COMMAND(kPlayClearSaves, "play.clearSaves", CATEGORY = App);
         /// Flips what a press in the viewport is for, Play (the game gets it) or Edit (the editor does). ViewportToolbarModel owns the action.
         BE_EDITOR_COMMAND(kViewportInputMode, "viewport.inputMode", CATEGORY = Scene);
         /// The gizmo tool, the World / Local space of the gizmo and the snap switches (ViewportToolbarModel owns them), and the camera frame of the viewport (ViewportWidget). No default chord:
