@@ -44,6 +44,9 @@ namespace BECore {
         /// Finishes decoded loads in arrival order until their upload bytes pass @p uploadBudget (one upload at least), then starts queued ones
         void Update(size_t uploadBudget);
 
+        /// The pending load of @p path decodes the file again before it delivers: it may have read the file before a change of it
+        void Reread(PoolString path);
+
         /// The pending load of @p path still answers its requests, but its result stays out of the cache
         void Detach(PoolString path);
 

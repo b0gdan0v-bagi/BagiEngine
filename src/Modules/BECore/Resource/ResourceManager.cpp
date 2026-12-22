@@ -215,6 +215,9 @@ namespace BECore {
         ASSERT(TaskManager::GetInstance().IsMainThread(), "ResourceManager::ReloadTexture is main-thread only");
         BE_MEM_TAG(Resource);
         const IntrusivePtr<IResource> cached = _cache.Get(path);
+        if (!cached) {
+            _loads.Reread(path);
+        }
         auto* texture = dynamic_cast<ITexture*>(cached.Get());
         if (!texture) {
             return false;

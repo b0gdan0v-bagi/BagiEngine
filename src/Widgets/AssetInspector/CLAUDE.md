@@ -38,9 +38,10 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 
 | The file | The window |
 |----------|------------|
-| is in a layer | the path is evicted from the resource cache, `OnFileChanged`, the common part is read again |
+| is in a layer | the path is evicted from the resource cache (see below), `OnFileChanged`, the common part is read again |
 | is gone | closes; with `HasUnsavedEdits` it stays, with a warning line that goes when the file is back |
 
+- **A cached texture** is not evicted: `TextureHotReload` reads it again into the same object (`BECore/Resource/CLAUDE.md`, "Reload of a changed image").
 - **A material file** is not evicted: `MaterialDocumentSource` updates its resource in place (`Renderer/Material/CLAUDE.md`, "The resource").
 - **A model file** is not evicted either: `ModelHotReload` replaces the cached one, only by a file that imports (`BECore/Model/CLAUDE.md`, "Reload of a changed file").
 - **A delete or rename of the Asset Browser** (`AssetMovedEvent`) is followed at once. A renamed asset gets a new window that takes the old one's dock node, or position and size; a deleted one is looked at as above, so one a lower layer still shows keeps its window. A window with unsaved edits does not move, because its inspector holds them for the old path.

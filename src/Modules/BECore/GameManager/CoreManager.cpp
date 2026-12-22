@@ -49,6 +49,7 @@
 #include <BECore/Renderer/Shader/ShaderReloader.h>
 #include <BECore/Resource/AssetControl.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureHotReload.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
@@ -116,15 +117,15 @@ namespace BECore {
           _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()),
           _nodeFileImages(MakeUnique<NodeFileImages>(*_fileSystem)), _nodeFileSync(MakeUnique<NodeFileSync>(*_nodeFileImages)), _configManager(MakeUnique<ConfigManager>()),
           _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()),
-          _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })), _widgetManager(MakeUnique<WidgetManager>()),
-          _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
-          _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
-          _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()),
-          _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
-          _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
-          _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
-          _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
-          _controlService(MakeUnique<ControlService>()) {}
+          _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })),
+          _textureHotReload(MakeUnique<TextureHotReload>(*_fileSystem, *_resourceManager)), _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()),
+          _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()), _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()),
+          _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()), _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()),
+          _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()), _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()),
+          _shaderLibrary(MakeUnique<ShaderLibrary>()), _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()),
+          _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()), _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()),
+          _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()), _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()),
+          _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())), _controlService(MakeUnique<ControlService>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -174,6 +175,7 @@ namespace BECore {
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
         _modelHotReload->StopWatching();
+        _textureHotReload->StopWatching();
         _materialDocuments->StopWatching();
         _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();
@@ -309,6 +311,7 @@ namespace BECore {
             _configManager->StartWatching(*_fileWatcher);
             _nodeFileSync->StartWatching(*_fileWatcher);
             _modelHotReload->StartWatching(*_fileWatcher);
+            _textureHotReload->StartWatching(*_fileWatcher);
             _materialDocuments->StartWatching(*_fileWatcher);
             _shaderReloader->StartWatching(*_fileWatcher);
         }
@@ -499,6 +502,7 @@ namespace BECore {
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
         _modelHotReload->StopWatching();
+        _textureHotReload->StopWatching();
         _materialDocuments->StopWatching();
         _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();

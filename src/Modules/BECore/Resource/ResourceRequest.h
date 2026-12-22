@@ -56,6 +56,7 @@ namespace BECore {
         uint32_t _groups = 0;      // the asset groups that hold it
         bool _direct = false;      // a direct request's load goes on even when its handles are gone
         bool _cacheResult = true;  // false once the path was evicted while this load was pending
+        bool _stale = false;       // the file changed after this load's job was made
     };
 
     /**

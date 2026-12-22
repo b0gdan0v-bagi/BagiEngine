@@ -4,6 +4,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureHotReload.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <Generated/AssetBrowserPanelModel.gen.hpp>
@@ -182,7 +183,8 @@ namespace BECore {
     void AssetBrowserPanelModel::Evict(StringView virtualPath) {
         if (_eviction) {
             _eviction(virtualPath);
-        } else {
+        } else if (!CoreManager::GetTextureHotReload().Takes(virtualPath)) {
+            // A texture that reloads in place stays cached: an eviction would leave its holders on an object no later change reaches
             CoreManager::GetResourceManager().Evict(virtualPath);
         }
     }

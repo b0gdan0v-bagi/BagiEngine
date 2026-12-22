@@ -187,8 +187,8 @@ namespace BECore {
          * @brief Reads the file of a cached texture again into the same object, so that every holder of it shows the new picture
          *
          * What the object held before lives until the next Update(), because a draw of the running frame may name it. Main thread only.
-         * @return False when the cache holds no texture under @p path, and nothing is loaded; an error when the file does not load, and the
-         * old picture stays
+         * @return False when the cache holds no texture under @p path, and nothing is loaded here: a request still on the way reads the file
+         * again before it delivers. An error when the file does not load, and the old picture stays
          */
         std::expected<bool, String> ReloadTexture(PoolString path);
 

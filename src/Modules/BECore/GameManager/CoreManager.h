@@ -49,6 +49,7 @@ namespace BECore {
     class NodeFileImages;
     class NodeFileSync;
     class ModelHotReload;
+    class TextureHotReload;
     class SceneDocumentSource;
     class UIFileDocumentSource;
     class XmlShapeDocumentSource;
@@ -251,6 +252,11 @@ namespace BECore {
             return *GetInstance()._modelHotReload;
         }
 
+        /// Takes changed images of `assets` into the cached textures (`Resource/CLAUDE.md`, "Reload of a changed image"). Main thread only
+        static TextureHotReload& GetTextureHotReload() {
+            return *GetInstance()._textureHotReload;
+        }
+
         /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
         static AudioManager& GetAudio() {
             return *GetInstance()._audioManager;
@@ -387,7 +393,8 @@ namespace BECore {
         IntrusivePtr<AssertHandlerManager> _assertHandlerManager;
         UniquePtr<TestManager> _testManager;
         UniquePtr<ResourceManager> _resourceManager;
-        UniquePtr<ModelHotReload> _modelHotReload;  // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<ModelHotReload> _modelHotReload;      // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<TextureHotReload> _textureHotReload;  // over _resourceManager; its watch goes before _fileWatcher
         UniquePtr<WidgetManager> _widgetManager;
         UniquePtr<EventsProviderManager> _eventsProviderManager;
         UniquePtr<Clipboard> _clipboard;

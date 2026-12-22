@@ -90,6 +90,8 @@ You do, in an editor of text. Or the editor of the engine does, with Save: the S
 
 When a file changes while the app runs, the engine can read it again: [Config and reflection](config-and-reflection.md#change-a-config-while-the-app-runs) shows it, and that a scene that is already running keeps what it built.
 
+A picture is read again too. Save it in your art tool while the app runs, and it is shown at once, in the editor and in a development build. The rectangle of a sprite in the library does not move with it.
+
 ## A mistake in a file shows
 
 A file that is slightly wrong does not stop the app. It is read, and what is wrong is logged. Try it on the overlay you have: in the same title line, write `fontsize="46"` in place of `fontSize="46"` (a lower case `s`), and run the demo again with the overlay. The terminal and `engine.log` have:

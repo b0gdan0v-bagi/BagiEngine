@@ -67,7 +67,7 @@ namespace BECore {
     }
 
     void TextureAssetInspector::OnFileChanged() {
-        // A picture that loaded is loaded again by the cache's eviction; one that failed has to be forgotten
+        // A picture that loaded follows the file by itself (reloaded in place or evicted); one that failed has to be forgotten
         _textures.ForgetFailed();
         ReadFileSize();
     }
