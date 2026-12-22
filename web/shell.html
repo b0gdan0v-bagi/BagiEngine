@@ -436,10 +436,11 @@
 
             function start(path, body, contentType) {
                 try {
-                    if (!isPathValid(path) || typeof body !== "string" || body.length > kMaxBodyBytes) {
+                    var isText = typeof body === "string";
+                    if (!isPathValid(path) || !(isText || body instanceof Uint8Array) || body.length > kMaxBodyBytes) {
                         return 0;
                     }
-                    var bytes = new TextEncoder().encode(body).length;
+                    var bytes = isText ? new TextEncoder().encode(body).length : body.length;
                     if (bytes > kMaxBodyBytes) {
                         return 0;
                     }

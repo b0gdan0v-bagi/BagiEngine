@@ -45,19 +45,24 @@ Tell the build where to send, when you configure it. For a desktop app the addre
 cmake --preset macos-release -DBAGI_TELEMETRY_URL_MyApp=https://example.com/telemetry/myapp -DBAGI_TELEMETRY_KEY_MyApp=your-key
 ```
 
-The key can be read out of the program you give away, so let the server accept nothing but new files with it.
+The key can be read out of the program you give away, so let the server accept nothing but new files with it. A web page gets no key: give it a path of its own site, such as `/telemetry/myapp`, and the page posts there with what the visitor is signed in with.
 
-Open the channel once, in the app's start, with the folder the app saves into. The demo does it only when you ask with a flag:
+Open the channel once, in the app's start, with the folder the app saves into. The demo does it when you ask with a flag, and in a browser when its build has a server to send to:
 
 <!-- source: tools/demo/src/Demo/DemoGame.cpp -->
 ```cpp
 void OpenTelemetry() {
-    const Optional<StringView> folder = CoreManager::GetCommandLine().FindValue(DemoNames::telemetryFlag);
     Telemetry& telemetry = CoreManager::GetTelemetry();
-    if (!folder || folder->empty() || telemetry.IsOpen()) {
+    Path folder(CoreManager::GetCommandLine().FindValue(DemoNames::telemetryFlag).value_or(StringView()));
+#ifdef __EMSCRIPTEN__
+    if (telemetry.HasTransport()) {
+        folder = PersistentSaveDirectory();
+    }
+#endif
+    if (folder.Empty() || telemetry.IsOpen()) {
         return;
     }
-    telemetry.Open({.directory = Path(*folder), .app = "BagiDemo", .appVersion = String(kEngineVersion.data(), kEngineVersion.size())});
+    telemetry.Open({.directory = folder, .app = "BagiDemo", .appVersion = String(kEngineVersion.data(), kEngineVersion.size())});
 }
 ```
 

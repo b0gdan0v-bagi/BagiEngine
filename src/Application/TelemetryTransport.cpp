@@ -1,5 +1,7 @@
 #include "TelemetryTransport.h"
 
+#include <CoreSDL/SDLWebPost.h>
+
 #if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/HttpClient.h>
 #endif
@@ -105,11 +107,37 @@ namespace BECore {
         }
     }
 
-    UniquePtr<ITelemetryTransport> MakeTelemetryTransport(StringView url, StringView key) {
+    void PageTelemetryTransport::Start(const TelemetryPiece& piece) {
+        // A post given up is left to the page, which forgets an answer nobody asks for
+        const auto started = WebPostStartBytes(TelemetryPieceAddress(_url, piece), {reinterpret_cast<const uint8_t*>(piece.bytes.data()), piece.bytes.size()}, TelemetryContentType(piece.kind));
+        _post = started.value_or(0);
+        _result = started ? TelemetryPostResult::Pending : TelemetryPostResult::Retry;
+    }
+
+    TelemetryPostResult PageTelemetryTransport::Poll() {
+        if (_post == 0) {
+            return _result;
+        }
+        const WebPostResult answer = WebPostPoll(_post);
+        if (answer.status == WebPostStatus::Pending) {
+            return TelemetryPostResult::Pending;
+        }
+        _post = 0;
+        _result = answer.status == WebPostStatus::Done ? TelemetryPostResultForHttp(answer.httpStatus) : TelemetryPostResult::Retry;
+        return _result;
+    }
+
+    UniquePtr<ITelemetryTransport> MakeTelemetryTransport(StringView url, [[maybe_unused]] StringView key) {
         if (url.empty()) {
             return nullptr;
         }
-#if BE_WITH_REMOTE_CONTROL
+#if defined(__EMSCRIPTEN__)
+        if (!IsWebPostPathValid(url)) {
+            LOG_WARNING("[Telemetry] a page posts to its own origin only, so the receiver's address has to be a path: nothing is sent");
+            return nullptr;
+        }
+        return MakeUnique<PageTelemetryTransport>(url);
+#elif BE_WITH_REMOTE_CONTROL
         if (key.empty()) {
             LOG_WARNING("[Telemetry] the build names a receiver but no key: nothing is sent");
             return nullptr;

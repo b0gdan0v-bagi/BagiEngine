@@ -151,6 +151,10 @@ namespace BECore {
         /// Where the sealed pieces go; without one they wait
         void SetTransport(UniquePtr<ITelemetryTransport> transport);
 
+        [[nodiscard]] bool HasTransport() const {
+            return _transport != nullptr;
+        }
+
         /// Seals the open piece when its interval has passed, reads the pending post and starts what waits: a deletion request, else
         /// the oldest piece. @p now is on the clock of TelemetryOptions.
         void Update(Clock::time_point now);

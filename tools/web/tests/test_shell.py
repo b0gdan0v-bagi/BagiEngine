@@ -431,6 +431,24 @@ class ShellWebPostTest(unittest.TestCase):
         """)
 
     @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_binary_body_is_sent_as_it_is_under_the_same_bounds_in_bytes(self):
+        self.run_node(r"""
+            const w = load();
+            const body = new Uint8Array([0x89, 0, 0xff, 0x0d]);
+            assert.ok(w.post.start("/a", body, "application/octet-stream") > 0);
+            assert.strictEqual(w.calls[0].options.body, body);
+            assert.strictEqual(w.calls[0].options.headers["Content-Type"], "application/octet-stream");
+            w.post.start("/a", new Uint8Array(60000), "t");
+            w.post.start("/a", new Uint8Array(60001), "t");
+            assert.strictEqual(w.calls[1].options.keepalive, true);
+            assert.strictEqual(w.calls[2].options.keepalive, false);
+            assert.ok(w.post.start("/a", new Uint8Array(1048576), "t") > 0);
+            assert.strictEqual(w.post.start("/a", new Uint8Array(1048577), "t"), 0);
+            assert.strictEqual(w.post.start("/a", new ArrayBuffer(4), "t"), 0);
+            assert.strictEqual(w.calls.length, 4);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
     def test_poll_is_pending_then_the_status_once_then_unknown(self):
         self.run_node(r"""
             const w = load();

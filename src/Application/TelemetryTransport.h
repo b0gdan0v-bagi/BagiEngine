@@ -60,7 +60,27 @@ namespace BECore {
     };
 
     /**
+     * @brief Posts from a page to its own origin with the page's credentials (WebPostStartBytes).
+     *
+     * A post the page does not take, or loses, is Retry; so is every post of a build that is no page.
+     */
+    class PageTelemetryTransport final : public ITelemetryTransport {
+    public:
+        /// @p url is a path of the page's own origin
+        explicit PageTelemetryTransport(StringView url) : _url(url) {}
+
+        void Start(const TelemetryPiece& piece) override;
+        [[nodiscard]] TelemetryPostResult Poll() override;
+
+    private:
+        String _url;
+        uint32_t _post = 0;  // the page's id of the post under way, 0 when there is none
+        TelemetryPostResult _result = TelemetryPostResult::Pending;
+    };
+
+    /**
      * @brief The transport of this platform to the receiver at @p url, posting with the write-only @p key.
+     * A page takes a path of its own origin and no key.
      *
      * Null when the build names no receiver, or this platform may not post to it as given; the reason is then in the log, which
      * never holds the key.

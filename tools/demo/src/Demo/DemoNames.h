@@ -10,7 +10,7 @@ namespace BECore::Demo {
     struct DemoNames {
         static constexpr auto scene = "DemoScene"_intern;
         static constexpr StringView catalogFlag = "--catalog";
-        /// `--telemetry=<folder>` opens the telemetry channel on that folder, with consent
+        /// `--telemetry=<folder>` opens the telemetry channel on that folder
         static constexpr StringView telemetryFlag = "--telemetry";
         static constexpr auto game = "Demo"_intern;
         static constexpr auto animateVar = "demoAnimate"_intern;

@@ -21,6 +21,7 @@ CoreManager::GetTelemetry().Open({.directory = saveFolder, .app = "Name", .appVe
 | End of a frame, and between frames of an idle loop | `Update`, then `FrameDemand::WakeAt` of the next due time; while nothing waits, no frame is asked for |
 | `AppLifecycle::EnterBackground` | `EnterBackground()`, after the handlers of `EnterBackgroundEvent`: the summary, then what is recorded is stored and a post is started |
 | `AppLifecycle::EnterForeground` | `EnterForeground()`: the time away ends |
+| In a page, the tab is hidden / shown | `EnterBackground()` / `EnterForeground()` (`src/Modules/SDL/CLAUDE.md`, "Posting data") |
 | `Application::Cleanup` | `Close()`, after the apps have shut down, then the transport goes |
 
 ## The session records
@@ -138,6 +139,7 @@ A retry posts the same bytes, and an answer can be lost after the receiver store
 
 | Platform | How it posts | Needs |
 |----------|--------------|-------|
+| Page | `WebPostStartBytes` to its own origin, with the page's credentials (`PageTelemetryTransport`) | an address that is a path, `/...` |
 | Desktop | `HttpClient` on a thread of its own (`ThreadedTelemetryTransport`) | a key, and `https://` with a TLS backend (macOS, Windows; `http://` only to the loopback) |
 
 A post that does not end in a status is `Retry`. Giving one up (a newer `Start()`, the end of the run) sends the piece again later, the same bytes. The key is in the build, the request header and no log line.

@@ -84,6 +84,8 @@ Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" /
 - **The host's side.** It takes a report only from an approved account and from its own origin, keeps no e-mail, and treats `text` and `log` as untrusted data.
 - **The kept lines** are the page's console calls, uncaught errors and unhandled rejections from the start, on every page, in memory: the host's answer comes after the lines a failed start needs. A `token=` value is replaced in them. Only an armed crash script copies them to the storage (`web/CLAUDE.md`).
 
+A report stays apart from the telemetry channel (`src/Modules/BECore/Telemetry/CLAUDE.md`): it works over a dead app, is offered only where the host takes reports and goes when the player sends it.
+
 ## Saves and deploying
 
 `/bagi/saves` lives in IndexedDB through `web/saves.js` (`web/CLAUDE.md`). Deploys, targets, the test gate and what stays the owner's: `DEPLOY.md`; the tests and the loop deploy nothing.

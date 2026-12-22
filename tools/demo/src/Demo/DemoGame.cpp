@@ -4,6 +4,9 @@
 #include <BECore/Bindings/BindingData.h>
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/GameManager/CoreManager.h>
+#ifdef __EMSCRIPTEN__
+#include <BECore/Save/SaveStorage.h>
+#endif
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Telemetry/Telemetry.h>
 #include <BECore/UI/UIValueText.h>
@@ -22,14 +25,20 @@ namespace BECore::Demo {
         const CookableConfig<BindingsDocument> kBindingsCooker{DemoNames::bindingsConfig, true};
         const CookableConfig<BindingsDocument> kBoardBindingsCooker{DemoBoardNames::bindingsConfig, true};
 
-        /// Without the flag the channel stays closed and nothing is written; with it the consent node of the catalog asks
+        /// Without a folder the channel stays closed and nothing is written; with one the consent node of the catalog asks. A page passes
+        /// no flag, so it opens the channel when its build names a receiver
         void OpenTelemetry() {
-            const Optional<StringView> folder = CoreManager::GetCommandLine().FindValue(DemoNames::telemetryFlag);
             Telemetry& telemetry = CoreManager::GetTelemetry();
-            if (!folder || folder->empty() || telemetry.IsOpen()) {
+            Path folder(CoreManager::GetCommandLine().FindValue(DemoNames::telemetryFlag).value_or(StringView()));
+#ifdef __EMSCRIPTEN__
+            if (telemetry.HasTransport()) {
+                folder = PersistentSaveDirectory();
+            }
+#endif
+            if (folder.Empty() || telemetry.IsOpen()) {
                 return;
             }
-            telemetry.Open({.directory = Path(*folder), .app = "BagiDemo", .appVersion = String(kEngineVersion.data(), kEngineVersion.size())});
+            telemetry.Open({.directory = folder, .app = "BagiDemo", .appVersion = String(kEngineVersion.data(), kEngineVersion.size())});
         }
 
     }  // namespace

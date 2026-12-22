@@ -295,6 +295,12 @@ namespace BECore::Tests {
         EXPECT_EQ(Post(transport, TelemetryPiece{.index = 1}), TelemetryPostResult::Sent);
     }
 
+    TEST(PageTelemetryTransportTest, APostThePageDoesNotTakeIsTriedAgain) {
+        PageTelemetryTransport transport("/telemetry/TestApp");
+        transport.Start(TelemetryPiece{.stream = "0123", .bytes = "{}\n"});
+        EXPECT_EQ(transport.Poll(), TelemetryPostResult::Retry);
+    }
+
     TEST(MakeTelemetryTransportTest, ABuildThatMayNotPostHasNone) {
         EXPECT_FALSE(MakeTelemetryTransport("", kKey));
         EXPECT_FALSE(MakeTelemetryTransport("http://127.0.0.1:1/t", "")) << "a desktop needs the key";
