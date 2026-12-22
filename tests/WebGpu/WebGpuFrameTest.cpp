@@ -15,9 +15,43 @@ EM_JS(uint32_t, BagiWebGpuReadCanvasPixel, (int x, int y), {
     return (pixel[0] | (pixel[1] << 8) | (pixel[2] << 16) | (pixel[3] << 24)) >>> 0;
 });
 
+// The loss is a flag of the page: a device destroyed for real would be the one all cases share
+EM_JS(void, BagiWebGpuTestSetLost, (int lost), { Module["bagiWebGpu"]["lost"] = lost ? "lost by a test" : ""; });
+
+// Stands in for the function of web/shell.html, which the test page has not
+EM_JS(void, BagiWebGpuTestCountLosses, (), {
+    Module["bagiTestLosses"] = 0;
+    Module["bagiGraphicsLost"] = function() {
+        Module["bagiTestLosses"] += 1;
+    };
+});
+
+EM_JS(int, BagiWebGpuTestTakeLosses, (), {
+    delete Module["bagiGraphicsLost"];
+    return Module["bagiTestLosses"];
+});
+
 namespace BECore::Tests {
 
     namespace {
+
+        // The page's device is lost while this lives
+        class LostPageDevice {
+        public:
+            LostPageDevice() {
+                BagiWebGpuTestSetLost(1);
+            }
+            ~LostPageDevice() {
+                BagiWebGpuTestSetLost(0);
+            }
+            LostPageDevice(const LostPageDevice&) = delete;
+            LostPageDevice& operator=(const LostPageDevice&) = delete;
+        };
+
+        void ExpectRefused(const Optional<CaptureResult>& answer) {
+            ASSERT_TRUE(answer);
+            EXPECT_FALSE(answer->has_value());
+        }
 
         // Not square, so that a swapped width and height shows, and rows that do not fill the alignment of a read-back
         constexpr uint32_t kWidth = 100;
@@ -118,6 +152,74 @@ namespace BECore::Tests {
             ASSERT_TRUE(backend.InitializeOffscreen(kWidth, kHeight));
             ExpectFrameOfColour(CaptureFrame(backend, kBackground, [] {}), kWidth, kHeight, kBackground);
         });
+    }
+
+    TEST(WebGpuFrameTest, ABackendDestroyedInTheMiddleOfAFrameStartsAgain) {
+        WithWebGpuBackend(kWidth, kHeight, [](WebGpuRendererBackend& backend) {
+            const PixelBuffer texels{2, 2, Vector<uint8_t>(size_t{2} * 2 * kPixelChannels, 255)};
+            IntrusivePtr<ITexture> texture = backend.CreateTexture(texels.rgba.data(), texels.width, texels.height);
+            ASSERT_TRUE(texture);
+            backend.BeginFrame(kBackground);
+            backend.DrawTexture(*texture, nullptr, 0.0f, 0.0f, static_cast<float>(kWidth), static_cast<float>(kHeight));
+            backend.Flush();
+            texture = {};  // released while the open encoder names it
+            Optional<CaptureResult> pending;
+            AskForCapture(backend, pending);
+            backend.Destroy();
+            ExpectRefused(pending);
+            EXPECT_EQ(backend.GetOutputWidth(), 0.0f);
+
+            // Calls a stopped backend takes without a device
+            backend.BeginFrame(kBackground);
+            backend.Present();
+            backend.Destroy();
+
+            const Color colour{200, 60, 20, 255};
+            ASSERT_TRUE(backend.InitializeOffscreen(kWidth, kHeight));
+            backend.Present();  // no frame is open
+            ExpectFrameOfColour(CaptureFrame(backend, colour, [] {}), kWidth, kHeight, colour);
+        });
+    }
+
+    TEST(WebGpuFrameTest, ALostDeviceEndsTheFramesRefusesTheCapturesAndTellsThePageOnce) {
+        EngineEnvironment::EnsureCoreServices();
+        const int errorsBefore = GetWebGpuPageErrorCount();
+        SDLMainWindow window;
+        ASSERT_TRUE(window.Initialize("config/SDLWindowConfig.xml"));
+        const IntrusivePtr<WebGpuRendererBackend> backend = New<WebGpuRendererBackend>();
+        ASSERT_TRUE(backend->Initialize(window));
+        Optional<CaptureResult> taken;
+        AskForCapture(*backend, taken);
+        backend->BeginFrame(kBackground);
+        backend->Present();
+        Optional<CaptureResult> waiting;
+        AskForCapture(*backend, waiting);
+        (void)backend->TakeRenderCounters();
+        BagiWebGpuTestCountLosses();
+        {
+            const LostPageDevice lost;
+            for (int frame = 0; frame < 2; ++frame) {
+                backend->BeginFrame(kBackground);
+                backend->DrawFilledRect(0.0f, 0.0f, static_cast<float>(kWidth), static_cast<float>(kHeight), Color{255, 0, 0, 255});
+                backend->Present();
+            }
+            EXPECT_EQ(backend->TakeRenderCounters().drawCalls, 0u);
+            ExpectRefused(taken);
+            ExpectRefused(waiting);
+            Optional<CaptureResult> later;
+            AskForCapture(*backend, later);
+            ExpectRefused(later);
+            EXPECT_EQ(BagiWebGpuTestTakeLosses(), 1);
+
+            // A start on a lost device fails, so that the fallback renderer gets the page
+            const IntrusivePtr<WebGpuRendererBackend> fresh = New<WebGpuRendererBackend>();
+            EXPECT_FALSE(fresh->InitializeOffscreen(kWidth, kHeight));
+        }
+        ExpectNoWebGpuErrorSince(*backend, errorsBefore);
+        backend->Destroy();
+        ASSERT_TRUE(backend->InitializeOffscreen(kWidth, kHeight));
+        ExpectFrameOfColour(CaptureFrame(*backend, kBackground, [] {}), kWidth, kHeight, kBackground);
+        backend->Destroy();
     }
 
     TEST(WebGpuFrameTest, InAWindowTheFrameIsShownInTheCanvasAndTheBackBufferFollowsTheSize) {

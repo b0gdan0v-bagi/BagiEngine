@@ -29,6 +29,7 @@ namespace BECore {
         constexpr uint32_t kCaptureDelayFrames = 60;
         // How long WaitIdle() yields to the browser between two looks
         constexpr unsigned kWaitSliceMs = 1;
+        constexpr StringView kDeviceLost = "the WebGPU device was lost";
         // What a target bound without a Clear() before it starts with
         const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 
@@ -160,13 +161,7 @@ namespace BECore {
         // The open batch is not submitted
         DiscardBatch();
         // Taken before the objects go: releasing the instance answers what is still pending with its own words
-        Vector<CaptureCallback> unanswered;
-        for (const IntrusivePtr<WebGpuReadback>& readback : _readbacks) {
-            if (CaptureCallback callback = readback->TakeCallback()) {
-                unanswered.push_back(std::move(callback));
-            }
-        }
-        _readbacks.clear();
+        Vector<CaptureCallback> unanswered = TakeReadbackCallbacks();
         // Before the textures go, when nothing else has: ImGui's are among them
         ShutdownImGui();
         // Before the device and the textures go: the painter holds pipelines and a texture of theirs
@@ -198,18 +193,59 @@ namespace BECore {
         _loggedSetTargetInGpuPass = false;
         _loggedUnsetTargetInGpuPass = false;
         _inFrame = false;
+        _deviceLost = false;
 
-        // Last: a callback may call the renderer
-        constexpr StringView kDestroyed = "the renderer was destroyed before the capture was taken";
-        for (CaptureCallback& callback : unanswered) {
-            callback(std::unexpected(String(kDestroyed)));
+        AnswerCaptures(unanswered, "the renderer was destroyed before the capture was taken");
+    }
+
+    Vector<CaptureCallback> WebGpuRendererBackend::TakeReadbackCallbacks() {
+        Vector<CaptureCallback> taken;
+        for (const IntrusivePtr<WebGpuReadback>& readback : _readbacks) {
+            if (CaptureCallback callback = readback->TakeCallback()) {
+                taken.push_back(std::move(callback));
+            }
         }
-        _capture.Answer(std::unexpected(String(kDestroyed)));
+        _readbacks.clear();
+        return taken;
+    }
+
+    void WebGpuRendererBackend::AnswerCaptures(Vector<CaptureCallback>& taken, StringView error) {
+        for (CaptureCallback& callback : taken) {
+            callback(std::unexpected(String(error)));
+        }
+        _capture.Answer(std::unexpected(String(error)));
+    }
+
+    bool WebGpuRendererBackend::NoteDeviceLoss() {
+        if (_deviceLost) {
+            return true;
+        }
+        if (!IsWebGpuPageDeviceLost()) {
+            return false;
+        }
+        _deviceLost = true;
+        // An offscreen backend is not what the page shows
+        if (_window) {
+            TellWebGpuPageOfTheLoss();
+        }
+        Vector<CaptureCallback> unanswered = TakeReadbackCallbacks();
+        AnswerCaptures(unanswered, kDeviceLost);
+        return true;
+    }
+
+    bool WebGpuRendererBackend::RefuseCaptureOfLostDevice(CaptureCallback& callback) {
+        if (!NoteDeviceLoss()) {
+            return false;
+        }
+        if (callback) {
+            callback(std::unexpected(String(kDeviceLost)));
+        }
+        return true;
     }
 
     void WebGpuRendererBackend::BeginFrame(const Color& clearColor) {
         Flush();  // quads of the frame before never land in this one
-        if (!_device) {
+        if (!_device || NoteDeviceLoss()) {
             return;
         }
         if (!_inFrame) {
@@ -333,6 +369,9 @@ namespace BECore {
             }
             return;
         }
+        if (RefuseCaptureOfLostDevice(callback)) {
+            return;
+        }
         _capture.Replace(std::move(callback), {});
     }
 
@@ -350,6 +389,9 @@ namespace BECore {
             if (callback) {
                 callback(std::unexpected(String("the capture reads a target of CreateRenderTarget(), not one of another colour format")));
             }
+            return;
+        }
+        if (RefuseCaptureOfLostDevice(callback)) {
             return;
         }
         _capture.Replace(std::move(callback), std::move(target));

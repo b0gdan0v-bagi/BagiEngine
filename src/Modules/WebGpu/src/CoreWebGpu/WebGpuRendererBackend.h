@@ -34,7 +34,9 @@ namespace BECore {
      *
      * In a window it serves RenderEvents::ImGui*Event, with ImGui drawn into the back buffer.
      *
-     * A page without a device fails the start before the canvas is touched, so that a fallback renderer can still take it.
+     * A page without a device fails the start before the canvas is touched, so that a fallback renderer can still take it. A device the
+     * browser takes later ends the frames until another start: nothing more is recorded, every capture answers an error, and in a window the
+     * page tells its user.
      */
     class WebGpuRendererBackend : public IRenderer {
         BE_CLASS(WebGpuRendererBackend)
@@ -159,6 +161,14 @@ namespace BECore {
         // The pass of the 2D draws into the current output, opened by the first of them; false when none can be drawn
         [[nodiscard]] bool EnsureDrawPass();
         void EndDrawPass();
+        // True once the browser has taken the device; the first call that finds it answers the captures and tells the page
+        [[nodiscard]] bool NoteDeviceLoss();
+        // Answers @p callback and returns true when the device is lost
+        [[nodiscard]] bool RefuseCaptureOfLostDevice(CaptureCallback& callback);
+        // The callbacks of the captures a frame took, which the browser now answers into nothing
+        [[nodiscard]] Vector<CaptureCallback> TakeReadbackCallbacks();
+        // Answers @p taken and the request no frame has served with @p error. A callback may call the renderer, so this comes last
+        void AnswerCaptures(Vector<CaptureCallback>& taken, StringView error);
         // The RenderEvents::ImGui*Event (WebGpuRendererBackendImGui.cpp)
         void OnImGuiInit();
         void OnImGuiNewFrame();
@@ -219,6 +229,8 @@ namespace BECore {
         bool _backBufferWritten = false;
         // Between BeginFrame() and Present()
         bool _inFrame = false;
+        // NoteDeviceLoss() has found the device gone
+        bool _deviceLost = false;
         // The capture request not yet served by a frame; its target is a WebGpuRenderTarget of this start
         PendingCapture _capture;
         // The captures a frame took and the browser has not answered

@@ -1,6 +1,5 @@
 #include "WebGpuReadback.h"
 
-
 namespace BECore {
 
     namespace {

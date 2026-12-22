@@ -10,6 +10,14 @@ The API is `<webgpu/webgpu.h>` of **emdawnwebgpu**, the port built into the pinn
 
 C++ cannot wait for a browser's promise, so `web/webgpu_device.js` asks for the adapter and the device before `main()` (`web/CLAUDE.md`, "`webgpu_device.js`"). A page without one is a normal page: `GetWebGpuPageDeviceReason()` (`WebGpuPageDevice.h`) says why.
 
+## A lost device
+
+The browser may take the device (a crashed or reset GPU). The C callback of the port does not fire for an imported device, so `webgpu_device.js` keeps the loss in the page and the backend reads it at `Initialize()`, at each frame and at a capture request. There is no recovery, as for a lost WebGL context:
+
+- Lost before the start: `Initialize()` fails like on a page without a device, so the fallback takes the canvas.
+- Lost later: the backend records nothing more, every capture pending or asked later answers an error, and in a window the page is told once (`Module.bagiGraphicsLost` of `web/shell.html`). Nothing is logged as an error.
+- A test sets the page's flag and never calls `device.destroy()`: all cases share the page's device.
+
 ## Life
 
 `WebGpuRendererBackend` is chosen by `renderer="WebGpuRendererBackend"` of a page's `ApplicationConfig.xml`; no shipped config names it. It draws 2D, 3D and ImGui.

@@ -35,6 +35,9 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 function fakeDevice() {
     const device = {listeners: {}, destroyed: false};
+    const lost = deferred();
+    device.lost = lost.promise;
+    device.lose = lost.resolve;
     device.addEventListener = (type, fn) => { device.listeners[type] = fn; };
     device.destroy = () => { device.destroyed = true; };
     return device;
@@ -246,6 +249,35 @@ class WebGpuDeviceJsTest(unittest.TestCase):
             assert.strictEqual(w.page().errorCount, 100);
             assert.strictEqual(prevented, 100, "the browser prints none of its own");
             assert.ok(w.warnings.length < 100 && w.warnings[0].includes("bad draw 0"));
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_device_the_browser_takes_is_kept_as_lost_unless_the_page_destroyed_it(self):
+        self.run_node(r"""
+            async function lose(info) {
+                const w = load();
+                w.boot();
+                w.adapterRequests[0].resolve(w.adapter());
+                await flush();
+                const device = fakeDevice();
+                w.deviceRequests[0].resolve(device);
+                await flush();
+                assert.strictEqual(w.page().lost, "");
+                device.lose(info);
+                await flush();
+                return w;
+            }
+            const destroyed = await lose({reason: "destroyed", message: "Device was destroyed."});
+            assert.strictEqual(destroyed.page().lost, "");
+            assert.deepStrictEqual(destroyed.warnings, []);
+
+            const crashed = await lose({reason: "unknown", message: "the GPU process crashed"});
+            assert.ok(crashed.page().lost.includes("the GPU process crashed"));
+            assert.strictEqual(crashed.warnings.length, 1);
+            assert.ok(crashed.warnings[0].includes("the GPU process crashed"));
+
+            const silent = await lose({reason: "unknown", message: ""});
+            assert.notStrictEqual(silent.page().lost, "", "a loss without a message is a loss");
         """)
 
     @unittest.skipUnless(NODE, "node is not on PATH")

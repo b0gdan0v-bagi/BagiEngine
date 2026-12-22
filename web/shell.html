@@ -874,6 +874,11 @@
                 errorPanel.hidden = false;
             }
 
+            // What the page draws with is gone, and no renderer can bring it back
+            function showGraphicsLost() {
+                showError("The graphics context was lost", "Reload the page to start again.");
+            }
+
             function setLoadingText(text) {
                 loadingStatus.textContent = text;
             }
@@ -993,6 +998,9 @@
                     console.error(Array.prototype.slice.call(arguments).join(" "));
                 },
 
+                // Called by the WebGPU renderer when the browser takes its device (src/Modules/WebGpu/)
+                bagiGraphicsLost: showGraphicsLost,
+
                 // Called with texts such as "Downloading data... (1048576/5242880)", "Running..." and, when the runtime is up, ""
                 setStatus: function (text) {
                     if (failed) {
@@ -1051,10 +1059,9 @@
                 }
             };
 
-            // A lost WebGL context cannot be brought back by the game
             canvas.addEventListener("webglcontextlost", function (event) {
                 event.preventDefault();
-                showError("The graphics context was lost", "Reload the page to start again.");
+                showGraphicsLost();
             }, false);
 
             canvas.addEventListener("contextmenu", function (event) {

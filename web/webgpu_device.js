@@ -5,8 +5,9 @@
  * Linked with --pre-js in a build with ENGINE_WITH_WEBGPU (cmake/BagiWeb.cmake). The C++ side is
  * src/Modules/WebGpu/src/CoreWebGpu/WebGpuPageDevice.cpp; the contract is in web/CLAUDE.md.
  *
- * Module.bagiWebGpu is the contract: device (a GPUDevice, or null), reason (why there is none) and errorCount (the errors the
- * device reported that no error scope took). ?webgpu=0 in the page's address skips the request.
+ * Module.bagiWebGpu is the contract: device (a GPUDevice, or null), reason (why there is none), errorCount (the errors the device
+ * reported that no error scope took) and lost (why the browser took the device; empty while it has not). ?webgpu=0 in the page's
+ * address skips the request.
  *
  * Checked by tools/web/tests/test_webgpu_device_js.py (node, a fake navigator.gpu and timers). It names no game.
  */
@@ -26,7 +27,7 @@
     // A broken draw repeats every frame: past this many, errors are only counted
     var kMaxErrorWarnings = 10;
 
-    var shared = {device: null, reason: "", errorCount: 0};
+    var shared = {device: null, reason: "", errorCount: 0, lost: ""};
     Module.bagiWebGpu = shared;
 
     function watch(device) {
@@ -36,6 +37,13 @@
             shared.errorCount += 1;
             if (shared.errorCount <= kMaxErrorWarnings) {
                 console.warn("webgpu: " + event.error.message);
+            }
+        });
+        // The C callback of the port fires only for a device it asked for itself, not for this one, which it imports
+        device.lost.then(function (info) {
+            if (info.reason !== "destroyed") {
+                shared.lost = "the browser took the device" + (info.message ? ": " + info.message : "");
+                console.warn("webgpu: " + shared.lost);
             }
         });
     }
