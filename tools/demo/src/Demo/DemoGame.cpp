@@ -22,7 +22,7 @@ namespace BECore::Demo {
         const CookableConfig<BindingsDocument> kBindingsCooker{DemoNames::bindingsConfig, true};
         const CookableConfig<BindingsDocument> kBoardBindingsCooker{DemoBoardNames::bindingsConfig, true};
 
-        /// The flag is the developer's consent: without it the channel stays closed and nothing is written
+        /// Without the flag the channel stays closed and nothing is written; with it the consent node of the catalog asks
         void OpenTelemetry() {
             const Optional<StringView> folder = CoreManager::GetCommandLine().FindValue(DemoNames::telemetryFlag);
             Telemetry& telemetry = CoreManager::GetTelemetry();
@@ -30,7 +30,6 @@ namespace BECore::Demo {
                 return;
             }
             telemetry.Open({.directory = Path(*folder), .app = "BagiDemo", .appVersion = String(kEngineVersion.data(), kEngineVersion.size())});
-            telemetry.SetConsent(TelemetryConsent::Granted);
         }
 
     }  // namespace

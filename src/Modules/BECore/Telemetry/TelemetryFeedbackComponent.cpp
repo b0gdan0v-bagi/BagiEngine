@@ -2,8 +2,10 @@
 
 #include <BECore/Application/RunMode.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Telemetry/Telemetry.h>
+#include <BECore/Telemetry/TelemetryConsentComponent.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIVars.h>
@@ -17,6 +19,19 @@
 namespace BECore {
 
     namespace {
+
+        /// Whether a consent component of @p node or below it took over and asks the player now
+        bool AskForConsent(const SceneNode& node) {
+            if (const auto consent = node.GetComponent<TelemetryConsentComponent>(); consent && consent->AskForFeedback()) {
+                return true;
+            }
+            for (const auto& child : node.GetChildren()) {
+                if (AskForConsent(*child)) {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         /// Shows the status line @p shown and hides the other; an empty name hides both
         void ShowStatus(UICanvasComponent& canvas, PoolString shown) {
@@ -79,6 +94,9 @@ namespace BECore {
         }
         Telemetry& telemetry = CoreManager::GetTelemetry();
         if (!telemetry.CanTakeFeedback()) {
+            if (AskForConsent(GetScene().GetRootNode())) {
+                return;
+            }
             LOG_WARNING("TelemetryFeedbackComponent: the form does not open: the channel takes no feedback (not open, no consent or suppressed)");
             return;
         }

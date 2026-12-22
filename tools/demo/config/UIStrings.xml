@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) of the buttons of the board scene, of the panel of the physics scene, of the title and the hint of the showcase scene, of the object count of the stress scenes, of the feedback form of the catalog (assets/ui/feedback.ui.xml) and its button, and of the labels of the scene `StressUi` (the strings of tools/stress/config/UIStrings.xml).
+<!-- The words of the demo's tour (DemoTutorial.xml), of the two buttons of its screen (assets/ui/tutorial.ui.xml) of the buttons of the board scene, of the panel of the physics scene, of the title and the hint of the showcase scene, of the object count of the stress scenes, of the feedback form and the consent screen of the catalog (assets/ui/feedback.ui.xml, consent.ui.xml) and their buttons, and of the labels of the scene `StressUi` (the strings of tools/stress/config/UIStrings.xml).
      English is the default. -->
 <UIStrings default="en">
     <language id="en">
@@ -26,6 +26,15 @@
         <string key="feedback.cancel" text="Close"/>
         <string key="feedback.saved" text="Saved, it will be sent."/>
         <string key="feedback.failed" text="The message could not be saved."/>
+        <string key="consent.open" text="Privacy"/>
+        <string key="consent.title" text="Help improve the game"/>
+        <string key="consent.text" text="If you agree, the game sends its makers: crash reports, when and how long you play, how fast it runs, your screen size and language, and what happens in the game. A message you send yourself also carries a screenshot, the last log lines and the state of the game. No name, e-mail or contacts are sent: only a random number of this installation. The data is kept for 90 days and is used only to fix and improve the game. You can change your answer or ask to delete your data in the settings."/>
+        <string key="consent.allow" text="Allow"/>
+        <string key="consent.decline" text="No, thanks"/>
+        <string key="consent.send" text="Send reports"/>
+        <string key="consent.delete" text="Delete my data"/>
+        <string key="consent.deleted" text="The request to delete your data will be sent."/>
+        <string key="consent.close" text="Close"/>
         <string key="stress.label.0" text="Frame budget"/>
         <string key="stress.label.1" text="Draw calls"/>
         <string key="stress.label.2" text="Glyph atlas"/>
@@ -67,6 +76,15 @@
         <string key="feedback.cancel" text="Закрыть"/>
         <string key="feedback.saved" text="Сохранено, будет отправлено."/>
         <string key="feedback.failed" text="Не удалось сохранить сообщение."/>
+        <string key="consent.open" text="Данные"/>
+        <string key="consent.title" text="Помогите сделать игру лучше"/>
+        <string key="consent.text" text="Если вы согласны, игра будет отправлять разработчикам: отчёты о сбоях, когда и сколько вы играете, как быстро она работает, размер экрана и язык, и что происходит в игре. Сообщение, которое вы отправляете сами, несёт ещё снимок экрана, последние строки журнала и состояние игры. Имя, почта и контакты не отправляются: только случайный номер этой установки. Данные хранятся 90 дней и нужны только для того, чтобы исправлять и улучшать игру. Ответ можно изменить, а удаление своих данных запросить в настройках."/>
+        <string key="consent.allow" text="Разрешить"/>
+        <string key="consent.decline" text="Нет, спасибо"/>
+        <string key="consent.send" text="Отправлять отчёты"/>
+        <string key="consent.delete" text="Удалить мои данные"/>
+        <string key="consent.deleted" text="Запрос на удаление ваших данных будет отправлен."/>
+        <string key="consent.close" text="Закрыть"/>
         <string key="stress.label.0" text="Бюджет кадра"/>
         <string key="stress.label.1" text="Вызовы отрисовки"/>
         <string key="stress.label.2" text="Атлас глифов"/>

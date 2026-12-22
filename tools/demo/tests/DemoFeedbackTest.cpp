@@ -1,6 +1,8 @@
-// The feedback form in BagiDemo: the catalog offers it with words in every language, and --telemetry alone opens the channel
+// The feedback form and the consent screen in BagiDemo: the catalog offers them with words in every language, --telemetry alone opens the
+// channel, and the question grants
 
 #include <BECore/Telemetry/Telemetry.h>
+#include <BECore/Telemetry/TelemetryConsentComponent.h>
 #include <BECore/Telemetry/TelemetryFeedbackComponent.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UITextComponent.h>
@@ -57,11 +59,13 @@ namespace BECore::Demo::Tests {
 
     }  // namespace
 
-    TEST_F(DemoFeedbackTest, TheFormAndItsButtonHaveTheirOwnWordsInEveryLanguage) {
+    TEST_F(DemoFeedbackTest, TheScreensAndTheirButtonsHaveTheirOwnWordsInEveryLanguage) {
         ASSERT_NO_FATAL_FAILURE(LoadScene());
         Vector<String> keys;
         ASSERT_NO_FATAL_FAILURE(CollectKeys(Component<UICanvasComponent>("Feedback").GetRoot(), keys));
         CollectKeys(Element("FeedbackButton"), keys);
+        CollectKeys(Component<UICanvasComponent>("Consent").GetRoot(), keys);
+        CollectKeys(Element("PrivacyButton"), keys);
         ASSERT_FALSE(keys.empty());
 
         UIStrings& strings = CoreManager::GetUIStrings();
@@ -86,7 +90,14 @@ namespace BECore::Demo::Tests {
         const Vector<String> flag{Format("{}={}", DemoNames::telemetryFlag, folder.PathOf("save").c_str())};
         CoreManager::GetCommandLine().Set({flag.data(), flag.size()});
         ASSERT_NO_FATAL_FAILURE(LoadScene());
-        ASSERT_TRUE(CoreManager::GetTelemetry().CanTakeFeedback());
+        ASSERT_TRUE(CoreManager::GetTelemetry().IsOpen());
+        ASSERT_FALSE(CoreManager::GetTelemetry().CanTakeFeedback()) << "the flag is no consent";
+        RenderEvents::NewFrameEvent::Emit();
+        Draw();
+        EXPECT_TRUE(Component<UICanvasComponent>("Consent")._visible) << "the question";
+        InputEvents::ActionEvent::Emit(TelemetryConsentNames::allow, PoolString{});
+        Draw();
+        EXPECT_FALSE(Component<UICanvasComponent>("Consent")._visible);
 
         ASSERT_NO_FATAL_FAILURE(Click("FeedbackButton"));
         // The recording renderer captures nothing and says so at once
@@ -97,6 +108,12 @@ namespace BECore::Demo::Tests {
         InputEvents::ActionEvent::Emit(TelemetryFeedbackNames::send, PoolString{});
         EXPECT_FALSE(CoreManager::GetTelemetry().GetSealedPieces().empty());
         EXPECT_TRUE(BECore::Tests::PathExists(folder.PathOf("save/telemetry/state.json")));
+
+        InputEvents::ActionEvent::Emit(TelemetryFeedbackNames::cancel, PoolString{});
+        Draw();
+        ASSERT_NO_FATAL_FAILURE(Click("PrivacyButton"));
+        Draw();
+        EXPECT_TRUE(Component<UICanvasComponent>("Consent")._visible) << "the privacy screen";
     }
 
 }  // namespace BECore::Demo::Tests

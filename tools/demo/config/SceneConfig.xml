@@ -943,6 +943,12 @@
                             <component type="UIInputClicker" action="FeedbackOpen" />
                           </components>
                         </element>
+                        <element type="UIElement" name="PrivacyButton" flex="1" height="100%" fontSize="24" color="62,66,84,255" cornerRadius="10">
+                          <components>
+                            <component type="UITextComponent" text="{#consent.open}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit" />
+                            <component type="UIInputClicker" action="TelemetryPrivacy" />
+                          </components>
+                        </element>
                       </children>
                     </element>
                     <element type="UIElement" name="Animate" height="56" layout="Stack" direction="Horizontal" padding="12,6,12,6" spacing="8" crossAlign="Center" color="58,74,118,255" cornerRadius="10">
@@ -986,6 +992,12 @@
           <components>
             <component type="TelemetryFeedbackComponent" />
             <component type="UICanvasComponent" source="assets/ui/feedback.ui.xml" space="Screen" scaleMode="ScaleWithScreen" referenceWidth="1280" referenceHeight="720" minScale="0.7" useSafeArea="true" modal="true" visible="false" />
+          </components>
+        </node>
+        <node name="Consent" layer="95">
+          <components>
+            <component type="TelemetryConsentComponent" />
+            <component type="UICanvasComponent" minScale="0.7" useSafeArea="true" modal="true" visible="false" source="assets/ui/consent.ui.xml" />
           </components>
         </node>
         <!-- The screen of the demo's tour, over everything; it shows nothing until the tour runs (DemoTutorial.xml) -->

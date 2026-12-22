@@ -50,7 +50,8 @@ namespace BECore {
      * @brief The form a player writes a feedback in (`Telemetry/CLAUDE.md`, "The form").
      *
      * It goes on a node of a top layer, before a modal `UICanvasComponent` that shows the screen. It opens only while `CoreManager::GetTelemetry()` can
-     * take a feedback, takes the draft then and shows the screen once the picture of what was there before has arrived.
+     * take a feedback, takes the draft then and shows the screen once the picture of what was there before has arrived. While the consent is
+     * missing, a `TelemetryConsentComponent` of the scene asks for it first.
      */
     class TelemetryFeedbackComponent : public IComponent {
         BE_CLASS(TelemetryFeedbackComponent, ICON = info, CATEGORY = ui)

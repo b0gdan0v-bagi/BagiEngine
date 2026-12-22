@@ -1,0 +1,76 @@
+# What an app sends to its makers
+
+An app on the engine can report back to the people who make it: crashes, how long it is played, how fast it runs, and what a player writes in a feedback form. This page says what goes, what never goes, how a player says no, and how you switch it on. Nothing is recorded until the app switches it on **and** the player says yes.
+
+The engine sends nothing by itself. It writes what is to be sent into the app's save folder, and an app gives it a transport that posts those files. No receiving server comes with the engine.
+
+## What is collected
+
+| Record | When | What is in it |
+|--------|------|---------------|
+| Session start | once a run | the platform, the size and density of the window, the language |
+| Load time | once a run | seconds from the start to the first frame |
+| Session summary | when the app goes to the background or closes | time spent in the app, the number of frames, how long they took, the slowest ones |
+| Crash | at the next start after a crash or a failed check | the kind and reason, the stack, the last log lines, the versions of the app and the engine, the platform |
+| Feedback | when the player sends the form | the player's words, the scene, the language, the last log lines, a screenshot and the state of the app |
+| The app's own | when the app says so | what the app's makers chose to record about what happens in it |
+
+Every file also says which app and version wrote it, and carries a **random number of the installation**. The number is made when the player first says yes. It is the only thing that ties two runs together.
+
+## What is never collected
+
+- No name, e-mail, phone number, account or contacts.
+- No location and no advertising identifier.
+- Nothing the player types, except in the feedback form.
+
+Before a text leaves, your home folder in a path is replaced with `~` and the value after `token=` with `***`. This works on text only. **A screenshot shows what the screen shows**, so an app must not put personal data on its screen if it offers the form, or into its log and state. A server that receives data also sees the network address it came from, as any web server does; the engine writes it into no record.
+
+## When it is sent, and how long it stays
+
+The files are sealed every couple of minutes, and when the app goes to the background or closes. A file waits in the save folder until a server has taken or refused it, and is then removed. What is in the folder survives a crash or a lost connection: the next run goes on from there. The folder has a size limit, over which the oldest files go. Files of runs older than 90 days are removed, which is also how long a receiving server is asked to keep the data.
+
+## How a player says no
+
+- The first time, the app asks. **No, thanks** records the answer and the app works as before.
+- The privacy screen has a switch. Turning it off deletes what is waiting to be sent.
+- **Delete my data** on the same screen turns sending off and sends one request with the installation's number, so that the server can remove what it holds. If the player says yes again later, a new number is made.
+- The feedback button asks again when the answer is not yes, because a feedback cannot be sent without it.
+
+## How an app switches it on
+
+Open the channel once, in the app's start, with the folder the app saves into. The demo does it only when you ask with a flag:
+
+<!-- source: tools/demo/src/Demo/DemoGame.cpp -->
+```cpp
+void OpenTelemetry() {
+    const Optional<StringView> folder = CoreManager::GetCommandLine().FindValue(DemoNames::telemetryFlag);
+    Telemetry& telemetry = CoreManager::GetTelemetry();
+    if (!folder || folder->empty() || telemetry.IsOpen()) {
+        return;
+    }
+    telemetry.Open({.directory = Path(*folder), .app = "BagiDemo", .appVersion = String(kEngineVersion.data(), kEngineVersion.size())});
+}
+```
+
+Then put the engine's question on a top layer of your scene. It shows itself while there is no answer:
+
+<!-- source: tools/demo/config/SceneConfig.xml -->
+```xml
+<node name="Consent" layer="95">
+  <components>
+    <component type="TelemetryConsentComponent" />
+    <component type="UICanvasComponent" minScale="0.7" useSafeArea="true" modal="true" visible="false" source="assets/ui/consent.ui.xml" />
+  </components>
+</node>
+```
+
+The engine has no words of its own: your string table holds the `consent.*` keys. The text of `consent.text` is what the player agrees to, so keep it true when you record something new. A button that sends the action `TelemetryPrivacy` opens the privacy screen. The exact actions and keys are in [the telemetry notes](../../src/Modules/BECore/Telemetry/CLAUDE.md), and what a server has to do with the files is in [the receiver's contract](../../src/Modules/BECore/Telemetry/RECEIVER.md).
+
+To try it, start the demo with a folder of your own and answer the question:
+
+<!-- illustration: the folder is one of the reader's own -->
+```bash
+build/macos-debug/bin/BagiDemo --catalog --telemetry=/tmp/bagi-telemetry
+```
+
+The panel's `Feedback` button opens the form and `Privacy` opens the privacy screen. The files appear in `/tmp/bagi-telemetry/telemetry/`.

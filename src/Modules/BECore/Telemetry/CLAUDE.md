@@ -1,12 +1,12 @@
 # Telemetry
 
-The app's channel to its makers: `Telemetry` (`Telemetry.h`) takes typed records and blocks of bytes (`Attach`) and keeps them as sealed pieces. An app opts in with `Open(TelemetryOptions)`; nothing is recorded before that, nor while the consent is not `Granted`. The engine has no transport of its own: an app, or a test, hands one to `SetTransport`, and `Update(now)` drives it. What a receiver of the pieces implements: `RECEIVER.md`.
+The app's channel to its makers: `Telemetry` (`Telemetry.h`) takes typed records and blocks of bytes (`Attach`) and keeps them as sealed pieces. An app opts in with `Open(TelemetryOptions)`; nothing is recorded before that, nor while the consent is not `Granted`, which the player gives on the engine's own screen ("Consent screen"). The engine has no transport of its own: an app, or a test, hands one to `SetTransport`, and `Update(now)` drives it. What a receiver of the pieces implements: `RECEIVER.md`.
 
 **Thread:** main thread only.
 
 ## How an app uses it
 
-`CoreManager::GetTelemetry()` is the channel the engine drives. The app only opens it, in its first `IApp::Start` (`Open` closes an open channel first), and later passes the player's answer to `SetConsent`:
+`CoreManager::GetTelemetry()` is the channel the engine drives. The app only opens it, in its first `IApp::Start` (`Open` closes an open channel first); the player's answer comes through the consent screen, or the app passes it to `SetConsent`:
 
 ```cpp
 CoreManager::GetTelemetry().Open({.directory = saveFolder, .app = "Name", .appVersion = version});
@@ -70,11 +70,38 @@ The state and the picture come from an `ITelemetryHost` (`SetHost`): the engine'
 
 | Action | What the form does |
 |--------|--------------------|
-| `FeedbackOpen` | takes the draft and shows itself once the picture of the screen without it has arrived (with none when the renderer cannot take one). While `CanTakeFeedback()` is false: a warning and no form |
+| `FeedbackOpen` | takes the draft and shows itself once the picture of the screen without it has arrived (with none when the renderer cannot take one). While `CanTakeFeedback()` is false a consent component of the scene asks first ("Consent screen"); without one, or with nothing to ask, a warning and no form |
 | `FeedbackSend`, also Enter in the field | `SendFeedback`, then says saved or failed; saved clears the field, a blank text does nothing |
 | `FeedbackCancel` | closes and drops the draft |
 
 A disabled component and a left scene close it too. The engine ships no words: the app's table holds `feedback.title`, `feedback.hint`, `feedback.note` (it tells the player that a screenshot, log lines and the game's state go with the text), `feedback.send`, `feedback.cancel`, `feedback.saved` and `feedback.failed`. A screen file of the app's own keeps the field bound to the variable `feedback.text` and the elements `FeedbackSaved` and `FeedbackFailed`. A build with asserts also opens the form by Ctrl+Shift+B and by four fingers down at once.
+
+## Consent screen
+
+`TelemetryConsentComponent` and `assets/ui/consent.ui.xml` are the engine's screen over `SetConsent` and `RequestDeletion`, on a node like the form's, in every scene that has to ask:
+
+```xml
+<node name="Consent" layer="95"><components>
+  <component type="TelemetryConsentComponent"/>
+  <component type="UICanvasComponent" source="assets/ui/consent.ui.xml" scaleMode="ScaleWithScreen" referenceWidth="1280" referenceHeight="720" minScale="0.7" useSafeArea="true" modal="true" visible="false"/>
+</components></node>
+```
+
+It asks by itself while the channel is open, not suppressed and the consent is `NotAsked`. With a closed or suppressed channel it shows nothing.
+
+| Action | What it does |
+|--------|--------------|
+| `TelemetryAllow`, `TelemetryDecline` | the question's two answers |
+| `TelemetryPrivacy` | shows the settings: the text, the switch, "delete my data", "close" |
+| `TelemetryPrivacyClose` | closes them |
+| `TelemetryConsentSet` with the value `on` or `off` | grants or denies |
+| `TelemetryDeleteData` | `RequestDeletion()`, and the screen says that the request will be sent |
+
+**An app's own settings screen** needs no code: the component keeps the UI variable `telemetry.consent` (`on` / `off`), so a row with `UIToggleComponent bind="telemetry.consent" action="TelemetryConsentSet" onValue="on" offValue="off"` is the switch, and a button emits `TelemetryDeleteData`.
+
+**Feedback without consent:** `FeedbackOpen` shows the question, also after a "no"; "allow" grants and then opens the form, whose picture does not hold the question.
+
+The words are the app's: `consent.title`, `consent.text`, `consent.allow`, `consent.decline`, `consent.send`, `consent.delete`, `consent.deleted`, `consent.close`. `consent.text` is what the player agrees to, so a change of what is collected changes it. A screen file of the app's own keeps the element names of `TelemetryConsentNames` that the component shows and hides.
 
 ## The piece format
 
