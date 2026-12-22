@@ -6,6 +6,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
 #include <Events/SubscriptionHolder.h>
+#include <chrono>
 
 #if BE_WITH_REMOTE_CONTROL
 #include <cstdint>
@@ -79,6 +80,9 @@ namespace BECore {
         void OnSDLEvent(const SDLEvents::SDLEventWrapper& event) const;
 #endif
         void Cleanup();
+
+        /// Drives the telemetry channel and asks for the frame it is next due in. Belongs outside the stages of a frame
+        void UpdateTelemetry(std::chrono::steady_clock::time_point now);
 
         /// Sets the window title when the selected app or the run mode differs from the ones of the last call (a compare per frame)
         void UpdateWindowTitle();

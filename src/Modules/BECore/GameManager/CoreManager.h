@@ -59,6 +59,7 @@ namespace BECore {
     class ShaderLibrary;
     class ShaderReloader;
     class TaskManager;
+    class Telemetry;
     class TestManager;
     class UIBoxTextureCache;
     class TextureLibrary;
@@ -176,6 +177,11 @@ namespace BECore {
         /// Background and foreground, low memory and the Back button of a phone (`Lifecycle/AppLifecycle.h`, `mobile/CLAUDE.md`). Main thread only
         static AppLifecycle& GetLifecycle() {
             return *GetInstance()._lifecycle;
+        }
+
+        /// The app's channel to its makers, which records nothing until the app opens it (`Telemetry/CLAUDE.md`). Main thread only
+        static Telemetry& GetTelemetry() {
+            return *GetInstance()._telemetry;
         }
 
         /// Who asks the main loop for its next frame, and what holds a token of that demand (`Time/CLAUDE.md`). Main thread only
@@ -412,6 +418,7 @@ namespace BECore {
         UniquePtr<UIBoxTextureCache> _uiBoxTextureCache;
         UniquePtr<Time> _time;
         UniquePtr<PlayPause> _pause;
+        UniquePtr<Telemetry> _telemetry;  // before _lifecycle, which stores it
         UniquePtr<AppLifecycle> _lifecycle;
         UniquePtr<Device> _device;
         // A setter may point into a scene: OnApplicationDeinit and OnTestEnvironmentDeinit Clear() it first. Declared after _sceneManager on purpose: the

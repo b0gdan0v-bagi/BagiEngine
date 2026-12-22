@@ -4,6 +4,23 @@ The app's channel to its makers: `Telemetry` (`Telemetry.h`) takes typed records
 
 **Thread:** main thread only.
 
+## How an app uses it
+
+`CoreManager::GetTelemetry()` is the channel the engine drives. The app only opens it, in `IApp::Initialize`, and later passes the player's answer to `SetConsent`:
+
+```cpp
+CoreManager::GetTelemetry().Open({.directory = saveFolder, .app = "Name", .appVersion = version});
+```
+
+`saveFolder` is the folder the app gives `SaveGameService`: in the page `PersistentSaveDirectory()`, elsewhere the app's own (that call returns an empty path there).
+
+| When | What the engine does |
+|------|----------------------|
+| `Application::Start` | `SetSuppressed` for `--headless`, `--replay` and the manual clock, before the app |
+| End of a frame, and between frames of an idle loop | `Update`, then `FrameDemand::WakeAt` of the next due time; while nothing waits, no frame is asked for |
+| `AppLifecycle::EnterBackground` | stores what is recorded, after the handlers of `EnterBackgroundEvent` |
+| `Application::Cleanup` | `Close()`, after the apps have shut down |
+
 ## What a record may hold
 
 A record is a `BE_EVENT`; its reflected fields become `data`. It leaves the device, so it holds no name, address, token, file path or text a person typed. The only identity is the install id, a random number made at the first grant.
