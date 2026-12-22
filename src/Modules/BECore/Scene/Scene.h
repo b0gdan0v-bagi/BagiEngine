@@ -159,20 +159,32 @@ namespace BECore {
         void SetViewOverride(Optional<int32_t> index);
 
         /**
+         * @brief A tool's override of the 2D camera: while set, Draw() composes none (GetCameraTransform() is the identity).
+         *
+         * As SetViewOverride(): not saved, not reflected, and it changes nothing by itself until the next Draw().
+         */
+        void SetCamera2DIgnored(bool ignored);
+
+        /**
          * @brief Map a mouse position in render output pixels (window or viewport-local) to scene units.
          *
-         * Uses the transform of the last Draw(); the identity before the first draw and for a scene without a view
-         * size. Mouse handlers compare their event position with scene geometry through these.
+         * Uses the transform of the last Draw() (GetViewTransform()). Mouse handlers compare their event position with
+         * scene geometry through these.
          */
         float ScreenToSceneX(float outputX) const;
         float ScreenToSceneY(float outputY) const;
 
         /**
-         * @brief The fit of the last Draw(): scene units to render output pixels (`ViewTransform::ToOutput`); the identity before the first draw and for a scene without a view size.
+         * @brief The transform of the last Draw(): scene units to render output pixels (`ViewTransform::ToOutput`), the 2D camera
+         *        (GetCameraTransform()) and then the fit of the view; the identity before the first draw and for a scene that has neither
+         *        a view size nor a camera.
          *
          * The inverse of ScreenToSceneX/Y. A tool takes a scene rectangle to the pixels of the pass that drew it.
          */
         [[nodiscard]] const ViewTransform& GetViewTransform() const;
+
+        /// The 2D camera of the last Draw(): scene units to view units (Camera2DComponent), the identity without one
+        [[nodiscard]] const ViewTransform& GetCameraTransform() const;
 
         /**
          * @brief True while this is the scene that SceneManager updates and draws; never for a scene no SceneManager has activated.
@@ -387,6 +399,8 @@ namespace BECore {
         SceneUpdateList& GetUpdateList(SceneUpdateKind kind);
         void DropUpdaters(IComponent& component);
         void PickView(float outputWidth, float outputHeight);
+        /// The 2D camera of this pass over @p view, over the output for a scene without a view size
+        ViewTransform FindCameraTransform(const ActiveSceneView& view) const;
 
         /// The order of the nodes changed: both the ranks and the draw list are stale
         void InvalidateDrawOrder();
@@ -397,12 +411,14 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<SceneViewVariant> _viewVariants;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(no_factory) Vector<IntrusivePtr<SceneNode>> _nodes;
         IntrusivePtr<SceneNode> _rootNode;
-        ViewTransform _viewTransform;  // fit of the view to the output, set by Draw(), read by ScreenToScene*
+        ViewTransform _viewTransform;    // camera, then the fit of the view to the output; set by Draw(), read by ScreenToScene*
+        ViewTransform _cameraTransform;  // the camera alone, set by Draw()
         Vec2 _drawOutputSize;
         int32_t _activeViewIndex = -1;  // index in _viewVariants, -1 the default view; set by Draw()
         uint32_t _viewVersion = 0;
         uint32_t _announcedViewVersion = 0;  // the version Update() last sent SceneViewChangedEvent for
         Optional<int32_t> _viewOverride;     // a tool's forced view, see SetViewOverride(); never saved
+        bool _camera2DIgnored = false;       // see SetCamera2DIgnored(); never saved
         bool _active = false;
         uint32_t _drawPass = 0;
         bool _drawRanksValid = false;  // SceneNode::_drawRank is what the tree says: set by the draw system, cleared by every edit of the tree

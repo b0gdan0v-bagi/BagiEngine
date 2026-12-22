@@ -6,6 +6,39 @@ namespace BECore::Tests {
     static_assert(ViewTransform{}.scale == 1.0f && ViewTransform{}.offsetX == 0.0f && ViewTransform{}.offsetY == 0.0f);
     static_assert(ViewTransform::Fit(400.0f, 200.0f, 800.0f, 400.0f).scale == 2.0f);
 
+    // A camera at the centre of the view, not magnified, is no camera: the composed transform is the fit, bit for bit
+    static_assert(ViewTransform::Fit(400.0f, 200.0f, 800.0f, 600.0f).Compose(ViewTransform::Camera(200.0f, 100.0f, 1.0f, 400.0f, 200.0f)) == ViewTransform::Fit(400.0f, 200.0f, 800.0f, 600.0f));
+
+    TEST(ViewTransformTest, CompileTimeChecks) {}
+
+    TEST(ViewTransformTest, ACameraShowsItsPositionAtTheViewCentreMagnifiedAboutIt) {
+        const ViewTransform camera = ViewTransform::Camera(300.0f, 150.0f, 2.0f, 400.0f, 200.0f);
+
+        const Rect centre = camera.ToOutput(300.0f, 150.0f, 10.0f, 10.0f);
+        EXPECT_FLOAT_EQ(centre.x, 200.0f);
+        EXPECT_FLOAT_EQ(centre.y, 100.0f);
+        EXPECT_FLOAT_EQ(centre.w, 20.0f);
+        EXPECT_FLOAT_EQ(camera.zoom, 2.0f);
+    }
+
+    TEST(ViewTransformTest, ComposeAppliesTheInnerMapFirstAndToViewInvertsBoth) {
+        const ViewTransform fit = ViewTransform::Fit(400.0f, 200.0f, 800.0f, 600.0f);
+        const ViewTransform camera = ViewTransform::Camera(300.0f, 150.0f, 3.0f, 400.0f, 200.0f);
+        const ViewTransform both = fit.Compose(camera);
+
+        const Rect inView = camera.ToOutput(310.0f, 140.0f, 5.0f, 7.0f);
+        const Rect inOutput = fit.ToOutput(inView.x, inView.y, inView.w, inView.h);
+        const Rect composed = both.ToOutput(310.0f, 140.0f, 5.0f, 7.0f);
+        EXPECT_NEAR(composed.x, inOutput.x, 1e-3f);
+        EXPECT_NEAR(composed.y, inOutput.y, 1e-3f);
+        EXPECT_NEAR(composed.w, inOutput.w, 1e-3f);
+        EXPECT_NEAR(composed.h, inOutput.h, 1e-3f);
+        EXPECT_FLOAT_EQ(both.zoom, 3.0f) << "the fit is no part of the zoom";
+
+        EXPECT_NEAR(both.ToViewX(composed.x), 310.0f, 1e-3f);
+        EXPECT_NEAR(both.ToViewY(composed.y), 140.0f, 1e-3f);
+    }
+
     TEST(ViewTransformTest, DefaultIsTheIdentity) {
         const ViewTransform identity;
         const Rect rect = identity.ToOutput(10.0f, 20.0f, 30.0f, 40.0f);
@@ -41,7 +74,8 @@ namespace BECore::Tests {
     }
 
     TEST(ViewTransformTest, FitIsTheIdentityWhenASizeIsNotPositive) {
-        for (const ViewTransform& t : {ViewTransform::Fit(0.0f, 200.0f, 800.0f, 600.0f), ViewTransform::Fit(400.0f, 0.0f, 800.0f, 600.0f), ViewTransform::Fit(400.0f, 200.0f, 0.0f, 600.0f), ViewTransform::Fit(400.0f, 200.0f, 800.0f, 0.0f), ViewTransform::Fit(-1.0f, 200.0f, 800.0f, 600.0f)}) {
+        for (const ViewTransform& t : {ViewTransform::Fit(0.0f, 200.0f, 800.0f, 600.0f), ViewTransform::Fit(400.0f, 0.0f, 800.0f, 600.0f), ViewTransform::Fit(400.0f, 200.0f, 0.0f, 600.0f),
+                                       ViewTransform::Fit(400.0f, 200.0f, 800.0f, 0.0f), ViewTransform::Fit(-1.0f, 200.0f, 800.0f, 600.0f)}) {
             EXPECT_FLOAT_EQ(t.scale, 1.0f);
             EXPECT_FLOAT_EQ(t.offsetX, 0.0f);
             EXPECT_FLOAT_EQ(t.offsetY, 0.0f);

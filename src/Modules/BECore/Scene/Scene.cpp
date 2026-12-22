@@ -7,6 +7,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/SceneCamera2DSystem.h>
 #include <BECore/Scene/SceneDrawSystem.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
@@ -177,14 +178,17 @@ namespace BECore {
 
         ++_drawPass;
 
-        // The view and its fit follow the output size of every frame, so a resized window or viewport needs no event. The pick comes first:
+        // The view, its fit and the camera follow the output size of every frame, so a resized window or viewport needs no event. The pick comes first:
         // everything drawn below (and every canvas that lays out) reads the active view.
         IRenderer* renderer = CoreManager::GetRenderer().Get();
         _drawOutputSize = renderer ? Vec2{renderer->GetOutputWidth(), renderer->GetOutputHeight()} : Vec2{};
         PickView(_drawOutputSize.x, _drawOutputSize.y);
         const ActiveSceneView view = GetActiveView();
-        _viewTransform = renderer ? ViewTransform::Fit(view.width, view.height, _drawOutputSize.x, _drawOutputSize.y) : ViewTransform{};
+        _viewTransform = {};
+        _cameraTransform = {};
         if (renderer) {
+            _cameraTransform = FindCameraTransform(view);
+            _viewTransform = ViewTransform::Fit(view.width, view.height, _drawOutputSize.x, _drawOutputSize.y).Compose(_cameraTransform);
             renderer->SetViewTransform(_viewTransform);
         }
 
@@ -202,7 +206,7 @@ namespace BECore {
             for (const SystemEntry& entry : _systems) {
                 entry.system->DrawOverlay(*renderer);
             }
-            // Widgets and ImGui draw in output pixels, so the scene's fit must not leak out of its pass.
+            // Widgets and ImGui draw in output pixels, so the scene's transform must not leak out of its pass.
             renderer->SetViewTransform({});
         }
     }
@@ -390,6 +394,20 @@ namespace BECore {
         _viewOverride = index;
     }
 
+    void Scene::SetCamera2DIgnored(bool ignored) {
+        _camera2DIgnored = ignored;
+    }
+
+    ViewTransform Scene::FindCameraTransform(const ActiveSceneView& view) const {
+        const SceneCamera2DSystem* const cameras = _camera2DIgnored ? nullptr : FindSystem<SceneCamera2DSystem>();
+        if (cameras == nullptr) {
+            return {};
+        }
+        // As ViewTransform::Fit(): a view with one side only is no view size
+        const bool sized = view.width > 0.0f && view.height > 0.0f;
+        return cameras->FindViewTransform(sized ? Vec2{view.width, view.height} : _drawOutputSize);
+    }
+
     float Scene::GetViewWidth() const {
         return GetActiveView().width;
     }
@@ -408,6 +426,10 @@ namespace BECore {
 
     const ViewTransform& Scene::GetViewTransform() const {
         return _viewTransform;
+    }
+
+    const ViewTransform& Scene::GetCameraTransform() const {
+        return _cameraTransform;
     }
 
     bool Scene::IsActive() const {
