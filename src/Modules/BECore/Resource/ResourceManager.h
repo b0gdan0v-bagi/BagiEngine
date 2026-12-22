@@ -25,6 +25,7 @@
 #include <TaskSystem/Awaitables.h>
 #include <TaskSystem/Task.h>
 #include <concepts>
+#include <expected>
 
 namespace BECore {
 
@@ -88,7 +89,7 @@ namespace BECore {
         void ReleaseGroup(PoolString name);
 
         /**
-         * @brief Frees what released groups held and delivers the decoded requests, within the upload budget of the settings
+         * @brief Frees what released groups and reloaded textures held and delivers the decoded requests, within the upload budget of the settings
          *
          * Then drops the least recently used unheld resources while the cache is over the budget of the settings. CoreManager calls it once a
          * frame, before anything draws; main thread only. Waits for the GPU before it frees.
@@ -182,6 +183,22 @@ namespace BECore {
          */
         void Replace(PoolString path, IntrusivePtr<IResource> resource);
 
+        /**
+         * @brief What the loader of @p path makes of the file as it is now, past the cache: nothing is stored, for a caller that judges the result before a Replace()
+         *
+         * Recorded in the load statistics like any load. Null when no loader takes the path or it gives nothing.
+         */
+        [[nodiscard]] IntrusivePtr<IResource> LoadUncached(PoolString path);
+
+        /**
+         * @brief Reads the file of a cached texture again into the same object, so that every holder of it shows the new picture
+         *
+         * What the object held before lives until the next Update(), because a draw of the running frame may name it. Main thread only.
+         * @return False when the cache holds no texture under @p path, and nothing is loaded here: a request still on the way reads the file
+         * again before it delivers. An error when the file does not load, and the old picture stays
+         */
+        std::expected<bool, String> ReloadTexture(PoolString path);
+
         const ResourceCache& GetCache() const;
 
     private:
@@ -230,6 +247,7 @@ namespace BECore {
         AssetSettings _settings;
         UnorderedPoolMap<UniquePtr<AssetGroup>> _groups;
         Vector<IntrusivePtr<ResourceRequest>> _released;  // of released groups, until Update() can wait for the GPU
+        Vector<IntrusivePtr<IResource>> _retired;         // with what reloaded textures held before, until Update() can wait for the GPU
         ResourceLoadQueue _loads{_cache, _stats};         // after the loaders: its jobs may refer to them
         uint64_t _trimmedStores = 0;                      // the cache's store count at the last trim
         bool _trimWanted = false;                         // a release or new settings, which no store tells

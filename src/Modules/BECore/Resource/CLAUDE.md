@@ -2,7 +2,7 @@
 
 ## Overview
 
-Loading, caching and lifetime of app assets: blocking, task (`Task<T>`) and background (`Request`) loading, a reference-counted cache and pluggable loaders. The headers carry one or two sentences of contract per call; the usage example is under "ResourceManager API" and `XmlResource` with `XmlResourceLoader` is the reference pair; this file records the rules and the non-obvious parts.
+Loading, caching and lifetime of app assets: blocking, task (`Task<T>`) and background (`Request`) loading, a reference-counted cache and pluggable loaders. The headers carry one or two sentences of contract per call and `XmlResource` with `XmlResourceLoader` is the reference pair; this file records the rules and the non-obvious parts.
 
 ## Architecture
 
@@ -35,7 +35,7 @@ IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
 
 - **Atlas link:** `atlas` (`SpriteAtlasLink`: the group `name`, and an optional `source`: `SpriteSource` with `texturePath` and `rect`) is engaged only for a sprite that belongs to an atlas group, and `source` only while the sprite is **packed**: its own `texturePath` and `srcRect` then point into the atlas file and `source` is where Unpack puts them back. A third, `pack` (`AtlasPackRecord`: `padding`, `sizeMode` as the name of the editor's enum, `maxSide`), holds the settings the group was last packed with, so a repack from elsewhere (the Generate panel's Accept) reproduces the owner's atlas; it is plain data here and the editor converts it. All are written only when engaged (`<atlas name="ui"><source texturePath><rect x y w h/></source><pack padding sizeMode maxSide/></atlas>`), so a file without atlases reads and writes as before; a missing `atlas` is no group, and an older engine ignores the element (`--strict-config` warns about it). `TextureLibrary.xml` is no content file (`tools/migrate/CLAUDE.md`), so there is no migration step. The library only carries the link; the packing rules are `Widgets/TextureEditor/SpriteAtlas`.
 
-- **Mipmaps:** `<sprite name="Pixels" texturePath="assets/pixels.png" mipmaps="false">` opts **the whole file** out of mip chains; the attribute is written only when given. `MipsFor(texturePath)` is the pure rule both file loaders ask (SDL again after a device reset): no chain when any sprite of that path says `false`; a path with packed sprites (`atlas.source`) is limited to `1 + floor(log2(padding))` levels of `atlas.pack.padding` (no record: one level), the smallest limit winning; else the full chain (`.claude/rules/rendering-module.md`, "Mipmaps"). Paths are compared as written. A cached texture keeps its levels until evicted. A picture used only by path is opted out by adding an entry that names it. ArtGen's Accept keeps the attribute of the sprite it replaces.
+- **Mipmaps:** `<sprite name="Pixels" texturePath="assets/pixels.png" mipmaps="false">` opts **the whole file** out of mip chains; the attribute is written only when given. `MipsFor(texturePath)` is the pure rule both file loaders ask (SDL again after a device reset): no chain when any sprite of that path says `false`; a path with packed sprites (`atlas.source`) is limited to `1 + floor(log2(padding))` levels of `atlas.pack.padding` (no record: one level), the smallest limit winning; else the full chain (`.claude/rules/rendering-module.md`, "Mipmaps"). Paths are compared as written. A cached texture keeps its levels until it is evicted or its file changes. A picture used only by path is opted out by adding an entry that names it. ArtGen's Accept keeps the attribute of the sprite it replaces.
 
 - **Compress:** `compress="false"` on a sprite keeps **the whole file** out of the texture cook (`CompressFor`; `src/Modules/TextureCook/CLAUDE.md`), for a picture whose pixels must not change. Written only when given; ArtGen's Accept keeps it. A texture load reads the cooked `<picture>.ktx2` while the picture lies beside it unchanged and no sprite says `false`, and the picture otherwise (a stale or broken cooked file is a warning).
 
@@ -43,9 +43,17 @@ IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
 - **Revision:** `GetRevision()` is a counter that every change moves (`Load`, `AddOrUpdate`, `Insert`, `Remove` of an entry, a `Rename` that renamed); a read and a call that changed nothing leave it. A holder of resolved sprites (`SkeletonSpriteSet`) compares it with what it saw at its bind and binds again when it moved: a plain integer compare per frame, no event, no allocation.
 - **Editing:** `Insert(entry, at)` puts an entry at a position (a client's insert); `Rename(from, to)` keeps the entry's position and data and refuses (false, nothing changed) a missing `from`, an empty `to` or a `to` that names another entry (`AddOrUpdate` would overwrite it); `MakeUniqueName(base)` is `base`, else `base_2`, `base_3`, ... for an Add.
 - **Glue:** `Initialize()` = `ConfigManager::CreateDeserializer("TextureLibrary")` (null: the library stays empty, no message) + `Load` + `LogDeserializeErrors`. `Save()` = `WriteInto(root)` over the cached document root, then `SaveConfig`; with no library config it writes a fresh document through `CreateConfig`, which refuses a file that did not load, so that one is never overwritten. `WriteInto(pugi::xml_node)` is the pure half: it writes into an `XmlSerializer` and replaces the `sprites` child **where it stands** (`insert_copy_before` + `remove_child`; `append_copy` when the file has none), so the other children and the comments of the file keep their place, and `XmlDocument::SaveToFile` keeps the layout of the lines it did not touch: an Accept changes only the sprite lines. That replace is the only `pugi` left; a `ConfigManager` helper for "replace a section of a config" is for the editors' slice.
-- **Hand-written array:** `Write` and `Load` call `BeginArray("sprites", "sprite", count)` themselves, because a reflected `Vector<SpriteEntry>` is written with `<item>` elements and the file has `<sprite>`. `Load` reserves the entries and the index for `count` (an upper bound: a nameless entry is skipped and a repeat overwrites); the index is a flat open-addressing table over the entries (one block), so a load allocates a few blocks whatever the number of sprites.
 - **Cooked form:** the library has no reflected root of its own, so a cooked `TextureLibrary.bin` is stamped as `TextureLibraryFile` (one `Vector<SpriteEntry> sprites`, never filled by the engine, it only names the layout) and holds what `Write` writes: the binary form ignores element names, so `Write` and `TextureLibraryFile::Serialize` give the same bytes. A change to `SpriteEntry` or its links moves the layout hash of the holder and so makes an old `.bin` stale (cook again). `Initialize()` reads the `.bin` through `CreateDeserializer` unchanged; the cooked file is the normalised library (nameless entries gone, a repeated name once).
-- **Other children of `<sprites>`:** only `<sprite>` elements are entries. An element of another name is skipped and reported as unknown by the load diagnostics; neither it nor a comment counts, so the index in the path of a bad sprite is its position among the `<sprite>` elements.
+
+## Reload of a changed image
+
+`TextureHotReload` watches `assets` in both run modes and gives a changed image to `ReloadTexture`, so every holder of the cached texture shows it with no call of its own, also after `files_apply`; for a folder reported as itself, every cached texture below it. It watches before any widget or app can, so their callbacks see the new picture.
+
+- A file that does not decode is logged (an `Apply` reports it) and the old picture stays; a removed file keeps it too, unless an editor panel evicts it. A `Request` still on the way reads the file again before it delivers.
+- UVs a holder computed from the size at its load (a mesh material, a skeleton sprite with a sub-rect) stay until it loads again, and the rects of `TextureLibrary.xml` do not move.
+- A panel must not evict what `TextureHotReload::Takes`: the holders' object would leave the cache and no later change would reach it. A change that must show at the call (the editor's own write or delete, a rescan) goes through `Reload`, since the watch may be late or lose it. The editor's writes of atlases still evict, because rects move with the picture.
+
+A changed screen file of `assets` is another watcher's: `UIDocumentHotReload` (`UI/CLAUDE.md`, "A changed screen file").
 
 ## Asset parts
 
@@ -53,11 +61,9 @@ One asset file holds the data of several consumers, so a headless run does not l
 
 - **Layout:** `<name>.asset.xml` is `<asset><sim><T .../></sim><visual>...</visual><editor>...</editor></asset>`: one object per part under the part's name, the object named by its type like in a `LoadSerialized` file. A part may be absent. A `.bin` whole file is read the same way (`BeginObject` by part name); the engine splits only XML, `.bin` splitting is left to `asset-pak`.
 - **`LoadSerializedPart<T>(path, part)`** (the logic of both calls is `OpenAssetPart`) enters `<part>` and then `<T>` and never visits another part, so no object of another part is created or filled and a headless build need not link the visual classes. It sets the deserializer's **purpose filter** (`IDeserializer::SetPurposeFilter`) to the part: any reflected object whose purpose is neither `Common` nor the part (a field, an array element, a factory element) is an error at its path and is not filled, and a factory element is refused before `Create`. If `T` itself is refused, the result is a default object plus the error line. Errors are logged like `LoadSerialized` does. A reader without a filter (every other load) accepts everything.
-- **Error paths** start at the document root of the whole file (`sim.PartSimHolder.field`) but at the part's first child in a split file (`PartSimHolder.field`): the split file's root is the part element itself.
 - **Split files:** `SplitAssetFile` (the packer step) writes `gem.sim.xml`, `gem.visual.xml` and `gem.editor.xml` for the parts present (`SplitPartPath`; only `.asset.xml` names split) and removes the file of a part that is gone, so the files mirror the source (what cannot be removed makes it fail, like a failed write); `SplitAssetXml` is the pure text half. `asset-pak` packs the split files and needs no knowledge of the format.
 - **Which split serves:** beside a whole file only the one in the **real folder of the whole file that wins the layers**, and only with a **strictly later** write time; otherwise the part of the whole file. So a layer overrides an asset with its whole file (a lower layer's split never beats it), and a split alone in a higher layer overrides nothing. Splits written into another output folder serve only where no layer has the whole file; there the split path is resolved through the layers (a build that ships splits only).
 - **Why times:** an equal time (coarse stamps, a copy or a package that gives every file one time) counts as stale, because the whole file is always the right content. The split holds no hash of its source: that would change the format and make every part load read the whole file. The hole that stays: a whole file put back with an **older** write time keeps its old split until it is split again.
-- **Build-time check:** the generator refuses a class with a field of a class of a conflicting purpose (it sees names in field types only); the filter catches what it cannot, such as factory-created and `type="..."` elements.
 
 ## ResourceManager API
 
@@ -69,18 +75,10 @@ One asset file holds the data of several consumers, so a headless run does not l
 | `RegisterLoader(loader)` | rarely needed, see below |
 | `ClearCache()` | releases every cached resource |
 | `Replace(path, resource)` | `Evict` and store a resource the caller made from the new file |
+| `LoadUncached(path)` | what the loader makes of the file now, stored nowhere: for a caller that judges it before a `Replace` |
+| `ReloadTexture(path)` | read the file of a cached texture again into the same object, so holders follow with no call; what it held is freed at the next `Update`, after a GPU wait, because a draw of the running frame may name it (main thread only) |
 
 `ClearCache`, `TrimCache`, `Evict` and `Replace` wait for the GPU before they destroy a resource (main thread only).
-
-```cpp
-Task<void> LoadAssets() {
-    auto& rm = CoreManager::GetResourceManager();
-    auto xml = co_await rm.LoadAsync<XmlResource>("config/app.xml");
-    if (xml && xml->GetState() == ResourceState::Loaded) {
-        // use xml->GetRoot()
-    }
-}
-```
 
 ## Background requests
 
@@ -111,26 +109,7 @@ For `Request` the default job runs `LoadSync` in `Finish`, one such load per fra
 ## Thread Safety
 
 - Overlapping loads of a path may both read the file, and the first stored wins: `GetOrPut` hands every caller that one object. No caller waits for a load in flight, so a `Load` on the main thread cannot deadlock on one.
-- `ResourceCache` takes shared locks for reads and an exclusive lock for `Put()` / `GetOrPut()` / `Clear()`. A holder that keeps a texture for a path (`UISprite`, `ParticleEmitterComponent`, the Sprite Library) notices an `Evict` by asking `Holds(path, handle)` and loads the path again; a handle given out stays valid but is the old picture.
-- Resources are immutable after loading, so concurrent reads are safe. The reference count is atomic (`IResource` derives from `RefCountedAtomic`): readers copy the same pointer out of the cache under a shared lock. The `IntrusivePtr<T>` of a resource is atomic by its counter: there is no conversion.
+- `ResourceCache` takes shared locks for reads and an exclusive lock for `Put()` / `GetOrPut()` / `Clear()`. A holder that keeps a texture for a path (`UISprite`, `ParticleEmitterComponent`, the Sprite Library) notices an `Evict` by asking `Holds(path, handle)` and loads the path again; a handle given out stays valid but is the old picture. A reloaded image is no eviction: the same object has the new one.
+- Resources are immutable after loading, so concurrent reads are safe. The one exception is `ReloadTexture`, on the main thread: it changes the size, levels and native handle of a texture, so another thread must not read those while it may run. The reference count is atomic (`IResource` derives from `RefCountedAtomic`): readers copy the same pointer out of the cache under a shared lock. The `IntrusivePtr<T>` of a resource is atomic by its counter: there is no conversion.
 - The `*Async` calls copy the path before they return, so a temporary string is safe as the argument.
 - `LoadAsync` leaves the calling thread only where the loader does (not for textures).
-- Tests that call `LoadAsync` must run it through `CoreManager::GetTaskManager().Run(...)` and wait on the handle (`.claude/rules/tests-module.md`).
-
-## Best Practices
-
-**DO**
-- `Request<T>()` for what may arrive later (a loading screen, a picture with a placeholder); check `IsReady()`, or `if (handle)` and `GetState()` after a `Load`.
-- `LoadSerialized<T>()` for configuration-like objects.
-- Create a loader for each new asset type.
-- Hold `ResourceHandle<T>` / `IntrusivePtr`, not raw pointers.
-
-**DON'T**
-- Call sync `Load()` on the main thread during gameplay: `Request` it.
-- Load the same path repeatedly: the cache already deduplicates.
-- Create circular resource dependencies.
-- Log with format arguments directly: `LOG_ERROR("Failed {}", path)`.
-
-## Testing
-
-`tests/BECore/ResourceManagerTest.cpp` covers sync/async loading, cache hits, invalid paths and memory tracking; `ResourceRequestTest.cpp` the requests; `AssetGroupTest.cpp` the groups; `ResourceBudgetTest.cpp` the budget; `AssetStatsTest.cpp` the statistics and `asset_stats`; `AssetPartsTest.cpp` and `AssetPurposeTest.cpp` the parts and the filter.

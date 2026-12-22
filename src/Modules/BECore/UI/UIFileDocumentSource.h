@@ -14,8 +14,9 @@ namespace BECore {
      * @brief The `.ui.xml` screens as documents of the `doc_*` methods (`.claude/rules/control-document-api.md`)
      *
      * Lists the screen files of the `assets` mount point and the open documents. `Open` takes the virtual path of one as the disk spells it and keeps
-     * the document, with its edits, as long as the source or until Close(); a screen that does not load is `not_editable` and is not kept. A save drops the file from
-     * the resource cache, so a later load reads it, and notes the canvases of the active scene that show it, which keep the old elements.
+     * the document, with its edits, as long as the source or until Close(); a screen that does not load is `not_editable` and is not kept. After a save
+     * `UIDocumentHotReload` takes the file in at the call; while nothing watches, the file is dropped from the resource cache, so a later load reads it, and the canvases of the
+     * active scene that show it, which keep the old elements, are noted.
      */
     class UIFileDocumentSource final : public ContentDocumentSource {
     public:

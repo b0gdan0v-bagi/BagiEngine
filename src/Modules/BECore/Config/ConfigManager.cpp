@@ -139,6 +139,31 @@ namespace BECore {
             return;
         }
 
+        const Vector<Pair<Path, PoolString>> filesToLoad = SelectConfigFiles(layers);
+
+        if (filesToLoad.empty()) {
+            LOG_WARNING("[ConfigManager] No config files found in config directory");
+            _initialized.store(true, std::memory_order_release);
+            return;
+        }
+
+        LOG_INFO("[ConfigManager] Found {} config files", filesToLoad.size());
+
+        TaskGroup group;
+        for (const auto& [path, name] : filesToLoad) {
+            auto handle = TaskManager::GetInstance().Run(LoadConfigAsync(path, name), TaskPriority::Normal, ThreadType::Background, BE_TASK_LABEL("Load config"));
+            group.Add(handle);
+        }
+
+        group.WaitAll();
+
+        auto loadedCount = _configs.size();
+        _initialized.store(true, std::memory_order_release);
+
+        LOG_INFO("[ConfigManager] Loaded {} configs", loadedCount);
+    }
+
+    Vector<Pair<Path, PoolString>> ConfigManager::SelectConfigFiles(const Vector<Path>& layers) const {
         ScannedFiles configs;
         ScannedFiles nodeFiles;
         for (const auto& layer : layers) {
@@ -163,27 +188,7 @@ namespace BECore {
                 filesToLoad.push_back(eastl::move(config));
             }
         }
-
-        if (filesToLoad.empty()) {
-            LOG_WARNING("[ConfigManager] No config files found in config directory");
-            _initialized.store(true, std::memory_order_release);
-            return;
-        }
-
-        LOG_INFO("[ConfigManager] Found {} config files", filesToLoad.size());
-
-        TaskGroup group;
-        for (const auto& [path, name] : filesToLoad) {
-            auto handle = TaskManager::GetInstance().Run(LoadConfigAsync(path, name), TaskPriority::Normal, ThreadType::Background, BE_TASK_LABEL("Load config"));
-            group.Add(handle);
-        }
-
-        group.WaitAll();
-
-        auto loadedCount = _configs.size();
-        _initialized.store(true, std::memory_order_release);
-
-        LOG_INFO("[ConfigManager] Loaded {} configs", loadedCount);
+        return filesToLoad;
     }
 
     XmlNode ConfigManager::GetConfig(PoolString name) const {
@@ -527,18 +532,51 @@ namespace BECore {
     void ConfigManager::OnFileChanged(FileChange& change) {
         const PoolString name = FindConfigByVirtualPath(change.virtualPath.ToStringView());
         if (name.Empty()) {
-            // A new file, a removed one or a file of a layer that does not win: nothing owns it (the `hot-reload` entry builds on this)
-            LOG_DEBUG("[ConfigManager] {} changed, no loaded config owns it", change.virtualPath.ToStringView());
+            LoadNewConfig(change);
             return;
         }
         String failure;
         if (ReloadFromDisk(name, true, &failure)) {
             ConfigEvents::ConfigChangedEvent::Emit(name, ConfigEvents::ConfigChangeCause::Reloaded);
         } else if (!failure.empty()) {
-            change.ok = false;
-            change.error = failure;
-            ConfigEvents::ConfigReloadFailedEvent::Emit(name, std::move(failure));
+            ReportReloadFailure(change, name, std::move(failure));
         }
+    }
+
+    void ConfigManager::LoadNewConfig(FileChange& change) {
+        BE_PROFILE_SCOPE("ConfigManager::LoadNewConfig");
+        const StringView virtualPath = change.virtualPath.ToStringView();
+        const StringView extension = PathExtension(virtualPath);
+        if ((extension != kXmlExtension && extension != kBinaryExtension) || GetFileSystem().ResolvePath(virtualPath).Empty()) {
+            // A temp file or a backup, or a file that is gone
+            LOG_DEBUG("[ConfigManager] {} changed, no loaded config owns it", virtualPath);
+            return;
+        }
+        const PoolString name = PoolString::Intern(PathStem(virtualPath));
+        if (const auto loaded = _configs.find(name); loaded != _configs.end()) {
+            LOG_INFO("[ConfigManager] {} is not read: config '{}' is loaded from {}, the layers are read again at the next start", virtualPath, name.ToStringView(), loaded->second.filePath.View());
+            return;
+        }
+
+        // Not always the posted file: an upper layer wins, and a node file yields to a config
+        const Vector<Pair<Path, PoolString>> files = SelectConfigFiles(GetFileSystem().GetMountLayers(MountPoints::config));
+        const auto chosen = eastl::find_if(files.begin(), files.end(), [name](const auto& file) { return file.second == name; });
+        const bool found = chosen != files.end();
+        const std::expected<void, String> loaded =
+            found ? LoadConfigFile(chosen->first, name) : std::unexpected(String("no file of this name can be taken: a .xml beside a .bin, or a layer that cannot be listed"));
+        if (!loaded) {
+            LOG_ERROR("[ConfigManager] Failed to load the new config '{}' from {}: {}", name.ToStringView(), found ? chosen->first.View() : virtualPath, loaded.error());
+            ReportReloadFailure(change, name, Format("'{}' is not loaded: {}", name.ToStringView(), loaded.error()));
+            return;
+        }
+        LOG_INFO("[ConfigManager] Loaded the new config '{}' from {}", name.ToStringView(), chosen->first.View());
+        ConfigEvents::ConfigChangedEvent::Emit(name, ConfigEvents::ConfigChangeCause::Added);
+    }
+
+    void ConfigManager::ReportReloadFailure(FileChange& change, PoolString name, String reason) {
+        change.ok = false;
+        change.error = reason;
+        ConfigEvents::ConfigReloadFailedEvent::Emit(name, std::move(reason));
     }
 
     void ConfigManager::ScannedFiles::Add(Path path, PoolString name) {
@@ -668,60 +706,53 @@ namespace BECore {
         return true;
     }
 
-    Task<void> ConfigManager::LoadConfigAsync(Path path, PoolString name) {
-        LOG_DEBUG("[ConfigManager] Loading config: {}", name.ToStringView());
-
+    std::expected<void, String> ConfigManager::LoadConfigFile(const Path& path, PoolString name) {
         // The same stem twice in one layer: the first task to get the lock wins
         {
             LockGuard lock(_writeMutex);
             if (_configs.find(name) != _configs.end()) {
                 LOG_WARNING("[ConfigManager] Config {} already loaded, skipping duplicate", name.ToStringView());
-                co_return;
+                return {};
             }
         }
 
+        ConfigEntry entry;
+        entry.filePath = path;
         if (IsBinaryPath(path)) {
             auto content = LoadCheckedBinary(path);
             if (!content) {
-                LOG_ERROR("[ConfigManager] Failed to load config: {} from {}: {}", name.ToStringView(), path.View(), content.error());
-                co_return;
+                return std::unexpected(std::move(content.error()));
             }
-            LockGuard lock(_writeMutex);
-            if (_configs.find(name) != _configs.end()) {
-                LOG_WARNING("[ConfigManager] Config {} was loaded by another thread, discarding duplicate", name.ToStringView());
-                co_return;
-            }
-            ConfigEntry entry;
-            entry.filePath = path;
             entry.content = eastl::move(*content);
             entry.binary = true;
-            _configs[name] = eastl::move(entry);
-            co_return;
-        }
-
-        // The scratch scope of WithConfigText is closed before any `co_await`: the read and the parse are plain calls
-        IntrusivePtr<XmlDocument> doc;
-        uint64_t hash = 0;
-        WithConfigText(path, [&](StringView text) {
-            doc = ParseConfigText(text);
-            hash = HashFileText(text);
-        });
-        if (!doc) {
-            LOG_ERROR("[ConfigManager] Failed to load config: {} from {}", name.ToStringView(), path.View());
-            co_return;
-        }
-
-        {
-            LockGuard lock(_writeMutex);
-            // The file was parsed outside the lock, so another task may have added the name meanwhile
-            if (_configs.find(name) != _configs.end()) {
-                LOG_WARNING("[ConfigManager] Config {} was loaded by another thread, discarding duplicate", name.ToStringView());
-                co_return;
+        } else {
+            const bool read = WithConfigText(path, [&entry](StringView text) {
+                entry.doc = ParseConfigText(text);
+                entry.fileHash = HashFileText(text);
+            });
+            if (!entry.doc) {
+                return std::unexpected(String(read ? "the file does not parse" : "the file is gone or unreadable"));
             }
-            _configs[name] = ConfigEntry{doc, path, hash, {}, false};
         }
 
-        LOG_DEBUG("[ConfigManager] Config loaded: {}", name.ToStringView());
+        LockGuard lock(_writeMutex);
+        // The file was read outside the lock, so another task may have added the name meanwhile
+        if (_configs.find(name) != _configs.end()) {
+            LOG_WARNING("[ConfigManager] Config {} was loaded by another thread, discarding duplicate", name.ToStringView());
+            return {};
+        }
+        _configs[name] = eastl::move(entry);
+        return {};
+    }
+
+    Task<void> ConfigManager::LoadConfigAsync(Path path, PoolString name) {
+        LOG_DEBUG("[ConfigManager] Loading config: {}", name.ToStringView());
+        if (const auto loaded = LoadConfigFile(path, name); !loaded) {
+            LOG_ERROR("[ConfigManager] Failed to load config: {} from {}: {}", name.ToStringView(), path.View(), loaded.error());
+        } else {
+            LOG_DEBUG("[ConfigManager] Config loaded: {}", name.ToStringView());
+        }
+        co_return;
     }
 
 }  // namespace BECore

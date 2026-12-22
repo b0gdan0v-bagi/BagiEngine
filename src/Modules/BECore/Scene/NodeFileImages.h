@@ -17,10 +17,10 @@ namespace BECore {
      */
     class NodeFileImages {
     public:
-        /// A node file whose `<node>` on disk is another one than its image
+        /// A `<node>` that is to be the image of a node file
         struct Change {
             String ref;
-            UniquePtr<pugi::xml_document> document;  ///< what the file loads as now
+            UniquePtr<pugi::xml_document> document;
         };
 
         /// @p fileSystem outlives the images
@@ -38,14 +38,21 @@ namespace BECore {
         [[nodiscard]] NodeFileLoader MakeLoader();
 
         /**
-         * @brief Reads every file that has an image again and appends to @p out those that load as another node. The images stay as they are
+         * @brief Reads every file that has an image again and appends to @p out those that load as another node than it, each with what it loads as now. The images stay as they are
          *
          * A file that no longer loads counts as unchanged and keeps its image, with one warning until it loads again.
          */
         void CollectChanges(Vector<Change>& out);
 
-        /// What CollectChanges() read becomes the images
+        /// Each `<node>` of @p changes becomes the image of its file
         void Take(Vector<Change>&& changes);
+
+        [[nodiscard]] bool Holds(StringView ref) const {
+            return _images.find(ref) != _images.end();
+        }
+
+        /// The image of @p ref, which Take() puts back after it moved; none without one
+        [[nodiscard]] Optional<Change> CopyImage(StringView ref) const;
 
         /// Moves with every change of the images: what was made from them is then to be made again
         [[nodiscard]] uint64_t GetVersion() const {

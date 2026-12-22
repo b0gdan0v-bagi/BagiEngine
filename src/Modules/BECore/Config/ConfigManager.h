@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 
 namespace BECore {
 
@@ -37,7 +38,7 @@ namespace BECore {
      * @brief Loads and caches every XML and every cooked `.bin` config of the `config` mount layers by file stem
      *
      * Reached through CoreManager::GetConfigManager(). Every accessor asserts that Initialize() ran. Layering and the
-     * editor calls: `Config/CLAUDE.md`.
+     * editor calls: `Config/CLAUDE.md`. A file made while StartWatching() is on is loaded too.
      *
      * A node file (IsNodeFilePath) is a config too, but a name looked up is meant for a config: it yields its stem to any file
      * that is not a node file, whatever the layers of the two.
@@ -161,10 +162,14 @@ namespace BECore {
         void NotifyConfigChanged(PoolString name) const;
 
         /**
-         * @brief Reloads a config whose file changed on disk (needs a running FileWatcher; `Config/CLAUDE.md`, "Hot reload")
+         * @brief Reloads a config whose file changed on disk and loads a new one (needs a running FileWatcher; `Config/CLAUDE.md`, "Hot reload")
          *
          * Watches the `config` mount point until StopWatching() or the destruction. A file whose text is the one the manager last read or wrote
          * (its own SaveConfig, a second post of one save) changes nothing. A changed `.bin` is ignored (a `LOG_DEBUG`, no event, no failure).
+         * A new `.xml` or `.bin` whose stem is not loaded is chosen as Initialize() chooses and loaded.
+         *
+         * A new config is inserted by the watcher's delivery, on the main thread, into the map the reads walk without a lock: after
+         * Initialize() a config is read on the main thread only.
          */
         void StartWatching(FileWatcher& watcher);
 
@@ -188,6 +193,12 @@ namespace BECore {
 
         void OnFileChanged(FileChange& change);
 
+        /// For a changed file that no loaded config owns: loads the config of its stem when there is none
+        void LoadNewConfig(FileChange& change);
+
+        /// Tells the watcher's caller and the listeners that the change of @p name could not be used
+        static void ReportReloadFailure(FileChange& change, PoolString name, String reason);
+
         /// Reads the file and replaces the document. With @p skipIfSame a missing file or one with the text already read is not an error and changes nothing.
         /// @p failure, when given, gets the reason of a file that could not be read or parsed (not for a text that is the same)
         bool ReloadFromDisk(PoolString name, bool skipIfSame, String* failure);
@@ -204,6 +215,12 @@ namespace BECore {
 
         /// Adds the `.xml` and `.bin` files of the layer @p dir by stem. A stem with both among one kind is logged and added to its `conflicted` instead
         void ScanDirectory(const Path& dir, ScannedFiles& configs, ScannedFiles& nodeFiles) const;
+
+        /// The files to load from @p layers (lowest first), one per stem, by the rules of Initialize()
+        Vector<Pair<Path, PoolString>> SelectConfigFiles(const Vector<Path>& layers) const;
+
+        /// Reads @p path and adds it as the config @p name; a name that is loaded stays as it is. The error says why the file cannot be used
+        std::expected<void, String> LoadConfigFile(const Path& path, PoolString name);
 
         Task<void> LoadConfigAsync(Path path, PoolString name);
 

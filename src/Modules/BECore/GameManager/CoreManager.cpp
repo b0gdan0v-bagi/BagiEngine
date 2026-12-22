@@ -51,6 +51,7 @@
 #include <BECore/Renderer/Shader/ShaderReloader.h>
 #include <BECore/Resource/AssetControl.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureHotReload.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
@@ -80,6 +81,7 @@
 #include <BECore/Tutorial/TutorialHub.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/UI/UIControl.h>
+#include <BECore/UI/UIDocumentHotReload.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIFileDocumentSource.h>
 #include <BECore/UI/UIStrings.h>
@@ -118,8 +120,9 @@ namespace BECore {
           _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()),
           _nodeFileImages(MakeUnique<NodeFileImages>(*_fileSystem)), _nodeFileSync(MakeUnique<NodeFileSync>(*_nodeFileImages)), _configManager(MakeUnique<ConfigManager>()),
           _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()),
-          _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })), _widgetManager(MakeUnique<WidgetManager>()),
-          _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
+          _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })),
+          _textureHotReload(MakeUnique<TextureHotReload>(*_fileSystem, *_resourceManager)), _uiDocumentHotReload(MakeUnique<UIDocumentHotReload>(*_fileSystem, *_resourceManager)),
+          _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
           _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()),
           _inputMap(MakeUnique<InputMap>()), _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
@@ -176,6 +179,8 @@ namespace BECore {
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
         _modelHotReload->StopWatching();
+        _textureHotReload->StopWatching();
+        _uiDocumentHotReload->StopWatching();
         _materialDocuments->StopWatching();
         _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();
@@ -313,6 +318,8 @@ namespace BECore {
             _configManager->StartWatching(*_fileWatcher);
             _nodeFileSync->StartWatching(*_fileWatcher);
             _modelHotReload->StartWatching(*_fileWatcher);
+            _textureHotReload->StartWatching(*_fileWatcher);
+            _uiDocumentHotReload->StartWatching(*_fileWatcher);
             _materialDocuments->StartWatching(*_fileWatcher);
             _shaderReloader->StartWatching(*_fileWatcher);
         }
@@ -504,6 +511,8 @@ namespace BECore {
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
         _modelHotReload->StopWatching();
+        _textureHotReload->StopWatching();
+        _uiDocumentHotReload->StopWatching();
         _materialDocuments->StopWatching();
         _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();

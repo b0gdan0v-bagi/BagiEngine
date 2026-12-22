@@ -11,17 +11,20 @@
 #include <BECore/UI/UICanvasLayout.h>
 #include <BECore/UI/UICanvasSeam.h>
 #include <BECore/UI/UICanvasTextFocus.h>
+#include <BECore/UI/UIDocument.h>
 #include <BECore/UI/UIDrawList.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITooltip.h>
 #include <BECore/UI/UITransition.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <BECore/Utils/PassKey.h>
 #include <cstdint>
 
 namespace BECore {
 
     class IRenderer;
     class Scene;
+    class UIDocumentHotReload;
 
     /**
      * @brief A canvas of in-game UI on a scene node: the unit that owns a coordinate space, a scale and an input order. A scene may have many.
@@ -188,6 +191,18 @@ namespace BECore {
             return _input.HoldsAnyButton();
         }
 
+        /// The screen of `_source` the canvas was built from, null before Initialize() and after a load that failed
+        [[nodiscard]] const UIDocument* GetDocument() const {
+            return _document.Get();
+        }
+
+        /**
+         * @brief Takes the elements and variants of @p document in place of those of the screen file (`UI/CLAUDE.md`, "A changed screen file")
+         *
+         * @return false, with the elements left as they are, before Initialize() and when the content is the one the canvas was built from
+         */
+        bool ReplaceDocument(IntrusivePtr<UIDocument> document, PassKey<UIDocumentHotReload>);
+
         /// Shows or hides every canvas on a node with this name in @p scene; false when there is none
         static bool SetVisibleByName(Scene& scene, PoolString nodeName, bool visible);
 
@@ -206,6 +221,8 @@ namespace BECore {
         /// Takes the window metrics of @p context into the view and moves the counter when the layout is about to be made for another context than its last
         void NoteWindow(const UILayoutContext& context);
         void AdoptDocument();
+        /// Puts the elements of `_document` into the root at @p position and its variants ahead of the others
+        void InsertDocument(size_t position);
         /// Takes out of the layout what left `_elements` since it was handed over and puts in what is new, in its order; the rest of the root stays
         void AlignAuthoredElements();
         /// The list is of another layout run than the tree is now, or of another root, or was never made
@@ -248,14 +265,16 @@ namespace BECore {
         uint64_t _windowVersion = 0;  // bumped with _windowView
         UICanvasInput _input;
         UICanvasTextFocus _textFocus{*this};
-        IntrusivePtr<UIElement> _hovered;          // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
-        IntrusivePtr<UIElement> _pressed;          // the interactive element the left button went down on and is not up yet
-        IntrusivePtr<UIElement> _popup;            // the open popup the last SyncPopups() saw
-        bool _extendWarned = false;                // the ignored `extendToOutput` of a Screen or World canvas was reported
-        bool _authoredAdopted = false;             // Initialize() has handed `_elements` and `_variants` to the layout
-        Vector<IntrusivePtr<UIElement>> _adopted;  // `_elements` as the layout got them last
-        size_t _documentElements = 0;              // how many elements of `_source` stand ahead of them
-        UITransitionRun _transition;               // the show / hide of the canvas, synced with `_visible` at every draw; runtime, not saved
+        IntrusivePtr<UIElement> _hovered;                // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
+        IntrusivePtr<UIElement> _pressed;                // the interactive element the left button went down on and is not up yet
+        IntrusivePtr<UIElement> _popup;                  // the open popup the last SyncPopups() saw
+        bool _extendWarned = false;                      // the ignored `extendToOutput` of a Screen or World canvas was reported
+        bool _authoredAdopted = false;                   // Initialize() has handed `_elements` and `_variants` to the layout
+        Vector<IntrusivePtr<UIElement>> _adopted;        // `_elements` as the layout got them last
+        IntrusivePtr<UIDocument> _document;              // what `_source` was built from
+        Vector<IntrusivePtr<UIElement>> _documentRoots;  // the children `_document` added to the root
+        size_t _documentVariants = 0;                    // how many variants of `_document` lead the variants of the layout
+        UITransitionRun _transition;                     // the show / hide of the canvas, synced with `_visible` at every draw; runtime, not saved
 
         UITooltip::Tracker _tooltip;
         IntrusivePtr<UIElement> _pointerOver;   // what the last pointer event was over, for the tooltip (a hover the game's drag does not count)

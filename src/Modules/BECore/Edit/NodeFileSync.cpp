@@ -219,6 +219,8 @@ namespace BECore {
 
     NodeFileSync::NodeFileSync(NodeFileImages& images) : _images(images) {
         Subscribe<ConfigEvents::ConfigChangedEvent, &NodeFileSync::OnConfigChanged>(this);
+        Subscribe<ScenesCapturedEvent, &NodeFileSync::OnScenesCaptured>(this);
+        Subscribe<ScenesWillRestoreEvent, &NodeFileSync::OnScenesWillRestore>(this);
         Subscribe<ScenesRestoredEvent, &NodeFileSync::OnScenesRestored>(this);
     }
 
@@ -235,27 +237,49 @@ namespace BECore {
         Request();
     }
 
+    void NodeFileSync::OnScenesCaptured() {
+        _imagesAtPlay.clear();
+    }
+
+    void NodeFileSync::OnScenesWillRestore() {
+        if (CoreManager::GetPlaySession().IsStopping()) {
+            // The scenes come back as made from these; the request after the restore takes the files into them
+            _images.Take(eastl::move(_imagesAtPlay));
+        }
+    }
+
     void NodeFileSync::OnScenesRestored() {
         Request();
     }
 
+    void NodeFileSync::KeepImagesAtPlay(const Vector<NodeFileImages::Change>& changes) {
+        for (const NodeFileImages::Change& change : changes) {
+            if (FindChange(_imagesAtPlay, change.ref) != nullptr) {
+                continue;
+            }
+            if (Optional<NodeFileImages::Change> image = _images.CopyImage(change.ref)) {
+                _imagesAtPlay.push_back(eastl::move(*image));
+            }
+        }
+    }
+
     void NodeFileSync::Update() {
-        if (_requested && CoreManager::GetPlaySession().IsEditing()) {
+        if (_requested) {
             _requested = false;
             Apply();
         }
     }
 
     size_t NodeFileSync::Apply() {
-        if (!CoreManager::GetPlaySession().IsEditing()) {
-            return 0;
-        }
         Changes changes;
         _images.CollectChanges(changes);
         if (changes.empty()) {
             return 0;
         }
         BE_PROFILE_SCOPE("NodeFileSync::Apply");
+        if (!CoreManager::GetPlaySession().IsEditing()) {
+            KeepImagesAtPlay(changes);
+        }
         const auto before = [this](StringView ref, pugi::xml_document& out, String& error) { return _images.Load(ref, out, error); };
         const auto after = [this, &changes](StringView ref, pugi::xml_document& out, String& error) {
             if (const NodeFileImages::Change* const change = FindChange(changes, ref)) {
@@ -286,7 +310,7 @@ namespace BECore {
         CoreManager::GetSceneEditHistory().DropSteps();
         ScenesRestoredEvent::Emit();
         _requested = false;  // by the event above: what changed is taken in
-        LOG_INFO("Node files: {} instance(s) in the edited scenes made anew from changed files", replacements.size());
+        LOG_INFO("Node files: {} instance(s) made anew from changed files", replacements.size());
         return replacements.size();
     }
 

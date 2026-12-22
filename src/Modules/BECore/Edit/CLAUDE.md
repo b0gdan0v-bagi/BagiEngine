@@ -54,13 +54,15 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 
 ## A changed node file
 
-`NodeFileSync` takes a changed node file (seen by the `FileWatcher`, a changed config, a saved document, a restore) into the instances of the loaded scenes while those are edited. A request waits for the edit state (a Play takes it after its Stop, the Play mode never), since a running app holds their objects. A generated instance is left to its maker.
+`NodeFileSync` takes a changed node file (seen by the `FileWatcher`, a changed config, a saved document, a restore) into the instances of the loaded scenes, in every state of the `PlaySession`. A generated instance is left to its maker.
 
-- **Made from, not on disk.** `NodeFileImages` (`BECore/Scene/`) keeps the `<node>` the instances were made from; whatever makes or compares an authored instance reads through it, so a save ahead of the apply writes no old value as an override. A file that no longer loads keeps its image.
+- **Made from, not on disk.** `NodeFileImages` (`BECore/Scene/`) keeps the `<node>` the instances were made from; whatever makes or compares an authored instance reads through it, so a save ahead of the apply writes no old value as an override. A file that no longer loads keeps its image. A file no scene loaded through them has none and nothing follows it; a build without the editor loads its scenes past them.
+- **Under a running app** the swap sends the two events a Stop sends (`PlaySession::IsStopping()` tells them apart): an app drops its pointers into the scenes at `ScenesWillRestoreEvent` and looks up again at `ScenesRestoredEvent`. A replaced instance keeps what a save would write, values the app set in reflected fields included, and loses all other state.
+- **The images of a Play.** Those that moved during a Play are put back at its Stop, ahead of the restore: the restored scenes were made from them, and against newer ones a save would write their old values as overrides. The request of the restore then takes the files into these scenes.
 - **The unit** is the first instance on a path from the root with a changed file in its live subtree or in what its node file loads as. Its difference is what a save would write against the images, read with the new files, so an override written with the file's own value follows the file.
 - **A unit that cannot take the change keeps all its values**, with one warning: no reference can say its difference and keep every link below, the new files make its reference unusable, a nested instance would be dropped, or a `patch-set` / `patch-add` would be skipped and the node differ. A skipped `patch-remove` or a missing anchor only warns.
 - **The swap** makes every new node before the first old one goes, between `ScenesWillRestoreEvent` and `ScenesRestoredEvent`. A new node takes the runtime id and editor flags of the old one it pairs with by name; the rest is new.
-- **History:** a replacement drops the steps and keeps the unsaved mark, since a list step addresses by index, which may name another element now. A change that replaces nothing keeps them, as an editor's own save of a value does.
+- **History:** a replacement drops the steps (in a Play those of the trial) and keeps the unsaved mark, since a list step addresses by index, which may name another element now. A change that replaces nothing keeps them, as an editor's own save of a value does.
 
 ## What an instance overrides
 
@@ -78,7 +80,7 @@ A Play runs the app on the edited scenes and throws away what it did to them. `P
 
 - **States.** A session starts in `Play` with nothing to go back to, so an app that never meets an editor just runs. `BeginEditing()` puts it in `Edit`; `Stop()` ends only a Play that `Play()` began.
 - **Play:** captures the scenes, opens a trial of the history, says `Play`, sends `ScenesCapturedEvent`, then `StartPlay()`. Which scene runs is the host's choice (`IApp::PlaysOpenScene()`); Stop returns to the one that was active at Play.
-- **Stop, in this order:** `ScenesWillRestoreEvent` (every holder of a pointer into a scene drops it), `Edit`, `StopPlay()`; tweens cleared without callbacks, sounds and music stopped, `UIVars` cleared, time scale and pause released (the manual clock keeps its own); scenes restored, trial dropped (a partial restore marks the history changed outside), `IPlayHost::ScenesRestored()` (the host may show another scene than the restored active one), `ScenesRestoredEvent`.
+- **Stop, in this order:** `ScenesWillRestoreEvent` (every holder of a pointer into a scene drops it; `IsStopping()` holds), `Edit`, `StopPlay()`; tweens cleared without callbacks, sounds and music stopped, `UIVars` cleared, time scale and pause released (the manual clock keeps its own); scenes restored, trial dropped (a partial restore marks the history changed outside), `IPlayHost::ScenesRestored()` (the host may show another scene than the restored active one), `ScenesRestoredEvent`.
 - **The save** is blocked (`IsSaveBlocked()`) from a Play that an editor started or showed until its Stop is done; `SaveSceneToConfig` refuses then, which covers every caller.
 
 **The snapshot** (`SceneStateSnapshot`) holds every loaded scene as data: the authored top-level nodes and the active scene's name. `Restore` removes all top-level nodes (generated ones too) and makes the captured ones again. A node that cannot come back is one `LOG_ERROR`, the rest is restored and the call answers false.

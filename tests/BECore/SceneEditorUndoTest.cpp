@@ -9,13 +9,16 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FakeControlEndpoint.h>
+#include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -28,6 +31,8 @@
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIDocumentHotReload.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -1011,6 +1016,56 @@ namespace BECore::Tests {
         EXPECT_EQ(UnsavedNodeFiles(), 0u);
     }
 
+    TEST_F(SceneEditorUndoTest, AnElementOfARebuiltScreenIsLetGoAndAnInlineOneStaysSelected) {
+        constexpr StringView kScreen = "assets/scene_editor_screen_test/screen.ui.xml";
+        const Path root = AbsoluteNormalPath(_dir / "content");
+        const Path screen = root / "assets" / "scene_editor_screen_test" / "screen.ui.xml";
+        MakeDirectory(screen.Parent());
+        const auto write = [&screen](StringView name) { WriteFile(screen, Format(R"(<ui><elements><element type="UIElement" name="{}"/></elements></ui>)", name)); };
+        write("First");
+        FileSystem& engine = CoreManager::GetFileSystem();
+        const Vector<Path> engineLayers = engine.GetMountLayers(MountPoints::assets);
+        ASSERT_TRUE(engine.Mount(MountPoints::assets, root / "assets"));
+        FileSystem content;
+        content.AddContentRoot(root);
+        content.Initialize();
+        FileWatcher watcher{content};
+        watcher.Start(New<FakeFileWatchBackend>());
+        UIDocumentHotReload& hotReload = CoreManager::GetUIDocumentHotReload();
+        hotReload.StartWatching(watcher);
+        const ScopeGuard restore([&] {
+            hotReload.StopWatching();
+            CoreManager::GetResourceManager().ClearCache();
+            engine.Unmount(MountPoints::assets);
+            for (const Path& layer : engineLayers) {
+                engine.Mount(MountPoints::assets, layer);
+            }
+        });
+        UICanvasComponent& canvas = Require(Node("Hud").GetComponent<UICanvasComponent>());
+        canvas._source = PoolString::Intern(kScreen);
+        ASSERT_TRUE(hotReload.Reload(kScreen));
+        SelectionRecorder told;
+        const auto select = [&](const char* name) {
+            SelectUIElementRequestEvent::Emit(&ActiveScene(), &Node("Hud"), &Require(canvas.GetRoot().FindByName(PoolString::Intern(name))));
+            Settle();
+        };
+
+        select("First");
+        ASSERT_NE(told.element, nullptr);
+        write("Second");
+        ASSERT_TRUE(hotReload.Reload(kScreen));
+        Settle();
+        EXPECT_EQ(told.element, nullptr);
+
+        select("Panel");
+        const UIElement* const panel = told.element;
+        ASSERT_NE(panel, nullptr);
+        write("Third");
+        ASSERT_TRUE(hotReload.Reload(kScreen));
+        Settle();
+        EXPECT_EQ(told.element, panel);
+    }
+
     TEST_F(SceneEditorUndoTest, ADeleteAndADuplicateFromTheHierarchyKeysAreUndoneAndTheSelectionFollows) {
         Select(Node("Cell"));
         ASSERT_NO_FATAL_FAILURE(Click(FindRow("Cell")));
@@ -1519,6 +1574,36 @@ namespace BECore::Tests {
         EXPECT_EQ(Panel().style.rect, moved);
         EXPECT_TRUE(IsDirty());
         EXPECT_EQ(UnsavedNodeFiles(), 1u);
+    }
+
+    TEST_F(SceneEditorUndoTest, ANodeMadeAnewDuringAPlayStaysSelectedAndTheStopSelectsWhatThePlayHad) {
+        const auto writePanel = [this](StringView more) {
+            WriteFile(
+                _dir / "nodes" / "UndoPanel.xml",
+                Format(
+                    R"(<node name="Hud" contentVersion="{}"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component>{}</components></node>)",
+                    kContentVersion, more));
+        };
+        writePanel("");
+        NodeFileImages images(_fileSystem);
+        pugi::xml_document read;
+        String error;
+        ASSERT_TRUE(images.Load("nodes/UndoPanel", read, error)) << error.c_str();
+        NodeFileSync sync(images);
+        Select(Node("Token"));
+        const SelectionRecorder selection;
+        Play();
+        Select(Node("Hud"));
+        writePanel(R"(<component type="ClickableComponent"/>)");
+
+        ASSERT_EQ(sync.Apply(), 1u);
+        Settle();
+        EXPECT_EQ(selection.nodes, (Vector<const SceneNode*>{&Node("Hud")}));
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Hud"));
+
+        Stop();
+        EXPECT_EQ(selection.nodes, (Vector<const SceneNode*>{&Node("Token")}));
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Token"));
     }
 
     TEST_F(SceneEditorUndoTest, SaveIsRefusedAndDisabledWhileTheGamePlays) {

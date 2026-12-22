@@ -19,6 +19,9 @@ namespace BECore::Tests {
         constexpr uint32_t kLevels = 4;
         const Color kBackground{10, 20, 30, 255};
         const Color kRed{255, 0, 0, 255};
+        const Color kGreen{0, 255, 0, 255};
+        constexpr uint32_t kNewSide = 4;
+        constexpr uint32_t kNewLevels = 3;
 
         // The backend as the active renderer, which is what its loader asks for
         class ActiveRenderer {
@@ -33,12 +36,12 @@ namespace BECore::Tests {
             ActiveRenderer& operator=(const ActiveRenderer&) = delete;
         };
 
-        String WritePng(const TestTempFolder& folder, const char* name) {
+        String WritePng(const TestTempFolder& folder, const char* name, const Color& color = kRed, uint32_t width = kTextureWidth, uint32_t height = kTextureHeight) {
             PixelBuffer image;
-            image.width = kTextureWidth;
-            image.height = kTextureHeight;
-            for (uint32_t pixel = 0; pixel < kTextureWidth * kTextureHeight; ++pixel) {
-                image.rgba.insert(image.rgba.end(), {kRed.r, kRed.g, kRed.b, kRed.a});
+            image.width = width;
+            image.height = height;
+            for (uint32_t pixel = 0; pixel < width * height; ++pixel) {
+                image.rgba.insert(image.rgba.end(), {color.r, color.g, color.b, color.a});
             }
             const std::expected<PngImage, String> png = EncodePng(image, 0);
             if (!png) {
@@ -71,6 +74,38 @@ namespace BECore::Tests {
             const PixelBuffer frame =
                 CaptureFrame(backend, kBackground, [&backend, &texture] { backend.DrawTexture(texture, nullptr, 0.0f, 0.0f, static_cast<float>(kSide), static_cast<float>(kSide)); });
             ExpectPixel(frame, kSide / 2, kSide / 2, kRed);
+        });
+    }
+
+    TEST(VulkanTextureFileTest, AReloadedFileIsDrawnByTheSameHandle) {
+        ForEachOffscreenBackend(kSide, kSide, [](VulkanRendererBackend& backend) {
+            const ActiveRenderer active(backend);
+            const TestTempFolder folder("vulkan_reloaded_texture");
+            const String path = WritePng(folder, "picture.png");
+            const String broken = folder.Write("broken.png", "not a picture");
+            ResourceManager resources;
+            resources.RegisterLoader(New<VulkanTextureLoader>());
+            const ResourceHandle<ITexture> texture = resources.Load<ITexture>(path.c_str());
+            const ResourceHandle<ITexture> failed = resources.Load<ITexture>(broken.c_str());
+            ASSERT_TRUE(texture);
+            ASSERT_TRUE(failed);
+            ASSERT_EQ(failed->GetState(), ResourceState::Failed);
+            const auto draw = [&backend](ITexture& drawn) {
+                return CaptureFrame(backend, kBackground, [&backend, &drawn] { backend.DrawTexture(drawn, nullptr, 0.0f, 0.0f, static_cast<float>(kSide), static_cast<float>(kSide)); });
+            };
+            ExpectPixel(draw(*texture), kSide / 2, kSide / 2, kRed);
+
+            WritePng(folder, "picture.png", kGreen, kNewSide, kNewSide);
+            WritePng(folder, "broken.png", kGreen, kNewSide, kNewSide);
+            ASSERT_TRUE(resources.ReloadTexture(PoolString::Intern(path)).value_or(false));
+            ASSERT_TRUE(resources.ReloadTexture(PoolString::Intern(broken)).value_or(false));
+            resources.Update();
+
+            EXPECT_FLOAT_EQ(texture->GetWidth(), static_cast<float>(kNewSide));
+            EXPECT_EQ(texture->GetMipLevelCount(), kNewLevels);
+            ExpectPixel(draw(*texture), kSide / 2, kSide / 2, kGreen);
+            EXPECT_EQ(failed->GetState(), ResourceState::Loaded);
+            ExpectPixel(draw(*failed), kSide / 2, kSide / 2, kGreen);
         });
     }
 

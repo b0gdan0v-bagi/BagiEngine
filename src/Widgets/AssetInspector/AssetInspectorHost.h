@@ -81,7 +81,8 @@ namespace BECore {
         /// The file system this host reads: the seam's, else CoreManager's
         [[nodiscard]] const FileSystem& Files() const;
 
-        /// Drops the resource of a virtual path from whatever caches it: the seam's eviction, else CoreManager's resource cache
+        /// Makes the cache follow the file of a virtual path at the call: the seam's eviction; else a cached texture is read again in place
+        /// (`TextureHotReload::Reload`) and anything else is evicted from CoreManager's resource cache
         void Evict(StringView virtualPath);
 
         /// Marks every window, for a look at files no watcher reports (`assetBrowser.rescan`)

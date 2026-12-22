@@ -4,6 +4,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Time/FrameDemand.h>
@@ -48,7 +49,7 @@ namespace BECore {
     }
 
     void ResourceManager::Update() {
-        if (_loads.GetPendingCount() == 0 && _released.empty() && !IsTrimDue()) {
+        if (_loads.GetPendingCount() == 0 && _released.empty() && _retired.empty() && !IsTrimDue()) {
             return;
         }
         BE_PROFILE_SCOPE("ResourceManager::Update");
@@ -112,10 +113,14 @@ namespace BECore {
     }
 
     void ResourceManager::FreeReleased() {
-        if (_released.empty()) {
+        if (_released.empty() && _retired.empty()) {
             return;
         }
         WaitForGpu();
+        _retired.clear();
+        if (_released.empty()) {
+            return;
+        }
         for (IntrusivePtr<ResourceRequest>& request : _released) {
             const PoolString path = request->GetPath();
             request.Reset();
@@ -174,9 +179,10 @@ namespace BECore {
     void ResourceManager::ClearCache() {
         LOG_INFO("Clearing resource cache ({} resources)", _cache.GetCount());
         _loads.DetachAll();
-        if (_cache.HasUnused()) {
+        if (_cache.HasUnused() || !_retired.empty()) {
             WaitForGpu();
         }
+        _retired.clear();
         _cache.Clear();
     }
 
@@ -203,6 +209,43 @@ namespace BECore {
             WaitForGpu();
         }
         _cache.Put(path, std::move(resource));
+    }
+
+    std::expected<bool, String> ResourceManager::ReloadTexture(PoolString path) {
+        ASSERT(TaskManager::GetInstance().IsMainThread(), "ResourceManager::ReloadTexture is main-thread only");
+        BE_MEM_TAG(Resource);
+        const IntrusivePtr<IResource> cached = _cache.Get(path);
+        if (!cached) {
+            _loads.Reread(path);
+        }
+        auto* texture = dynamic_cast<ITexture*>(cached.Get());
+        if (!texture) {
+            return false;
+        }
+
+        IntrusivePtr<IResource> loaded = LoadUncached(path);
+        auto* fresh = dynamic_cast<ITexture*>(loaded.Get());
+        if (!fresh || !texture->TakeContent(*fresh)) {
+            String error = Format("cannot reload the texture '{}', the old picture stays", path.ToStringView());
+            LOG_WARNING("ResourceManager: {}", error);
+            return std::unexpected(std::move(error));
+        }
+        _retired.push_back(std::move(loaded));
+        _trimWanted = true;  // the new picture may take more than the old one, and no store tells it
+        CoreManager::GetFrameDemand().Request();
+        return true;
+    }
+
+    IntrusivePtr<IResource> ResourceManager::LoadUncached(PoolString path) {
+        BE_MEM_TAG(Resource);
+        IResourceLoader* const loader = FindLoaderForPath(path.ToStringView());
+        if (!loader) {
+            return {};
+        }
+        const uint64_t start = ProfilerClock::Now();
+        IntrusivePtr<IResource> loaded = loader->LoadSync(path);
+        RecordLoad(path, start, loaded.Get());
+        return loaded;
     }
 
     const ResourceCache& ResourceManager::GetCache() const {

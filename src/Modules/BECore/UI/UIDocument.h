@@ -5,6 +5,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Resource/IResource.h>
+#include <BECore/Types/Types.h>
 #include <BECore/UI/UIScreenContent.h>
 #include <cstdint>
 
@@ -37,6 +38,19 @@ namespace BECore {
          */
         bool Instantiate(UIScreenContent& content) const;
 
+        /// A `.ui.html` whose markup is not whole or that gives no element. It holds what could be read, which a first load shows and a reload refuses
+        [[nodiscard]] bool IsBroken() const {
+            return _broken;
+        }
+
+        /**
+         * @brief Whether the document was compiled with a file that is @p path or lies below it: a style sheet a `.ui.html` links, also one that does not exist yet
+         */
+        [[nodiscard]] bool Links(StringView path) const;
+
+        /// Whether both are loaded and hold the same XML, so a canvas built from the one already shows the other
+        [[nodiscard]] bool HasSameContent(const UIDocument& other) const;
+
         [[nodiscard]] static IntrusivePtr<UIDocument> Create();
 
     private:
@@ -45,10 +59,20 @@ namespace BECore {
 
         void SetLoaded(PoolString path, XmlConfig config);
         void SetFailed(PoolString path);
+        /// The joined paths of the files the compile asked for, before SetLoaded()
+        void SetLinks(Vector<String> links);
+        void SetBroken() {
+            _broken = true;
+        }
 
+        /// The root element of the XML with no layout of its own
+        [[nodiscard]] String GetContentText() const;
+
+        Vector<String> _links;  ///< `String`: a loader runs on a pool thread
         PoolString _path;
         XmlConfig _config;
         ResourceState _state = ResourceState::Unloaded;
+        bool _broken = false;
     };
 
 }  // namespace BECore

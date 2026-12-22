@@ -7,6 +7,7 @@
 #include <BECore/Model/ModelLoader.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureHotReload.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/AssetInspectorRegistry.h>
@@ -192,7 +193,9 @@ namespace BECore {
     void AssetInspectorHost::Evict(StringView virtualPath) {
         if (_eviction) {
             _eviction(virtualPath);
-        } else {
+        } else if (!CoreManager::GetTextureHotReload().Reload(virtualPath)) {
+            // A texture that reloads in place stays cached: an eviction would leave its holders on an object no later change reaches. It is
+            // read now, because the watch may be late or lose the change
             CoreManager::GetResourceManager().Evict(virtualPath);
         }
     }

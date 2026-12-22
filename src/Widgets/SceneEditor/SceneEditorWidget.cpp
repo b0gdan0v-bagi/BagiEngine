@@ -407,6 +407,7 @@ namespace BECore {
             read.nodes.push_back(DescribeSelectedNode(*nodes[at]));
         }
         const SceneNode* const primary = _selection.Primary();
+        DropRemovedUIElement();
         if (primary != nullptr && primary == _uiSelectionNode && _selectedUIElement) {
             read.hasUIElement = true;
             read.uiNode = read.nodes.back().path;
@@ -437,7 +438,9 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnScenesWillRestore() {
-        if (_selectionAtPlay) {
+        // Objects may be made anew with no Stop, also during a Play, whose selection at Play then stays for its Stop
+        const bool stops = CoreManager::GetPlaySession().IsStopping();
+        if (stops && _selectionAtPlay) {
             _selectionToRestore = eastl::move(*_selectionAtPlay);
             _selectionAtPlay.reset();
         } else {
@@ -454,9 +457,9 @@ namespace BECore {
         _rectCapture.Release();
         _colliderCapture.Release();
         _ropeCapture.Release();
-        // A Stop throws away what was edited during the Play. Objects made anew while the scenes are edited keep the rects that wait for their file
+        // A Stop throws away what was edited during the Play. Objects made anew otherwise keep the rects that wait for their file
         Scene* const scene = FindActiveScene();
-        if (CoreManager::GetPlaySession().IsEditing() && scene != nullptr && scene == _lastScene) {
+        if (!stops && scene != nullptr && scene == _lastScene) {
             _uiFileSession.Detach(*scene);
         } else {
             _uiFileSession.Clear();
@@ -929,6 +932,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::AnnounceUIElement(const Scene* scene) {
+        DropRemovedUIElement();
         const SceneNode* const node = _hierarchy.selected;
         // The inspector drops a UI selection that belongs to another node only when it draws, so the pair is checked here as well
         const UIElement* const element = node != nullptr && node == _uiSelectionNode ? _selectedUIElement.Get() : nullptr;
@@ -1131,6 +1135,17 @@ namespace BECore {
         _selectedUIElement = nullptr;
         _inexactUIElement = nullptr;
         _uiSelectionNode = nullptr;
+    }
+
+    void SceneEditorWidget::DropRemovedUIElement() {
+        // The node is read only while it is the selected one, which is known to be alive
+        if (!_selectedUIElement || _uiSelectionNode == nullptr || _uiSelectionNode != _hierarchy.selected) {
+            return;
+        }
+        const IntrusivePtr<UICanvasComponent> canvas = _uiSelectionNode->GetComponent<UICanvasComponent>();
+        if (!canvas || !canvas->GetRoot().HasInSubtree(*_selectedUIElement)) {
+            ResetUISelection();
+        }
     }
 
     bool SceneEditorWidget::RenderUIElements(UICanvasComponent& canvas) {

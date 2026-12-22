@@ -209,6 +209,29 @@ namespace BECore {
         return New<SdlGpuTexture>(path, image.width, image.height, image.levelCount, image.texels.size_bytes(), objects, handles);
     }
 
+    bool SdlGpuTexture::TakeContent(ITexture& fresh) {
+        auto* other = dynamic_cast<SdlGpuTexture*>(&fresh);
+        if (!other || !other->_handles || !other->_handles->GetOwner()) {
+            return false;
+        }
+        // A failed texture owns no handles: it gets empty ones of the same owner to trade, and @p fresh ends up failed
+        const bool failed = !_handles;
+        if (failed) {
+            _handles.emplace(*other->_handles->GetOwner(), SdlGpuHandles{});
+        }
+        if (!_handles->SwapHandles(*other->_handles)) {
+            return false;
+        }
+        if (failed) {
+            other->_handles.reset();
+        }
+        std::swap(_width, other->_width);
+        std::swap(_height, other->_height);
+        std::swap(_mipLevels, other->_mipLevels);
+        std::swap(_memoryUsage, other->_memoryUsage);
+        return true;
+    }
+
     PoolString SdlGpuTexture::GetTypeName() const {
         return "SdlGpuTexture"_intern;
     }

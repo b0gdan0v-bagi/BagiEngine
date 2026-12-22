@@ -55,6 +55,16 @@ Each file below loads by itself when a file of its area is read; read it by path
 - **Show / hide:** `SetVisibleByName` for the canvas; `SetElementVisible` / `SetElementVisibleByName` for one element (sets `style.visible`; a variant still wins). Transitions, of the canvas too, and who gets input during one: `ui-transitions.md`, all off by default. The tooltip is hidden while the canvas transitions.
 - RmlUi (`RmlUiHost`) is a separate front-end with its own DOM, which the editor, the validator and `ui_tree` do not see into. `UICanvasSeam` is what its component shares with a canvas (scaler params, layout context, `extendToOutput`, input).
 
+## A changed screen file
+
+`UIDocumentHotReload` watches `assets` (only there) in both run modes. A changed `.ui.xml`, `.ui.html` or a style sheet one links, also one that did not exist yet, rebuilds every canvas of the loaded scenes that has the screen as `source`, with no call of the app; a `WatchFile` of the app runs after the rebuild.
+
+- **Stays:** `UIVars`, regions, the inline elements and variants, the root elements code added, a button the canvas holds (its release still does not reach the app).
+- **Lost:** whatever code set on elements of the file and the elements it added inside them; popups and pointer state are dropped. A held element pointer is stale: a component watches the file or looks the element up by name.
+- A file with an error keeps the old screen with one warning, and a removed file keeps it too. For a `.ui.html` the errors are markup that is not whole (a tag or block never closed or cut off, a limit that ended the read) and no element at all; what else the compiler reports refuses nothing. A first load shows what can be read. The same content rebuilds nothing.
+- When the rebuilt canvas's scene is the one of `SceneEditHistory`, the steps are dropped: they address elements by path. After a change during a Play the steps from before it go at the Stop.
+- `Reload(path)` is for a caller that cannot wait for the watch.
+
 ## Editor preview
 
 `ViewportWidget` previews other shapes (presets, devices, a custom size) without resizing the window: a device or custom size renders the target at exactly that size, so canvases lay out for the real size. The viewport's mouse is the app's input, in target pixels (in the input mode `Edit` the app gets no press). In its scene pass it holds `UIEnvironment`'s safe-area and pixel-density overrides, so canvases never see the window's metrics. The target size picks the scene's view variant; a combo forces one through `Scene::SetViewOverride`.
@@ -83,4 +93,4 @@ The pure parts of these tools (`UIRectEdit`, `UIAnchorPresets`, `UIPreview*`, `U
 
 ## Not done
 
-Fonts and shape values as theme tokens: a numeric token needs a new grammar in every length field. Regions in the HTML + CSS front-end. A round hit test for round buttons, a tooltip style per app (`UITooltip`'s constants), a hover command in the control API. Button sounds, keyboard / gamepad navigation, scrolling, clipping, a vertical or range slider, a drag over the control API, OS language detection, plural forms, hot reload.
+Fonts and shape values as theme tokens: a numeric token needs a new grammar in every length field. Regions in the HTML + CSS front-end. A round hit test for round buttons, a tooltip style per app (`UITooltip`'s constants), a hover command in the control API. Button sounds, keyboard / gamepad navigation, scrolling, clipping, a vertical or range slider, a drag over the control API, OS language detection, plural forms.

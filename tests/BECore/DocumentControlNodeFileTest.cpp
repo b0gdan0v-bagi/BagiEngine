@@ -283,24 +283,6 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(instance.GetComponent<TransformComponent>()).GetPosition2D().x, 77.0f);
     }
 
-    TEST_F(DocumentControlNodeFileTest, ASaveDuringAPlaySaysThatTheInstancesTakeTheChangeAtTheStop) {
-        ASSERT_NO_FATAL_FAILURE(Start());
-        _scenes = LoadSceneManager(_manager.GetConfig(ConfigNames::scene), MakeFileSystemNodeLoader(_fileSystem));
-        _scenes->Initialize();
-        _active = _scenes->GetSceneByName("Main"_intern);
-        ASSERT_NE(_active, nullptr);
-        EngineEnvironment::UseSceneManager(_scenes);
-        CoreManager::GetPlaySession().BeginEditing();
-        CoreManager::GetPlaySession().Play(true);
-        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
-        ASSERT_TRUE(Call("doc_set", kSetX).IsOk());
-
-        const ControlReply saved = Call("doc_save", kDocument);
-
-        ASSERT_EQ(MemberOf(saved.Result(), "notes").Size(), 1u) << saved.Text().data();
-        EXPECT_NE(RawOf(saved.Result(), "notes").find("at the Stop"), String::npos) << saved.Text().data();
-    }
-
     TEST_F(DocumentControlNodeFileTest, WhatDoesNotOpenOrIsNotThereSaysWhy) {
         ASSERT_NO_FATAL_FAILURE(Start());
         WriteFile(_base / "root" / "config" / "nodes" / "Broken.xml", "<node name=\"Broken\">");

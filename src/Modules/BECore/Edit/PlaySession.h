@@ -64,6 +64,11 @@ namespace BECore {
         /// Ends a Play that Play() began: stops the game and brings the scenes back as they were. Nothing for any other state
         void Stop();
 
+        /// Inside Stop(). A ScenesWillRestoreEvent sent at another time replaces objects with no Stop: the session and its snapshot go on
+        [[nodiscard]] bool IsStopping() const {
+            return _stopping;
+        }
+
         /// Play() at the next ApplyRequests(); the latest request wins
         void RequestPlay() {
             _requested = PlayState::Play;

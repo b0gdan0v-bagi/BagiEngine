@@ -53,6 +53,12 @@ namespace BECore {
             const bool wanted = next.request->IsWanted();
             // A blocking Load may have cached the path meanwhile: its object is the one, and nothing is uploaded
             IntrusivePtr<IResource> cached = wanted && next.request->_cacheResult ? _cache.Get(next.request->GetPath()) : IntrusivePtr<IResource>();
+            if (wanted && !cached && next.request->_stale) {
+                _queued.push_back(std::move(_ready.front().request));
+                _ready.pop_front();
+                --_inFlight;
+                continue;
+            }
             const size_t bytes = !wanted || cached ? 0 : next.job->UploadBytes();
             const size_t left = spent < uploadBudget ? uploadBudget - spent : 0;
             if (spent > 0 && bytes > left) {
@@ -100,6 +106,12 @@ namespace BECore {
         }
     }
 
+    void ResourceLoadQueue::Reread(PoolString path) {
+        if (const auto it = _pending.find(path); it != _pending.end()) {
+            it->second->_stale = true;
+        }
+    }
+
     void ResourceLoadQueue::Detach(PoolString path) {
         if (const auto it = _pending.find(path); it != _pending.end()) {
             it->second->_cacheResult = false;
@@ -143,6 +155,7 @@ namespace BECore {
                     continue;
                 }
             }
+            request->_stale = false;
             UniquePtr<IResourceLoadJob> job = request->_loader->MakeLoadJob(request->GetPath());
             if (!job) {
                 _stats.Record(request->GetPath(), 0.0, 0.0, nullptr);

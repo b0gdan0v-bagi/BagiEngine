@@ -50,6 +50,8 @@ namespace BECore {
     class NodeFileImages;
     class NodeFileSync;
     class ModelHotReload;
+    class TextureHotReload;
+    class UIDocumentHotReload;
     class SceneDocumentSource;
     class UIFileDocumentSource;
     class XmlShapeDocumentSource;
@@ -242,7 +244,7 @@ namespace BECore {
             return *GetInstance()._nodeFileImages;
         }
 
-        /// Takes changed node files into the loaded scenes while those are edited (`Edit/CLAUDE.md`, "A changed node file"). Main thread only
+        /// Takes changed node files into the loaded scenes, edited or running (`Edit/CLAUDE.md`, "A changed node file"). Main thread only
         static NodeFileSync& GetNodeFileSync() {
             return *GetInstance()._nodeFileSync;
         }
@@ -250,6 +252,16 @@ namespace BECore {
         /// Takes changed `.glb` files in while the editor runs (`Model/CLAUDE.md`, "Reload of a changed file"). Main thread only
         static ModelHotReload& GetModelHotReload() {
             return *GetInstance()._modelHotReload;
+        }
+
+        /// Takes changed images of `assets` into the cached textures (`Resource/CLAUDE.md`, "Reload of a changed image"). Main thread only
+        static TextureHotReload& GetTextureHotReload() {
+            return *GetInstance()._textureHotReload;
+        }
+
+        /// Takes changed screen files of `assets` into the canvases that show them (`UI/CLAUDE.md`, "A changed screen file"). Main thread only
+        static UIDocumentHotReload& GetUIDocumentHotReload() {
+            return *GetInstance()._uiDocumentHotReload;
         }
 
         /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
@@ -393,7 +405,9 @@ namespace BECore {
         IntrusivePtr<AssertHandlerManager> _assertHandlerManager;
         UniquePtr<TestManager> _testManager;
         UniquePtr<ResourceManager> _resourceManager;
-        UniquePtr<ModelHotReload> _modelHotReload;  // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<ModelHotReload> _modelHotReload;            // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<TextureHotReload> _textureHotReload;        // over _resourceManager; its watch goes before _fileWatcher
+        UniquePtr<UIDocumentHotReload> _uiDocumentHotReload;  // over _resourceManager; its watch goes before _fileWatcher
         UniquePtr<WidgetManager> _widgetManager;
         UniquePtr<EventsProviderManager> _eventsProviderManager;
         UniquePtr<Clipboard> _clipboard;

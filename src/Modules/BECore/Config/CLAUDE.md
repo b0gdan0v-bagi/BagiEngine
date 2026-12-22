@@ -2,7 +2,7 @@
 
 ## Overview
 
-Every file under `config/` (the engine's and the app's layers) is loaded once at start-up and read through `ConfigManager`. pugixml sits behind thin wrappers; reflected objects are filled by the serialization layer (`.claude/rules/reflection-module.md`).
+Every file under `config/` (the engine's and the app's layers) is loaded at start-up, a new one also while watched ("Hot reload"), and read through `ConfigManager`. pugixml sits behind thin wrappers; reflected objects are filled by the serialization layer (`.claude/rules/reflection-module.md`).
 
 ## Components
 
@@ -29,7 +29,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 - A `.bin` that fails validation or the stamp check is one `LOG_ERROR` and the config is absent (cook again).
 - A binary read reports no findings, so `--strict-config` does not reach a `.bin`: typos are found in the XML, and the cook (`Cook/CLAUDE.md`) fails on every finding.
-- **XML-only, by design:** `GetConfig` and so every reader that parses by hand (such a config stays XML until reflected), the save and reload calls (`false`), the hot reload (a changed `.bin` is ignored) and the editors. A cooked file is read-only.
+- **XML-only, by design:** `GetConfig` and so every reader that parses by hand (such a config stays XML until reflected), the save and reload calls (`false`), the hot reload (a new `.bin` is loaded, a changed one is ignored) and the editors. A cooked file is read-only.
 - A `SceneConfig.bin` and node `.bin` files are read by the scene loader with no `kContentVersion` check: the stamp stands for it, the cook checked the XML. Node files are read by the hashed `LoadFromFile`, because an adopted block is never freed and a node file is read at every instantiation.
 
 ## Content root documents
@@ -40,8 +40,9 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 `StartWatching(FileWatcher&)` (only when `fileWatch` says so, `FileSystem/CLAUDE.md`, "FileWatcher") watches the `config` mount point. The manager keeps a **hash of the file text each document reflects** and reloads only when the text differs, which stops the echo of its own `SaveConfig` and the duplicate posts of one save.
 
-- **Failure is an event, not a change:** a file that does not parse, or is gone, leaves the old document and emits `ConfigReloadFailedEvent{name, reason}` with no `ConfigChangedEvent`. The hash stays, so restoring the old text changes nothing. `ReloadConfig` called by hand returns `false` and emits nothing. A new file, or one no loaded config owns (a lower layer's), is ignored.
-- `ConfigChangedEvent` also follows `SaveConfig`, `SaveConfigText`, `CreateConfig`, `ReloadConfig` and `NotifyConfigChanged(name)` (for an in-place change of the cached document). Its `cause` (`Saved`, `Reloaded`, `Edited`) lets a listener answer a save and not every edit. It comes on the main thread after `_writeMutex` is released, so a subscriber may call the manager, and reads its nodes and deserializers again.
+- **Failure is an event, not a change:** a file that does not parse, or is gone, leaves the old document and emits `ConfigReloadFailedEvent{name, reason}` with no `ConfigChangedEvent`. The hash stays, so restoring the old text changes nothing. `ReloadConfig` called by hand returns `false` and emits nothing. The same holds for a new file that cannot be used: the name stays absent and the next change tries again.
+- **A new file** (a `.xml` or `.bin` that no loaded config owns, of a stem that is not loaded; a config that failed at start and was fixed is one) is loaded on the main thread, chosen by the rules of `Initialize()`, so it need not be the file that changed. A new file of a loaded stem is not read: the layers are read again at the next start. A removed file leaves its config loaded.
+- `ConfigChangedEvent` also follows `SaveConfig`, `SaveConfigText`, `CreateConfig`, `ReloadConfig` and `NotifyConfigChanged(name)` (for an in-place change of the cached document). Its `cause` (`Saved`, `Reloaded`, `Edited`, `Added` for a new file) lets a listener answer a save and not every edit. It comes on the main thread after `_writeMutex` is released, so a subscriber may call the manager, and reads its nodes and deserializers again.
 
 ## Reading values
 
@@ -57,7 +58,7 @@ A list of factory objects (widgets, runtime tests, log sinks, assert handlers) i
 
 ## Adding a config
 
-1. Drop `config/<Name>.xml`; it is found by name at the next start.
+1. Drop `config/<Name>.xml`; it is found by name at the next start, and a running watcher loads it at once.
 2. Read it with `MakeFromConfig<T>` or `GetConfig`; a name the engine reads in more than one place goes into `ConfigNames.h`.
 3. For typed editing in the Config Editor, register its type with `CookableConfig<T>` (`Cook/CLAUDE.md`, "Registering a config"); without it the editor shows the file as text.
 
