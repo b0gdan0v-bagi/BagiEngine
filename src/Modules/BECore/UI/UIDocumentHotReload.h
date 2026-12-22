@@ -27,6 +27,10 @@ namespace BECore {
         /// the path is not of `assets` or the file is gone
         [[nodiscard]] bool Reload(StringView path);
 
+        /// For PlaySession::Stop(), with the scenes and the history of their edits restored: drops the steps when a screen of the history's scene
+        /// changed during the Play, since its canvases are now built from another file than the steps address
+        void DropStepsAfterPlay();
+
     private:
         void TakeInFile(FileChange& change);
         /// The screens that canvases and the cache know and that a change of @p changed concerns
@@ -36,6 +40,7 @@ namespace BECore {
         const FileSystem& _fileSystem;
         ResourceManager& _resources;
         FileWatchHandle _watch;
+        Vector<PoolString> _rebuiltInPlay;  ///< screens that changed while the scenes were not edited; a path may repeat
     };
 
 }  // namespace BECore

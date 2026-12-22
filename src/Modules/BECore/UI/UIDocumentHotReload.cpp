@@ -1,5 +1,6 @@
 #include "UIDocumentHotReload.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -44,6 +45,17 @@ namespace BECore {
 
     void UIDocumentHotReload::StopWatching() {
         _watch.Reset();
+        _rebuiltInPlay.clear();
+    }
+
+    void UIDocumentHotReload::DropStepsAfterPlay() {
+        const Vector<PoolString> rebuilt = eastl::exchange(_rebuiltInPlay, {});
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ForEachCanvas([&](Scene& scene, UICanvasComponent& canvas) {
+            if (history.IsBoundTo(scene) && eastl::find(rebuilt.begin(), rebuilt.end(), canvas._source) != rebuilt.end()) {
+                history.DropSteps();
+            }
+        });
     }
 
     bool UIDocumentHotReload::Reload(StringView path) {
@@ -94,12 +106,18 @@ namespace BECore {
         const IntrusivePtr<IResource> loaded = _resources.LoadUncached(path);
         auto* const document = dynamic_cast<UIDocument*>(loaded.Get());
         UIScreenContent checked;
-        if (!document || !document->Instantiate(checked)) {
+        if (!document || document->IsBroken() || !document->Instantiate(checked)) {
             String error = Format("cannot reload the screen '{}', the old one stays", path.ToStringView());
             LOG_WARNING("UIDocumentHotReload: {}", error);
             change.ok = false;
             change.error = std::move(error);
             return;
+        }
+        // Noted by the screen, not by the canvas: the Stop may bring back one that the Play took away
+        const IntrusivePtr<IResource> shown = _resources.GetCache().Get(path);
+        const auto* const old = dynamic_cast<const UIDocument*>(shown.Get());
+        if (!CoreManager::GetPlaySession().IsEditing() && !(old && old->HasSameContent(*document))) {
+            _rebuiltInPlay.push_back(path);
         }
         _resources.Replace(path, loaded);
 

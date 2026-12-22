@@ -80,6 +80,9 @@ namespace BECore {
             },
             report);
         document->SetLinks(std::move(links));
+        if (report.broken || report.elements == 0) {
+            document->SetBroken();
+        }
         for (const UIWebIssue& issue : report.issues) {
             LOG_WARNING("UIWebDocumentLoader: '{}' {} line {}: {}", path.ToStringView(), issue.source, issue.line, issue.message);
         }

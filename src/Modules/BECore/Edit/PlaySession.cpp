@@ -11,6 +11,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
+#include <BECore/UI/UIDocumentHotReload.h>
 #include <BECore/UI/UIVars.h>
 
 namespace BECore {
@@ -66,6 +67,7 @@ namespace BECore {
         const bool restored = scenes == nullptr || _snapshot->Restore(*scenes);
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
         history.DropTrial();
+        CoreManager::GetUIDocumentHotReload().DropStepsAfterPlay();
         if (!restored) {
             history.MarkChangedOutside();
         }

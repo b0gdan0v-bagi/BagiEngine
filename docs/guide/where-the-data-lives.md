@@ -92,7 +92,7 @@ When a file changes while the app runs, the engine can read it again: [Config an
 
 A picture is read again too. Save it in your art tool while the app runs, and it is shown at once, in the editor and in a development build. The rectangle of a sprite in the library does not move with it.
 
-So are a screen file and a node file. Save a `.ui.xml`, a `.ui.html`, its style sheet or a node file while the app runs, in the editor or in a development build: the canvases that show the screen are built again, and the instances of the node file are made anew, also while the app plays. Only screens under `assets` are watched. The values in `UIVars` stay, but what code keeps only in an element or a component is lost with it. A `.ui.xml` or a node file that does not load is reported in the log, and the old one stays. An HTML screen is read as far as the engine understands it, with a warning for each mistake.
+So are a screen file and a node file. Save a `.ui.xml`, a `.ui.html`, its style sheet or a node file while the app runs, in the editor or in a development build: the canvases that show the screen are built again, and the instances of the node file are made anew, also while the app plays. Only screens under `assets` are watched. The values in `UIVars` stay, but what code keeps only in an element or a component is lost with it. A `.ui.xml` or a node file that does not load is reported in the log, and the old one stays. So does an HTML screen whose markup is broken (a tag left open or cut off) or that has no element; what the engine does not support in it is only a warning, and the rest is shown.
 
 ## A mistake in a file shows
 

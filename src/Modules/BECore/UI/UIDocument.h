@@ -38,6 +38,11 @@ namespace BECore {
          */
         bool Instantiate(UIScreenContent& content) const;
 
+        /// A `.ui.html` whose markup is not whole or that gives no element. It holds what could be read, which a first load shows and a reload refuses
+        [[nodiscard]] bool IsBroken() const {
+            return _broken;
+        }
+
         /**
          * @brief Whether the document was compiled with a file that is @p path or lies below it: a style sheet a `.ui.html` links, also one that does not exist yet
          */
@@ -56,6 +61,9 @@ namespace BECore {
         void SetFailed(PoolString path);
         /// The joined paths of the files the compile asked for, before SetLoaded()
         void SetLinks(Vector<String> links);
+        void SetBroken() {
+            _broken = true;
+        }
 
         /// The root element of the XML with no layout of its own
         [[nodiscard]] String GetContentText() const;
@@ -64,6 +72,7 @@ namespace BECore {
         PoolString _path;
         XmlConfig _config;
         ResourceState _state = ResourceState::Unloaded;
+        bool _broken = false;
     };
 
 }  // namespace BECore

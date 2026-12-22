@@ -243,7 +243,7 @@ namespace BECore {
             return *GetInstance()._nodeFileImages;
         }
 
-        /// Takes changed node files into the loaded scenes while those are edited (`Edit/CLAUDE.md`, "A changed node file"). Main thread only
+        /// Takes changed node files into the loaded scenes, edited or running (`Edit/CLAUDE.md`, "A changed node file"). Main thread only
         static NodeFileSync& GetNodeFileSync() {
             return *GetInstance()._nodeFileSync;
         }

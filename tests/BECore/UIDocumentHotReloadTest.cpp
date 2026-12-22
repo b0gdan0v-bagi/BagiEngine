@@ -1,3 +1,4 @@
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -80,6 +81,7 @@ namespace BECore::Tests {
             CoreManager::GetUIInput().GetTextInput().Blur();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
+            CoreManager::GetPlaySession().Reset();
             CoreManager::GetSceneEditHistory().Clear();
             CoreManager::GetUIVars().Clear();
             CoreManager::GetResourceManager().ClearCache();
@@ -280,6 +282,23 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(UIDocumentHotReloadTest, ABrokenWebScreenIsReportedAndTheOldOneStays) {
+        Write("screen.ui.html", R"(<div id="Box" style="width: 40px; height: 40px"></div>)");
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas(kWebScreen));
+        const UIElement* const old = &El("Box");
+
+        for (const StringView broken : {StringView(""), StringView(R"(<div id="Bo)"), StringView(R"(<div id="Box"><div id="Inner"></div>)")}) {
+            Write("screen.ui.html", broken);
+            const Vector<AppliedFileChange> applied = _watcher.Apply();
+            Draw();
+
+            ASSERT_EQ(applied.size(), 1u);
+            EXPECT_FALSE(applied.front().ok);
+            EXPECT_FALSE(applied.front().error.empty());
+            EXPECT_EQ(&El("Box"), old);
+        }
+    }
+
     TEST_F(UIDocumentHotReloadTest, AScreenThatFailedAtTheFirstLoadAppearsWhenTheFileIsFixed) {
         Write("screen.ui.xml", "<ui><elements>");
         ASSERT_NO_FATAL_FAILURE(LoadCanvas());
@@ -368,6 +387,23 @@ namespace BECore::Tests {
 
         Write("screen.ui.xml", Screen(Panel("New", 10)));
         Deliver();
+
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(history.IsDirty()) << "what was not saved stays so";
+    }
+
+    TEST_F(UIDocumentHotReloadTest, AScreenRebuiltDuringAPlayDropsTheStepsFromBeforeItAtTheStop) {
+        Write("screen.ui.xml", Screen(Panel("Old", 10)));
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas());
+        PlaySession& play = CoreManager::GetPlaySession();
+        play.BeginEditing();
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        ASSERT_TRUE(history.AddNode(MainScene(), "Placed"_intern));
+
+        play.Play(true);
+        Write("screen.ui.xml", Screen(Panel("Old", 10) + Panel("More", 100)));
+        Deliver();
+        play.Stop();
 
         EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
         EXPECT_TRUE(history.IsDirty()) << "what was not saved stays so";

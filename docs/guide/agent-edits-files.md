@@ -226,7 +226,7 @@ Not every file is edited the same way. In plain words:
 - It does not write outside the project: a path outside it is refused.
 - It does not make a file. `doc_open` opens an existing one: an app with no `UIStrings.xml` has no strings document until you add the first file.
 - It does not touch what a document refuses: the `variants` of a screen, a field the class marks read-only, the versions in `project.xml`.
-- It does not reload the running app after a save. A screen, strings and fonts are read again when the app starts.
+- It does not restart the running app. A saved screen or node file shows at once in the editor and in a development build; strings and fonts are read again only when the app starts.
 
 ## Run it
 
