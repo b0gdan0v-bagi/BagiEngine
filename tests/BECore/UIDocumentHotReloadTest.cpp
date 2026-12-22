@@ -13,6 +13,7 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIDocumentHotReload.h>
 #include <BECore/UI/UIDropdown.h>
+#include <BECore/UI/UIFileDocumentSource.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/EngineEnvironment.h>
@@ -46,7 +47,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// One canvas over a content root of the test's own, watched over a fake backend and mounted for the loaders too
+    /// One canvas over a content root of the test's own, watched over a fake backend and mounted as a layer of the engine's `assets`
     class UIDocumentHotReloadTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -70,10 +71,9 @@ namespace BECore::Tests {
 
             _fileSystem.AddContentRoot(_base / "root");
             _fileSystem.Initialize();
-            _hotReload = MakeUnique<UIDocumentHotReload>(_fileSystem, CoreManager::GetResourceManager());
             _backend = New<FakeFileWatchBackend>();
             _watcher.Start(_backend);
-            _hotReload->StartWatching(_watcher);
+            CoreManager::GetUIDocumentHotReload().StartWatching(_watcher);
         }
 
         void TearDown() override {
@@ -84,8 +84,8 @@ namespace BECore::Tests {
             CoreManager::GetUIVars().Clear();
             CoreManager::GetResourceManager().ClearCache();
             CoreManager::GetRendererManager().SetRenderer({});
+            CoreManager::GetUIDocumentHotReload().StopWatching();
             _watcher.Stop();
-            _hotReload.reset();
             if (_mounted) {
                 FileSystem& engine = CoreManager::GetFileSystem();
                 engine.Unmount(MountPoints::assets);
@@ -110,6 +110,21 @@ namespace BECore::Tests {
             _watcher.Update(_now);
             _now += 1.0;
             _watcher.Update(_now);
+        }
+
+        /// A `doc_set` of the name of the first element of the screen and its `doc_save`; the notes of the save
+        Vector<String> SaveScreenWithName(const char* name) {
+            UIFileDocumentSource screens(_fileSystem, CoreManager::GetResourceManager(), [this] { return &MainScene(); });
+            const std::expected<ContentDocument*, ControlError> opened = screens.Open(kScreen);
+            if (!opened || *opened == nullptr) {
+                ADD_FAILURE() << "the screen does not open";
+                return {};
+            }
+            ContentDocument& document = **opened;
+            EXPECT_TRUE(document.Set(ContentAddress{.path = "elements[0].name"}, PropertyValue(String(name))).has_value());
+            std::expected<Vector<String>, ControlError> notes = document.Save();
+            EXPECT_TRUE(notes.has_value());
+            return notes ? std::move(*notes) : Vector<String>{};
         }
 
         /// What the platform reports for the file, taken and delivered past the settle window, and a frame after it
@@ -181,7 +196,6 @@ namespace BECore::Tests {
         FileSystem _fileSystem;
         FileWatcher _watcher{_fileSystem};
         IntrusivePtr<FakeFileWatchBackend> _backend;
-        UniquePtr<UIDocumentHotReload> _hotReload;
         IntrusivePtr<RecordingRenderer> _renderer;
         IntrusivePtr<SceneManager> _manager;
         IntrusivePtr<UICanvasComponent> _canvas;
@@ -357,6 +371,27 @@ namespace BECore::Tests {
 
         EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
         EXPECT_TRUE(history.IsDirty()) << "what was not saved stays so";
+    }
+
+    TEST_F(UIDocumentHotReloadTest, ASaveOfTheScreenDocumentRebuildsTheCanvasAtTheCall) {
+        Write("screen.ui.xml", Screen(Panel("Old", 10)));
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas());
+
+        const Vector<String> notes = SaveScreenWithName("Saved");
+
+        EXPECT_TRUE(notes.empty());
+        EXPECT_EQ(Roots(), "Saved Inline");
+    }
+
+    TEST_F(UIDocumentHotReloadTest, ASaveWithNoWatchNotesTheCanvasesThatKeepTheOldElements) {
+        Write("screen.ui.xml", Screen(Panel("Old", 10)));
+        ASSERT_NO_FATAL_FAILURE(LoadCanvas());
+        CoreManager::GetUIDocumentHotReload().StopWatching();
+
+        const Vector<String> notes = SaveScreenWithName("Saved");
+
+        EXPECT_EQ(notes.size(), 1u);
+        EXPECT_EQ(Roots(), "Old Inline");
     }
 
 }  // namespace BECore::Tests

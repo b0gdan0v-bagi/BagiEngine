@@ -140,6 +140,8 @@ namespace BECore {
 
         /// Forgets the selected canvas element (the node changed or the scene was replaced)
         void ResetUISelection();
+        /// Drops the selected element when the canvas of its node holds it no longer: a changed screen file (`UIDocumentHotReload`) makes the elements anew
+        void DropRemovedUIElement();
 
         /**
          * @brief Runs `scene.save` (only with unsaved changes, so the Save button's command does nothing while it is disabled; in remote mode the program's), `edit.undo` and

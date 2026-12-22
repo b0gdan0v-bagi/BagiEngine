@@ -2,10 +2,12 @@
 
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIDocumentHotReload.h>
 #include <BECore/UI/UIFileDocument.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <EASTL/algorithm.h>
@@ -112,6 +114,10 @@ namespace BECore {
     }
 
     void UIFileDocumentSource::OnSaved(PoolString path, Vector<String>& notes) {
+        // At the call, since the watch may be late or lose it
+        if (CoreManager::GetUIDocumentHotReload().Reload(path.ToStringView())) {
+            return;
+        }
         _resources.Evict(path.ToStringView());
         Scene* const scene = _activeScene ? _activeScene() : nullptr;
         if (scene == nullptr) {

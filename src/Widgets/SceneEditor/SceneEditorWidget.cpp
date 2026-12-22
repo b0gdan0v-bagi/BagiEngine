@@ -407,6 +407,7 @@ namespace BECore {
             read.nodes.push_back(DescribeSelectedNode(*nodes[at]));
         }
         const SceneNode* const primary = _selection.Primary();
+        DropRemovedUIElement();
         if (primary != nullptr && primary == _uiSelectionNode && _selectedUIElement) {
             read.hasUIElement = true;
             read.uiNode = read.nodes.back().path;
@@ -929,6 +930,7 @@ namespace BECore {
     }
 
     void SceneEditorWidget::AnnounceUIElement(const Scene* scene) {
+        DropRemovedUIElement();
         const SceneNode* const node = _hierarchy.selected;
         // The inspector drops a UI selection that belongs to another node only when it draws, so the pair is checked here as well
         const UIElement* const element = node != nullptr && node == _uiSelectionNode ? _selectedUIElement.Get() : nullptr;
@@ -1131,6 +1133,17 @@ namespace BECore {
         _selectedUIElement = nullptr;
         _inexactUIElement = nullptr;
         _uiSelectionNode = nullptr;
+    }
+
+    void SceneEditorWidget::DropRemovedUIElement() {
+        // The node is read only while it is the selected one, which is known to be alive
+        if (!_selectedUIElement || _uiSelectionNode == nullptr || _uiSelectionNode != _hierarchy.selected) {
+            return;
+        }
+        const IntrusivePtr<UICanvasComponent> canvas = _uiSelectionNode->GetComponent<UICanvasComponent>();
+        if (!canvas || !canvas->GetRoot().HasInSubtree(*_selectedUIElement)) {
+            ResetUISelection();
+        }
     }
 
     bool SceneEditorWidget::RenderUIElements(UICanvasComponent& canvas) {
