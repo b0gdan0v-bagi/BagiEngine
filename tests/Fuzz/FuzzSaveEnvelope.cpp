@@ -1,8 +1,10 @@
 #include <BECore/File/File.h>
 #include <BECore/Save/SaveGame.h>
+#include <BECore/Save/ScriptStore.h>
 #include <Common/NativePath.h>
 #include <Fuzz/FuzzProbeAccess.h>
 #include <Fuzz/FuzzTargets.h>
+#include <cmath>
 #include <random>
 
 namespace BECore::Fuzz {
@@ -10,6 +12,7 @@ namespace BECore::Fuzz {
     namespace {
 
         constexpr StringView kSlot = "fuzz";
+        constexpr StringView kStoreSlot = "store";
 
         /// The game the loads below belong to; a seed of another game is a refusal
         constexpr SaveSchema kSchema = kFuzzSaveSchema;
@@ -109,35 +112,92 @@ namespace BECore::Fuzz {
             }
         }
 
+        /// The same bytes as the file of the script store: what it reads is within its limits and survives its own writer
+        void CheckScriptStore(SaveGameService& service, const Vector<uint8_t>& bytes) {
+            FUZZ_CHECK(service.WriteSlot(kStoreSlot, bytes).has_value());
+            const auto resolve = [&service] { return ScriptStoreLocation{service.GetDirectory(), String(kStoreSlot)}; };
+
+            ScriptStore store;
+            store.SetLocationResolver(resolve);
+            FUZZ_CHECK(store.GetValues().size() <= ScriptStoreLimits::kMaxValues);
+            for (const auto& [name, value] : store.GetValues()) {
+                FUZZ_CHECK(!name.empty() && name.size() <= ScriptStoreLimits::kMaxNameBytes);
+                const double* number = std::get_if<double>(&value);
+                FUZZ_CHECK(number == nullptr || std::isfinite(*number));
+                const String* text = std::get_if<String>(&value);
+                FUZZ_CHECK(text == nullptr || text->size() <= ScriptStoreLimits::kMaxTextBytes);
+            }
+
+            // Reading alone writes nothing, a damaged file included
+            store.Flush(WriteDurability::Flushed);
+            const auto stored = service.ReadSlot(kStoreSlot);
+            FUZZ_CHECK(stored.has_value() && *stored == bytes);
+
+            if (store.GetValues().empty()) {
+                FUZZ_CHECK(store.Set(kStoreSlot, true).has_value());
+            } else {
+                const String first = store.GetValues().begin()->first;
+                FUZZ_CHECK(store.Remove(first));
+            }
+            store.Flush(WriteDurability::Flushed);
+            ScriptStore again;
+            again.SetLocationResolver(resolve);
+            FUZZ_CHECK(again.GetValues() == store.GetValues());
+        }
+
     }  // namespace
 
     void FuzzSaveEnvelope(const uint8_t* data, size_t size) {
         SaveGameService& service = Workspace().Service();
-        CheckSlot(service, Vector<uint8_t>(data, data + size));
+        const Vector<uint8_t> bytes(data, data + size);
+        CheckSlot(service, bytes);
+        CheckScriptStore(service, bytes);
 
         const Vector<uint8_t> repaired = WithTrueBinaryHeader(data, size);
         if (!repaired.empty()) {
             CheckSlot(service, repaired);
+            CheckScriptStore(service, repaired);
         }
     }
 
-    Vector<uint8_t> MakeSaveFileBytes(StringView game, uint32_t version) {
-        const String tag = Format("{:08x}", std::random_device{}());
-        const Path temp = Tests::SystemTempFolder();
-        FUZZ_CHECK(!temp.Empty());
-        const Path directory = temp / Format("BagiFuzzSeed_{}", tag);
-        Vector<uint8_t> bytes;
-        {
-            FileSystem fileSystem;
-            SaveGameService service(fileSystem);
-            if (service.Initialize(directory) && service.Save(kSlot, SaveSchema{game, version, version}, MakeFilledProbe()).has_value()) {
-                if (auto read = service.ReadSlot(kSlot); read.has_value()) {
-                    bytes = std::move(*read);
+    namespace {
+
+        /// The bytes of the slot kSlot after @p write put it into an empty folder of its own
+        Vector<uint8_t> WrittenSlotBytes(FunctionRef<void(SaveGameService&)> write) {
+            const String tag = Format("{:08x}", std::random_device{}());
+            const Path temp = Tests::SystemTempFolder();
+            FUZZ_CHECK(!temp.Empty());
+            const Path directory = temp / Format("BagiFuzzSeed_{}", tag);
+            Vector<uint8_t> bytes;
+            {
+                FileSystem fileSystem;
+                SaveGameService service(fileSystem);
+                if (service.Initialize(directory)) {
+                    write(service);
+                    if (auto read = service.ReadSlot(kSlot); read.has_value()) {
+                        bytes = std::move(*read);
+                    }
                 }
             }
+            [[maybe_unused]] const auto ignored = RemoveTree(directory);
+            return bytes;
         }
-        [[maybe_unused]] const auto ignored = RemoveTree(directory);
-        return bytes;
+
+    }  // namespace
+
+    Vector<uint8_t> MakeSaveFileBytes(StringView game, uint32_t version) {
+        return WrittenSlotBytes([&](SaveGameService& service) { FUZZ_CHECK(service.Save(kSlot, SaveSchema{game, version, version}, MakeFilledProbe()).has_value()); });
+    }
+
+    Vector<uint8_t> MakeScriptStoreFileBytes() {
+        return WrittenSlotBytes([](SaveGameService& service) {
+            ScriptStore store;
+            store.SetLocationResolver([&service] { return ScriptStoreLocation{service.GetDirectory(), String(kSlot)}; });
+            FUZZ_CHECK(store.Set("muted", true).has_value());
+            FUZZ_CHECK(store.Set("best", 1234.5).has_value());
+            FUZZ_CHECK(store.Set("player", StringView("Ann")).has_value());
+            store.Flush(WriteDurability::Flushed);
+        });
     }
 
 }  // namespace BECore::Fuzz

@@ -53,6 +53,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureHotReload.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneControl.h>
@@ -129,7 +130,7 @@ namespace BECore {
           _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
           _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
           _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
-          _controlService(MakeUnique<ControlService>()) {}
+          _controlService(MakeUnique<ControlService>()), _scriptStore(MakeUnique<ScriptStore>()) {}
 
     CoreManager::~CoreManager() = default;
 
@@ -375,6 +376,7 @@ namespace BECore {
             BE_PROFILE_SCOPE("Draw widgets");
             _widgetManager->DrawAll();  // ImGui::Render; the present follows in Application (RenderPresentEvent)
         }
+        _scriptStore->Flush(WriteDurability::Flushed);  // no disk sync in a frame
         _poolStringMonitor->EndFrame();
     }
 
@@ -414,6 +416,7 @@ namespace BECore {
         _controlService->Drain();
         _nodeFileSync->Update();
         _audioManager->Update(0.0f);  // the manual clock between steps: the music is still fed, its fades wait for game time
+        _scriptStore->Flush(WriteDurability::Flushed);
 #if !PLATFORM_WEB
         // Not in a page: it posts its requests from this very thread, so a wait could not be woken and would only hold the page up
         if (!_controlService->IsStepDue()) {
@@ -507,6 +510,7 @@ namespace BECore {
         _tweenManager->Clear();     // no callbacks: the scenes and what the setters point at may be going away
         _drawWriteLedger->Clear();  // it holds elements of canvases
         _audioManager->Shutdown();  // a backend still open here (none closed it at the clean-up) is closed before the task system goes
+        _scriptStore->Flush(WriteDurability::Synced);
         _controlService->Shutdown();
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();

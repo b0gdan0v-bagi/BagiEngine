@@ -58,6 +58,7 @@ namespace BECore {
     class MaterialDocumentSource;
     class SceneEditHistory;
     class SceneManager;
+    class ScriptStore;
     class ShaderCache;
     class ShaderLibrary;
     class ShaderReloader;
@@ -269,6 +270,11 @@ namespace BECore {
             return *GetInstance()._audioManager;
         }
 
+        /// The values scripts keep between launches (`Save/CLAUDE.md`, "The script store"); in memory only until the application says where. Main thread only
+        static ScriptStore& GetScriptStore() {
+            return *GetInstance()._scriptStore;
+        }
+
         static UIInput& GetUIInput() {
             return *GetInstance()._uiInput;
         }
@@ -441,6 +447,7 @@ namespace BECore {
         UniquePtr<FrameStatsCollector> _frameStats;
         UniquePtr<PoolStringMonitor> _poolStringMonitor;  // before _controlService, whose methods read it
         UniquePtr<ControlService> _controlService;
+        UniquePtr<ScriptStore> _scriptStore;
         UniquePtr<SceneDocumentSource> _sceneDocuments;           // after the services it refers to; made with the control methods
         UniquePtr<ContentDocumentsHandle> _sceneDocumentsHandle;  // after its source, and so after ContentDocuments
         UniquePtr<NodeFileDocumentSource> _nodeFileDocuments;     // after the services it refers to; made with the control methods

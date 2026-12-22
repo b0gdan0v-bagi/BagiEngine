@@ -16,6 +16,7 @@
 #include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatchSetting.h>
+#include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Logger/ConsoleSink.h>
@@ -31,6 +32,8 @@
 #include <BECore/Profiler/ProfilerToggle.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Save/SaveStorage.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/PlayPause.h>
@@ -93,6 +96,20 @@ namespace BECore {
             }
             LOG_INFO("Content overlay: editor writes go to {}", CoreManager::GetFileSystem().GetContentOverlay().View());
             return true;
+        }
+
+        /// Says where the values of scripts live; @p sessionRun is a run with --record or --replay. Asked at the first use, not now
+        void PlaceScriptStore(bool sessionRun) {
+            CoreManager::GetScriptStore().SetLocationResolver([sessionRun] {
+                const CommandLine& commandLine = CoreManager::GetCommandLine();
+                const FileSystem& fileSystem = CoreManager::GetFileSystem();
+                const ScriptStoreSurroundings surroundings{.sessionRun = sessionRun,
+                                                           .webDirectory = PersistentSaveDirectory(),
+                                                           .contentOverlay = commandLine.Find(kContentOverlayFlag) ? fileSystem.GetContentOverlay() : Path(),
+                                                           .projectFolder = fileSystem.GetProjectFolder(),
+                                                           .programPath = commandLine.GetProgramPath()};
+                return ResolveScriptStoreLocation(surroundings, [](const char* application) { return PackageUserDirectory(application); });
+            });
         }
 
         /// The last step of every shutdown: writes the trace and delivers the log
@@ -262,13 +279,16 @@ namespace BECore {
         CoreManager::GetInstance().StartFileWatching({}, watchFiles);
         LOG_INFO("File watching: {}", watchFiles ? "on" : "off");
 
+        const bool sessionRun = !controlSettings->replayPath.empty() || CoreManager::GetCommandLine().Find(kRecordArgument).has_value();
+        PlaceScriptStore(sessionRun);  // before the scenes load: their scripts may ask at once
+
         CoreManager::GetInstance().OnApplicationInit({}, config._mode);
 
         // A program with the editor starts with its scenes edited. The Play mode plays them without being asked, a replay or a recording needs the app too
         if constexpr (kEditorBuilt) {
             PlaySession& play = CoreManager::GetPlaySession();
             play.BeginEditing();
-            if (!controlSettings->replayPath.empty() || CoreManager::GetCommandLine().Find(kRecordArgument)) {
+            if (sessionRun) {
                 play.RequestPlay();
             }
         }
