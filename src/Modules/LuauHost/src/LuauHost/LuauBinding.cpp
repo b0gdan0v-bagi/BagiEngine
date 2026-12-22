@@ -1,5 +1,7 @@
 #include "LuauBinding.h"
 
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/TypeRegistry.h>
@@ -97,6 +99,42 @@ namespace BECore {
         lua_pushcfunction(state, &Shell<&LuauBinding::Set>, "bagi.set");
         lua_setfield(state, -2, "set");
         lua_setglobal(state, "bagi");
+
+        lua_createtable(state, 0, 2);
+        lua_pushcfunction(state, &Shell<&LuauBinding::InputDown>, "input.down");
+        lua_setfield(state, -2, "down");
+        lua_pushcfunction(state, &Shell<&LuauBinding::InputAxis>, "input.axis");
+        lua_setfield(state, -2, "axis");
+        lua_setglobal(state, "input");
+    }
+
+    int LuauBinding::InputDown(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 2);
+        if (!lua_istable(state, 1) || !name) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "input:down takes the name of an action");
+        }
+        const InputMap& map = CoreManager::GetInputMap();
+        // Found, never interned: a script could fill the pool with names that are mapped to nothing
+        const Optional<PoolString> action = PoolString::Find(*name);
+        if (!action || !map.HasAction(*action)) {
+            return PushError(state, kRaise, ScriptStatus::not_found, Format("there is no action '{}'", ShownName(*name)));
+        }
+        lua_pushboolean(state, map.IsDown(*action));
+        return 1;
+    }
+
+    int LuauBinding::InputAxis(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 2);
+        if (!lua_istable(state, 1) || !name) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "input:axis takes the name of an axis");
+        }
+        const InputMap& map = CoreManager::GetInputMap();
+        const Optional<PoolString> axis = PoolString::Find(*name);
+        if (!axis || !map.HasAxis(*axis)) {
+            return PushError(state, kRaise, ScriptStatus::not_found, Format("there is no axis '{}'", ShownName(*name)));
+        }
+        lua_pushnumber(state, map.GetAxis(*axis));
+        return 1;
     }
 
     int LuauBinding::PushInstanceMethods(lua_State* state, uint32_t id) {
