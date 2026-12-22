@@ -252,6 +252,9 @@ namespace BECore {
             }
             if (!takes) {
                 view->StopUserMotion();
+            }
+            if (view->rect.IsEmpty()) {
+                view->FinishGlide();  // no picture to glide over, and no frame would ever end it
             } else if (view->Advance(seconds)) {
                 next = now;
             }

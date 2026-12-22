@@ -74,6 +74,11 @@ namespace BECore {
         }
     }
 
+    void UIScrollView::FinishGlide() {
+        _model.FinishGlide();
+        Present();
+    }
+
     Pair<float, float> UIScrollView::MeasureThumb() const {
         const float track = _viewExtent - 2.0f * kThumbMargin;
         if (scrollBar == UIScrollBarMode::Never || GetMaxOffset() <= 0.0f || rect.IsEmpty() || track <= 0.0f) {
@@ -145,7 +150,7 @@ namespace BECore {
             return {};
         }
         _barOpacity = 0.0f;
-        if (!_stirredAt || GetMaxOffset() <= 0.0f) {
+        if (!_stirredAt || GetMaxOffset() <= 0.0f || rect.IsEmpty()) {
             return {};
         }
         const double idle = now - *_stirredAt;

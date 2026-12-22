@@ -80,8 +80,8 @@ namespace BECore {
         [[nodiscard]] bool IsTransitioning(double now) const;
 
         /// Moves the scroll views the last layout found over @p seconds, their content with them, and their bars to the game time @p now; one that cannot scroll (`UIScrollView::TakesScroll`, or
-        /// an element above it is disabled) loses what the pointer left moving. @return the game time the next frame of theirs is at (@p now while one moves or is dragged), nothing when
-        /// they rest
+        /// an element above it is disabled) loses what the pointer left moving, and one with no rect is at the target of its glide at once. @return the game time the next frame of theirs is at
+        /// (@p now while one moves or is dragged), nothing when they rest
         [[nodiscard]] Optional<double> AdvanceScrolls(float seconds, double now);
 
         /// Ends the drag and the inertia of every scroll view (`UIScrollView::StopUserMotion`)

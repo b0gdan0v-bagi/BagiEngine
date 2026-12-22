@@ -11,7 +11,7 @@ namespace BECore {
 
         /// The point of @p snapPoints, the ends of [0, @p maxOffset] among them, nearest to @p offset
         float Nearest(Span<const float> snapPoints, float maxOffset, float offset) {
-            float best = offset - 0.0f <= maxOffset - offset ? 0.0f : maxOffset;
+            float best = offset <= maxOffset - offset ? 0.0f : maxOffset;
             for (const float point : snapPoints) {
                 const float cut = std::clamp(UIBounds::Bound(point), 0.0f, maxOffset);
                 if (std::abs(cut - offset) < std::abs(best - offset)) {
@@ -96,6 +96,12 @@ namespace BECore {
 
     void UIScrollModel::Stop() {
         Rest(_offset);
+    }
+
+    void UIScrollModel::FinishGlide() {
+        if (_phase == UIScrollPhase::Glide) {
+            Rest(Cut(_target));
+        }
     }
 
     void UIScrollModel::BeginDrag() {

@@ -124,6 +124,9 @@ namespace BECore {
         /// Ends a drag (also of the thumb) and what one left moving; a glide of the wheel or of `ScrollTo` goes on
         void StopUserMotion();
 
+        /// Puts a glide at its target at once
+        void FinishGlide();
+
         /// The pointer took the thumb: a motion ends and the offset is the pointer's until `EndThumbDrag`
         void BeginThumbDrag();
         /// The pointer is @p along units from where it took the thumb, along the axis: the thumb follows, cut to its track (no rubber band). Nothing unless the thumb is held

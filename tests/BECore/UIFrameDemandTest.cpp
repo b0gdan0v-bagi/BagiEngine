@@ -267,6 +267,39 @@ namespace BECore::Tests {
         EXPECT_EQ(loop.Run(kLongSeconds), 0);
     }
 
+    TEST_F(UIFrameDemandTest, AViewHiddenDuringAGlideLetsTheLoopSleep) {
+        FrameLoopHarness loop(kScene);
+        ASSERT_NO_FATAL_FAILURE(Start(loop));
+        const auto canvas = Canvas("Hud"_intern);
+        ASSERT_TRUE(canvas);
+        UIScrollView& list = Require(canvas->GetRoot().FindByName("List"_intern)->AsScrollView());
+
+        ASSERT_NO_FATAL_FAILURE(InAFrame(loop, [] { CoreManager::GetUIInput().DispatchMouseWheel(WheelTurn(650.0f, 60.0f, 0.0f, -1.0f)); }));
+        ASSERT_TRUE(list.GetMotion().IsMoving());
+        ASSERT_NO_FATAL_FAILURE(InAFrame(loop, [canvas] { canvas->SetElementVisible("List"_intern, false); }));
+        (void)loop.Run(kLongSeconds);
+
+        EXPECT_EQ(loop.Run(kLongSeconds), 0);
+        EXPECT_FALSE(list.GetMotion().IsMoving());
+        EXPECT_EQ(list.GetOffset(), UIScrollModel::kWheelStep) << "it is where the wheel sent it";
+    }
+
+    TEST_F(UIFrameDemandTest, AnAnimatedScrollOfADisabledViewReachesItsTarget) {
+        constexpr float kTarget = 300.0f;
+        FrameLoopHarness loop(kScene);
+        ASSERT_NO_FATAL_FAILURE(Start(loop));
+        const auto canvas = Canvas("Hud"_intern);
+        ASSERT_TRUE(canvas);
+        UIScrollView& list = Require(canvas->GetRoot().FindByName("List"_intern)->AsScrollView());
+
+        list.groupDisabled = true;
+        list.ScrollTo(kTarget, true);
+        (void)loop.Run(kLongSeconds);
+
+        EXPECT_EQ(list.GetOffset(), kTarget);
+        EXPECT_EQ(loop.Run(kLongSeconds), 0);
+    }
+
     TEST_F(UIFrameDemandTest, TheTrackerNamesTheMomentItChangesByItself) {
         const auto element = New<UIElement>();
         UITooltip::Tracker tracker;

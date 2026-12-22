@@ -89,16 +89,6 @@ namespace BECore::Tests {
 
         constexpr float kPageMax = 910.0f;
 
-        SDL_MouseWheelEvent WheelAt(Vec2 at, float dx, float dy) {
-            SDL_MouseWheelEvent event{};
-            event.type = SDL_EVENT_MOUSE_WHEEL;
-            event.mouse_x = at.x;
-            event.mouse_y = at.y;
-            event.x = dx;
-            event.y = dy;
-            return event;
-        }
-
         class UIScrollInputTest : public UISceneFixture {
         protected:
             void SetUp() override {
@@ -181,7 +171,7 @@ namespace BECore::Tests {
             }
 
             void Turn(Vec2 at, float dx, float dy) {
-                CoreManager::GetUIInput().DispatchMouseWheel(WheelAt(at, dx, dy));
+                CoreManager::GetUIInput().DispatchMouseWheel(WheelTurn(at.x, at.y, dx, dy));
                 Step();
                 Settle();
             }
@@ -338,7 +328,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(UIScrollInputTest, APressDuringAWheelGlideStopsItAndPresses) {
-        CoreManager::GetUIInput().DispatchMouseWheel(WheelAt(kTail, 0.0f, -0.25f));
+        CoreManager::GetUIInput().DispatchMouseWheel(WheelTurn(kTail.x, kTail.y, 0.0f, -0.25f));
         Step();
         ASSERT_TRUE(View("Page").GetMotion().IsMoving());
         const float stopped = View("Page").GetOffset();
@@ -428,6 +418,26 @@ namespace BECore::Tests {
         _canvas->_visible = true;
         Step(5);
         EXPECT_EQ(View("Page").GetOffset(), offset);
+    }
+
+    TEST_F(UIScrollInputTest, ADisabledViewIsCutToContentThatShrank) {
+        UIScrollView& page = View("Page");
+        page.ScrollTo(kPageMax);
+        page.groupDisabled = true;
+        ASSERT_TRUE(_canvas->SetElementVisible("Row"_intern, false));
+        Step();
+        EXPECT_GT(page.GetOffset(), 0.0f);
+        EXPECT_LT(page.GetMaxOffset(), kPageMax);
+        EXPECT_LE(page.GetOffset(), page.GetMaxOffset());
+
+        // Nor is one left past an end that is disabled while dragged there
+        page.groupDisabled = false;
+        DragHeld(kTail, {kTail.x, kTail.y - 100.0f});
+        ASSERT_GT(page.GetOffset(), page.GetMaxOffset());
+        page.groupDisabled = true;
+        Step();
+        EXPECT_FLOAT_EQ(page.GetOffset(), page.GetMaxOffset());
+        Up({kTail.x, kTail.y - 100.0f});
     }
 
     TEST_F(UIScrollInputTest, AnAnimatedScrollGlidesToItsTarget) {

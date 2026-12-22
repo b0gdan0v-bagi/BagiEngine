@@ -71,6 +71,9 @@ namespace BECore {
         /// Ends a drag or a motion where it is, also outside the range
         void Stop();
 
+        /// Ends a glide at its target; a drag and any other motion go on
+        void FinishGlide();
+
         /// Holds the offset where it is, ending a motion; `Drag` moves it
         void BeginDrag();
 
