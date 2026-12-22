@@ -47,3 +47,16 @@ How an offset moves is `UIScrollModel`, pure and one axis, held by the view; its
 - The wheel glides to a target that further notches move on; a notch is one item with `snap`, parts of a notch add up to it.
 - With `snap` a release goes to the point nearest to where the fling would end. The layout finds the points (the visible direct children); both ends of the range are points too, so the last items can be reached whole.
 - An offset left outside the range at rest (the content shrank) is cut by the next `Advance`.
+
+## Pointer and wheel
+
+`UIScrollGesture`, a member of the canvas, picks the view. The views of a gesture are those from the element under the pointer up to the popup that holds it, or to the root; a disabled, hidden or transition-locked one is none of them.
+
+- A press that stays within the slop is the element's as ever. Past it, the innermost view whose axis is the direction of the move and whose content is larger than it takes the drag: the pressed element is let go with no click. A view keeps its drag at its end (it bounces), it does not hand it to an outer one.
+- A component that uses a drag keeps it (`UIComponent::ClaimsDrag`): a slider sideways, a text field that is typed into sideways. The slider has set its value at the press already.
+- A press on a view that moves on after a release stops it and presses nothing; a wheel glide is stopped and the press goes on.
+- While a view is tracked, another pointer's events are consumed and do nothing.
+- The wheel goes to the innermost view that can still move that way. A vertical one takes `dy`, a horizontal one `dx`, and `dy` too when no vertical view of the chain has content larger than it. The values are SDL's, so the system's natural scrolling stays.
+- A wheel over an open popup does not move what holds it; a view that starts to move closes a popup it is not inside.
+- The draw moves the views by the game time of the frame (a paused game has no inertia, a drag still follows) and asks for the next one while one moves. A canvas that takes no input, and a view that is hidden, disabled or locked, lose the drag and the inertia.
+- `ScrollTo` / `ScrollToItem` with `animated` glide and wake the loop by themselves.

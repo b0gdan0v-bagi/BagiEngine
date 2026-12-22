@@ -172,6 +172,12 @@ namespace BECore {
         /// Whether @p searched is this element or lies below it
         [[nodiscard]] bool HasInSubtree(const UIElement& searched) const;
 
+        /// Appends the elements from this one down to @p searched to @p path; nothing and false when it is not this element or below it
+        bool FindPathTo(const UIElement& searched, Vector<IntrusivePtr<UIElement>>& path);
+
+        /// A component uses a drag of this direction that begins here (`UIComponent::ClaimsDrag`)
+        [[nodiscard]] bool ClaimsDrag(bool horizontal) const;
+
         /// The first component of type T, null when there is none
         template <typename T>
         [[nodiscard]] T* GetComponent() const {

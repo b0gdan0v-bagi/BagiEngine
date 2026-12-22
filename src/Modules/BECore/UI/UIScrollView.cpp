@@ -1,5 +1,6 @@
 #include "UIScrollView.h"
 
+#include <BECore/Time/FrameWake.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <Generated/UIScrollView.gen.hpp>
 
@@ -27,18 +28,57 @@ namespace BECore {
         return excess > kFitTolerance ? excess : 0.0f;
     }
 
-    void UIScrollView::ScrollTo(float offset) {
-        _model.Jump(offset);
+    void UIScrollView::ScrollTo(float offset, bool animated) {
+        const float before = _model.GetOffset();
+        if (animated) {
+            _model.AnimateTo(offset);
+        } else {
+            _model.Jump(offset);
+        }
+        Present();
+        if (_model.IsMoving() || _model.GetOffset() != before) {
+            WakeMainLoop();  // no event asked for this frame
+        }
+    }
+
+    void UIScrollView::BeginDrag() {
+        _model.BeginDrag();
+    }
+
+    void UIScrollView::Drag(float delta) {
+        _model.Drag(delta);
         Present();
     }
 
-    void UIScrollView::ScrollToItem(size_t index) {
+    void UIScrollView::EndDrag() {
+        _model.EndDrag(GetSnapPoints());
+        Present();
+    }
+
+    void UIScrollView::Wheel(float notches) {
+        _model.Wheel(notches, GetSnapPoints());
+        Present();
+    }
+
+    bool UIScrollView::Advance(float seconds) {
+        const bool moving = _model.Advance(seconds);
+        Present();
+        return moving;
+    }
+
+    void UIScrollView::StopUserMotion() {
+        if (_model.IsDragging() || _model.IsCoasting()) {
+            _model.Stop();
+        }
+    }
+
+    void UIScrollView::ScrollToItem(size_t index, bool animated) {
         if (index >= children.size() || !children[index]->active.visible || rect.IsEmpty()) {
             return;
         }
         const Rect& item = children[index]->rect;
         const float shown = IsVertical() ? item.y - rect.y : item.x - rect.x;
-        ScrollTo(shown + _shownOffset - GetLeadingPadding());
+        ScrollTo(shown + _shownOffset - GetLeadingPadding(), animated);
     }
 
     float UIScrollView::GetLeadingPadding() const {

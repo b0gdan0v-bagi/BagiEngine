@@ -132,6 +132,10 @@ namespace BECore {
         return true;
     }
 
+    bool UISliderComponent::ClaimsDrag(const UIElement& owner, bool horizontal) const {
+        return horizontal && !owner.IsDisabled();
+    }
+
     void UISliderComponent::DrawSelf(IRenderer& renderer, UIElement& owner) {
         if (owner.rect.IsEmpty()) {
             return;

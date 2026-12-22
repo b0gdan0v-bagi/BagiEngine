@@ -174,6 +174,8 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        constexpr double kScrollFrame = 1.0 / 64.0;  // a binary fraction
+        constexpr int kScrollSteps = 4;
         constexpr double kFrameStep = 0.125;  // a binary fraction; kHoverDelay passes in a few frames
 
     }  // namespace
@@ -332,6 +334,60 @@ namespace BECore::Tests {
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
         }
+    }
+
+    TEST_F(UISteadyFrameAllocTest, DragFlingAndWheelFramesOfAScrollViewAllocateNothing) {
+        CoreManager::GetTime().Reset();
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kScrollXml));
+        ASSERT_TRUE(_canvas);
+        Draw();
+        UIScrollView& page = Get<UIScrollView>("Page");
+        UIScrollView& list = Get<UIScrollView>("List");
+        UIInput& input = CoreManager::GetUIInput();
+
+        const auto frames = [this](int count) {
+            for (int i = 0; i < count; ++i) {
+                CoreManager::GetTime().Advance(kScrollFrame);
+                Draw();
+            }
+        };
+        const auto swipe = [&](Vec2 from, Vec2 step) {
+            input.DispatchMouseButtonDown(Button(from.x, from.y, true));
+            Vec2 at = from;
+            for (int i = 0; i < kScrollSteps; ++i) {
+                at = {at.x + step.x, at.y + step.y};
+                input.DispatchMouseMotion(Motion(at.x, at.y, SDL_BUTTON_LMASK));
+                frames(1);
+            }
+            input.DispatchMouseButtonUp(Button(at.x, at.y, false));
+            frames(kScrollSteps);
+        };
+        float flung = 0.0f;
+        float wheeled = 0.0f;
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+            page.ScrollTo(0.0f);
+            list.ScrollTo(0.0f);
+            swipe({120.0f, 180.0f}, {0.0f, -20.0f});  // the page
+            flung = page.GetOffset();
+            page.ScrollTo(0.0f);
+            swipe({180.0f, 60.0f}, {-20.0f, 0.0f});  // the list in it, pressed on a button
+            SDL_MouseWheelEvent wheel{};
+            wheel.type = SDL_EVENT_MOUSE_WHEEL;
+            wheel.mouse_x = 120.0f;
+            wheel.mouse_y = 180.0f;
+            wheel.y = -1.0f;
+            input.DispatchMouseWheel(wheel);
+            frames(kScrollSteps);
+            wheeled = page.GetOffset();
+        });
+
+        EXPECT_GT(flung, 0.0f);
+        EXPECT_GT(wheeled, 0.0f);
+        EXPECT_GT(list.GetOffset(), 0.0f);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
     }
 
 }  // namespace BECore::Tests

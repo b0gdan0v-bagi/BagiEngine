@@ -112,6 +112,15 @@ namespace BECore {
             return nullptr;
         }
 
+        void CollectScrollViews(UIElement& element, Vector<IntrusivePtr<UIScrollView>>& views) {
+            if (UIScrollView* view = element.AsScrollView()) {
+                views.push_back(IntrusivePtr<UIScrollView>(view));
+            }
+            for (const auto& child : element.children) {
+                CollectScrollViews(*child, views);
+            }
+        }
+
         void SaveTransitions(UIElement& element, Vector<UICanvasLayout::Probe::SavedTransition>& saved) {
             if (UITransitionComponent* transition = element.GetComponent<UITransitionComponent>()) {
                 saved.push_back({transition, transition->run, transition->held});
@@ -188,6 +197,7 @@ namespace BECore {
     void UICanvasLayout::ForgetLayout() {
         ClearResults(*root);
         _transitions.clear();
+        _scrollViews.clear();
         _context = {};
         _resolved = {};
         _hasContext = false;
@@ -222,6 +232,8 @@ namespace BECore {
         SyncTransitions(*root, time, false, variantsChosen, _transitions);
 
         UITreeLayout::Run(*root, _resolved.contentBounds, _resolved.bounds, _regions);
+        _scrollViews.clear();
+        CollectScrollViews(*root, _scrollViews);
         ++_layoutRuns;
         _valid = true;
         return true;
@@ -240,6 +252,24 @@ namespace BECore {
 
     bool UICanvasLayout::IsTransitioning(double now) const {
         return std::any_of(_transitions.begin(), _transitions.end(), [now](const auto& transition) { return transition->run.IsTransitioning(now); });
+    }
+
+    bool UICanvasLayout::AdvanceScrolls(float seconds) {
+        bool moving = false;
+        for (const auto& view : _scrollViews) {
+            if (view->TakesScroll()) {
+                moving = view->Advance(seconds) || moving;
+            } else {
+                view->StopUserMotion();
+            }
+        }
+        return moving;
+    }
+
+    void UICanvasLayout::StopScrolls() {
+        for (const auto& view : _scrollViews) {
+            view->StopUserMotion();
+        }
     }
 
     Pair<float, float> UICanvasLayout::OutputToCanvas(float outputX, float outputY) const {

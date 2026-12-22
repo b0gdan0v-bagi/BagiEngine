@@ -90,6 +90,8 @@ namespace BECore {
         /// A line higher than the rect is a defect; a value never is (it scrolls) and a placeholder that is too wide is cut
         [[nodiscard]] UIContentFit CheckContent(const UIElement& owner, float width, float height, float scale) const override;
         [[nodiscard]] bool MakesInteractive() const override;
+        /// A field that is typed into takes a sideways drag: it selects
+        [[nodiscard]] bool ClaimsDrag(const UIElement& owner, bool horizontal) const override;
         void ApplyTheme(UIThemes& themes) override;
 
     private:

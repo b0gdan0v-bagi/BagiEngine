@@ -356,6 +356,10 @@ namespace BECore {
         return true;
     }
 
+    bool UITextFieldComponent::ClaimsDrag(const UIElement& /*owner*/, bool horizontal) const {
+        return horizontal && _edited;
+    }
+
     void UITextFieldComponent::ApplyTheme(UIThemes& themes) {
         themes.Resolve(textColor);
         themes.Resolve(placeholderColor);

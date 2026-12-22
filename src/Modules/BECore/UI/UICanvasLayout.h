@@ -7,6 +7,7 @@
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UILayoutValidator.h>
 #include <BECore/UI/UIRegions.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UITransitionComponent.h>
 #include <BECore/UI/UIVariant.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -77,6 +78,13 @@ namespace BECore {
 
         /// Whether a transition run of an element, as the last Update() found them, is on at @p now
         [[nodiscard]] bool IsTransitioning(double now) const;
+
+        /// Moves the scroll views the last layout found over @p seconds, their content with them; one that cannot scroll (`UIScrollView::TakesScroll`) loses what the pointer left moving.
+        /// @return true while one moves or is dragged
+        bool AdvanceScrolls(float seconds);
+
+        /// Ends the drag and the inertia of every scroll view (`UIScrollView::StopUserMotion`)
+        void StopScrolls();
 
         /// The tree or the variants were edited: the next Update() chooses the variants and lays out again
         void Invalidate() {
@@ -162,6 +170,7 @@ namespace BECore {
         uint32_t _variantRuns = 0;
         uint32_t _layoutRuns = 0;
         Vector<IntrusivePtr<UITransitionComponent>> _transitions;  ///< the components found by the last layout, in tree order; kept so a steady frame allocates nothing
+        Vector<IntrusivePtr<UIScrollView>> _scrollViews;           ///< the same for the scroll views, hidden ones too
     };
 
 }  // namespace BECore

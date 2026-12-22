@@ -3,6 +3,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UITooltip.h>
 #include <Common/FrameLoopHarness.h>
 #include <Common/RecordingRenderer.h>
@@ -21,7 +22,7 @@ namespace BECore::Tests {
         constexpr uint8_t kRestRed = 40;
         constexpr uint8_t kHoverRed = 80;
 
-        // "Button" eases its hover, "Tip" has a tooltip, "Fader" fades in and out; the canvas "Dialog" does the same as a whole. The centres are what a test points at
+        // "Button" eases its hover, "Tip" has a tooltip, "Fader" fades in and out, "List" scrolls; the canvas "Dialog" fades as a whole. The centres are what a test points at
         constexpr StringView kScene = R"(
 <SceneManager><scenes><scene type="Scene" name="Main"><nodes>
   <node name="Hud" layer="10"><components>
@@ -35,6 +36,9 @@ namespace BECore::Tests {
         </element>
         <element type="UIElement" name="Fader" x="10" y="100" width="100" height="40" color="90,90,90,255">
           <components><component type="UITransitionComponent" duration="0.5" ease="Linear"/></components>
+        </element>
+        <element type="UIScrollView" name="List" x="600" y="10" width="100" height="100">
+          <children><element type="UIElement" x="0" y="0" width="100" height="5000" color="60,60,60,255"/></children>
         </element>
       </elements>
     </component>
@@ -226,6 +230,33 @@ namespace BECore::Tests {
         ASSERT_TRUE(loop.Settle());
         EXPECT_EQ(loop.Run(kLongSeconds), 0);
         EXPECT_TRUE(ShowsTooltip());
+    }
+
+    TEST_F(UIFrameDemandTest, AScrollViewAsksForFramesOnlyWhileItMoves) {
+        FrameLoopHarness loop(kScene);
+        ASSERT_NO_FATAL_FAILURE(Start(loop));
+        const auto canvas = Canvas("Hud"_intern);
+        ASSERT_TRUE(canvas);
+        UIScrollView& list = Require(canvas->GetRoot().FindByName("List"_intern)->AsScrollView());
+
+        ASSERT_NO_FATAL_FAILURE(InAFrame(loop, [] { CoreManager::GetUIInput().DispatchMouseButtonDown(Button(650.0f, 90.0f, true)); }));
+        for (const float y : {60.0f, 30.0f, 0.0f}) {
+            ASSERT_NO_FATAL_FAILURE(InAFrame(loop, [y] { CoreManager::GetUIInput().DispatchMouseMotion(Motion(650.0f, y, SDL_BUTTON_LMASK)); }));
+        }
+        const float released = list.GetOffset();
+        CoreManager::GetUIInput().DispatchMouseButtonUp(Button(650.0f, 0.0f, false));
+        WakeMainLoop();
+
+        EXPECT_GT(FramesToRest(loop), kRunFrames) << "the fling runs with no further event";
+        EXPECT_GT(list.GetOffset(), released);
+        EXPECT_FALSE(list.GetMotion().IsMoving());
+        EXPECT_EQ(loop.Run(kLongSeconds), 0);
+
+        // A scroll from code wakes the loop by itself
+        list.ScrollTo(0.0f, true);
+        EXPECT_GT(FramesToRest(loop), kFrameSlack);
+        EXPECT_EQ(list.GetOffset(), 0.0f);
+        EXPECT_EQ(loop.Run(kLongSeconds), 0);
     }
 
     TEST_F(UIFrameDemandTest, TheTrackerNamesTheMomentItChangesByItself) {

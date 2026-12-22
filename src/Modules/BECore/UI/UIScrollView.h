@@ -73,11 +73,27 @@ namespace BECore {
             return {_snapPoints.data(), _snapPoints.size()};
         }
 
-        /// Shows the content at @p offset, cut to [0, GetMaxOffset()] of the last layout (so before the first one it is 0). A NaN is 0
-        void ScrollTo(float offset);
+        /// Shows the content at @p offset, cut to [0, GetMaxOffset()] of the last layout (so before the first one it is 0). A NaN is 0. Ends a drag and a motion; @p animated glides there over
+        /// the next frames of the canvas instead of at once
+        void ScrollTo(float offset, bool animated = false);
 
         /// Brings `children[index]` to the start of the view (behind the leading padding of a stack), cut as by `ScrollTo`. Nothing for an index past the end, a hidden child or a view with no rect
-        void ScrollToItem(size_t index);
+        void ScrollToItem(size_t index, bool animated = false);
+
+        /// Whether a pointer or the wheel can move it and its motion goes on: it is shown, enabled and not locked by a transition
+        [[nodiscard]] bool TakesScroll() const {
+            return !rect.IsEmpty() && !inputLocked && !IsDisabled();
+        }
+
+        /// The input of the canvas, passed to the motion (`UIScrollModel`, the same names) with the content moved along. A delta is in canvas units of the offset
+        void BeginDrag();
+        void Drag(float delta);
+        void EndDrag();
+        void Wheel(float notches);
+        bool Advance(float seconds);
+
+        /// Ends a drag and what one left moving; a glide of the wheel or of `ScrollTo` goes on
+        void StopUserMotion();
 
         /// The tree layout calls it once the direct children have their places, not yet shifted and before their own children are laid out: measures the content and shifts it by the offset
         void PlaceContent(Span<UIElement* const> visibleChildren);
