@@ -2,6 +2,7 @@
 
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/UI/UILayout.h>
+#include <BECore/UI/UIScrollView.h>
 
 namespace BECore {
 
@@ -55,6 +56,10 @@ namespace BECore {
                 }
             }
 
+            UIScrollView* scrollView = parent.AsScrollView();
+            // What is below a scroll view moves with it, so no region can hold any of it
+            static const UIRegionSet noRegions;
+            const UIRegionSet& regionsBelow = scrollView ? noRegions : regions;
             if (parent.layout == UILayoutKind::Stack) {
                 ArenaVector<Rect> rects(visible.size());
                 UILayout::LayoutStack(parent.rect, parent.active.stack, Span<const UIRectSpec>(specs.data(), specs.size()), Span<Rect>(rects.data(), rects.size()));
@@ -64,14 +69,18 @@ namespace BECore {
             } else {
                 for (size_t i = 0; i < visible.size(); ++i) {
                     // A published region is the box of the element; one that is not published leaves it in its parent
-                    const Rect* region = regions.Find(specs[i].region);
+                    const Rect* region = regionsBelow.Find(specs[i].region);
                     const Rect& area = region ? *region : parentIsRoot && visible[i]->ignoreSafeArea ? fullBounds : parent.rect;
                     visible[i]->rect = UILayout::ResolveRect(area, specs[i]);
                 }
             }
 
+            if (scrollView) {
+                scrollView->PlaceContent(Span<UIElement* const>(visible.data(), visible.size()));
+            }
+
             for (UIElement* child : visible) {
-                LayoutChildren(*child, contentBounds, fullBounds, regions, false);
+                LayoutChildren(*child, contentBounds, fullBounds, regionsBelow, false);
             }
         }
 

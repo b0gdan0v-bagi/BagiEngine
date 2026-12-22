@@ -20,6 +20,7 @@
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UIProgressBar.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISegmented.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UITextComponent.h>
@@ -193,8 +194,21 @@ namespace BECore {
         constexpr size_t kContainersAboveElements = 8;
         static_assert(2 * kMaxElementDepth + kContainersAboveElements < JsonWriter::kMaxDepth, "the cap must leave the writer's depth to the answer around the tree");
 
-        /// Fills @p out from @p element and its subtree; @p depth is 1 for an element of the canvas, @p focused the element of the canvas that is typed into
-        void BuildElement(UIElement& element, const UICanvasResolved* resolved, const UIElement* focused, size_t depth, UITreeElement& out) {
+        UIScrollAnswer BuildScroll(const UIScrollView& view) {
+            UIScrollAnswer answer;
+            answer.axis = view.scrollAxis;
+            answer.contentExtent = view.GetContentExtent();
+            answer.maxOffset = view.GetMaxOffset();
+            answer.moving = view.GetMotion().IsMoving();
+            answer.offset = view.GetOffset();
+            answer.snap = view.snap;
+            answer.viewExtent = view.GetViewExtent();
+            return answer;
+        }
+
+        /// Fills @p out from @p element and its subtree; @p depth is 1 for an element of the canvas, @p focused the element of the canvas that is typed into, @p cut the clip of the scroll
+        /// views the element is in (UICanvasLayout::CutBelow)
+        void BuildElement(UIElement& element, const UICanvasResolved* resolved, const UIElement* focused, const Optional<Rect>& cut, size_t depth, UITreeElement& out) {
             out.type = TextView(element.GetTypeMeta().typeName);
             out.name = element.name;
             out.interactive = element.IsInteractive();
@@ -206,6 +220,12 @@ namespace BECore {
                 out.visible = !rect.IsEmpty();
                 out.rect = rect;
                 out.outputRect = resolved->transform.ToOutput(rect.x, rect.y, rect.w, rect.h);
+                if (!rect.IsEmpty() && UICanvasLayout::CutRect(rect, cut).IsEmpty()) {
+                    out.clipped = true;
+                }
+                if (const UIScrollView* view = element.AsScrollView()) {
+                    out.scroll = BuildScroll(*view);
+                }
             }
             if (!element.active.rect.region.Empty()) {
                 // The name, published or not: a client reads the cause of a MissingRegion in `issues` here
@@ -266,9 +286,10 @@ namespace BECore {
                 return;
             }
             out.children.reserve(element.children.size());
+            const Optional<Rect> below = UICanvasLayout::CutBelow(element, cut);
             for (const auto& child : element.children) {
                 out.children.emplace_back();
-                BuildElement(*child, resolved, focused, depth + 1, out.children.back());
+                BuildElement(*child, resolved, focused, below, depth + 1, out.children.back());
             }
         }
 
@@ -327,9 +348,10 @@ namespace BECore {
             }
             answer.elements.reserve(layout.root->children.size());
             const UIElement* focused = canvas.GetTextFocus();
+            const Optional<Rect> cut = UICanvasLayout::CutBelow(*layout.root, {});
             for (const auto& child : layout.root->children) {
                 answer.elements.emplace_back();
-                BuildElement(*child, resolved, focused, 1, answer.elements.back());
+                BuildElement(*child, resolved, focused, cut, 1, answer.elements.back());
             }
 
             const auto issues = canvas.ValidateLayout();
@@ -359,14 +381,15 @@ namespace BECore {
         }
 
         /// Why no element of this name can be clicked, kept while the canvases are searched so that the answer names the closest miss
-        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Hidden, NoArea, Covered, CanvasCannotTakeInput, NotLaidOut)
+        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Hidden, NoArea, ScrolledOut, UnderScrollBar, Covered, CanvasCannotTakeInput, NotLaidOut)
 
         struct ClickTarget {
             IntrusivePtr<UICanvasComponent> canvas;
             IntrusivePtr<UIElement> element;
             PoolString canvasNode;
             ClickMiss miss = ClickMiss::None;
-            PoolString coveredBy;
+            PoolString blocker;          ///< what the miss names: the element that covers it, or the scroll view in the way
+            Pair<float, float> point{};  ///< where to press, in canvas units
         };
 
         /// The elements of @p root named @p searched in depth first order
@@ -428,10 +451,44 @@ namespace BECore {
         constexpr float kEdgeInset = 0.01f;
         constexpr float kDefaultAt = 0.5f;
 
-        /// The point of a press: @p at (0..1) along the width, the middle of the height
-        Pair<float, float> PointAt(const Rect& rect, float at) {
+        /// The point of a press: @p at (0..1) along the width of @p rect, moved into @p visible, the part of it the scroll views leave; the middle of the height of that part
+        Pair<float, float> PointAt(const Rect& rect, const Rect& visible, float at) {
             const float travel = std::max(rect.w - 2.0f * kEdgeInset, 0.0f);
-            return {rect.x + (rect.w - travel) * kHalf + travel * at, rect.y + rect.h * kHalf};
+            const float x = rect.x + (rect.w - travel) * kHalf + travel * at;
+            const float left = visible.x + kEdgeInset;
+            return {std::clamp(x, left, std::max(left, visible.x + visible.w - kEdgeInset)), visible.y + visible.h * kHalf};
+        }
+
+        /// The scroll view to turn the wheel over so that @p path's last element, which none of it shows, comes into view: the innermost view that shows itself and whose axis the element lies
+        /// past it along, else the innermost that shows itself. @p path is from the root down; null when no view is in it
+        const UIScrollView* FindViewToScroll(const UICanvasLayout& layout, const Vector<IntrusivePtr<UIElement>>& path) {
+            const Rect& rect = path.back()->rect;
+            const UIScrollView* shown = nullptr;
+            for (size_t i = path.size() - 1; i-- > 0;) {
+                const UIScrollView* view = path[i]->AsScrollView();
+                const Rect visible = view != nullptr ? layout.VisibleRect(*view) : Rect{};
+                if (visible.IsEmpty()) {
+                    continue;  // the wheel cannot be turned over what is not seen
+                }
+                const bool past =
+                    view->scrollAxis == UIScrollAxis::Vertical ? rect.y >= visible.y + visible.h || rect.y + rect.h <= visible.y : rect.x >= visible.x + visible.w || rect.x + rect.w <= visible.x;
+                if (past) {
+                    return view;
+                }
+                shown = shown != nullptr ? shown : view;
+            }
+            return shown;
+        }
+
+        /// The view of @p path whose shown bar a press at (@p x, @p y) would take, null for none; the outermost wins, as for a pointer
+        const UIScrollView* FindBarAt(const Vector<IntrusivePtr<UIElement>>& path, float x, float y) {
+            for (const auto& element : path) {
+                const UIScrollView* view = element->AsScrollView();
+                if (view != nullptr && view->TakesScroll() && view->IsOnThumbStrip(x, y)) {
+                    return view;
+                }
+            }
+            return nullptr;
         }
 
         /// Looks for the element to click. A candidate that cannot be clicked is remembered only until a better miss or a hit turns up
@@ -446,32 +503,46 @@ namespace BECore {
                 for (UIElement* element : named) {
                     anyNamed = true;
                     ClickMiss miss = ClickMiss::None;
-                    PoolString coveredBy;
+                    PoolString blocker;
+                    Pair<float, float> point{};
+                    const UICanvasLayout& layout = entry.canvas->GetLayout();
                     // A disabled canvas is never drawn: no step would lay it out
                     if (!entry.canvas->IsEnabled()) {
                         miss = ClickMiss::CanvasCannotTakeInput;
-                    } else if (!entry.canvas->GetLayout().HasLayout()) {
+                    } else if (!layout.HasLayout()) {
                         miss = ClickMiss::NotLaidOut;
                     } else if (!entry.canvas->TakesInput()) {
                         miss = ClickMiss::CanvasCannotTakeInput;
                     } else if (!element->IsInteractive()) {
                         miss = ClickMiss::NotInteractive;
                     } else if (element->rect.IsEmpty()) {
-                        miss = IsShownBelow(*entry.canvas->GetLayout().root, *element) ? ClickMiss::NoArea : ClickMiss::Hidden;
+                        miss = IsShownBelow(*layout.root, *element) ? ClickMiss::NoArea : ClickMiss::Hidden;
                     } else {
-                        const auto [x, y] = PointAt(element->rect, at);
-                        const UIElement* top = entry.canvas->GetLayout().HitTest(x, y);
-                        if (top != element) {
-                            miss = ClickMiss::Covered;
-                            coveredBy = top != nullptr ? top->name : PoolString{};
+                        Vector<IntrusivePtr<UIElement>> path;
+                        layout.root->FindPathTo(*element, path);
+                        const Rect visible = layout.VisibleRect(*element);
+                        if (visible.IsEmpty()) {
+                            miss = ClickMiss::ScrolledOut;
+                            const UIScrollView* view = FindViewToScroll(layout, path);
+                            blocker = view != nullptr ? view->name : PoolString{};
+                        } else {
+                            point = PointAt(element->rect, visible, at);
+                            const auto [x, y] = point;
+                            if (const UIScrollView* bar = FindBarAt(path, x, y)) {
+                                miss = ClickMiss::UnderScrollBar;
+                                blocker = bar->name;
+                            } else if (const UIElement* top = layout.HitTest(x, y); top != element) {
+                                miss = ClickMiss::Covered;
+                                blocker = top != nullptr ? top->name : PoolString{};
+                            }
                         }
                     }
                     if (miss == ClickMiss::None) {
-                        target = {entry.canvas, IntrusivePtr<UIElement>(element), entry.node, ClickMiss::None, {}};
+                        target = {entry.canvas, IntrusivePtr<UIElement>(element), entry.node, ClickMiss::None, {}, point};
                         return true;
                     }
                     if (target.miss == ClickMiss::None) {  // the first miss is the one reported
-                        target = {entry.canvas, IntrusivePtr<UIElement>(element), entry.node, miss, coveredBy};
+                        target = {entry.canvas, IntrusivePtr<UIElement>(element), entry.node, miss, blocker, point};
                     }
                 }
             }
@@ -487,8 +558,13 @@ namespace BECore {
                     return Format("'{}' is hidden", text);
                 case ClickMiss::NoArea:
                     return Format("'{}' has no area: set its width and height", text);
+                case ClickMiss::ScrolledOut:
+                    return Format("'{}' is scrolled out of view: turn wheel_at over the scroll view '{}', step and ask again", text, target.blocker.ToStringView());
+                case ClickMiss::UnderScrollBar:
+                    return Format("'{}' is under the bar of the scroll view '{}' there, which would take the press: step until the bar fades, or ask with another 'at'", text,
+                                  target.blocker.ToStringView());
                 case ClickMiss::Covered:
-                    return Format("'{}' is covered by '{}' in its canvas", text, target.coveredBy.ToStringView());
+                    return Format("'{}' is covered by '{}' in its canvas", text, target.blocker.ToStringView());
                 case ClickMiss::CanvasCannotTakeInput:
                     return Format("the canvas '{}' of '{}' is hidden or disabled, has input off or is in a scene that is not active", target.canvasNode.ToStringView(), text);
                 case ClickMiss::NotLaidOut:
@@ -538,9 +614,9 @@ namespace BECore {
             bool takenAbove = false;
         };
 
-        /// A click through UIInput at @p at of the target's element. It may switch the scene and destroy the canvas, so its point is taken before
-        Press PressTarget(const ClickTarget& target, float at) {
-            const auto [pressX, pressY] = PointAt(target.element->rect, at);
+        /// A click through UIInput at the target's point. It may switch the scene and destroy the canvas, so its point is taken before
+        Press PressTarget(const ClickTarget& target) {
+            const auto [pressX, pressY] = target.point;
             const UICanvasResolved& resolved = target.canvas->GetLayout().GetResolved();
             Press press;
             const Rect output = resolved.transform.ToOutput(pressX, pressY, 0.0f, 0.0f);
@@ -618,7 +694,7 @@ namespace BECore {
                 const PoolString optionValue = optionEmits ? UIChoice::GetValue(*target.element) : PoolString{};
                 const bool onlyClosesList = PressOnlyClosesList(target.canvas->GetLayout(), *target.element);
 
-                const Press press = PressTarget(target, at);
+                const Press press = PressTarget(target);
                 service.ReportTouch(canvasNodeId, target.canvas->GetTypeMeta().typeName);
 
                 UIClickAnswer answer;
@@ -729,7 +805,7 @@ namespace BECore {
                     continue;
                 }
                 if (UIElement* focused = entry.canvas->GetTextFocus()) {
-                    target = {entry.canvas, IntrusivePtr<UIElement>(focused), entry.node, ClickMiss::None, {}};
+                    target = {entry.canvas, IntrusivePtr<UIElement>(focused), entry.node, ClickMiss::None, {}, {}};
                     return true;
                 }
             }
@@ -767,7 +843,7 @@ namespace BECore {
             UITextInput& input = CoreManager::GetUIInput().GetTextInput();
             const auto holds = [&target] { return target.canvas->GetTextFocus() == target.element.Get(); };
             if (request.name) {
-                const Press press = PressTarget(target, kDefaultAt);
+                const Press press = PressTarget(target);
                 if (!holds()) {
                     const char* why = press.takenAbove ? "a handler above it took the press" : target.element->IsDisabled() ? "it is disabled" : "the click gave it no focus";
                     call.Fail(UIControlErrors::kNotClickable, Format("'{}' did not take the text focus: {}", request.name->c_str(), why));

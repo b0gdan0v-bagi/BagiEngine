@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputControl.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Input/UITextInput.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -18,6 +19,7 @@
 #include <BECore/UI/UIControl.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISegmented.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UITextComponent.h>
@@ -585,6 +587,29 @@ namespace BECore::Tests {
     <node name="Veil" layer="20"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize" modal="true" visible="false">
         <elements/>
+      </component>
+    </components></node>
+  </nodes></scene>
+  <scene type="Scene" name="Scroll"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIScrollView" name="Page" x="100" y="100" width="300" height="200" layout="Stack" direction="Vertical">
+            <children>
+              <element type="UIElement" name="First" width="300" height="60" color="40,90,60,255"><components><component type="UIInputClicker" action="UIControlApiFirst"/></components></element>
+              <element type="UIElement" width="300" height="120"/>
+              <element type="UIElement" name="Half" width="300" height="60" color="40,90,60,255"><components><component type="UIInputClicker" action="UIControlApiHalf"/></components></element>
+              <element type="UIElement" name="Far" width="300" height="60" color="40,90,60,255"><components><component type="UIInputClicker" action="UIControlApiFar"/></components></element>
+              <element type="UIScrollView" name="Deck" width="300" height="60" scrollAxis="Horizontal" layout="Stack" direction="Horizontal">
+                <children>
+                  <element type="UIElement" width="300" height="60"/>
+                  <element type="UIElement" name="Card" width="100" height="60" color="40,90,60,255"><components><component type="UIInputClicker" action="UIControlApiCard"/></components></element>
+                </children>
+              </element>
+              <element type="UIElement" width="300" height="300"/>
+            </children>
+          </element>
+        </elements>
       </component>
     </components></node>
   </nodes></scene>
@@ -3042,6 +3067,95 @@ namespace BECore::Tests {
         _service.Drain();
         ASSERT_EQ(_service.Touches().Size(), 1u);
         EXPECT_EQ(_service.Touches().At(0).nodeId, Require(Canvas("Fields", "Form").Get()).GetNode().GetRuntimeId());
+    }
+
+    // ---- scroll views -----------------------------------------------------------------------------------------------------
+
+    TEST_F(UIControlApiTest, ATreeSaysTheStateOfAScrollViewAndWhatItCutsAway) {
+        Show("Scroll");
+
+        const ControlReply response = Call("ui_tree");
+        ASSERT_TRUE(response.IsOk()) << response.ErrorMessage();
+        const JsonView canvas = FindCanvas(response.Result(), "Hud");
+
+        const JsonView page = Member(FindElement(canvas, "Page"), "scroll");
+        ASSERT_TRUE(page.IsValid());
+        EXPECT_EQ(StringMember(page, "axis"), "Vertical");
+        EXPECT_EQ(StringMember(page, "snap"), "None");
+        EXPECT_DOUBLE_EQ(NumberMember(page, "offset"), 0.0);
+        EXPECT_DOUBLE_EQ(NumberMember(page, "viewExtent"), 200.0);
+        EXPECT_DOUBLE_EQ(NumberMember(page, "contentExtent"), 660.0);
+        EXPECT_DOUBLE_EQ(NumberMember(page, "maxOffset"), 460.0);
+        EXPECT_FALSE(BoolMember(page, "moving"));
+        EXPECT_EQ(StringMember(Member(FindElement(canvas, "Deck"), "scroll"), "axis"), "Horizontal");
+        EXPECT_FALSE(Member(FindElement(canvas, "First"), "scroll").IsValid());
+
+        EXPECT_FALSE(Member(FindElement(canvas, "First"), "clipped").IsValid());
+        EXPECT_FALSE(Member(FindElement(canvas, "Half"), "clipped").IsValid()) << "a part of it shows";
+        EXPECT_TRUE(BoolMember(FindElement(canvas, "Far"), "clipped"));
+        EXPECT_TRUE(BoolMember(FindElement(canvas, "Far"), "visible"));
+        EXPECT_TRUE(BoolMember(FindElement(canvas, "Card"), "clipped"));
+    }
+
+    TEST_F(UIControlApiTest, AClickPressesThePartOfAnElementThatItsViewShows) {
+        Recorder recorder;
+        Show("Scroll");
+
+        const ControlReply response = Call("ui_click", Click("Half"));
+
+        ASSERT_TRUE(response.IsOk()) << response.ErrorMessage();
+        EXPECT_NEAR(NumberMember(response.Result(), "y"), 290.0, kTolerance) << "the middle of the 20 units that show";
+        EXPECT_EQ(recorder.Count("UIControlApiHalf"), 1);
+    }
+
+    TEST_F(UIControlApiTest, AClickOfAnElementScrolledOutNamesTheViewToTurn) {
+        Recorder recorder;
+        Show("Scroll");
+
+        const ControlReply far = Call("ui_click", Click("Far"));
+        EXPECT_EQ(far.ErrorCode(), "not_clickable");
+        EXPECT_NE(far.ErrorMessage().find("scroll view 'Page'"), String::npos) << far.ErrorMessage().c_str();
+        const ControlReply card = Call("ui_click", Click("Card"));
+        EXPECT_NE(card.ErrorMessage().find("scroll view 'Page'"), String::npos) << "its own view is not seen either";
+
+        Canvas("Scroll", "Hud")->GetRoot().FindByName("Page"_intern)->AsScrollView()->ScrollTo(300.0f);
+        const ControlReply shown = Call("ui_click", Click("Card"));
+        EXPECT_EQ(shown.ErrorCode(), "not_clickable");
+        EXPECT_NE(shown.ErrorMessage().find("scroll view 'Deck'"), String::npos) << shown.ErrorMessage().c_str();
+        EXPECT_EQ(recorder.Total(), 0u);
+    }
+
+    TEST_F(UIControlApiTest, AWheelBringsAnElementIntoViewForAClick) {
+        RegisterInputControl(_service);
+        Recorder recorder;
+        Show("Scroll");
+
+        ASSERT_TRUE(Call("wheel_at", R"({"x":250,"y":200,"dy":-3})").IsOk());
+        for (int frame = 0; frame < 120; ++frame) {
+            CoreManager::GetTime().Advance(1.0 / 60.0);
+            _manager->DrawAll();
+        }
+        const ControlReply tree = Call("ui_tree");
+        const JsonView canvas = FindCanvas(tree.Result(), "Hud");
+        EXPECT_GT(NumberMember(Member(FindElement(canvas, "Page"), "scroll"), "offset"), 100.0);
+        EXPECT_FALSE(Member(FindElement(canvas, "Far"), "clipped").IsValid());
+
+        const ControlReply click = Call("ui_click", Click("Far"));
+        ASSERT_TRUE(click.IsOk()) << click.ErrorMessage();
+        EXPECT_EQ(recorder.Count("UIControlApiFar"), 1);
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UIControlApiTest, AClickOnTheShownBarOfAViewIsRefused) {
+        Recorder recorder;
+        Show("Scroll");
+        Canvas("Scroll", "Hud")->GetRoot().FindByName("Page"_intern)->AsScrollView()->scrollBar = UIScrollBarMode::Always;
+
+        const ControlReply edge = Call("ui_click", Click("First", R"("at":1)"));
+        EXPECT_EQ(edge.ErrorCode(), "not_clickable");
+        EXPECT_NE(edge.ErrorMessage().find("bar of the scroll view 'Page'"), String::npos) << edge.ErrorMessage().c_str();
+        EXPECT_TRUE(Call("ui_click", Click("First")).IsOk()) << "the middle is clear of the bar";
+        EXPECT_EQ(recorder.Count("UIControlApiFirst"), 1);
     }
 
 }  // namespace BECore::Tests

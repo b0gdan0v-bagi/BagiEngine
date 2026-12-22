@@ -26,16 +26,17 @@ namespace BECore {
      * | any element with `data-widget="toggle"` | a row `UIElement` with a clicker and `UIToggleComponent`, children `<N>Caption` and `<N>Switch` (`ui-controls.md`) |
      * | any element with `data-widget="slider"` | `UIElement` with `UIInputClicker` (`stateLook="false"`) and `UISliderComponent` |
      * | any element with `data-widget="progress"` | `UIProgressBar` (`data-bind`, `data-min`, `data-max`) |
+     * | a container with `overflow: auto` or `scroll` | `UIScrollView` (`ui-scroll.md`); `-be-scroll-snap` is `snap`, `-be-scroll-bar` is `scrollBar` |
      * | `id` | `name` |
      *
      * Styles come from `<style>`, `<link rel="stylesheet" href>` (read through the loader function) and `style=""`, in the order of the document, and the cascade is the CSS one: specificity (ids,
      * classes, tags), then source order,
      * `!important` first and a `style=""` over a rule. `color`, `font-size`, `font-family`, `font-weight`, `text-shadow`, `-be-text-outline`, `text-align` and `line-height` are inherited. `@media`
      * blocks become responsive variants: for each block the cascade is run again with its rules and what changed becomes the overrides of the variant, so a variant can change only what
-     * UIElementOverride can. The engine-only `-be-track-color`, `-be-fill-color` and `-be-thumb-color` set `trackColor`, `fillColor` and `thumbColor` of the three widgets, `-be-icon-color` the `tint`
-     * of the icon of a button (a toggle's `trackColor` and `thumbColor` that the author left out are written from its text colour, as the migration step does, because the switch cannot see the
-     * caption); the states of the widgets are derived, so a state rule on them is reported. `:hover`, `:active`, `:disabled` and `:checked` on a button set its four fills
-     * (`hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`); an `input` takes the first three. `caret-color`, `-be-placeholder-color`, `-be-selection-color` and
+     * UIElementOverride can. The engine-only `-be-track-color`, `-be-fill-color` and `-be-thumb-color` set `trackColor`, `fillColor` and `thumbColor` of the three widgets (the last of a scroll view
+     * too), `-be-icon-color` the `tint` of the icon of a button (a toggle's `trackColor` and `thumbColor` that the author left out are written from its text colour, as the migration step does,
+     * because the switch cannot see the caption); the states of the widgets are derived, so a state rule on them is reported. `:hover`, `:active`, `:disabled` and `:checked` on a button set its four
+     * fills (`hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`); an `input` takes the first three. `caret-color`, `-be-placeholder-color`, `-be-selection-color` and
      * `-be-focus-color` are the colors of its component.
      *
      * The box (`UIBoxStyle`): `border-radius` and its longhands, `border` / `border-width` / `border-color` / `border-style` (a border is drawn inside the rect and is not layout), `linear-gradient()`

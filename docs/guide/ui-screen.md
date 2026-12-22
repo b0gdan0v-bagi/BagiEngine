@@ -10,7 +10,7 @@ The engine has one in-app UI, and it is its own: a **canvas** (`UICanvasComponen
 
 - as XML, in the scene file or in a `.ui.xml` file. The demo's `Panel` node is written this way;
 - as HTML and CSS, in a `.ui.html` file with style sheets beside it. A compiler turns it into the XML of the same tree before anything else happens. This page uses this form, because designers and coding models already know the notation;
-- as an RmlUi document, in a separate library with its own layout. It is off by default and meant for a screen that needs scrolling, text input or animation.
+- as an RmlUi document, in a separate library with its own layout. It is off by default and meant for a screen that needs more of CSS than the tree takes. Scrolling is not a reason to use it: `overflow: auto` on a `<div>` scrolls on the canvas too.
 
 The first two are the default. The reason is the checks. The engine's own tools (the validator, the control API call `ui_tree` with its `issues`, `set_window`, the overlays of the editor) read the element tree, so they see a screen written as XML or as HTML and CSS. They cannot look into an RmlUi document. Choose RmlUi when you need what the tree does not have; this page does not use it. The reasons and the numbers behind the choice are in `src/Modules/BECore/UI/AuthoringDecision.md`.
 

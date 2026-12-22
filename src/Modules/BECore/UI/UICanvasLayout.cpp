@@ -13,6 +13,11 @@ namespace BECore {
             if (!element.active.visible) {
                 return nullptr;
             }
+            const Rect& rect = element.rect;
+            const bool inside = x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
+            if (!inside && element.ClipsChildren()) {
+                return nullptr;  // nothing under it shows here
+            }
             // The children of a popup element are found through the overlay pass of FindTopmost(), not here
             if (!element.HasPopupChildren()) {
                 for (auto it = element.children.rbegin(); it != element.children.rend(); ++it) {
@@ -21,9 +26,21 @@ namespace BECore {
                     }
                 }
             }
-            const Rect& rect = element.rect;
-            const bool inside = x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
             return inside && accept(element) ? &element : nullptr;
+        }
+
+        /// The rect of @p searched cut by @p cut and by the clipping elements between @p element and it; nothing when it is not below @p element
+        Optional<Rect> FindVisibleRect(const UIElement& element, const UIElement& searched, const Optional<Rect>& cut) {
+            if (&element == &searched) {
+                return UICanvasLayout::CutRect(element.rect, cut);
+            }
+            const Optional<Rect> below = UICanvasLayout::CutBelow(element, cut);
+            for (const auto& child : element.children) {
+                if (const Optional<Rect> found = FindVisibleRect(*child, searched, below)) {
+                    return found;
+                }
+            }
+            return {};
         }
 
         void VisitOpenPopups(UIElement& element, FunctionRef<void(UIElement&)> visit) {
@@ -79,6 +96,15 @@ namespace BECore {
                 }
             }
             return nullptr;
+        }
+
+        void CollectScrollViews(UIElement& element, Vector<IntrusivePtr<UIScrollView>>& views) {
+            if (UIScrollView* view = element.AsScrollView()) {
+                views.push_back(IntrusivePtr<UIScrollView>(view));
+            }
+            for (const auto& child : element.children) {
+                CollectScrollViews(*child, views);
+            }
         }
 
         void SaveTransitions(UIElement& element, Vector<UICanvasLayout::Probe::SavedTransition>& saved) {
@@ -157,6 +183,7 @@ namespace BECore {
     void UICanvasLayout::ForgetLayout() {
         ClearResults(*root);
         _transitions.clear();
+        _scrollViews.clear();
         _context = {};
         _resolved = {};
         _hasContext = false;
@@ -191,6 +218,8 @@ namespace BECore {
         SyncTransitions(*root, time, false, variantsChosen, _transitions);
 
         UITreeLayout::Run(*root, _resolved.contentBounds, _resolved.bounds, _regions);
+        _scrollViews.clear();
+        CollectScrollViews(*root, _scrollViews);
         ++_layoutRuns;
         _valid = true;
         return true;
@@ -209,6 +238,37 @@ namespace BECore {
 
     bool UICanvasLayout::IsTransitioning(double now) const {
         return std::any_of(_transitions.begin(), _transitions.end(), [now](const auto& transition) { return transition->run.IsTransitioning(now); });
+    }
+
+    Optional<double> UICanvasLayout::AdvanceScrolls(float seconds, double now) {
+        Optional<double> next;
+        for (const auto& view : _scrollViews) {
+            bool takes = view->TakesScroll();
+            if (takes && (view->GetMotion().IsMoving() || view->GetMotion().IsDragging() || view->IsThumbHeld())) {
+                // Only a view that has something to stop pays the walk to it
+                _scrollPath.clear();
+                takes = !root->FindPathTo(*view, _scrollPath) || std::none_of(_scrollPath.begin(), _scrollPath.end(), [](const auto& element) { return element->IsDisabled(); });
+                _scrollPath.clear();
+            }
+            if (!takes) {
+                view->StopUserMotion();
+            }
+            if (view->rect.IsEmpty()) {
+                view->FinishGlide();  // no picture to glide over, and no frame would ever end it
+            } else if (view->Advance(seconds)) {
+                next = now;
+            }
+            if (const Optional<double> bar = view->AdvanceBar(now)) {
+                next = next ? std::min(*next, *bar) : *bar;
+            }
+        }
+        return next;
+    }
+
+    void UICanvasLayout::StopScrolls() {
+        for (const auto& view : _scrollViews) {
+            view->StopUserMotion();
+        }
     }
 
     Pair<float, float> UICanvasLayout::OutputToCanvas(float outputX, float outputY) const {
@@ -256,6 +316,28 @@ namespace BECore {
         const UIElement* canvasRoot = root.Get();
         return FindTopmost(*this, canvasX, canvasY,
                            [canvasRoot](const UIElement& element) { return &element != canvasRoot && (element.IsHitTestable() || element.color.a > 0 || !element.components.empty()); });
+    }
+
+    Rect UICanvasLayout::CutRect(const Rect& rect, const Optional<Rect>& cut) {
+        if (!cut) {
+            return rect;
+        }
+        const float left = std::max(rect.x, cut->x);
+        const float top = std::max(rect.y, cut->y);
+        const float right = std::min(rect.x + rect.w, cut->x + cut->w);
+        const float bottom = std::min(rect.y + rect.h, cut->y + cut->h);
+        return right > left && bottom > top ? Rect{left, top, right - left, bottom - top} : Rect{};
+    }
+
+    Optional<Rect> UICanvasLayout::CutBelow(const UIElement& element, const Optional<Rect>& cut) {
+        if (element.HasPopupChildren()) {
+            return {};  // a popup is drawn over the whole tree
+        }
+        return element.ClipsChildren() ? Optional<Rect>{CutRect(element.rect, cut)} : cut;
+    }
+
+    Rect UICanvasLayout::VisibleRect(const UIElement& element) const {
+        return root ? FindVisibleRect(*root, element, {}).value_or(Rect{}) : Rect{};
     }
 
     Vector<UILayoutIssue> UICanvasLayout::Validate(const UILayoutValidatorOptions& options) const {

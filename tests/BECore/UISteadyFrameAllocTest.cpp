@@ -6,6 +6,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIDropdown.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UITooltip.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/UIInputEvents.h>
@@ -145,6 +146,36 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        // A page longer than its box with a list in it that is wider than the page
+        constexpr const char* kScrollXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIScrollView" name="Page" x="20" y="20" width="240" height="200" layout="Stack" direction="Vertical" color="20,20,20,255">
+            <children>
+              <element type="UIScrollView" name="List" width="240" height="80" scrollAxis="Horizontal" layout="Stack" direction="Horizontal">
+                <children>
+                  <element type="UIElement" name="CardA" width="200" height="80" color="70,70,100,255">
+                    <components><component type="UITextComponent" text="A card" align="Center" verticalAlign="Center" wrap="false"/></components>
+                  </element>
+                  <element type="UIElement" name="CardB" width="200" height="80" color="100,70,70,255">
+                    <components><component type="UIInputClicker" action="ScrollCard"/></components>
+                  </element>
+                </children>
+              </element>
+              <element type="UIElement" name="Tail" width="240" height="400" color="70,100,70,255"/>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        constexpr double kScrollFrame = 1.0 / 64.0;  // a binary fraction
+        constexpr int kScrollSteps = 4;
         constexpr double kFrameStep = 0.125;  // a binary fraction; kHoverDelay passes in a few frames
 
     }  // namespace
@@ -278,6 +309,89 @@ namespace BECore::Tests {
             EXPECT_EQ(edited, 0u);
         }
         text.Blur();
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, ScrollViewsAllocateNothingInASteadyFrameAlsoWhileTheirOffsetsChange) {
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kScrollXml));
+        ASSERT_TRUE(_canvas);
+        Draw();
+        UIScrollView& page = Get<UIScrollView>("Page");
+        UIScrollView& list = Get<UIScrollView>("List");
+        const UIElement& card = El("CardB");
+
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int frame) {
+            const float offset = kMovingStep * static_cast<float>(frame % 8);
+            page.ScrollTo(offset);
+            list.ScrollTo(offset);
+            Draw();
+            (void)_canvas->GetLayout().HitTest(page.rect.x + 1.0f, page.rect.y + 1.0f);
+            (void)_canvas->GetLayout().VisibleRect(card);
+        });
+
+        EXPECT_GT(page.GetOffset(), 0.0f);
+        EXPECT_GT(list.GetOffset(), 0.0f);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+    }
+
+    TEST_F(UISteadyFrameAllocTest, DragFlingAndWheelFramesOfAScrollViewAllocateNothing) {
+        CoreManager::GetTime().Reset();
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kScrollXml));
+        ASSERT_TRUE(_canvas);
+        Draw();
+        UIScrollView& page = Get<UIScrollView>("Page");
+        UIScrollView& list = Get<UIScrollView>("List");
+        UIInput& input = CoreManager::GetUIInput();
+
+        const auto frames = [this](int count) {
+            for (int i = 0; i < count; ++i) {
+                CoreManager::GetTime().Advance(kScrollFrame);
+                Draw();
+                FrameArena::Advance();  // the thumb of a bar is a box mesh on the frame arena, which a real frame resets after the present
+            }
+        };
+        const auto swipe = [&](Vec2 from, Vec2 step) {
+            input.DispatchMouseButtonDown(Button(from.x, from.y, true));
+            Vec2 at = from;
+            for (int i = 0; i < kScrollSteps; ++i) {
+                at = {at.x + step.x, at.y + step.y};
+                input.DispatchMouseMotion(Motion(at.x, at.y, SDL_BUTTON_LMASK));
+                frames(1);
+            }
+            input.DispatchMouseButtonUp(Button(at.x, at.y, false));
+            frames(kScrollSteps);
+        };
+        float flung = 0.0f;
+        float wheeled = 0.0f;
+        float dragged = 0.0f;
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+            page.ScrollTo(0.0f);
+            list.ScrollTo(0.0f);
+            swipe({120.0f, 180.0f}, {0.0f, -20.0f});  // the page
+            flung = page.GetOffset();
+            page.ScrollTo(0.0f);
+            swipe({180.0f, 60.0f}, {-20.0f, 0.0f});  // the list in it, pressed on a button
+            SDL_MouseWheelEvent wheel{};
+            wheel.type = SDL_EVENT_MOUSE_WHEEL;
+            wheel.mouse_x = 120.0f;
+            wheel.mouse_y = 180.0f;
+            wheel.y = -1.0f;
+            input.DispatchMouseWheel(wheel);
+            frames(kScrollSteps);
+            wheeled = page.GetOffset();
+            swipe({250.0f, 40.0f}, {0.0f, 10.0f});  // the thumb of the page, shown after the wheel
+            dragged = page.GetOffset();
+        });
+
+        EXPECT_GT(flung, 0.0f);
+        EXPECT_GT(wheeled, 0.0f);
+        EXPECT_GT(dragged, wheeled);
+        EXPECT_GT(list.GetOffset(), 0.0f);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
         CoreManager::GetTime().Reset();
     }
 

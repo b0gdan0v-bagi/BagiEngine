@@ -5,6 +5,7 @@
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIHtmlParser.h>
 #include <BECore/UI/UIImageComponent.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISwitchComponent.h>
 #include <BECore/UI/UITextEdit.h>
 #include <BECore/UI/UITextPainter.h>
@@ -76,12 +77,14 @@ namespace BECore {
         }
 
         // The kinds of element the compile writes
-        CORE_ENUM(WebKind, uint8_t, Group, Panel, Label, Button, Image, Segmented, Toggle, Slider, Progress, Input)
+        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Toggle, Slider, Progress, Input)
 
         const char* TypeName(WebKind kind) {
             switch (kind) {
                 case WebKind::Panel:
                     return "UIPanel";
+                case WebKind::Scroll:
+                    return "UIScrollView";
                 case WebKind::Segmented:
                     return "UISegmented";
                 case WebKind::Progress:
@@ -116,7 +119,7 @@ namespace BECore {
 
         /// A kind that is a control of its own whose children (if the markup has any) are not read as elements: its content is its text or nothing
         bool ReadsChildren(WebKind kind) {
-            return kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Segmented;
+            return kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Scroll || kind == WebKind::Segmented;
         }
 
         bool IsOneOf(StringView tag, std::initializer_list<StringView> names) {
@@ -171,6 +174,9 @@ namespace BECore {
             EaseType ease = EaseType::QuadInOut;  ///< CSS's default easing is `ease`
         };
 
+        /// A value of `overflow`: `Scroll` is `auto` as much as `scroll`
+        CORE_ENUM(OverflowMode, uint8_t, Visible, Scroll, Hidden)
+
         /// What the declarations of one element come to, last one winning. Every field is "not set" until a declaration sets it
         struct Resolved {
             bool displayNone = false;
@@ -208,6 +214,11 @@ namespace BECore {
             Optional<UIPartShape> partShape;
             Optional<UIEdges> slice;
             Optional<bool> pointerEvents;
+            OverflowMode overflow = OverflowMode::Visible;  ///< the shorthand, which drops an earlier `overflow-x` / `overflow-y`
+            Optional<OverflowMode> overflowX;
+            Optional<OverflowMode> overflowY;
+            Optional<UIScrollSnap> scrollSnap;
+            Optional<UIScrollBarMode> scrollBar;
             Optional<UIColor> textColor;
             Optional<float> fontSize;
             String fontPath;
@@ -501,6 +512,20 @@ namespace BECore {
                 out = *color;
             }
             return color.has_value();
+        }
+
+        Optional<OverflowMode> ParseOverflow(StringView value) {
+            const String lower = AsciiText::ToLowerString(value);
+            if (lower == "visible") {
+                return OverflowMode::Visible;
+            }
+            if (lower == "auto" || lower == "scroll") {
+                return OverflowMode::Scroll;
+            }
+            if (lower == "hidden") {
+                return OverflowMode::Hidden;
+            }
+            return std::nullopt;
         }
 
         CORE_ENUM(ApplyResult, uint8_t, Applied, Ignored, BadValue, UnknownProperty)
@@ -813,6 +838,60 @@ namespace BECore {
                      r.pointerEvents = false;
                  } else if (lower == "auto" || lower == "all") {
                      r.pointerEvents = true;
+                 } else {
+                     return false;
+                 }
+                 return true;
+             }},
+            {"overflow",
+             [](Resolved& r, StringView v) {
+                 const auto mode = ParseOverflow(v);
+                 if (mode) {
+                     r.overflow = *mode;
+                     r.overflowX.reset();
+                     r.overflowY.reset();
+                 }
+                 return mode.has_value();
+             }},
+            {"overflow-x",
+             [](Resolved& r, StringView v) {
+                 const auto mode = ParseOverflow(v);
+                 if (mode) {
+                     r.overflowX = *mode;
+                 }
+                 return mode.has_value();
+             }},
+            {"overflow-y",
+             [](Resolved& r, StringView v) {
+                 const auto mode = ParseOverflow(v);
+                 if (mode) {
+                     r.overflowY = *mode;
+                 }
+                 return mode.has_value();
+             }},
+            {"-be-scroll-snap",
+             [](Resolved& r, StringView v) {
+                 const String lower = AsciiText::ToLowerString(v);
+                 if (lower == "none") {
+                     r.scrollSnap = UIScrollSnap::None;
+                 } else if (lower == "start") {
+                     r.scrollSnap = UIScrollSnap::Start;
+                 } else if (lower == "center") {
+                     r.scrollSnap = UIScrollSnap::Center;
+                 } else {
+                     return false;
+                 }
+                 return true;
+             }},
+            {"-be-scroll-bar",
+             [](Resolved& r, StringView v) {
+                 const String lower = AsciiText::ToLowerString(v);
+                 if (lower == "auto") {
+                     r.scrollBar = UIScrollBarMode::Auto;
+                 } else if (lower == "always") {
+                     r.scrollBar = UIScrollBarMode::Always;
+                 } else if (lower == "never") {
+                     r.scrollBar = UIScrollBarMode::Never;
                  } else {
                      return false;
                  }
@@ -1162,6 +1241,10 @@ namespace BECore {
                 return nullptr;
             }
 
+            void Remove(StringView key) {
+                eastl::erase_if(_entries, [key](const Pair<String, String>& entry) { return entry.first == key; });
+            }
+
             [[nodiscard]] const Vector<Pair<String, String>>& Entries() const {
                 return _entries;
             }
@@ -1247,6 +1330,11 @@ namespace BECore {
 
                 Vector<VariantOutput> variants = BuildVariants();
                 ApplyStates();
+                for (size_t i = 0; i < _nodes.size(); ++i) {
+                    if (_nodes[i].kind != WebKind::Scroll) {
+                        _baseAttrs[i].Remove("scrollAxis");
+                    }
+                }
                 return Write(variants);
             }
 
@@ -1604,6 +1692,9 @@ namespace BECore {
                         continue;
                     }
                     if (IsTransparentTag(html.tag)) {
+                        if (ScrollAxisOf(Resolve(base[child]))) {
+                            _report.AddOnce(kHtmlSource, html.line, Format("overflow does not apply to <{}>, which makes no element: put it on a <div>", html.tag.c_str()));
+                        }
                         BuildTree(child, parent, base);
                         continue;
                     }
@@ -1808,7 +1899,8 @@ namespace BECore {
                 } else if (onlyText && (HasDirectText(htmlIndex) || (IsLabelTag(html.tag) && (hasText || IsEmptyContent(htmlIndex))))) {
                     node.kind = WebKind::Label;
                 } else {
-                    node.kind = Resolve(base[htmlIndex]).sprite.empty() ? WebKind::Group : WebKind::Panel;
+                    const Resolved resolved = Resolve(base[htmlIndex]);
+                    node.kind = ScrollAxisOf(resolved) ? WebKind::Scroll : resolved.sprite.empty() ? WebKind::Group : WebKind::Panel;
                     if (!IsContainerTag(html.tag) && !IsLabelTag(html.tag)) {
                         _report.AddOnce(kHtmlSource, html.line, Format("<{}> is not supported, it is read as a <div>", html.tag.c_str()));
                     }
@@ -1873,7 +1965,7 @@ namespace BECore {
                 AddTransition(attrs, r, report);
                 // A panel takes clicks by itself; any other element does when it is a visible plate, and `pointer-events` decides when it is said.
                 // A button, a toggle, a slider and an input are interactive already, which is hit-testable, and a progress bar takes no input at all, so they are left alone
-                const bool defaultBlocks = node.kind == WebKind::Panel;
+                const bool defaultBlocks = node.kind == WebKind::Panel || node.kind == WebKind::Scroll;
                 const bool blocks = r.pointerEvents.value_or(defaultBlocks || hasFill);
                 const bool ownsInput = node.kind == WebKind::Button || node.kind == WebKind::Toggle || node.kind == WebKind::Slider || node.kind == WebKind::Progress || node.kind == WebKind::Input;
                 if (!ownsInput && blocks != defaultBlocks) {
@@ -1938,9 +2030,11 @@ namespace BECore {
                         AddField(attrs, r, html, report);
                         AddDisabled(attrs, html);
                         break;
+                    case WebKind::Scroll:
                     case WebKind::Group:
                         break;
                 }
+                AddScroll(attrs, r, node.kind, html.tag, report);
                 AddWidgetColors(attrs, r, node.kind, report);
                 AddFieldColors(attrs, r, node.kind, report);
                 if (node.kind == WebKind::Toggle) {
@@ -2069,10 +2163,10 @@ namespace BECore {
                 }
             }
 
-            /// The three engine-only colors of the widgets; on any other element they are reported
+            /// The engine-only colors of the parts of the widgets and of the thumb of a scroll view; on any other element they are reported
             static void AddWidgetColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
                 const bool track = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress;
-                const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider;
+                const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Scroll;
                 if (r.trackColor) {
                     if (track) {
                         attrs.Set("trackColor", UIText::FormatColorRef(*r.trackColor));
@@ -2094,7 +2188,7 @@ namespace BECore {
                     if (thumb) {
                         attrs.Set("thumbColor", UIText::FormatColorRef(*r.thumbColor));
                     } else {
-                        Note(report, "-be-thumb-color applies to a toggle or slider only (a progress bar has no thumb)");
+                        Note(report, "-be-thumb-color applies to a toggle, slider or scroll view only (a progress bar has no thumb)");
                     }
                 }
             }
@@ -2269,6 +2363,55 @@ namespace BECore {
                     attrs.Set("stretch", "true");
                 } else if (r.objectFit == "cover") {
                     Note(report, "object-fit: cover is not supported on an <img>: it keeps its proportions inside the box (contain) or fills it (fill)");
+                }
+            }
+
+            /// The axis `overflow` makes an element scroll along; nothing when neither axis says `auto` or `scroll`. A view has one axis, so where both are asked for it is the one the content
+            /// runs along: the direction of the flex row or column, crossed when it wraps, and downwards without `display: flex`
+            [[nodiscard]] static Optional<UIScrollAxis> ScrollAxisOf(const Resolved& r) {
+                const bool alongX = r.overflowX.value_or(r.overflow) == OverflowMode::Scroll;
+                const bool alongY = r.overflowY.value_or(r.overflow) == OverflowMode::Scroll;
+                if (alongX != alongY) {
+                    return alongX ? UIScrollAxis::Horizontal : UIScrollAxis::Vertical;
+                }
+                if (!alongX) {
+                    return std::nullopt;
+                }
+                const bool sideways = r.flex && (r.flexDirection != "Vertical") != r.wrapChildren.value_or(false);
+                return sideways ? UIScrollAxis::Horizontal : UIScrollAxis::Vertical;
+            }
+
+            /// `overflow` and the `-be-scroll-*` properties. `scrollAxis` is set whatever the element became, so that a `@media` or a state rule that starts or stops the scrolling shows in the
+            /// difference of the attributes and is reported; `Run` drops it from everything but a scroll view before the output is written
+            static void AddScroll(Attrs& attrs, const Resolved& r, WebKind kind, const String& tag, UIWebReport* report) {
+                const OverflowMode x = r.overflowX.value_or(r.overflow);
+                const OverflowMode y = r.overflowY.value_or(r.overflow);
+                const Optional<UIScrollAxis> axis = ScrollAxisOf(r);
+                if (axis) {
+                    attrs.Set("scrollAxis", Format("{}", *axis));
+                } else if (x == OverflowMode::Hidden || y == OverflowMode::Hidden) {
+                    Note(report, "overflow: hidden is not supported: only a scrolling element (overflow: auto or scroll) cuts its content");
+                }
+                if ((r.overflowX || r.overflowY) && x == OverflowMode::Scroll && y == OverflowMode::Scroll) {
+                    Note(report, "a scroll view moves along one axis, not both: the one its content runs along is taken");
+                }
+                if (kind != WebKind::Scroll) {
+                    if (axis) {
+                        Note(report, Format("overflow is left out on a <{}>: a button, a widget, an image, an input or a text does not scroll (put it in a <div> that does)", tag.c_str()));
+                    }
+                    if (r.scrollSnap || r.scrollBar) {
+                        Note(report, "-be-scroll-snap and -be-scroll-bar apply to a scroll view only (overflow: auto or scroll)");
+                    }
+                    return;
+                }
+                if (!r.sprite.empty()) {
+                    Note(report, "background-image is not drawn by a scroll view: put it on a <div> around it");
+                }
+                if (r.scrollSnap && *r.scrollSnap != UIScrollSnap::None) {
+                    attrs.Set("snap", Format("{}", *r.scrollSnap));
+                }
+                if (r.scrollBar && *r.scrollBar != UIScrollBarMode::Auto) {
+                    attrs.Set("scrollBar", Format("{}", *r.scrollBar));
                 }
             }
 

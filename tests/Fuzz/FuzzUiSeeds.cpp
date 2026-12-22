@@ -397,6 +397,16 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             percent.canvas.stackBits = 0x03;
             seeds.push_back({kUiGeometryFolder, "percent-wrap-stretch.bin", WriteRounds({percent})});
 
+            // A list and a row that reach past their view, scrolled
+            RoundCase scrolled = screen;
+            scrolled.canvas.stackBits = 0x05;
+            scrolled.canvas.grandChildren[2] = PinnedSpec(UIAnchor::TopLeft, 0.0f, 600.0f, 50.0f, 50.0f);
+            scrolled.canvas.pointY = 120.0f;
+            RoundCase sideways = scrolled;
+            sideways.canvas.stackBits = 0x0C;
+            sideways.canvas.grandChildren[2] = PinnedSpec(UIAnchor::TopLeft, 900.0f, 0.0f, 50.0f, 50.0f);
+            seeds.push_back({kUiGeometryFolder, "scroll-view.bin", WriteRounds({scrolled, sideways})});
+
             // The extremes, one kind for every number of a round, and all of them in turn
             constexpr float kInfinity = std::numeric_limits<float>::infinity();
             constexpr float kNan = std::numeric_limits<float>::quiet_NaN();

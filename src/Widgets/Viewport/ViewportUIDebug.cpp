@@ -51,6 +51,7 @@ namespace BECore {
             IM_COL32(120, 255, 120, 255),  // MissingRegion
             IM_COL32(40, 220, 180, 255),   // OutsideRegion
             IM_COL32(200, 200, 200, 255),  // RegionIgnored
+            IM_COL32(190, 140, 90, 255),   // OutsideScrollView
         };
         static_assert(std::size(kFindingColors) == EnumUtils<UILayoutIssueKind>::Count());
         constexpr uint32_t kFindingFillAlpha = 55;

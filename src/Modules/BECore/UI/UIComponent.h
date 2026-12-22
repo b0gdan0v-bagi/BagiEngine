@@ -37,6 +37,9 @@ namespace BECore {
         virtual void OnDrag(UIElement& owner, float x, float y);
         virtual void OnClick(UIElement& owner);
 
+        /// The component uses a drag of this direction that begins on its owner, so a scroll view around it leaves such a gesture to it. @p horizontal: the direction the pointer went first
+        [[nodiscard]] virtual bool ClaimsDrag(const UIElement& owner, bool horizontal) const;
+
         /// Writes the current theme's colours into the colour fields of this component that are tokens (`UIColor::token`); called by `UIElement::ApplyTheme` when the theme version moved.
         /// A component with no colour keeps the empty default
         virtual void ApplyTheme(UIThemes& themes);

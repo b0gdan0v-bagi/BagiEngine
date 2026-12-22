@@ -92,6 +92,7 @@ namespace BECore {
         void OnPress(UIElement& owner, float x, float y) override;
         void OnDrag(UIElement& owner, float x, float y) override;
         [[nodiscard]] bool MakesInteractive() const override;
+        [[nodiscard]] bool ClaimsDrag(const UIElement& owner, bool horizontal) const override;
         /// Resolves the colour fields of this component: `trackColor`, `fillColor`, `thumbColor`
         void ApplyTheme(UIThemes& themes) override;
 

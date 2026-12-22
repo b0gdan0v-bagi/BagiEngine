@@ -12,6 +12,7 @@
 #include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UIPanel.h>
 #include <BECore/UI/UIProgressBar.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UISwitchComponent.h>
 #include <BECore/UI/UITextComponent.h>
@@ -516,6 +517,7 @@ namespace BECore::Tests {
                 {"UIElement", nullptr, ElementColors()},
                 {"UIStack", nullptr, ElementColors()},
                 {"UISegmented", nullptr, ElementColors()},
+                {"UIScrollView", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIScrollView>("thumbColor", &UIScrollView::thumbColor)})},
                 {"UIPanel", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIPanel>("spriteTint", &UIPanel::spriteTint)})},
                 {"UIProgressBar", nullptr,
                  Join(ElementColors(), Vector<ColorField>{Field<UIProgressBar>("trackColor", &UIProgressBar::trackColor), Field<UIProgressBar>("fillColor", &UIProgressBar::fillColor)})},

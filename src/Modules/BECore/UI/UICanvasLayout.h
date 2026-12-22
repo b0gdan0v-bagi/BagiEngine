@@ -7,6 +7,7 @@
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UILayoutValidator.h>
 #include <BECore/UI/UIRegions.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UITransitionComponent.h>
 #include <BECore/UI/UIVariant.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -78,6 +79,14 @@ namespace BECore {
         /// Whether a transition run of an element, as the last Update() found them, is on at @p now
         [[nodiscard]] bool IsTransitioning(double now) const;
 
+        /// Moves the scroll views the last layout found over @p seconds, their content with them, and their bars to the game time @p now; one that cannot scroll (`UIScrollView::TakesScroll`, or
+        /// an element above it is disabled) loses what the pointer left moving, and one with no rect is at the target of its glide at once. @return the game time the next frame of theirs is at
+        /// (@p now while one moves or is dragged), nothing when they rest
+        [[nodiscard]] Optional<double> AdvanceScrolls(float seconds, double now);
+
+        /// Ends the drag and the inertia of every scroll view (`UIScrollView::StopUserMotion`)
+        void StopScrolls();
+
         /// The tree or the variants were edited: the next Update() chooses the variants and lays out again
         void Invalidate() {
             _valid = false;
@@ -116,8 +125,8 @@ namespace BECore {
          * @brief The topmost hit-testable element at a point of the canvas, or null.
          *
          * Topmost is the one drawn last: a child before its parent, a later sibling before an earlier one. Hidden elements are not found.
-         * The rects of children are not clipped by their parent. The children of an open popup (`UIElement::HasPopupChildren`) are tested first, as they are drawn last; the normal pass
-         * never goes into the children of a popup element.
+         * A child is found outside its parent's rect unless the parent `ClipsChildren()`. The children of an open popup (`UIElement::HasPopupChildren`) are tested first, as they are drawn last; the
+         * normal pass never goes into the children of a popup element.
          */
         [[nodiscard]] UIElement* HitTest(float canvasX, float canvasY) const;
 
@@ -128,6 +137,17 @@ namespace BECore {
          * so a plain label or a colored panel is found although it takes no input. HitTest() and the game's input are not changed by it.
          */
         [[nodiscard]] UIElement* PickElement(float canvasX, float canvasY) const;
+
+        /**
+         * @brief The part of the rect of @p element that the elements that clip their children leave to be seen, in canvas units; the zero rect when nothing is left, or when the element is not
+         * in the tree. An ancestor of a popup element does not cut the popup's children. Allocates nothing
+         */
+        [[nodiscard]] Rect VisibleRect(const UIElement& element) const;
+
+        /// The two steps of `VisibleRect`, for a walk of the tree that carries the clip along: what @p cut leaves of @p rect (the zero rect when nothing; no cut leaves all of it), and the
+        /// cut the children of @p element are in when the element is in @p cut
+        [[nodiscard]] static Rect CutRect(const Rect& rect, const Optional<Rect>& cut);
+        [[nodiscard]] static Optional<Rect> CutBelow(const UIElement& element, const Optional<Rect>& cut);
 
         /// Calls @p visit for each element with `HasPopupChildren()` that is open, in tree order; only visible ones, and a popup inside the children of another is not looked for.
         /// Allocates nothing. @p visit may call `ClosePopup()` on the element it is given (the walk has read the flag and does not enter it); nothing else may change the tree inside one
@@ -156,6 +176,8 @@ namespace BECore {
         uint32_t _variantRuns = 0;
         uint32_t _layoutRuns = 0;
         Vector<IntrusivePtr<UITransitionComponent>> _transitions;  ///< the components found by the last layout, in tree order; kept so a steady frame allocates nothing
+        Vector<IntrusivePtr<UIScrollView>> _scrollViews;           ///< the same for the scroll views, hidden ones too
+        Vector<IntrusivePtr<UIElement>> _scrollPath;               ///< scratch of AdvanceScrolls
     };
 
 }  // namespace BECore

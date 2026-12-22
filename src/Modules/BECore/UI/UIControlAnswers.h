@@ -9,6 +9,7 @@
 #include <BECore/UI/UIBoxMesh.h>
 #include <BECore/UI/UICanvasScaler.h>
 #include <BECore/UI/UILayoutValidator.h>
+#include <BECore/UI/UIScrollView.h>
 #include <cstdint>
 
 namespace BECore {
@@ -75,6 +76,19 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<UIShadowAnswer> shadow;
     };
 
+    /// The state of a scroll view (`UIScrollView`) as it is now: the offset and how far it goes, along `axis`, in canvas units. `moving`: it moves on by itself
+    struct UIScrollAnswer {
+        BE_CLASS(UIScrollAnswer)
+
+        BE_REFLECT_FIELD UIScrollAxis axis = UIScrollAxis::Vertical;
+        BE_REFLECT_FIELD double contentExtent = 0.0;
+        BE_REFLECT_FIELD double maxOffset = 0.0;
+        BE_REFLECT_FIELD bool moving = false;
+        BE_REFLECT_FIELD double offset = 0.0;
+        BE_REFLECT_FIELD UIScrollSnap snap = UIScrollSnap::None;
+        BE_REFLECT_FIELD double viewExtent = 0.0;
+    };
+
     /**
      * @brief An element of `ui_tree` with its children.
      *
@@ -91,6 +105,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<UIBoxAnswer> box;
         BE_REFLECT_FIELD Optional<uint32_t> caret;
         BE_REFLECT_FIELD Optional<bool> checked;
+        /// The element has a rect and all of it is cut away by a scroll view above it
+        BE_REFLECT_FIELD Optional<bool> clipped;
         BE_REFLECT_FIELD ArenaVector<UITreeElement> children;
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> components;
         BE_REFLECT_FIELD Optional<ArenaString> composition;
@@ -112,6 +128,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool pressed = false;
         BE_REFLECT_FIELD Optional<Rect> rect;
         BE_REFLECT_FIELD Optional<PoolString> region;
+        /// Of a scroll view, once the canvas is laid out
+        BE_REFLECT_FIELD Optional<UIScrollAnswer> scroll;
         BE_REFLECT_FIELD Optional<bool> selected;
         BE_REFLECT_FIELD Optional<TextView> selectedValue;
         BE_REFLECT_FIELD Optional<double> sliderValue;

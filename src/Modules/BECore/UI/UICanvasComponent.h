@@ -13,6 +13,7 @@
 #include <BECore/UI/UICanvasTextFocus.h>
 #include <BECore/UI/UIDrawList.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIScrollGesture.h>
 #include <BECore/UI/UITooltip.h>
 #include <BECore/UI/UITransition.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -36,6 +37,9 @@ namespace BECore {
      * **Input** (the rules: `UI/CLAUDE.md`, "Canvases"). The canvas registers as a UIInput handler, with the draw rank of its node as the order, uses the layout of its
      * last draw, and follows a press that it consumed to the release. The press of an element that `IsInteractive()` and the motion while it is held reach the element
      * through `UIElement::OnPress` / `OnDrag` (a slider acts on them); the click on the release is still `OnClick`.
+     *
+     * **Scrolling.** The press, the motion and the wheel go through a UIScrollGesture to the scroll views under the pointer: a press that becomes a drag of a view is taken from its element (no
+     * click). The draw moves the views by the game time of the frame and asks the loop for the next one while one moves.
      *
      * **Popups** (`UIElement::HasPopupChildren`, a dropdown's list). The children of an open popup are drawn after the whole tree and hit-tested before it. A click that ends inside an
      * open popup goes to `UIElement::OnPopupChoice` of the popup instead of the child's `OnClick`. The canvas invalidates its layout when the set of open popups changed (the layout
@@ -235,6 +239,12 @@ namespace BECore {
         [[nodiscard]] UIElement* FindPopupOf(const UIElement& element, UIElement*& child) const;
         /// @p element is an open popup or lies inside one
         [[nodiscard]] bool IsInOpenPopup(const UIElement* element) const;
+        /// Lets the pointer state go that a view that starts to move would leave wrong: hover, tooltip and a popup the view is not inside
+        void ForgetPointerForScroll(const UIScrollView& view);
+        /// The drag became the view's: the element that was pressed is let go with no click
+        void YieldPressToScroll(const UIScrollView& view);
+        /// Moves the scroll views by the frame time, or stops what the pointer left moving on a canvas that takes no input; asks for the next frame while one moves
+        void AdvanceScrolls(double now);
         /// Ends the press of the left button: the element it began on when the release is on it too, else null
         [[nodiscard]] IntrusivePtr<UIElement> TakeClick(const SDL_MouseButtonEvent& event);
         [[nodiscard]] bool ConsumeButtonUp(const SDL_MouseButtonEvent& event);
@@ -248,6 +258,8 @@ namespace BECore {
         uint64_t _windowVersion = 0;  // bumped with _windowView
         UICanvasInput _input;
         UICanvasTextFocus _textFocus{*this};
+        UIScrollGesture _scroll;
+        double _scrollTime = 0.0;                  // game time of the last AdvanceScrolls()
         IntrusivePtr<UIElement> _hovered;          // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
         IntrusivePtr<UIElement> _pressed;          // the interactive element the left button went down on and is not up yet
         IntrusivePtr<UIElement> _popup;            // the open popup the last SyncPopups() saw

@@ -3,6 +3,7 @@
 #include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UINineSlice.h>
+#include <BECore/UI/UIScrollView.h>
 #include <Fuzz/FuzzTargets.h>
 #include <Fuzz/FuzzUiGeometryInput.h>
 #include <cmath>
@@ -20,6 +21,7 @@ namespace BECore::Fuzz {
         //   UILayout         EffectiveAnchors, Inset, ResolveRect (every field of UIRectSpec), LayoutStack (UIStackSpec and the specs of the children)
         //   UICanvasScaler   Resolve (the settings of a canvas and the context of a window)
         //   UICanvasLayout   Update over a tree of elements (anchor and stack layout, variants of an empty list), HitTest, PickElement, Validate
+        //   UIScrollView     the content of a view that is one of those elements, ScrollTo and ScrollToItem
         // Out of reach (they need a service): the text layout and the fit of a text (fonts), the sizes of a picture (a texture), the draw of the elements (a renderer), UIDropdown
         // popups (LayoutPopup of a control), the numbers of UIProgressBar and UISlider (a variable of UIVars).
         // =============================================================================
@@ -186,6 +188,25 @@ namespace BECore::Fuzz {
             }
         }
 
+        /// The offsets are the raw floats of the point; a second layout places the content at the offset that was left
+        void RunScroll(UICanvasLayout& canvas, UIScrollView& view, const CanvasCase& canvasCase) {
+            FUZZ_CHECK(Bounded(view.GetContentExtent()) && view.GetContentExtent() >= 0.0f);
+            FUZZ_CHECK(Bounded(view.GetMaxOffset()) && view.GetMaxOffset() >= 0.0f);
+
+            for (const float offset : {canvasCase.pointY, canvasCase.pointX}) {
+                view.ScrollTo(offset);
+                FUZZ_CHECK(view.GetOffset() >= 0.0f && view.GetOffset() <= view.GetMaxOffset());
+                CheckTree(*canvas.root);
+            }
+            view.ScrollToItem(canvasCase.grandChildCount);
+            FUZZ_CHECK(view.GetOffset() >= 0.0f && view.GetOffset() <= view.GetMaxOffset());
+            CheckTree(*canvas.root);
+
+            canvas.Invalidate();
+            canvas.Update(canvasCase.context);
+            CheckTree(*canvas.root);
+        }
+
         void RunCanvas(const CanvasCase& canvasCase) {
             UICanvasLayout canvas;
             canvas.params.space = PickEnum<CanvasSpace>(canvasCase.space);
@@ -209,8 +230,17 @@ namespace BECore::Fuzz {
                 canvas.root->style.stack.padding = canvasCase.stack.padding;
             }
             const size_t children = canvasCase.childCount % (kMaxCanvasChildren + 1);
+            IntrusivePtr<UIScrollView> scrollView;
             for (size_t i = 0; i < children; ++i) {
-                const auto child = canvas.root->AddChild("Child"_intern);
+                IntrusivePtr<UIElement> child;
+                if (i == 0 && (canvasCase.stackBits & 0x04) != 0) {
+                    scrollView = New<UIScrollView>();
+                    scrollView->scrollAxis = (canvasCase.stackBits & 0x08) != 0 ? UIScrollAxis::Horizontal : UIScrollAxis::Vertical;
+                    canvas.root->children.push_back(scrollView);
+                    child = scrollView;
+                } else {
+                    child = canvas.root->AddChild("Child"_intern);
+                }
                 child->style.rect = canvasCase.children[i].ToSpec();
                 if (i == 0 && (canvasCase.stackBits & 0x01) != 0) {
                     child->layout = UILayoutKind::Stack;
@@ -229,6 +259,10 @@ namespace BECore::Fuzz {
             canvas.Update(canvasCase.context);
             CheckResolved(canvas.GetResolved());
             CheckTree(*canvas.root);
+
+            if (scrollView) {
+                RunScroll(canvas, *scrollView, canvasCase);
+            }
 
             // The hit test and the validator read the rects; neither may fail on any of them
             (void)canvas.HitTest(canvasCase.pointX, canvasCase.pointY);

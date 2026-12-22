@@ -23,6 +23,10 @@ namespace BECore {
         return false;
     }
 
+    bool UIComponent::ClaimsDrag(const UIElement& /*owner*/, bool /*horizontal*/) const {
+        return false;
+    }
+
     bool UIComponent::GivesStateLook() const {
         return false;
     }

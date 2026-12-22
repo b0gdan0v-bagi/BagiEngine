@@ -11,6 +11,7 @@
 namespace BECore {
 
     class IRenderer;
+    class UIScrollView;
     class UIThemes;
 
     /// How an element lays out its children: each one against the element's rect through its own anchor, or one after another
@@ -24,8 +25,8 @@ namespace BECore {
     };
 
     /**
-     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, dropdown, progress bar) derive from it; a text, a
-     * picture, a button, a toggle and a slider are an element with components.
+     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, dropdown, progress bar, scroll view) derive from it;
+     * a text, a picture, a button, a toggle and a slider are an element with components.
      *
      * `style` is what was authored. `active` is what is in effect after the variants of the canvas matched (UIVariants::Apply): layout reads
      * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
@@ -91,8 +92,24 @@ namespace BECore {
         bool inputLocked = false;    ///< runtime, set by the layout pass of the transitions: the element or an ancestor is showing / hiding with `inputDuringTransition` off; the canvas consumes what
                                      ///< lands on it and delivers nothing (`UITransitionComponent`)
 
+        /// This element when it is a scroll view (UIScrollView), else null: what the tree layout asks to place its content
+        [[nodiscard]] virtual UIScrollView* AsScrollView() {
+            return nullptr;
+        }
+        [[nodiscard]] virtual const UIScrollView* AsScrollView() const {
+            return nullptr;
+        }
+
+        /// Nothing of the children shows outside `rect`: the draw is cut to it, and a hit test does not look into them from outside. The children of a popup are not cut by the popup's ancestors
+        [[nodiscard]] virtual bool ClipsChildren() const {
+            return false;
+        }
+
         /// Draws this element, not its children, with the view transform of the canvas in effect (units of the canvas). The base draws the box (`DrawBox`) of `color` and `box`
         virtual void DrawSelf(IRenderer& renderer);
+
+        /// Draws what goes over the content of an element that `ClipsChildren()`, once its subtree is drawn and its clip is gone: called for no other element
+        virtual void DrawOverlay(IRenderer& /*renderer*/) {}
 
         /// Draws the components in list order, with the view transform of the canvas in effect. The canvas calls it after `DrawSelf` and before the children
         void DrawComponents(IRenderer& renderer);
@@ -157,6 +174,12 @@ namespace BECore {
 
         /// Whether @p searched is this element or lies below it
         [[nodiscard]] bool HasInSubtree(const UIElement& searched) const;
+
+        /// Appends the elements from this one down to @p searched to @p path; nothing and false when it is not this element or below it
+        bool FindPathTo(const UIElement& searched, Vector<IntrusivePtr<UIElement>>& path);
+
+        /// A component uses a drag of this direction that begins here (`UIComponent::ClaimsDrag`)
+        [[nodiscard]] bool ClaimsDrag(bool horizontal) const;
 
         /// The first component of type T, null when there is none
         template <typename T>

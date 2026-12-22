@@ -65,6 +65,20 @@ namespace BECore {
         return false;
     }
 
+    bool UIElement::FindPathTo(const UIElement& searched, Vector<IntrusivePtr<UIElement>>& path) {
+        path.push_back(IntrusivePtr<UIElement>(this));
+        if (this == &searched) {
+            return true;
+        }
+        for (const auto& child : children) {
+            if (child->FindPathTo(searched, path)) {
+                return true;
+            }
+        }
+        path.pop_back();
+        return false;
+    }
+
     void UIElement::Initialize() {
         opacity = IRenderer::ClampOpacity(opacity);
         // The second of a type is dropped, as `AddComponent` would never have made it
@@ -86,6 +100,10 @@ namespace BECore {
             return true;
         }
         return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->MakesInteractive(); });
+    }
+
+    bool UIElement::ClaimsDrag(bool horizontal) const {
+        return std::any_of(components.begin(), components.end(), [this, horizontal](const auto& component) { return component->ClaimsDrag(*this, horizontal); });
     }
 
     bool UIElement::OwnsState() const {
