@@ -57,11 +57,11 @@ HINTS: dict[str, str] = {
     "component_not_found": "See the node's components with scene_tree and add a missing one with scene_add_component.",
     "invalid_path": "A path is field names joined by dots, [i] for a list element: read the names with scene_get or scene_snapshot.",
     "not_found": f"Nothing has that name: read what is there first, with scene_tree for a node, scene_get for a field, ui_tree for a UI element ({PLAYING_ONLY}).",
-    "not_a_value": "The path ends at an object or a list: name one of its members, such as color.r.",
+    "not_a_value": "The path ends at an object or a list: name one of its members, such as color.r, or write it whole (scene_put; a document: doc_put).",
     "not_a_list": "The path has to end at a list: read the component with scene_snapshot.",
     # Values and writes
     "unknown_type": "Take a name from list_types (creatable=True for what can be added).",
-    "type_mismatch": "Read the field's type with describe_type and send a value of that JSON type.",
+    "type_mismatch": "Send the JSON type describe_type gives the field. A list insert without `type` takes a class from list_types(base=\"UIElement\"), or \"UIComponent\" for `components`.",
     "out_of_range": "describe_type gives a field's range, and a position has to be inside the list.",
     "read_only": "This value is not written this way: change what it comes from, or the node file it belongs to (doc_open).",
     "hidden": "The field belongs to the engine and no tool writes it.",

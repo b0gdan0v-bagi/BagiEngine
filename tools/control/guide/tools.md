@@ -117,11 +117,13 @@ Removes the first component of a type from a node. Answers `{component, id, node
 ## scene_list_insert
 <!-- keywords: scene_list_insert, list insert, add element, add to list, ui element -->
 
-Inserts a default element into a list of a component and answers `{at, component, id, node, path, size}`.
+Inserts an element into a list of a component and answers `{at, component, id, node, path, size}`.
 
 - `path` ends at the list (`elements`, `elements[0].children`, `variants`). `at` is the position from 0 (none: the end).
-- `type` is a class of the list's factory, for a list of objects of several classes (a canvas: a UI element, or a UI component for `components`); none for every other list. `scene_set` fills the new element.
-- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `not_a_list`, `invalid_path`, `out_of_range`, `unknown_type`, `type_mismatch`, `component_exists`, `invalid_params`.
+- `type` is a class of the list's factory, for a list of objects of several classes (a canvas: a UI element, or a UI component for `components`); none for every other list.
+- `value` (a canvas's element and component lists) is the whole element as `scene_snapshot` shows it, its `children` and `components` included, one step: its `type` may stand for `type`. A field left out gets its default. Without `value` the element has default values, which `scene_set` fills; several fields of an element that is there are `scene_put`'s.
+- A member that is none of the tool's arguments is `invalid_params`.
+- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `not_a_list`, `invalid_path`, `not_found`, `out_of_range`, `unknown_type`, `type_mismatch`, `component_exists`, `bad_snapshot`, `interning`, `invalid_params`.
 
 ## scene_list_remove
 <!-- keywords: scene_list_remove, list remove, remove element, remove from list -->

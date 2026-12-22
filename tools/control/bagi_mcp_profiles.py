@@ -3,7 +3,8 @@
 "The tool profiles"). The editor's server is generated from the `APP` profile (export_mcp.py): no Python program serves it; `tools/agentremote/` builds
 the `REMOTE` one.
 
-A profile serves exactly the tools it names in bagi_mcp_tools.py. The content tools are those of tools/control/bagi_mcp.py, called as they are, over a
+A profile serves exactly the tools it names in bagi_mcp_tools.py. The content tools are those of tools/control/bagi_mcp.py, called as they are but
+for those a profile replaces, over a
 control connection of the profile's own named `agentchat`, made at the first call (the editor may start later) and again after a loss.
 """
 
@@ -95,11 +96,12 @@ class Profile:
     not_reachable: str  # may name {host}, {port} and {reason}
     guide: str  # the profile of bagi_guide.py its `guide` tool serves
     remote: bool = False
+    replaces: tuple[str, ...] = ()  # content tools this module defines for the profile in place of bagi_mcp's
 
 
 REMOTE = Profile(REMOTE_TOOLS, REMOTE_INSTRUCTIONS, REMOTE_NOT_REACHABLE, bagi_guide.EDITOR, remote=True)
 # What the editor's own server is generated from. Like the gateway it sees no end of a turn
-APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.NATIVE, remote=True)
+APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.NATIVE, remote=True, replaces=("scene_list_insert",))
 
 # The session of the call that runs in this thread or task
 _CALL_SESSION: ContextVar[AppSession | None] = ContextVar("bagi_mcp_call_session", default=None)
@@ -380,6 +382,30 @@ def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     return {"job_status": job_status, "job_cancel": job_cancel, "job_list": job_list}
 
 
+def make_list_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """`scene_list_insert` with the `value` of the control method, which `bagi_mcp`'s does not take."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def scene_list_insert(
+        node: bagi_mcp.NodeRef,
+        component: str,
+        path: str,
+        index: int | None = None,
+        at: int | None = None,
+        type: str | None = None,
+        value: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Inserts an element into a list of a component: a default one, or `value`, an element as scene_snapshot shows it.
+
+        Answers {at, component, id, node, path, size}.
+        """
+        return call("scene_list_insert", bagi_mcp.given(node=node, component=component, index=index, path=path, at=at, type=type, value=value))
+
+    return {"scene_list_insert": scene_list_insert}
+
+
 def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
     """The tools that play the app of the editor and look at it, control methods of the names they carry. Not `bagi_mcp`'s: those name `launch_app`,
     a headless app and a software renderer, which this server has not."""
@@ -529,6 +555,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra
         **make_command_tools(current_link),
         **make_job_tools(current_link),
         **make_asset_tools(current_link),
+        **make_list_tools(current_link),
         **make_run_tools(current_link),
         **(extra_tools or {}),
     }
@@ -538,6 +565,6 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra
         if name in GUIDE_TOOLS or name in HOWTO_TOOLS:
             server.add_tool(guide if name in GUIDE_TOOLS else howto, name=name)  # not `served`: they read no editor
             continue
-        tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS else own_tools[name]
+        tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS and name not in profile.replaces else own_tools[name]
         server.add_tool(served(current_link, tool, name), name=name)
     return server

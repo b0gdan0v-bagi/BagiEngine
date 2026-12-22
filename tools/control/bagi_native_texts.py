@@ -65,6 +65,7 @@ TEXTS: dict[str, Text] = {
     "scene_set": Text(
         "Writes one field of a component; the scene stays unsaved.",
         {"path": FIELD_PATH},
+        next="Several fields or a whole element: edit scene_snapshot's JSON and give it to scene_put.",
     ),
     "scene_set_node": Text("Sets a node's draw layer; a higher one is drawn above."),
     "scene_add_node": Text(
@@ -87,8 +88,9 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_remove_component": Text("Removes a component of a node by its type."),
     "scene_list_insert": Text(
-        "Inserts a default element into a list of a component.",
-        {"path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several"},
+        "Inserts a default element, or `value`, into a list of a component.",
+        {"path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several", "value": "as scene_snapshot shows one"},
+        next="scene_set writes one field of it; several: edit scene_snapshot's JSON and give it to scene_put.",
     ),
     "scene_list_remove": Text(
         "Removes an element of a list of a component.",

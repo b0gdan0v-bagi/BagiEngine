@@ -60,7 +60,7 @@ namespace BECore::Tests {
         RegisterSceneSnapshotControl(service, scene);
         RegisterSceneStructureControl(service, scene, [] { return false; }, history);
         RegisterSceneComponentsControl(service, scene, history);
-        RegisterSceneListsControl(service, scene, history);
+        RegisterSceneListsControl(service, scene, history, [] { return false; });
         RegisterScenePutControl(service, scene, [] { return false; }, history);
         RegisterSceneSaveControl(service, scene, []() -> ConfigManager* { return nullptr; });
         RegisterSceneUndoControl(service, scene, history, {&documents, &panels, editor});

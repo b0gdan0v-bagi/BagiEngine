@@ -156,7 +156,7 @@ def test_every_description_is_short():
         assert len(tool["description"]) <= bagi_native_texts.MAX_DESCRIPTION, (tool["name"], len(tool["description"]))
 
 
-NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "doc_open", "asset_import"}
+NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "scene_set", "scene_list_insert", "doc_open", "asset_import"}
 
 
 def test_only_the_listed_rows_carry_a_next_and_the_next_when_is_the_started_of_a_command():

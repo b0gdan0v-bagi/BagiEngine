@@ -6,6 +6,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneReferences.h>
@@ -677,6 +678,34 @@ namespace BECore {
         }
         CollectRects(scene, _steps, 0, position, true, false, out);
         CollectRects(scene, _steps, position, _steps.GetStepCount(), false, false, out);
+    }
+
+    std::expected<void, PropertyError> CheckCanvasTreeInsert(const UICanvasComponent& canvas, const PropertyPath& path, Optional<size_t> at, StringView part) {
+        const auto refuse = [&path](PropertyErrorCode code, StringView reason) {
+            return std::unexpected(PropertyError{code, "path '{}': {}"_format(FormatPropertyPath(path.segments, path.segments.size()), reason)});
+        };
+        const Vector<IntrusivePtr<UIElement>>* list = &canvas._elements;
+        const UIElement* owner = nullptr;
+        for (size_t i = 1; i + 1 < path.segments.size(); i += 2) {
+            const uint32_t index = path.segments[i].index;
+            if (index >= list->size() || !(*list)[index]) {
+                return refuse(PropertyErrorCode::not_found, "no element is at that position");
+            }
+            owner = (*list)[index].Get();
+            list = &owner->children;
+        }
+        const bool isPart = path.segments.back().text == "components";
+        const size_t size = isPart ? owner->components.size() : list->size();
+        if (at.value_or(size) > size) {
+            return refuse(PropertyErrorCode::out_of_range, "the position is outside the list");
+        }
+        if (size >= ReaderLimits::kMaxArrayElements) {
+            return refuse(PropertyErrorCode::out_of_range, "the list is full");
+        }
+        if (isPart && HoldsPart(*owner, part)) {
+            return refuse(PropertyErrorCode::component_exists, "the element holds a component of that class already");
+        }
+        return {};
     }
 
 }  // namespace BECore

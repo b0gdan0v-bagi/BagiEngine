@@ -35,7 +35,8 @@ namespace BECore {
         if (!component) {
             return std::unexpected(std::move(component.error()));
         }
-        const auto index = ReadParamCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1);
+        const Optional<JsonView> given = FindParam(params, "index");
+        const auto index = given && given->IsNull() ? std::expected<size_t, ControlError>(0) : ReadParamCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1);
         if (!index) {
             return std::unexpected(index.error());
         }
