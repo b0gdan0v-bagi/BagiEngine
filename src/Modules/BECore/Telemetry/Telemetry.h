@@ -7,6 +7,7 @@
 #include <BECore/Telemetry/TelemetryEvents.h>
 #include <BECore/Telemetry/TelemetryFrameTimes.h>
 #include <BECore/Telemetry/TelemetryLimits.h>
+#include <BECore/Telemetry/TelemetryLogTail.h>
 #include <BECore/Telemetry/TelemetryPiece.h>
 #include <BECore/Telemetry/TelemetrySpool.h>
 #include <BECore/Types/Types.h>
@@ -167,6 +168,8 @@ namespace BECore {
         /// Takes the piece out and returns its bytes to the total of its kind
         void RemoveSealed(size_t position);
         void DropQueued();
+        /// Keeps the log tail exactly while the channel records
+        void UpdateLogTail();
         /// Keeps a crash handler exactly while the channel records into a folder
         void UpdateCrashHandler();
         /// Tells the page whether to keep its failures. Its record outlives the run, so unlike the handler it does not follow Close()
@@ -177,7 +180,8 @@ namespace BECore {
         bool _suppressed = false;
         TelemetrySpool _spool;
         TelemetryAssertSites _assertSites;
-        UniquePtr<TelemetryCrashHandler> _crashHandler;  // after _assertSites, which it holds
+        UniquePtr<TelemetryLogTail> _logTail;
+        UniquePtr<TelemetryCrashHandler> _crashHandler;  // after _assertSites, which it holds, and _logTail, which its reports read
         TelemetryConsent _consent = TelemetryConsent::NotAsked;
         TelemetryLimits _limits;
         MoveOnlyFunction<Clock::time_point()> _clock;

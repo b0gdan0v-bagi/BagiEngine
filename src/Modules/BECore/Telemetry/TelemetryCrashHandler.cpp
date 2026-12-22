@@ -2,10 +2,10 @@
 
 #include <BECore/Assert/AssertEvent.h>
 #include <BECore/Config/ContentVersion.h>
-#include <BECore/Logger/LogEvent.h>
 #include <BECore/Telemetry/TelemetryCrashPlatform.h>
 #include <BECore/Telemetry/TelemetryCrashReport.h>
 #include <BECore/Telemetry/TelemetryCrashText.h>
+#include <BECore/Telemetry/TelemetryLogTail.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <SDL3/SDL_platform.h>
 
@@ -16,12 +16,8 @@ namespace BECore {
         constexpr size_t kMaxHeaderBytes = 1024;
         constexpr size_t kMaxReasonBytes = 512;
 
-        using LogLine = TelemetryCrashText<kTelemetryCrashLogLineBytes>;
-
         // Process state, written on the main thread and read by the handler: a signal handler gets no context of its own
         TelemetryCrashText<kMaxHeaderBytes> g_header;
-        Array<LogLine, kTelemetryCrashLogLines> g_lines;
-        std::atomic<size_t> g_lineCount{0};  // every line since the install; the ring holds the last ones
         bool g_installed = false;
 
         void AppendHeaderLine(StringView key, StringView value) {
@@ -81,11 +77,10 @@ namespace BECore {
             file.WriteStack();
             file.Write(TelemetryCrashFormat::kLog);
             file.Write("\n");
-            const size_t count = g_lineCount.load(std::memory_order_acquire);
-            for (size_t i = count > g_lines.size() ? count - g_lines.size() : 0; i < count; ++i) {
-                file.Write(g_lines[i % g_lines.size()].View());
+            TelemetryLogTail::Visit([&file](StringView line) {
+                file.Write(line);
                 file.Write("\n");
-            }
+            });
         }
 
     }  // namespace Detail
@@ -109,7 +104,6 @@ namespace BECore {
         g_header.Append("\n");
         AppendHeaderLine(TelemetryCrashFormat::kPlatform, SDL_GetPlatform());
         AppendHeaderLine(TelemetryCrashFormat::kImage, Detail::DescribeCrashImage());
-        g_lineCount.store(0, std::memory_order_release);
         if (!Detail::InstallCrashHooks()) {
             return nullptr;
         }
@@ -118,7 +112,6 @@ namespace BECore {
     }
 
     TelemetryCrashHandler::TelemetryCrashHandler(PassKey<TelemetryCrashHandler>, TelemetryAssertSites& sites) : _sites(sites) {
-        Subscribe<LogEvent, &TelemetryCrashHandler::OnLog>(this);
         // Connected after the engine's handlers, so it runs before them: the report is written before DebugBreakHandler traps
         Subscribe<AssertEvent, &TelemetryCrashHandler::OnAssert>(this);
     }
@@ -127,18 +120,6 @@ namespace BECore {
         AssertEvent::UnsubscribeAll(this);  // under its lock: a worker may be emitting
         Detail::RemoveCrashHooks();
         g_installed = false;
-    }
-
-    void TelemetryCrashHandler::OnLog(const LogEvent& event) {
-        const size_t count = g_lineCount.load(std::memory_order_relaxed);
-        LogLine& line = g_lines[count % g_lines.size()];
-        line.Clear();
-        line.Append("[");
-        line.Append(EnumUtils<LogLevel>::ToString(event.level));
-        line.Append("] ");
-        line.AppendOneLine(event.message);
-        // A report written by another thread meanwhile may hold this line torn
-        g_lineCount.store(count + 1, std::memory_order_release);
     }
 
     void TelemetryCrashHandler::OnAssert(const AssertEvent& event) {

@@ -9,11 +9,6 @@
 namespace BECore {
 
     struct AssertEvent;
-    struct LogEvent;
-
-    /// The last log lines a crash report keeps, and how long each may be
-    inline constexpr size_t kTelemetryCrashLogLines = 64;
-    inline constexpr size_t kTelemetryCrashLogLineBytes = 256;
 
     /**
      * @brief The assert sites a run has reported, one report a site
@@ -56,7 +51,6 @@ namespace BECore {
         ~TelemetryCrashHandler() override;
 
     private:
-        void OnLog(const LogEvent& event);
         /// Runs on the failing thread, under the lock of AssertEvent
         void OnAssert(const AssertEvent& event);
 

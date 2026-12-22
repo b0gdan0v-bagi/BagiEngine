@@ -37,7 +37,13 @@ A summary covers the whole run up to it, so a receiver takes the latest one of a
 
 ## What a record may hold
 
-A record is a `BE_EVENT`; its reflected fields become `data`. It leaves the device, so it holds no name, address, token, file path or text a person typed. The only identity is the install id, a random number made at the first grant. `TelemetryCrash` alone carries free text, the log lines and the stack of a failed run, with the home folder and the value of a `token=` replaced; so **an app logs nothing personal**.
+A record is a `BE_EVENT`; its reflected fields become `data`. It leaves the device, so it holds no name, address, token, file path or text a person typed. The only identity is the install id, a random number made at the first grant. `TelemetryCrash` alone carries free text, the log lines and the stack of a failed run; so **an app logs nothing personal**.
+
+## The log tail and the scrubber
+
+While the channel records, with a folder or without one and in a page too, it holds a `TelemetryLogTail`: the last lines the frame flush delivered (`kTelemetryLogLines`, each cut to `kTelemetryLogLineBytes`). A deny or `Close()` forgets them, so nothing logged without consent is kept. The lines are the process's, since the crash handler reads them in a signal handler, so a second channel of one process gets none.
+
+Every text that may leave the device passes `ScrubTelemetryText`: the home folder becomes `~`, also where the cut of a line ends the text inside the folder's own name, and the value of a `token=`, in any case of letters, becomes `***`. A new text of a record goes through it too.
 
 ## The piece format
 
@@ -93,7 +99,7 @@ While a channel is open, granted, not suppressed and has a folder, it holds a `T
 | Windows | `SetUnhandledExceptionFilter`, which then calls the previous filter; an `abort()` raises no exception | bare addresses |
 | Web | the page's script, below | of the JavaScript error, or of the call of `abort`, where the browser gives one |
 
-A report is text: `kind` and `reason` lines, what was prepared at install (`engine`, `app`, `appVersion`, `contentVersion`, `platform`, `image` as the load address and the build identifier, by which a stack is read later), `stack:` with its lines, `log:` with the last lines the frame flush had delivered (`kTelemetryCrashLogLines`, each cut to `kTelemetryCrashLogLineBytes`).
+A report is text: `kind` and `reason` lines, what was prepared at install (`engine`, `app`, `appVersion`, `contentVersion`, `platform`, `image` as the load address and the build identifier, by which a stack is read later), `stack:` with its lines, `log:` with the lines of the log tail.
 
 **In the handler** only async-signal-safe calls, on buffers and paths prepared at install (`TelemetryCrashText`, `Detail::CrashFile`): no allocation, no lock, no `printf`, no engine service. The alternate signal stack is the installing thread's, so a stack overflow of another thread leaves no report.
 
@@ -101,7 +107,7 @@ A report is text: `kind` and `reason` lines, what was prepared at install (`engi
 
 **In a page** a crashed module writes nothing, so the script `bagi-web-crash` of `web/shell.html` does (`TelemetryPageCrash.h` is the C++ side). While it is armed it keeps a report of an uncaught error, an unhandled rejection or an abort in `localStorage`, bounded in number and size, with `image` as the build's commits and `log` as the console's lines. The channel arms it while the consent is granted and it has a folder, disarms it (which forgets the reports) on any other consent, and mutes it when suppressed; `Close()` leaves it armed. The arming outlives the load, so a failure before the next `Open` is kept too, with no `stream` or build lines. A report is removed once its piece is in the folder, which the page writes to IndexedDB a moment later.
 
-**Pickup:** the next `Open` that finds the consent granted turns each report, of the folder and of the page, into a `TelemetryCrash` record (`kind`: `signal`, `exception`, `assert` or `fatal`, and from a page `error`, `rejection` or `abort`; `reason`; `stream` and `started` of the failed run; its build and `image`; `stack`; `log`) in a piece of its own, and removes the report once that piece is on the disk; a piece that cannot be written leaves the report for a later run. A record too long for a piece loses its oldest log lines, then its deepest frames.
+**Pickup:** the next `Open` that finds the consent granted turns each report, of the folder and of the page, into a `TelemetryCrash` record (`kind`: `signal`, `exception`, `assert` or `fatal`, and from a page `error`, `rejection` or `abort`; `reason`; `stream` and `started` of the failed run; its build and `image`; `stack`; `log`) in a piece of its own, and removes the report once that piece is on the disk; a piece that cannot be written is not sent from memory either, and the report stays for a later run. A record too long for a piece loses its oldest log lines, then its deepest frames.
 
 ## Limits
 

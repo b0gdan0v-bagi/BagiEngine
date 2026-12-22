@@ -79,6 +79,7 @@ namespace BECore {
             (piece.kind == TelemetryPieceKind::Attachment ? _attachmentBytes : _eventBytes) += piece.bytes.size();
         }
         TrimToCap();
+        UpdateLogTail();
         RecordStoredCrashes();
         UpdateCrashHandler();
         RecordSessionStart();
@@ -96,6 +97,7 @@ namespace BECore {
         _install.clear();
         _open = false;
         UpdateCrashHandler();
+        UpdateLogTail();
     }
 
     void Telemetry::SetConsent(TelemetryConsent consent) {
@@ -117,6 +119,7 @@ namespace BECore {
                 _spool.RemovePieces();
             }
         }
+        UpdateLogTail();
         UpdateCrashHandler();
         UpdatePageCrashes();
         RecordSessionStart();
@@ -222,7 +225,26 @@ namespace BECore {
             AppendLine();
         }
         // A record that is in no piece was dropped and counted: keeping its report would only bring it back
-        return _pieceEvents == 0 || Seal();
+        if (_pieceEvents == 0) {
+            return true;
+        }
+        const uint32_t index = _nextIndex;
+        if (Seal()) {
+            return true;
+        }
+        // The report stays for a later run, so this one must not send the crash too: a receiver could not tell the two apart
+        if (_spool.HasFolder() && !_sealed.empty() && _sealed.back().index == index && _sealed.back().stream == _stream) {
+            RemoveSealed(_sealed.size() - 1);
+        }
+        return false;
+    }
+
+    void Telemetry::UpdateLogTail() {
+        if (!IsRecording()) {
+            _logTail.reset();
+        } else if (!_logTail) {
+            _logTail = TelemetryLogTail::Start();
+        }
     }
 
     void Telemetry::UpdateCrashHandler() {

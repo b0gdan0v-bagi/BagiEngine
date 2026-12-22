@@ -33,8 +33,8 @@ namespace BECore {
     /**
      * @brief The record of a report; `stream` and `started` only where the text names them: a report file's name holds them
      *
-     * A report the crash cut short gives what it has. @p homeFolder and the value of a `token=` are replaced in every text: a record
-     * leaves the device.
+     * A report the crash cut short gives what it has. Every text passes ScrubTelemetryText with @p homeFolder: a record leaves the
+     * device.
      *
      * @return nullopt for a text without a kind
      */

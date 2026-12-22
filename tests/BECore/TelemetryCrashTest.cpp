@@ -251,7 +251,8 @@ namespace BECore::Tests {
         for (int i = 0; i < 40; ++i) {
             AppendFormat(report, "[Info] log line number {}\n", i);
         }
-        report += "[Info] GET /room?token=s3cret&seat=1\n[Info] the last";  // cut short, as a crash may leave it
+        report += "[Info] GET /room?token=s3cret&seat=1\n";
+        report += "[Info] BAGI_MCP_TOKEN=s3cret controlToken=s3cret\n[Info] the last";  // cut short, as a crash may leave it
         const Path channel = _save / TelemetrySpool::kFolderName;
         const String stream(32, 'a');
         WriteFile(channel / StringView(Format("000000000001-{}-{:010}.crash", stream, 0)), report);
@@ -262,11 +263,53 @@ namespace BECore::Tests {
         ASSERT_EQ(telemetry.GetSealedPieces().size(), 1u);
         const String& bytes = telemetry.GetSealedPieces()[0].bytes;
         EXPECT_LE(bytes.size(), kSmallPieces.pieceBytes);
-        EXPECT_TRUE(Holds(bytes, "token=***&seat=1\",\"[Info] the last\"]")) << bytes.c_str();
+        EXPECT_TRUE(Holds(bytes, "token=***&seat=1\",\"[Info] BAGI_MCP_TOKEN=*** controlToken=***\",\"[Info] the last\"]")) << bytes.c_str();
+        EXPECT_FALSE(Holds(bytes, "s3cret")) << bytes.c_str();
         EXPECT_FALSE(Holds(bytes, "log line number 0\"")) << bytes.c_str();
         EXPECT_TRUE(Holds(bytes, "\"stack\":[\"0 ~/game 0x1\"]")) << bytes.c_str();
         EXPECT_EQ(telemetry.GetDroppedCount(), 0u);
         EXPECT_TRUE(Reports().empty()) << "the text that is no report goes too";
+    }
+
+    // A line and an assertion's reason are cut at a fixed length, which may fall inside a path of the home folder
+    TEST_F(TelemetryCrashTest, ATextCutInsideTheHomeFolderTellsNoneOfIt) {
+        const auto crash = ParseTelemetryCrashReport("kind: assert\nreason: no file /Users/some\nlog:\nopen /Users/somebody/save\nopen /Users/s\nopen /Users/", "/Users/somebody/");
+        ASSERT_TRUE(crash.has_value());
+        EXPECT_EQ(StringView(crash->reason), "no file ~");
+        ASSERT_EQ(crash->log.size(), 3u);
+        EXPECT_EQ(StringView(crash->log[0]), "open ~/save");
+        EXPECT_EQ(StringView(crash->log[1]), "open ~");
+        EXPECT_EQ(StringView(crash->log[2]), "open /Users/") << "the folder above names nobody";
+
+        const auto windows = ParseTelemetryCrashReport("kind: assert\nreason: C:/Users/Some\nlog:\nC:\\Users\\Some", "C:\\Users\\Somebody");
+        ASSERT_TRUE(windows.has_value());
+        EXPECT_EQ(StringView(windows->reason), "~");
+        EXPECT_EQ(StringView(windows->log[0]), "~");
+    }
+
+    TEST_F(TelemetryCrashTest, ACrashWhosePieceCannotBeWrittenIsSentOnceByALaterRun) {
+        const Path channel = _save / TelemetrySpool::kFolderName;
+        const String crashed(32, 'a');
+        {
+            Telemetry telemetry;
+            OpenGranted(telemetry);
+            telemetry.Close();
+            // A folder where the run's first piece would be: its write fails, on every system
+            const Path piece = channel / StringView(Format("{:012}-{}-{:010}.jsonl", telemetry.GetStartedUnixSeconds(), telemetry.GetStreamId(), 0));
+            ASSERT_TRUE(CreateDirectories(piece).has_value());
+            WriteFile(channel / StringView(Format("000000000001-{}-{:010}.crash", crashed, 0)), "kind: signal\nreason: SIGSEGV\n");
+
+            telemetry.Open(MakeTelemetryOptions(_clock, {}, _save));
+            FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+            telemetry.Update(_clock.now);
+            telemetry.Update(_clock.now);
+            EXPECT_TRUE(fake.posts.empty()) << "what stays on the disk as a report is not sent from memory";
+            EXPECT_EQ(telemetry.GetDroppedCount(), 0u);
+            EXPECT_EQ(Reports().size(), 1u);
+        }
+        EXPECT_EQ(SendByTheNextRun().size(), 1u);
+        EXPECT_TRUE(Reports().empty());
+        EXPECT_TRUE(SendByTheNextRun().empty());
     }
 
     // The shape the script "bagi-web-crash" of web/shell.html writes: no file name says which run it was of
