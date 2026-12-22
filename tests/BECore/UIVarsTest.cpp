@@ -4,6 +4,7 @@
 #include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -140,6 +141,49 @@ namespace BECore::Tests {
         EXPECT_EQ(out, "X");
         vars.Expand("", out);
         EXPECT_TRUE(out.empty());
+    }
+
+    TEST(UIVarsTest, ACountIsTheSumOfANameAndEverythingBelowItsDot) {
+        UIVars vars;
+        vars.Set("badge.heroes"_intern, 2);
+        vars.Set("badge.heroes.warrior"_intern, 3);
+        vars.Set("badge.heroes.mage.new"_intern, 4);
+        vars.Set("badge.heroesX"_intern, 100);
+        vars.Set("badge.hero"_intern, 1000);
+
+        EXPECT_EQ(vars.CountUnder("badge.heroes"_intern), 9u);
+        EXPECT_EQ(vars.CountUnder("badge.hero"_intern), 1000u) << "a prefix ends at a dot";
+        EXPECT_EQ(vars.CountUnder("badge"_intern), 1109u);
+        EXPECT_EQ(vars.CountUnder("badge.heroes.warrior"_intern), 3u);
+        EXPECT_EQ(vars.CountUnder("shop"_intern), 0u);
+        EXPECT_EQ(vars.CountUnder(PoolString{}), 0u);
+    }
+
+    TEST(UIVarsTest, OnlyFiniteNumbersOfOneOrMoreAreCounted) {
+        UIVars vars;
+        const PoolString badge = "badge"_intern;
+        for (const char* value : {"", "new", "-5", "0", "0.9", "nan", "inf", "12abc"}) {
+            vars.Set("badge.item"_intern, value);
+            EXPECT_EQ(vars.CountUnder(badge), 0u) << value;
+        }
+        vars.Set("badge.item"_intern, "2.9");
+        EXPECT_EQ(vars.CountUnder(badge), 2u) << "the whole part";
+
+        vars.Set("badge.item"_intern, "1e300");
+        EXPECT_EQ(vars.CountUnder(badge), std::numeric_limits<uint32_t>::max());
+        vars.Set("badge.other"_intern, "4000000000");
+        EXPECT_EQ(vars.CountUnder(badge), std::numeric_limits<uint32_t>::max()) << "saturates, never wraps";
+    }
+
+    TEST(UIVarsTest, CountingAllocatesNothing) {
+        UIVars vars;
+        vars.Set("badge.heroes.warrior"_intern, 3);
+        vars.Set("title"_intern, "a text long enough to live outside the small buffer of a string");
+        const PoolString badge = "badge"_intern;
+
+        uint32_t count = 0;
+        ExpectNoAllocations([&] { count = vars.CountUnder(badge); });
+        EXPECT_EQ(count, 3u);
     }
 
     TEST(UIVarsTest, ExpandIntoAWarmBufferAllocatesNothing) {

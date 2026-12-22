@@ -8,6 +8,7 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIImageComponent.h>
@@ -813,6 +814,39 @@ namespace BECore::Tests {
         const auto toggle = New<UIToggleComponent>();
         EXPECT_TRUE(toggle->MakesInteractive());
         EXPECT_FALSE(New<UISwitchComponent>()->MakesInteractive());
+    }
+
+    TEST_F(UIComponentTest, TheBadgeComponentComesFromAFileAndSavesBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="Heroes"><components><component type="UIBadgeComponent" bind="badge.heroes" kind="Count" color="@alert" textColor="4,5,6,255" size="30" offsetX="-4" offsetY="3"/></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UIBadgeComponent* badge = loaded->GetComponent<UIBadgeComponent>();
+        ASSERT_NE(badge, nullptr);
+        EXPECT_EQ(badge->bind, "badge.heroes"_intern);
+        EXPECT_EQ(badge->kind, UIBadgeKind::Count);
+        EXPECT_EQ(badge->color.token, "alert"_intern);
+        EXPECT_TRUE(ColorsEqual(badge->textColor, Color(4, 5, 6, 255)));
+        EXPECT_FLOAT_EQ(badge->size, 30.0f);
+        EXPECT_FLOAT_EQ(badge->offsetX, -4.0f);
+        EXPECT_FLOAT_EQ(badge->offsetY, 3.0f);
+        EXPECT_FALSE(loaded->IsInteractive()) << "a badge takes no input";
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
     }
 
     TEST_F(UIComponentTest, TheSliderComponentComesFromAFileAndSavesBack) {

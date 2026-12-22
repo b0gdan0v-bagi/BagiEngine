@@ -7,6 +7,12 @@ namespace BECore {
 
     void UIComponent::DrawSelf(IRenderer& /*renderer*/, UIElement& /*owner*/) {}
 
+    bool UIComponent::DrawsOverSubtree() const {
+        return false;
+    }
+
+    void UIComponent::DrawOverSubtree(IRenderer& /*renderer*/, UIElement& /*owner*/) {}
+
     UIContentFit UIComponent::CheckContent(const UIElement& /*owner*/, float /*width*/, float /*height*/, float /*scale*/) const {
         return {};
     }

@@ -120,6 +120,12 @@ namespace BECore {
         /// Draws the components in list order, with the view transform of the canvas in effect. The canvas calls it after `DrawSelf` and before the children
         void DrawComponents(IRenderer& renderer);
 
+        /// Some component draws over the subtree (`UIComponent::DrawsOverSubtree`)
+        [[nodiscard]] bool DrawsOverSubtree() const;
+
+        /// Calls `DrawOverSubtree` of the components that have one, in list order. The canvas calls it once the subtree is drawn
+        void DrawComponentsOverSubtree(IRenderer& renderer);
+
         /// Resolves the theme tokens of this element (not its children: the draw list visits each) when the version of @p themes moved since the last call; at once otherwise. The
         /// canvas calls it before `DrawSelf`, so a theme switch or a `ResetTheme()` recolours the open screen at the next frame with no tree edit and no `Invalidate()`; a hidden element resolves when
         /// it is shown

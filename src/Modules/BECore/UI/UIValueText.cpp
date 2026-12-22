@@ -60,20 +60,34 @@ namespace BECore::UIText {
             return static_cast<unsigned char>(value);
         }
 
+        /// A number of type T that fills the whole text, surrounding blanks aside
+        template <typename T>
+        Optional<T> ParseNumber(StringView text) {
+            text = AsciiText::TrimBlanks(text);
+            T value = 0;
+            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+            if (text.empty() || error != std::errc{} || end != text.data() + text.size()) {
+                return std::nullopt;
+            }
+            return value;
+        }
+
     }  // namespace
 
     Optional<float> ParseFloat(StringView text) {
-        text = AsciiText::TrimBlanks(text);
-        float value = 0.0f;
-        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-        if (text.empty() || error != std::errc{} || end != text.data() + text.size()) {
+        return ParseNumber<float>(text);
+    }
+
+    Optional<float> ParseFiniteFloat(StringView text) {
+        const auto value = ParseFloat(text);
+        if (!value || !std::isfinite(*value)) {
             return std::nullopt;
         }
         return value;
     }
 
-    Optional<float> ParseFiniteFloat(StringView text) {
-        const auto value = ParseFloat(text);
+    Optional<double> ParseFiniteDouble(StringView text) {
+        const auto value = ParseNumber<double>(text);
         if (!value || !std::isfinite(*value)) {
             return std::nullopt;
         }

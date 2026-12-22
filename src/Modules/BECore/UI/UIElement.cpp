@@ -208,6 +208,19 @@ namespace BECore {
         }
     }
 
+    bool UIElement::DrawsOverSubtree() const {
+        return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->DrawsOverSubtree(); });
+    }
+
+    void UIElement::DrawComponentsOverSubtree(IRenderer& renderer) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            if (component->DrawsOverSubtree()) {
+                component->DrawOverSubtree(renderer, *this);
+            }
+        }
+    }
+
     void UIElement::ResolveTheme(UIThemes& themes) {
         if (!IsThemeStale(themes.GetVersion())) {
             return;

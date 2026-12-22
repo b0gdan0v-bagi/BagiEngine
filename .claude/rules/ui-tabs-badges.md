@@ -39,3 +39,13 @@ A tab bar and its pages are two elements on one variable: a `UISegmented` (the b
 - **The other pages are hidden**, not merely undrawn: no rect, no hit, no findings. `visible="false"` on the named page wins and nothing shows.
 - **Give the `UIPages` an anchor layout.** A page with a `UITransitionComponent` stays laid out while it leaves, so in a stack it and the page that arrives would both take room.
 - **The size matrix sees only the shown page:** a screen test sets the variable once per tab and runs the matrix for each.
+
+## Badges
+
+`<component type="UIBadgeComponent" bind="badge.heroes"/>` on a button: a red dot, or with `kind="Count"` a pill with the number, centred on the top right corner and moved by `offsetX` / `offsetY`.
+
+- **A badge tree is a tree of names, not of elements.** The count of `badge.heroes` is that variable and every `badge.heroes.*` added up. The app sets only the leaves (`badge.heroes.mage.upgrade`), and the tab, the item and the button that opens the window each bind a prefix. That works across canvases, for a closed window and for a list row that has no element.
+- **What counts:** the whole part of a number of 1 or more; a flag is `1`. Text, a negative number and a removed variable count nothing, so clearing a leaf is `Set(..., 0)` or `Remove`.
+- **Do not set a variable that is also a prefix** unless its number is meant to add to what is below it.
+- The badge is drawn over the element's children, but it is part of the element: its opacity, its transition and a clip above it apply, so a button at the edge of a scroll view needs an offset inwards.
+- A changed variable costs one walk of all the variables per drawn badge; a steady frame costs a comparison.

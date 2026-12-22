@@ -6,6 +6,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIImageComponent.h>
@@ -517,6 +518,7 @@ namespace BECore::Tests {
                 {"UIElement", nullptr, ElementColors()},
                 {"UIStack", nullptr, ElementColors()},
                 {"UISegmented", nullptr, ElementColors()},
+                {"UIPages", nullptr, ElementColors()},
                 {"UIScrollView", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIScrollView>("thumbColor", &UIScrollView::thumbColor)})},
                 {"UIPanel", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIPanel>("spriteTint", &UIPanel::spriteTint)})},
                 {"UIProgressBar", nullptr,
@@ -546,6 +548,7 @@ namespace BECore::Tests {
                  {OfComponent<UITextFieldComponent>("textColor", &UITextFieldComponent::textColor), OfComponent<UITextFieldComponent>("placeholderColor", &UITextFieldComponent::placeholderColor),
                   OfComponent<UITextFieldComponent>("selectionColor", &UITextFieldComponent::selectionColor), OfComponent<UITextFieldComponent>("caretColor", &UITextFieldComponent::caretColor),
                   OfComponent<UITextFieldComponent>("focusColor", &UITextFieldComponent::focusColor)}},
+                {"UIElement", "UIBadgeComponent", {OfComponent<UIBadgeComponent>("color", &UIBadgeComponent::color), OfComponent<UIBadgeComponent>("textColor", &UIBadgeComponent::textColor)}},
             };
         }
 

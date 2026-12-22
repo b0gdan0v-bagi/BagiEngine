@@ -80,6 +80,9 @@ namespace BECore {
         /// Like ParseFloat, but "nan", "inf" and "-inf" are refused: a number a control can compute with
         [[nodiscard]] Optional<float> ParseFiniteFloat(StringView text);
 
+        /// ParseFiniteFloat in double precision: for a number a float would round (a count, a large currency)
+        [[nodiscard]] Optional<double> ParseFiniteDouble(StringView text);
+
         /// Where @p value stands in @p minValue..@p maxValue: `clamp((value - minValue) / (maxValue - minValue), 0, 1)`. 0 for a range that is empty or reversed
         /// (`maxValue <= minValue`) and for any number that is not finite, so a caller never divides by zero or draws outside its rect. The one place of these rules, shared by the
         /// progress bar and the slider
