@@ -20,6 +20,8 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; the validator and layo
 |-------|--------|------|
 | `scrollAxis` | `Vertical` (default), `Horizontal` | the one axis the content moves along; both at once is a view in a view |
 | `snap` | `None` (default), `Start`, `Center` | where the offset comes to rest: with a direct child at the start of the view (behind a stack's leading padding) or in its middle |
+| `scrollBar` | `Auto` (default), `Always`, `Never` | when the bar shows: while the view moves and a moment after, whenever the content is larger than it, or not at all |
+| `thumbColor` | a colour or a theme token | the fill of the thumb; transparent is a translucent grey |
 
 `blocksInput` is true by default. A list is a stack along the axis; a grid is a wrapping horizontal stack (`wrapChildren="true"`) in a vertical view.
 
@@ -48,6 +50,13 @@ How an offset moves is `UIScrollModel`, pure and one axis, held by the view; its
 - With `snap` a release goes to the point nearest to where the fling would end. The layout finds the points (the visible direct children); both ends of the range are points too, so the last items can be reached whole.
 - An offset left outside the range at rest (the content shrank) is cut by the next `Advance`.
 
+## The bar
+
+- A pill thumb over the trailing edge of the content (right of a vertical view, foot of a horizontal one): it takes no room in the layout, and past an end of the range it stays at that end.
+- It is drawn by `UIElement::DrawOverlay`, which the draw list calls once the subtree is drawn and the clip of the view is popped.
+- An `Auto` bar runs on game time, so a paused game keeps it. The canvas sleeps while it lingers and wakes for the fade.
+- A press on the strip along the edge of a **shown** bar takes the thumb: no slop, no rubber band, nothing below is pressed (so content under the strip of an `Always` bar cannot be clicked). The thumb follows from where it was taken, with no jump to the pointer. A release goes to a snap point with `snap`. Where the strips of nested views meet, the outer one wins.
+
 ## Pointer and wheel
 
 `UIScrollGesture`, a member of the canvas, picks the view. The views of a gesture are those from the element under the pointer up to the popup that holds it, or to the root; a disabled, hidden or transition-locked one is none of them.
@@ -55,8 +64,8 @@ How an offset moves is `UIScrollModel`, pure and one axis, held by the view; its
 - A press that stays within the slop is the element's as ever. Past it, the innermost view whose axis is the direction of the move and whose content is larger than it takes the drag: the pressed element is let go with no click. A view keeps its drag at its end (it bounces), it does not hand it to an outer one.
 - A component that uses a drag keeps it (`UIComponent::ClaimsDrag`): a slider sideways, a text field that is typed into sideways. The slider has set its value at the press already.
 - A press on a view that moves on after a release stops it and presses nothing; a wheel glide is stopped and the press goes on.
-- While a view is tracked, another pointer's events are consumed and do nothing.
+- While a view is tracked, another pointer's events are consumed and do nothing. A motion of the tracked pointer with no button held ends the gesture: its release was lost.
 - The wheel goes to the innermost view that can still move that way. A vertical one takes `dy`, a horizontal one `dx`, and `dy` too when no vertical view of the chain has content larger than it. The values are SDL's, so the system's natural scrolling stays.
 - A wheel over an open popup does not move what holds it; a view that starts to move closes a popup it is not inside.
-- The draw moves the views by the game time of the frame (a paused game has no inertia, a drag still follows) and asks for the next one while one moves. A canvas that takes no input, and a view that is hidden, disabled or locked, lose the drag and the inertia.
+- The draw moves the views by the game time of the frame (a paused game has no inertia, a drag still follows) and asks for the next one while one moves. A canvas that takes no input, and a view that is hidden, disabled (itself or through an element above it) or locked, lose the drag and the inertia.
 - `ScrollTo` / `ScrollToItem` with `animated` glide and wake the loop by themselves.

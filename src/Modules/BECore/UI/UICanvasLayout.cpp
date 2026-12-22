@@ -254,16 +254,26 @@ namespace BECore {
         return std::any_of(_transitions.begin(), _transitions.end(), [now](const auto& transition) { return transition->run.IsTransitioning(now); });
     }
 
-    bool UICanvasLayout::AdvanceScrolls(float seconds) {
-        bool moving = false;
+    Optional<double> UICanvasLayout::AdvanceScrolls(float seconds, double now) {
+        Optional<double> next;
         for (const auto& view : _scrollViews) {
-            if (view->TakesScroll()) {
-                moving = view->Advance(seconds) || moving;
-            } else {
+            bool takes = view->TakesScroll();
+            if (takes && (view->GetMotion().IsMoving() || view->GetMotion().IsDragging() || view->IsThumbHeld())) {
+                // Only a view that has something to stop pays the walk to it
+                _scrollPath.clear();
+                takes = !root->FindPathTo(*view, _scrollPath) || std::none_of(_scrollPath.begin(), _scrollPath.end(), [](const auto& element) { return element->IsDisabled(); });
+                _scrollPath.clear();
+            }
+            if (!takes) {
                 view->StopUserMotion();
+            } else if (view->Advance(seconds)) {
+                next = now;
+            }
+            if (const Optional<double> bar = view->AdvanceBar(now)) {
+                next = next ? std::min(*next, *bar) : *bar;
             }
         }
-        return moving;
+        return next;
     }
 
     void UICanvasLayout::StopScrolls() {

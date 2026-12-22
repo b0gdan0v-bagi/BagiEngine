@@ -29,8 +29,8 @@ namespace BECore {
      * owner above it, then `DrawSelf` and `DrawComponents`. What changes every frame is read at that time and is no key: `opacity`, the progress of a transition, hover and press. The
      * scopes of an element are closed by index when the list reaches the end of its subtree, in reverse order of opening, so the result equals the nested scopes. Draw() allocates nothing.
      *
-     * An element that `ClipsChildren()` draws itself, then pushes its rect, as the view transform in effect shows it, as a clip around its descendants. A popup section starts with no clip: the
-     * list of a popup is not cut by what its owner is in.
+     * An element that `ClipsChildren()` draws itself, then pushes its rect, as the view transform in effect shows it, as a clip around its descendants; after the clip is popped it draws what
+     * goes over them (`DrawOverlay`), still inside its own opacity and transition. A popup section starts with no clip: the list of a popup is not cut by what its owner is in.
      */
     class UIDrawList {
     public:
@@ -84,9 +84,9 @@ namespace BECore {
         /// What an element that changed the renderer gives back when the list reaches @p end; an element that changed nothing opens none
         struct Scope {
             uint32_t end = 0;
-            bool clip = false;     ///< a clip to pop, and nothing else to give back
-            float opacity = 1.0f;  ///< the renderer's before the element, put back as it was and never divided out
-            ViewTransform view;    ///< the renderer's before a transition; only put back when `viewChanged`
+            UIElement* clipping = nullptr;  ///< set: a clip to pop and this element's `DrawOverlay` to call, and nothing else to give back. Its entry keeps it alive
+            float opacity = 1.0f;           ///< the renderer's before the element, put back as it was and never divided out
+            ViewTransform view;             ///< the renderer's before a transition; only put back when `viewChanged`
             bool viewChanged = false;
         };
 

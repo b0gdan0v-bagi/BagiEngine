@@ -445,4 +445,137 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(View("List").GetOffset(), 50.0f);
     }
 
+    TEST_F(UIScrollInputTest, ABarShowsWhileItsViewMovesAndFadesAfter) {
+        UIScrollView& page = View("Page");
+        EXPECT_EQ(page.GetThumbOpacity(), 0.0f);
+        Turn(kTail, 0.0f, -1.0f);
+        ASSERT_FALSE(page.GetMotion().IsMoving());
+        EXPECT_EQ(page.GetThumbOpacity(), 1.0f);
+
+        const auto frames = [](double seconds) { return static_cast<int>(seconds / kFrame); };
+        Step(frames(UIScrollView::kThumbLingerSeconds * 0.5));
+        EXPECT_EQ(page.GetThumbOpacity(), 1.0f);
+        Step(frames(UIScrollView::kThumbLingerSeconds * 0.5 + UIScrollView::kThumbFadeSeconds * 0.5));
+        EXPECT_GT(page.GetThumbOpacity(), 0.0f);
+        EXPECT_LT(page.GetThumbOpacity(), 1.0f);
+        Step(frames(UIScrollView::kThumbFadeSeconds));
+        EXPECT_EQ(page.GetThumbOpacity(), 0.0f);
+    }
+
+    TEST_F(UIScrollInputTest, TheThumbIsDrawnOverTheContentAndNotClippedByItsView) {
+        const auto drawn = [this]() -> const DrawCall* {
+            for (const DrawCall& call : _renderer->calls) {
+                if (call.kind == DrawKind::Geometry && call.color.r == UIScrollView::kThumbFallback.r && call.color.g == UIScrollView::kThumbFallback.g) {
+                    return &call;
+                }
+            }
+            return nullptr;
+        };
+        _renderer->calls.clear();
+        Step();
+        EXPECT_EQ(drawn(), nullptr);
+
+        View("Page").scrollBar = UIScrollBarMode::Always;
+        _renderer->calls.clear();
+        Step();
+        const DrawCall* thumb = drawn();
+        ASSERT_NE(thumb, nullptr);
+        EXPECT_FALSE(thumb->clip.has_value());
+        const Rect expected = View("Page").GetThumbRect();
+        EXPECT_NEAR(thumb->rect.x + thumb->rect.w * 0.5f, expected.x + expected.w * 0.5f, 1.0f);
+        EXPECT_NEAR(thumb->rect.y + thumb->rect.h * 0.5f, expected.y + expected.h * 0.5f, 1.0f);
+        // After the last element of the view, before what follows it in the tree
+        const auto index = static_cast<size_t>(thumb - _renderer->calls.data());
+        ASSERT_GT(index, 0u);
+        EXPECT_TRUE(_renderer->calls[index - 1].clip.has_value());
+    }
+
+    TEST_F(UIScrollInputTest, DraggingTheThumbMovesTheContentAndPressesNothingBelow) {
+        UIScrollView& page = View("Page");
+        page.scrollBar = UIScrollBarMode::Always;
+        Step();
+        const Vec2 grip{page.rect.x + page.rect.w - 10.0f, kRow.y};
+        const float travel = page.rect.h - 2.0f * UIScrollView::kThumbMargin - page.GetThumbRect().h;
+        const float perUnit = page.GetMaxOffset() / travel;
+
+        Down(grip);
+        EXPECT_FALSE(El("Row").pressed);
+        Move({grip.x, grip.y + 3.0f});
+        EXPECT_NEAR(page.GetOffset(), 3.0f * perUnit, 0.01f) << "no slop";
+        Move({grip.x - 100.0f, grip.y + 100.0f});
+        EXPECT_NEAR(page.GetOffset(), 100.0f * perUnit, 0.01f) << "the other axis does not count";
+        Move({grip.x, grip.y + 2000.0f});
+        EXPECT_FLOAT_EQ(page.GetOffset(), page.GetMaxOffset()) << "no rubber band";
+        Move({grip.x, grip.y + 50.0f});
+        EXPECT_NEAR(page.GetOffset(), 50.0f * perUnit, 0.01f) << "from where it was taken";
+        Move(grip);
+        EXPECT_EQ(page.GetOffset(), 0.0f);
+        Up(grip);
+        Step();
+
+        EXPECT_FALSE(page.GetMotion().IsMoving());
+        Click(grip);
+        EXPECT_EQ(_actions.Total(), 0u) << "a tap on the bar is no click either";
+
+        page.scrollBar = UIScrollBarMode::Auto;
+        Step(static_cast<int>((UIScrollView::kThumbLingerSeconds + UIScrollView::kThumbFadeSeconds) / kFrame) + 2);
+        Click(grip);
+        EXPECT_EQ(_actions.Count("Row"), 1u) << "a bar that is gone gives the press back";
+    }
+
+    TEST_F(UIScrollInputTest, AHeldThumbKeepsTheBarShown) {
+        UIScrollView& page = View("Page");
+        Turn(kTail, 0.0f, -1.0f);
+        const Vec2 grip{page.rect.x + page.rect.w - 10.0f, kTail.y};
+        Down(grip);
+        ASSERT_TRUE(page.IsThumbHeld());
+        const int longAfter = static_cast<int>((UIScrollView::kThumbLingerSeconds + UIScrollView::kThumbFadeSeconds) / kFrame) + 2;
+        Step(longAfter);
+        EXPECT_EQ(page.GetThumbOpacity(), 1.0f);
+        Up(grip);
+        Step(longAfter);
+        EXPECT_FALSE(page.IsThumbHeld());
+        EXPECT_EQ(page.GetThumbOpacity(), 0.0f);
+    }
+
+    TEST_F(UIScrollInputTest, AThumbLetGoOfASnappingListGoesOnToAnItem) {
+        UIScrollView& list = View("List");
+        list.scrollBar = UIScrollBarMode::Always;
+        Step();
+        const Vec2 grip{list.rect.x + list.rect.w - 10.0f, 30.0f};
+        DragHeld(grip, {grip.x, grip.y + 16.0f});
+        ASSERT_GT(list.GetOffset(), 30.0f);
+        ASSERT_LT(list.GetOffset(), 50.0f);
+        Up({grip.x, grip.y + 16.0f});
+        Step();
+        Settle();
+        EXPECT_FLOAT_EQ(list.GetOffset(), 50.0f);
+    }
+
+    TEST_F(UIScrollInputTest, DisablingWhatHoldsAViewStopsItsInertia) {
+        UIScrollView& side = View("Side");
+        DragHeld(kCard, {kCard.x - 40.0f, kCard.y}, 2);
+        Up({kCard.x - 40.0f, kCard.y});
+        ASSERT_TRUE(side.GetMotion().IsCoasting());
+
+        View("Page").groupDisabled = true;
+        Step();
+        EXPECT_FALSE(side.GetMotion().IsMoving());
+        const float offset = side.GetOffset();
+        View("Page").groupDisabled = false;
+        Step(5);
+        EXPECT_EQ(side.GetOffset(), offset);
+    }
+
+    TEST_F(UIScrollInputTest, AMotionWithNoButtonEndsAGestureWhoseReleaseWasLost) {
+        const uint32_t finger = kFingerPointerBase;
+        DragHeld(kTail, {kTail.x, kTail.y - 50.0f});
+        CoreManager::GetUIInput().DispatchMouseMotion(Motion(kTail.x, kTail.y - 50.0f));
+
+        Down(kList, finger);
+        Move({kList.x, kList.y - 60.0f}, finger);
+        EXPECT_GT(View("List").GetOffset(), 0.0f);
+        Up({kList.x, kList.y - 60.0f}, finger);
+    }
+
 }  // namespace BECore::Tests

@@ -11,6 +11,9 @@ namespace BECore {
     /// Where a scroll view comes to rest after a release or a wheel notch: anywhere, with a direct child at the start of the view, or with one in its middle
     CORE_ENUM(UIScrollSnap, uint8_t, None, Start, Center)
 
+    /// When a scroll view shows its bar: while it moves and a moment after, whenever its content is larger than it, or not at all
+    CORE_ENUM(UIScrollBarMode, uint8_t, Auto, Always, Never)
+
     /**
      * @brief An element whose content may be larger than its rect and is shown shifted along one axis.
      *
@@ -21,6 +24,9 @@ namespace BECore {
      * no `Invalidate()`, no relayout, no allocation. So nothing that reads a rect needs to know about scrolling.
      *
      * The view cuts its content to its rect (`ClipsChildren`): a rectangle, whatever the corners of its box.
+     *
+     * The bar is a thumb over the content's trailing edge (the right one of a vertical view, the lower one of a horizontal one) that says which part is shown. It is drawn after the content
+     * (`DrawOverlay`), takes no room in the layout, and while shown can be dragged.
      *
      * The offset is runtime state, like hover: neither reflected nor saved. It is the distance scrolled from the start of the content, and how it moves is its UIScrollModel. The layout reads it and
      * never changes it, so laying the canvas out for another shape (UICanvasLayout::Probe) loses nothing; content that shrank can therefore leave it past `GetMaxOffset()` until `Advance`.
@@ -35,6 +41,16 @@ namespace BECore {
 
         BE_REFLECT_FIELD UIScrollAxis scrollAxis = UIScrollAxis::Vertical;
         BE_REFLECT_FIELD UIScrollSnap snap = UIScrollSnap::None;
+        BE_REFLECT_FIELD UIScrollBarMode scrollBar = UIScrollBarMode::Auto;
+        BE_REFLECT_FIELD UIColor thumbColor;  ///< transparent: kThumbFallback
+
+        static constexpr float kThumbThickness = 6.0f;  ///< units across the thumb
+        static constexpr float kThumbMargin = 2.0f;     ///< units between the thumb and the edges of the view
+        static constexpr float kMinThumbLength = 24.0f;
+        static constexpr float kThumbStripWidth = 20.0f;            ///< units along the trailing edge a press takes the shown thumb in: wider than the thumb, which is too thin to hit
+        static constexpr double kThumbLingerSeconds = 0.8;          ///< game time an `Auto` bar stays after the last motion
+        static constexpr double kThumbFadeSeconds = 0.3;            ///< game time it then fades over
+        static constexpr Color kThumbFallback{128, 128, 128, 180};  ///< a grey that shows on a light and on a dark fill
 
         [[nodiscard]] bool ClipsChildren() const override {
             return true;
@@ -73,6 +89,19 @@ namespace BECore {
             return {_snapPoints.data(), _snapPoints.size()};
         }
 
+        /// Where the thumb of the bar is, whether it is shown now or not; empty for a view with no bar (`Never`, content that fits, no rect)
+        [[nodiscard]] Rect GetThumbRect() const;
+
+        /// How much of the thumb shows, 0..1: an `Auto` bar as of the last `AdvanceBar`
+        [[nodiscard]] float GetThumbOpacity() const;
+
+        /// Whether a press at this point of the canvas takes the thumb: the bar shows and the point is in the strip along its edge
+        [[nodiscard]] bool IsOnThumbStrip(float x, float y) const;
+
+        [[nodiscard]] bool IsThumbHeld() const {
+            return _thumbHeld;
+        }
+
         /// Shows the content at @p offset, cut to [0, GetMaxOffset()] of the last layout (so before the first one it is 0). A NaN is 0. Ends a drag and a motion; @p animated glides there over
         /// the next frames of the canvas instead of at once
         void ScrollTo(float offset, bool animated = false);
@@ -92,11 +121,27 @@ namespace BECore {
         void Wheel(float notches);
         bool Advance(float seconds);
 
-        /// Ends a drag and what one left moving; a glide of the wheel or of `ScrollTo` goes on
+        /// Ends a drag (also of the thumb) and what one left moving; a glide of the wheel or of `ScrollTo` goes on
         void StopUserMotion();
+
+        /// The pointer took the thumb: a motion ends and the offset is the pointer's until `EndThumbDrag`
+        void BeginThumbDrag();
+        /// The pointer is @p along units from where it took the thumb, along the axis: the thumb follows, cut to its track (no rubber band). Nothing unless the thumb is held
+        void DragThumb(float along);
+        /// Lets the thumb go; with `snap` the offset goes on to the nearest point
+        void EndThumbDrag();
+
+        /// The time of the bar, once a frame after the motion, @p now in game time. @return the game time the bar next changes by itself at (@p now: every frame), nothing when it does not
+        [[nodiscard]] Optional<double> AdvanceBar(double now);
+
+        void DrawOverlay(IRenderer& renderer) override;
 
         /// The tree layout calls it once the direct children have their places, not yet shifted and before their own children are laid out: measures the content and shifts it by the offset
         void PlaceContent(Span<UIElement* const> visibleChildren);
+
+    protected:
+        /// `thumbColor` as well (UIElement::ApplyTheme)
+        void ApplyTheme(UIThemes& themes) override;
 
     private:
         [[nodiscard]] bool IsVertical() const {
@@ -105,6 +150,9 @@ namespace BECore {
 
         /// How far the first child of a view starts behind the view: the leading padding of a stack
         [[nodiscard]] float GetLeadingPadding() const;
+
+        /// The length of the track the thumb runs along and of the thumb on it; both 0 for a view with no bar
+        [[nodiscard]] Pair<float, float> MeasureThumb() const;
 
         /// The one writer of what the content and the view measure and of the snap points
         void Measure(Span<UIElement* const> visibleChildren);
@@ -117,6 +165,11 @@ namespace BECore {
         float _contentExtent = 0.0f;
         float _viewExtent = 0.0f;
         Vector<float> _snapPoints;
+        Optional<double> _stirredAt;  ///< game time of the last motion an `Auto` bar is shown for; empty once it has faded
+        float _barOpacity = 0.0f;     ///< of an `Auto` bar
+        float _thumbStart = 0.0f;     ///< the offset the thumb was taken at
+        bool _thumbHeld = false;
+        bool _stirred = false;  ///< the offset moved since the last AdvanceBar
     };
 
 }  // namespace BECore

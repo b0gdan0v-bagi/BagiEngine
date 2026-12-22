@@ -364,8 +364,8 @@ namespace BECore {
             _scroll.Cancel();
             _layout.StopScrolls();
         }
-        if (_layout.AdvanceScrolls(static_cast<float>(elapsed))) {
-            CoreManager::GetFrameDemand().WakeAtGameTime(now);
+        if (const Optional<double> next = _layout.AdvanceScrolls(static_cast<float>(elapsed), now)) {
+            CoreManager::GetFrameDemand().WakeAtGameTime(*next);
         }
     }
 
@@ -524,10 +524,10 @@ namespace BECore {
         }
         // An element that is showing or hiding without input shields what is below it and gets nothing
         const bool locked = IsInputLockedByTransition() || (hit && hit->inputLocked);
-        // A press that stopped a list in flight is only that: nothing under the finger was aimed at
-        const bool stoppedScroll = !locked && hit && event.button == SDL_BUTTON_LEFT && _scroll.Press(_layout, *hit, event.which, {event.x, event.y});
+        // A press that stopped a list in flight or took the thumb of a bar is only that: nothing under the finger was aimed at
+        const bool takenByScroll = !locked && hit && event.button == SDL_BUTTON_LEFT && _scroll.Press(_layout, *hit, event.which, {event.x, event.y});
         IntrusivePtr<UIElement> toPress;
-        if (!locked && !stoppedScroll && hit && hit->IsInteractive() && event.button == SDL_BUTTON_LEFT) {
+        if (!locked && !takenByScroll && hit && hit->IsInteractive() && event.button == SDL_BUTTON_LEFT) {
             if (_pressed) {
                 _pressed->pressed = false;  // a release that never arrived
             }
@@ -535,7 +535,7 @@ namespace BECore {
             hit->pressed = true;
             toPress = _pressed;
         }
-        UpdateTooltip(locked || stoppedScroll ? nullptr : hit, IsTouch(event));
+        UpdateTooltip(locked || takenByScroll ? nullptr : hit, IsTouch(event));
         if (toPress) {
             // Last, like OnClick: the handler may do anything, and this canvas is done with the event by then. The copy keeps the element alive through it
             const auto [x, y] = _layout.OutputToCanvas(event.x, event.y);
@@ -590,6 +590,9 @@ namespace BECore {
         if (!TakesInput()) {
             ClearPointerState();
             return false;
+        }
+        if ((event.state & SDL_BUTTON_LMASK) == 0) {
+            _scroll.Release(event.which);  // a release that never arrived: until then every other pointer is ignored
         }
         if (_scroll.Ignores(event.which)) {
             return _modal || HitTestOutput(event.x, event.y) != nullptr;

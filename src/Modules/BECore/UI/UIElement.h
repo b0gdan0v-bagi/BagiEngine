@@ -108,6 +108,9 @@ namespace BECore {
         /// Draws this element, not its children, with the view transform of the canvas in effect (units of the canvas). The base draws the box (`DrawBox`) of `color` and `box`
         virtual void DrawSelf(IRenderer& renderer);
 
+        /// Draws what goes over the content of an element that `ClipsChildren()`, once its subtree is drawn and its clip is gone: called for no other element
+        virtual void DrawOverlay(IRenderer& /*renderer*/) {}
+
         /// Draws the components in list order, with the view transform of the canvas in effect. The canvas calls it after `DrawSelf` and before the children
         void DrawComponents(IRenderer& renderer);
 

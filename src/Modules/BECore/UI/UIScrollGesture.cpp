@@ -32,11 +32,23 @@ namespace BECore {
         _dragged.Reset();
         _which = which;
         _last = output;
+        _onThumb = false;
+        _thumbMoved = false;
         bool stopped = false;
         for (const auto& view : _chain) {
             if (view->GetMotion().IsMoving()) {
                 stopped = stopped || view->GetMotion().IsCoasting();
                 view->BeginDrag();
+            }
+        }
+        const auto [x, y] = layout.OutputToCanvas(output.x, output.y);
+        // The outermost first: its bar is drawn over what the views in it show
+        for (auto view = _chain.rbegin(); view != _chain.rend(); ++view) {
+            if ((*view)->IsOnThumbStrip(x, y)) {
+                _dragged = *view;
+                _onThumb = true;
+                _dragged->BeginThumbDrag();
+                return true;
             }
         }
         return stopped;
@@ -53,6 +65,11 @@ namespace BECore {
             if (!_dragged->TakesScroll()) {
                 Cancel();
                 return UIScrollMove::Dragged;
+            }
+            if (_onThumb) {
+                // From where it was taken, so a pointer that goes past an end of the track and back finds the thumb under it
+                _dragged->DragThumb((_dragged->scrollAxis == UIScrollAxis::Vertical ? dy : dx) / scale);
+                return std::exchange(_thumbMoved, true) ? UIScrollMove::Dragged : UIScrollMove::Started;
             }
             // The content follows the finger, so the offset goes the other way
             _dragged->Drag(-(_dragged->scrollAxis == UIScrollAxis::Vertical ? dy : dx) / scale);
@@ -97,6 +114,10 @@ namespace BECore {
     }
 
     void UIScrollGesture::LetGo() {
+        if (_onThumb) {
+            _dragged->EndThumbDrag();
+            _onThumb = false;
+        }
         for (const auto& view : _chain) {
             view->EndDrag();
         }
@@ -110,6 +131,7 @@ namespace BECore {
         }
         _chain.clear();
         _dragged.Reset();
+        _onThumb = false;
     }
 
     UIScrollView* UIScrollGesture::Wheel(const UICanvasLayout& layout, const UIElement& hit, float dx, float dy) {

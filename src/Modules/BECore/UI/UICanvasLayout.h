@@ -79,9 +79,10 @@ namespace BECore {
         /// Whether a transition run of an element, as the last Update() found them, is on at @p now
         [[nodiscard]] bool IsTransitioning(double now) const;
 
-        /// Moves the scroll views the last layout found over @p seconds, their content with them; one that cannot scroll (`UIScrollView::TakesScroll`) loses what the pointer left moving.
-        /// @return true while one moves or is dragged
-        bool AdvanceScrolls(float seconds);
+        /// Moves the scroll views the last layout found over @p seconds, their content with them, and their bars to the game time @p now; one that cannot scroll (`UIScrollView::TakesScroll`, or
+        /// an element above it is disabled) loses what the pointer left moving. @return the game time the next frame of theirs is at (@p now while one moves or is dragged), nothing when
+        /// they rest
+        [[nodiscard]] Optional<double> AdvanceScrolls(float seconds, double now);
 
         /// Ends the drag and the inertia of every scroll view (`UIScrollView::StopUserMotion`)
         void StopScrolls();
@@ -171,6 +172,7 @@ namespace BECore {
         uint32_t _layoutRuns = 0;
         Vector<IntrusivePtr<UITransitionComponent>> _transitions;  ///< the components found by the last layout, in tree order; kept so a steady frame allocates nothing
         Vector<IntrusivePtr<UIScrollView>> _scrollViews;           ///< the same for the scroll views, hidden ones too
+        Vector<IntrusivePtr<UIElement>> _scrollPath;               ///< scratch of AdvanceScrolls
     };
 
 }  // namespace BECore

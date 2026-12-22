@@ -59,8 +59,9 @@ namespace BECore {
     void UIDrawList::CloseScopes(IRenderer& renderer, uint32_t reached) {
         while (!_scopes.empty() && _scopes.back().end <= reached) {
             const Scope& scope = _scopes.back();
-            if (scope.clip) {
+            if (scope.clipping) {
                 renderer.PopClipRect();
+                scope.clipping->DrawOverlay(renderer);
             } else {
                 if (scope.viewChanged) {
                     renderer.SetViewTransform(scope.view);
@@ -113,7 +114,7 @@ namespace BECore {
             if (element.ClipsChildren()) {
                 Scope& scope = _scopes.emplace_back();
                 scope.end = entry.subtreeEnd;
-                scope.clip = true;
+                scope.clipping = &element;
                 renderer.PushClipRect(renderer.GetViewTransform().ToOutput(element.rect.x, element.rect.y, element.rect.w, element.rect.h));
             }
         }

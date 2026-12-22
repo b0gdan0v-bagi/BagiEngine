@@ -250,12 +250,20 @@ namespace BECore::Tests {
         EXPECT_GT(FramesToRest(loop), kRunFrames) << "the fling runs with no further event";
         EXPECT_GT(list.GetOffset(), released);
         EXPECT_FALSE(list.GetMotion().IsMoving());
+        EXPECT_EQ(list.GetThumbOpacity(), 1.0f) << "the bar lingers, and the loop sleeps meanwhile";
+        constexpr int kFadeFrames = static_cast<int>(UIScrollView::kThumbFadeSeconds / FrameLoopHarness::kFrameSeconds);
+        constexpr int kLingerFrames = static_cast<int>(UIScrollView::kThumbLingerSeconds / FrameLoopHarness::kFrameSeconds);
+        const int faded = loop.Run(kLongSeconds);
+        EXPECT_GE(faded, kFadeFrames) << "a frame for each step of the fade";
+        EXPECT_LT(faded, kFadeFrames + kLingerFrames / 4) << "and none for the time it lingers";
+        EXPECT_EQ(list.GetThumbOpacity(), 0.0f);
         EXPECT_EQ(loop.Run(kLongSeconds), 0);
 
         // A scroll from code wakes the loop by itself
         list.ScrollTo(0.0f, true);
         EXPECT_GT(FramesToRest(loop), kFrameSlack);
         EXPECT_EQ(list.GetOffset(), 0.0f);
+        (void)loop.Run(kLongSeconds);
         EXPECT_EQ(loop.Run(kLongSeconds), 0);
     }
 

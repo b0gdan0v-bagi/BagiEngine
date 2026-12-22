@@ -2,6 +2,7 @@
 
 #include <BECore/Time/FrameWake.h>
 #include <BECore/UI/UIGeometryBounds.h>
+#include <BECore/UI/UIThemes.h>
 #include <Generated/UIScrollView.gen.hpp>
 
 namespace BECore {
@@ -67,9 +68,113 @@ namespace BECore {
     }
 
     void UIScrollView::StopUserMotion() {
+        _thumbHeld = false;
         if (_model.IsDragging() || _model.IsCoasting()) {
             _model.Stop();
         }
+    }
+
+    Pair<float, float> UIScrollView::MeasureThumb() const {
+        const float track = _viewExtent - 2.0f * kThumbMargin;
+        if (scrollBar == UIScrollBarMode::Never || GetMaxOffset() <= 0.0f || rect.IsEmpty() || track <= 0.0f) {
+            return {0.0f, 0.0f};
+        }
+        const float share = track * (_viewExtent / _contentExtent);
+        return {track, std::min(std::max(share, kMinThumbLength), track)};
+    }
+
+    Rect UIScrollView::GetThumbRect() const {
+        const auto [track, length] = MeasureThumb();
+        if (length <= 0.0f) {
+            return {};
+        }
+        // Past an end the thumb stays at it
+        const float along = kThumbMargin + (track - length) * std::clamp(GetOffset() / GetMaxOffset(), 0.0f, 1.0f);
+        return UIBounds::Bound(IsVertical() ? Rect{rect.x + rect.w - kThumbMargin - kThumbThickness, rect.y + along, kThumbThickness, length}
+                                            : Rect{rect.x + along, rect.y + rect.h - kThumbMargin - kThumbThickness, length, kThumbThickness});
+    }
+
+    float UIScrollView::GetThumbOpacity() const {
+        if (MeasureThumb().second <= 0.0f) {
+            return 0.0f;
+        }
+        return scrollBar == UIScrollBarMode::Always ? 1.0f : _barOpacity;
+    }
+
+    bool UIScrollView::IsOnThumbStrip(float x, float y) const {
+        if (GetThumbOpacity() <= 0.0f) {
+            return false;
+        }
+        const float left = IsVertical() ? rect.x + rect.w - kThumbStripWidth : rect.x;
+        const float top = IsVertical() ? rect.y : rect.y + rect.h - kThumbStripWidth;
+        return x >= std::max(left, rect.x) && x < rect.x + rect.w && y >= std::max(top, rect.y) && y < rect.y + rect.h;
+    }
+
+    void UIScrollView::BeginThumbDrag() {
+        _model.Stop();
+        _thumbStart = std::clamp(_model.GetOffset(), 0.0f, GetMaxOffset());
+        _thumbHeld = true;
+    }
+
+    void UIScrollView::DragThumb(float along) {
+        const auto [track, length] = MeasureThumb();
+        if (_thumbHeld && track > length) {
+            ScrollTo(_thumbStart + along * (GetMaxOffset() / (track - length)));
+        }
+    }
+
+    void UIScrollView::EndThumbDrag() {
+        if (!_thumbHeld) {
+            return;
+        }
+        _thumbHeld = false;
+        _stirred = true;  // the bar lingers from the release
+        if (snap != UIScrollSnap::None) {
+            // Let go as a drag with no speed, which goes to the nearest point
+            _model.BeginDrag();
+            EndDrag();
+        }
+    }
+
+    Optional<double> UIScrollView::AdvanceBar(double now) {
+        if (_stirred || _thumbHeld || _model.IsMoving() || _model.IsDragging()) {
+            _stirredAt = now;
+        }
+        _stirred = false;
+        if (scrollBar != UIScrollBarMode::Auto) {
+            return {};
+        }
+        _barOpacity = 0.0f;
+        if (!_stirredAt || GetMaxOffset() <= 0.0f) {
+            return {};
+        }
+        const double idle = now - *_stirredAt;
+        if (idle < kThumbLingerSeconds) {
+            _barOpacity = 1.0f;
+            // The pointer that holds the thumb brings its own frames
+            return _thumbHeld ? Optional<double>{} : Optional<double>{*_stirredAt + kThumbLingerSeconds};
+        }
+        const double faded = (idle - kThumbLingerSeconds) / kThumbFadeSeconds;
+        if (faded >= 1.0) {
+            _stirredAt.reset();
+            return {};
+        }
+        _barOpacity = static_cast<float>(1.0 - faded);
+        return now;
+    }
+
+    void UIScrollView::DrawOverlay(IRenderer& renderer) {
+        const float shown = GetThumbOpacity();
+        const Rect thumb = GetThumbRect();
+        if (shown <= 0.0f || thumb.IsEmpty()) {
+            return;
+        }
+        DrawPart(renderer, thumb, WithAlpha(thumbColor.a > 0 ? Color(thumbColor) : kThumbFallback, shown), UIPartShape::Round);
+    }
+
+    void UIScrollView::ApplyTheme(UIThemes& themes) {
+        UIElement::ApplyTheme(themes);
+        themes.Resolve(thumbColor);
     }
 
     void UIScrollView::ScrollToItem(size_t index, bool animated) {
@@ -125,6 +230,7 @@ namespace BECore {
         if (delta == 0.0f) {
             return;
         }
+        _stirred = true;
         for (const auto& child : children) {
             Shift(*child, IsVertical() ? 0.0f : delta, IsVertical() ? delta : 0.0f);
         }

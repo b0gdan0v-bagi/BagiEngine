@@ -384,6 +384,66 @@ namespace BECore::Tests {
         ExpectRect(canvas.VisibleRect(*option), option->rect);
     }
 
+    TEST_F(UIScrollViewTest, TheThumbSaysHowMuchOfTheContentIsShownAndWhere) {
+        UICanvasLayout canvas = MakeCanvas();
+        const auto view = AddView(*canvas.root);
+        AddBox(*view, 0.0f, 0.0f, kViewWidth, 2.0f * kViewHeight);
+        canvas.Update(kOutput);
+
+        constexpr float kTrack = kViewHeight - 2.0f * UIScrollView::kThumbMargin;
+        constexpr float kLength = kTrack * 0.5f;
+        constexpr float kLeft = kViewX + kViewWidth - UIScrollView::kThumbMargin - UIScrollView::kThumbThickness;
+        constexpr float kTop = kViewY + UIScrollView::kThumbMargin;
+        ExpectRect(view->GetThumbRect(), kLeft, kTop, UIScrollView::kThumbThickness, kLength);
+        view->ScrollTo(view->GetMaxOffset() * 0.5f);
+        ExpectRect(view->GetThumbRect(), kLeft, kTop + kLength * 0.5f, UIScrollView::kThumbThickness, kLength);
+        view->ScrollTo(view->GetMaxOffset());
+        ExpectRect(view->GetThumbRect(), kLeft, kTop + kLength, UIScrollView::kThumbThickness, kLength);
+
+        view->BeginDrag();
+        view->Drag(50.0f);
+        ASSERT_GT(view->GetOffset(), view->GetMaxOffset());
+        ExpectRect(view->GetThumbRect(), kLeft, kTop + kLength, UIScrollView::kThumbThickness, kLength);
+    }
+
+    TEST_F(UIScrollViewTest, TheThumbOfAHorizontalViewRunsAlongItsFoot) {
+        UICanvasLayout canvas = MakeCanvas();
+        const auto view = AddView(*canvas.root, UIScrollAxis::Horizontal);
+        AddBox(*view, 0.0f, 0.0f, 2.0f * kViewWidth, kViewHeight);
+        canvas.Update(kOutput);
+
+        ExpectRect(view->GetThumbRect(), kViewX + UIScrollView::kThumbMargin, kViewY + kViewHeight - UIScrollView::kThumbMargin - UIScrollView::kThumbThickness,
+                   (kViewWidth - 2.0f * UIScrollView::kThumbMargin) * 0.5f, UIScrollView::kThumbThickness);
+    }
+
+    TEST_F(UIScrollViewTest, TheModeSaysWhetherThereIsABar) {
+        UICanvasLayout canvas = MakeCanvas();
+        const auto view = AddList(canvas);
+        canvas.Update(kOutput);
+        const float inStrip = kViewX + kViewWidth - UIScrollView::kThumbStripWidth * 0.5f;
+
+        EXPECT_FLOAT_EQ(view->GetThumbRect().h, UIScrollView::kMinThumbLength) << "a long list keeps a thumb that can be taken";
+        EXPECT_EQ(view->GetThumbOpacity(), 0.0f) << "Auto: nothing moved";
+        EXPECT_FALSE(view->IsOnThumbStrip(inStrip, kViewY + 100.0f)) << "a bar that does not show takes no press";
+
+        view->scrollBar = UIScrollBarMode::Always;
+        EXPECT_EQ(view->GetThumbOpacity(), 1.0f);
+        EXPECT_TRUE(view->IsOnThumbStrip(inStrip, kViewY + 100.0f));
+        EXPECT_FALSE(view->IsOnThumbStrip(kViewX + kViewWidth - UIScrollView::kThumbStripWidth - 1.0f, kViewY + 100.0f));
+        EXPECT_FALSE(view->IsOnThumbStrip(inStrip, kViewY - 1.0f));
+
+        view->scrollBar = UIScrollBarMode::Never;
+        EXPECT_TRUE(view->GetThumbRect().IsEmpty());
+        EXPECT_EQ(view->GetThumbOpacity(), 0.0f);
+
+        view->scrollBar = UIScrollBarMode::Always;
+        view->children.resize(2);
+        canvas.Invalidate();
+        canvas.Update(kOutput);
+        EXPECT_TRUE(view->GetThumbRect().IsEmpty()) << "content that fits";
+        EXPECT_EQ(view->GetThumbOpacity(), 0.0f);
+    }
+
     TEST_F(UIScrollViewTest, APageWithAListInItPassesTheSizeMatrix) {
         UICanvasLayout canvas;
         canvas.params.minScale = 0.7f;

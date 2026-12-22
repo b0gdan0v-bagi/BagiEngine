@@ -349,6 +349,7 @@ namespace BECore::Tests {
             for (int i = 0; i < count; ++i) {
                 CoreManager::GetTime().Advance(kScrollFrame);
                 Draw();
+                FrameArena::Advance();  // the thumb of a bar is a box mesh on the frame arena, which a real frame resets after the present
             }
         };
         const auto swipe = [&](Vec2 from, Vec2 step) {
@@ -364,6 +365,7 @@ namespace BECore::Tests {
         };
         float flung = 0.0f;
         float wheeled = 0.0f;
+        float dragged = 0.0f;
         const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
             page.ScrollTo(0.0f);
             list.ScrollTo(0.0f);
@@ -379,10 +381,13 @@ namespace BECore::Tests {
             input.DispatchMouseWheel(wheel);
             frames(kScrollSteps);
             wheeled = page.GetOffset();
+            swipe({250.0f, 40.0f}, {0.0f, 10.0f});  // the thumb of the page, shown after the wheel
+            dragged = page.GetOffset();
         });
 
         EXPECT_GT(flung, 0.0f);
         EXPECT_GT(wheeled, 0.0f);
+        EXPECT_GT(dragged, wheeled);
         EXPECT_GT(list.GetOffset(), 0.0f);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
