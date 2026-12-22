@@ -64,6 +64,14 @@ namespace BECore {
             return inside.Ahead();
         }
 
+        /// As EnterBox(), for the ellipsoid that fills the box, whose half extents are all above 0
+        [[nodiscard]] Optional<float> EnterEllipsoid(const Vec3& halfExtents) const {
+            // A unit ball in the space the half extents stretch, which keeps the parameter of every point
+            return ThroughBall({origin.x / halfExtents.x, origin.y / halfExtents.y, origin.z / halfExtents.z}, {direction.x / halfExtents.x, direction.y / halfExtents.y, direction.z / halfExtents.z},
+                               1.0f)
+                .Ahead();
+        }
+
     private:
         /// The parameters at which the line is inside a convex solid; the whole line as made
         struct Interval {

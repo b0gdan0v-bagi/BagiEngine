@@ -4,7 +4,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 
 | Component | What it takes from its node |
 |-----------|------------------------------|
-| `MeshRendererComponent` | A `Box`, a `RoundedBox` or a `Plane` built at `size`, centered on the origin, placed by the world matrix. The face is the +Y side of a box and has its own material when `faceMaterial` is set; a plane lies in XZ, faces +Y and takes `material` |
+| `MeshRendererComponent` | A `Box`, a `RoundedBox`, a `Sphere` or a `Plane` built at `size`, centered on the origin, placed by the world matrix. The face is the +Y side of a box and has its own material when `faceMaterial` is set; a sphere fills `size` (an ellipsoid when the sides differ) and has no face; a plane lies in XZ, faces +Y and takes `material` |
 | `ModelRendererComponent` | The model of a `.glb` (`model`; `Model/CLAUDE.md`) in the pose it holds ("The pose of a model"), placed by the world matrix. `exactBounds` culls its skinned meshes by the box of the pose they have, not by the box of every pose of the model (`Model/CLAUDE.md`, "Boxes for picking") |
 | `Camera3DComponent` | Stands at the node and looks along its -Z with its +Y up. The size of a scale does not matter, a negative one mirrors the axis |
 | `DirectionalLightComponent` | The light travels along the node's -Z; the shadow box is centered on the node. With `shadowCascades` above 0 the shadow instead follows the camera up to `shadowDistance`, and the node's place is not read (`rendering-module.md`, "Shadow of the directional light"). The ambient light is a field of it too |
@@ -67,7 +67,7 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 
 What is hit is what the picture shows:
 
-- The oriented box of the mesh. A rounded box is met at its round shape, not at its segments; a plane is a rectangle hit from the side that is drawn (+Y, the other one under a mirroring scale).
+- The oriented box of the mesh. A rounded box and a sphere are met at their round shape, not at their segments; a plane is a rectangle hit from the side that is drawn (+Y, the other one under a mirroring scale).
 - A model, in the pose it holds, to the precision of a box per joint (`Model/ModelPickBounds.h`; `SpatialBoxes.h`): of the vertices each joint of a skin moves, and of each primitive a node moves as a whole. So a hit can miss the skin where it blends between two joints, or catch the air beside it, and a flat primitive is hit from both sides.
 - Only a point between the near and the far plane: a box the near plane cuts is not hit where its front is cut away.
 - Not a size that draws nothing, nor a matrix with no inverse (a scale of 0). Textures and tint alpha are not read.
@@ -109,7 +109,7 @@ An app tweens a 3D node through its `TransformComponent` on `CoreManager::GetTwe
 
 ## What it holds on the renderer
 
-- Meshes are shared by `SpatialMeshKey`: equal shapes are one instanced draw per part and texture. The key is compared with the fields at every draw (the generic inspector writes past any setter), so changing `size` or `radius` builds a mesh: animate the node's scale instead.
+- Meshes are shared by `SpatialMeshKey`: equal shapes are one instanced draw per part and texture. The key is compared with the fields at every draw (the generic inspector writes past any setter), so changing `size`, `radius` or `segments` builds a mesh: animate the node's scale instead.
 - Models: one `ModelRenderData` per `ModelResource` and scene, so the nodes of one file upload it once and are one instanced draw per primitive, in as many poses. It is made by the first draw that shows the model, which also decodes its images: a large one is a hitch there. A refusal is kept and reported once.
 - A hidden renderer keeps its mesh or model; one no component has a use for goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene, on `ApplicationCleanUpEvent` and on a `RenderEvents::DeviceResetEvent` of the whole device; the next draw makes it again.
 - A renderer without 3D (the SDL renderers, as in headless runs) or a failing `Render()` is one `LOG_ERROR` per renderer and reason; the 2D draws go on. A log line is not seen by who drives the app, so `MakeUndrawn3DNote()` says it in the answers of `play` and of the two pictures.

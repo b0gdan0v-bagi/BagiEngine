@@ -13,7 +13,7 @@ namespace BECore {
             const Vec3 half = key.size * 0.5f;
             // As MakeRoundedBox() clamps the radius; a key of another shape holds none
             const float rounding = std::clamp(key.radius, 0.0f, std::min({half.x, half.y, half.z}));
-            visit({GetSpatialWorld(component.GetNode()), {}, half, key.shape == MeshShape::Plane, rounding});
+            visit({GetSpatialWorld(component.GetNode()), {}, half, key.shape == MeshShape::Plane, rounding, key.shape == MeshShape::Sphere});
         }
     }
 
@@ -41,7 +41,7 @@ namespace BECore {
                 return std::nullopt;
             }
         }
-        return local.EnterRoundedBox(box.halfExtents, box.rounding);
+        return box.isEllipsoid ? local.EnterEllipsoid(box.halfExtents) : local.EnterRoundedBox(box.halfExtents, box.rounding);
     }
 
 }  // namespace BECore

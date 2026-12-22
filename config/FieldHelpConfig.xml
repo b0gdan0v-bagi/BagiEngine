@@ -65,12 +65,12 @@
     <item component="LocalLightComponent" field="color" text="The colour of the lamp&apos;s light." />
     <item component="LocalLightComponent" field="intensity" text="What a surface facing the lamp one world unit away gets; it falls off with the square of the distance." />
     <item component="LocalLightComponent" field="range" text="How far the light reaches, in world units whatever the node&apos;s scale; past it there is none." />
-    <item component="MeshRendererComponent" field="faceMaterial" text="A material of its own for the +Y side of a box; without one the face looks like the rest. A plane does not use it." />
+    <item component="MeshRendererComponent" field="faceMaterial" text="A material of its own for the +Y side of a box; without one the face looks like the rest. A plane and a sphere do not use it." />
     <item component="MeshRendererComponent" field="material" text="The tint and the texture: a sprite of the Sprite Library, which wins, or an image file. A material file gives the rest; the tint multiplies its, and a texture here replaces its baseColor." />
     <item component="MeshRendererComponent" field="radius" text="The radius of the rounded edges of a RoundedBox, at most half the smallest side." />
-    <item component="MeshRendererComponent" field="segments" text="How smooth the rounding of a RoundedBox is." />
-    <item component="MeshRendererComponent" field="shape" text="A box, a box with rounded edges, or a flat plane that faces +Y." />
-    <item component="MeshRendererComponent" field="size" text="The size in world units before the node's scale; a plane reads x and z. A change builds a new mesh, so animate the scale." />
+    <item component="MeshRendererComponent" field="segments" text="How smooth the rounding of a RoundedBox or a Sphere is." />
+    <item component="MeshRendererComponent" field="shape" text="A box, a box with rounded edges, a sphere, or a flat plane that faces +Y." />
+    <item component="MeshRendererComponent" field="size" text="The size in world units before the node's scale; a plane reads x and z, a sphere fills it (an ellipsoid when the sides differ). A change builds a new mesh, so animate the scale." />
     <item component="ModelRendererComponent" field="exactBounds" text="Cull the animated parts by where they are in this frame, not by a box made at its first draw around every clip. Costs more each frame; turn it on when layers, fades or a pose set by code take the model past that box and it disappears at the edge of the view." />
     <item component="ModelRendererComponent" field="materialPath" text="A material file every part of the model is drawn with; textures it does not name stay the model&apos;s. Empty draws the model&apos;s own materials." />
     <item component="ModelRendererComponent" field="model" text="The .glb file to show, in its rest pose until code or an AnimatorComponent moves it; empty shows nothing." />

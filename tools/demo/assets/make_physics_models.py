@@ -14,7 +14,7 @@ picture, drawn from height(): grass on the plain, bare earth from the ramp up, a
 whole field once (the engine's textures clamp, they never tile), the PNG is embedded in the .glb.
 
 The ball is a UV sphere and the pill a capsule along Y (two hemispheres joined by a cylinder), both about the origin with smooth normals and texture
-coordinates. The engine has no sphere or capsule shape to draw, so these are the pictures of the scene's sphere and capsule colliders, whose sizes
+coordinates. These are the pictures of the scene's sphere and capsule colliders (the engine has no capsule shape to draw), whose sizes
 BALL_RADIUS, PILL_RADIUS and PILL_LENGTH repeat (nodes/DemoBall3D.xml, DemoPill3D.xml). The ball's four panels are an embedded texture, the pill's
 body and caps are two flat materials.
 

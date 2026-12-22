@@ -21,8 +21,8 @@
 ## 3D shapes, colour and highlight
 <!-- keywords: primitive, ball, sphere, box, floor, highlight, tint, mesh -->
 
-- `MeshRendererComponent`: `shape` is `Box`, `RoundedBox` or `Plane`; `size.x`, `size.y`, `size.z` in world units, centred on the node. A plane lies flat (x by z), facing up: the floor.
-- There is no sphere: a ball of diameter 1 is a `RoundedBox` with `size` 1, 1, 1, `radius` 0.5 and `segments` 8.
+- `MeshRendererComponent`: `shape` is `Box`, `RoundedBox`, `Sphere` or `Plane`; `size.x`, `size.y`, `size.z` in world units, centred on the node. A plane lies flat (x by z), facing up: the floor.
+- A ball of diameter 1 is a `Sphere` with `size` 1, 1, 1 (unequal sides make an ellipsoid); `segments` says how smooth it is, `radius` is not read.
 - Colour: `material.tint` (`scene_set` takes "255,80,80,255"), which multiplies a texture named beside it. `faceMaterial` is the top side of a box.
 - To highlight, change the tint, or put a `PointLightComponent` on a child node close to the thing and raise its `intensity` from 0.
 - To animate a size, change the node's scale: a changed `size` builds a new mesh.

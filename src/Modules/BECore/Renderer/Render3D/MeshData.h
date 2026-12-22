@@ -46,6 +46,10 @@ namespace BECore {
      */
     [[nodiscard]] MeshData MakeSphere(float radius, uint32_t segments, uint32_t rings);
 
+    /// A sphere that fills @p size, an ellipsoid where the sides differ, its u and v as those of MakeSphere(). @p segments is that of
+    /// MakeRoundedBox(), and it is as round as a rounded box that is a ball
+    [[nodiscard]] MeshData MakeEllipsoid(const Vec3& size, uint32_t segments);
+
     /// A one-sided rectangle in XZ that faces +Y: @p size.x along X, @p size.y along Z; u along +X, v along +Z
     [[nodiscard]] MeshData MakePlane(const Vec2& size);
 

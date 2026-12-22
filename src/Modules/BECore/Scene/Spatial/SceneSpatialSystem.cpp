@@ -54,6 +54,8 @@ namespace BECore {
                     return {MakePlane({key.size.x, key.size.z}), {}};
                 case MeshShape::RoundedBox:
                     return MakeRoundedBox(key.size, key.radius, key.segments);
+                case MeshShape::Sphere:
+                    return {MakeEllipsoid(key.size, key.segments), {}};
                 default:
                     return MakeBox(key.size);
             }

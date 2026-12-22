@@ -193,6 +193,17 @@ namespace BECore::Tests {
         EXPECT_NEAR(DepthAt(kMiddle), 9.0f, kTolerance);
     }
 
+    TEST_F(SpatialPickTest, ASphereIsHitAsTheEllipsoidThatFillsItsSize) {
+        ASSERT_NO_FATAL_FAILURE(Load(MeshNode("Egg", {}, {4.0f, 2.0f, 2.0f}, "Sphere")));
+
+        // Seen from above: an ellipse of half axes 2 and 1, a little larger on the picture than at the height of its middle
+        EXPECT_EQ(PickedAt(PixelOf({1.9f, 0.0f, 0.0f})), "Egg");
+        EXPECT_EQ(PickedAt(PixelOf({0.0f, 0.0f, 0.9f})), "Egg");
+        EXPECT_EQ(PickedAt(PixelOf({0.0f, 0.0f, 1.2f})), "");
+        EXPECT_EQ(PickedAt(PixelOf({1.8f, 0.0f, 0.8f})), "") << "the corner of the box around it";
+        EXPECT_NEAR(DepthAt(kMiddle), 9.0f, kTolerance);
+    }
+
     TEST_F(SpatialPickTest, TheNearestWinsAndATieGoesToTheFirst) {
         ASSERT_NO_FATAL_FAILURE(
             Load(Format("{}{}{}", MeshNode("Lower", {}, {2.0f, 0.5f, 2.0f}), MeshNode("Upper", {1.0f, 0.5f, 0.0f}, {2.0f, 0.5f, 2.0f}), MeshNode("Twin", {1.0f, 0.5f, 0.0f}, {2.0f, 0.5f, 2.0f}))));
@@ -330,6 +341,18 @@ namespace BECore::Tests {
             EXPECT_NEAR(projected.x, kNdc.x, kTolerance);
             EXPECT_NEAR(projected.y, kNdc.y, kTolerance);
         }
+    }
+
+    TEST_F(SpatialPickTest, ARayEntersAnEllipsoidAtItsSurface) {
+        constexpr Vec3 kHalf{3.0f, 2.0f, 1.0f};
+
+        EXPECT_NEAR(Require(Ray3{{-10.0f, 0.0f, 0.0f}, {2.0f, 0.0f, 0.0f}}.EnterEllipsoid(kHalf)), 3.5f, kTolerance);
+        EXPECT_NEAR(Require(Ray3{{0.0f, 10.0f, 0.0f}, {0.0f, -1.0f, 0.0f}}.EnterEllipsoid(kHalf)), 8.0f, kTolerance);
+        // At half the x half axis the surface stands at the root of three quarters of the height
+        EXPECT_NEAR(Require(Ray3{{1.5f, 10.0f, 0.0f}, {0.0f, -1.0f, 0.0f}}.EnterEllipsoid(kHalf)), 10.0f - 2.0f * std::sqrt(0.75f), kTolerance);
+        EXPECT_FALSE((Ray3{{2.9f, 10.0f, 0.9f}, {0.0f, -1.0f, 0.0f}}.EnterEllipsoid(kHalf)).has_value());
+        EXPECT_NEAR(Require(Ray3{{}, {1.0f, 0.0f, 0.0f}}.EnterEllipsoid(kHalf)), -3.0f, kTolerance) << "from inside";
+        EXPECT_FALSE((Ray3{{10.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}}.EnterEllipsoid(kHalf)).has_value()) << "behind";
     }
 
     TEST_F(SpatialPickTest, ARayEntersABoxOrARectangleOnlyAheadOfIt) {

@@ -41,9 +41,13 @@ namespace BECore {
         constexpr Array<Vec3, 8> kCornerPoints{
             {{-1.0f, 1.0f, -1.0f}, {1.0f, 1.0f, -1.0f}, {-1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, -1.0f}, {1.0f, -1.0f, -1.0f}, {-1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, 1.0f}}};
 
-        /// Where the corner points of @p box stand: drawn in from its corners, and further where a rounding takes more of them off
+        /// Where the corner points of @p box stand: drawn in from its corners, and further where a round shape takes more of them off
         Vec3 GetCornerReach(const SpatialBox& box) {
-            const auto reach = [rounding = box.rounding](float half) { return std::min(half * kCornerReach, half - rounding * (1.0f - kRoundedCornerReach)); };
+            const auto reach = [&box](float half) {
+                // An ellipsoid is rounded by the whole of each half extent
+                const float rounding = box.isEllipsoid ? half : box.rounding;
+                return std::min(half * kCornerReach, half - rounding * (1.0f - kRoundedCornerReach));
+            };
             return {reach(box.halfExtents.x), reach(box.halfExtents.y), reach(box.halfExtents.z)};
         }
 

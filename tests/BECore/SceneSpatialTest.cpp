@@ -3,6 +3,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
@@ -218,6 +219,32 @@ namespace BECore::Tests {
         ASSERT_EQ(lit.size(), 3u);
         EXPECT_EQ(PlaceOf(lit[0]->InstanceAs<InstanceData>(0).model), Vec3(1.0f, 0.0f, 0.0f));
         EXPECT_EQ(PlaceOf(lit[1]->InstanceAs<InstanceData>(1).model), Vec3(5.0f, 0.0f, 0.0f));
+    }
+
+    TEST_F(SceneSpatialTest, EqualSpheresAreOneInstancedDrawWithNoFaceAndLoadWithNoFinding) {
+        const auto device = GiveADevice();
+        for (const StringView name : {"Left", "Right"}) {
+            const auto mesh = Node(name).GetComponent<MeshRendererComponent>();
+            mesh->_shape = MeshShape::Sphere;
+            ComponentProblems problems;
+            mesh->ReportProblems(Node(name), problems);
+            EXPECT_TRUE(problems.GetAll().empty());
+        }
+        // The radius is that of a rounded box: it makes no sphere a shape of its own
+        Node("Right").GetComponent<MeshRendererComponent>()->_radius = 0.4f;
+
+        Draw();
+
+        const auto lit = LitDraws(*device);
+        ASSERT_EQ(lit.size(), 2u) << "the bodies of the spheres and the plane";
+        EXPECT_EQ(lit[0]->instanceCount, 2u);
+
+        const auto mesh = Node("Left").GetComponent<MeshRendererComponent>();
+        mesh->_size.y = 0.0f;
+        ComponentProblems problems;
+        mesh->ReportProblems(Node("Left"), problems);
+        ASSERT_EQ(problems.GetAll().size(), 1u);
+        EXPECT_EQ(problems.GetAll().front().field, "size");
     }
 
     TEST_F(SceneSpatialTest, ACameraWithoutTonemapFieldsDrawsStraightAndTheTonemapComesFromTheCamera) {
