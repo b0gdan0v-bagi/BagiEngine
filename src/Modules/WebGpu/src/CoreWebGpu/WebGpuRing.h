@@ -32,8 +32,9 @@ namespace BECore {
             _maxBufferBytes = maxBufferBytes;
         }
 
-        /// Nothing (logged) when @p bytes are more than a buffer of the device holds
-        [[nodiscard]] Optional<WebGpuRingRange> Add(Span<const std::byte> bytes);
+        /// Nothing (logged) when the range is more than a buffer of the device holds. It takes @p reserved bytes when that is more than
+        /// @p bytes: what a binding of a fixed size reads past them lies inside the buffer
+        [[nodiscard]] Optional<WebGpuRingRange> Add(Span<const std::byte> bytes, uint64_t reserved = 0);
 
         /// Writes what was added since BeginFrame()
         void Upload(WGPUQueue queue);

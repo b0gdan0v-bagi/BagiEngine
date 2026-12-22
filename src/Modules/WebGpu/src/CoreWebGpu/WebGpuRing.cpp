@@ -4,8 +4,8 @@
 
 namespace BECore {
 
-    Optional<WebGpuRingRange> WebGpuRing::Add(Span<const std::byte> bytes) {
-        const uint64_t size = bytes.size();
+    Optional<WebGpuRingRange> WebGpuRing::Add(Span<const std::byte> bytes, uint64_t reserved) {
+        const uint64_t size = std::max<uint64_t>(bytes.size(), reserved);
         for (; _current < _pages.size(); ++_current) {
             Page& page = _pages[_current];
             const uint64_t offset = (uint64_t{page.used} + _alignment - 1) / _alignment * _alignment;

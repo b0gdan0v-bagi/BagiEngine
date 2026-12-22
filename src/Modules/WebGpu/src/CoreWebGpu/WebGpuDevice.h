@@ -41,8 +41,8 @@ namespace BECore {
     CORE_ENUM(WebGpuFault, uint8_t, PassOrder, Pass, Pipeline, Buffer, Texture, Constants, Draw)
 
     /**
-     * IGpuDevice of a started WebGpuRendererBackend. A pass is a render pass of the frame's command encoder; constants, frame geometry and
-     * instance blocks go into rings that are written before the frame is submitted (UploadFrameData()).
+     * IGpuDevice of a started WebGpuRendererBackend. A pass is a render pass of the frame's command encoder; constants, frame geometry,
+     * instance blocks and storage blocks go into rings that are written before the frame is submitted (UploadFrameData()).
      *
      * Every rule of a call is checked here, before the API: the browser reports a bad call later, drops the whole submit with it and fails the
      * test run. A call that breaks the contract is dropped and logged once per WebGpuFault; so are a draw without a texture the shader reads,
@@ -76,13 +76,16 @@ namespace BECore {
         [[nodiscard]] uint64_t GetFrameGeometryCapacity() const {
             return _geometry.GetCapacity();
         }
+        /// The bytes of the buffers behind AddFrameStorage()
+        [[nodiscard]] uint64_t GetFrameStorageCapacity() const {
+            return _storage.GetCapacity();
+        }
 
         IntrusivePtr<IGpuBuffer> CreateBuffer(const BufferDesc& desc, Span<const std::byte> initial) override;
         std::expected<IntrusivePtr<IGpuPipeline>, String> CreatePipeline(const PipelineDesc& desc) override;
         IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height) override;
 
         GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override;
-        /// No storage blocks: an empty block, reported
         GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) override;
 
         bool SupportsColorFormat(ColorFormat format) const override;
@@ -96,7 +99,6 @@ namespace BECore {
         void SetFrameStorage(const GpuFrameStorage& storage) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
-        /// A target is not sampled: dropped and reported
         void SetTargetTexture(uint32_t slot, IRenderTarget& target) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
         void SetViewport(const Rect& rect) override;
@@ -109,10 +111,14 @@ namespace BECore {
             IntrusivePtr<WebGpuPipeline> pipeline;
             Array<bool, kConstantsSlotCount> constantsSet{};
             Array<WebGpuRingRange, kConstantsSlotCount> constants{};
-            // A slot has a texture or a depth texture, the one set last
+            // A slot has a texture, a depth texture or a render target, the one set last
             Array<IntrusivePtr<WebGpuTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<WebGpuDepthTexture>, kMaxTextureSlots> depthTextures;
-            GpuFrameInstances instances;  // empty for none
+            Array<IntrusivePtr<WebGpuRenderTarget>, kMaxTextureSlots> targetTextures;
+            GpuFrameStorage storage;  // empty for none
+            WebGpuRingRange storageRange;
+            uint64_t storageBindingBytes = 0;  // what the shader is shown from the block's start
+            GpuFrameInstances instances;       // empty for none
             uint32_t firstInstance = 0;
             WGPUBuffer instanceBuffer = nullptr;
             uint64_t instanceOffset = 0;  // bytes, of the first instance
@@ -135,11 +141,19 @@ namespace BECore {
             WebGpuRingRange range;
         };
 
+        struct StorageBlock {
+            GpuFrameStorage handle;
+            WebGpuRingRange range;
+            uint64_t bindingBytes = 0;
+        };
+
         void Report(WebGpuFault fault, StringView reason);
         // True in a pass that records, the 2D one included; outside any pass the call is reported
         [[nodiscard]] bool RequirePass(StringView call);
         // False and reported for a slot past the last one
         [[nodiscard]] bool CheckSlot(uint32_t slot);
+        // Leaves @p slot with nothing bound, for what is set there next
+        void ClearSlot(uint32_t slot);
         [[nodiscard]] bool HasAllInputs();
         // What a pass starts with: the whole target and nothing bound
         void StartTarget(WGPURenderPassEncoder pass, uint32_t width, uint32_t height);
@@ -157,6 +171,8 @@ namespace BECore {
         WebGpuRing _constants;
         WebGpuRing _geometry;  // the vertices and indices of SetFrameGeometry() and the blocks of AddFrameInstances()
         Vector<InstanceBlock> _instanceBlocks;
+        WebGpuRing _storage;
+        Vector<StorageBlock> _storageBlocks;
         uint64_t _frame = 0;
 
         WebGpuPassState _pass = WebGpuPassState::Closed;

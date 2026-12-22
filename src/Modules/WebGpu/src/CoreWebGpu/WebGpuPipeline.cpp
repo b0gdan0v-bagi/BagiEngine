@@ -151,9 +151,6 @@ namespace BECore {
         if (const GpuValidation valid = ValidatePipelineShader(desc, declared); !valid) {
             return std::unexpected(Refusal(desc, valid.error()));
         }
-        if (desc.storageStride != 0) {
-            return std::unexpected(Refusal(desc, "this device reads no storage block"));
-        }
         if (const GpuValidation valid = ValidateLayout("vertex", desc.vertexLayout); !valid) {
             return std::unexpected(Refusal(desc, valid.error()));
         }
@@ -180,7 +177,7 @@ namespace BECore {
         }
         BE_PROFILE_SCOPE("WebGpuPipeline::MakeVariant");
 
-        Array<WGPUBindGroupLayout, 2> groups{bindings.GetConstantsLayout(_desc.frameConstantsSize, _desc.drawConstantsSize)};
+        Array<WGPUBindGroupLayout, 2> groups{bindings.GetConstantsLayout(_desc.frameConstantsSize, _desc.drawConstantsSize, _desc.storageStride != 0)};
         size_t groupCount = 1;
         if (_textureSlots != 0) {
             groups[groupCount++] = bindings.GetTextureLayout(_textureSlots, depthSlots);

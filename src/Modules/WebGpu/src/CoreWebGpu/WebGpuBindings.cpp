@@ -5,31 +5,28 @@ namespace BECore {
     namespace {
 
         constexpr uint32_t kFrameBinding = 0;
+        constexpr uint32_t kStorageBinding = 1;
         constexpr uint32_t kDrawBinding = 2;
+        constexpr uint32_t kGroupZeroBindings = 3;
         constexpr uint32_t kBindingsPerSlot = 2;  // the texture and its sampler
         // How long a group of textures that no draw asks for is kept
         constexpr uint64_t kKeptFrames = 60;
-        // What a key of group 0 gives each of its parts
+        // What a key gives each of its parts: the sizes of two blocks, the numbers of three pages
         constexpr uint32_t kKeyPartBits = 16;
 
         uint32_t TextureLayoutKey(uint32_t count, uint32_t depthSlots) {
             return count | (depthSlots << kKeyPartBits);
         }
 
-        uint64_t LayoutKey(uint32_t frameSize, uint32_t drawSize) {
+        uint64_t BlockSizesKey(uint32_t frameSize, uint32_t drawSize) {
             return uint64_t{frameSize} | (uint64_t{drawSize} << kKeyPartBits);
         }
 
-    }  // namespace
-
-    size_t WebGpuBindings::SerialsHash::operator()(const Array<uint64_t, kMaxTextureSlots>& serials) const {
-        constexpr uint64_t kPrime = 1099511628211ull;
-        uint64_t hash = 0;
-        for (const uint64_t serial : serials) {
-            hash = (hash ^ serial) * kPrime;
+        uint64_t LayoutKey(uint32_t frameSize, uint32_t drawSize, bool storage) {
+            return BlockSizesKey(frameSize, drawSize) | (uint64_t{storage} << (2 * kKeyPartBits));
         }
-        return static_cast<size_t>(hash ^ (hash >> 32));
-    }
+
+    }  // namespace
 
     void WebGpuBindings::Initialize(WGPUDevice device) {
         _device = device;
@@ -59,25 +56,30 @@ namespace BECore {
         }
     }
 
-    WGPUBindGroupLayout WebGpuBindings::GetConstantsLayout(uint32_t frameSize, uint32_t drawSize) {
-        WebGpuBindGroupLayoutPtr& layout = _constantsLayouts[LayoutKey(frameSize, drawSize)];
+    WGPUBindGroupLayout WebGpuBindings::GetConstantsLayout(uint32_t frameSize, uint32_t drawSize, bool storage) {
+        WebGpuBindGroupLayoutPtr& layout = _constantsLayouts[LayoutKey(frameSize, drawSize, storage)];
         if (!layout) {
-            Array<WGPUBindGroupLayoutEntry, kConstantsSlotCount> entries{};
+            Array<WGPUBindGroupLayoutEntry, kGroupZeroBindings> entries{};
             size_t count = 0;
-            const auto add = [&entries, &count](uint32_t binding, uint32_t size) {
-                if (size == 0) {
-                    return;
-                }
+            const auto add = [&entries, &count](uint32_t binding, WGPUShaderStage visibility, WGPUBufferBindingType type, uint32_t minSize) {
                 WGPUBindGroupLayoutEntry entry = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
                 entry.binding = binding;
-                entry.visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
-                entry.buffer.type = WGPUBufferBindingType_Uniform;
+                entry.visibility = visibility;
+                entry.buffer.type = type;
                 entry.buffer.hasDynamicOffset = 1;
-                entry.buffer.minBindingSize = size;
+                entry.buffer.minBindingSize = minSize;
                 entries[count++] = entry;
             };
-            add(kFrameBinding, frameSize);
-            add(kDrawBinding, drawSize);
+            constexpr WGPUShaderStage kBothStages = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+            if (frameSize != 0) {
+                add(kFrameBinding, kBothStages, WGPUBufferBindingType_Uniform, frameSize);
+            }
+            if (storage) {
+                add(kStorageBinding, WGPUShaderStage_Vertex, WGPUBufferBindingType_ReadOnlyStorage, 0);
+            }
+            if (drawSize != 0) {
+                add(kDrawBinding, kBothStages, WGPUBufferBindingType_Uniform, drawSize);
+            }
             WGPUBindGroupLayoutDescriptor descriptor = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
             descriptor.entryCount = count;
             descriptor.entries = entries.data();
@@ -113,15 +115,17 @@ namespace BECore {
         return layout.get();
     }
 
-    WGPUBindGroup WebGpuBindings::FindConstantsGroup(uint32_t frameSize, uint32_t drawSize, const WebGpuRingRange& frame, const WebGpuRingRange& draw) {
-        const uint32_t framePage = frameSize != 0 ? frame.page : 0;
-        const uint32_t drawPage = drawSize != 0 ? draw.page : 0;
-        const uint64_t key = LayoutKey(frameSize, drawSize) | (uint64_t{framePage} << (2 * kKeyPartBits)) | (uint64_t{drawPage} << (3 * kKeyPartBits));
+    WGPUBindGroup WebGpuBindings::FindConstantsGroup(uint32_t frameSize, uint32_t drawSize, uint64_t storageSize, const WebGpuRingRange& frame, const WebGpuRingRange& draw,
+                                                     const WebGpuRingRange& storage) {
+        const uint64_t framePage = frameSize != 0 ? frame.page : 0;
+        const uint64_t drawPage = drawSize != 0 ? draw.page : 0;
+        const uint64_t storagePage = storageSize != 0 ? storage.page : 0;
+        const ConstantsKey key{BlockSizesKey(frameSize, drawSize), storageSize, framePage | (drawPage << kKeyPartBits) | (storagePage << (2 * kKeyPartBits))};
         WebGpuBindGroupPtr& group = _constantsGroups[key];
         if (!group) {
-            Array<WGPUBindGroupEntry, kConstantsSlotCount> entries{};
+            Array<WGPUBindGroupEntry, kGroupZeroBindings> entries{};
             size_t count = 0;
-            const auto add = [&entries, &count](uint32_t binding, uint32_t size, const WebGpuRingRange& range) {
+            const auto add = [&entries, &count](uint32_t binding, uint64_t size, const WebGpuRingRange& range) {
                 if (size == 0) {
                     return;
                 }
@@ -132,9 +136,10 @@ namespace BECore {
                 entries[count++] = entry;
             };
             add(kFrameBinding, frameSize, frame);
+            add(kStorageBinding, storageSize, storage);
             add(kDrawBinding, drawSize, draw);
             WGPUBindGroupDescriptor descriptor = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
-            descriptor.layout = GetConstantsLayout(frameSize, drawSize);
+            descriptor.layout = GetConstantsLayout(frameSize, drawSize, storageSize != 0);
             descriptor.entryCount = count;
             descriptor.entries = entries.data();
             group.reset(wgpuDeviceCreateBindGroup(_device, &descriptor));

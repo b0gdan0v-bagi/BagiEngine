@@ -25,6 +25,10 @@ namespace BECore::Tests {
         WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectEachInstanceOfADrawToTakeItsOwnFactors(backend); });
     }
 
+    TEST(WebGpuPbrPixelTest, TheFactorsReachPlainSurfaceAndSkinnedInstances) {
+        WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectTheFactorsToReachPlainSurfaceAndSkinnedInstances(backend); });
+    }
+
     TEST(WebGpuPbrPixelTest, TheSunsHighlightPeaksWhereTheHalfVectorMeetsTheNormal) {
         WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectTheSunsHighlightToPeakWhereTheHalfVectorMeetsTheNormal(backend); });
     }
@@ -45,6 +49,10 @@ namespace BECore::Tests {
         WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectAShadowToTakeTheSunsHighlightAndKeepTheAmbientSpecular(backend); });
     }
 
+    TEST(WebGpuPbrPixelTest, NormalMappedAndSkinnedMeshesRespondWithTheirOwnNormal) {
+        WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectNormalMappedAndSkinnedMeshesToRespondWithTheirOwnNormal(backend); });
+    }
+
     TEST(WebGpuPbrPixelTest, ABackFaceRespondsWithTheNormalTurnedRound) {
         WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectABackFaceToRespondWithTheNormalTurnedRound(backend); });
     }
@@ -59,6 +67,10 @@ namespace BECore::Tests {
 
     TEST(WebGpuPbrPixelTest, TheEmissiveMapMultipliesTheFactorPerChannel) {
         WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectTheEmissiveMapToMultiplyTheFactorPerChannel(backend); });
+    }
+
+    TEST(WebGpuPbrPixelTest, EveryMapWorksBesideTheShadowMapAndOnASkinnedInstance) {
+        WithPbrBackend([](WebGpuRendererBackend& backend) { GpuPbr::ExpectEveryMapToWorkBesideTheShadowMapAndOnASkinnedInstance(backend); });
     }
 
     TEST(WebGpuPbrPixelTest, InstancesWithDifferentMapsShowTheirOwn) {

@@ -50,6 +50,10 @@ namespace BECore {
         [[nodiscard]] bool IsOwnedBy(const WebGpuResources& resources) const {
             return _image.IsOwnedBy(resources);
         }
+        /// Of the image the view is of (WebGpuImage::serial)
+        [[nodiscard]] uint64_t GetImageSerial() const {
+            return _image.GetSerial();
+        }
 
     private:
         uint32_t _width = 0;

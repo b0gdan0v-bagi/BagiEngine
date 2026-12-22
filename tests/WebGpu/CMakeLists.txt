@@ -13,6 +13,11 @@ target_link_options(BagiWebGpuTests PRIVATE
 )
 set_property(TARGET BagiWebGpuTests APPEND PROPERTY LINK_DEPENDS "${BE_WEB_WEBGPU_DEVICE_JS}")
 
+# The model of the skinning case that draws one from its file
+set(_SAMPLE_MODEL "${BAGI_ENGINE_DIR}/tests/BECore/ModelData/sample_rig.glb")
+target_link_options(BagiWebGpuTests PRIVATE "SHELL:--preload-file \"${_SAMPLE_MODEL}@/model/sample_rig.glb\"")
+set_property(TARGET BagiWebGpuTests APPEND PROPERTY LINK_DEPENDS "${_SAMPLE_MODEL}")
+
 # The pictures with cooked files of BagiWebGlTests (../WebGl/CMakeLists.txt says how they are made)
 set(_COOKED_SAMPLE_DIR "${BAGI_ENGINE_DIR}/tests/WebGl/CookedSample/assets")
 target_link_options(BagiWebGpuTests PRIVATE "SHELL:--preload-file \"${_COOKED_SAMPLE_DIR}@/cooked_sample\"")

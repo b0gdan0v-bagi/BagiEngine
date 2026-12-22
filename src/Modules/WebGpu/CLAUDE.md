@@ -12,7 +12,7 @@ C++ cannot wait for a browser's promise, so `web/webgpu_device.js` asks for the 
 
 ## Life
 
-`WebGpuRendererBackend` is chosen by `renderer="WebGpuRendererBackend"` of a page's `ApplicationConfig.xml`; no shipped config names it. It draws 2D and no ImGui; what its `IGpuDevice` does of 3D is in "`WebGpuDevice`".
+`WebGpuRendererBackend` is chosen by `renderer="WebGpuRendererBackend"` of a page's `ApplicationConfig.xml`; no shipped config names it. It draws 2D and 3D, and no ImGui.
 
 - **Fallback:** `Initialize()` needs a device, the back buffer and then the canvas, in that order. A canvas that gave a `webgpu` context gives no WebGL one, so everything that can fail on a browser without WebGPU fails before the canvas is touched, with a warning and never an error line (that fails the browser smoke), and `SDL3ApplicationFabric` starts `fallbackRenderer="WebGlRendererBackend"`.
 - **Offscreen:** `InitializeOffscreen()` makes no surface, so tests can start and destroy it repeatedly on one page.
@@ -37,11 +37,11 @@ The pixels of the back buffer are copied into a buffer in the frame that takes t
 
 ## `WebGpuDevice`
 
-The `IGpuDevice` of the backend, from its start to `Destroy()`: colour passes, depth attachments and depth-only passes, vertex and index buffers, frame geometry and instance blocks, sampled depth. Not there: frame storage blocks (empty, reported), a pipeline of a shader that reads storage (refused), sampling a target (reported, not bound). Every rule is checked before the API and logged once per kind.
+The `IGpuDevice` of the backend, from its start to `Destroy()`, with the whole contract: both colour formats, sampled depth and targets, instance and storage blocks. Every rule is checked before the API and logged once per kind.
 
 - **One encoder:** passes and 2D draws go into the frame's command encoder in call order. It records one pass at a time, so `BeginPass()` flushes the 2D batch and ends the 2D pass.
-- **Rings** (`WebGpuRing`): constants, frame geometry and instance blocks are gathered on the CPU and written by the queue just before the submit. Such a write lands before the whole submit, so every `SetConstants()`, `SetFrameGeometry()` and `AddFrameInstances()` takes a range of its own, and nothing is reused within a frame. Constants are bound at dynamic offsets. The first instance of `SetFrameInstances()` is the offset of the vertex buffer's binding, not of the draw, so a shader's instance index starts at 0 as on WebGL.
-- **Bind groups** (`WebGpuBindings`): the layouts are made from the shader's `ShaderInterface`, never `layout: 'auto'`, so pipelines that declare the same share groups. Group 0 is `Frame` (binding 0) and `Draw` (2), group 1 the texture of slot n (2n) and its sampler (2n + 1; one trilinear sampler, clamped), as `ShaderBindings.slangh` compiles them. A texture group is keyed by the serial of each image, which no later image gets, and is let go of when no draw asks for it for some frames.
+- **Rings** (`WebGpuRing`): constants, frame geometry, instance blocks and storage blocks are gathered on the CPU and written by the queue just before the submit. Such a write lands before the whole submit, so every `SetConstants()`, `SetFrameGeometry()`, `AddFrameInstances()` and `AddFrameStorage()` takes a range of its own, and nothing is reused within a frame. Constants and storage blocks are bound at dynamic offsets. The first instance of `SetFrameInstances()` is the offset of the vertex buffer's binding, not of the draw, so a shader's instance index starts at 0 as on WebGL.
+- **Bind groups** (`WebGpuBindings`): the layouts are made from the shader's `ShaderInterface`, never `layout: 'auto'`, so pipelines that declare the same share groups. Group 0 is `Frame` (binding 0), the read-only storage block of the vertex stage (1) and `Draw` (2), group 1 the texture of slot n (2n) and its sampler (2n + 1; one trilinear sampler, clamped), as `ShaderBindings.slangh` compiles them. A texture group is keyed by the serial of each image, which no later image gets, and is let go of when no draw asks for it for some frames. A bind group fixes how many bytes a shader sees of its storage block, so a block is bound with the next power of two of its size and the ring reserves that much: a palette that changes a little keeps its group.
 - **Depth is sampled as data:** slang declares `Sampler2D` as a float texture, and `Depth32Float` binds to one only as `unfilterable-float` with a non-filtering sampler, which the layout has to say and `PipelineDesc` does not. So `WebGpuPipeline` holds its modules and makes one API pipeline per set of slots that hold a depth texture, at the first draw with that set (the set without any at creation). No shader, an app's surface shader included, declares anything for it.
 - **Ownership:** a pipeline and a buffer carry the id of their device, so one of an earlier start is refused. A buffer is not destroyed with the backend: its last reference releases it. Depth textures are released as textures are ("Resources").
 
@@ -51,4 +51,4 @@ The `IGpuDevice` of the backend, from its start to `Destroy()`: colour passes, d
 
 ## Tests
 
-`BagiWebGpuTests` (`.claude/rules/tests-module.md`, "GPU tests"): a browser runs it, no ctest preset does.
+`BagiWebGpuTests` (`.claude/rules/tests-module.md`, "GPU tests"): a browser runs it, no ctest preset does. A shader a case would write at run time is given to the library as WGSL text (the page has no shader tool), and a shared case that needs the tool itself is left out with the reason at the head of its file. A file of the source tree is preloaded by `tests/WebGpu/CMakeLists.txt`.

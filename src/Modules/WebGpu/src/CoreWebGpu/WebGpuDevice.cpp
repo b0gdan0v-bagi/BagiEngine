@@ -14,6 +14,19 @@ namespace BECore {
         constexpr uint32_t kGeometryPageBytes = 1024 * 1024;
         // What a vertex and an index offset are multiples of
         constexpr uint32_t kGeometryAlignment = 4;
+        constexpr uint32_t kStoragePageBytes = 256 * 1024;
+        // The smallest size a storage block is bound with
+        constexpr uint64_t kMinStorageBindingBytes = 256;
+
+        // A bind group fixes how much of the buffer the shader sees, so a block is bound with the next power of two of its size: a palette
+        // that changes a little from frame to frame keeps its group
+        uint64_t StorageBindingBytes(size_t blockBytes) {
+            uint64_t bytes = kMinStorageBindingBytes;
+            while (bytes < blockBytes) {
+                bytes *= 2;
+            }
+            return bytes;
+        }
 
         WGPUIndexFormat ToWebGpuIndexFormat(IndexType type) {
             return type == IndexType::Uint16 ? WGPUIndexFormat_Uint16 : WGPUIndexFormat_Uint32;
@@ -21,7 +34,9 @@ namespace BECore {
 
     }  // namespace
 
-    WebGpuDevice::WebGpuDevice() : _constants(WGPUBufferUsage_Uniform, kConstantsPageBytes), _geometry(WGPUBufferUsage_Vertex | WGPUBufferUsage_Index, kGeometryPageBytes) {
+    WebGpuDevice::WebGpuDevice()
+        : _constants(WGPUBufferUsage_Uniform, kConstantsPageBytes), _geometry(WGPUBufferUsage_Vertex | WGPUBufferUsage_Index, kGeometryPageBytes),
+          _storage(WGPUBufferUsage_Storage, kStoragePageBytes) {
         static uint64_t lastId = 0;  // main thread only
         _id = ++lastId;
     }
@@ -35,6 +50,7 @@ namespace BECore {
         _bindings.Initialize(device);
         _constants.Initialize(device, limits.minUniformBufferOffsetAlignment, limits.maxBufferSize);
         _geometry.Initialize(device, kGeometryAlignment, limits.maxBufferSize);
+        _storage.Initialize(device, limits.minStorageBufferOffsetAlignment, limits.maxBufferSize);
     }
 
     void WebGpuDevice::Destroy() {
@@ -48,9 +64,11 @@ namespace BECore {
         _passDepth = {};
         _passTarget = {};
         _instanceBlocks.clear();
+        _storageBlocks.clear();
         _bindings.Destroy();
         _constants.Destroy();
         _geometry.Destroy();
+        _storage.Destroy();
         _backend = nullptr;
         _resources = nullptr;
         _device = nullptr;
@@ -61,9 +79,11 @@ namespace BECore {
         _bound = {};
         ++_frame;
         _instanceBlocks.clear();
+        _storageBlocks.clear();
         _bindings.BeginFrame();
         _constants.BeginFrame();
         _geometry.BeginFrame();
+        _storage.BeginFrame();
     }
 
     void WebGpuDevice::ClosePassAtPresent() {
@@ -77,6 +97,7 @@ namespace BECore {
     void WebGpuDevice::UploadFrameData(WGPUQueue queue) {
         _constants.Upload(queue);
         _geometry.Upload(queue);
+        _storage.Upload(queue);
     }
 
     void WebGpuDevice::RecordInto2DPass(PassKey<WebGpuRendererBackend>, WGPURenderPassEncoder pass, uint32_t width, uint32_t height, bool newPass, FunctionRef<void()> record) {
@@ -140,11 +161,23 @@ namespace BECore {
         return handle;
     }
 
-    GpuFrameStorage WebGpuDevice::AddFrameStorage(Span<const std::byte> /*bytes*/, uint32_t /*stride*/) {
-        if (_backend != nullptr && _backend->IsInFrame({})) {
-            Report(WebGpuFault::Buffer, "AddFrameStorage: this device reads no storage blocks");
+    GpuFrameStorage WebGpuDevice::AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) {
+        if (_backend == nullptr || !_backend->IsInFrame({})) {
+            return {};
         }
-        return {};
+        if (const GpuValidation valid = ValidateFrameStorage(bytes.size(), stride); !valid) {
+            Report(WebGpuFault::Buffer, valid.error());
+            return {};
+        }
+        const uint64_t bindingBytes = StorageBindingBytes(bytes.size());
+        const Optional<WebGpuRingRange> range = _storage.Add(bytes, bindingBytes);
+        if (!range) {
+            return {};  // logged
+        }
+        const GpuFrameStorage handle{static_cast<uint32_t>(bytes.size() / stride), stride, static_cast<uint32_t>(_storageBlocks.size()), _frame};
+        _storageBlocks.push_back({handle, *range, bindingBytes});
+        _backend->CountGpuUpload({}, bytes.size());
+        return handle;
     }
 
     void WebGpuDevice::Report(WebGpuFault fault, StringView reason) {
@@ -385,9 +418,21 @@ namespace BECore {
     }
 
     void WebGpuDevice::SetFrameStorage(const GpuFrameStorage& storage) {
-        if (RequirePass("SetFrameStorage") && !storage.Empty()) {
-            Report(WebGpuFault::Buffer, "SetFrameStorage got a block this frame did not add");
+        if (!RequirePass("SetFrameStorage")) {
+            return;
         }
+        if (storage.Empty()) {
+            _bound.storage = {};
+            return;
+        }
+        if (storage.index >= _storageBlocks.size() || _storageBlocks[storage.index].handle != storage) {
+            Report(WebGpuFault::Buffer, "SetFrameStorage got a block this frame did not add");
+            return;
+        }
+        const StorageBlock& block = _storageBlocks[storage.index];
+        _bound.storage = storage;
+        _bound.storageRange = block.range;
+        _bound.storageBindingBytes = block.bindingBytes;
     }
 
     bool WebGpuDevice::CheckSlot(uint32_t slot) {
@@ -396,6 +441,12 @@ namespace BECore {
             return false;
         }
         return true;
+    }
+
+    void WebGpuDevice::ClearSlot(uint32_t slot) {
+        _bound.textures[slot] = {};
+        _bound.depthTextures[slot] = {};
+        _bound.targetTextures[slot] = {};
     }
 
     void WebGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
@@ -407,8 +458,8 @@ namespace BECore {
             Report(WebGpuFault::Texture, "SetTexture got no loaded texture of this backend");
             return;
         }
+        ClearSlot(slot);
         _bound.textures[slot] = IntrusivePtr<WebGpuTexture>(webGpuTexture);
-        _bound.depthTextures[slot] = {};
     }
 
     void WebGpuDevice::SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) {
@@ -428,14 +479,25 @@ namespace BECore {
             Report(WebGpuFault::Texture, "SetDepthTexture got a depth texture no earlier pass has written");
             return;
         }
+        ClearSlot(slot);
         _bound.depthTextures[slot] = IntrusivePtr<WebGpuDepthTexture>(depth);
-        _bound.textures[slot] = {};
     }
 
-    void WebGpuDevice::SetTargetTexture(uint32_t /*slot*/, IRenderTarget& /*target*/) {
-        if (RequirePass("SetTargetTexture")) {
-            Report(WebGpuFault::Texture, "SetTargetTexture: this device samples no render target");
+    void WebGpuDevice::SetTargetTexture(uint32_t slot, IRenderTarget& target) {
+        if (!RequirePass("SetTargetTexture")) {
+            return;
         }
+        auto* webGpuTarget = dynamic_cast<WebGpuRenderTarget*>(&target);
+        if (webGpuTarget == nullptr || !webGpuTarget->IsOwnedBy(*_resources)) {
+            Report(WebGpuFault::Texture, "SetTargetTexture got no render target of this device");
+            return;
+        }
+        if (const GpuValidation valid = ValidateTargetTexture(slot, _passTarget.Get() == webGpuTarget, webGpuTarget->IsWritten()); !valid) {
+            Report(WebGpuFault::Texture, valid.error());
+            return;
+        }
+        ClearSlot(slot);
+        _bound.targetTextures[slot] = IntrusivePtr<WebGpuRenderTarget>(webGpuTarget);
     }
 
     void WebGpuDevice::SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) {
@@ -491,10 +553,15 @@ namespace BECore {
         for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
             const bool texture = _bound.textures[slot] && _bound.textures[slot]->GetView();
             const bool depth = _bound.depthTextures[slot] && _bound.depthTextures[slot]->GetView();
-            if (!texture && !depth) {
+            const bool target = _bound.targetTextures[slot] && _bound.targetTextures[slot]->GetView();
+            if (!texture && !depth && !target) {
                 Report(WebGpuFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
                 return false;
             }
+        }
+        if (const GpuValidation fits = ValidateStorageDraw(_bound.pipeline->GetDesc(), _bound.storage); !fits) {
+            Report(WebGpuFault::Draw, fits.error());
+            return false;
         }
         return true;
     }
@@ -508,6 +575,9 @@ namespace BECore {
                 textures.serials[slot] = depth->GetImageSerial();
                 textures.views[slot] = depth->GetView();
                 textures.depthSlots |= 1u << slot;
+            } else if (const WebGpuRenderTarget* target = _bound.targetTextures[slot].Get()) {
+                textures.serials[slot] = target->GetImageSerial();
+                textures.views[slot] = target->GetView();
             } else {
                 textures.serials[slot] = _bound.textures[slot]->GetImageSerial();
                 textures.views[slot] = _bound.textures[slot]->GetView();
@@ -515,15 +585,21 @@ namespace BECore {
         }
         wgpuRenderPassEncoderSetPipeline(_encoder, _bound.pipeline->GetHandle(_device, _bindings, textures.depthSlots));
 
-        // The offsets follow the order of the bindings: Frame, then Draw
-        Array<uint32_t, kConstantsSlotCount> offsets{};
+        // The offsets follow the order of the bindings: Frame, the storage block, Draw
+        const uint64_t storageBytes = desc.storageStride != 0 ? _bound.storageBindingBytes : 0;
+        Array<uint32_t, kConstantsSlotCount + 1> offsets{};
         size_t offsetCount = 0;
-        for (const ConstantsSlot slot : EnumUtils<ConstantsSlot>::Values()) {
-            if (desc.ConstantsSize(slot) != 0) {
-                offsets[offsetCount++] = _bound.constants[+slot].offset;
-            }
+        if (desc.frameConstantsSize != 0) {
+            offsets[offsetCount++] = _bound.constants[+ConstantsSlot::Frame].offset;
         }
-        const WGPUBindGroup constants = _bindings.FindConstantsGroup(desc.frameConstantsSize, desc.drawConstantsSize, _bound.constants[+ConstantsSlot::Frame], _bound.constants[+ConstantsSlot::Draw]);
+        if (storageBytes != 0) {
+            offsets[offsetCount++] = _bound.storageRange.offset;
+        }
+        if (desc.drawConstantsSize != 0) {
+            offsets[offsetCount++] = _bound.constants[+ConstantsSlot::Draw].offset;
+        }
+        const WGPUBindGroup constants = _bindings.FindConstantsGroup(desc.frameConstantsSize, desc.drawConstantsSize, storageBytes, _bound.constants[+ConstantsSlot::Frame],
+                                                                     _bound.constants[+ConstantsSlot::Draw], _bound.storageRange);
         wgpuRenderPassEncoderSetBindGroup(_encoder, 0, constants, offsetCount, offsets.data());
 
         if (textures.count != 0) {

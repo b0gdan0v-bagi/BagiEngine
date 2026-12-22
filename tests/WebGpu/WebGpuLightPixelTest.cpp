@@ -25,6 +25,10 @@ namespace BECore::Tests {
         WithLightBackend([](WebGpuRendererBackend& backend) { GpuLight::ExpectEachInstanceOfADrawToTakeItsOwnLamps(backend); });
     }
 
+    TEST(WebGpuLightPixelTest, SurfaceAndSkinnedMeshesTakeALocalLight) {
+        WithLightBackend([](WebGpuRendererBackend& backend) { GpuLight::ExpectSurfaceAndSkinnedMeshesToTakeALocalLight(backend); });
+    }
+
     TEST(WebGpuLightPixelTest, ALocalLightAddsInsideTheSunsShadow) {
         WithLightBackend([](WebGpuRendererBackend& backend) { GpuLight::ExpectALocalLightToAddInsideTheSunsShadow(backend); });
     }
