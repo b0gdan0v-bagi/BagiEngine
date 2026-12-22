@@ -36,7 +36,8 @@ namespace BECore {
     /**
      * @brief The app's channel to its makers: typed records, kept as pieces of JSON lines (Telemetry/CLAUDE.md)
      *
-     * Records nothing until Open(), until the consent is Granted and while suppressed. Main thread only.
+     * Records nothing until Open(), until the consent is Granted and while suppressed; a deletion request is all it sends without
+     * consent. Main thread only.
      */
     class Telemetry {
     public:
@@ -67,7 +68,8 @@ namespace BECore {
         /// Counts a finished frame of the host, which showed @p language, for the session's summary. Allocates nothing
         void AddFrame(const FrameStats& stats, PoolString language);
 
-        /// The app leaves the screen: records the summary and stores what is recorded. The time until EnterForeground() is no part of the session
+        /// The app leaves the screen: records the summary, stores what is recorded and starts a post when one may start, since no
+        /// Update() may follow. The time until EnterForeground() is no part of the session
         void EnterBackground();
         void EnterForeground();
 
@@ -91,6 +93,19 @@ namespace BECore {
         [[nodiscard]] TelemetryConsent GetConsent() const {
             return _consent;
         }
+
+        /// Whether RequestDeletion() would do anything: open, not suppressed, with an install id
+        [[nodiscard]] bool CanRequestDeletion() const {
+            return _open && !_suppressed && !_install.empty();
+        }
+
+        /**
+         * @brief Asks the receiver to delete what it holds of this install.
+         *
+         * The consent becomes Denied, what is queued is dropped and the id is kept in the folder until the receiver has taken the
+         * request, which is sent without consent and ahead of every piece. A later grant makes a new id.
+         */
+        void RequestDeletion();
 
         /// Records a `BE_EVENT` under its type name. With the buffers warm it allocates nothing unless the record seals a piece.
         template <typename T>
@@ -128,14 +143,16 @@ namespace BECore {
          *
          * Every text is scrubbed. The record is a piece of its own, sealed at once; a file over the limits is left out.
          *
-         * @return false when nothing is taken: CanTakeFeedback() is false, or @p text has nothing but blanks
+         * @return false when the record is not taken: CanTakeFeedback() is false, @p text has nothing but blanks, or the channel has a
+         * folder and the record could not be written there
          */
         bool SendFeedback(const TelemetryFeedbackDraft& draft, StringView text);
 
         /// Where the sealed pieces go; without one they wait
         void SetTransport(UniquePtr<ITelemetryTransport> transport);
 
-        /// Seals the open piece when its interval has passed, reads the pending post and starts the oldest piece that waits. @p now is on the clock of TelemetryOptions.
+        /// Seals the open piece when its interval has passed, reads the pending post and starts what waits: a deletion request, else
+        /// the oldest piece. @p now is on the clock of TelemetryOptions.
         void Update(Clock::time_point now);
 
         /// When Update() is next due, a moment in the past meaning at once; empty while nothing waits for it
@@ -176,6 +193,9 @@ namespace BECore {
 
         [[nodiscard]] Clock::time_point Now();
         void SendRecord(StringView name, FunctionRef<void(JsonWriter&)> writeData);
+        void SaveState();
+        /// Makes `_deletion` the request for the first id of `_forget`
+        void MakeDeletion();
         void RecordSessionStart();
         void RecordSessionSummary();
         /// Turns every crash report of the folder and of the page into a stored piece and removes it
@@ -194,6 +214,9 @@ namespace BECore {
         void StartPiece();
         /// Whether the sealed piece is on the disk
         bool Seal();
+        /// Seal() of the open piece; false when the channel has a folder and the piece could not be written, which also takes it out
+        /// of memory: what its caller keeps or reports as failed must not be sent as well
+        [[nodiscard]] bool SealStored();
         void TrimToCap();
         void TrimKind(TelemetryPieceKind kind, size_t& bytes, size_t cap);
         /// Takes the piece out and returns its bytes to the total of its kind
@@ -219,6 +242,8 @@ namespace BECore {
         String _app;
         String _appVersion;
         String _install;
+        Vector<String> _forget;                                        // install ids to be deleted, oldest first; kept in the state file
+        TelemetryPiece _deletion{.kind = TelemetryPieceKind::Forget};  // of _forget.front(); no bytes until it is first posted
         String _stream;
         Optional<Clock::time_point> _sessionStart;
         int64_t _startedUnixSeconds = 0;
@@ -244,7 +269,8 @@ namespace BECore {
 
         UniquePtr<ITelemetryHost> _host;
         UniquePtr<ITelemetryTransport> _transport;
-        bool _posting = false;                // the front of _sealed is with the transport
+        bool _posting = false;                // a post is with the transport: of _deletion or of the front of _sealed
+        bool _postingDeletion = false;        // which of the two, while _posting
         Clock::time_point _pollAt{};          // when a pending post is read again
         Clock::time_point _retryAt{};         // no post starts before it
         std::chrono::seconds _retryDelay{0};  // the last one, 0 after a final answer

@@ -66,6 +66,9 @@ namespace BECore {
 
         void Remove(const TelemetryPiece& piece);
 
+        /// Removes the pieces, attachments and crash reports of the runs that began before @p started (Unix seconds)
+        void RemoveStartedBefore(int64_t started);
+
         /// Removes every file but the state, the crash reports too
         void RemovePieces();
 

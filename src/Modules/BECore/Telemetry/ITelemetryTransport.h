@@ -6,7 +6,8 @@
 
 namespace BECore {
 
-    /// Where a post stands. Sent and Refused are final for the piece; after Retry the same bytes are posted again later.
+    /// Where a post stands. Sent and Refused are final for the piece, except a deletion request, which only Sent ends; after Retry
+    /// the same bytes are posted again later.
     CORE_ENUM(TelemetryPostResult, uint8_t, Pending, Sent, Retry, Refused)
 
     /// What an HTTP answer means for a posted piece; a status of 0 is no answer
@@ -14,13 +15,18 @@ namespace BECore {
         constexpr int kNoAnswer = 0;
         constexpr int kFirstSuccess = 200;
         constexpr int kEndOfSuccess = 300;
+        constexpr int kUnauthorized = 401;
+        constexpr int kForbidden = 403;
+        constexpr int kNotFound = 404;
         constexpr int kTooManyRequests = 429;
         constexpr int kFirstServerError = 500;
         constexpr int kEndOfServerError = 600;
         if (status >= kFirstSuccess && status < kEndOfSuccess) {
             return TelemetryPostResult::Sent;
         }
-        if (status == kNoAnswer || status == kTooManyRequests || (status >= kFirstServerError && status < kEndOfServerError)) {
+        // A sign-in that ran out, a key that is being changed or a receiver that is not deployed yet must not destroy what waits
+        const bool notYet = status == kUnauthorized || status == kForbidden || status == kNotFound || status == kTooManyRequests;
+        if (status == kNoAnswer || notYet || (status >= kFirstServerError && status < kEndOfServerError)) {
             return TelemetryPostResult::Retry;
         }
         return TelemetryPostResult::Refused;

@@ -20,6 +20,11 @@ namespace BECore::Tests {
         /// Bytes that are no text: a zero, line ends and bytes above ASCII
         const StringView kBlock("\x89PNG\r\n\0\xff\n", 9);
 
+        /// The name of a file of a run that began @p seconds before the one at @p started, recent enough to be kept
+        String EarlierName(int64_t started, int seconds, StringView suffix) {
+            return Format("{:012}{}", started - seconds, suffix);
+        }
+
         class TelemetrySpoolTest : public ::testing::Test {
         protected:
             /// A channel over the test's save folder, as the next run of the app has it
@@ -136,17 +141,19 @@ namespace BECore::Tests {
 
     TEST_F(TelemetrySpoolTest, RunsAreSentOldestFirst) {
         String first;
+        int64_t started = 0;
         {
             Telemetry telemetry;
             OpenGranted(telemetry);
             SendLevels(telemetry, 1);
             telemetry.Close();
             first = telemetry.GetStreamId();
+            started = telemetry.GetStartedUnixSeconds();
         }
         // Two runs that began in the same second are ordered by their random streams, so the later one gets a later name by hand
         const Vector<String> files = PieceFiles();
         ASSERT_EQ(files.size(), 1u);
-        const String older = Format("000000000001{}", StringView(files[0]).substr(StringView(files[0]).find('-')));
+        const String older = EarlierName(started, 60, StringView(files[0]).substr(StringView(files[0]).find('-')));
         ASSERT_TRUE(RenameFile(Channel(files[0]), Channel(older)).has_value());
         {
             Telemetry telemetry;
@@ -229,11 +236,13 @@ namespace BECore::Tests {
 
     TEST_F(TelemetrySpoolTest, DamagedAndForeignFilesAreRemoved) {
         String good;
+        int64_t started = 0;
         {
             Telemetry telemetry;
             OpenGranted(telemetry);
             SendLevels(telemetry, 3);
             telemetry.Close();
+            started = telemetry.GetStartedUnixSeconds();
         }
         ASSERT_EQ(PieceFiles().size(), 1u);
         good = PieceFiles()[0];
@@ -243,11 +252,11 @@ namespace BECore::Tests {
         const Vector<String> damaged{
             "notes.txt",
             "state.json.tmp",
-            Format("000000000001{}", suffix),                            // whole lines missing their last newline
-            Format("000000000002{}", suffix),                            // too large for a piece
-            Format("000000000003{}", suffix),                            // a start line and no event
-            Format("000000000004{}", suffix),                            // a line that is no JSON
-            Format("000000000005-{}-{:010}.jsonl", String(32, '0'), 0),  // another stream than its start line says
+            EarlierName(started, 1, suffix),                                          // whole lines missing their last newline
+            EarlierName(started, 2, suffix),                                          // too large for a piece
+            EarlierName(started, 3, suffix),                                          // a start line and no event
+            EarlierName(started, 4, suffix),                                          // a line that is no JSON
+            EarlierName(started, 5, Format("-{}-{:010}.jsonl", String(32, '0'), 0)),  // another stream than its start line says
         };
         WriteFile(Channel(damaged[0]), "a file of somebody else");
         WriteFile(Channel(damaged[1]), "{}");
@@ -275,6 +284,7 @@ namespace BECore::Tests {
             "{\"consent\":1}",
             "{\"consent\":\"Granted\"}",
             "{\"consent\":\"Granted\",\"install\":\"../../x\"}",
+            "{\"consent\":\"Denied\",\"forget\":[\"../../x\"]}",
             Format("{{\"consent\":\"Granted\",\"install\":\"{}\",\"more\":1}}", id),
             Format("{{\"consent\":\"Granted\",\"install\":\"{}\"}}{}", id, String(TelemetrySpool::kMaxStateBytes, ' ')),
         };
@@ -446,17 +456,19 @@ namespace BECore::Tests {
     }
 
     TEST_F(TelemetrySpoolTest, AnEmptyOrOversizedAttachmentFileIsRemoved) {
+        int64_t started = 0;
         {
             Telemetry telemetry;
             OpenGranted(telemetry);
             ASSERT_TRUE(Attach(telemetry, kBlock).has_value());
+            started = telemetry.GetStartedUnixSeconds();
         }
         ASSERT_EQ(PieceFiles().size(), 1u);
         const String good = PieceFiles()[0];
         EXPECT_TRUE(StringView(good).ends_with(TelemetrySpool::kAttachmentExtension));
         const String suffix(StringView(good).substr(StringView(good).find('-')));
-        WriteFile(Channel(Format("000000000001{}", suffix)), "");
-        WriteFile(Channel(Format("000000000002{}", suffix)), String(kBlock.size() + 1, 'x'));
+        WriteFile(Channel(EarlierName(started, 1, suffix)), "");
+        WriteFile(Channel(EarlierName(started, 2, suffix)), String(kBlock.size() + 1, 'x'));
 
         Telemetry telemetry;
         Open(telemetry, TelemetryLimits{.attachmentBytes = kBlock.size()});

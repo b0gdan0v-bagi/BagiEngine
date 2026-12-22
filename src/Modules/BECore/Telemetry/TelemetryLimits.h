@@ -5,6 +5,9 @@
 
 namespace BECore {
 
+    /// How long after its run began a stored piece or crash report is kept, here and by a receiver (Telemetry/RECEIVER.md)
+    inline constexpr std::chrono::days kTelemetryRetentionDays{90};
+
     /// What bounds the telemetry channel: memory, disk and how long an event may wait
     struct TelemetryLimits {
         static constexpr size_t kDefaultPieceBytes = 64 * 1024;

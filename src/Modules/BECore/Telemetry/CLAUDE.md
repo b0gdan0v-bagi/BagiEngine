@@ -1,6 +1,6 @@
 # Telemetry
 
-The app's channel to its makers: `Telemetry` (`Telemetry.h`) takes typed records and blocks of bytes (`Attach`) and keeps them as sealed pieces. An app opts in with `Open(TelemetryOptions)`; nothing is recorded before that, nor while the consent is not `Granted`. The engine has no transport of its own: an app, or a test, hands one to `SetTransport`, and `Update(now)` drives it.
+The app's channel to its makers: `Telemetry` (`Telemetry.h`) takes typed records and blocks of bytes (`Attach`) and keeps them as sealed pieces. An app opts in with `Open(TelemetryOptions)`; nothing is recorded before that, nor while the consent is not `Granted`. The engine has no transport of its own: an app, or a test, hands one to `SetTransport`, and `Update(now)` drives it. What a receiver of the pieces implements: `RECEIVER.md`.
 
 **Thread:** main thread only.
 
@@ -19,7 +19,7 @@ CoreManager::GetTelemetry().Open({.directory = saveFolder, .app = "Name", .appVe
 | `Application::Start` | `SetSuppressed` for `--headless`, `--replay` and the manual clock, and `SetHost` ("Feedback"), before the app |
 | End of a frame | `RecordLoaded` with the first one (window, language, seconds since `Application::Start`), then `AddFrame` |
 | End of a frame, and between frames of an idle loop | `Update`, then `FrameDemand::WakeAt` of the next due time; while nothing waits, no frame is asked for |
-| `AppLifecycle::EnterBackground` | `EnterBackground()`, after the handlers of `EnterBackgroundEvent`: the summary, then what is recorded is stored |
+| `AppLifecycle::EnterBackground` | `EnterBackground()`, after the handlers of `EnterBackgroundEvent`: the summary, then what is recorded is stored and a post is started |
 | `AppLifecycle::EnterForeground` | `EnterForeground()`: the time away ends |
 | `Application::Cleanup` | `Close()`, after the apps have shut down |
 
@@ -47,7 +47,7 @@ Every text that may leave the device passes `ScrubTelemetryText`: the home folde
 
 ## Feedback
 
-A feedback is what a player reports from inside the app, taken in two steps so that it shows what the player saw before a form covered it: `DraftFeedback()` (the log tail, the state, the active scene, the language; the caller adds the pixels), then `SendFeedback(draft, text)`. Nothing is taken unless `CanTakeFeedback()`.
+A feedback is what a player reports from inside the app, taken in two steps so that it shows what the player saw before a form covered it: `DraftFeedback()` (the log tail, the state, the active scene, the language; the caller adds the pixels), then `SendFeedback(draft, text)`. Nothing is taken unless `CanTakeFeedback()`, and `SendFeedback` answers false too when the folder cannot take the record, which is then not sent from memory: the form keeps the text.
 
 The files go first, each an attachment: `screenshot.png` (longer side `kTelemetryScreenshotSide`, else `kTelemetrySmallScreenshotSide`, else left out) and `state.json` (left out when over the limit or not whole JSON). Then the record, in a piece of its own sealed at once:
 
@@ -78,7 +78,7 @@ A disabled component and a left scene close it too. The engine ships no words: t
 
 ## The piece format
 
-A piece has an address, `(stream, index)`, and a kind (`TelemetryPieceKind`): event lines, or an attachment. An event piece is UTF-8 JSON lines, every line ending in `\n`. The number `kTelemetryFormatVersion` names this format.
+A piece has an address, `(stream, index)`, and a kind (`TelemetryPieceKind`): event lines, an attachment, or a deletion request. An event piece is UTF-8 JSON lines, every line ending in `\n`. The number `kTelemetryFormatVersion` names this format.
 
 | Line | Content |
 |------|---------|
@@ -87,17 +87,21 @@ A piece has an address, `(stream, index)`, and a kind (`TelemetryPieceKind`): ev
 
 An attachment (`Telemetry::Attach`) is the raw bytes alone, with no start line: a record of an event piece names it by its index, within the same stream, so a receiver learns the run and the build from that record. The two arrive apart and either can be lost, so **a receiver accepts a record whose attachment never comes, and an attachment no record names**.
 
+A deletion request (`Forget`) is one line, `{"install":"<32 hex>"}`, with an index of the stream of the run that posts it.
+
 A receiver must accept gaps in `index`: a piece pushed out by the limits, refused or dropped by a deny is never sent.
 
 ## Sending
 
-`ITelemetryTransport` posts one piece at a time, oldest first, and is polled; a piece stays until its answer is final.
+`ITelemetryTransport` posts one piece at a time, a waiting deletion request ahead of the rest, then oldest first, and is polled; a piece stays until its answer is final. `EnterBackground()` starts a post too, since a hidden page or a phone may get no further `Update`.
 
 | Answer | From HTTP (`TelemetryPostResultForHttp`) | The piece |
 |--------|------------------------------------------|-----------|
 | `Sent` | 2xx | removed |
-| `Retry` | 429, 5xx, no answer | stays; the next post waits, the delay doubles up to its bound |
-| `Refused` | any other | removed and counted as dropped |
+| `Retry` | 401, 403, 404, 429, 5xx, no answer | stays; the next post waits, the delay doubles up to its bound |
+| `Refused` | any other | removed and counted as dropped; a deletion request waits as with `Retry` |
+
+401, 403 and 404 are no refusal of the data: a sign-in can run out, a key be changed, a receiver not be deployed yet. The limits and the retention bound what waits.
 
 A retry posts the same bytes, and an answer can be lost after the receiver stored the piece. So **a receiver treats the same `(stream, index)` with the same bytes as success**, and other bytes under a stored address as a refusal.
 
@@ -107,7 +111,7 @@ A retry posts the same bytes, and an answer can be lost after the receiver store
 
 | File | Content |
 |------|---------|
-| `state.json` | `TelemetryState`: consent and install id. Damaged, oversized or with a field it does not know, it reads as `NotAsked` |
+| `state.json` | `TelemetryState`: consent, install id and the ids still to be deleted. Damaged, oversized or with a field it does not know, it reads as `NotAsked` |
 | `<started>-<stream>-<index>.jsonl` | one sealed piece, written at the seal and removed once its answer is final, the cap pushes it out or the consent is withdrawn |
 | `<started>-<stream>-<index>.bin` | one attachment, kept and removed as a piece; only its size is checked at `Open` |
 | `<started>-<stream>-<number>.crash` | a crash report ("Crash reports"): number 0 is the crash, the others failed assertions; removed once its record is stored or the consent is withdrawn |
@@ -115,6 +119,8 @@ A retry posts the same bytes, and an answer can be lost after the receiver store
 - **Order:** the names sort by the run's start, then the index, which is the order of sending; a run sends what earlier runs left.
 - **Exactly once:** a run can end after the receiver stored a piece and before the file went; the next run posts the same bytes under the same address.
 - **Consent:** `SetConsent(Denied)` drops what is recorded and deletes the stored pieces, but keeps the install id: a later request to delete on the receiver needs it.
+- **Deletion:** `RequestDeletion()` (while `CanRequestDeletion()`) sets `Denied` and moves the install id to the list of the state, so that the request outlives the run; a later grant makes a new id. The request is the one thing posted without consent, and only `Sent` takes its id off the list, which holds `kMaxTelemetryDeletions` and then forgets the oldest. A suppressed run posts nothing.
+- **Retention:** `Open` removes the pieces, attachments and crash reports of runs that began more than `kTelemetryRetentionDays` ago, the time a receiver keeps them.
 - **`Close()`** stores the open piece and does not wait for the transport.
 - **`SetSuppressed(true)`** (before `Open`) is a run that must not count: nothing is read, recorded or written.
 - Pieces are written with no disk sync (a seal is on the main thread); one that a power loss damaged fails the check of its lines and is removed. The state is synced.

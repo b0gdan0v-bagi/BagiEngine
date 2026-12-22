@@ -241,9 +241,11 @@ namespace BECore::Tests {
 
     TEST_F(TelemetryCrashTest, AReportIsCutToOnePieceAndTellsNoHomeFolderOrToken) {
         constexpr TelemetryLimits kSmallPieces{.pieceBytes = 1024};
+        int64_t started = 0;
         {
             Telemetry telemetry;
             OpenGranted(telemetry);
+            started = telemetry.GetStartedUnixSeconds();
         }
         const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);
         ASSERT_NE(home, nullptr);
@@ -255,8 +257,8 @@ namespace BECore::Tests {
         report += "[Info] BAGI_MCP_TOKEN=s3cret controlToken=s3cret\n[Info] the last";  // cut short, as a crash may leave it
         const Path channel = _save / TelemetrySpool::kFolderName;
         const String stream(32, 'a');
-        WriteFile(channel / StringView(Format("000000000001-{}-{:010}.crash", stream, 0)), report);
-        WriteFile(channel / StringView(Format("000000000002-{}-{:010}.crash", stream, 0)), "not a report");
+        WriteFile(channel / StringView(Format("{:012}-{}-{:010}.crash", started - 2, stream, 0)), report);
+        WriteFile(channel / StringView(Format("{:012}-{}-{:010}.crash", started - 1, stream, 0)), "not a report");
 
         Telemetry telemetry;
         telemetry.Open(MakeTelemetryOptions(_clock, kSmallPieces, _save));
@@ -297,7 +299,7 @@ namespace BECore::Tests {
             // A folder where the run's first piece would be: its write fails, on every system
             const Path piece = channel / StringView(Format("{:012}-{}-{:010}.jsonl", telemetry.GetStartedUnixSeconds(), telemetry.GetStreamId(), 0));
             ASSERT_TRUE(CreateDirectories(piece).has_value());
-            WriteFile(channel / StringView(Format("000000000001-{}-{:010}.crash", crashed, 0)), "kind: signal\nreason: SIGSEGV\n");
+            WriteFile(channel / StringView(Format("{:012}-{}-{:010}.crash", telemetry.GetStartedUnixSeconds() - 1, crashed, 0)), "kind: signal\nreason: SIGSEGV\n");
 
             telemetry.Open(MakeTelemetryOptions(_clock, {}, _save));
             FakeTelemetryTransport& fake = SetFakeTransport(telemetry);

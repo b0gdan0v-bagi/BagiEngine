@@ -228,6 +228,22 @@ namespace BECore::Tests {
         EXPECT_EQ(NumberOf(summary[1], "foregroundSeconds"), 15.0);
     }
 
+    TEST_F(TelemetrySessionTest, ASecondBackgroundDoesNotMoveTheStartOfTheTimeAway) {
+        _telemetry.SetConsent(TelemetryConsent::Granted);
+        _clock.Advance(seconds(10));
+        _telemetry.AddFrame(Frame(10.0), "en"_intern);
+        _telemetry.EnterBackground();
+        _clock.Advance(seconds(100));
+        _telemetry.EnterBackground();
+        _telemetry.EnterForeground();
+        _clock.Advance(seconds(5));
+        _telemetry.EnterBackground();
+
+        const Vector<JsonView> summary = EventData(_telemetry, "TelemetrySessionSummary", _tapes);
+        ASSERT_FALSE(summary.empty());
+        EXPECT_EQ(NumberOf(summary.back(), "foregroundSeconds"), 15.0);
+    }
+
     TEST_F(TelemetrySessionTest, AFedFrameAllocatesNothing) {
         _telemetry.SetConsent(TelemetryConsent::Granted);
         const PoolString language = "en"_intern;

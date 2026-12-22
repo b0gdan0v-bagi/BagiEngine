@@ -53,6 +53,11 @@ namespace BECore {
             text.resize(length);
         }
 
+        /// A run that began before this (Unix seconds) is too old to keep, for a session that began at @p now
+        int64_t ExpiredBefore(int64_t now) {
+            return now - std::chrono::seconds(kTelemetryRetentionDays).count();
+        }
+
         /// What the drop of a piece adds to the count of what is lost
         uint32_t LostWith(const TelemetryPiece& piece) {
             return piece.kind == TelemetryPieceKind::Attachment ? 1 : piece.events;
@@ -95,11 +100,13 @@ namespace BECore {
         TelemetryState state = _spool.LoadState();
         _consent = state.consent;
         _install = std::move(state.install);
+        _forget = std::move(state.forget);
         UpdatePageCrashes();
         if (_consent != TelemetryConsent::Granted) {
             _spool.RemovePieces();
             return;
         }
+        _spool.RemoveStartedBefore(ExpiredBefore(_startedUnixSeconds));
         _sealed = _spool.LoadPieces(_limits);
         for (const TelemetryPiece& piece : _sealed) {
             (piece.kind == TelemetryPieceKind::Attachment ? _attachmentBytes : _eventBytes) += piece.bytes.size();
@@ -121,6 +128,8 @@ namespace BECore {
         _spool = {};
         _consent = TelemetryConsent::NotAsked;
         _install.clear();
+        _forget.clear();
+        _deletion.bytes.clear();
         _open = false;
         UpdateCrashHandler();
         UpdateLogTail();
@@ -136,9 +145,7 @@ namespace BECore {
             _install = MakeRandomId();
         }
         // The answer is kept before anything is removed: a run that ends in between removes the pieces at its next Open
-        if (!_suppressed) {
-            _spool.SaveState(TelemetryState{.consent = _consent, .install = _install});
-        }
+        SaveState();
         if (consent != TelemetryConsent::Granted) {
             DropQueued();
             if (!_suppressed) {
@@ -149,6 +156,39 @@ namespace BECore {
         UpdateCrashHandler();
         UpdatePageCrashes();
         RecordSessionStart();
+    }
+
+    void Telemetry::RequestDeletion() {
+        if (!CanRequestDeletion()) {
+            return;
+        }
+        if (_forget.size() >= kMaxTelemetryDeletions) {
+            LOG_WARNING("[Telemetry] too many deletion requests wait: the oldest is forgotten");
+            _forget.erase(_forget.begin());
+            _deletion.bytes.clear();
+        }
+        _forget.push_back(std::move(_install));
+        _install.clear();
+        // Saves the list with the answer, in one write, and drops what is queued
+        SetConsent(TelemetryConsent::Denied);
+    }
+
+    void Telemetry::SaveState() {
+        if (!_suppressed) {
+            _spool.SaveState(TelemetryState{.consent = _consent, .install = _install, .forget = _forget});
+        }
+    }
+
+    void Telemetry::MakeDeletion() {
+        Seal();  // an open piece has the next index in its start line
+        _deletion.stream = _stream;
+        _deletion.index = _nextIndex++;
+        _deletion.started = _startedUnixSeconds;
+        JsonWriter writer(_deletion.bytes);
+        writer.BeginObject();
+        writer.Member("install", StringView(_forget.front()));
+        writer.EndObject();
+        _deletion.bytes.push_back('\n');
     }
 
     void Telemetry::RecordLoaded(const TelemetryEnvironment& environment, double loadSeconds) {
@@ -167,9 +207,12 @@ namespace BECore {
     }
 
     void Telemetry::EnterBackground() {
-        _backgroundSince = Now();  // first: the summary's foreground time ends here
+        if (!_backgroundSince) {
+            _backgroundSince = Now();  // first: the summary's foreground time ends here
+        }
         RecordSessionSummary();
         Flush();
+        Update(Now());  // a hidden page or a phone may get no further one
     }
 
     void Telemetry::EnterForeground() {
@@ -230,8 +273,10 @@ namespace BECore {
         }
         while (const Optional<String> text = Detail::OldestPageCrash()) {
             Optional<TelemetryCrash> crash = ParseTelemetryCrashReport(*text, {});
+            // The page keeps its reports itself, so their age is checked here; one with no `started` line has no age
+            const bool expired = crash && crash->started > 0 && crash->started < ExpiredBefore(_startedUnixSeconds);
             // One whose piece is not on the disk stays for a later load, as a report file does
-            if ((crash && !RecordCrash(*crash)) || !Detail::RemoveOldestPageCrash()) {
+            if ((crash && !expired && !RecordCrash(*crash)) || !Detail::RemoveOldestPageCrash()) {
                 break;
             }
         }
@@ -240,19 +285,10 @@ namespace BECore {
     bool Telemetry::RecordCrash(TelemetryCrash& crash) {
         // A piece of its own, so that the report goes only once that piece is on the disk
         AppendAlone(TelemetryCrash::GetStaticTypeName(), [&crash](JsonWriter& writer) { crash.WriteJson(writer); }, [&crash] { return Shorten(crash); });
-        // A record that is in no piece was dropped and counted: keeping its report would only bring it back
-        if (_pieceEvents == 0) {
-            return true;
-        }
-        const uint32_t index = _nextIndex;
-        if (Seal()) {
-            return true;
-        }
-        // The report stays for a later run, so this one must not send the crash too: a receiver could not tell the two apart
-        if (_spool.HasFolder() && !_sealed.empty() && _sealed.back().index == index && _sealed.back().stream == _stream) {
-            RemoveSealed(_sealed.size() - 1);
-        }
-        return false;
+        // A record that is in no piece was dropped and counted: keeping its report would only bring it back.
+        // When the piece is not stored the report stays for a later run, so this one must not send the crash too: a receiver
+        // could not tell the two apart
+        return _pieceEvents == 0 || SealStored();
     }
 
     void Telemetry::UpdateLogTail() {
@@ -351,11 +387,7 @@ namespace BECore {
                 feedback.log.erase(feedback.log.begin());
                 return true;
             });
-        if (_pieceEvents == 0) {
-            return false;
-        }
-        Seal();
-        return true;
+        return _pieceEvents > 0 && SealStored();
     }
 
     void Telemetry::AttachFile(StringView name, Span<const uint8_t> bytes, Vector<TelemetryAttachment>& files) {
@@ -485,7 +517,8 @@ namespace BECore {
     }
 
     void Telemetry::Update(Clock::time_point now) {
-        if (!IsRecording()) {
+        // Without consent nothing is recorded or queued, so only a deletion request can be posted then
+        if (!_open || _suppressed) {
             return;
         }
         if (_pieceEvents > 0 && now >= _sealAt) {
@@ -499,8 +532,12 @@ namespace BECore {
             }
             FinishPost(result, now);
         }
-        if (_transport && !_sealed.empty() && now >= _retryAt) {
-            _transport->Start(_sealed.front());
+        if (_transport && (!_forget.empty() || !_sealed.empty()) && now >= _retryAt) {
+            _postingDeletion = !_forget.empty();
+            if (_postingDeletion && _deletion.bytes.empty()) {
+                MakeDeletion();
+            }
+            _transport->Start(_postingDeletion ? _deletion : _sealed.front());
             _posting = true;
             _pollAt = now + kPostPollInterval;
         }
@@ -508,13 +545,13 @@ namespace BECore {
 
     Optional<Telemetry::Clock::time_point> Telemetry::GetNextUpdate() const {
         Optional<Clock::time_point> due;
-        if (!IsRecording()) {
+        if (!_open || _suppressed) {
             return due;
         }
         if (_pieceEvents > 0) {
             due = _sealAt;
         }
-        if (_transport && !_sealed.empty()) {
+        if (_transport && (!_forget.empty() || !_sealed.empty())) {
             const Clock::time_point post = _posting ? _pollAt : _retryAt;
             due = due ? std::min(*due, post) : post;
         }
@@ -523,9 +560,18 @@ namespace BECore {
 
     void Telemetry::FinishPost(TelemetryPostResult result, Clock::time_point now) {
         _posting = false;
-        if (result == TelemetryPostResult::Retry) {
+        // A deletion request waits for a receiver that takes it, however often it is refused
+        if (result == TelemetryPostResult::Retry || (_postingDeletion && result == TelemetryPostResult::Refused)) {
             _retryDelay = _retryDelay.count() == 0 ? _limits.firstRetryDelay : std::min(_retryDelay * 2, _limits.maxRetryDelay);
             _retryAt = now + _retryDelay;
+            return;
+        }
+        _retryAt = {};
+        _retryDelay = {};
+        if (_postingDeletion) {
+            _forget.erase(_forget.begin());
+            _deletion.bytes.clear();
+            SaveState();
             return;
         }
         if (result == TelemetryPostResult::Refused) {
@@ -533,8 +579,6 @@ namespace BECore {
             LOG_WARNING("[Telemetry] the receiver refused piece {} ({}, {} bytes)", piece.index, EnumUtils<TelemetryPieceKind>::ToString(piece.kind), piece.bytes.size());
             _dropped += LostWith(piece);
         }
-        _retryAt = {};
-        _retryDelay = {};
         RemoveSealed(0);
     }
 
@@ -558,6 +602,18 @@ namespace BECore {
         return stored;
     }
 
+    bool Telemetry::SealStored() {
+        const uint32_t index = _nextIndex;
+        if (Seal() || !_spool.HasFolder()) {
+            return true;
+        }
+        // The cap may have taken it already
+        if (!_sealed.empty() && _sealed.back().index == index && _sealed.back().stream == _stream) {
+            RemoveSealed(_sealed.size() - 1);
+        }
+        return false;
+    }
+
     void Telemetry::TrimToCap() {
         TrimKind(TelemetryPieceKind::Events, _eventBytes, _limits.storedBytes);
         TrimKind(TelemetryPieceKind::Attachment, _attachmentBytes, _limits.storedAttachmentBytes);
@@ -565,7 +621,7 @@ namespace BECore {
 
     void Telemetry::TrimKind(TelemetryPieceKind kind, size_t& bytes, size_t cap) {
         // A piece that is with the transport is not pushed out: its answer is still to come
-        size_t position = _posting ? 1 : 0;
+        size_t position = _posting && !_postingDeletion ? 1 : 0;
         while (bytes > cap && position < _sealed.size()) {
             if (_sealed[position].kind != kind) {
                 ++position;

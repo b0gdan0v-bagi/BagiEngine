@@ -10,8 +10,9 @@ namespace BECore {
     inline constexpr int kTelemetryFormatVersion = 1;
 
     CORE_ENUM(TelemetryPieceKind, uint8_t,
-              Events,     ///< JSON lines, the start line first
-              Attachment  ///< a block of bytes as Telemetry::Attach took it
+              Events,      ///< JSON lines, the start line first
+              Attachment,  ///< a block of bytes as Telemetry::Attach took it
+              Forget       ///< a request to delete an install's data: one JSON object
     )
 
     /// A sealed piece. Its address is (stream, index), and its bytes never change once sealed: a retry sends the same ones.

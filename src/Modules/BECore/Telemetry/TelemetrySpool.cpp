@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
 #include <BECore/Save/SaveStorage.h>
+#include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Generated/TelemetryState.gen.hpp>
 
@@ -93,7 +94,8 @@ namespace BECore {
                 state.Deserialize(reader);
                 reader.FinishLoad();
                 const bool granted = state.consent == TelemetryConsent::Granted;
-                if (!reader.HasErrors() && (IsRandomId(state.install) || (!granted && state.install.empty()))) {
+                const bool forgetOk = state.forget.size() <= kMaxTelemetryDeletions && eastl::all_of(state.forget.begin(), state.forget.end(), [](const String& id) { return IsRandomId(id); });
+                if (!reader.HasErrors() && forgetOk && (IsRandomId(state.install) || (!granted && state.install.empty()))) {
                     return state;
                 }
             }
@@ -223,6 +225,16 @@ namespace BECore {
         // A piece that could not be stored has no file
         if (GetFileInfo(path)) {
             RemoveFileAt(path);
+        }
+    }
+
+    void TelemetrySpool::RemoveStartedBefore(int64_t started) {
+        for (const String& name : ListFiles()) {
+            for (const StringView extension : {kPieceExtension, kAttachmentExtension, kReportExtension}) {
+                if (const Optional<TelemetryPiece> address = ParseFileName(name, extension); address && address->started < started) {
+                    RemoveFileAt(_folder / StringView(name));
+                }
+            }
         }
     }
 

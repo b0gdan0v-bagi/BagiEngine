@@ -332,6 +332,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(channel.telemetry.GetSealedPieces().empty());
     }
 
+    TEST(TelemetryTest, TheBackgroundStartsThePostThatIsDue) {
+        SendingChannel channel;
+        channel.fake->answer = TelemetryPostResult::Pending;
+        channel.SendLevels(1);
+        channel.telemetry.EnterBackground();
+        ASSERT_EQ(channel.fake->posts.size(), 1u) << "with no Update";
+        channel.telemetry.EnterBackground();
+        EXPECT_EQ(channel.fake->posts.size(), 1u) << "one is in flight";
+
+        channel.fake->answer = TelemetryPostResult::Retry;
+        channel.telemetry.Update(channel.clock.now);
+        channel.telemetry.EnterBackground();
+        EXPECT_EQ(channel.fake->posts.size(), 1u) << "the back-off runs";
+    }
+
     TEST(TelemetryTest, PiecesWaitWithoutATransport) {
         TelemetryTestClock clock;
         Telemetry telemetry;
@@ -348,10 +363,10 @@ namespace BECore::Tests {
         for (const int status : {200, 204}) {
             EXPECT_EQ(TelemetryPostResultForHttp(status), TelemetryPostResult::Sent) << status;
         }
-        for (const int status : {0, 429, 500, 503}) {
+        for (const int status : {0, 401, 403, 404, 429, 500, 503}) {
             EXPECT_EQ(TelemetryPostResultForHttp(status), TelemetryPostResult::Retry) << status;
         }
-        for (const int status : {301, 400, 403, 409, 413}) {
+        for (const int status : {301, 400, 409, 411, 413}) {
             EXPECT_EQ(TelemetryPostResultForHttp(status), TelemetryPostResult::Refused) << status;
         }
     }

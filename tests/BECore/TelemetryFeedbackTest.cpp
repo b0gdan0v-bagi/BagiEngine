@@ -1,8 +1,10 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/File/File.h>
 #include <BECore/Format/Format.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Telemetry/Telemetry.h>
+#include <BECore/Telemetry/TelemetryScrubber.h>
 #include <BECore/TelemetryTestSupport.h>
 #include <Common/TempPath.h>
 #include <SDL3/SDL_filesystem.h>
@@ -276,6 +278,33 @@ namespace BECore::Tests {
         }
         ASSERT_TRUE(telemetry.SendFeedback(telemetry.DraftFeedback(), text));
         EXPECT_EQ(StringView(SentRecord(telemetry).text), StringView(text).substr(0, kMaxTelemetryFeedbackTextBytes - 1));
+    }
+
+    TEST_F(TelemetryFeedbackTest, AFeedbackThatCannotBeWrittenIsNotTaken) {
+        TestTempFolder folder{"telemetry_feedback"};
+        const Path save{folder.PathOf("save")};
+        Telemetry telemetry;
+        OpenGranted(telemetry, {}, save);
+        // A folder where the run's first piece would be: its write fails, on every system
+        const Path piece = save / TelemetrySpool::kFolderName / StringView(Format("{:012}-{}-{:010}.jsonl", telemetry.GetStartedUnixSeconds(), telemetry.GetStreamId(), 0));
+        ASSERT_TRUE(CreateDirectories(piece).has_value());
+
+        EXPECT_FALSE(telemetry.SendFeedback(telemetry.DraftFeedback(), "the disk is full"));
+        EXPECT_TRUE(telemetry.GetSealedPieces().empty()) << "what the form calls failed is not sent from memory";
+        EXPECT_EQ(telemetry.GetDroppedCount(), 0u);
+        EXPECT_TRUE(telemetry.SendFeedback(telemetry.DraftFeedback(), "again"));
+    }
+
+    // On Windows the state of an app names the home folder with its backslashes doubled
+    TEST(TelemetryScrubberTest, AJsonTextStaysValidJson) {
+        constexpr StringView kHome = R"(C:\Users\Somebody)";
+        for (const StringView text : {StringView(R"({"file":"C:\\Users\\Somebody\\save"})"), StringView(R"({"text":"open \"x?token=abc\" now"})")}) {
+            const String scrubbed = ScrubTelemetryText(text, kHome);
+            EXPECT_EQ(StringView(scrubbed).find("Somebody"), StringView::npos) << scrubbed.c_str();
+            EXPECT_EQ(StringView(scrubbed).find("abc"), StringView::npos) << scrubbed.c_str();
+            JsonTape tape;
+            EXPECT_TRUE(tape.Parse(scrubbed).has_value()) << scrubbed.c_str();
+        }
     }
 
     TEST_F(TelemetryFeedbackTest, TheTextTheLogAndTheStatePassTheScrubber) {
