@@ -115,7 +115,7 @@ fn fragmentMain(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32
         _source.reset(wgpuDeviceCreateBindGroup(_device, &descriptor));
     }
 
-    void WebGpuCanvas::Present(WGPUCommandEncoder encoder) const {
+    void WebGpuCanvas::Present(WGPUCommandEncoder encoder, const WGPUPassTimestampWrites* timestamps) const {
         WGPUSurfaceTexture current = WGPU_SURFACE_TEXTURE_INIT;
         wgpuSurfaceGetCurrentTexture(_surface.get(), &current);
         if (!current.texture) {
@@ -134,6 +134,7 @@ fn fragmentMain(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32
         WGPURenderPassDescriptor descriptor = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
         descriptor.colorAttachmentCount = 1;
         descriptor.colorAttachments = &attachment;
+        descriptor.timestampWrites = timestamps;
         const WebGpuRenderPassPtr pass(wgpuCommandEncoderBeginRenderPass(encoder, &descriptor));
         wgpuRenderPassEncoderSetPipeline(pass.get(), _pipeline.get());
         wgpuRenderPassEncoderSetBindGroup(pass.get(), 0, _source.get(), 0, nullptr);

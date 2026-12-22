@@ -131,7 +131,8 @@ class WebGpuDeviceJsTest(unittest.TestCase):
             await flush();
             assert.strictEqual(w.deps.size, 1, "and for the device");
             assert.deepStrictEqual(w.deviceRequests[0].descriptor.requiredFeatures,
-                                   ["texture-compression-bc", "texture-compression-astc"], "the block formats the adapter has");
+                                   ["texture-compression-bc", "texture-compression-astc", "timestamp-query"],
+                                   "what the adapter has of the features the page uses");
             const device = fakeDevice();
             w.deviceRequests[0].resolve(device);
             await flush();
@@ -141,6 +142,16 @@ class WebGpuDeviceJsTest(unittest.TestCase):
             w.advance(TIMEOUT * 2);
             assert.strictEqual(w.page().device, device, "the time-out is gone");
             assert.deepStrictEqual(w.warnings, []);
+        """)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_a_feature_the_adapter_lacks_is_not_asked_for(self):
+        self.run_node(r"""
+            const w = load();
+            w.boot();
+            w.adapterRequests[0].resolve(w.adapter(["texture-compression-etc2", "shader-f16"]));
+            await flush();
+            assert.deepStrictEqual(w.deviceRequests[0].descriptor.requiredFeatures, ["texture-compression-etc2"]);
         """)
 
     @unittest.skipUnless(NODE, "node is not on PATH")

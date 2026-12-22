@@ -272,6 +272,7 @@ namespace BECore {
         if (desc.colorAttachment) {
             _backend->MarkColorWritten({}, target.renderTarget);
         }
+        descriptor.timestampWrites = _backend->NextPassTimestamps({});
         _ownPass.reset(wgpuCommandEncoderBeginRenderPass(_backend->FrameEncoder({}), &descriptor));
         _pass = WebGpuPassState::Recording;
         _passHasColor = desc.colorAttachment;

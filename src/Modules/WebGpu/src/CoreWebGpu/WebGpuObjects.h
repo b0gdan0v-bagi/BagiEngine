@@ -37,6 +37,7 @@ namespace BECore {
     using WebGpuInstancePtr = UniquePtr<WGPUInstanceImpl, WebGpuReleaser<&wgpuInstanceRelease>>;
     using WebGpuOwnBufferPtr = UniquePtr<WGPUBufferImpl, WebGpuBufferDestroyer>;
     using WebGpuPipelineLayoutPtr = UniquePtr<WGPUPipelineLayoutImpl, WebGpuReleaser<&wgpuPipelineLayoutRelease>>;
+    using WebGpuQuerySetPtr = UniquePtr<WGPUQuerySetImpl, WebGpuReleaser<&wgpuQuerySetRelease>>;
     using WebGpuQueuePtr = UniquePtr<WGPUQueueImpl, WebGpuReleaser<&wgpuQueueRelease>>;
     using WebGpuRenderPassPtr = UniquePtr<WGPURenderPassEncoderImpl, WebGpuReleaser<&wgpuRenderPassEncoderRelease>>;
     using WebGpuRenderPipelinePtr = UniquePtr<WGPURenderPipelineImpl, WebGpuReleaser<&wgpuRenderPipelineRelease>>;

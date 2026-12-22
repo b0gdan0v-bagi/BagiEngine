@@ -11,6 +11,7 @@
 #include <BECore/Utils/PassKey.h>
 #include <CoreWebGpu/WebGpuCanvas.h>
 #include <CoreWebGpu/WebGpuDevice.h>
+#include <CoreWebGpu/WebGpuFrameTimer.h>
 #include <CoreWebGpu/WebGpuImGuiRenderer.h>
 #include <CoreWebGpu/WebGpuObjects.h>
 #include <CoreWebGpu/WebGpuReadback.h>
@@ -114,6 +115,10 @@ namespace BECore {
         [[nodiscard]] WGPUCommandEncoder FrameEncoder(PassKey<WebGpuDevice>) {
             return FrameEncoder();
         }
+        /// The timestamps a render pass of this frame takes into its descriptor, for FrameStats::gpuMs
+        [[nodiscard]] const WGPUPassTimestampWrites* NextPassTimestamps(PassKey<WebGpuDevice>) {
+            return _frameTimer.NextPass();
+        }
         /// Ends the pass of the 2D draws, since an encoder records one pass at a time
         void EndDrawPass(PassKey<WebGpuDevice>) {
             EndDrawPass();
@@ -175,6 +180,7 @@ namespace BECore {
         WebGpuTexturePtr _backBuffer;
         WebGpuTextureViewPtr _backBufferView;
         WebGpuCanvas _canvas;
+        WebGpuFrameTimer _frameTimer;
         // Between the first command of a frame and its submit
         WebGpuCommandEncoderPtr _encoder;
         // What the textures and the targets own on the device

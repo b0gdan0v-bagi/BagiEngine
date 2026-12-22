@@ -20,8 +20,9 @@
     var kRunDependencyId = "bagi-webgpu";
     // The longest the start waits for the browser to answer
     var kRequestTimeoutMs = 5000;
-    // The block formats of cooked textures: a device has only the features that were asked for
-    var kTextureFeatures = ["texture-compression-bc", "texture-compression-etc2", "texture-compression-astc"];
+    // Asked for where the adapter has them, since a device has only what was asked for: the block formats of cooked textures and the
+    // timestamps of the GPU time
+    var kOptionalFeatures = ["texture-compression-bc", "texture-compression-etc2", "texture-compression-astc", "timestamp-query"];
     // A broken draw repeats every frame: past this many, errors are only counted
     var kMaxErrorWarnings = 10;
 
@@ -85,7 +86,7 @@
                     settle(null, "the browser gives no adapter");
                     return undefined;
                 }
-                var features = kTextureFeatures.filter(function (name) {
+                var features = kOptionalFeatures.filter(function (name) {
                     return adapter.features.has(name);
                 });
                 return adapter.requestDevice({requiredFeatures: features}).then(function (device) {

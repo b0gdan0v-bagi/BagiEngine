@@ -117,7 +117,7 @@ Uploads: `geometryUploadBytes` is the vertex and index data a backend wrote or h
 | API | `SDL_Renderer` | Vulkan | SDL3 GPU: Metal on Apple, SDL's Vulkan driver elsewhere | WebGL 2 | WebGPU (`src/Modules/WebGpu/CLAUDE.md`) |
 | Blending | in sRGB values | in linear light | in linear light | in linear light | in linear light |
 | 3D (`IGpuDevice`) | none | yes | yes | yes | yes |
-| `FrameStats::gpuMs` | none | timestamps | none: the API has no timestamp queries | a timer query, where the browser has one; none on Android | none |
+| `FrameStats::gpuMs` | none | timestamps | none: the API has no timestamp queries | a timer query, where the browser has one; none on Android | timestamps of the passes, where the device has `timestamp-query` |
 | The window's picture | SDL presents it | drawn into the swapchain image | drawn into a back buffer of its own, copied into the swapchain image at the present | drawn into a back buffer of its own, drawn into the canvas at the present | as WebGL |
 | Not there | | | D3D12 (the build has no DXIL); Linux and Windows are unchecked | recovery of a context the browser takes (Android's is made again); checked in headless Chromium on a software GPU alone | recovery of a lost device; checked in Chromium on a hardware GPU alone |
 

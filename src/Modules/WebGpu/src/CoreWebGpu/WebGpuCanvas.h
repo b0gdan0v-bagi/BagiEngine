@@ -18,8 +18,9 @@ namespace BECore {
         void Configure(uint32_t width, uint32_t height);
         /// What the next Present() draws: a view of an sRGB texture of the canvas's size
         void SetSource(WGPUTextureView source);
-        /// Records the pass into the canvas's texture of this frame; nothing when the browser gives none
-        void Present(WGPUCommandEncoder encoder) const;
+        /// Records the pass into the canvas's texture of this frame, with @p timestamps of the frame timer (null: none); nothing when the
+        /// browser gives no texture
+        void Present(WGPUCommandEncoder encoder, const WGPUPassTimestampWrites* timestamps) const;
         void Destroy();
 
         [[nodiscard]] bool IsCreated() const {

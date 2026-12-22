@@ -1,7 +1,9 @@
 #include "WebGpuRendererBackend.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/RenderBatch.h>
@@ -47,7 +49,7 @@ namespace BECore {
         }
 
         // A pass that only clears
-        void ClearColorView(WGPUCommandEncoder encoder, WGPUTextureView view, const Vec4& color) {
+        void ClearColorView(WGPUCommandEncoder encoder, WGPUTextureView view, const Vec4& color, const WGPUPassTimestampWrites* timestamps) {
             WGPURenderPassColorAttachment attachment = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
             attachment.view = view;
             attachment.loadOp = WGPULoadOp_Clear;
@@ -56,6 +58,7 @@ namespace BECore {
             WGPURenderPassDescriptor descriptor = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
             descriptor.colorAttachmentCount = 1;
             descriptor.colorAttachments = &attachment;
+            descriptor.timestampWrites = timestamps;
             const WebGpuRenderPassPtr pass(wgpuCommandEncoderBeginRenderPass(encoder, &descriptor));
             wgpuRenderPassEncoderEnd(pass.get());
         }
@@ -130,6 +133,7 @@ namespace BECore {
         for (const TextureBlockFormat format : EnumUtils<TextureBlockFormat>::Values()) {
             _blockFormats[static_cast<size_t>(format)] = wgpuDeviceHasFeature(_device.get(), BlockFeature(format)) != 0;
         }
+        _frameTimer.Create(_device.get());
         _gpuDevice = New<WebGpuDevice>();
         _gpuDevice->Initialize(*this, _resources, _device.get(), limits);
         SetBatchingEnabled(true);
@@ -177,6 +181,7 @@ namespace BECore {
         _boundTarget = {};
         _resources.Destroy();
         _canvas.Destroy();
+        _frameTimer.Destroy();
         _backBufferView.reset();
         _backBuffer.reset();
         _queue.reset();
@@ -216,6 +221,10 @@ namespace BECore {
             _gpuDevice->BeginFrame();
             _imgui.BeginFrame();
             eastl::erase_if(_readbacks, [](const IntrusivePtr<WebGpuReadback>& readback) { return readback->IsAnswered(); });
+            if (const Optional<double> gpuMs = _frameTimer.Take()) {
+                CoreManager::GetFrameStats().SetGpuTime(*gpuMs);
+            }
+            _frameTimer.BeginFrame();
         }
         _frameClearColor = ColorToLinear(clearColor);
         _frameClear = clearColor;
@@ -281,7 +290,7 @@ namespace BECore {
         EndDrawPass();
         const WGPUCommandEncoder encoder = FrameEncoder();
         if (!_backBufferWritten) {
-            ClearColorView(encoder, _backBufferView.get(), _frameClearColor);
+            ClearColorView(encoder, _backBufferView.get(), _frameClearColor, _frameTimer.NextPass());
         }
         IntrusivePtr<WebGpuReadback> readback;
         bool unwritten = false;
@@ -296,8 +305,9 @@ namespace BECore {
             }
         }
         if (_canvas.IsCreated()) {
-            _canvas.Present(encoder);
+            _canvas.Present(encoder, _frameTimer.NextPass());
         }
+        _frameTimer.Resolve(encoder);
         _gpuDevice->UploadFrameData(_queue.get());
         _imgui.Upload(_queue.get());
         const WebGpuCommandBufferPtr commands(wgpuCommandEncoderFinish(encoder, nullptr));
@@ -305,6 +315,7 @@ namespace BECore {
         wgpuQueueSubmit(_queue.get(), 1, &submitted);
         _encoder.reset();
         _resources.EndRecording();
+        _frameTimer.Map();
         if (readback) {
             _readbacks.push_back(readback);
             readback->Map();
@@ -461,7 +472,7 @@ namespace BECore {
         }
         EndDrawPass();
         _boundTarget = IntrusivePtr<WebGpuRenderTarget>(webGpuTarget);
-        ClearColorView(FrameEncoder(), webGpuTarget->GetView(), clearColor);
+        ClearColorView(FrameEncoder(), webGpuTarget->GetView(), clearColor, _frameTimer.NextPass());
         webGpuTarget->MarkWritten();
     }
 
@@ -528,6 +539,7 @@ namespace BECore {
         WGPURenderPassDescriptor descriptor = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
         descriptor.colorAttachmentCount = 1;
         descriptor.colorAttachments = &attachment;
+        descriptor.timestampWrites = _frameTimer.NextPass();
         _drawPass.reset(wgpuCommandEncoderBeginRenderPass(FrameEncoder(), &descriptor));
         MarkWritten(target->renderTarget);
         _painterNeedsNewPass = true;

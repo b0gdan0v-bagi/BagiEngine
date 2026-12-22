@@ -26,6 +26,14 @@ The back buffer is `RGBA8UnormSrgb` of the window's size in pixels (blending in 
 
 The pixels of the back buffer are copied into a buffer in the frame that takes the request and mapped by the browser frames later, so the callback comes after `Present()` (`GetMaxCaptureDelayFrames()`). `WebGpuReadback` owns the buffer and the callback and names no renderer: `Destroy()` takes the callbacks away and answers them, and a late answer of the browser finds none. A window's picture is made opaque; a target of `CreateRenderTarget()` is read at its own size with its alpha, and one of another colour format is refused (the read-back is of four bytes a pixel). `WaitIdle()` blocks only in a page linked with Asyncify; the browser cannot be waited for otherwise.
 
+## GPU time
+
+`WebGpuFrameTimer` gives `FrameStats::gpuMs` on a device with `timestamp-query`: the span from the begin of a frame's first render pass to the end of its last, offscreen and canvas passes included.
+
+- **Every render pass of the frame's encoder takes its `timestampWrites`** from `NextPass()`, a new one too: which pass is last is not known when it begins, and a pass without them falls out of the span.
+- **A query is not always written:** Metal may give an empty pass no timestamp, and the query keeps a zero or an older frame's time, so a time below the newest begin taken is no value.
+- **No frame waits:** a ring of slots is mapped by the browser frames later, and a frame goes unmeasured while every slot waits.
+
 ## Resources
 
 - **Release:** a resource holds its texture and view in a `WebGpuOwnedImage`; the backend's `WebGpuResources` releases those of the live resources at `Destroy()` (the device is the page's and outlives the backend, so nothing else would), from then on the handles are null. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused.

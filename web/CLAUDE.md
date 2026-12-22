@@ -43,7 +43,7 @@ One factory, `bagiKeptFolder.create({label, runDependencyId, folderName})`, for 
 
 ## `webgpu_device.js`
 
-The renderer cannot wait for a browser's promise, so the page asks before `main()`: a `preRun` function holds the start with `addRunDependency`, asks `navigator.gpu` for a high-performance adapter and a device, and releases the start with the answer. The device gets the compressed texture features the adapter has, since a device has only what was asked for.
+The renderer cannot wait for a browser's promise, so the page asks before `main()`: a `preRun` function holds the start with `addRunDependency`, asks `navigator.gpu` for a high-performance adapter and a device, and releases the start with the answer. The device gets the compressed texture features and `timestamp-query` where the adapter has them: it has only what was asked for.
 
 `Module.bagiWebGpu` is the contract with C++ (`src/Modules/WebGpu/`): `device` (a `GPUDevice` or `null`), `reason` (one line saying why there is none) and `errorCount` (the errors of the device that no error scope took; the first ones are a `console.warn`). Every way to have no device releases the start: no `navigator.gpu` (also an insecure context), no adapter, a refused device, no answer within `kRequestTimeoutMs` (a late device is destroyed). The script prints no line of its own for them: a page whose renderer is WebGL is a healthy page, and the WebGPU backend warns with the reason when it is chosen. `?webgpu=0` in the address skips the request.
 
