@@ -28,7 +28,7 @@ The web (Emscripten) has no Vulkan: its window config and renderer come from the
 
 `--backend=` picks the renderer: `sdl-gpu` (refuses a software renderer), `vulkan`, `software` (the headless one). A backend that was asked for and cannot start logs `Backend '<name>' is not available on this machine: <reason>` and fails the start-up; `tools/perf/stress_frames.py` and `BACKEND_UNAVAILABLE_MARKER` in `tools/control/app_process.py` match that text to skip.
 
-Pixels leave a renderer through `IRenderer::RequestCapture()` / `RequestTargetCapture()` (contract: `IRenderer.h`). `SDLRendererBackend` serves them in `PresentFrame()` just before `SDL_RenderPresent`, after which the back buffer is undefined. The `screenshot` method of the control API: `SDLScreenshot.h`.
+Pixels leave a renderer through `IRenderer::RequestCapture()` / `RequestTargetCapture()` (contract: `IRenderer.h`). `SDLRendererBackend` serves them in `PresentFrame()` just before `SDL_RenderPresent`, after which the back buffer is undefined. The `screenshot` method of the control API: `SDLScreenshot.h`, which waits (`DeferUntilCaptured()`) for a backend that answers a capture frames later.
 
 ## Batching
 

@@ -2,8 +2,13 @@
 
 #include <emscripten/em_js.h>
 
-// The JavaScript half is web/webgpu_device.js
-EM_JS_DEPS(bagiWebGpuPage, "$stringToUTF8");
+// The JavaScript half is web/webgpu_device.js; WebGPU.importJsDevice is of the port's library_webgpu.js
+EM_JS_DEPS(bagiWebGpuPage, "$WebGPU,$UTF8ToString,$stringToUTF8");
+
+EM_JS(WGPUDevice, BagiWebGpuImportPageDevice, (WGPUInstance instance), {
+    var page = Module["bagiWebGpu"];
+    return page && page.device ? WebGPU.importJsDevice(page.device, instance) : 0;
+});
 
 EM_JS(void, BagiWebGpuReadPageReason, (char* buffer, int size), {
     var page = Module["bagiWebGpu"];
@@ -23,6 +28,10 @@ namespace BECore {
         constexpr size_t kReasonBytes = 256;
 
     }  // namespace
+
+    WGPUDevice ImportWebGpuPageDevice(WGPUInstance instance) {
+        return BagiWebGpuImportPageDevice(instance);
+    }
 
     String GetWebGpuPageDeviceReason() {
         Array<char, kReasonBytes> reason{};

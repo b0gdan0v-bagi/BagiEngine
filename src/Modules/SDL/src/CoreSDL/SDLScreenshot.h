@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/ControlCall.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/IRenderer.h>
 
@@ -44,6 +45,14 @@ namespace BECore {
     [[nodiscard]] std::expected<PngImage, String> EncodePng(const PixelBuffer& image, uint32_t maxSide);
 
     /**
+     * @brief Calls @p done at the end of the frame, or of a later one: of the first at whose end @p answered says true, and at the latest
+     * @p lateFrames after it (IRenderer::GetMaxCaptureDelayFrames()), so a renderer that never answers does not hang the call.
+     *
+     * The frames are of zero seconds on the manual clock. @p done has to answer the call.
+     */
+    void DeferUntilCaptured(ControlCall& call, uint32_t lateFrames, MoveOnlyFunction<bool()> answered, ControlCall::DoneFn done);
+
+    /**
      * @brief Registers the `screenshot` method of the control API in @p service.
      *
      * | Params | Result |
@@ -52,8 +61,9 @@ namespace BECore {
      *
      * The picture is what the renderer presents at the end of one frame that has a clock step of zero seconds: on the manual
      * clock that is a frame of its own, on the real clock the frame in which the request is handled. Nothing moves in it, so
-     * a screenshot after an action shows the action's result. `capture_failed` when the renderer cannot read its output
-     * back or no frame was presented. The method looks the renderer up on every call.
+     * a screenshot after an action shows the action's result. A renderer that answers later makes the call wait for more such
+     * frames (DeferUntilCaptured()). `capture_failed` when the renderer cannot read its output back or no frame was
+     * presented. The method looks the renderer up on every call.
      */
     void RegisterScreenshotControl(ControlService& service);
 
