@@ -1,6 +1,9 @@
 #pragma once
 
+#include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Types/Types.h>
 
 namespace BECore {
 
@@ -22,6 +25,30 @@ namespace BECore {
         BE_REFLECT_FIELD bool consumed = false;
         BE_REFLECT_FIELD double x = 0.0;
         BE_REFLECT_FIELD double y = 0.0;
+    };
+
+    /// One mapped action and whether it is down
+    struct InputStateActionAnswer {
+        BE_CLASS(InputStateActionAnswer)
+
+        BE_REFLECT_FIELD bool down = false;
+        BE_REFLECT_FIELD PoolString name;
+    };
+
+    /// One mapped axis and where it is, as a double so the text of a widened float stays
+    struct InputStateAxisAnswer {
+        BE_CLASS(InputStateAxisAnswer)
+
+        BE_REFLECT_FIELD PoolString name;
+        BE_REFLECT_FIELD double value = 0.0;
+    };
+
+    /// `key_down`, `key_up`, `input_action` and `input_state`: the whole action map after the call, in the order of the bindings
+    struct InputStateAnswer {
+        BE_CLASS(InputStateAnswer)
+
+        BE_REFLECT_FIELD ArenaVector<InputStateActionAnswer> actions;
+        BE_REFLECT_FIELD ArenaVector<InputStateAxisAnswer> axes;
     };
 
 }  // namespace BECore

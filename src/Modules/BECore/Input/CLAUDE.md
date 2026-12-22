@@ -46,6 +46,8 @@
 
 **The doors.** A key goes through `DispatchKeyDown` / `DispatchKeyUp`: the text focus is asked first, then the map, then `SDLEvents::KeyDownEvent`, so a handler of the raw key sees the new state. The mouse comes from `UIInput`: a down that nobody consumed (not while the scenes are edited) and every up, so a click on a button fires no binding.
 
+**The control API** (`InputMapControl.h`: `key_down`, `key_up`, `input_action`, `input_state`) takes the key door as a holder of its own, so a client's release never drops a person's key. A press is refused while the scenes are edited, a release never, and no pause gates either: the manual clock is one.
+
 **The gates** are the feeder's. The provider drops presses while the game is paused, the scenes are edited or ImGui has the device, but every release of a key, a mouse button or a finger still reaches the map, so nothing stays down. A gamepad is gated by the pause and the editing only, not by ImGui's capture: its releases pass too, and an axis motion under the gate puts that axis to rest. `PlaySession::Stop()` releases all. A control API click is not gated by a pause. In the editor the focused Viewport window gives its keys to a playing game (`ViewportWidget`): no ImGui navigation there while the scenes play and are not paused.
 
 ## The point click
@@ -76,4 +78,4 @@
 - Register and unregister inside a handler are safe: a registration joins after the dispatch in progress, an unregistered handler is not called again, not even by that dispatch, and is never called to leave. A handler that unregisters itself while answering `true` starts no capture.
 - **A dispatch allocates nothing:** no container per event; `PointerTracker` holds `kMaxEntries` captures and hovers inline (a further one is refused and the dispatcher then simply holds nothing).
 - `ActionsLibrary` (`CoreManager::GetActionsLibrary()`) is the one list of action names: a component that emits actions adds its own to it, and the editor's action pickers offer what it holds.
-- Tests: `PointerTrackerTest`, `UIInputTest`, `UIInputPointerTest`, `SceneInputOrderTest`, `PointerTargetComponentTest`, `PointerTarget3DTest`, `ClickableComponentTest`, `ClipRectComponentTest`, `FingerPointersTest`, `ClickAtControlTest`, `WheelAtControlTest`, `ImGuiItemIndexTest`, `ImGuiInputEventsTest`, `ImGuiInputControlTest`, `UITextInputTest`, `InputMapTest`, `InputMapProviderTest`.
+- Tests: `PointerTrackerTest`, `UIInputTest`, `UIInputPointerTest`, `SceneInputOrderTest`, `PointerTargetComponentTest`, `PointerTarget3DTest`, `ClickableComponentTest`, `ClipRectComponentTest`, `FingerPointersTest`, `ClickAtControlTest`, `WheelAtControlTest`, `ImGuiItemIndexTest`, `ImGuiInputEventsTest`, `ImGuiInputControlTest`, `UITextInputTest`, `InputMapTest`, `InputMapProviderTest`, `InputMapControlTest`.
