@@ -24,7 +24,7 @@ python3 tools/newapp/new_app.py ../<repo> --name <Name> --license <mit|apache-2.
 
 ## 3. Branches
 
-The model (PC branches, the app's engine branch `<area>/<user>/<pc>`, `main` as a showcase) is [`tools/sync/CLAUDE.md`](../../../tools/sync/CLAUDE.md), "The branch model". On a PC with a name:
+The model (PC branches, the app branch `<area>/<user>/<pc>` of the engine, `main` as a showcase) is [`tools/sync/CLAUDE.md`](../../../tools/sync/CLAUDE.md), "The branch model". On a PC with a name:
 
 - in `engine/`, at the commit the pointer records: `git -C engine switch -c <area>/<user>/<pc>`;
 - after the first commit (`git commit -m "Start Bagi<Name>"`), in the app: `git switch -c <user>/<pc>`.

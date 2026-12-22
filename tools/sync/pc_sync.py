@@ -1,29 +1,29 @@
 #!/usr/bin/env python3
-"""The git side of the skill `/sync`: a PC's branch `<user>/<pc>`, `main` and the engine's game branches, one repository per run.
+"""The git side of the skill `/sync`: a PC's branch `<user>/<pc>`, `main` and the engine's app branches, one repository per run.
 
-Each repository syncs itself. The engine's `main` is a showcase of releases, each tagged `v<X.Y.Z>`; the engine work a game
-needs lives on a game branch of the engine, `<area>/<user>/<pc>` (`mahjong/bogdanov/macpro`), and reaches `main` only by the
-owner's merge of the game branches (the skill's `/sync merge-games`). Run from the engine's main checkout this helper works the
-engine's PC branch and `main` and lists the game branches on origin with the files two of them change. Run from a game's root
-it works that game and its `engine/`, which stands on the game's branch: a game's `main` is a showcase whose pointer always
+Each repository syncs itself. The engine's `main` is a showcase of releases, each tagged `v<X.Y.Z>`; the engine work an app
+needs lives on an app branch of the engine, `<area>/<user>/<pc>` (`mahjong/bogdanov/macpro`), and reaches `main` only by the
+owner's merge of the app branches (the skill's `/sync merge-apps`). Run from the engine's main checkout this helper works the
+engine's PC branch and `main` and lists the app branches on origin with the files two of them change. Run from an app's root
+it works that app and its `engine/`, which stands on the app's branch: an app's `main` is a showcase whose pointer always
 names a commit on a branch of the engine's origin, so any PC that takes it finds its engine. The skill merges; this helper
 reads the state and makes only the moves that cannot lose work:
 
     pc_sync.py status   [--json]   the repository: its branch, clean or not, what origin's main has that the PC branch has not
-                                   and back; the engine's version tag and game branches, or a game's engine/ on its branch
-    pc_sync.py fetch    [--json]   `git fetch origin` in the repository (and its tags), and in a game's engine/ (read only)
-    pc_sync.py follow   [--json]   a game: its engine/ -> the commit the game records (fast-forward only); in a merge whose only
+                                   and back; the engine's version tag and app branches, or an app's engine/ on its branch
+    pc_sync.py fetch    [--json]   `git fetch origin` in the repository (and its tags), and in an app's engine/ (read only)
+    pc_sync.py follow   [--json]   an app: its engine/ -> the commit the app records (fast-forward only); in a merge whose only
                                    conflict is the pointer, the newer side when one holds the other, staged
     pc_sync.py take     [--json] [--tag vX.Y.Z]
-                                   a game: its engine/ -> the tag (the newest by default) when that is a fast-forward; one
+                                   an app: its engine/ -> the tag (the newest by default) when that is a fast-forward; one
                                    that is not is left to the skill's merge
     pc_sync.py advance  [--json]   local main -> the PC branch (fast-forward only, and only when it holds origin's main); the
-                                   engine's main then gets the tag of its version when it has none; a game's only when the
+                                   engine's main then gets the tag of its version when it has none; an app's only when the
                                    engine commit it records is on the engine's origin
     pc_sync.py adopt    [--json]   the move of this PC: the PC branch from main (an existing one is taken when one of the two
-                                   holds the other); from a game its engine/ onto the game branch, at the commit it stands on
+                                   holds the other); from an app its engine/ onto the app branch, at the commit it stands on
     pc_sync.py pushes   [--json]   one `git -C <repo> push origin <ref>` line per branch or tag that origin lacks, in the order
-                                   to push them (a game's engine/ branch first); `--repo` repeats for several checkouts, and
+                                   to push them (an app's engine/ branch first); `--repo` repeats for several checkouts, and
                                    with --json every ref is an entry with its state (`ahead`, `new`, `ok`, `behind`, `diverged`,
                                    `skip`): what the owner's push tab of the Mac app shows (BagiApp, `app-mac-push-tab`)
 
@@ -44,12 +44,12 @@ from pathlib import Path
 
 MAIN = "main"
 REMOTE = "origin"
-KIT = "engine"  # the engine's name in rows, and the path of its submodule in a game
+KIT = "engine"  # the engine's name in rows, and the path of its submodule in an app
 CONFIG_CHANGELOG_DRIVER = "merge.bagi-changelog.driver"  # set by `changelog.py install-driver`
 VERSION_HEADER = "src/Modules/BECore/Utils/EngineVersion.h"
 TAG_RE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 ORIGIN_TAGS = "refs/pc-sync/origin-tags/"  # the tags of origin as the last fetch saw them: what `pushes` needs not name
-NOT_GAME_BRANCHES = ("todo", "feature", "games")  # first segments of three-part branch names that are no game branch
+NOT_APP_BRANCHES = ("todo", "feature", "games")  # first segments of three-part branch names that are no app branch
 AREA_ROW_RE = re.compile(r"^\|\s*(?:app|game)\s*\|\s*`([a-z0-9][a-z0-9-]*)`", re.MULTILINE)
 AREA_FILE = ".claude/rules/todo-project.md"
 PUSH_GUARD = "no-push"  # the old rule "never push from engine/" set `remote.origin.pushurl` to a value starting with this
@@ -87,7 +87,7 @@ def on(repo: Path) -> str:
 
 
 def carries_engine(repo: Path) -> bool:
-    """Whether the repository's .gitmodules has a submodule at the path `engine`: what makes a folder a game."""
+    """Whether the repository's .gitmodules has a submodule at the path `engine`: what makes a folder an app."""
     modules = repo / ".gitmodules"
     if not modules.is_file():
         return False
@@ -96,7 +96,7 @@ def carries_engine(repo: Path) -> bool:
 
 
 def changes(repo: Path) -> list[str]:
-    """Uncommitted changes, without a game's engine pointer: a moved pointer is the sync's own work in progress."""
+    """Uncommitted changes, without an app's engine pointer: a moved pointer is the sync's own work in progress."""
     # not through git(): its strip() would eat the leading space of the first line and shift its path
     out = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True, encoding="utf-8", check=True).stdout
     lines = [line for line in out.splitlines() if line.strip()]
@@ -141,9 +141,9 @@ def pc_branch(checkout: Path) -> str:
     return "/".join(names)
 
 
-def game_area(game: Path) -> str:
-    """The game's todo area: the `app` or `game` row of its `.claude/rules/todo-project.md`, which also names its engine branch."""
-    path = game / AREA_FILE
+def app_area(app: Path) -> str:
+    """The app's todo area: the `app` or `game` row of its `.claude/rules/todo-project.md`, which also names its engine branch."""
+    path = app / AREA_FILE
     match = AREA_ROW_RE.search(path.read_text(encoding="utf-8")) if path.is_file() else None
     if not match:
         raise SyncError(f"{path} has no row `| app | `<area>` |`: the area names the engine branch <area>/<user>/<pc>")
@@ -151,7 +151,7 @@ def game_area(game: Path) -> str:
 
 
 class Layout:
-    """The repository one run works: the engine, or one game with its engine/ on the game branch."""
+    """The repository one run works: the engine, or one app with its engine/ on the app branch."""
 
     def __init__(self, start: Path, pc: str | None = None):
         top = git(start, "rev-parse", "--show-toplevel", check=False)
@@ -159,17 +159,17 @@ class Layout:
             raise SyncError(f"{start} is not in a git repository")
         self.root = Path(top).resolve()
         if git(self.root, "rev-parse", "--show-superproject-working-tree", check=False):
-            raise SyncError(f"{self.root} is a submodule: run from the engine's own checkout or from a game's root")
+            raise SyncError(f"{self.root} is a submodule: run from the engine's own checkout or from an app's root")
         git_dir = git(self.root, "rev-parse", "--path-format=absolute", "--git-dir")
         common = git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir")
         if Path(git_dir).resolve() != Path(common).resolve():
             raise SyncError(f"{self.root} is a linked worktree (a worker folder): run from the main checkout")
-        self.game_mode = carries_engine(self.root)
-        self.name = self.root.name if self.game_mode else KIT
-        self.area = game_area(self.root) if self.game_mode else ""
+        self.app_mode = carries_engine(self.root)
+        self.name = self.root.name if self.app_mode else KIT
+        self.area = app_area(self.root) if self.app_mode else ""
 
     def kit_branch(self, pc: str) -> str:
-        """A game's engine/ branch: `<area>/<user>/<pc>`."""
+        """An app's engine/ branch: `<area>/<user>/<pc>`."""
         return f"{self.area}/{pc}"
 
 
@@ -216,27 +216,27 @@ def tag_main(repo: Path) -> str:
 
 def on_origin(sub: Path, commit: str) -> bool:
     """Whether a branch of the engine's origin, as the last fetch saw it, holds the commit: what makes a pointer fit for a
-    game's main (another PC fetches it with the branch)."""
+    app's main (another PC fetches it with the branch)."""
     if not (commit and (sub / ".git").exists() and rev(sub, commit)):
         return False
     return bool(git(sub, "for-each-ref", "--contains", commit, "--format=%(refname)", f"refs/remotes/{REMOTE}/", check=False))
 
 
-def recorded(game: Path, ref: str) -> str:
-    """The engine commit a commit of the game records (its gitlink at `engine`)."""
-    entry = git(game, "ls-tree", ref, KIT, check=False).split()
+def recorded(app: Path, ref: str) -> str:
+    """The engine commit a commit of the app records (its gitlink at `engine`)."""
+    entry = git(app, "ls-tree", ref, KIT, check=False).split()
     return entry[2] if len(entry) > 2 else ""
 
 
-def game_branches(engine: Path) -> list[dict]:
-    """The game branches on origin (`<area>/<user>/<pc>`) against the engine's main: what each holds and the files it changes."""
+def app_branches(engine: Path) -> list[dict]:
+    """The app branches on origin (`<area>/<user>/<pc>`) against the engine's main: what each holds and the files it changes."""
     base = rev(engine, f"refs/heads/{MAIN}") or rev(engine, f"refs/remotes/{REMOTE}/{MAIN}")
     prefix = f"refs/remotes/{REMOTE}/"
     rows = []
     for ref in git(engine, "for-each-ref", "--format=%(refname)", prefix).splitlines():
         name = ref.removeprefix(prefix)
         parts = name.split("/")
-        if len(parts) != 3 or parts[0] in NOT_GAME_BRANCHES or not all(PC_NAME_RE.fullmatch(part) for part in parts):
+        if len(parts) != 3 or parts[0] in NOT_APP_BRANCHES or not all(PC_NAME_RE.fullmatch(part) for part in parts):
             continue
         row: dict = {"branch": name, "head": rev(engine, ref), "ahead": count(engine, base, ref) if base else 0}
         row["behind"] = count(engine, ref, base) if base else 0
@@ -247,7 +247,7 @@ def game_branches(engine: Path) -> list[dict]:
 
 
 def overlaps(branches: list[dict]) -> dict[str, list[str]]:
-    """The files two or more game branches change against main: what the owner keeps apart, seen before the merge."""
+    """The files two or more app branches change against main: what the owner keeps apart, seen before the merge."""
     touched: dict[str, list[str]] = {}
     for row in branches:
         for path in row["files"]:
@@ -256,7 +256,7 @@ def overlaps(branches: list[dict]) -> dict[str, list[str]]:
 
 
 def repo_row(layout: Layout, pc: str) -> dict:
-    """The repository, read without changing anything; a game's row also reads its engine/ on the game branch."""
+    """The repository, read without changing anything; an app's row also reads its engine/ on the app branch."""
     name, path = layout.name, layout.root
     row: dict = {"repo": name, "path": str(path), "main": MAIN, "pc": pc, "on": on(path), "problem": ""}
     row["dirty"] = changes(path)
@@ -264,20 +264,20 @@ def repo_row(layout: Layout, pc: str) -> dict:
     row["main_head"] = rev(path, f"refs/heads/{MAIN}")
     row["origin_main"] = rev(path, f"refs/remotes/{REMOTE}/{MAIN}")
     row["origin_pc"] = rev(path, f"refs/remotes/{REMOTE}/{pc}")
-    if not layout.game_mode:
+    if not layout.app_mode:
         row["changelog_driver"] = bool(git(path, "config", "--local", "--get", CONFIG_CHANGELOG_DRIVER, check=False))
         if row["main_head"]:
             row["version"] = version_at(path, MAIN)
             row["tagged"] = bool(row["version"] and rev(path, f"refs/tags/v{row['version']}"))
-        row["game_branches"] = game_branches(path)
-        row["overlaps"] = overlaps([branch for branch in row["game_branches"] if branch["ahead"]])
+        row["app_branches"] = app_branches(path)
+        row["overlaps"] = overlaps([branch for branch in row["app_branches"] if branch["ahead"]])
     else:
         row["area"] = layout.area
         row["kit"] = submodule_row(path, layout.kit_branch(pc))
     if not row["pc_head"]:
         row["problem"] = f"no branch {pc}: run adopt"
         return row
-    if layout.game_mode:
+    if layout.app_mode:
         row["pointer_on_origin"] = on_origin(path / KIT, recorded(path, row["pc_head"]))
     kit = row.get("kit") or {}
     if row["on"] != pc:
@@ -287,7 +287,7 @@ def repo_row(layout: Layout, pc: str) -> dict:
     elif kit.get("problem"):
         row["problem"] = kit["problem"]
     elif kit.get("pointer_moved"):
-        row["problem"] = (f"{KIT}/ stands on {kit['head'][:8]}, the game records {kit['pointer'][:8]}: commit the pointer "
+        row["problem"] = (f"{KIT}/ stands on {kit['head'][:8]}, the app records {kit['pointer'][:8]}: commit the pointer "
                           f"(git add {KIT}) or run follow")
     if row["origin_main"]:
         row["to_take"] = count(path, row["pc_head"], row["origin_main"])  # what the PC branch lacks of origin's main
@@ -299,17 +299,17 @@ def repo_row(layout: Layout, pc: str) -> dict:
     return row
 
 
-def submodule_row(game: Path, branch: str) -> dict:
-    """A game's engine/ against its game branch `branch`: on it and clean, the pointer, whether origin has its commit
+def submodule_row(app: Path, branch: str) -> dict:
+    """An app's engine/ against its app branch `branch`: on it and clean, the pointer, whether origin has its commit
     (`on_origin`), what of the branch is not pushed (`unpushed`) and the newest version tag (`tag`, `has_tag`, `behind_tag`)."""
-    sub = game / KIT
-    row: dict = {"game": game.name, "path": KIT, "branch": branch, "problem": ""}
+    sub = app / KIT
+    row: dict = {"app": app.name, "path": KIT, "branch": branch, "problem": ""}
     if not (sub / ".git").exists():
-        return row | {"problem": f"{game.name}/{KIT} is not checked out"}
+        return row | {"problem": f"{app.name}/{KIT} is not checked out"}
     row["on"] = on(sub)
     row["head"] = rev(sub, "HEAD")
     row["dirty"] = bool(git(sub, "status", "--porcelain"))
-    row["pointer"] = recorded(game, "HEAD")
+    row["pointer"] = recorded(app, "HEAD")
     row["pointer_moved"] = row["pointer"] != row["head"]
     row["on_origin"] = on_origin(sub, row["head"])
     remote = rev(sub, f"refs/remotes/{REMOTE}/{branch}")
@@ -337,7 +337,7 @@ def fetch(layout: Layout, pc: str) -> dict:
     if not git(path, "remote", "get-url", REMOTE, check=False):
         return {"rows": [{"repo": layout.name, "problem": f"no remote {REMOTE}"}]}
     runs = [[path, "--prune"]]
-    if layout.game_mode and (path / KIT / ".git").exists():
+    if layout.app_mode and (path / KIT / ".git").exists():
         runs.append([path / KIT, "--prune", "--tags"])  # the engine's origin: its branches hold the pointers, its tags /sync engine
     else:
         runs.append([path, "--no-tags", f"+refs/tags/*:{ORIGIN_TAGS}*"])  # which tags origin has, for `pushes`
@@ -351,16 +351,16 @@ def fetch(layout: Layout, pc: str) -> dict:
 
 
 def follow(layout: Layout, pc: str) -> dict:
-    """The game's engine/ to the commit the game records, after its merge of origin's main (git moves the gitlink, not the
+    """The app's engine/ to the commit the app records, after its merge of origin's main (git moves the gitlink, not the
     submodule's checkout). In a merge whose pointer conflicts, the newer side when one holds the other is staged: both sides
-    are commits of the engine, so the newer holds the older's work. Only fast-forwards of the game branch: engine/ with work
+    are commits of the engine, so the newer holds the older's work. Only fast-forwards of the app branch: engine/ with work
     the recorded commit lacks, or two commits apart, is refused (the engine branches are merged by hand)."""
-    game, sub = layout.root, layout.root / KIT
+    app, sub = layout.root, layout.root / KIT
     row: dict = {"repo": layout.name, "pc": pc, "problem": "", "done": False}
-    kit = submodule_row(game, layout.kit_branch(pc))
-    sides = {int(entry.split()[2]): entry.split()[1] for entry in git(game, "ls-files", "-u", "--", KIT).splitlines()}
-    if on(game) != pc:
-        row["problem"] = f"on {on(game) or 'a detached commit'}, not on {pc}"
+    kit = submodule_row(app, layout.kit_branch(pc))
+    sides = {int(entry.split()[2]): entry.split()[1] for entry in git(app, "ls-files", "-u", "--", KIT).splitlines()}
+    if on(app) != pc:
+        row["problem"] = f"on {on(app) or 'a detached commit'}, not on {pc}"
     elif kit["problem"]:
         row["problem"] = kit["problem"]
     if row["problem"]:
@@ -380,7 +380,7 @@ def follow(layout: Layout, pc: str) -> dict:
                               f"engine branches in {KIT}/")
         row["conflict"] = True
     else:
-        target = git(game, "ls-files", "-s", "--", KIT).split()[1]
+        target = git(app, "ls-files", "-s", "--", KIT).split()[1]
     head = kit["head"]
     if not row["problem"]:
         if not rev(sub, target):
@@ -395,14 +395,14 @@ def follow(layout: Layout, pc: str) -> dict:
     if head != target:
         git(sub, "merge", "--ff-only", "-q", target)
     if sides:
-        git(game, "add", KIT)
-    kit_after = submodule_row(game, layout.kit_branch(pc))
+        git(app, "add", KIT)
+    kit_after = submodule_row(app, layout.kit_branch(pc))
     return {"rows": [row | {"done": True, "moved": head != target, "was": head, "kit": kit_after}]}
 
 
 def take(layout: Layout, pc: str, tag: str = "") -> dict:
-    """The game's engine/ to a version tag (the newest by default): a fast-forward of the game branch is made here, and only
-    then; a branch with work of its own is left for the skill's merge of the tag (`state` "merge"). The game then shows
+    """The app's engine/ to a version tag (the newest by default): a fast-forward of the app branch is made here, and only
+    then; a branch with work of its own is left for the skill's merge of the tag (`state` "merge"). The app then shows
     `engine` modified: its migration and pointer commit are the skill's."""
     row = repo_row(layout, pc)
     if row["problem"]:
@@ -426,7 +426,7 @@ def take(layout: Layout, pc: str, tag: str = "") -> dict:
 
 def advance(layout: Layout, pc: str) -> dict:
     """Local main to the PC branch: only a fast-forward, and only when the PC branch already holds origin's main (else the
-    push of main would be refused). The engine's main then gets the tag of its version when that has none; a game's main
+    push of main would be refused). The engine's main then gets the tag of its version when that has none; an app's main
     moves only when the engine commit the PC branch records is on the engine's origin, so another PC that takes it finds it."""
     path = layout.root
     row = repo_row(layout, pc)
@@ -434,7 +434,7 @@ def advance(layout: Layout, pc: str) -> dict:
         row["done"] = False
     elif row["origin_main"] and not is_ancestor(path, row["origin_main"], row["pc_head"]):
         row |= {"done": False, "problem": f"{pc} lacks {REMOTE}/{MAIN}: merge it first"}
-    elif layout.game_mode and not row["pointer_on_origin"]:
+    elif layout.app_mode and not row["pointer_on_origin"]:
         row |= {"done": False, "problem": f"the engine commit {pc} records is on no branch of the engine's {REMOTE}: push "
                                           f"{KIT}/'s {layout.kit_branch(pc)} (pushes), fetch here, then advance"}
     elif row["main_head"] == row["pc_head"]:
@@ -444,7 +444,7 @@ def advance(layout: Layout, pc: str) -> dict:
     else:
         git(path, "update-ref", f"refs/heads/{MAIN}", row["pc_head"], *([row["main_head"]] if row["main_head"] else []))
         row = repo_row(layout, pc) | {"done": True, "moved": True, "was": row["main_head"]}
-    if row["done"] and not layout.game_mode and row.get("main_head"):
+    if row["done"] and not layout.app_mode and row.get("main_head"):
         made = not row.get("tagged")
         row["tag"] = tag_main(path)
         row["tag_made"] = bool(made and row["tag"])
@@ -453,8 +453,8 @@ def advance(layout: Layout, pc: str) -> dict:
 
 def adopt(layout: Layout, pc: str) -> dict:
     """The PC branch from main, which must be checked out and clean. A PC branch that exists already is taken when main holds
-    it (it is fast-forwarded) or it holds main (switched to); a repository on it is left as it is. From a game its engine/ is
-    put on the game branch at the commit it stands on, so no pointer moves."""
+    it (it is fast-forwarded) or it holds main (switched to); a repository on it is left as it is. From an app its engine/ is
+    put on the app branch at the commit it stands on, so no pointer moves."""
     path = layout.root
     row: dict = {"repo": layout.name, "pc": pc, "problem": "", "done": False}
     current, main_head, pc_head = on(path), rev(path, f"refs/heads/{MAIN}"), rev(path, f"refs/heads/{pc}")
@@ -478,20 +478,20 @@ def adopt(layout: Layout, pc: str) -> dict:
     else:
         git(path, "switch", "-q", "-c", pc)
         row |= {"done": True, "state": "made"}
-    if layout.game_mode and not row["problem"]:
+    if layout.app_mode and not row["problem"]:
         row["kit"] = adopt_submodule(path, layout.kit_branch(pc))
         if row["kit"]["problem"]:
             row["problem"] = row["kit"]["problem"]
     return {"rows": [row]}
 
 
-def adopt_submodule(game: Path, branch: str) -> dict:
-    """engine/ onto the game branch at the commit it stands on (from main, the PC branch of the old model or a detached
-    commit), and without the old push guard: the game branch is pushed from engine/."""
-    sub = game / KIT
-    row: dict = {"game": game.name, "path": KIT, "branch": branch, "problem": ""}
+def adopt_submodule(app: Path, branch: str) -> dict:
+    """engine/ onto the app branch at the commit it stands on (from main, the PC branch of the old model or a detached
+    commit), and without the old push guard: the app branch is pushed from engine/."""
+    sub = app / KIT
+    row: dict = {"app": app.name, "path": KIT, "branch": branch, "problem": ""}
     if not (sub / ".git").exists():
-        return row | {"problem": f"{game.name}/{KIT} is not checked out"}
+        return row | {"problem": f"{app.name}/{KIT} is not checked out"}
     if git(sub, "config", "--local", "--get", f"remote.{REMOTE}.pushurl", check=False).startswith(PUSH_GUARD):
         git(sub, "config", "--local", "--unset", f"remote.{REMOTE}.pushurl")
         row["push_guard"] = "removed"
@@ -542,11 +542,11 @@ def branch_entry(repo: Path, name: str, branch: str) -> dict:
 
 
 def push_plan(layout: Layout, pc: str) -> list[dict]:
-    """Every ref /sync keeps, in the order to push: a game's engine/ branch before the game (its main points into it), the
+    """Every ref /sync keeps, in the order to push: an app's engine/ branch before the app (its main points into it), the
     engine's main before its tag. A ref with nothing to push is listed too (`ok`, `behind`, `diverged`, `skip`)."""
     path, name = layout.root, layout.name
     entries = []
-    if layout.game_mode:
+    if layout.app_mode:
         sub, kit_name, branch = path / KIT, f"{name}/{KIT}", layout.kit_branch(pc)
         if not (sub / ".git").exists():
             entries.append(push_entry(sub, kit_name, branch) | {"state": "skip", "reason": f"{name}/{KIT} is not checked out"})
@@ -557,7 +557,7 @@ def push_plan(layout: Layout, pc: str) -> list[dict]:
                 entry |= {"state": "skip", "reason": f"{KIT}/ still has the old push guard: run adopt from {name}"}
             entries.append(entry)
     entries.append(branch_entry(path, name, MAIN))
-    if not layout.game_mode:
+    if not layout.app_mode:
         main_head = rev(path, f"refs/heads/{MAIN}")
         entries += [push_entry(path, name, tag, "tag") | {"state": "new", "reason": f"{REMOTE} has no tag {tag}"}
                     for tag in tags(path)
@@ -574,7 +574,7 @@ def pushes(layout: Layout, pc: str) -> list[str]:
 
 def plan_report(repos: list[Path]) -> dict:
     """`pushes --json` over the checkouts given, in their order: the repositories the caller picked and no other. A folder
-    that is no engine or game checkout is one `skip` entry, so the others are still listed."""
+    that is no engine or app checkout is one `skip` entry, so the others are still listed."""
     report: dict = {"pc": "", "refs": []}
     for repo in repos:
         try:
@@ -615,7 +615,7 @@ def line(row: dict) -> str:
         text += " " + ", ".join(parts)
     if row.get("kit"):
         text += f"\n  {KIT}/: " + kit_text(row["kit"])
-    for branch in row.get("game_branches", []):
+    for branch in row.get("app_branches", []):
         text += f"\n  {branch['branch']:<32} ahead {branch['ahead']}, behind {branch['behind']}, {len(branch['files'])} files"
     for path, names in (row.get("overlaps") or {}).items():
         text += f"\n  overlap {path}: {', '.join(names)}"
@@ -626,7 +626,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("command", choices=["status", "fetch", "follow", "take", "advance", "adopt", "pushes"])
     parser.add_argument("--repo", type=Path, action="append",
-                        help="the engine's checkout or a game's root (default: here); pushes takes several, in their order")
+                        help="the engine's checkout or an app's root (default: here); pushes takes several, in their order")
     parser.add_argument("--tag", default="", help="take: the version tag (default: the newest engine/ has)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -646,8 +646,8 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_OK
         layout = Layout(repos[0].resolve())
         pc = pc_branch(layout.root)
-        if args.command in ("follow", "take") and not layout.game_mode:
-            raise SyncError(f"{args.command} runs from a game's root: the engine's /sync moves no game")
+        if args.command in ("follow", "take") and not layout.app_mode:
+            raise SyncError(f"{args.command} runs from an app's root: the engine's /sync moves no app")
         if args.tag and (args.command != "take" or not TAG_RE.fullmatch(args.tag)):
             raise SyncError("--tag goes with take, as v<X.Y.Z>")
         if args.command == "take":
@@ -659,7 +659,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_ERROR
     rows = report["rows"]
     if args.json:
-        print(json.dumps({"pc": pc, "mode": "game" if layout.game_mode else "engine", "rows": rows}, indent=2))
+        print(json.dumps({"pc": pc, "mode": "app" if layout.app_mode else "engine", "rows": rows}, indent=2))
     else:
         print(f"PC branch: {pc}")
         for row in rows:
