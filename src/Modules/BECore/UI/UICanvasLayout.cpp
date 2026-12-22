@@ -185,6 +185,29 @@ namespace BECore {
             return true;
         }
 
+        /// The walk of FindTopWindow(), the topmost first: what is inside a window is over the window itself
+        PoolString FindShownWindow(const UIElement& element, const UIWindows& windows) {
+            if (!element.active.visible) {
+                return {};
+            }
+            const UIWindowLayer* layer = element.AsWindowLayer();
+            const Span<const IntrusivePtr<UIElement>> children = element.GetShownChildren();
+            for (auto it = children.rbegin(); it != children.rend(); ++it) {
+                const UIElement& child = **it;
+                if (layer && layer->IsClosed(child)) {
+                    continue;
+                }
+                if (const PoolString found = FindShownWindow(child, windows); !found.Empty()) {
+                    return found;
+                }
+                // The model is asked too: a window may have been closed since the layout
+                if (layer && &child != layer->GetDim() && child.active.visible && windows.Find(child.name)) {
+                    return child.name;
+                }
+            }
+            return {};
+        }
+
     }  // namespace
 
     UICanvasLayout::Probe::Probe(UICanvasLayout& canvas, Vector<SavedTransition>& saved) : _canvas(canvas), _saved(saved), _live(canvas._context), _hadLayout(canvas._hasContext) {
@@ -253,6 +276,10 @@ namespace BECore {
         bool covered = false;
         FindCovered(*root, element, true, false, underDim, covered);
         return covered;
+    }
+
+    PoolString UICanvasLayout::FindTopWindow(const UIWindows& windows) const {
+        return !_windowLayers.empty() && root ? FindShownWindow(*root, windows) : PoolString{};
     }
 
     bool UICanvasLayout::PollLists() {

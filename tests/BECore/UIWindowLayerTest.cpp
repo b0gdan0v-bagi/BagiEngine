@@ -93,8 +93,37 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        // Two canvases with a layer each, `Upper` drawn over `Lower`
+        constexpr const char* kTwoCanvasesXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Lower" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen">
+        <elements>
+          <element type="UIWindowLayer" name="Windows" anchor="Stretch">
+            <children>
+              <element type="UIPanel" name="shop" anchor="Center" width="200" height="100"/>
+              <element type="UIPanel" name="reward" anchor="Center" width="200" height="100"/>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+    <node name="Upper" layer="20"><components>
+      <component type="UICanvasComponent" space="Screen">
+        <elements>
+          <element type="UIWindowLayer" name="Alerts" anchor="Stretch">
+            <children><element type="UIPanel" name="alert" anchor="Center" width="200" height="100"/></children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
         const PoolString kShop = "shop"_intern;
         const PoolString kReward = "reward"_intern;
+        const PoolString kAlert = "alert"_intern;
 
         constexpr double kStep = 0.05;
         constexpr double kPastTransition = 0.3;
@@ -408,6 +437,41 @@ namespace BECore::Tests {
         Draw();
         EXPECT_TRUE(El("reward").rect.IsEmpty());
         EXPECT_FALSE(El("shop").rect.IsEmpty());
+    }
+
+    TEST_F(UIWindowLayerTest, BackClosesTheWindowDrawnOnTopAlsoTwiceInOneFrame) {
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kTwoCanvasesXml));
+        Draw();
+        Windows().Open(kAlert);
+        Windows().Open(kShop);
+        Windows().Open(kReward);
+        Draw();
+
+        // `reward` is on top of the stack, `alert` on top of the screen
+        EXPECT_TRUE(CoreManager::GetUIInput().DispatchBack());
+        EXPECT_FALSE(Windows().Find(kAlert));
+        EXPECT_EQ(Windows().GetTop(), kReward);
+
+        EXPECT_TRUE(CoreManager::GetUIInput().DispatchBack());
+        EXPECT_TRUE(CoreManager::GetUIInput().DispatchBack());
+        EXPECT_TRUE(Windows().GetStack().empty());
+        EXPECT_FALSE(CoreManager::GetUIInput().DispatchBack());
+    }
+
+    TEST_F(UIWindowLayerTest, AWindowNoCanvasShowsTakesNoBack) {
+        Windows().Open("nowhere"_intern);
+        Windows().Open("secret"_intern);  // authored hidden
+        Draw();
+        EXPECT_FALSE(CoreManager::GetUIInput().DispatchBack());
+
+        Show(kShop);
+        _canvas->_inputEnabled = false;
+        EXPECT_FALSE(CoreManager::GetUIInput().DispatchBack());
+
+        _canvas->_inputEnabled = true;
+        EXPECT_TRUE(CoreManager::GetUIInput().DispatchBack());
+        EXPECT_FALSE(Windows().Find(kShop));
+        EXPECT_TRUE(Windows().Find("secret"_intern));
     }
 
 }  // namespace BECore::Tests

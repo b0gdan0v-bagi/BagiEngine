@@ -8,7 +8,7 @@
 
 ## Input
 
-- ui_tree() lists the canvases and elements of the scene with their rects, texts and actions, and the layout `issues`. ui_click(name) presses a button, toggle or slider like a person (`canvas` when several share the name); then step and read again. ui_type types into a text field.
+- ui_tree() lists the canvases and elements of the scene with their rects, texts and actions, and the layout `issues`. ui_click(name) presses a button, toggle or slider like a person (`canvas` when several share the name); then step and read again. ui_type types into a text field. The open windows and the pop-ups that wait are in `windows` of ui_tree; ui_back() presses Back as a phone does, which closes the top one.
 - click_at(x, y) clicks a point for a scene object, scene_click(node) a 3D node.
 
 ## An app with rules

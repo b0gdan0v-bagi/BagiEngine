@@ -81,7 +81,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Control/PlayControl` | `play`, `stop`, `set_time_scale`; `PlayControl.h` |
 | `Control/ControlWindow` | `set_window` and the `window` object of `status`; `control-window-api.md` |
 | `SDL/CoreSDL/SDLScreenshot` | `screenshot`; `SDLScreenshot.h` |
-| `UI/UIControl` | `ui_tree`, `ui_click` (a real click), `ui_type`; `ui-control-api.md` |
+| `UI/UIControl` | `ui_tree`, `ui_click` (a real click), `ui_type`, `ui_back`; `ui-control-api.md` |
 | `Scene/Scene*Control` | `scene_*` (the active scene); `control-scene-api.md` |
 | `Input/InputControl` | `click_at`, `wheel_at`; `Input/CLAUDE.md` |
 | `Input/ImGuiInputControl` | `imgui_input`, `imgui_find`; `control-imgui-api.md` |

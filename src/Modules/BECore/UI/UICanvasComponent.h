@@ -105,6 +105,8 @@ namespace BECore {
         bool OnMouseButtonUp(const SDL_MouseButtonEvent& event) override;
         bool OnMouseMotion(const SDL_MouseMotionEvent& event) override;
         bool OnMouseWheel(const SDL_MouseWheelEvent& event) override;
+        /// Closes the topmost window that this canvas shows, while it takes input; during its show transition the Back is consumed and closes nothing
+        bool OnBack() override;
         void OnPointerLeave(uint32_t which) override;
 
         /// The layout: the tree (`root`), the variants and the result of the last draw. After editing the tree or the variants call Invalidate()

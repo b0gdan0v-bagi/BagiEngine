@@ -46,6 +46,7 @@ FORBIDDEN = (
     "click_at",
     "ui_tree",
     "ui_click",
+    "ui_back",
     "ui_type",
     "profiler_dump",
     "app_log",

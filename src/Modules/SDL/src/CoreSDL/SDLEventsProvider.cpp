@@ -121,6 +121,11 @@ namespace BECore {
             return CoreManager::GetUIInput().GetTextInput();
         }
 
+        /// Escape is the desktop's Back for what the UI shows: it never reaches the app's Back handlers, which may quit
+        bool ClosesUIWindow(const SDL_KeyboardEvent& key) {
+            return key.key == SDLK_ESCAPE && !key.repeat && CoreManager::GetUIInput().DispatchBack();
+        }
+
         StringView TextOf(const char* text) {
             return StringView(text != nullptr ? text : "");
         }
@@ -282,7 +287,7 @@ namespace BECore {
                     break;
                 }
                 if (KeyboardReachesGame()) {
-                    if (!TextInput().DispatchKeyDown(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat)) {
+                    if (!TextInput().DispatchKeyDown(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat) && !ClosesUIWindow(sdlEvent.key)) {
                         SDLEvents::KeyDownEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat);
                     }
                     // A focused field takes the text of the paste too (it listens for the PasteEvent)

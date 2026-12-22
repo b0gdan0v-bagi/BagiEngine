@@ -188,6 +188,17 @@ namespace BECore {
         return consumed;
     }
 
+    bool UIInput::DispatchBack() {
+        BeginDispatch();
+        bool taken = false;
+        for (size_t i = 0; i < _entries.size() && !taken; ++i) {
+            IUIInputHandler* handler = _entries[i].handler;
+            taken = handler != nullptr && handler->OnBack();
+        }
+        EndDispatch();
+        return taken;
+    }
+
     void UIInput::Insert(const Entry& entry) {
         // Descending by order; a later registered handler goes in front of the ones with the same order
         auto position = eastl::find_if(_entries.begin(), _entries.end(), [&](const Entry& other) { return other.order <= entry.order; });

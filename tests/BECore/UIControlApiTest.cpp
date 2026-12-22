@@ -9,6 +9,7 @@
 #include <BECore/Input/InputControl.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Input/UITextInput.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
@@ -25,6 +26,7 @@
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindows.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -32,6 +34,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/UIInputEvents.h>
+#include <Events/ApplicationEvents.h>
 #include <Events/InputEvents.h>
 #include <Events/SDLEvents.h>
 #include <gtest/gtest.h>
@@ -687,6 +690,23 @@ namespace BECore::Tests {
       </component>
     </components></node>
   </nodes></scene>
+  <scene type="Scene" name="Windows"><nodes>
+    <node name="Hud"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="Under" x="10" y="10" width="100" height="40">
+            <components><component type="UIInputClicker" action="Under"/></components>
+          </element>
+          <element type="UIWindowLayer" name="Layer" anchor="Stretch">
+            <children>
+              <element type="UIPanel" name="shop" anchor="Center" width="200" height="100"/>
+              <element type="UIPanel" name="reward" anchor="Center" width="200" height="100"/>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
 </scenes></SceneManager>)";
 
         /// Counts the actions the buttons emit and the mouse events that reach game code
@@ -805,6 +825,7 @@ namespace BECore::Tests {
             CoreManager::GetPlaySession().Reset();
             CoreManager::GetUIVars().Clear();
             CoreManager::GetUIStrings().Clear();
+            CoreManager::GetUIWindows().Clear();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
@@ -1541,6 +1562,67 @@ namespace BECore::Tests {
         EXPECT_TRUE(Call("ui_click", Click("Ok")).IsOk());
         EXPECT_EQ(recorder.Count("UIControlApiOk"), 1);
         session.Stop();
+    }
+
+    TEST_F(UIControlApiTest, TheTreeHasTheWindowStackAndItsDimAndUiBackClosesTheTopWindow) {
+        UIWindows& windows = CoreManager::GetUIWindows();
+        Show("Windows");
+        windows.Open("shop"_intern);
+        windows.Enqueue("reward"_intern, "gold"_intern);
+        windows.Enqueue("reward"_intern, "gems"_intern);
+        Show("Windows");
+
+        const ControlReply tree = Call("ui_tree");
+        ASSERT_TRUE(tree.IsOk()) << tree.ErrorMessage();
+        const JsonView stack = Member(Member(tree.Result(), "windows"), "stack");
+        ASSERT_EQ(stack.Size(), 2u);
+        EXPECT_TRUE(ItemAt(stack, 0).TextEquals("shop"));
+        EXPECT_TRUE(ItemAt(stack, 1).TextEquals("reward")) << "the top one is last";
+        const JsonView queue = Member(Member(tree.Result(), "windows"), "queue");
+        ASSERT_EQ(queue.Size(), 1u);
+        EXPECT_EQ(StringMember(ItemAt(queue, 0), "window"), "reward");
+        EXPECT_EQ(StringMember(ItemAt(queue, 0), "value"), "gems");
+        const JsonView layer = Member(FindElement(FindCanvas(tree.Result(), "Hud"), "Layer"), "children");
+        ASSERT_EQ(layer.Size(), 3u);
+        EXPECT_EQ(StringMember(ItemAt(layer, 0), "name"), "shop");
+        EXPECT_EQ(StringMember(ItemAt(layer, 1), "name"), "WindowDim");
+        EXPECT_EQ(StringMember(ItemAt(layer, 2), "name"), "reward");
+
+        const ControlReply covered = Call("ui_click", Click("Under"));
+        EXPECT_EQ(covered.ErrorCode(), "not_clickable");
+        EXPECT_NE(covered.ErrorMessage().find("WindowDim"), String::npos) << covered.ErrorMessage().c_str();
+
+        const ControlReply back = Call("ui_back");
+        ASSERT_TRUE(back.IsOk()) << back.ErrorMessage();
+        EXPECT_TRUE(BoolMember(back.Result(), "taken"));
+        ASSERT_EQ(windows.GetStack().size(), 2u) << "the next pop-up of the queue came";
+        EXPECT_TRUE(windows.GetQueue().empty());
+    }
+
+    TEST_F(UIControlApiTest, UiBackAsksTheHandlersOfTheAppAndNeverQuitsIt) {
+        Show("Windows");
+        uint32_t quits = 0;
+        struct QuitCounter : SubscriptionHolder {
+            explicit QuitCounter(uint32_t& quits) : quits(quits) {
+                Subscribe<ApplicationEvents::QuitEvent, &QuitCounter::OnQuit>(this);
+            }
+            void OnQuit() {
+                ++quits;
+            }
+            uint32_t& quits;
+        } counter(quits);
+
+        const ControlReply nothing = Call("ui_back");
+        ASSERT_TRUE(nothing.IsOk()) << nothing.ErrorMessage();
+        EXPECT_FALSE(BoolMember(nothing.Result(), "taken"));
+        EXPECT_EQ(quits, 0u);
+
+        const uint32_t handler = CoreManager::GetLifecycle().AddBackHandler([] { return true; });
+        EXPECT_TRUE(BoolMember(Call("ui_back").Result(), "taken"));
+        CoreManager::GetLifecycle().RemoveBackHandler(handler);
+
+        CoreManager::GetPlaySession().BeginEditing();
+        EXPECT_EQ(Call("ui_back").ErrorCode(), "no_active_app");
     }
 
     TEST_F(UIControlApiTest, AButtonAboveASceneTargetTakesTheClickAndTheTargetGetsNothing) {

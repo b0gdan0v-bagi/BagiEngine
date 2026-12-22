@@ -16,6 +16,10 @@
 - **A 3D target** (`PointerTarget3DComponent`, `Scene/Spatial/CLAUDE.md`, "Pointer targets") is the exception to the order key: it registers at `Scene::kSpatialInputOrder`, under every 2D handler, and asks the camera's pick instead of its clip and shape. `GetDispatchSerial()` numbers the dispatch in progress, so that pick is made once per event and not once per target.
 - A handler answers `true` only for what it used. `OnPointerLeave(which)` is called once when the pointer it was over (the last motion it consumed) goes to another handler or to nothing.
 
+## Back
+
+`DispatchBack()` has no position: it asks every handler's `OnBack()`, topmost first, until one answers `true` (default `false`). A canvas answers for the windows it shows (`.claude/rules/ui-windows.md`, "Back"). Its callers are `AppLifecycle::OfferBack()` and, for Escape, `SDLEventsProvider`; nothing raw is emitted when nobody takes it.
+
 ## Capture and hover
 
 `PointerTracker` keeps, per pointer (`which` of the event) and button, the handler that consumed a press, and per pointer the hover. The up of a held press goes to its holder first, wherever the pointer is and whatever `ContainsPoint` says, and is consumed whatever the holder answers (a release never leaks to the app or to a handler that did not see the press); the motion of a pointer that holds a press goes to the holder first, and the walk goes on without it when it answers `false`. A handler therefore needs no pressed state of its own for the release (a canvas keeps its own for its elements; the capture is the second line). `Unregister` forgets the handler's captures and hover at once, so a handler that re-registers to change its order loses a held press: do it only when the order moved.

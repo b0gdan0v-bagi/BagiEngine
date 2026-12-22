@@ -15,6 +15,13 @@ A window is an id. `Open(id)` puts it on top (an open one is raised), `Close(id)
 - **The stack is global**: a scene switch keeps it, so a queued reward is not lost with the battle scene. An app calls `Clear()` (no events) when it leaves a screen; the editor's Stop does.
 - A window is data only here. An id that no layer has a child for is open all the same and shows nowhere.
 
+## Back
+
+Android Back, Escape and `ui_back` close the top window: `UIInput::DispatchBack()` asks the handlers, topmost first, and a canvas that takes input closes the open window drawn over the others it shows (`UICanvasLayout::FindTopWindow`). So a window that no canvas shows never takes a Back and keeps its queued value, and a `modal` canvas with no window lets Back through to one below. While a canvas shows with its transition the Back is consumed and closes nothing.
+
+- `AppLifecycle::OfferBack()` asks the UI before the app's Back handlers; `HandleBack()` also quits when nobody takes it, `ui_back` never does.
+- Escape asks the UI only, after a focused text field had it; one that closed a window is no `KeyDownEvent`.
+
 ## The layer
 
 ```xml

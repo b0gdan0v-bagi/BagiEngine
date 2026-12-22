@@ -141,6 +141,9 @@ namespace BECore {
          */
         [[nodiscard]] bool IsCovered(const UIElement& element) const;
 
+        /// The open window that is drawn over the other open windows of the layers, as of the last layout: what a Back closes. Empty when no layer shows one
+        [[nodiscard]] PoolString FindTopWindow(const UIWindows& windows) const;
+
         /// Moves when a list changed what is drawn or in which order with no layout run (`UIListView::GetDrawListRevision`): with `GetLayoutRuns()` the key of a draw list
         [[nodiscard]] uint64_t GetListRevision() const;
 

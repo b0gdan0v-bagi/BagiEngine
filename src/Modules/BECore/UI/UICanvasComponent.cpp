@@ -14,6 +14,7 @@
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITransitionComponent.h>
+#include <BECore/UI/UIWindows.h>
 #include <EASTL/algorithm.h>
 #include <Generated/UICanvasComponent.gen.hpp>
 
@@ -707,6 +708,21 @@ namespace BECore {
             }
         }
         return _modal || hit != nullptr;
+    }
+
+    bool UICanvasComponent::OnBack() {
+        if (!TakesInput()) {
+            return false;
+        }
+        UIWindows& windows = CoreManager::GetUIWindows();
+        const PoolString window = _layout.FindTopWindow(windows);
+        if (window.Empty()) {
+            return false;
+        }
+        if (!IsInputLockedByTransition()) {
+            windows.Close(window);  // last: a handler of the close may switch the scene and destroy this canvas
+        }
+        return true;
     }
 
     bool UICanvasComponent::SetVisibleByName(Scene& scene, PoolString nodeName, bool visible) {

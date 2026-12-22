@@ -398,6 +398,8 @@ def ui_tree() -> dict[str, Any]:
     those, each with index (which item it shows); wheel_at over the list, step and ui_tree shows others.
     Tab pages (type UIPages) have bind and selectedValue; the pages are its children, visible says which one shows. An element with a badge has badge:
     {bind, count, kind}. One with a rolling counter has counter: {bind, rolling, target}, and its text is the number shown now.
+    windows at the top is the window stack of the app: {stack: [ids, the top last], queue: [{window, value}]}, as it is now. A layer of windows
+    (type UIWindowLayer) lists them in draw order, visible says which are open, and WindowDim is its dim under the top one.
     Not shown: the documents of RmlUi screens.
     """
     return session.call("ui_tree")
@@ -430,6 +432,17 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None, inde
     if index is not None:
         params["index"] = index
     return session.call("ui_click", params)
+
+
+@server.tool()
+@reports_errors
+def ui_back() -> dict[str, Any]:
+    """Presses Back as a phone does, and answers {taken}: the top window that the screen shows closes, else the app's own Back handlers are asked.
+
+    taken false: there was nothing to close, and the app does not quit as a phone's would. Step a frame after it, then read ui_tree.
+    Errors: no_active_app (the scenes are edited: play() first).
+    """
+    return session.call("ui_back")
 
 
 @server.tool()
