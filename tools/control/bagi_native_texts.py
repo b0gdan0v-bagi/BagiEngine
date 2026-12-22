@@ -64,7 +64,7 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_set": Text(
         "Writes one field of a component; the scene stays unsaved.",
-        {"path": FIELD_PATH},
+        {"path": "x, color, elements[0].width"},
         next="Several fields or a whole element: edit scene_snapshot's JSON and give it to scene_put.",
     ),
     "scene_set_node": Text("Sets a node's draw layer; a higher one is drawn above."),

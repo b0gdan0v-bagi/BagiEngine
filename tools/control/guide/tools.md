@@ -40,7 +40,8 @@ Writes one field of a component of a node, as an edit in the editor's inspector 
 
 - `node`, `component`, `index` and `path` as in `scene_get`. The editor shows the user the node you changed, and the scene is unsaved until it is saved there.
 - No node, component or list element is added or removed, and a node's name and layer cannot be written (`scene_rename_node`, `scene_set_node`).
-- One leaf at a time: a colour is `path="color.r"`, `value=200` (integers 0 to 255, then `g`, `b`, `a`); the whole `color`, as an object or a string, is refused (`invalid_params`, `not_a_value`). scene_put writes it whole.
+- A colour, a UI length or the corner radii are written whole, as one step: `path="color"` with "#RRGGBB", "#RRGGBBAA" or "r,g,b,a"; a length with "90%", "240" or a number; radii with a number or "8,8,0,0". `value` in the answer is that text. A leaf works too (`color.r`, 200). A theme token "@name" needs scene_put.
+- On a canvas element `x`, `width`, `anchor`, `fontSize`, `cornerRadius` and the like need no `style.` or `box.` (`elements[0].width`); the answer's `path` is the full one.
 - A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` "Editor"); in the Play mode only a text the app already knows, or "". A refused text is the error `interning`.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, `invalid_path`, `not_found`, `not_a_value`, `type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`. A refused write changes nothing.
 
