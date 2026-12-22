@@ -11,6 +11,7 @@
 namespace BECore {
 
     class IRenderer;
+    class UIPages;
     class UIScrollView;
     class UIThemes;
 
@@ -25,8 +26,8 @@ namespace BECore {
     };
 
     /**
-     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, dropdown, progress bar, scroll view) derive from it;
-     * a text, a picture, a button, a toggle and a slider are an element with components.
+     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, pages, dropdown, progress bar, scroll view) derive
+     * from it; a text, a picture, a button, a toggle and a slider are an element with components.
      *
      * `style` is what was authored. `active` is what is in effect after the variants of the canvas matched (UIVariants::Apply): layout reads
      * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
@@ -97,6 +98,11 @@ namespace BECore {
             return nullptr;
         }
         [[nodiscard]] virtual const UIScrollView* AsScrollView() const {
+            return nullptr;
+        }
+
+        /// This element when it is tab pages (UIPages), else null: what the layout asks to choose the page it shows
+        [[nodiscard]] virtual UIPages* AsPages() {
             return nullptr;
         }
 

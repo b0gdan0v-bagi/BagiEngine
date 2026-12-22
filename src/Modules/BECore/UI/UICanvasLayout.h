@@ -6,6 +6,7 @@
 #include <BECore/UI/UICanvasScaler.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UILayoutValidator.h>
+#include <BECore/UI/UIPages.h>
 #include <BECore/UI/UIRegions.h>
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UITransitionComponent.h>
@@ -25,6 +26,9 @@ namespace BECore {
      * the bounds changed or after Invalidate()), lay the tree out in the content bounds (UITreeLayout), an element that names a published region in that
      * region. It does nothing when neither the context, the params, the `regions` nor the tree changed. A change of `regions` lays the tree out again and
      * does not choose the variants again: they depend on the bounds only.
+     *
+     * **Pages.** Right after the variants each `UIPages` hides every child but the one it shows. Update() looks at the variables they are bound to and, when another page
+     * is to be shown, chooses the variants and lays out again as after Invalidate(): that is what gives the page that comes back its authored `active`.
      *
      * **Transitions.** After the variants (and on every layout) a pass `Sync`s the run of each `UITransitionComponent` with the element's authored `active.visible`, makes a leaving element visible
      * again so it keeps its rect and is drawn, and sets `UIElement::inputLocked` on the subtree of a transitioning element whose input is off. The authored state is the target.
@@ -162,8 +166,20 @@ namespace BECore {
         [[nodiscard]] Vector<UILayoutIssue> Validate(const UILayoutValidatorOptions& options) const;
 
     private:
+        /// The page a `UIPages` of the tree named at the last choice of the variants; `named` is only compared, never read
+        struct PagesChoice {
+            IntrusivePtr<UIPages> pages;
+            const UIElement* named = nullptr;
+        };
+
         /// Back to the state of a canvas that no Update() ran on
         void ForgetLayout();
+
+        /// Whether a variable names another page of one of `_pages` than at the last choice. Costs one comparison while no variable changes
+        [[nodiscard]] bool HavePagesMoved();
+
+        /// Hides the pages that are not shown in the subtree of @p element and lists its `UIPages` in `_pages`
+        void ChoosePages(UIElement& element);
 
         UICanvasScaleParams _params;
         UIRegionSet _regions;
@@ -178,6 +194,8 @@ namespace BECore {
         Vector<IntrusivePtr<UITransitionComponent>> _transitions;  ///< the components found by the last layout, in tree order; kept so a steady frame allocates nothing
         Vector<IntrusivePtr<UIScrollView>> _scrollViews;           ///< the same for the scroll views, hidden ones too
         Vector<IntrusivePtr<UIElement>> _scrollPath;               ///< scratch of AdvanceScrolls
+        Vector<PagesChoice> _pages;                                ///< found when the variants were last chosen, hidden ones too
+        uint64_t _pagesVarsVersion = 0;                            ///< `UIVars::GetVersion()` when `_pages` were last looked at
     };
 
 }  // namespace BECore
