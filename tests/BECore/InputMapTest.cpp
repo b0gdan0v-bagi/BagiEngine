@@ -1,0 +1,332 @@
+#include <BECore/Config/ConfigNames.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/ActionsLibrary.h>
+#include <BECore/Input/InputActions.h>
+#include <BECore/Input/InputMap.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
+#include <Common/Printers.h>
+#include <Common/ScopedShippedConfig.h>
+#include <Common/TempPath.h>
+#include <Common/UIInputEvents.h>
+#include <Events/ConfigEvents.h>
+#include <SDL3/SDL_mouse.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr SDL_JoystickID kFirstPad = 3;
+        constexpr SDL_JoystickID kSecondPad = 4;
+        constexpr uint32_t kMouse = 1;
+        constexpr uint32_t kFinger = kFingerPointerBase;
+
+        constexpr StringView kBindings = R"(<root>
+  <actions>
+    <item action="Fire" key="Space"/>
+    <item action="Fire" mouse="left"/>
+    <item action="Fire" button="a"/>
+    <item action="Trigger" gamepadAxis="righttrigger"/>
+    <item action="Duck" gamepadAxis="lefty" threshold="-0.6"/>
+    <item action="Also" key="Space"/>
+  </actions>
+  <axes>
+    <item axis="Move" negativeKey="Left" positiveKey="Right"/>
+    <item axis="Move" negativeButton="dpleft" positiveButton="dpright"/>
+    <item axis="Move" gamepadAxis="leftx" deadzone="0.25"/>
+  </axes>
+</root>)";
+
+        InputActions ReadBindings(StringView xml) {
+            XmlDeserializer reader;
+            EXPECT_TRUE(reader.LoadFromString(xml));
+            InputActions bindings;
+            bindings.Deserialize(reader);
+            EXPECT_FALSE(reader.HasErrors());
+            return bindings;
+        }
+
+        /// Does what it was given at the first action it hears
+        class FirstActionHook : public SubscriptionHolder {
+        public:
+            explicit FirstActionHook(MoveOnlyFunction<void()> hook) : _hook(std::move(hook)) {
+                Subscribe<InputEvents::ActionEvent, &FirstActionHook::OnAction>(this);
+            }
+
+        private:
+            void OnAction() {
+                if (_hook) {
+                    std::exchange(_hook, {})();
+                }
+            }
+
+            MoveOnlyFunction<void()> _hook;
+        };
+
+    }  // namespace
+
+    class InputMapTest : public ::testing::Test {
+    protected:
+        InputMapTest() {
+            _map.SetBindings(ReadBindings(kBindings));
+        }
+
+        InputMap _map;
+    };
+
+    TEST_F(InputMapTest, EachKindOfSourcePressesItsAction) {
+        ActionLog log;
+
+        _map.SetKey(SDL_SCANCODE_SPACE, true);
+        EXPECT_TRUE(_map.IsDown("Fire"_intern));
+        _map.SetKey(SDL_SCANCODE_SPACE, false);
+        EXPECT_FALSE(_map.IsDown("Fire"_intern));
+
+        _map.SetMouseButton(SDL_BUTTON_LEFT, kMouse, true);
+        EXPECT_TRUE(_map.IsDown("Fire"_intern));
+        _map.SetMouseButton(SDL_BUTTON_LEFT, kMouse, false);
+
+        _map.SetGamepadButton(kFirstPad, SDL_GAMEPAD_BUTTON_SOUTH, true);
+        EXPECT_TRUE(_map.IsDown("Fire"_intern));
+        _map.SetGamepadButton(kFirstPad, SDL_GAMEPAD_BUTTON_SOUTH, false);
+        EXPECT_FALSE(_map.IsAnyHeld());
+        EXPECT_EQ(log.Count("Fire"), 3u);
+    }
+
+    TEST_F(InputMapTest, AGamepadAxisPressesAnActionPastItsThresholdOnItsSide) {
+        ActionLog log;
+
+        _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0.4f);
+        EXPECT_FALSE(_map.IsDown("Trigger"_intern));
+        _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0.6f);
+        _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0.9f);
+        EXPECT_TRUE(_map.IsDown("Trigger"_intern));
+        EXPECT_EQ(log.Count("Trigger"), 1u);
+
+        _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_LEFTY, 0.8f);
+        EXPECT_FALSE(_map.IsDown("Duck"_intern));
+        _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_LEFTY, -0.8f);
+        EXPECT_TRUE(_map.IsDown("Duck"_intern));
+    }
+
+    TEST_F(InputMapTest, AnActionHeldByTwoInputsEmitsOnceAndStaysDownUntilBothAreUp) {
+        ActionLog log;
+        const auto expectDownUntilBothAreUp = [this, &log](auto first, auto second) {
+            const size_t before = log.Count("Fire");
+            first(true);
+            second(true);
+            first(false);
+            EXPECT_TRUE(_map.IsDown("Fire"_intern));
+            second(false);
+            EXPECT_FALSE(_map.IsDown("Fire"_intern));
+            EXPECT_EQ(log.Count("Fire"), before + 1);
+        };
+        const auto keyboard = [this](bool down) { _map.SetKey(SDL_SCANCODE_SPACE, down); };
+
+        expectDownUntilBothAreUp(keyboard, [this](bool down) { _map.SetGamepadButton(kFirstPad, SDL_GAMEPAD_BUTTON_SOUTH, down); });
+        // The same physical input from two holders: each releases its own
+        expectDownUntilBothAreUp(keyboard, [this](bool down) { _map.SetKey(SDL_SCANCODE_SPACE, down, InputSource::Control); });
+        expectDownUntilBothAreUp([this](bool down) { _map.SetGamepadButton(kFirstPad, SDL_GAMEPAD_BUTTON_SOUTH, down); },
+                                 [this](bool down) { _map.SetGamepadButton(kSecondPad, SDL_GAMEPAD_BUTTON_SOUTH, down); });
+        expectDownUntilBothAreUp([this](bool down) { _map.SetMouseButton(SDL_BUTTON_LEFT, kMouse, down); }, [this](bool down) { _map.SetMouseButton(SDL_BUTTON_LEFT, kFinger, down); });
+    }
+
+    TEST_F(InputMapTest, AHeldInputThatIsFedAgainEmitsNothingMore) {
+        ActionLog log;
+        _map.SetKey(SDL_SCANCODE_SPACE, true);
+        _map.SetKey(SDL_SCANCODE_SPACE, true);
+        EXPECT_EQ(log.Count("Fire"), 1u);
+    }
+
+    TEST_F(InputMapTest, AnAxisIsTheLargestMagnitudeOfItsRows) {
+        _map.SetKey(SDL_SCANCODE_LEFT, true);
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), -1.0f);
+        _map.SetKey(SDL_SCANCODE_RIGHT, true);
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), 0.0f);
+        _map.ReleaseAll();
+
+        _map.SetGamepadButton(kFirstPad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, true);
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), 1.0f);
+        _map.ReleaseAll();
+
+        // Inside the deadzone the stick reads 0, outside it the rest of the travel is rescaled
+        _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_LEFTX, 0.2f);
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), 0.0f);
+        EXPECT_FALSE(_map.IsAnyHeld());
+        _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_LEFTX, -0.625f);
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), -0.5f);
+        EXPECT_TRUE(_map.IsAnyHeld());
+        _map.SetKey(SDL_SCANCODE_RIGHT, true);
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), 1.0f);
+    }
+
+    TEST_F(InputMapTest, ARemovedPadReleasesWhatItHeldAndNothingOfTheOthers) {
+        _map.SetGamepadButton(kFirstPad, SDL_GAMEPAD_BUTTON_SOUTH, true);
+        _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_LEFTX, 1.0f);
+        _map.SetGamepadButton(kSecondPad, SDL_GAMEPAD_BUTTON_DPAD_LEFT, true);
+
+        _map.RemoveGamepad(kFirstPad);
+
+        EXPECT_FALSE(_map.IsDown("Fire"_intern));
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), -1.0f);
+    }
+
+    TEST_F(InputMapTest, PadsThatLetGoNeverUseUpThePlaces) {
+        for (SDL_JoystickID pad = 1; pad <= InputMap::kMaxGamepads + 1; ++pad) {
+            _map.SetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH, true);
+            EXPECT_TRUE(_map.IsDown("Fire"_intern)) << pad;
+            _map.SetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH, false);
+        }
+    }
+
+    TEST_F(InputMapTest, InjectedInputHoldsBesideTheBindings) {
+        ActionLog log;
+
+        _map.SetInjectedAction("Fire"_intern, true);
+        EXPECT_TRUE(_map.IsDown("Fire"_intern));
+        EXPECT_TRUE(_map.PressAction("Fire"_intern));
+        EXPECT_EQ(log.Count("Fire"), 1u);
+        _map.SetInjectedAction("Fire"_intern, false);
+
+        EXPECT_TRUE(_map.PressAction("Fire"_intern));
+        EXPECT_FALSE(_map.IsDown("Fire"_intern));
+        EXPECT_EQ(log.Count("Fire"), 2u);
+        EXPECT_FALSE(_map.PressAction("Unmapped"_intern));
+        EXPECT_EQ(log.Total(), 2u);
+
+        _map.SetInjectedAxis("Move"_intern, -0.5f);
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), -0.5f);
+        _map.SetInjectedAxis("Move"_intern, 0.0f);
+        EXPECT_FALSE(_map.IsAnyHeld());
+    }
+
+    TEST_F(InputMapTest, ReleaseAllForgetsEveryHolder) {
+        _map.SetKey(SDL_SCANCODE_SPACE, true);
+        _map.SetMouseButton(SDL_BUTTON_LEFT, kFinger, true);
+        _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_LEFTX, 1.0f);
+        _map.SetInjectedAxis("Move"_intern, 1.0f);
+        ActionLog log;
+
+        _map.ReleaseAll();
+        EXPECT_FALSE(_map.IsAnyHeld());
+        EXPECT_EQ(log.Total(), 0u);
+        _map.SetKey(SDL_SCANCODE_LEFT, true);
+        EXPECT_FALSE(_map.IsDown("Fire"_intern));
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), -1.0f);
+    }
+
+    TEST_F(InputMapTest, ABadRowIsReportedOnceAndSkipped) {
+        LogRecorder log;
+        _map.SetBindings(ReadBindings(R"(<root>
+  <actions>
+    <item action="Typo" key="Spcae"/>
+    <item action="Both" key="Space" button="a"/>
+    <item action="Nothing"/>
+    <item key="Space"/>
+    <item action="Pad" button="cross-eyed"/>
+    <item action="Flat" gamepadAxis="leftx" threshold="0"/>
+    <item action="Side" mouse="thumb"/>
+    <item action="Good" key="G"/>
+  </actions>
+  <axes>
+    <item axis="Good" negativeKey="Left" positiveKey="Right"/>
+    <item axis="Mixed" negativeKey="Left" gamepadAxis="leftx"/>
+    <item axis="Half" negativeKey="Nope" positiveKey="Right"/>
+    <item axis="Dead" gamepadAxis="leftx" deadzone="1"/>
+    <item axis="Move" positiveKey="Right"/>
+  </axes>
+</root>)"));
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Error, {"InputActions:"}), 11u);
+        ASSERT_EQ(_map.GetActions().size(), 1u);
+        EXPECT_EQ(_map.GetActions()[0], "Good"_intern);
+        ASSERT_EQ(_map.GetAxes().size(), 1u);
+        _map.SetKey(SDL_SCANCODE_RIGHT, true);
+        EXPECT_FLOAT_EQ(_map.GetAxis("Move"_intern), 1.0f);
+    }
+
+    TEST_F(InputMapTest, AHandlerMayRebuildReleaseAndFeedTheMapItHearsFrom) {
+        ActionLog log;
+        const FirstActionHook hook([this] {
+            _map.ReleaseAll();
+            _map.SetKey(SDL_SCANCODE_SPACE, true);
+            _map.SetBindings({});
+        });
+
+        _map.SetKey(SDL_SCANCODE_SPACE, true);
+
+        // Both actions of the key went down before the first handler ran, and both went down again inside it
+        EXPECT_EQ(log.Count("Fire"), 2u);
+        EXPECT_EQ(log.Count("Also"), 2u);
+        EXPECT_FALSE(_map.HasAction("Fire"_intern));
+        EXPECT_FALSE(_map.IsAnyHeld());
+    }
+
+    TEST_F(InputMapTest, AWarmFeedAndReadAllocateNothing) {
+        const PoolString fire = "Fire"_intern;
+        const PoolString move = "Move"_intern;
+        float sum = 0.0f;
+        const auto round = [&] {
+            _map.SetKey(SDL_SCANCODE_SPACE, true);
+            _map.SetKey(SDL_SCANCODE_RIGHT, true);
+            _map.SetMouseButton(SDL_BUTTON_LEFT, kMouse, true);
+            _map.SetGamepadButton(kFirstPad, SDL_GAMEPAD_BUTTON_SOUTH, true);
+            _map.SetGamepadAxis(kFirstPad, SDL_GAMEPAD_AXIS_LEFTX, 0.9f);
+            sum += _map.GetAxis(move) + (_map.IsDown(fire) && _map.IsAnyHeld() ? 1.0f : 0.0f);
+            _map.SetInjectedAction(fire, true);
+            _map.RemoveGamepad(kFirstPad);
+            _map.ReleaseAll();
+        };
+        round();
+
+        ExpectNoAllocations(round);
+        EXPECT_NE(sum, 0.0f);
+    }
+
+    class InputMapConfigTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void TearDown() override {
+            CoreManager::GetInputMap().Reload();
+        }
+    };
+
+    TEST_F(InputMapConfigTest, TheShippedBindingsLoadCleanAndMoveAndJump) {
+        InputMap& map = CoreManager::GetInputMap();
+        LogRecorder log;
+        map.Reload();
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"InputActions"}), 0u);
+
+        map.SetKey(SDL_SCANCODE_SPACE, true);
+        map.SetKey(SDL_SCANCODE_A, true);
+        map.SetKey(SDL_SCANCODE_UP, true);
+        EXPECT_TRUE(map.IsDown("Jump"_intern));
+        EXPECT_FLOAT_EQ(map.GetAxis("MoveX"_intern), -1.0f);
+        EXPECT_FLOAT_EQ(map.GetAxis("MoveY"_intern), -1.0f);
+        EXPECT_TRUE(CoreManager::GetActionsLibrary().Contains("Jump"_intern));
+    }
+
+    TEST_F(InputMapConfigTest, AChangedConfigRebuildsTheMapAndReleasesAll) {
+        InputMap& map = CoreManager::GetInputMap();
+        map.SetKey(SDL_SCANCODE_SPACE, true);
+        TestTempFolder folder("BagiInputMap");
+        folder.Write("InputActions.xml", R"(<root><actions><item action="Reloaded" key="Space"/></actions></root>)");
+        const ScopedShippedConfig config(Path(folder.PathOf("")));
+
+        ConfigEvents::ConfigChangedEvent::Emit(ConfigNames::inputActions);
+
+        EXPECT_TRUE(map.HasAction("Reloaded"_intern));
+        EXPECT_FALSE(map.HasAction("Jump"_intern));
+        EXPECT_FALSE(map.IsAnyHeld());
+        EXPECT_TRUE(CoreManager::GetActionsLibrary().Contains("Reloaded"_intern));
+    }
+
+}  // namespace BECore::Tests

@@ -32,6 +32,17 @@
 - `Update` gives the window the holder's area (output pixels there, window units to the window; whoever shows the output inside the window, as the editor's viewport does, says where with `SetOutputPlacement`) when it moved. A text input that ended by itself is started again under ImGui (its SDL backend stops the window's text input with its own text boxes); without ImGui the person closed the keyboard, so it blurs. A window that never said text input was on is not read that way. A blur leaves it on while an ImGui text box types.
 - A callback may destroy the holder or move the focus: `UITextInput` reads nothing of a handler after an `On*` call. A steady `Update` allocates nothing.
 
+## Input actions
+
+`InputMap` (`CoreManager::GetInputMap()`, `InputMap.h`) turns keys, mouse buttons and gamepads into named **actions** (down or up) and **axes** (-1 to 1). An action is the one currency: whatever pressed it, the map emits the `InputEvents::ActionEvent` a button sends, with an empty `value`.
+
+`config/InputActions.xml` (`InputActions.h`) holds one source per row; an app's file replaces the engine's whole. `<actions>`: `action` plus one of `key` (SDL scancode name, so a place on the keyboard whatever its layout), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` with `threshold`, whose sign is the direction. `<axes>`: `axis` plus `negativeKey` / `positiveKey`, `negativeButton` / `positiveButton`, or `gamepadAxis` with `deadzone`, the rest of the travel rescaled to the full range. Of the rows of one axis the largest magnitude wins. A bad row is one `LOG_ERROR` and is skipped. The map is rebuilt on `ConfigChangedEvent` of the config, releasing all, and its action names go into `ActionsLibrary`.
+
+- Held state is per physical input and holder (the keyboard apart from the control API, the mouse apart from each finger, each gamepad), so one release does not drop another. All gamepads feed the same actions.
+- `ActionEvent` is emitted when an action goes from up to down: not for a second input of a held one, not on release. Poll `IsDown` for the held state.
+- A feed changes the state first and emits after, so a handler may feed, release or rebuild the map. The map applies no gate: whoever feeds it does.
+- `SetInjectedAction`, `PressAction` and `SetInjectedAxis` work by name, beside the bindings.
+
 ## The point click
 
 `click_at {x, y, space?, button?, which?}` (`InputControl.h`) and `ui_click` move, press and release through `UIInput` at a point, with the pointer `kControlPointerId`, as a person does, and are refused while the scenes are edited (`FailClickWhileEditing`); `space` is `output` pixels or `scene` units mapped by the active scene's last draw. "consumed" says whether a handler took the press; `UIInput::LastPressTaker()` names it (an identity to compare, it may be gone) and `ui_click` answers `takenBy` from it: `element` (its own canvas), `target` (a handler above it: `action` and `value` are empty, the element emitted nothing) or `none`.
@@ -60,4 +71,4 @@
 - Register and unregister inside a handler are safe: a registration joins after the dispatch in progress, an unregistered handler is not called again, not even by that dispatch, and is never called to leave. A handler that unregisters itself while answering `true` starts no capture.
 - **A dispatch allocates nothing:** no container per event; `PointerTracker` holds `kMaxEntries` captures and hovers inline (a further one is refused and the dispatcher then simply holds nothing).
 - `ActionsLibrary` (`CoreManager::GetActionsLibrary()`) is the one list of action names: a component that emits actions adds its own to it, and the editor's action pickers offer what it holds.
-- Tests: `PointerTrackerTest`, `UIInputTest`, `UIInputPointerTest`, `SceneInputOrderTest`, `PointerTargetComponentTest`, `PointerTarget3DTest`, `ClickableComponentTest`, `ClipRectComponentTest`, `FingerPointersTest`, `ClickAtControlTest`, `WheelAtControlTest`, `ImGuiItemIndexTest`, `ImGuiInputEventsTest`, `ImGuiInputControlTest`, `UITextInputTest`.
+- Tests: `PointerTrackerTest`, `UIInputTest`, `UIInputPointerTest`, `SceneInputOrderTest`, `PointerTargetComponentTest`, `PointerTarget3DTest`, `ClickableComponentTest`, `ClipRectComponentTest`, `FingerPointersTest`, `ClickAtControlTest`, `WheelAtControlTest`, `ImGuiItemIndexTest`, `ImGuiInputEventsTest`, `ImGuiInputControlTest`, `UITextInputTest`, `InputMapTest`.

@@ -3,6 +3,7 @@
 #include <BECore/Audio/AudioSettings.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/FieldHelpConfig.h>
+#include <BECore/Input/InputActions.h>
 #include <BECore/Logger/LoggerManager.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Tests/TestList.h>
@@ -44,6 +45,7 @@ namespace BECore::Tests {
                 {"AudioConfig", [](IDeserializer& d) { AudioSettings{}.Deserialize(d); }},
                 {"EditorConfig", [](IDeserializer& d) { EditorConfig{}.Deserialize(d); }},
                 {"FieldHelpConfig", [](IDeserializer& d) { FieldHelpConfig{}.Deserialize(d); }},
+                {"InputActions", [](IDeserializer& d) { InputActions{}.Deserialize(d); }},
                 {"TestsConfig", [](IDeserializer& d) { New<Tests::TestList>()->Deserialize(d); }},
                 {"SDLWindowConfig",
                  [](IDeserializer& d) {
