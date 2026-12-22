@@ -38,12 +38,13 @@ button:hover { background: #3a6; }
 | `data-widget="slider"` | one element with a clicker (`stateLook="false"`) and `UISliderComponent`: `data-bind`, `data-action`, `data-min` / `data-max` / `data-step` |
 | `data-widget="progress"` | `UIProgressBar`: `data-bind`, `data-min`, `data-max`; never takes input |
 | `img` | a `UIElement` with a `UIImageComponent`: `src` = its `sprite`, `object-fit: fill` = `stretch` |
+| a container with `overflow: auto` / `scroll` | `UIScrollView` (`ui-scroll.md`): `display: flex` and the rest are its `layout`, as of any group. `background-image` is reported (a `<div>` around it takes it) |
 | `input` (no `type`, or `type="text"`; another type is reported and read as text) | a `UIElement` with a `UIInputClicker` (`disabled`) and a `UITextFieldComponent` (`ui-text-field.md`): `data-bind`, `data-action` (or `action`), `placeholder`, `maxlength`, `data-filter="digits\|latin\|latin-digits"`, `data-allowed`. The text properties it reads are `color`, `font-size`, `font-family`, `font-weight`; alignment, shadow, outline and overflow are reported, and so is `value` (the value is the bound variable) |
 | element with only text / inline elements (`span`, `p`, `h1`-`h6`, `label`, `b`, `br`...) | a `UIElement` with a `UITextComponent` (white space collapsed, `<br>` a line break); its `background` stays the element's `color` |
 | any other with `background-image` | `UIPanel` |
 | any other | `UIElement` (a group) |
 
-A group takes clicks only with a visible `background` or `pointer-events: auto` (a full-screen wrapper must not swallow the app's clicks); `pointer-events: none` turns it off. Text beside block elements is dropped and reported; an unknown tag is read as `div` and reported; every element needs its end tag. `data-*` attributes standing where nothing reads them are reported.
+A group takes clicks only with a visible `background` or `pointer-events: auto` (a full-screen wrapper must not swallow the app's clicks); `pointer-events: none` turns it off. A scroll view takes the pointer by itself, so only `pointer-events: none` writes `blocksInput="false"` on it. Text beside block elements is dropped and reported; an unknown tag is read as `div` and reported; every element needs its end tag. `data-*` attributes standing where nothing reads them are reported.
 
 ## Cascade and properties
 
@@ -65,7 +66,9 @@ CSS's cascade: `!important`, `style=""`, specificity, source order. Selectors: t
 | `color`, `font-size`, `font-family` (a font path, else a family name, the first of a list), `font-weight`, `text-align`, `vertical-align`, `text-overflow`, `white-space`, `line-height` | `textColor`, `fontSize`, `font` or `fontFamily`, `fontWeight`, `align`, `verticalAlign`, `overflow`, `wrap`, `lineSpacing`. `font-weight`: `normal`, `bold` or 100..900 in steps of 100. A family name is not checked here (the table of `TextConfig.xml` is run-time data): an unknown one is the text's one warning at run time; generic names (`sans-serif`...) mean the default font |
 | `text-shadow: <x> <y> [blur] <color>`, `-be-text-outline: <width> <color>` (`none` clears both) | `textShadow`, `textOutline`: a hard shadow and an outline, paint only. A blur and every shadow after the first are reported (drawn hard / left out). Like `color`, they reach only the elements that get a text component (a label, button or toggle) |
 | `-be-text-fit: shrink`, `-be-min-font-size` | `overflow="AutoFit"`, `minFontSize` |
-| `-be-track-color`, `-be-fill-color`, `-be-thumb-color` | of a toggle, slider, progress bar only |
+| `-be-track-color`, `-be-fill-color`, `-be-thumb-color` | of a toggle, slider, progress bar only; `-be-thumb-color` is also the `thumbColor` of a scroll view's bar |
+| `overflow`, `overflow-x`, `overflow-y`: `auto` \| `scroll`; `visible` is the default | a container becomes a `UIScrollView`, `scrollAxis` from the `-x` / `-y` that scrolls. Where both do (plain `overflow`), the axis the content runs along: the flex `direction`, crossed by `flex-wrap: wrap` (rows that wrap scroll down), vertical without `display: flex`. Reported: two axes asked for by name, `hidden` with no scrolling on the other axis (only a scroll view cuts its content), and scrolling on anything that is not a container. A `@media` or state rule cannot start, stop or turn it |
+| `-be-scroll-snap: none\|start\|center`, `-be-scroll-bar: auto\|always\|never` | `snap`, `scrollBar` of a scroll view (reported on anything else) |
 | `-be-icon-color` | the `tint` of the icon of a button with `data-icon` (not inherited; reported on anything else and on a button without `data-icon`) |
 | `caret-color`, `-be-placeholder-color`, `-be-selection-color`, `-be-focus-color` | `caretColor`, `placeholderColor`, `selectionColor`, `focusColor` of an `input` (not inherited; reported on anything else). The focus look is the field's own: `:focus` is not read |
 | `opacity: <0..1 or %>` | `opacity` (paint only, the element and its subtree; out of range is reported) |
@@ -78,7 +81,7 @@ Lengths px and %; colors `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, a fe
 
 **Theme tokens** (`UIThemes`, `ui-controls.md`): `var(--name)` is read wherever a colour is (`background`, `color`, `border`, `border-color`, the gradient stops, `box-shadow`, `text-shadow`, `-be-*` colours, the state rules) and written as `@name` in the attribute, so the compiled XML is the XML of the same screen with `color="@name"`. **The tokens are not defined in CSS:** they are the engine's table (`config/UIThemes.xml`), so a `--name: ...` declaration is reported like any unknown property, and so is a `var()` with a fallback (`var(--a, red)`), with a bad name, or in a property that is not a colour. A token counts as a visible fill (its theme colour is not known at compile time).
 
-Reported, not understood: `em`, `rem`, `vw`, `vh`, `calc()`, `var()` other than the colour form above, `%` or `/` radii, `inset` shadows, per-side borders, a border style other than `solid` / `none`, `transform` (it is read only as an entry of `transition`), `animation`, `z-index`, `overflow`, `letter-spacing`, `font-weight: bolder` / `lighter` / `450`, `margin` on a non-filling element, `justify-content`, `grid`, attribute selectors, `+`, `~`, other pseudo-classes and elements, `@import`, `@font-face`, `@keyframes`.
+Reported, not understood: `em`, `rem`, `vw`, `vh`, `calc()`, `var()` other than the colour form above, `%` or `/` radii, `inset` shadows, per-side borders, a border style other than `solid` / `none`, `transform` (it is read only as an entry of `transition`), `animation`, `z-index`, `letter-spacing`, `font-weight: bolder` / `lighter` / `450`, `margin` on a non-filling element, `justify-content`, `grid`, attribute selectors, `+`, `~`, other pseudo-classes and elements, `@import`, `@font-face`, `@keyframes`.
 
 ## Limits
 

@@ -23,7 +23,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; the validator and layo
 | `scrollBar` | `Auto` (default), `Always`, `Never` | when the bar shows: while the view moves and a moment after, whenever the content is larger than it, or not at all |
 | `thumbColor` | a colour or a theme token | the fill of the thumb; transparent is a translucent grey |
 
-`blocksInput` is true by default. A list is a stack along the axis; a grid is a wrapping horizontal stack (`wrapChildren="true"`) in a vertical view.
+`blocksInput` is true by default. A list is a stack along the axis; a grid is a wrapping horizontal stack (`wrapChildren="true"`) in a vertical view. In HTML + CSS it is a container with `overflow: auto` (`ui-web.md`).
 
 ## Clipping
 

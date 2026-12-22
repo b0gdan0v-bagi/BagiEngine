@@ -1,9 +1,12 @@
+#include <BECore/Config/StringXmlWriter.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Time/Time.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIDocument.h>
@@ -14,6 +17,7 @@
 #include <BECore/UI/UIPanel.h>
 #include <BECore/UI/UIProgressBar.h>
 #include <BECore/UI/UIScreenContent.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISegmented.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UIStrings.h>
@@ -34,6 +38,7 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/UILayoutMatrix.h>
+#include <Common/UITestSupport.h>
 #include <Common/UITreeCompare.h>
 #include <chrono>
 #include <gtest/gtest.h>
@@ -1246,7 +1251,7 @@ button   { width: 124px; height: 48px; font-size: 24px; }
                                       "#d, #b, #l { -be-fill-color: red; -be-track-color: red; } #p { -be-thumb-color: red; } #d { -be-thumb-color: red; }");
         EXPECT_EQ(compiled->IssuesMentioning("-be-fill-color applies to a toggle, slider or progress bar only"), 1u);
         EXPECT_EQ(compiled->IssuesMentioning("-be-track-color applies to a toggle, slider or progress bar only"), 1u);
-        EXPECT_EQ(compiled->IssuesMentioning("-be-thumb-color applies to a toggle or slider only"), 1u) << "a progress bar has no thumb";
+        EXPECT_EQ(compiled->IssuesMentioning("-be-thumb-color applies to a toggle, slider or scroll view only"), 1u) << "a progress bar has no thumb";
         for (const char* name : {"d", "b", "l", "p"}) {
             EXPECT_FALSE(compiled->Has(name, "fillColor")) << name;
             EXPECT_FALSE(compiled->Has(name, "trackColor")) << name;
@@ -3165,6 +3170,209 @@ button:checked { background: var(--panel); }
         EXPECT_FALSE(compiled->report.HasIssues());
         EXPECT_EQ(Require(compiled->Element("a")).GetComponent<UITransitionComponent>(), nullptr);
         EXPECT_EQ(Require(compiled->Element("b")).GetComponent<UITransitionComponent>(), nullptr) << "a time of 0 is no animation";
+    }
+
+    // ---- scroll views ----------------------------------------------------------------------------------------------------------
+
+    namespace {
+
+        // A page that scrolls down, with a list of cards in it that scrolls sideways, once in HTML + CSS and once as the XML it stands for
+        constexpr const char* kScrollHtml = R"(
+<div id="Page">
+  <div id="Strip">
+    <div id="First" class="card"></div>
+    <div class="card"></div>
+    <div class="card"></div>
+  </div>
+  <div id="Tail"></div>
+</div>)";
+
+        constexpr const char* kScrollCss = R"(
+#Page { width: 400px; height: 300px; display: flex; flex-direction: column; gap: 10px; padding: 10px; overflow: auto; -be-scroll-bar: always; -be-thumb-color: #ff8800 }
+#Strip { width: 380px; height: 100px; display: flex; gap: 8px; overflow: auto; -be-scroll-snap: start }
+.card { width: 150px; height: 100px; background: #333333 }
+#Tail { width: 380px; height: 500px; background: #222222 })";
+
+        constexpr const char* kScrollXml = R"(<ui><elements>
+  <element type="UIScrollView" name="Page" width="400" height="300" layout="Stack" direction="Vertical" spacing="10" padding="10" scrollAxis="Vertical" scrollBar="Always" thumbColor="255,136,0,255">
+    <children>
+      <element type="UIScrollView" name="Strip" width="380" height="100" layout="Stack" direction="Horizontal" spacing="8" scrollAxis="Horizontal" snap="Start">
+        <children>
+          <element type="UIElement" name="First" width="150" height="100" color="51,51,51,255" blocksInput="true"/>
+          <element type="UIElement" width="150" height="100" color="51,51,51,255" blocksInput="true"/>
+          <element type="UIElement" width="150" height="100" color="51,51,51,255" blocksInput="true"/>
+        </children>
+      </element>
+      <element type="UIElement" name="Tail" width="380" height="500" color="34,34,34,255" blocksInput="true"/>
+    </children>
+  </element>
+</elements></ui>)";
+
+        void ExpectSameScroll(const UIElement* expected, const UIElement* actual, const char* name) {
+            ASSERT_TRUE(expected != nullptr && expected->AsScrollView() != nullptr) << name;
+            ASSERT_TRUE(actual != nullptr && actual->AsScrollView() != nullptr) << name;
+            const UIScrollView& xml = *expected->AsScrollView();
+            const UIScrollView& web = *actual->AsScrollView();
+            EXPECT_EQ(xml.scrollAxis, web.scrollAxis) << name;
+            EXPECT_EQ(xml.snap, web.snap) << name;
+            EXPECT_EQ(xml.scrollBar, web.scrollBar) << name;
+            EXPECT_EQ(xml.thumbColor, web.thumbColor) << name;
+        }
+
+    }  // namespace
+
+    TEST_F(UIWebTest, OverflowAutoBuildsTheScrollViewsOfTheXml) {
+        const auto compiled = Compile(kScrollHtml, kScrollCss);
+        ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
+        EXPECT_FALSE(compiled->report.HasIssues()) << compiled->report.issues[0].message.c_str() << " / " << compiled->xml.c_str();
+
+        const UIScreenContent expected = ReadXml(kScrollXml);
+        ExpectSameElements(expected.elements, compiled->content.elements);
+        LaidOut web(compiled->content);
+        LaidOut xml(expected);
+        web.At(1280.0f, 720.0f);
+        xml.At(1280.0f, 720.0f);
+        for (const char* name : {"Page", "Strip"}) {
+            ExpectSameScroll(xml.Find(name), web.Find(name), name);
+        }
+        for (const char* name : {"Page", "Strip", "First", "Tail"}) {
+            SCOPED_TRACE(name);
+            ExpectSameRect(xml.Find(name), web.Find(name), name);
+        }
+    }
+
+    TEST_F(UIWebTest, TheAxisOfAScrollViewFollowsOverflowAndTheFlexDirection) {
+        const auto compiled =
+            Compile(R"(<div id="plain"></div><div id="row"></div><div id="grid"></div><div id="column"></div><div id="columns"></div><div id="x"></div><div id="y"></div><div id="cross"></div>)"
+                    R"(<div id="reset"></div>)",
+                    "#plain { overflow: scroll } #row { display: flex; overflow: auto } #grid { display: flex; flex-wrap: wrap; overflow: auto }"
+                    "#column { display: flex; flex-direction: column; overflow: auto } #columns { display: flex; flex-direction: column; flex-wrap: wrap; overflow: auto }"
+                    "#x { overflow-x: auto } #y { display: flex; overflow-y: auto } #cross { overflow-x: hidden; overflow-y: auto }"
+                    "#reset { overflow-x: auto; overflow: visible }");
+        EXPECT_FALSE(compiled->report.HasIssues()) << compiled->report.issues[0].message.c_str();
+        for (const auto& [name, axis] : {Pair<const char*, const char*>{"plain", "Vertical"},
+                                         {"row", "Horizontal"},
+                                         {"grid", "Vertical"},
+                                         {"column", "Vertical"},
+                                         {"columns", "Horizontal"},
+                                         {"x", "Horizontal"},
+                                         {"y", "Vertical"},
+                                         {"cross", "Vertical"}}) {
+            EXPECT_EQ(compiled->Attr(name, "type"), "UIScrollView") << name;
+            EXPECT_EQ(compiled->Attr(name, "scrollAxis"), axis) << name;
+        }
+        EXPECT_EQ(compiled->Attr("reset", "type"), "UIElement") << "a later shorthand drops the longhand";
+        EXPECT_FALSE(compiled->Has("reset", "scrollAxis"));
+    }
+
+    TEST_F(UIWebTest, OnlyPointerEventsNoneLetsAClickThroughAScrollView) {
+        const auto compiled = Compile(R"(<div id="a"></div><div id="b"></div>)", "div { overflow: auto } #b { pointer-events: none }");
+        EXPECT_FALSE(compiled->Has("a", "blocksInput")) << "a scroll view takes the pointer by itself, with no background";
+        EXPECT_EQ(compiled->Attr("b", "blocksInput"), "false");
+    }
+
+    TEST_F(UIWebTest, OverflowThatNoScrollViewCanHonourIsReported) {
+        const auto hidden = Compile(R"(<div id="d"></div>)", "#d { overflow: hidden }");
+        EXPECT_EQ(hidden->IssuesMentioning("overflow: hidden is not supported"), 1u);
+        EXPECT_EQ(hidden->Attr("d", "type"), "UIElement");
+
+        const auto both = Compile(R"(<div id="d"></div>)", "#d { overflow-x: auto; overflow-y: scroll }");
+        EXPECT_EQ(both->IssuesMentioning("a scroll view moves along one axis"), 1u);
+        EXPECT_EQ(both->Attr("d", "scrollAxis"), "Vertical");
+
+        const auto others = Compile(R"(<button id="b">B</button><img id="i" src="x"><input id="n"><span id="s">S</span><div id="t">text only</div>)"
+                                    R"(<div id="w" data-widget="slider"></div><div id="g" data-widget="segmented"></div>)",
+                                    "button, img, input, span, div { overflow: auto } #g { display: flex }");
+        for (const char* tag : {"<button>", "<img>", "<input>", "<span>", "<div>"}) {
+            EXPECT_EQ(others->IssuesMentioning(Format("overflow is left out on a {}", tag).c_str()), 1u) << tag;
+        }
+        for (const char* name : {"b", "i", "n", "s", "t", "w", "g"}) {
+            EXPECT_NE(others->Attr(name, "type"), "UIScrollView") << name;
+            EXPECT_FALSE(others->Has(name, "scrollAxis")) << name;
+        }
+
+        const auto body = Compile(R"(<body><div id="d"></div></body>)", "body { overflow: auto }");
+        EXPECT_EQ(body->IssuesMentioning("overflow does not apply to <body>"), 1u);
+
+        const auto stray = Compile(R"(<div id="d"></div>)", "#d { -be-scroll-snap: start; -be-scroll-bar: never }");
+        EXPECT_EQ(stray->IssuesMentioning("apply to a scroll view only"), 1u);
+        EXPECT_FALSE(stray->Has("d", "snap") || stray->Has("d", "scrollBar"));
+
+        const auto image = Compile(R"(<div id="d"></div>)", "#d { overflow: auto; background-image: url(Plate) }");
+        EXPECT_EQ(image->IssuesMentioning("background-image is not drawn by a scroll view"), 1u);
+        EXPECT_FALSE(image->Has("d", "sprite"));
+
+        const auto bad = Compile(R"(<div id="d"></div>)", "#d { overflow: clip; -be-scroll-snap: end; -be-scroll-bar: thin }");
+        for (const char* declaration : {"'overflow: clip'", "'-be-scroll-snap: end'", "'-be-scroll-bar: thin'"}) {
+            EXPECT_EQ(bad->IssuesMentioning(Format("{} is not understood", declaration).c_str()), 1u) << declaration;
+        }
+    }
+
+    TEST_F(UIWebTest, AVariantOrAStateThatWouldChangeTheScrollingIsReported) {
+        const auto compiled =
+            Compile(R"(<div id="list"></div><div id="group"></div><button id="b">B</button>)", "#list { overflow: auto } button:hover { overflow: auto }"
+                                                                                               "@media (orientation: portrait) { #list { -be-scroll-snap: start } #group { overflow: auto } }");
+        EXPECT_EQ(compiled->IssuesMentioning("@media changes 'scrollAxis'"), 1u) << "the group would have to become a scroll view";
+        EXPECT_EQ(compiled->IssuesMentioning("@media changes 'snap'"), 1u);
+        EXPECT_EQ(compiled->IssuesMentioning("not 'scrollAxis' of a <button>"), 1u);
+        EXPECT_FALSE(compiled->Has("group", "scrollAxis"));
+    }
+
+    /// A canvas of the elements a page compiles to
+    class UIWebScrollTest : public UISceneFixture {
+    protected:
+        void SetUp() override {
+            UISceneFixture::SetUp();
+            CoreManager::GetTime().Reset();
+        }
+
+        void TearDown() override {
+            UISceneFixture::TearDown();
+            CoreManager::GetTime().Reset();
+        }
+
+        void Load(const Compiled& compiled) {
+            StringXmlWriter elements;
+            compiled.document.document_element().child("elements").print(elements, "", pugi::format_raw);
+            ASSERT_NO_FATAL_FAILURE(LoadScene(Format(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Hud"><components>)"
+                                                     R"(<component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">{}</component>)"
+                                                     R"(</components></node></nodes></scene></scenes></SceneManager>)",
+                                                     elements.text.c_str())));
+            ASSERT_TRUE(_canvas);
+            Draw();
+        }
+
+        void Turn(float x, float y, float dx, float dy) {
+            SDL_MouseWheelEvent event{};
+            event.type = SDL_EVENT_MOUSE_WHEEL;
+            event.mouse_x = x;
+            event.mouse_y = y;
+            event.x = dx;
+            event.y = dy;
+            CoreManager::GetUIInput().DispatchMouseWheel(event);
+            // a glide of the wheel runs on game time, over the draws
+            constexpr int kFrames = 8;
+            constexpr double kFrame = 1.0 / 64.0;
+            for (int i = 0; i < kFrames; ++i) {
+                CoreManager::GetTime().Advance(kFrame);
+                Draw();
+            }
+        }
+    };
+
+    TEST_F(UIWebScrollTest, TheWheelScrollsTheListsOfACompiledPage) {
+        const auto compiled = Compile(kScrollHtml, kScrollCss);
+        ASSERT_NO_FATAL_FAILURE(Load(*compiled));
+        UIScrollView* page = El("Page").AsScrollView();
+        UIScrollView* strip = El("Strip").AsScrollView();
+        ASSERT_TRUE(page != nullptr && strip != nullptr);
+
+        Turn(200.0f, 60.0f, 1.0f, 0.0f);
+        EXPECT_GT(strip->GetOffset(), 0.0f) << "the list takes the sideways wheel";
+        EXPECT_EQ(page->GetOffset(), 0.0f);
+
+        Turn(200.0f, 200.0f, 0.0f, -1.0f);
+        EXPECT_GT(page->GetOffset(), 0.0f);
     }
 
 }  // namespace BECore::Tests
