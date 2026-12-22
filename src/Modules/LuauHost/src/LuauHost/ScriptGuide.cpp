@@ -24,6 +24,21 @@ namespace BECore {
                                           "Call script_guide with `type` for the types of the fields and the methods of one of these, or of a type they name.\n\n"
                                           "### Roots of `bagi.root(name)`\n\n";
         constexpr StringView kEventsHead = "\n### Global events of `self:on(name, handler)`, with the fields of `event`\n\n";
+        constexpr StringView kInputHead = "\n### The action map: `input` is what is held, and a press is the event `ActionEvent`\n\n";
+        /// The annotations of the global `input`, the same bytes `tools/schema/schema_to_luals.py` writes
+        constexpr StringView kInputLibrary = R"(---@class inputlib
+input = {}
+
+---Whether the action is held.
+---@param action string
+---@return boolean
+function input:down(action) end
+
+---The value of the axis, from -1 to 1.
+---@param axis string
+---@return number
+function input:axis(axis) end
+)";
         /// The paths are here because the type stubs name `style` and a colour as `any`
         constexpr StringView kElementsHead =
             "\n### Elements of a canvas (`UICanvasComponent.elements`, no nodes)\n\n"
@@ -35,6 +50,7 @@ namespace BECore {
         /// A root has a type only while it resolves to an object, which the game's does not while the scene is edited
         constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IApp names the apps)";
         constexpr StringView kNoFields = "(no fields)";
+        constexpr StringView kNoNames = "(none)";
 
         constexpr StringView kAny = "any";
         constexpr StringView kSelfParameter = "self";
@@ -321,7 +337,16 @@ namespace BECore {
             AppendFactoryFields(text, schema, kElementComponentBase, types);
         }
 
-        String Index(const SchemaAnswer& schema, const TypeMap& types) {
+        String NameList(Span<const PoolString> names) {
+            String list;
+            for (const PoolString name : names) {
+                list += list.empty() ? "" : ", ";
+                Append(list, name.ToStringView());
+            }
+            return list.empty() ? String(kNoNames) : list;
+        }
+
+        String Index(const SchemaAnswer& schema, const TypeMap& types, Span<const PoolString> actions, Span<const PoolString> axes) {
             String text(kRootsHead);
             for (const TypeSchemaRoot& root : schema.roots) {
                 const StringView type = root.type ? root.type->View() : StringView();
@@ -332,6 +357,9 @@ namespace BECore {
                 text += "- {}: {}\n"_format(event.name.View(), FieldNames(event.name.View(), types));
             }
             // Before the components: the cut of a long index is at its end
+            Append(text, kInputHead);
+            Append(text, kInputLibrary);
+            text += "\nActions: {}\nAxes: {}\n"_format(NameList(actions), NameList(axes));
             if (types.contains(kCanvasType)) {
                 AppendElements(text, schema, types);
             }
@@ -352,13 +380,13 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<String, ControlError> MakeScriptGuide(const SchemaAnswer& schema, StringView type) {
+    std::expected<String, ControlError> MakeScriptGuide(const SchemaAnswer& schema, StringView type, Span<const PoolString> actions, Span<const PoolString> axes) {
         TypeMap types;
         for (const TypeSchemaEntry& entry : schema.types) {
             types[entry.name.View()] = &entry;
         }
         if (type.empty()) {
-            return Limited(Index(schema, types));
+            return Limited(Index(schema, types, actions, axes));
         }
 
         const Vector<const TypeSchemaEntry*> chain = Chain(type, types);

@@ -173,6 +173,8 @@ namespace BECore::Tests {
         ASSERT_TRUE(index.IsOk()) << index.ErrorMessage().c_str();
         const String listed = StringOf(index.Result(), "text");
         EXPECT_NE(listed.find("\n- ScriptComponent: script, error\n"), String::npos) << listed.c_str();
+        // The names of the map of this program, from the engine's InputActions config
+        EXPECT_NE(listed.find("\nActions: Jump\nAxes: MoveX, MoveY\n"), String::npos) << listed.c_str();
         EXPECT_EQ(StringOf(Call("script_guide", R"({"type":""})").Result(), "text"), listed);
         // The elements of a canvas are reached through what the index says of them
         EXPECT_NE(listed.find("\n- UITextComponent: text, "), String::npos) << listed.c_str();

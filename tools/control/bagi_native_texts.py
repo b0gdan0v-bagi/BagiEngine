@@ -67,7 +67,7 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_set": Text(
         "Writes one field of a component; the scene stays unsaved.",
-        {"node": NODE, "component": "e.g. TransformComponent", "index": INDEX, "path": FIELD_PATH},
+        {"node": NODE, "path": FIELD_PATH},
     ),
     "scene_set_node": Text("Sets a node's draw layer; a higher one is drawn above.", {"node": NODE}),
     "scene_add_node": Text(
@@ -85,17 +85,17 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_add_component": Text(
         "Adds a component with default fields.",
-        {"node": NODE, "component": "a creatable type, from list_types"},
+        {"node": NODE, "component": "from list_types"},
         next="scene_set writes its fields, scene_get reads them.",
     ),
-    "scene_remove_component": Text("Removes a component of a node by its type.", {"node": NODE, "index": INDEX}),
+    "scene_remove_component": Text("Removes a component of a node by its type.", {"node": NODE}),
     "scene_list_insert": Text(
         "Inserts a default element into a list of a component.",
         {"node": NODE, "index": INDEX, "path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several"},
     ),
     "scene_list_remove": Text(
         "Removes an element of a list of a component.",
-        {"node": NODE, "index": INDEX, "path": LIST_PATH, "at": "position from 0"},
+        {"node": NODE, "at": "position from 0"},
     ),
     "scene_snapshot": Text(
         "Reads a node and all below it as exact JSON, to edit and give to scene_put.",
@@ -105,8 +105,8 @@ TEXTS: dict[str, Text] = {
         "Makes a node and all below it match an edited snapshot, all or nothing.",
         {"node": "path or id; null is the scene root", "snapshot": "from scene_snapshot"},
     ),
-    "undo": Text("Undoes steps of the scene's history, or of a document's.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
-    "redo": Text("Redoes undone steps of the scene's history, or of a document's.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
+    "undo": Text("Undoes steps of the scene's history, or of a document's.", {"steps": "default 1", "document": DOCUMENT + "; none: the scene"}),
+    "redo": Text("Redoes undone steps of the scene's history, or of a document's.", {"steps": "default 1", "document": DOCUMENT + "; none: the scene"}),
     "history": Text("Lists the newest history steps of the scene, or of a document.", {"limit": "default 50", "document": DOCUMENT + "; none: the scene"}),
     "scene_save": Text("Writes the active scene to its file."),
     "content_validate": Text(
@@ -122,16 +122,15 @@ TEXTS: dict[str, Text] = {
         {"path": "as doc_list gives it"},
         next="The row's id is the `document` of doc_get and doc_set.",
     ),
-    "doc_get": Text("Reads one value of a document.", {"document": DOCUMENT, "path": FIELD_PATH, "node": DOC_NODE, "index": INDEX}),
-    "doc_set": Text("Writes one value of a document; in memory until doc_save.", {"document": DOCUMENT, "path": FIELD_PATH, "node": DOC_NODE, "index": INDEX}),
+    "doc_get": Text("Reads one value of a document.", {"path": FIELD_PATH, "node": DOC_NODE}),
+    "doc_set": Text("Writes one value of a document; in memory until doc_save.", {"node": DOC_NODE}),
     "doc_put": Text(
         "Replaces a value, object, list or element of a document by JSON.",
-        {"document": DOCUMENT, "value": "JSON as doc_snapshot shows it", "node": FILE_NODE, "component": FILE_COMPONENT},
+        {"value": "JSON as doc_snapshot shows it", "node": FILE_NODE, "component": FILE_COMPONENT},
     ),
     "doc_list_insert": Text(
         "Adds an element to a list of a document.",
         {
-            "document": DOCUMENT,
             "path": DOC_LIST_PATH,
             "at": "position from 0; none: the end",
             "type": "class, for a list of several",
@@ -142,10 +141,10 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_list_remove": Text(
         "Removes an element of a list of a document.",
-        {"document": DOCUMENT, "path": DOC_LIST_PATH, "at": "position from 0", "node": FILE_NODE, "component": FILE_COMPONENT},
+        {"at": "position from 0"},
     ),
-    "doc_snapshot": Text("Reads a document, or what an address names, as JSON.", {"document": DOCUMENT, "node": DOC_NODE}),
-    "doc_save": Text("Writes a document's unsaved edits to its file.", {"document": DOCUMENT}),
+    "doc_snapshot": Text("Reads a document, or what an address names, as JSON.", {"node": DOC_NODE}),
+    "doc_save": Text("Writes a document's unsaved edits to its file."),
     "list_types": Text(
         "Lists type names in tiers: groups with no argument, rows with `base` or `query`.",
         {
@@ -199,7 +198,7 @@ TEXTS: dict[str, Text] = {
     "editor_panel_set": Text("Sets one field of an open panel, as typing does."),
     "job_status": Text(
         "Reads a job of editor_command: state, progress, lines, result.",
-        {"wait": "seconds to wait for the end, instead of looping"},
+        {"wait": "seconds to wait for the end"},
     ),
     "job_cancel": Text("Asks a job to cancel."),
     "job_list": Text("Lists the jobs, the running first."),
@@ -220,10 +219,14 @@ TEXTS: dict[str, Text] = {
         "Clicks a point of the playing app.",
         {"space": "output (default, as outputRect) or scene units", "button": "left (default), right or middle"},
     ),
+    "key_down": Text("Holds a key of the playing app until key_up.", {"key": "Space, Left, A"}),
+    "key_up": Text("Releases a key."),
+    "input_action": Text("Presses or holds an action, or sets an axis, by name.", {"state": "press (default), down, up", "value": "axis: -1 to 1"}),
+    "input_state": Text("The mapped actions and axes, held or not."),
     "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(
         "Warnings and errors logged since a mark.",
-        {"mark": "from log_mark; 0 is the start", "level": "\"warning\" (warnings and errors) or \"error\""},
+        {"mark": "from log_mark; 0 is the start", "level": "warning (default) or error"},
     ),
     "guide": Text(
         "How to use these tools; read it first.",

@@ -13,7 +13,7 @@ namespace BECore {
     class LuauGuard;
 
     /**
-     * @brief The global `bagi` and the object values of one Lua state, over a script host
+     * @brief The globals `bagi` and `input` and the object values of one Lua state; `bagi` is over a script host, `input` over `CoreManager::GetInputMap()`
      *
      * Every Lua function of it is `Shell` around a member that returns the number of its results, or `kRaise` with the message
      * pushed. The VM is built with `LUA_USE_LONGJMP`, so `lua_error` jumps over destructors: only the shell, which holds nothing,
@@ -74,6 +74,11 @@ namespace BECore {
         int NewIndex(lua_State* state);
         /// A method of an object: the name is the upvalue of the function, so it is looked up in the type the object has now
         int Invoke(lua_State* state);
+
+        /// `input:down(action)`
+        int InputDown(lua_State* state);
+        /// `input:axis(name)`
+        int InputAxis(lua_State* state);
 
         /// `self:component(type)`: the number of the instance is the upvalue
         int Component(lua_State* state);

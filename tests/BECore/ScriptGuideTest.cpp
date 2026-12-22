@@ -137,7 +137,9 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(ScriptGuideTest, TheIndexNamesTheRootsTheEventsAndTheComponentsWithTheFieldsAScriptSees) {
-        const auto text = MakeScriptGuide(MakeSchema(), "");
+        const Array<PoolString, 2> actions = {"Jump"_intern, "Fire"_intern};
+
+        const auto text = MakeScriptGuide(MakeSchema(), "", actions);
 
         ASSERT_TRUE(text.has_value());
         EXPECT_EQ(*text, "## This app's API\n"
@@ -153,6 +155,24 @@ namespace BECore::Tests {
                          "\n"
                          "- ActionEvent: action, value\n"
                          "- TickEvent: (no fields)\n"
+                         "\n"
+                         "### The action map: `input` is what is held, and a press is the event `ActionEvent`\n"
+                         "\n"
+                         "---@class inputlib\n"
+                         "input = {}\n"
+                         "\n"
+                         "---Whether the action is held.\n"
+                         "---@param action string\n"
+                         "---@return boolean\n"
+                         "function input:down(action) end\n"
+                         "\n"
+                         "---The value of the axis, from -1 to 1.\n"
+                         "---@param axis string\n"
+                         "---@return number\n"
+                         "function input:axis(axis) end\n"
+                         "\n"
+                         "Actions: Jump, Fire\n"
+                         "Axes: (none)\n"
                          "\n"
                          "### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n"
                          "\n"

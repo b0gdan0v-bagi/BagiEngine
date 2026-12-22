@@ -93,6 +93,12 @@ def test_every_root_is_an_overload_of_bagi_root(stubs):
     assert expected in stubs
 
 
+def test_the_input_library_is_declared(stubs):
+    # The names a script calls (LuauBinding.cpp); the bytes are held to ScriptGuide.cpp's by the MCP smoke
+    for line in ("---@class inputlib", "input = {}", "function input:down(action) end", "function input:axis(axis) end"):
+        assert line in lines_of(stubs)
+
+
 def test_the_order_of_types_and_roots_does_not_show(script_schema, stubs):
     script_schema["types"].reverse()
     script_schema["roots"].reverse()

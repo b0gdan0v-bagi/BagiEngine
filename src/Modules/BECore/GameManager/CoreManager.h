@@ -33,6 +33,7 @@ namespace BECore {
     struct FramePlan;
     struct FrameSources;
     class FrameStatsCollector;
+    class InputMap;
     class PlayPause;
     class AppLifecycle;
     class Device;
@@ -260,6 +261,11 @@ namespace BECore {
             return *GetInstance()._uiInput;
         }
 
+        /// The held actions and axes of the keys, the mouse and the gamepads (`Input/InputMap.h`). Main thread only
+        static InputMap& GetInputMap() {
+            return *GetInstance()._inputMap;
+        }
+
         /// The action names of the components (`Input/ActionsLibrary.h`). Main thread only
         static ActionsLibrary& GetActionsLibrary() {
             return *GetInstance()._actionsLibrary;
@@ -402,6 +408,7 @@ namespace BECore {
         UniquePtr<UIThemes> _uiThemes;
         UniquePtr<TutorialHub> _tutorials;
         UniquePtr<ActionsLibrary> _actionsLibrary;  // before _sceneManager: the components of the scenes add to it
+        UniquePtr<InputMap> _inputMap;              // after _actionsLibrary, which its names go into, and before _sceneManager, whose components read it
         IntrusivePtr<SceneManager> _sceneManager;
         UniquePtr<DrawWriteLedger> _drawWriteLedger;  // after _sceneManager: the elements it holds go as those of the scenes do
         UniquePtr<ShaderCache> _shaderCache;          // before _shaderLibrary: the library keeps a pointer to it

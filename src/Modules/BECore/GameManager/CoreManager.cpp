@@ -28,6 +28,8 @@
 #include <BECore/Input/ActionsLibrary.h>
 #include <BECore/Input/ImGuiInputControl.h>
 #include <BECore/Input/InputControl.h>
+#include <BECore/Input/InputMap.h>
+#include <BECore/Input/InputMapControl.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Logger/LoggerManager.h>
@@ -120,7 +122,7 @@ namespace BECore {
           _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
           _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()),
-          _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
+          _inputMap(MakeUnique<InputMap>()), _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
           _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
           _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
           _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
@@ -229,6 +231,7 @@ namespace BECore {
         _uiEnvironment->Initialize();
         _uiStrings->Initialize();
         _uiThemes->Initialize();
+        _inputMap->Reload();
         _audioManager->Initialize();
 
         _controlService->SetPause(_pause.get());
@@ -264,6 +267,7 @@ namespace BECore {
         RegisterContentValidateControl(*_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, _contentDocuments.get(), _editorDocuments.get(),
                                                           editorRuns, listScenes, [] { return &GetFontAtlasLibrary().GetSettings(); }});
         RegisterInputControl(*_controlService);
+        RegisterInputMapControl(*_controlService, *_inputMap);
         RegisterImGuiInputControl(*_controlService);
         RegisterProfilerControl(*_controlService);
         RegisterPoolStringsControl(*_controlService, *_poolStringMonitor);
@@ -435,8 +439,9 @@ namespace BECore {
         sources.eventsPending = waiter != nullptr && waiter->HasPending();
         sources.workPending = _pause->IsStepDue() || _controlService->HasQueuedRequests() || _clipboard->HasPending() || (tasksRun && tasks.HasQueuedWork());
         // A fade moves by the frame time, of which a paused game has none
-        sources.fullRate = _controlService->HasPendingCall() || (!paused && _audioManager->IsFadingMusic());
         sources.gamePaused = editing || paused;
+        // A game that polls a held input moves with no event to wake the loop
+        sources.fullRate = _controlService->HasPendingCall() || (!paused && _audioManager->IsFadingMusic()) || (!sources.gamePaused && _inputMap->IsAnyHeld());
         if (tasksRun) {
             sources.wallDeadline = tasks.GetNextWallDeadline();
         }

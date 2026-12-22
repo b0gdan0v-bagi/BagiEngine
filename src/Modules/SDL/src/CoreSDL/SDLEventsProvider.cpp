@@ -3,6 +3,7 @@
 #include <BECore/Clipboard/Clipboard.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/MainWindow/IMainWindow.h>
@@ -19,6 +20,9 @@ namespace BECore {
     namespace {
 
         constexpr float kNeutralDensity = 1.0f;
+
+        // SDL_gamepad.h suggests it: a stick at rest reports up to this much, which is not the person's input
+        constexpr int kRestingStick = 8000;
 
         // The Play run mode has no ImGui context at all, and ImGui::GetIO() needs one.
         bool IsMouseCapturedByUI() {
@@ -108,13 +112,18 @@ namespace BECore {
             return true;
         }
 
-        /// A key is the person's input whoever takes it: the idle time of the decorative loops starts again (pointers say it in UIInput)
-        void NoteKeyInput() {
+        /// A key or a gamepad is the person's input whoever takes it: the idle time of the decorative loops starts again (pointers say it in UIInput)
+        void NoteDeviceInput() {
             CoreManager::GetFrameDemand().NoteInput(std::chrono::steady_clock::now());
         }
 
         bool IsBackKey(const SDL_KeyboardEvent& key) {
             return key.key == SDLK_AC_BACK;
+        }
+
+        /// A release the gates keep from the game still reaches the held state, so nothing stays down
+        void ReleaseMouseButton(uint8_t button, uint32_t which) {
+            CoreManager::GetInputMap().SetMouseButton(button, which, false);
         }
 
         UITextInput& TextInput() {
@@ -191,6 +200,7 @@ namespace BECore {
             LOG_WARNING("SDL events: no watch for the app events ({}), background and low memory go unnoticed", SDL_GetError());
         }
         _frameWaiter.Attach();
+        StartGamepads();
         _isInitialized = true;
         return true;
     }
@@ -199,9 +209,59 @@ namespace BECore {
         if (_isInitialized) {
             SDL_RemoveEventWatch(&OnAppEvent, nullptr);
             _frameWaiter.Detach();
+            StopGamepads();
         }
         _isInitialized = false;
         _fingers = FingerPointers();
+    }
+
+    void SDLEventsProvider::StartGamepads() {
+        // No device without a screen, so such a run is the same with a pad plugged in; pushed events are handled anyway
+        const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+        if (!window || window->IsHeadless()) {
+            return;
+        }
+        _ownsGamepadSubsystem = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+        if (!_ownsGamepadSubsystem) {
+            LOG_WARNING("SDL events: no gamepads ({})", SDL_GetError());
+        }
+    }
+
+    void SDLEventsProvider::StopGamepads() {
+        if (!_ownsGamepadSubsystem) {
+            return;
+        }
+        // SDL_Quit() of the window closes the pads itself, and a handle must not be closed after it
+        if (SDL_WasInit(SDL_INIT_GAMEPAD) != 0) {
+            for (SDL_Gamepad* const gamepad : _gamepads) {
+                SDL_CloseGamepad(gamepad);
+            }
+            SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        }
+        _gamepads.clear();
+        _ownsGamepadSubsystem = false;
+    }
+
+    void SDLEventsProvider::OpenGamepad(SDL_JoystickID id) {
+        // SDL counts each open of one pad, so a second one here would keep it open after the close
+        const bool isOpen = eastl::any_of(_gamepads.begin(), _gamepads.end(), [id](SDL_Gamepad* gamepad) { return SDL_GetGamepadID(gamepad) == id; });
+        if (!_ownsGamepadSubsystem || isOpen) {
+            return;
+        }
+        if (SDL_Gamepad* const gamepad = SDL_OpenGamepad(id)) {
+            _gamepads.push_back(gamepad);
+        } else {
+            LOG_WARNING("SDL events: cannot open the gamepad {} ({})", id, SDL_GetError());
+        }
+    }
+
+    void SDLEventsProvider::CloseGamepad(SDL_JoystickID id) {
+        CoreManager::GetInputMap().RemoveGamepad(id);
+        const auto it = eastl::find_if(_gamepads.begin(), _gamepads.end(), [id](SDL_Gamepad* gamepad) { return SDL_GetGamepadID(gamepad) == id; });
+        if (it != _gamepads.end()) {
+            SDL_CloseGamepad(*it);
+            _gamepads.erase(it);
+        }
     }
 
     void SDLEventsProvider::ProcessEvents() {
@@ -212,7 +272,7 @@ namespace BECore {
 #ifdef __EMSCRIPTEN__
         // Before SDL's events: what was typed before a click of this frame belongs to the field the click may leave
         if (PollWebTextInput(TextInput(), KeyboardReachesGame())) {
-            NoteKeyInput();
+            NoteDeviceInput();
         }
 #endif
 
@@ -241,8 +301,11 @@ namespace BECore {
                 break;
 
             case SDL_EVENT_MOUSE_BUTTON_UP:
+                // A duplicate of a finger releases too: the editor viewport presses with the id of the synthesized touch, and no other event releases that
                 if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.button.which)) {
                     CoreManager::GetUIInput().DispatchMouseButtonUp(InOutputPixels(sdlEvent.button));
+                } else {
+                    ReleaseMouseButton(sdlEvent.button.button, sdlEvent.button.which);
                 }
                 break;
 
@@ -269,7 +332,7 @@ namespace BECore {
             // Back is the app's (AppLifecycle), whatever has the keyboard and whether the game is paused: a phone has no other way out.
             // A focused text field takes it first, as the keyboard of a phone is closed before the screen is left
             case SDL_EVENT_KEY_DOWN:
-                NoteKeyInput();
+                NoteDeviceInput();
                 if (IsBackKey(sdlEvent.key)) {
                     if (sdlEvent.key.repeat) {
                         break;
@@ -282,9 +345,7 @@ namespace BECore {
                     break;
                 }
                 if (KeyboardReachesGame()) {
-                    if (!TextInput().DispatchKeyDown(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat)) {
-                        SDLEvents::KeyDownEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat);
-                    }
+                    CoreManager::GetInputMap().DispatchKeyDown(sdlEvent.key.scancode, sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat);
                     // A focused field takes the text of the paste too (it listens for the PasteEvent)
                     if (IsPasteShortcut(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat)) {
                         CoreManager::GetClipboard().RequestPaste();  // answered by Clipboard::Update() after this frame's input
@@ -293,15 +354,19 @@ namespace BECore {
                 break;
 
             case SDL_EVENT_KEY_UP:
-                NoteKeyInput();
-                if (!IsBackKey(sdlEvent.key) && KeyboardReachesGame()) {
-                    SDLEvents::KeyUpEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod);
+                NoteDeviceInput();
+                if (!IsBackKey(sdlEvent.key)) {
+                    if (KeyboardReachesGame()) {
+                        CoreManager::GetInputMap().DispatchKeyUp(sdlEvent.key.scancode, sdlEvent.key.key, sdlEvent.key.mod);
+                    } else {
+                        CoreManager::GetInputMap().SetKey(sdlEvent.key.scancode, false);
+                    }
                 }
                 break;
 
             // A phone's keyboard may send text and no key at all
             case SDL_EVENT_TEXT_INPUT:
-                NoteKeyInput();
+                NoteDeviceInput();
                 if (KeyboardReachesGame() && !TextInput().DispatchText(TextOf(sdlEvent.text.text))) {
                     SDLEvents::TextInputEvent::Emit(TextOf(sdlEvent.text.text));
                 }
@@ -309,11 +374,42 @@ namespace BECore {
 
             // Only a text field shows a composition: game code has no event for it
             case SDL_EVENT_TEXT_EDITING:
-                NoteKeyInput();
+                NoteDeviceInput();
                 if (KeyboardReachesGame()) {
                     TextInput().DispatchTextEditing(TextOf(sdlEvent.edit.text));
                 }
                 break;
+
+            // A pad is opened whatever the gates say, else one plugged in during a pause would stay mute
+            case SDL_EVENT_GAMEPAD_ADDED:
+                OpenGamepad(sdlEvent.gdevice.which);
+                break;
+
+            case SDL_EVENT_GAMEPAD_REMOVED:
+                CloseGamepad(sdlEvent.gdevice.which);
+                break;
+
+            // A gamepad is gated by the pause and the editing only: ImGui's capture is about the keyboard and the mouse
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                NoteDeviceInput();
+                if (!DropsGameInput()) {
+                    CoreManager::GetInputMap().SetGamepadButton(sdlEvent.gbutton.which, static_cast<SDL_GamepadButton>(sdlEvent.gbutton.button), true);
+                }
+                break;
+
+            case SDL_EVENT_GAMEPAD_BUTTON_UP:
+                CoreManager::GetInputMap().SetGamepadButton(sdlEvent.gbutton.which, static_cast<SDL_GamepadButton>(sdlEvent.gbutton.button), false);
+                break;
+
+            // Under the gate the axis rests in the map: SDL sends a motion only on a change, so a dropped one would leave the old deflection
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+                if (std::abs(sdlEvent.gaxis.value) > kRestingStick) {
+                    NoteDeviceInput();
+                }
+                const float value = DropsGameInput() ? 0.0f : static_cast<float>(sdlEvent.gaxis.value) / SDL_JOYSTICK_AXIS_MAX;
+                CoreManager::GetInputMap().SetGamepadAxis(sdlEvent.gaxis.which, static_cast<SDL_GamepadAxis>(sdlEvent.gaxis.axis), value);
+                break;
+            }
 
             case SDL_EVENT_WINDOW_RESIZED:
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
@@ -402,6 +498,8 @@ namespace BECore {
                 }
                 if (MouseReachesGame()) {
                     input.DispatchMouseButtonUp(ButtonOf(finger, *which, *place, false));
+                } else {
+                    ReleaseMouseButton(SDL_BUTTON_LEFT, *which);
                 }
                 // SDL sends no leave for a lifted finger, and its place is reused by the next one
                 input.EndHover(*which);

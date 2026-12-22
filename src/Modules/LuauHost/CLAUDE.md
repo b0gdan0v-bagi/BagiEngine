@@ -2,7 +2,7 @@
 
 The one code that includes a header of the vendored Luau (`src/Modules/Luau`). It turns Luau values into `ScriptValue` and back over `IScriptHost` and holds no reflection rule: handles, writes, calls, codes and lifetimes are those of `BECore/Scripting/CLAUDE.md`. Public headers only declare `lua_State`. `be_link_engine` links it whole into every executable.
 
-`LuauVm` owns one state over a borrowed host: `Run(chunk, source)`, `CallGlobal(name)`, `SetGlobal(name, handle)` (how C++ gives a script an object it attached) and the script classes below. A script reaches `bagi` and the frozen standard library ("The sandbox") within the budgets of "Limits". `print` writes to the engine log, not to stdout. A compile or run error is a value; no script text may make the VM panic or assert. Main thread.
+`LuauVm` owns one state over a borrowed host: `Run(chunk, source)`, `CallGlobal(name)`, `SetGlobal(name, handle)` (how C++ gives a script an object it attached) and the script classes below. A script reaches `bagi`, `input` and the frozen standard library ("The sandbox") within the budgets of "Limits". `print` writes to the engine log, not to stdout. A compile or run error is a value; no script text may make the VM panic or assert. Main thread.
 
 ## Limits
 
@@ -23,7 +23,7 @@ The one code that includes a header of the vendored Luau (`src/Modules/Luau`). I
 
 ## The sandbox
 
-The library is Luau's own, which has no file, network or process access and no way to load code, so nothing is removed from it. `bagi` is all a script reaches of the engine; `LuauSandboxTest` lists every name, and a Luau update that adds one fails there until someone judges it.
+The library is Luau's own, which has no file, network or process access and no way to load code, so nothing is removed from it. `bagi` and `input` ("Script API") are all a script reaches of the engine; `LuauSandboxTest` lists every name, and a Luau update that adds one fails there until someone judges it.
 
 - **Frozen:** the globals, each library table and the string metatable. The globals a chunk writes go to a table that reads the frozen one, **shared by all the chunks of the VM** (scripts of a scene are not isolated from each other); `_G` is the frozen table, so `_G.name = v` is an error. The environment is not a `safeenv`: a chunk would keep the value a global had when it loaded.
 - **`setfenv` refuses level 0:** it would replace the globals that every chunk loaded later takes, other scripts and hot reloads too.
@@ -127,6 +127,15 @@ bagi.set(player, "slots[0]", 3)
 - A field wins over a method of the same name. An unknown member is the error `not_found`, not `nil`.
 - A list, a map or a pointer is `not_a_value` as a member: name an element with `bagi.get` / `bagi.set`.
 
+The global `input` is what is held of the action map (`BECore/Input/CLAUDE.md`, "Input actions"), for polling; a press is the event `ActionEvent` ("Events"):
+
+```lua
+input:down("Jump")                         -- is the action held
+input:axis("MoveX")                        -- -1 to 1
+```
+
+A name the map does not have is `not_found`, not `false`: a typo must not be silent. The name is found, never interned.
+
 An error is the string `<chunk>:<line>: <ScriptStatus name>: <message>`, caught by `pcall`. A run error that reaches C++ is `<chunk>:<line>: message` followed by the stack trace; an error value with no position, or that is no string, gets the line that raised it.
 
 An editor completes and type-checks scripts from LuaLS stubs of the running app's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` and `ScriptGuide.cpp`, which writes the same annotations, too, and the script guide of the MCP servers `tools/control/guide/scripts.md`, which also retells the lifecycle, the events and the errors above:
@@ -156,6 +165,6 @@ The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_chec
 
 ## Allocations
 
-**Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
+**Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find`, `input:down`, `input:axis` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
 
-Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `LuauLimitsTest.cpp`, `LuauSandboxTest.cpp`, `ScriptLimitsTest.cpp`, `ScriptComponentTest.cpp`, `ScriptReloadTest.cpp`, `ScriptControlTest.cpp`, `ScriptGuideTest.cpp` and `ScriptProfileTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not. Fuzzed: script files by `FuzzScriptSource`, the host by `FuzzScriptCall` (`tests/Fuzz/CLAUDE.md`).
+Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `LuauLimitsTest.cpp`, `LuauSandboxTest.cpp`, `ScriptLimitsTest.cpp`, `ScriptComponentTest.cpp`, `ScriptInputTest.cpp`, `ScriptReloadTest.cpp`, `ScriptControlTest.cpp`, `ScriptGuideTest.cpp` and `ScriptProfileTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not. Fuzzed: script files by `FuzzScriptSource`, the host by `FuzzScriptCall` (`tests/Fuzz/CLAUDE.md`).

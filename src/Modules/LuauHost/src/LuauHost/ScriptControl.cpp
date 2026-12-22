@@ -11,6 +11,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Profiler/ProfilerClock.h>
 #include <BECore/Reflection/TypeRegistry.h>
@@ -279,7 +280,8 @@ namespace BECore {
                 type = *given;
             }
 
-            const auto text = MakeScriptGuide(MakeSchemaAnswer(TypeRegistry::GetInstance(), service.Roots()), type);
+            const InputMap& input = CoreManager::GetInputMap();
+            const auto text = MakeScriptGuide(MakeSchemaAnswer(TypeRegistry::GetInstance(), service.Roots()), type, input.GetActions(), input.GetAxes());
             if (!text) {
                 call.Fail(text.error());
                 return;

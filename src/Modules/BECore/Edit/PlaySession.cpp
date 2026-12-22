@@ -7,6 +7,7 @@
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
@@ -58,6 +59,7 @@ namespace BECore {
         CoreManager::GetTweens().Clear();
         CoreManager::GetAudio().StopAll();
         CoreManager::GetUIVars().Clear();
+        CoreManager::GetInputMap().ReleaseAll();  // what is held was pressed in the game that ended
         CoreManager::GetTime().SetTimeScale(Time::kNormalTimeScale);
         if (!CoreManager::GetControlService().IsManualClock()) {
             CoreManager::GetPause().SetPaused(false);

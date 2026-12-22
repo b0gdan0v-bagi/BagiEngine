@@ -1,6 +1,8 @@
 #include "UIInput.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Time/FrameDemand.h>
 #include <EASTL/algorithm.h>
 #include <Events/SDLEvents.h>
@@ -113,6 +115,9 @@ namespace BECore {
         EndDispatch();
 
         if (!result.consumed) {
+            if (!CoreManager::GetPlaySession().IsEditing()) {
+                CoreManager::GetInputMap().SetMouseButton(event.button, event.which, true);
+            }
             SDLEvents::MouseButtonDownEvent::Emit(event);
         }
         return result.consumed;
@@ -137,6 +142,8 @@ namespace BECore {
         _deliveringHolder = outerHolder;
         EndDispatch();
 
+        // Whoever took the release: a press the map never heard of releases nothing
+        CoreManager::GetInputMap().SetMouseButton(event.button, event.which, false);
         if (!consumed) {
             SDLEvents::MouseButtonUpEvent::Emit(event);
         }

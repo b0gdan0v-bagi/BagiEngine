@@ -1052,6 +1052,44 @@ def click_at(
 
 @server.tool()
 @reports_errors
+def key_down(key: str) -> dict[str, Any]:
+    """Holds a key as the keyboard does: its bindings of InputActions act and the app hears the key. Answers the action map as input_state does.
+
+    key: an SDL scancode name, the one InputActions.xml takes ("Space", "Left", "A"): a place on the keyboard whatever its layout. No text is typed (that is
+    ui_type) and ImGui is not involved (imgui_key). The key stays down, through a pause too, until key_up or a stop. A name that is no key is invalid_params;
+    while the scenes are edited it is no_active_app.
+    """
+    return session.call("key_down", {"key": key})
+
+
+@server.tool()
+@reports_errors
+def key_up(key: str) -> dict[str, Any]:
+    """Releases a key that key_down holds and answers the action map as input_state does. key: the name given to key_down."""
+    return session.call("key_up", {"key": key})
+
+
+@server.tool()
+@reports_errors
+def input_action(name: str, state: str | None = None, value: float | None = None) -> dict[str, Any]:
+    """Presses, holds or releases an action, or sets an axis, by its name, with no key. Answers the action map as input_state does.
+
+    name: an action or axis of InputActions.xml (input_state lists them), or an action a button sends, which can only be pressed. state, for an action: "press"
+    (default: its ActionEvent once, nothing held), "down" or "up". value, for an axis: -1 to 1, held until another; 0 releases. An unknown name, or a member
+    the name does not take, is invalid_params; a press while the scenes are edited is no_active_app.
+    """
+    return session.call("input_action", given(name=name, state=state, value=value))
+
+
+@server.tool()
+@reports_errors
+def input_state() -> dict[str, Any]:
+    """The mapped actions and axes and what is held now: {actions: [{down, name}], axes: [{name, value}]}."""
+    return session.call("input_state")
+
+
+@server.tool()
+@reports_errors
 def scene_click(node: NodeRef, button: str = "left", which: int | None = None) -> dict[str, Any]:
     """Clicks a 3D node of the active scene by name, like a user, at a point of the screen where it shows. Answers {consumed, id, node, outputX, outputY, takenBy}.
     A 2D object or a point of the screen is `click_at`; a canvas element is `ui_click`.

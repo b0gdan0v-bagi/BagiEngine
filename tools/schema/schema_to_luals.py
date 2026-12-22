@@ -3,8 +3,8 @@
 
     schema_to_luals.py schema.json [--out bagi.d.lua]
 
-One `---@class` per type, with the fields a script names and a stub per method a script can call; the math values; the `vector` library; the `bagi`
-library with an overload of `bagi.root` per root of the schema. The file is read by the language server only and never run. Without `--out`
+One `---@class` per type, with the fields a script names and a stub per method a script can call; the math values; the `vector` and `input` libraries;
+the `bagi` library with an overload of `bagi.root` per root of the schema. The file is read by the language server only and never run. Without `--out`
 the text goes to stdout. Exit 0, 2 a file that cannot be read or written or a schema of another version. Standard library only.
 """
 
@@ -84,6 +84,21 @@ function ScriptSelf:find(path, type) end
 ---@param event string
 ---@param handler fun(self: any, event: table)
 function ScriptSelf:on(event, handler) end
+"""
+
+# The global `input`: ScriptGuide.cpp writes the same annotations
+INPUT_LIBRARY = """---@class inputlib
+input = {}
+
+---Whether the action is held.
+---@param action string
+---@return boolean
+function input:down(action) end
+
+---The value of the axis, from -1 to 1.
+---@param axis string
+---@return number
+function input:axis(axis) end
 """
 
 BAGI_ROOT_DOC = "---The object of a root of the control API; it follows the root (a restarted app is the new app).\n"
@@ -237,7 +252,7 @@ def build_stubs(schema: dict[str, Any]) -> str:
     """The text of the stubs file; the same schema gives the same text, whatever the order of its types and roots."""
     check_version(schema)
     types = {entry["name"]: entry for entry in schema.get("types", [])}
-    blocks = [HEADER, VECTOR_LIBRARY, math_classes(), SCRIPT_SELF]
+    blocks = [HEADER, VECTOR_LIBRARY, INPUT_LIBRARY, math_classes(), SCRIPT_SELF]
     blocks += [class_block(types[name], types) for name in sorted(types)]
     blocks.append(bagi_library(schema.get("roots", []), types))
     return "\n".join(blocks)

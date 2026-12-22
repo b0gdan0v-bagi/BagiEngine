@@ -42,6 +42,7 @@
 #include <Widgets/Viewport/ViewportUIDebug.h>
 #include <Widgets/Viewport/ViewportUIGizmos.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -281,7 +282,7 @@ namespace BECore {
 
     void ViewportWidget::DrawRemoteWindow(RemoteSession& session) {
         bool drawn = false;
-        if (!BeginViewportWindow(drawn)) {
+        if (!BeginViewportWindow(drawn, TextInput().HasFocus())) {
             return;
         }
         if (drawn) {
@@ -290,9 +291,13 @@ namespace BECore {
         ImGui::End();
     }
 
-    bool ViewportWidget::BeginViewportWindow(bool& drawn) {
-        // While a field of the game is typed into, its keys must not move ImGui's navigation as well: a space would press the button the arrows reached
-        ImGuiWindowFlags flags = TextInput().HasFocus() ? ImGuiWindowFlags_NoNavInputs : ImGuiWindowFlags_None;
+    bool ViewportWidget::GameTakesKeys() {
+        return TextInput().HasFocus() || !CoreManager::GetPlaySession().DropsGameInput();
+    }
+
+    bool ViewportWidget::BeginViewportWindow(bool& drawn, bool gameTakesKeys) {
+        // Keys of the game must not move ImGui's navigation as well: a space would press the button the arrows reached
+        ImGuiWindowFlags flags = gameTakesKeys ? ImGuiWindowFlags_NoNavInputs : ImGuiWindowFlags_None;
         // The Phone layout draws one page at a time: another page is on screen, so this window has no focus and no `End`
         if (!BeginPhonePage(EditorPanelIds::kViewport, PhoneWindowRole::Page, flags)) {
             _focusArrival.Reset();
@@ -314,7 +319,7 @@ namespace BECore {
 
         // Without an image there is nothing to point at: a press or a drag left running would resume when it comes back
         bool drawn = false;
-        if (!BeginViewportWindow(drawn)) {
+        if (!BeginViewportWindow(drawn, GameTakesKeys())) {
             DropLocalInput();
             return;
         }
@@ -525,7 +530,7 @@ namespace BECore {
             EmptyState(ICON_LC_IMAGE_OFF, text);
         }
 
-        YieldKeyboardToTextField();
+        YieldKeyboardToGame();
         ImGui::End();
         // After the window's end: the question about unsaved changes is a dialog of its own
         if (closeDocument) {
@@ -535,10 +540,12 @@ namespace BECore {
 
     void ViewportWidget::Draw() {}
 
-    void ViewportWidget::YieldKeyboardToTextField() const {
-        // ImGui's keyboard navigation claims the keyboard for a focused window, which would keep every key from the field. A text box of the editor keeps its own
-        if (TextInput().HasFocus() && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::GetIO().WantTextInput) {
+    void ViewportWidget::YieldKeyboardToGame() const {
+        // ImGui's keyboard navigation claims the keyboard for a focused window, which would keep every key from the game. A text box of the editor keeps its own
+        if (GameTakesKeys() && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::GetIO().WantTextInput) {
             ImGui::SetNextFrameWantCaptureKeyboard(false);
+            // ImGui's window switcher opens from a button of the pad in any window, NoNavInputs or not
+            ImGui::SetKeyOwner(ImGuiKey_NavGamepadMenu, ImGui::GetID("GameGamepad"));
         }
     }
 

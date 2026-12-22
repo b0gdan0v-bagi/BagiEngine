@@ -36,7 +36,7 @@ In `OnDemand` the loop asks `Plan(now, sources)`. `sources` is what the engine's
 
 A wait is no long frame: after it `FrameStatsCollector::LoopWaited` and `BE_PROFILE_LOOP_WAITED` start the next frame's time anew. Full-rate tokens are held by `ImGuiWidget` (the editor and an ImGui HUD) for its life, by `SessionRecorder` while it records (a recording counts frames) and by an `RmlUiDocumentComponent` with a document (RmlUi animates by itself).
 
-Besides what the tables below name, a frame is asked for by `AppLifecycle::EnterForeground` and by a frame in which the version of `UIStrings`, `UIThemes` or `UIVars` or the active scene moved. Pointers (`UIInput`, injected ones too) and keys (`SDLEventsProvider`) are `NoteInput`.
+Besides what the tables below name, a frame is asked for by `AppLifecycle::EnterForeground` and by a frame in which the version of `UIStrings`, `UIThemes` or `UIVars` or the active scene moved. Pointers (`UIInput`, injected ones too), keys and gamepads (`SDLEventsProvider`; a stick at rest is none), the control API's keys and actions too (`InputMapControl`), are `NoteInput`.
 
 **An app opts in** with `<framePacing mode="OnDemand"/>` in its `config/ApplicationConfig.xml` (`Application/FramePacingSettings.h`; `--frames=always|on-demand` overrides the mode for one run). Then a component that asks for nothing is not run at all, whatever it would have found:
 
@@ -67,6 +67,7 @@ So a component that adds up `deltaTime` does not see a sleep. A wait is measured
 | Tasks | from other threads (`TaskSystem/CLAUDE.md`, "A main loop that waits") | queued work, the nearest deadline of each clock; counted only while frames run the tasks, so not in a paused app |
 | Control API | `ControlService::Post` and the client notices, any thread | `HasQueuedRequests` (posted, or held behind a barrier) is work; `HasPendingCall` (a deferred call: `step`, `screenshot`, `run_until`, `replay`; a parked call, `job_status` with `wait`) needs every frame |
 | File watcher | every post, any thread (`FileSystem/CLAUDE.md`, "FileWatcher") | the time to the next settled change; the interval of a backend that must be ticked; whether an `Update` delivered |
+| Input actions | no | a held action or an axis off 0 (`InputMap::IsAnyHeld`) needs every frame, unless paused or edited: a game polls it |
 | Audio | no | a track that streams (an `Update` on a timer, no frame); a track that fades (every frame, unless paused) |
 | Clipboard | no | `HasPending`, an unanswered read, is work |
 | Rooms | the desktop socket's reader (`WebSocketClient`) and the page's transport, for every event they queue | `RoomClient::Poll` names its next timer with `WakeAt`; a command that leaves work for the next `Poll` asks for a frame |

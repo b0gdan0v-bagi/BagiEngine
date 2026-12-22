@@ -10,6 +10,7 @@
 
 - ui_tree() lists the canvases and elements of the scene with their rects, texts and actions, and the layout `issues`. ui_click(name) presses a button, toggle or slider like a person (`canvas` when several share the name); then step and read again. ui_type types into a text field.
 - click_at(x, y) clicks a point for a scene object, scene_click(node) a 3D node.
+- key_down(key) holds a key (an SDL scancode name) until key_up; input_action(name) presses or holds an action, or sets an axis, of InputActions with no key. input_state() lists the map and what is held; step, then read what the app did.
 
 ## An app with rules
 

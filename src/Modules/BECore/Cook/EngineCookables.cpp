@@ -10,6 +10,7 @@
 #include <BECore/Assert/AssertHandlers.h>
 #include <BECore/Audio/AudioSettings.h>
 #include <BECore/Cook/ContentCooker.h>
+#include <BECore/Input/InputActions.h>
 #include <BECore/Logger/LoggerManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Tests/TestList.h>
@@ -53,6 +54,7 @@ namespace BECore {
         const CookableConfig<Tests::TestList> kTestsConfig{"TestsConfig"};
         const CookableConfig<WidgetList> kPlayWidgetsConfig{"PlayWidgetsConfig"};
         const CookableConfig<AudioSettings> kAudioConfig{"AudioConfig"};
+        const CookableConfig<InputActions> kInputActionsConfig{"InputActions"};
         const CookableConfigWith kTextureLibrary{ContentCooker{kTextureLibraryStem, kTextureLibraryRootType, &CookTextureLibrary, &DescribeTextureLibrary, false}};
 
         // `WidgetsConfig` has no registrar: the editor widgets start their runtime in `Initialize` (ImGui's style, the user's preferences folder,
