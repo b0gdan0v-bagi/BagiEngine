@@ -75,6 +75,8 @@ namespace BECore {
         struct EndRequest {
             bool relaunch = false;
             String projectFolder;
+            /// A control call asked: it has its answer first. A person's click waits for nothing
+            bool afterCall = false;
         };
 
         /// The start itself. A step that fails returns false and cleans nothing up: Initialize() does

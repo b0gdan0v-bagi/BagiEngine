@@ -372,18 +372,19 @@ A picture of the Viewport: what the app draws in the scene being edited, without
 The command rows of the editor, the ones the menus, the toolbar and the palette run. Workflows are in `commands`.
 
 - No argument: the groups and their counts. `group` or `query`: the rows `{id, label}`, at most 50.
-- `id`: one row, with its argument, chord, `enabled`, the panel it belongs to and, for a long row, the bindings to watch. A row that is the person's alone (quitting, opening a project) is not listed.
+- `id`: one row, with its argument, chord, `enabled`, the panel it belongs to and, for a long row, the bindings to watch. A row that is the person's alone (opening a project) is not listed.
 
 ## editor_command
 <!-- keywords: editor_command, run command, press button, command id, open panel -->
 
-Runs a command row as a click does and answers after the frame it ran in: `{command, ran, panel?}`.
+Runs a command row as a click does and answers after the frame it ran in: `{command, ran, panel?, closing?, reconnect?}`.
 
 - `ran` means emitted, not changed: read the effect with `editor_state`, `scene_tree` or `status`.
 - `argument`: a string, or a number for a number row; a row with a fixed set of texts lists them as `values`.
 - A button of a closed panel is `panel_closed`: the editor never opens a panel for you; run the `view.*` row the message names first.
 - A long row (export, generate) adds `started`, `watch` (the panel's progress fields after the frame) and, when the panel took the command, `job`: follow it with `job_status`. See "Long rows" of `commands`.
-- Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `invalid_params`.
+- A row that ends the editor (`file.quit`, `file.restart`) is `unsaved_changes` over unsaved edits, unless `discard` is true, and adds `closing` (what ends: also the editor's chats and a running export) and `reconnect` (after a restart the same URL and token work: wait a few seconds, then call `status`; after a quit, the command line that starts the editor again). Save first (`scene_save`, `doc_save`), or pass `discard` when the person said the edits may go.
+- Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `unsaved_changes`, `invalid_params`.
 
 ## editor_panels
 <!-- keywords: editor_panels, panels, read panel, panel fields, controls -->

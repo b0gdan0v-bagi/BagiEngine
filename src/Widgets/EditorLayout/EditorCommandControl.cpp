@@ -1,14 +1,18 @@
 #include "EditorCommandControl.h"
 
+#include <BECore/Application/CommandLine.h>
+#include <BECore/Application/EditorRelaunch.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <Generated/EditorCommandControl.gen.hpp>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/KeyChord.h>
+#include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/PanelAssets/PanelControl.h>
 #include <Widgets/PanelAssets/PanelRootControl.h>
 
@@ -21,9 +25,10 @@ namespace BECore {
 
         /// What both handlers read the rows through; shared, because each registered handler owns a copy of the pointer
         struct CommandSource : RefCounted {
-            explicit CommandSource(EditorCommandProvider provider) : provider(std::move(provider)) {}
+            CommandSource(EditorCommandProvider provider, EditorUnsavedProvider unsaved) : provider(std::move(provider)), unsaved(std::move(unsaved)) {}
 
             EditorCommandProvider provider;
+            EditorUnsavedProvider unsaved;
         };
 
         using CommandSourcePtr = IntrusivePtr<CommandSource>;
@@ -329,6 +334,56 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// The command line that starts an editor like this one, the MCP server on the port it has now
+        String MakeStartLine(const ControlService& service) {
+            const CommandLine& commandLine = CoreManager::GetCommandLine();
+            EditorRelaunch relaunch;
+            if (service.GetMcpStatus().listening) {
+                relaunch.mcpPort = service.GetMcpStatus().port;
+            }
+            const auto program = ResolveExportExecutable(commandLine.GetProgramPath());
+            Vector<String> words = MakeRelaunchArguments(commandLine.GetArguments(), relaunch);
+            words.insert(words.begin(), program ? *program : String(commandLine.GetProgramPath().data(), commandLine.GetProgramPath().size()));
+            String line;
+            for (const String& word : words) {
+                if (!line.empty()) {
+                    line.push_back(' ');
+                }
+                const bool quoted = word.find(' ') != String::npos;
+                line += quoted ? Format("\"{}\"", word) : word;
+            }
+            return line;
+        }
+
+        /// How an agent gets an editor again after the row @p ending
+        String MakeReconnect(const ControlService& service, EditorEnding ending) {
+            const bool mcp = service.GetMcpStatus().listening;
+            if (ending == EditorEnding::Restart) {
+                return String(mcp ? "The same URL and the same token work again: wait a few seconds, then call status." : "Wait a few seconds, connect to the same port again and call status.");
+            }
+            String text = Format("Start it again with: {}", MakeStartLine(service));
+            if (mcp) {
+                text += ". Only the token of the mcp-token file works then, not one issued to a client.";
+            }
+            return text;
+        }
+
+        /// The refusal of a row that would end the editor over unsaved edits
+        Optional<String> FindUnsavedProblem(StringView id, const CommandSource& source) {
+            const Vector<String> unsaved = source.unsaved();
+            if (unsaved.empty()) {
+                return std::nullopt;
+            }
+            String ids;
+            for (const String& one : unsaved) {
+                if (!ids.empty()) {
+                    ids += ", ";
+                }
+                ids += one;
+            }
+            return Format("'{}' would lose the unsaved edits of {}: save them, or pass discard: true", id, ids);
+        }
+
         /// The answer of a long row: the members of `EditorCommandRanAnswer` in its (alphabetical) order, `job` when the command started a job, then `started` and the
         /// watched values after the frame the command ran in. @p panel is null when it went with the command, which leaves `panel` out and `watch` empty
         void AnswerLongRan(ControlCall& done, StringView command, const Optional<String>& argument, const Optional<String>& job, const IPanelControl* panel, const EditorLongRow& longRow) {
@@ -373,6 +428,11 @@ namespace BECore {
                 call.Fail(argument.error());
                 return;
             }
+            const Optional<bool> discard = GetParamBool(call.Params(), "discard");
+            if (!discard && FindParam(call.Params(), "discard")) {
+                call.Fail(ControlErrors::kInvalidParams, "'discard' has to be a boolean");
+                return;
+            }
             const EditorCommand* const row = FindRow(source.provider(), *id);
             if (row == nullptr) {
                 call.Fail(EditorCommandControlErrors::kUnknownCommand, Format("no command '{}': editor_commands with a 'query' finds one", ShownClientText(*id)));
@@ -385,6 +445,11 @@ namespace BECore {
             }
             if (const Optional<String> problem = CheckArgument(rowId, *argument)) {
                 call.Fail(ControlErrors::kInvalidParams, *problem);
+                return;
+            }
+            const EditorEndingRow* const ending = FindEndingRow(rowId);
+            if (ending == nullptr && discard.value_or(false)) {
+                call.Fail(ControlErrors::kInvalidParams, Format("'{}' does not end the editor: it takes no 'discard'", rowId));
                 return;
             }
             // `3.0` and `3e0` reach the row as `3`, the text its subscriber reads as an index
@@ -403,6 +468,14 @@ namespace BECore {
                                          : Format("'{}' is a button of the panel '{}', which is closed: run '{}' to open it, then '{}' again", rowId, closed->GetPanelTitle(), opener, rowId));
                 return;
             }
+            if (ending != nullptr && !discard.value_or(false)) {
+                if (const Optional<String> problem = FindUnsavedProblem(rowId, source)) {
+                    call.Fail(EditorCommandControlErrors::kUnsavedChanges, *problem);
+                    return;
+                }
+            }
+            // Made before the command runs: the ports are those of the editor that is about to go
+            const String reconnect = ending != nullptr ? MakeReconnect(service, ending->ending) : String();
             const String panelId = [&] {
                 const IPanelControl* const panel = FindPanelOf(rowId);
                 return panel != nullptr ? panel->GetPanelId() : String();
@@ -416,37 +489,42 @@ namespace BECore {
             }
             // The row's own pool entry: the client's text never reaches the pool
             EditorCommandEvent::Emit(row->id, text.value_or(String()));
-            call.DeferFrames(1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId, longRow, operationBefore](ControlCall& done) {
-                const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
-                if (longRow != nullptr) {
-                    Optional<String> job;
-                    if (operationBefore) {
-                        job = service.Jobs().Adopt(longRow->jobKind, client, *operationBefore);
+            call.DeferFrames(
+                1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId, longRow, operationBefore, ending, reconnect](ControlCall& done) {
+                    const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
+                    if (longRow != nullptr) {
+                        Optional<String> job;
+                        if (operationBefore) {
+                            job = service.Jobs().Adopt(longRow->jobKind, client, *operationBefore);
+                        }
+                        AnswerLongRan(done, command.ToStringView(), argument, job, panel, *longRow);
+                        return;
                     }
-                    AnswerLongRan(done, command.ToStringView(), argument, job, panel, *longRow);
-                    return;
-                }
-                EditorCommandRanAnswer answer;
-                answer.command = TextView(command.ToStringView());
-                if (argument) {
-                    answer.argument = TextView(StringView(*argument));
-                }
-                // The panel may have gone with the command: leave it out then
-                if (panel != nullptr) {
-                    EditorCommandRanPanelAnswer described;
-                    described.id = TextView(StringView(panel->GetPanelId()));
-                    described.open = panel->IsPanelOpen();
-                    described.title = TextView(StringView(panel->GetPanelTitle()));
-                    answer.panel = described;
-                }
-                done.ReplyObject(answer);
-            });
+                    EditorCommandRanAnswer answer;
+                    answer.command = TextView(command.ToStringView());
+                    if (argument) {
+                        answer.argument = TextView(StringView(*argument));
+                    }
+                    if (ending != nullptr) {
+                        answer.closing = TextView(ending->closing);
+                        answer.reconnect = TextView(StringView(reconnect));
+                    }
+                    // The panel may have gone with the command: leave it out then
+                    if (panel != nullptr) {
+                        EditorCommandRanPanelAnswer described;
+                        described.id = TextView(StringView(panel->GetPanelId()));
+                        described.open = panel->IsPanelOpen();
+                        described.title = TextView(StringView(panel->GetPanelTitle()));
+                        answer.panel = described;
+                    }
+                    done.ReplyObject(answer);
+                });
         }
 
     }  // namespace
 
-    void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider) {
-        const CommandSourcePtr source = New<CommandSource>(std::move(provider));
+    void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider, EditorUnsavedProvider unsaved) {
+        const CommandSourcePtr source = New<CommandSource>(std::move(provider), std::move(unsaved));
         service.RegisterHandler(kListMethod, [source](ControlCall& call) { HandleList(call, *source); });
         service.RegisterHandler(kRunMethod, [&service, source](ControlCall& call) { HandleRun(service, call, *source); });
         service.DescribeMethod(kListMethod, {"The commands of the editor's command table, which the menus, the toolbar and the palette run. No argument: the groups with their counts. 'group' or "
@@ -456,11 +534,14 @@ namespace BECore {
                                               {"query", "string", false, "Words of a title or an id, as typed in the command palette"},
                                               {"id", "string", false, "One command's id, such as view.poolStrings"}},
                                              /*quiet=*/true});
-        service.DescribeMethod(
-            kRunMethod, {"Runs a command of the table as a click on its menu item or button does, and answers after the frame it ran in. A button of a panel runs only while its panel "
-                         "is open: open it with its view.* command first. Rows an agent may not run are refused with the reason. A long row (export, generate) answers started with the "
-                         "panel values to watch: read them again with editor_panels",
-                         {{"id", "string", true, "The command's id, from editor_commands"}, {"argument", "string", false, "The argument the row takes, which editor_commands says with its id"}}});
+        service.DescribeMethod(kRunMethod,
+                               {"Runs a command of the table as a click on its menu item or button does, and answers after the frame it ran in. A button of a panel runs only while its panel "
+                                "is open: open it with its view.* command first. Rows an agent may not run are refused with the reason. A long row (export, generate) answers started with the "
+                                "panel values to watch: read them again with editor_panels. A row that ends the editor (file.quit, file.restart) is refused over unsaved edits and answers "
+                                "closing and reconnect",
+                                {{"id", "string", true, "The command's id, from editor_commands"},
+                                 {"argument", "string", false, "The argument the row takes, which editor_commands says with its id"},
+                                 {"discard", "boolean", false, "For a row that ends the editor: do it although there are unsaved edits"}}});
     }
 
     void UnregisterEditorCommandControl(ControlService& service) {

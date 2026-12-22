@@ -35,8 +35,8 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
-        for (const StringView id : {"file.quit", "mode.toggle", "project.open", "project.new.create", "terminal.insertNode", "terminal.begin", "mcpConnect.stop", "mcpConnect.copySetup",
-                                    "mcpConnect.revoke", "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate"}) {
+        for (const StringView id : {"mode.toggle", "project.open", "project.new.create", "terminal.insertNode", "terminal.begin", "mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke",
+                                    "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             const Optional<StringView> reason = FindAgentRefusal(id);
             ASSERT_TRUE(reason.has_value()) << String(id).c_str();
@@ -48,7 +48,8 @@ namespace BECore::Tests {
         for (const StringView id : {"shaders.open",      "help.openRelease",  "help.getEditor",       "todo.entries.openDashboard", "export.openFolder",
                                     "export.run",        "export.stop",       "editLayer.export",     "editLayer.discard",          "remote.attach",
                                     "remote.detach",     "view.mcpConnect",   "mcpConnect.start",     "mcpConnect.showCalls",       "preferences.rebind",
-                                    "preferences.clear", "preferences.reset", "preferences.resetAll", "preferences.swap",           "preferences.cancelRebind"}) {
+                                    "preferences.clear", "preferences.reset", "preferences.resetAll", "preferences.swap",           "preferences.cancelRebind",
+                                    "file.quit",         "file.restart"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
         }
@@ -60,7 +61,7 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, AnIdThatOnlyStartsLikeAnExactEntryIsNotRefused) {
-        EXPECT_FALSE(FindAgentRefusal("file.quitNow").has_value());
+        EXPECT_FALSE(FindAgentRefusal("todo.signInAgain").has_value());
         EXPECT_FALSE(FindAgentRefusal("mcpConnect.stopWatching").has_value());
         EXPECT_FALSE(FindAgentRefusal("projects.list").has_value());
     }

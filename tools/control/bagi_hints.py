@@ -45,7 +45,7 @@ HINTS: dict[str, str] = {
     "import_failed": "Nothing was kept of the import: the message says why (the disk or the sprite library), so tell the person what to fix and try again.",
     "asset_not_found": f"No file of the content has that path: take it in the letters asset_list gives ({NATIVE_ONLY}).",
     "asset_protected": "The file is not one a delete takes, and the message says why: leave it, and do not look for another way to the same effect.",
-    "unsaved_changes": "The check reads saved files: ask the person before you save or revert edits that are not yours, then repeat the call.",
+    "unsaved_changes": "Unsaved edits are in the way: ask the person before you save or drop edits that are not yours, then repeat the call.",
     "asset_in_use": "The message lists what names the file: take the use out and save it, if that is yours to change, or leave the file.",
     "check_incomplete": "A file that could not be read may name this one: tell the person which, and leave the file.",
     "delete_failed": "The disk did not remove the file, and the message says why: tell the person.",

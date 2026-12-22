@@ -43,6 +43,21 @@ namespace BECore {
         return eastl::any_of(rows.begin(), rows.end(), [](const EditorDocumentState& row) { return row.dirty; });
     }
 
+    Vector<String> GetUnsavedEditIds(const EditorDocuments& documents, bool sceneDirty) {
+        Vector<String> ids;
+        bool sceneListed = false;
+        for (EditorDocumentState& row : documents.Collect()) {
+            if (row.dirty) {
+                sceneListed = sceneListed || row.kind == EditorDocumentKind::Scene;
+                ids.push_back(std::move(row.id));
+            }
+        }
+        if (sceneDirty && !sceneListed) {
+            ids.emplace_back("scene");
+        }
+        return ids;
+    }
+
     void SetPageLeaveAllowed(bool allowed) {
         LeaveAllowed() = allowed;
     }

@@ -55,7 +55,7 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 RegisterControlBuiltins(service);
-                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); });
+                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); }, [] { return Vector<String>(); });
                 for (const EditorCommand& row : GetEditorCommands()) {
                     rows.push_back(row);
                 }

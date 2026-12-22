@@ -473,10 +473,13 @@ namespace BECore::Tests {
         const DocumentCommandForwarder forwarder(*model);
         ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*document, "first"));
         ControlService service;
-        RegisterEditorCommandControl(service, [this] {
-            _commands.Sync(&Tools());
-            return _commands.GetCommands();
-        });
+        RegisterEditorCommandControl(
+            service,
+            [this] {
+                _commands.Sync(&Tools());
+                return _commands.GetCommands();
+            },
+            [] { return Vector<String>(); });
         const auto run = [&service](StringView params) {
             ControlReply reply;
             service.Post(MakeRequestText(1, "editor_command", params), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });

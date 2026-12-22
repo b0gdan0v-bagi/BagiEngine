@@ -4,7 +4,7 @@
     python tools/control/tests/mcp_smoke.py --exe build/macos-debug/bin/BagiStress
 
 The client connects in its default mode with the token the editor wrote into its user folder, reads the tool list of `assets/mcp/editor.json`, adds
-a node and undoes it, and takes a screenshot. It finds a command row, runs it and is refused one that starts a program or ends the editor, plays,
+a node and undoes it, and takes a screenshot. It finds a command row, runs it and is refused one of the terminal, plays,
 steps, takes the window's picture and the log since a mark, and stops. It writes a script, attaches it to a node and reads in the script log what it
 printed once the game plays. A request with no token, or with an `Origin`, is turned away. The editor runs with a content overlay, so the scripts
 stay out of the checkout.
@@ -59,7 +59,7 @@ KEY_BIND = "strings.keyInput"
 KEY_ADD_COMMAND = "stringTable.addKey"
 KEY_NAME = "mcp.smoke.key"
 DENIED_PANEL = "NewChatPanel"
-DENIED_COMMAND = "file.quit"
+DENIED_COMMAND = "terminal.newChat"
 LONG_COMMAND = "export.start"  # read, never run
 STEP_FRAMES = 3
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"

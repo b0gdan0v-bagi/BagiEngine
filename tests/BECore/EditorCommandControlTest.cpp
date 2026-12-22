@@ -94,7 +94,7 @@ namespace BECore::Tests {
         class EditorCommandControlTest : public ::testing::Test {
         protected:
             void SetUp() override {
-                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); });
+                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); }, [this] { return unsaved; });
                 for (const EditorCommand& row : GetEditorCommands()) {
                     rows.push_back(row);
                 }
@@ -150,6 +150,7 @@ namespace BECore::Tests {
 
             ControlService service;
             Vector<EditorCommand> rows;
+            Vector<String> unsaved;
             int64_t lastId = 0;
         };
 
@@ -167,7 +168,7 @@ namespace BECore::Tests {
         EXPECT_EQ(sum, static_cast<int64_t>(CountListed()));
         EXPECT_TRUE(HasGroup(groups, "view"));
         EXPECT_TRUE(HasGroup(groups, "play"));
-        for (const StringView denied : {"file", "mode", "project", "terminal"}) {
+        for (const StringView denied : {"mode", "project", "terminal"}) {
             EXPECT_FALSE(HasGroup(groups, denied)) << String(denied).c_str();
         }
     }
@@ -205,9 +206,10 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorCommandControlTest, AQueryUsesThePalettesSearchAndNeverListsADeniedRow) {
-        const ControlReply reply = List(R"({"query":"quit"})");
+        const ControlReply reply = List(R"({"query":"chat"})");
         ASSERT_TRUE(reply.IsOk());
-        EXPECT_FALSE(HasRow(MemberOf(reply.Result(), "rows"), "file.quit"));
+        ASSERT_TRUE(IsEditorCommandAvailable("terminal.newChat"));
+        EXPECT_FALSE(HasRow(MemberOf(reply.Result(), "rows"), "terminal.newChat"));
         const ControlReply pools = List(R"({"query":"pool strings"})");
         EXPECT_TRUE(HasRow(MemberOf(pools.Result(), "rows"), kOpener));
     }
@@ -239,7 +241,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorCommandControlTest, ADeniedRowIsAnsweredWithItsReasonAndNeverEnabled) {
-        for (const StringView id : {"file.quit", "terminal.newChat", "project.open", "mcpConnect.revoke", "mcpConnect.copySetup", "todo.signIn"}) {
+        for (const StringView id : {"terminal.newChat", "project.open", "mcpConnect.revoke", "mcpConnect.copySetup", "todo.signIn"}) {
             const ControlReply info = List(Format(R"({{"id":"{}"}})", id));
             ASSERT_TRUE(info.IsOk()) << String(id).c_str();
             EXPECT_FALSE(StringOf(info.Result(), "denied").empty()) << String(id).c_str();
@@ -252,8 +254,8 @@ namespace BECore::Tests {
             StringView id;
             StringView argument;
         };
-        const Attempt attempts[] = {{"file.quit", {}},   {"terminal.newChat", {}}, {"project.open", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}}, {"mcpConnect.revoke", "agent-1"},
-                                    {"todo.signIn", {}}, {"mode.toggle", {}}};
+        const Attempt attempts[] = {{"terminal.newChat", {}},         {"project.open", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}},
+                                    {"mcpConnect.revoke", "agent-1"}, {"todo.signIn", {}},  {"mode.toggle", {}}};
         CommandRecorder recorder;
         for (const Attempt& attempt : attempts) {
             const String params = attempt.argument.empty() ? Format(R"({{"id":"{}"}})", attempt.id) : Format(R"({{"id":"{}","argument":"{}"}})", attempt.id, attempt.argument);
@@ -263,6 +265,41 @@ namespace BECore::Tests {
             EXPECT_FALSE(reply.ErrorMessage().empty());
         }
         EXPECT_TRUE(recorder.ids.empty());
+    }
+
+    TEST_F(EditorCommandControlTest, ARowThatEndsTheEditorIsRefusedOverUnsavedEditsUnlessToldToDropThem) {
+        unsaved = {"scene", "config:project"};
+        CommandRecorder recorder;
+        for (const StringView id : {"file.quit", "file.restart"}) {
+            const ControlReply refused = Run(Format(R"({{"id":"{}"}})", id));
+            EXPECT_EQ(refused.ErrorCode(), String(EditorCommandControlErrors::kUnsavedChanges)) << String(id).c_str();
+            EXPECT_NE(refused.ErrorMessage().find("scene, config:project"), String::npos) << refused.ErrorMessage().c_str();
+        }
+        EXPECT_TRUE(recorder.ids.empty()) << "a refused row reaches no subscriber";
+
+        EXPECT_TRUE(Run(R"({"id":"file.quit","discard":true})").IsOk());
+        EXPECT_EQ(recorder.ids, (Vector<String>{"file.quit"}));
+        // Any other row runs with unsaved edits, and has nothing to discard
+        EXPECT_TRUE(Run(R"({"id":"edit.undo"})").IsOk());
+        EXPECT_EQ(Run(R"({"id":"edit.undo","discard":true})").ErrorCode(), String(ControlErrors::kInvalidParams));
+        EXPECT_EQ(Run(R"({"id":"file.quit","discard":"yes"})").ErrorCode(), String(ControlErrors::kInvalidParams));
+    }
+
+    TEST_F(EditorCommandControlTest, AnEndingRowSaysWhatEndsAndHowToReachAnEditorAgain) {
+        service.SetMcpStatus({.listening = true, .port = 4321});
+
+        const ControlReply restart = Run(R"({"id":"file.restart"})");
+        ASSERT_TRUE(restart.IsOk());
+        EXPECT_FALSE(StringOf(restart.Result(), "closing").empty());
+        EXPECT_NE(StringOf(restart.Result(), "reconnect").find("status"), StringView::npos);
+
+        const ControlReply quit = Run(R"({"id":"file.quit"})");
+        ASSERT_TRUE(quit.IsOk());
+        EXPECT_FALSE(StringOf(quit.Result(), "closing").empty());
+        EXPECT_NE(StringOf(quit.Result(), "reconnect").find("--mcp --mcp-port=4321"), StringView::npos);
+
+        const ControlReply plain = Run(R"({"id":"edit.undo"})");
+        EXPECT_FALSE(MemberOf(plain.Result(), "closing").IsValid());
     }
 
     TEST_F(EditorCommandControlTest, ARowThatIsNoRowIsUnknown) {

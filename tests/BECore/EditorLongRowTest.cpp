@@ -65,7 +65,7 @@ namespace BECore::Tests {
         class EditorLongRowTest : public ::testing::Test {
         protected:
             void SetUp() override {
-                RegisterEditorCommandControl(service, [] { return GetEditorCommands(); });
+                RegisterEditorCommandControl(service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
                 RegisterJobsControl(service);
             }
 

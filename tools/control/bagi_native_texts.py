@@ -173,7 +173,7 @@ TEXTS: dict[str, Text] = {
         {"query": "words of a row's label", "id": "one row, read in full"},
     ),
     "editor_command": Text(
-        "Runs a command row as a click; `ran` means sent, not changed. A long one answers `job`.",
+        "Runs a command row as a click; `ran` means sent, not changed. Long: `job`.",
         {"argument": "only for a row that takes one"},
         next="`job`: job_status(id, wait=30), never without wait. No `job`: `watch` says why.",
         next_when="started",

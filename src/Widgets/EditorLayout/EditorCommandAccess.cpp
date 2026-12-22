@@ -10,7 +10,6 @@ namespace BECore {
         constexpr StringView kSelfUpdateReason = "It replaces the program and signs in to the person's account.";
 
         constexpr AgentDenial kDenials[] = {
-            {"file.quit", "An agent does not end the editor it works in."},
             {"mode.toggle", "An agent does not leave the editor for the Play mode: the MCP server does not run there."},
             {"project.", "A native dialog is refused in a headless editor and Open Project replaces the running program; the launcher's project_new makes a project."},
             {"mcpConnect.stop", "Stopping the server drops every issued token, and revoking tokens is the person's."},
@@ -21,6 +20,11 @@ namespace BECore {
             {"todo.entries.startAgent", "It starts a chat in the terminal, which runs any program of the person's machine."},
             {"help.updateApp", kSelfUpdateReason},
             {"help.cancelUpdate", kSelfUpdateReason},
+        };
+
+        constexpr EditorEndingRow kEndingRows[] = {
+            {"file.quit", EditorEnding::Quit, "The editor quits, and its servers, its chats and a running export end with it."},
+            {"file.restart", EditorEnding::Restart, "The editor restarts, and its chats and a running export end."},
         };
 
         constexpr StringView kProfilerTraceValues[] = {"record", "restart", "stop", "write", "writeFrames"};
@@ -110,6 +114,15 @@ namespace BECore {
 
     StringView GetCommandGroup(StringView id) {
         return id.substr(0, id.find('.'));
+    }
+
+    const EditorEndingRow* FindEndingRow(StringView id) {
+        for (const EditorEndingRow& row : kEndingRows) {
+            if (row.id == id) {
+                return &row;
+            }
+        }
+        return nullptr;
     }
 
     Optional<StringView> FindAgentRefusal(StringView id) {

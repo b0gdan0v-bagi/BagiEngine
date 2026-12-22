@@ -74,6 +74,9 @@ namespace BECore {
     /// the generator gathers the category from the marker, so a constant declared any other way has none (check_editor_commands.py)
     namespace EditorCommandIds {
         BE_EDITOR_COMMAND(kFileQuit, "file.quit", CATEGORY = File);
+        /// Starts the editor again, with the same project; EditorLayoutWidget runs it and the application does it (ApplicationEvents::EndEditorRequestEvent).
+        /// No desktop menu has it: the palette and an agent do. A host that starts no program does not offer it (EditorHost.h)
+        BE_EDITOR_COMMAND(kFileRestart, "file.restart", CATEGORY = File);
         /// Opens the "New app" dialog. NewAppPanelModel owns it and the dialog's buttons; none takes an argument. Only a program that ships project
         /// templates offers them (EditorHost.h)
         BE_EDITOR_COMMAND(kProjectNew, "project.new", CATEGORY = File);

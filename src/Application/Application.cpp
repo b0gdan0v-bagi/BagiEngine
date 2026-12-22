@@ -360,8 +360,8 @@ namespace BECore {
     bool Application::RunFrame() {
 
         ControlService& control = CoreManager::GetControlService();
-        // Between two iterations, whatever their kind, so that the call that asked has its answer: at once, or after the frames it waited for
-        if (_endRequest && !control.HasPendingCall()) {
+        // Between two iterations, whatever their kind, so that a call that asked has its answer: at once, or after the frames it waits for
+        if (_endRequest && !(_endRequest->afterCall && control.HasPendingCall())) {
             ServeEndRequest();
             if (!_isRunning) {
                 return false;
@@ -664,7 +664,7 @@ namespace BECore {
     }
 
     void Application::OnEndEditorRequest(const ApplicationEvents::EndEditorRequestEvent& event) {
-        _endRequest = EndRequest{event.relaunch, event.projectFolder};
+        _endRequest = EndRequest{event.relaunch, event.projectFolder, CoreManager::GetControlService().IsInCall()};
     }
 
     void Application::ServeEndRequest() {
