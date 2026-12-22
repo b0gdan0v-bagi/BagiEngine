@@ -183,6 +183,22 @@ def test_the_click_of_the_editors_server_sends_its_space_only_when_given():
     assert [params for method, params in after_connect(fake) if method == "click_at"] == [{"x": 10, "y": 20}, {"x": 1, "y": 2, "space": "scene"}]
 
 
+def test_the_input_of_the_editors_server_sends_an_axis_at_rest_and_no_member_left_out():
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(game)
+    link_of_the_call.set(link_of(fake, bagi_mcp_profiles.APP))
+    try:
+        call_text(server, "key_down", {"key": "Space"})
+        call_text(server, "input_action", {"name": "Jump"})
+        call_text(server, "input_action", {"name": "MoveX", "value": 0})
+    finally:
+        fake.stop()
+
+    sent = [(method, params) for method, params in after_connect(fake) if method in ("key_down", "input_action")]
+    assert sent == [("key_down", {"key": "Space"}), ("input_action", {"name": "Jump"}), ("input_action", {"name": "MoveX", "value": 0})]
+
+
 def test_the_connection_follows_the_editor_in_and_out():
     probe = FakeControlServer(game)
     port = probe.start()

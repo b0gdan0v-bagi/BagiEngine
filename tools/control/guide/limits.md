@@ -14,7 +14,7 @@ When the person asks for one of these, say so and say what they do themselves. D
 ## The running app
 <!-- keywords: click, type, press, play, cannot type, app input, hear, sound -->
 
-- You can play(), step(), ui_click(), click_at(), ui_tree(), screenshot() and log_since(): you click the running app, see it and read its log. You cannot type into it or press a key: say what the person should type, and read the effect after they did.
+- You can play(), step(), ui_click(), click_at(), key_down(), input_action(), ui_tree(), screenshot() and log_since(): you click the running app, press its keys and actions, see it and read its log. You cannot type text into it: say what the person should type, and read the effect after they did.
 - You cannot hear a sound: say which clip, bus and action you set and ask the person to listen.
 
 ## Making and changing things
@@ -22,4 +22,4 @@ When the person asks for one of these, say so and say what they do themselves. D
 
 - No tool generates a picture or a sound. The Generate panel's rows (`editor_commands(group="artgen")`) work through a service the person sets up; ask the person whether to use it.
 - No new component type, action or app state for a client: that is C++. A data-only app gets its rules from bindings and scripts, a C++ app from its own code (topic `start`, recipe "Which app is open").
-- A script hears no key, swipe or gamepad: use a button (`UIInputClicker`) or a node with a `ClickableComponent`, which send an action.
+- A script hears a key or a gamepad only as an action or axis of `config/InputActions.xml` (topic `scripts`, recipe "Keyboard input"), never a raw key or a swipe.

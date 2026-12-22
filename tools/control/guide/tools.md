@@ -524,6 +524,36 @@ Moves the pointer to a point of the playing app, presses and releases, and answe
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params`, `no_active_app` while the scenes are edited.
 
+## key_down
+<!-- keywords: key_down, press a key, hold a key, keyboard, arrows, space -->
+
+Holds a key of the playing app as the keyboard does: its bindings of `InputActions` act and the app hears the key. Answers the action map, as `input_state` does.
+
+- `key`: an SDL scancode name, the one the config takes (`Space`, `Left`, `A`): a place on the keyboard, whatever its layout.
+- The key stays down, through a pause too, until `key_up` or `stop()`. `step` runs the frames that read it.
+- No text is typed and the editor's own windows do not see the key.
+- Errors: `invalid_params` (no such key), `no_active_app` while the scenes are edited.
+
+## key_up
+<!-- keywords: key_up, release a key, let go -->
+
+Releases a key that `key_down` holds, by the same `key`, and answers the action map. Allowed while the scenes are edited.
+
+## input_action
+<!-- keywords: input_action, press an action, hold an action, axis, gamepad, stick -->
+
+Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. Answers the action map, as `input_state` does.
+
+- `name`: an action or axis of `InputActions` (`input_state` lists them), or an action a button sends, which can only be pressed.
+- For an action, `state`: "press" (default: its `ActionEvent` once, nothing held), "down" or "up".
+- For an axis, `value`: -1 to 1, held until another; 0 releases. No `state`.
+- Errors: `invalid_params` (an unknown name, a member the name does not take), `no_active_app` for a press while the scenes are edited.
+
+## input_state
+<!-- keywords: input_state, action map, mapped actions, what is held -->
+
+`{actions: [{down, name}], axes: [{name, value}]}`: every mapped action and axis of the app, with what is held now. A read.
+
 ## log_mark
 <!-- keywords: log_mark, log mark, log position, before an action -->
 

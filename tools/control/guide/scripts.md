@@ -47,7 +47,58 @@ A component is an object: read and write its fields, call its methods with `:`. 
 
 A button sends `ActionEvent`, and `event.action` is the action name the button was given (read it from the button's canvas with `scene_get`; do not guess it).
 
-A script hears no key, swipe or gamepad: an app's controls are buttons (`UIInputClicker`) or nodes with a `ClickableComponent`, which send that event when pressed.
+A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe.
+
+## Keyboard input
+<!-- keywords: keyboard, key, gamepad, stick, input:down, input:axis, InputActions, move with arrows -->
+
+`config/InputActions.xml` of the app maps keys, mouse buttons and gamepads to **actions** (down or up) and **axes** (-1 to 1). Scripts know only the names, so a key, a gamepad and a button on the screen are one thing to them.
+
+- A press: `ActionEvent` with `event.action`, once when the action goes down. There is no release event.
+- A held action: `input:down("Jump")`, true while something holds it (a button on the screen only sends the press).
+- An axis: `input:axis("MoveX")`, in `update`. `y` grows downwards, as on the screen.
+- A name the map does not have is the error `not_found`; `script_guide()` lists the names of this app.
+
+```lua
+local Walk = { speed = 200 }
+
+function Walk:start()
+    self.place = self:component("TransformComponent")
+    self:on("ActionEvent", self.onAction)
+end
+
+function Walk:update(dt)
+    self.place.x += input:axis("MoveX") * self.speed * dt
+end
+
+function Walk:onAction(event)
+    if event.action == "Jump" then
+        print("jump")
+    end
+end
+
+return Walk
+```
+
+An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/D and W/S, the d-pad, the left stick) and `Jump` (Space, gamepad `a`). The app's file replaces it whole:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <actions>
+    <item action="Fire" key="Space"/>
+    <item action="Fire" mouse="left"/>
+    <item action="Fire" button="a"/>
+  </actions>
+  <axes>
+    <item axis="Steer" negativeKey="Left" positiveKey="Right"/>
+    <item axis="Steer" negativeButton="dpleft" positiveButton="dpright"/>
+    <item axis="Steer" gamepadAxis="leftx" deadzone="0.2"/>
+  </axes>
+</root>
+```
+
+A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is skipped with an error in the log.
 
 ## A worked mechanic
 <!-- keywords: worked example, mechanic, write a luau script, clicker, score -->

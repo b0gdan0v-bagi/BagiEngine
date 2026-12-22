@@ -50,8 +50,8 @@ NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start 
 _APP_CLASSES = """\
 Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
 Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_insert, doc_list_remove, script_write; save (scene_save, doc_save) only when asked.
-Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, click_at.
-Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never loop without wait. An answer may carry `next`: the call that likely follows.
+Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, click_at, key_down, input_action.
+Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never without wait. An answer may carry `next`: the call that likely follows.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
 Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the app's files.
 """
@@ -448,6 +448,29 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("click_at", bagi_mcp.given(x=x, y=y, space=space, button=button))
 
     @reports_refusals
+    def key_down(key: str) -> dict[str, Any]:
+        """Holds a key of the running app, as the keyboard does, until key_up. key: an SDL scancode name, such as "Space", "Left" or "A". Refused while the scenes are edited."""
+        return call("key_down", {"key": key})
+
+    @reports_refusals
+    def key_up(key: str) -> dict[str, Any]:
+        """Releases a key that key_down holds."""
+        return call("key_up", {"key": key})
+
+    @reports_refusals
+    def input_action(name: str, state: str | None = None, value: float | None = None) -> dict[str, Any]:
+        """Presses, holds or releases an action of the running app, or sets an axis, by name.
+
+        state, for an action: "press" (default), "down" or "up". value, for an axis: -1 to 1, 0 releases.
+        """
+        return call("input_action", bagi_mcp.given(name=name, state=state, value=value))
+
+    @reports_refusals
+    def input_state() -> dict[str, Any]:
+        """The mapped actions and axes and what is held now."""
+        return call("input_state", {})
+
+    @reports_refusals
     def log_mark() -> dict[str, Any]:
         """A mark of the editor's log now: {mark, warnings, errors}. Take it before a run and pass `mark` to log_since afterwards."""
         return call("log_mark", {})
@@ -460,7 +483,8 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    return {tool.__name__: tool for tool in (play, stop, step, status, screenshot, ui_tree, ui_click, click_at, log_mark, log_since)}
+    run = (play, stop, step, status, screenshot, ui_tree, ui_click, click_at, key_down, key_up, input_action, input_state, log_mark, log_since)
+    return {tool.__name__: tool for tool in run}
 
 
 def make_guide_tool(profile: str) -> Callable[..., str]:

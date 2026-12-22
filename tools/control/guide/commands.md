@@ -3,7 +3,7 @@
 ## The editor's commands
 <!-- keywords: editor_commands, editor_command, command row, menu, palette, hotkey, run a command -->
 
-The menus, the toolbar, the palette and the hotkeys run rows of one table. `editor_commands()` lists its groups; `editor_commands(group="view")` or `editor_commands(query="pool strings")` lists rows (id, label), at most 50; `editor_commands(id="view.poolStrings")` reads one: its argument, chord, `enabled` and its panel. A row that is the person's alone (quitting, opening a project, rebinding keys) is not listed.
+Menus, toolbar, palette and hotkeys run rows of one table. `editor_commands()` lists its groups; `editor_commands(group="view")` or `editor_commands(query="pool strings")` lists rows (id, label), at most 50; `editor_commands(id="view.poolStrings")` reads one: its argument, chord, `enabled` and its panel. A row that is the person's alone (quitting, opening a project, rebinding keys) is not listed.
 
 `editor_command(id, argument)` runs a row as a click does and answers after the frame. `ran` means it was sent, not that anything changed: read the effect with `editor_state`, `scene_tree` or `status`. The argument is a string, or a number for a number row; a row with a fixed set of texts lists them as `values`.
 
@@ -14,7 +14,7 @@ The menus, the toolbar, the palette and the hotkeys run rows of one table. `edit
 
 Exporting and generating run for many frames: `export.start`, `export.check`, `artgen.run` with `generate`, `artgen.setup` with `install` or `start`. `editor_command` answers `started: true`, `watch` (the panel's progress fields after the frame) and, when the panel took the command, `job`, an id; no `job` means it refused (a run is already going) and `watch` says why. `export.check` is no job: it ends in one frame.
 
-Follow the job with `job_status(id, wait=30)`, never without `wait`; `job_cancel(id)` is the panel's Cancel; the person sees the same run in its window.
+Follow the job with `job_status(id, wait=30)`, never without `wait`; `job_cancel(id)` is the panel's Cancel; the person sees the same run.
 
 ## Where the context is
 <!-- keywords: context, selection, viewport, recent errors, editor state, what the person means -->
@@ -24,4 +24,4 @@ Ask for what you need, one call, never all of these. The selection: `editor_sele
 ## Playing
 <!-- keywords: play, step, status, screenshot, ui_tree, log, stop, run the app -->
 
-`play()` starts the app from the scenes being edited. A data project runs the open scene (`scene.open` the start one first), a C++ app its own. It runs on between calls: `editor_command("play.pause")` (a toggle) holds it, and `step(frames=30)` runs exactly its frames (a few hundred). Press with `ui_click(name)`, and `click_at(x, y, space="scene")` on a scene object. Look: `status()`, `ui_tree()` (layout `issues`), `screenshot()` (the window; `viewport_screenshot()` is the app alone), `log_since(mark)` after a `log_mark()`. `stop()` restores the scenes. When `status` already says `Play` the person is playing: leave it.
+`play()` starts the app from the edited scenes. A data project runs the open scene (`scene.open` the start one first), a C++ app its own. It runs on between calls: `editor_command("play.pause")` (a toggle) holds it, and `step(frames=30)` runs exactly its frames (a few hundred). Press with `ui_click(name)`, `click_at(x, y, space="scene")` on a scene object, `key_down` or `input_action` for keys. Look: `status()`, `ui_tree()` (layout `issues`), `screenshot()` (the window; `viewport_screenshot()` is the app alone), `log_since(mark)` after a `log_mark()`. `stop()` restores the scenes. When `status` already says `Play` the person is playing: leave it.
