@@ -10,7 +10,6 @@
 #include <Common/CookTestSupport.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
-#include <algorithm>
 
 namespace BECore::Tests {
 
@@ -191,6 +190,30 @@ namespace BECore::Tests {
             EXPECT_TRUE(IsShipped(listed.stem)) << listed.stem.data() << " is listed as copied and the engine ships no such file: remove the entry";
         }
         EXPECT_GE(verified.Count(CookOutcome::Cooked), 6u);
+    }
+
+    TEST_F(ContentCookEngineConfigTest, EveryShippedShadersWgslKeepsToTwoBindGroups) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        ASSERT_TRUE(_cook.Ok()) << _cook.ToText().c_str();
+        CookedContent cooked(_tree.Out(), CookTestTree::kLayers);
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.LoadCooked(cooked.Files(), findings);
+
+        constexpr StringView kGroup = "@group(";
+        size_t groups = 0;
+        for (const StringView name : kShippedShaders) {
+            const CompiledShader& shader = Require(library.Find(PoolString::Intern(name)));
+            for (const ShaderStage stage : {ShaderStage::Vertex, ShaderStage::Fragment}) {
+                const StringView wgsl = shader.blobs.Text(ShaderForm::Wgsl, stage);
+                for (size_t at = wgsl.find(kGroup); at != StringView::npos; at = wgsl.find(kGroup, at + 1)) {
+                    const StringView group = wgsl.substr(at + kGroup.size(), 2);
+                    EXPECT_TRUE(group == "0)" || group == "1)") << String(name).c_str() << " names group " << String(group).c_str();
+                    ++groups;
+                }
+            }
+        }
+        EXPECT_GT(groups, 0u);
     }
 
     TEST_F(ContentCookEngineConfigTest, EveryShippedShaderIsCookedAndItsSourcesAreLeftOut) {

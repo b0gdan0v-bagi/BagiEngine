@@ -25,6 +25,12 @@ namespace BECore {
             _code[static_cast<size_t>(form)][static_cast<size_t>(stage)] = std::move(code);
         }
 
+        /// The blob of a form that is text, as a view without a terminator; empty when there is none
+        [[nodiscard]] StringView Text(ShaderForm form, ShaderStage stage) const {
+            const Vector<uint8_t>* code = Find(form, stage);
+            return code != nullptr ? StringView(reinterpret_cast<const char*>(code->data()), code->size()) : StringView();
+        }
+
         [[nodiscard]] bool Has(ShaderForm form, ShaderStage stage) const {
             return Find(form, stage) != nullptr;
         }

@@ -1,13 +1,14 @@
+#include <BECore/Control/JsonView.h>
 #include <BECore/File/File.h>
-#include <BECore/Format/Format.h>
 #include <BECore/Renderer/Shader/ShaderCompile.h>
 #include <BECore/Renderer/Shader/ShaderForms.h>
+#include <BECore/Renderer/Shader/ShaderReflection.h>
+#include <BECore/Renderer/Shader/ShaderToolRun.h>
 #include <BECore/ShaderTestSupport.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <cstring>
 
 namespace BECore::Tests {
 
@@ -69,6 +70,11 @@ namespace BECore::Tests {
         // The interface of the two stages meets by these names
         EXPECT_NE(glslVertex.find("bagiVarying0"), String::npos);
         EXPECT_NE(glslFragment.find("bagiVarying0"), String::npos);
+
+        const String wgslVertex = Text(Blob(blobs, ShaderForm::Wgsl, ShaderStage::Vertex));
+        const String wgslFragment = Text(Blob(blobs, ShaderForm::Wgsl, ShaderStage::Fragment));
+        EXPECT_NE(wgslVertex.find("fn vsMain"), String::npos) << wgslVertex.c_str();
+        EXPECT_NE(wgslFragment.find("fn fsMain"), String::npos) << wgslFragment.c_str();
     }
 
     TEST(ShaderCompileTest, SdlSpirvTakesTheBindingLayoutOfItsStage) {
@@ -89,7 +95,7 @@ namespace BECore::Tests {
         const String rowTexels = Format("BAGI_STORAGE_ROW_TEXELS={}", ShaderFormArguments::kWebGlStorageRowTexels);
         ShaderCompileRequest request =
             MakeEngineShaderRequest(MakeDescriptor("Lit3D.slang", "vsMain", "fsMain", {"SKINNED", "SURFACE", "INSTANCED"}, {"BAGI_STORAGE_TEXTURE", rowTexels}), work.PathOf("."));
-        request.forms = {ShaderForm::VulkanSpirv, ShaderForm::GlslEs};
+        request.forms = {ShaderForm::VulkanSpirv, ShaderForm::GlslEs, ShaderForm::Wgsl};
         const auto compiled = CompileShaderForms(request);
         const ShaderBlobs& blobs = Require(compiled);
 
@@ -97,8 +103,69 @@ namespace BECore::Tests {
         const String glsl = Text(Blob(blobs, ShaderForm::GlslEs, ShaderStage::Vertex));
         EXPECT_NE(glsl.find("jointColumns"), String::npos);
         EXPECT_EQ(glsl.find("buffer "), String::npos) << glsl.c_str();
+        const String wgsl = Text(Blob(blobs, ShaderForm::Wgsl, ShaderStage::Vertex));
+        EXPECT_NE(wgsl.find("var<storage, read> jointColumns"), String::npos) << wgsl.c_str();
         // The Vulkan form reads a storage buffer: a different module
         EXPECT_NE(Blob(blobs, ShaderForm::VulkanSpirv, ShaderStage::Vertex).size(), Blob(blobs, ShaderForm::GlslEs, ShaderStage::Vertex).size());
+    }
+
+    TEST(ShaderCompileTest, TheDrawBlockOfTheWgslFormHasTheOffsetsOfTheVulkanForm) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        // Every kind of field the reflection lets stand before a parameter, so the last offset depends on all of them
+        const TestTempFolder work("ShaderCompileTest");
+        const String source = work.Write("Block.slang", String(R"(#include "ShaderBindings.slangh"
+
+struct DrawConstants {
+    float first;
+    float second;
+    float2 pair;
+    float3 triple;
+    float3 points[1];
+    float4x4 model;
+    float last;
+};
+BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
+
+[shader("vertex")]
+float4 vsMain() : SV_Position {
+    return mul(draw.model, float4(1.0)) + draw.first + draw.second + draw.pair.x + draw.triple.x + draw.points[0].x + draw.last;
+}
+)"));
+        ShaderCompileRequest request = MakeEngineShaderRequest(MakeDescriptor("Block.slang", "vsMain", ""), work.PathOf("."));
+        request.sourcePath = source;
+        const auto reflected = ReflectShader(request);
+        ASSERT_TRUE(reflected.has_value()) << reflected.error().c_str();
+        const ShaderReflection& vulkan = *reflected;
+        ASSERT_EQ(vulkan.parameters.size(), 5u);
+
+        const String jsonPath = work.PathOf("wgsl.json");
+        const auto ran = ShaderToolRun::Run(ShaderToolRun::SlangArguments(request, ShaderForm::Wgsl, ShaderStage::Vertex, "vsMain", work.PathOf("block.wgsl"), jsonPath));
+        ASSERT_TRUE(ran.has_value()) << ran.error().c_str();
+        const String json = ReadFile(Path(StringView(jsonPath)));
+        JsonTape tape;
+        ASSERT_TRUE(tape.Parse(json).has_value());
+        const auto parameters = JsonView(tape, 0).Find("parameters");
+        Optional<JsonView> fields;
+        for (const JsonView parameter : Require(parameters).Items()) {
+            const auto type = parameter.Find("type");
+            const auto layout = Require(type).Find("elementVarLayout");
+            const auto element = Require(layout).Find("type");
+            fields = Require(element).Find("fields");
+        }
+
+        size_t matched = 0;
+        for (const JsonView field : Require(fields).Items()) {
+            const auto name = field.Find("name");
+            const auto binding = field.Find("binding");
+            const auto offset = Require(binding).Find("offset");
+            for (const ShaderParameter& parameter : vulkan.parameters) {
+                if (Require(name).TextEquals(parameter.name)) {
+                    EXPECT_EQ(Require(offset).AsInt64().value_or(-1), parameter.offset) << parameter.name.c_str();
+                    ++matched;
+                }
+            }
+        }
+        EXPECT_EQ(matched, vulkan.parameters.size());
     }
 
     TEST(ShaderCompileTest, AShaderWithoutAFragmentEntryHasNoFragmentBlob) {
