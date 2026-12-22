@@ -48,6 +48,8 @@ namespace BECore {
      * **Tooltips.** The rules are `UITooltip::Tracker`, the time is `CoreManager::GetTime()`. The plate is drawn last, over the popups, by a text element the canvas owns: it is no element of
      * the tree, so it takes no input, is never hit, and the layout, `ui_tree` and the validator do not see it.
      *
+     * **Windows.** What a `UIWindowLayer` covers with its dim loses its press, hover, popup, text focus and scroll gesture at the next draw (`DropCovered`).
+     *
      * **Text.** A click on a field (`UITextFieldComponent`) gives it the keyboard through UICanvasTextFocus.
      *
      * **Regions.** The game publishes named rectangles with SetRegion() and an element places itself in one with `region="name"` (UIRectSpec::region).
@@ -67,7 +69,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _maxScale = 8.0f;
         BE_REFLECT_FIELD bool _useSafeArea = false;
         BE_REFLECT_FIELD bool _extendToOutput = false;  ///< SceneView only: bounds are the whole output in scene units, so the canvas also reaches the bars around the view (UICanvasScaler)
-        BE_REFLECT_FIELD bool _modal = false;           ///< while shown, no mouse event gets past this canvas
+        BE_REFLECT_FIELD bool _modal = false;           ///< while shown, no mouse event and no Back gets past this canvas
         BE_REFLECT_FIELD bool _visible = true;          ///< drawn and, with `inputEnabled`, takes input
         BE_REFLECT_FIELD bool _inputEnabled = true;
         BE_REFLECT_FIELD float _opacity = 1.0f;  ///< paint only: the tree and the popups are drawn at this alpha factor, 0..1; the tooltip plate is not faded
@@ -103,6 +105,9 @@ namespace BECore {
         bool OnMouseButtonUp(const SDL_MouseButtonEvent& event) override;
         bool OnMouseMotion(const SDL_MouseMotionEvent& event) override;
         bool OnMouseWheel(const SDL_MouseWheelEvent& event) override;
+        /// Closes the topmost window that this canvas shows, while it takes input; during its show transition the Back is consumed and closes nothing
+        bool OnBack() override;
+        [[nodiscard]] bool BlocksBack() const override;
         void OnPointerLeave(uint32_t which) override;
 
         /// The layout: the tree (`root`), the variants and the result of the last draw. After editing the tree or the variants call Invalidate()
@@ -232,6 +237,10 @@ namespace BECore {
         /// Feeds the rule again with the same pointer at the time now (every draw, so a delay runs out with no event)
         void RefreshTooltip();
 
+        /// After a layout run with window layers: lets go of the press, hover, tooltip, scroll gesture and open popup of what is covered now or in a window that was closed (the text field gives
+        /// itself up, `UICanvasTextFocus`). @return true when a popup was closed, so the canvas is to be laid out again
+        [[nodiscard]] bool DropCovered();
+
         /// Lets the press go when its element took another item of a list since (`UIElement::recycleStamp`): neither a drag nor a click is for that one
         void DropRecycledPress();
 
@@ -258,8 +267,9 @@ namespace BECore {
         uint32_t _drawListLayoutRuns = 0;
         uint64_t _drawListListRevision = 0;  // of UICanvasLayout::GetListRevision(), when the list was made
         uint32_t _drawListBuilds = 0;
-        UIWindowView _windowView;     // the metrics of the context the layout was last made for; runtime, not saved
-        uint64_t _windowVersion = 0;  // bumped with _windowView
+        uint32_t _coveredLayoutRuns = 0;  // the layout run DropCovered() last looked at
+        UIWindowView _windowView;         // the metrics of the context the layout was last made for; runtime, not saved
+        uint64_t _windowVersion = 0;      // bumped with _windowView
         UICanvasInput _input;
         UICanvasTextFocus _textFocus{*this};
         UIScrollGesture _scroll;

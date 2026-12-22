@@ -121,6 +121,11 @@ namespace BECore {
             return CoreManager::GetUIInput().GetTextInput();
         }
 
+        /// Escape is the desktop's Back for what the UI shows: it never reaches the app's Back handlers, which may quit
+        bool ClosesUIWindow(const SDL_KeyboardEvent& key) {
+            return key.key == SDLK_ESCAPE && !key.repeat && CoreManager::GetUIInput().DispatchBack();
+        }
+
         StringView TextOf(const char* text) {
             return StringView(text != nullptr ? text : "");
         }
@@ -266,23 +271,17 @@ namespace BECore {
                 ConvertFingerEvent(sdlEvent.tfinger, static_cast<SDL_EventType>(sdlEvent.type));
                 break;
 
-            // Back is the app's (AppLifecycle), whatever has the keyboard and whether the game is paused: a phone has no other way out.
-            // A focused text field takes it first, as the keyboard of a phone is closed before the screen is left
+            // Back is the app's (AppLifecycle), whatever has the keyboard and whether the game is paused: a phone has no other way out
             case SDL_EVENT_KEY_DOWN:
                 NoteKeyInput();
                 if (IsBackKey(sdlEvent.key)) {
-                    if (sdlEvent.key.repeat) {
-                        break;
-                    }
-                    if (TextInput().HasFocus()) {
-                        TextInput().Blur();
-                    } else {
+                    if (!sdlEvent.key.repeat) {
                         CoreManager::GetLifecycle().HandleBack();
                     }
                     break;
                 }
                 if (KeyboardReachesGame()) {
-                    if (!TextInput().DispatchKeyDown(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat)) {
+                    if (!TextInput().DispatchKeyDown(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat) && !ClosesUIWindow(sdlEvent.key)) {
                         SDLEvents::KeyDownEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat);
                     }
                     // A focused field takes the text of the paste too (it listens for the PasteEvent)

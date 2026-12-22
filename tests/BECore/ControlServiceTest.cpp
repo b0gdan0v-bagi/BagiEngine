@@ -1442,6 +1442,7 @@ namespace BECore::Tests {
 
         EXPECT_NE(FindListing(methods, "ui_click"), nullptr);
         EXPECT_NE(FindListing(methods, "ui_type"), nullptr);
+        EXPECT_NE(FindListing(methods, "ui_back"), nullptr);
         EXPECT_NE(FindListing(methods, "perform_action"), nullptr);
         EXPECT_NE(FindListing(methods, "screenshot"), nullptr);
         for (const ControlMethodListing& listing : methods) {

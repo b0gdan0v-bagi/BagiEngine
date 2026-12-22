@@ -1,5 +1,7 @@
 #include "UIScrollGesture.h"
 
+#include <EASTL/algorithm.h>
+
 namespace BECore {
 
     void UIScrollGesture::FindViews(const UICanvasLayout& layout, const UIElement& hit, Vector<IntrusivePtr<UIScrollView>>& views) {
@@ -140,6 +142,10 @@ namespace BECore {
         }
         _chain.clear();
         _dragged.Reset();
+    }
+
+    bool UIScrollGesture::HoldsViewThat(FunctionRef<bool(const UIElement&)> test) const {
+        return (_dragged && test(*_dragged)) || eastl::any_of(_chain.begin(), _chain.end(), [&test](const auto& view) { return test(*view); });
     }
 
     void UIScrollGesture::Cancel() {

@@ -15,8 +15,9 @@
 
 namespace BECore {
 
-    // The answers of `ui_tree`, `ui_click` and `ui_type` (`UIControl.cpp`). A float of the engine is a double here, so the text of the widened float stays (`0.1f` is `0.10000000149011612`).
-    // Text the handler formats or an element may rebuild is an `ArenaString`; a `TextView` looks at text the element, the variable table or the handler holds until the answer is written
+    // The answers of `ui_tree`, `ui_click`, `ui_type` and `ui_back` (`UIControl.cpp`). A float of the engine is a double here, so the text of the widened float stays (`0.1f` is
+    // `0.10000000149011612`). Text the handler formats or an element may rebuild is an `ArenaString`; a `TextView` looks at text the element, the variable table or the handler holds until the answer
+    // is written
 
     /// A region the game published for a canvas, in canvas units
     struct UIRegionAnswer {
@@ -108,6 +109,14 @@ namespace BECore {
         BE_REFLECT_FIELD TextView target;
     };
 
+    /// The windows a click opens and closes (`UIWindowButtonComponent`), "" for none
+    struct UIWindowButtonAnswer {
+        BE_CLASS(UIWindowButtonAnswer)
+
+        BE_REFLECT_FIELD PoolString close;
+        BE_REFLECT_FIELD PoolString open;
+    };
+
     /// A list (`UIListView`) as the last layout left it: of its `count` items the `shown` ones from item `first` on exist, `columns` of them side by side
     struct UIListAnswer {
         BE_CLASS(UIListAnswer)
@@ -177,6 +186,7 @@ namespace BECore {
         BE_REFLECT_FIELD TextView type;
         BE_REFLECT_FIELD Optional<PoolString> value;
         BE_REFLECT_FIELD Optional<bool> visible;
+        BE_REFLECT_FIELD Optional<UIWindowButtonAnswer> window;
     };
 
     /// A canvas of `ui_tree`. `scale`, `bounds`, `safeBounds` and `contentBounds` exist once the canvas is laid out, `view` for a `SceneView` canvas; `issues` is empty before the layout
@@ -201,12 +211,36 @@ namespace BECore {
         BE_REFLECT_FIELD bool visible = false;
     };
 
+    /// A pop-up that waits in the queue of `UIWindows`
+    struct UIQueuedWindowAnswer {
+        BE_CLASS(UIQueuedWindowAnswer)
+
+        BE_REFLECT_FIELD PoolString value;
+        BE_REFLECT_FIELD PoolString window;
+    };
+
+    /// `UIWindows` as it is now: the open windows with the top one last, the pop-ups with the next one first
+    struct UIWindowsAnswer {
+        BE_CLASS(UIWindowsAnswer)
+
+        BE_REFLECT_FIELD ArenaVector<UIQueuedWindowAnswer> queue;
+        BE_REFLECT_FIELD ArenaVector<PoolString> stack;
+    };
+
     /// `ui_tree`
     struct UITreeAnswer {
         BE_CLASS(UITreeAnswer)
 
         BE_REFLECT_FIELD ArenaVector<UICanvasAnswer> canvases;
         BE_REFLECT_FIELD PoolString scene;
+        BE_REFLECT_FIELD UIWindowsAnswer windows;
+    };
+
+    /// `ui_back`: whether a window or a Back handler of the app took it
+    struct UIBackAnswer {
+        BE_CLASS(UIBackAnswer)
+
+        BE_REFLECT_FIELD bool taken = false;
     };
 
     /// `ui_click`. `action` and `value` are both set or both absent: set for a button, a toggle, a slider and an option of a dropdown, empty when the press emitted nothing

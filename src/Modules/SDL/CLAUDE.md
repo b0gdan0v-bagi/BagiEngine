@@ -56,7 +56,7 @@ Pixels leave a renderer through `IRenderer::RequestCapture()` / `RequestTargetCa
 - **Mouse and fingers** go through `UIInput` (`BECore/Input/CLAUDE.md`, which has its rules and "Pointers and touch"): it is the one door for mouse input, of the provider and of `ViewportWidget`, and only an event nobody consumed is emitted for app code.
 - **Keys and text:** no `KeyDownEvent` while a field has the text focus; Cmd+V (Apple) / Ctrl+V (else) also calls `Clipboard::RequestPaste()`. Text goes to the text focus, else to `TextInputEvent`, and only while text input is on (`StartTextInput`: no autocorrect, no capitals).
 - **Window:** a close of the main window also emits `QuitEvent`. `SafeAreaChangedEvent` has no payload: read `IMainWindow::GetSafeArea()`.
-- **Device and app:** a render reset emits the raw `RenderDeviceResetEvent`, then the backend's `DeviceResetEvent` and `DeviceRestoredEvent`. App events and `SDLK_AC_BACK` go to `AppLifecycle` (`mobile/CLAUDE.md`; Back blurs a focused field instead).
+- **Device and app:** a render reset emits the raw `RenderDeviceResetEvent`, then the backend's `DeviceResetEvent` and `DeviceRestoredEvent`. App events and `SDLK_AC_BACK` go to `AppLifecycle` (`mobile/CLAUDE.md`).
 
 **Mouse positions are in output pixels**, not scene units (`Scene::ScreenToSceneX/Y` maps them): SDL reports window units, and the provider multiplies positions and relative motion by `IMainWindow::GetPixelDensity()` before `UIInput` sees them, read per event because a window can move to another display. The raw `SDLEventWrapper` that ImGui reads stays in window units (ImGui scales itself), as does the viewport-local position of `ViewportWidget`.
 

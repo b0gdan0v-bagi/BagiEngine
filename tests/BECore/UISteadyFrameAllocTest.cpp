@@ -12,6 +12,7 @@
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UITooltip.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindows.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
@@ -151,6 +152,32 @@ namespace BECore::Tests {
 </scenes></SceneManager>)";
 
         // A page longer than its box with a list in it that is wider than the page
+        constexpr const char* kWindowsXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIWindowLayer" name="Windows" anchor="Stretch">
+            <children>
+              <element type="UIPanel" name="steadyShop" anchor="Center" width="400" height="300" color="40,40,70,255">
+                <components><component type="UITransitionComponent" duration="0.2"/></components>
+              </element>
+              <element type="UIPanel" name="steadyReward" anchor="Center" width="300" height="200" color="70,40,40,255">
+                <children>
+                  <element type="UIElement" name="Name" x="20" y="20" width="200" height="48">
+                    <components><component type="UIInputClicker"/><component type="UITextFieldComponent" bind="steadyName"/></components>
+                  </element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
         constexpr const char* kScrollXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
@@ -387,6 +414,41 @@ namespace BECore::Tests {
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
         }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, TwoOpenWindowsAndAFieldInTheTopOneAllocateNothingInASteadyFrame) {
+        CoreManager::GetTime().Reset();
+        UIWindows& windows = CoreManager::GetUIWindows();
+        windows.Clear();
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kWindowsXml));
+        ASSERT_TRUE(_canvas);
+        windows.Open("steadyShop"_intern);
+        windows.Open("steadyReward"_intern);
+        UITextInput& text = CoreManager::GetUIInput().GetTextInput();
+        const auto frame = [&](int) {
+            CoreManager::GetTime().Advance(kFrameStep);
+            text.Update();
+            Draw();
+            FrameArena::Advance();
+        };
+        frame(0);
+        const UIElement& name = El("Name");
+        const float x = name.rect.x + name.rect.w * 0.5f;
+        const float y = name.rect.y + name.rect.h * 0.5f;
+        CoreManager::GetUIInput().DispatchMouseButtonDown(Button(x, y, true));
+        CoreManager::GetUIInput().DispatchMouseButtonUp(Button(x, y, false));
+
+        const uint64_t allocations = CountSteadyFrameAllocations(frame);
+
+        EXPECT_TRUE(text.HasFocus());
+        EXPECT_FALSE(El("steadyShop").rect.IsEmpty());
+        EXPECT_FALSE(El("steadyReward").rect.IsEmpty());
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        text.Blur();
+        windows.Clear();
         CoreManager::GetTime().Reset();
     }
 

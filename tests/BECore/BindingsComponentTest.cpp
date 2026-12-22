@@ -21,6 +21,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindows.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
@@ -132,6 +133,7 @@ namespace BECore::Tests {
         void TearDown() override {
             CoreManager::GetPlaySession().Reset();
             CoreManager::GetUIVars().Clear();
+            CoreManager::GetUIWindows().Clear();
             _factsSource.Reset();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
@@ -238,6 +240,30 @@ namespace BECore::Tests {
 
         EXPECT_EQ(log.Count(LogLevel::Warning, {"no canvas on a node 'Nowhere'"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"has an element 'Nothing'"}), 1u);
+    }
+
+    TEST_F(BindingsComponentTest, TheUiObjectOpensQueuesAndClosesWindowsAndHearsOfAClose) {
+        Bindings().Use(Linked(R"(<bindings>
+            <binding on="ActionEvent" when="event.action == 'Open'" call="ui.OpenWindow" args="'shop'"/>
+            <binding on="ActionEvent" when="event.action == 'Open'" call="ui.QueueWindow" args="'reward', 'gold'"/>
+            <binding on="ActionEvent" when="event.action == 'Close'" call="ui.CloseWindow" args="'shop'"/>
+            <binding on="ActionEvent" when="event.action == 'Clear'" call="ui.ClearWindows"/>
+            <binding on="UIWindowClosedEvent" call="spy.Note" args="event.window"/>
+        </bindings>)"));
+        Update();
+        const UIWindows& windows = CoreManager::GetUIWindows();
+
+        Press("Open");
+        EXPECT_NE(windows.Find("shop"_intern), nullptr);
+        EXPECT_EQ(windows.GetTop(), "reward"_intern) << "no pop-up of the queue was open, so it came at once";
+
+        Press("Close");
+        EXPECT_EQ(windows.Find("shop"_intern), nullptr);
+        EXPECT_EQ(Spy().Notes(), "shop");
+
+        Press("Clear");
+        EXPECT_TRUE(windows.GetStack().empty());
+        EXPECT_EQ(Spy().Notes(), "shop") << "a clear is told to nobody";
     }
 
     TEST_F(BindingsComponentTest, NothingRunsWhileDisabledInAnotherSceneOrEditing) {

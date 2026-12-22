@@ -53,7 +53,7 @@ class Text:
 
 TEXTS: dict[str, Text] = {
     "scene_tree": Text(
-        "Lists the active scene's nodes depth first: path, id, layer, name, components.",
+        "Lists the active scene's nodes: path, id, layer, name, components.",
         {"limit": TREE_LIMIT},
     ),
     "scene_find": Text(
@@ -98,7 +98,7 @@ TEXTS: dict[str, Text] = {
         {"node": NODE, "index": INDEX, "path": LIST_PATH, "at": "position from 0"},
     ),
     "scene_snapshot": Text(
-        "Reads a node and all below it as exact JSON, to edit and give to scene_put.",
+        "Reads a node and all below it as JSON, to edit and give to scene_put.",
         {"node": "path or id; none: the scene root", "depth": "0: the node alone; none: all"},
     ),
     "scene_put": Text(
@@ -147,9 +147,9 @@ TEXTS: dict[str, Text] = {
     "doc_snapshot": Text("Reads a document, or what an address names, as JSON.", {"document": DOCUMENT, "node": DOC_NODE}),
     "doc_save": Text("Writes a document's unsaved edits to its file.", {"document": DOCUMENT}),
     "list_types": Text(
-        "Lists type names in tiers: groups with no argument, rows with `base` or `query`.",
+        "Lists type names: groups with no argument, rows with `base` or `query`.",
         {
-            "base": "only types derived from this one",
+            "base": "only types derived from it",
             "query": "substring of a type, field or help text",
             "limit": "rows, 1 to 200",
             "fields": "extra: parent, purpose, icon, abstract, creatable, fields, methods",
@@ -183,7 +183,7 @@ TEXTS: dict[str, Text] = {
     ),
     "model_check": Text("Checks a .glb with the engine's import; imports nothing.", {"source": "absolute path, or assets/..."}),
     "editor_commands": Text(
-        "Lists editor commands (menus, toolbar, palette): groups, rows, or one row.",
+        "Lists editor commands: groups, rows, or one row.",
         {"query": "words of a row's label", "id": "one row, read in full"},
     ),
     "editor_command": Text(
@@ -199,7 +199,7 @@ TEXTS: dict[str, Text] = {
     "editor_panel_set": Text("Sets one field of an open panel, as typing does."),
     "job_status": Text(
         "Reads a job of editor_command: state, progress, lines, result.",
-        {"wait": "seconds to wait for the end, instead of looping"},
+        {"wait": "seconds to wait for the end"},
     ),
     "job_cancel": Text("Asks a job to cancel."),
     "job_list": Text("Lists the jobs, the running first."),
@@ -209,13 +209,14 @@ TEXTS: dict[str, Text] = {
     ),
     "stop": Text("Stops the app; scenes are as at play."),
     "step": Text(
-        "Runs frames. The app runs between calls too unless editor_command play.pause (a toggle, stop releases) holds it.",
+        "Runs frames. The app also runs between calls unless editor_command play.pause (a toggle) holds it.",
         {"frames": "1 to 36000; keep to hundreds", "dt": "ignored here"},
     ),
     "status": Text("The editor's clock, playState, runMode, window and log counts."),
     "screenshot": Text("Picture of the whole editor window.", {"max_size": "longer side in pixels, default 1024"}),
     "ui_tree": Text("The app UI of the active scene, as last drawn."),
     "ui_click": Text("Presses a button, toggle or slider of the playing app.", {"canvas": "when the name repeats", "at": "0 to 1 across the width; sets a slider"}),
+    "ui_back": Text("Presses Back in the playing app."),
     "click_at": Text(
         "Clicks a point of the playing app.",
         {"space": "output (default, as outputRect) or scene units", "button": "left (default), right or middle"},
@@ -223,13 +224,13 @@ TEXTS: dict[str, Text] = {
     "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(
         "Warnings and errors logged since a mark.",
-        {"mark": "from log_mark; 0 is the start", "level": "\"warning\" (warnings and errors) or \"error\""},
+        {"mark": "from log_mark; 0 is the start", "level": "warning (default) or error"},
     ),
     "guide": Text(
         "How to use these tools; read it first.",
         {"topic": "content, tools, commands, ...", "recipe": "a section, by the name howto gives"},
     ),
-    "howto": Text("Searches the recipes, editor commands and types for what to do."),
+    "howto": Text("Searches recipes, editor commands and types for what to do."),
 }
 
 

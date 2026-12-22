@@ -4,6 +4,7 @@
 #include <BECore/UI/UICanvasLayout.h>
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 
 namespace BECore {
 
@@ -43,6 +44,9 @@ namespace BECore {
 
         /// The canvas can take no input: the views stop
         void Cancel();
+
+        /// Whether a view that the tracked press holds, or the dragged one, passes @p test
+        [[nodiscard]] bool HoldsViewThat(FunctionRef<bool(const UIElement&)> test) const;
 
         /// The view that has the drag, null before `Started` unless the press took its thumb
         [[nodiscard]] UIScrollView* GetDragged() const {

@@ -20,6 +20,7 @@
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindowLayer.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
@@ -525,6 +526,7 @@ namespace BECore::Tests {
                  Join(ElementColors(), Vector<ColorField>{Field<UIProgressBar>("trackColor", &UIProgressBar::trackColor), Field<UIProgressBar>("fillColor", &UIProgressBar::fillColor)})},
                 // The header text is a UITextComponent (the rows below)
                 {"UIDropdown", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIDropdown>("arrowColor", &UIDropdown::arrowColor)})},
+                {"UIWindowLayer", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIWindowLayer>("dimColor", &UIWindowLayer::dimColor)})},
                 {"UIElement",
                  "UIImageComponent",
                  {OfComponent<UIImageComponent>("tint", &UIImageComponent::tint), OfComponent<UIImageComponent>("hoverTint", &UIImageComponent::hoverTint),

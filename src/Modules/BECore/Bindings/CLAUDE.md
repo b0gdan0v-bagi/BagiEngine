@@ -122,6 +122,7 @@ By convention the level `ui` is of the type `BindingUi`. Its methods work on the
 | `SetElementVisible(element, visible)` | in every canvas, its first element of that name; one that says so already is not laid out again |
 | `SetVar(name, value)`, `SetVarBool`, `SetVarInt` | a variable of `UIVars` |
 | `Act(action, value)` | emits `ActionEvent`, as a widget does |
+| `OpenWindow(window)`, `CloseWindow(window)`, `QueueWindow(window, value)`, `ClearWindows()` | the windows and pop-ups of `UIWindows` (`.claude/rules/ui-windows.md`) |
 
 A canvas or element name that finds nothing is one warning.
 

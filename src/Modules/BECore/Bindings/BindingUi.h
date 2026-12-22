@@ -36,6 +36,12 @@ namespace BECore {
         BE_FUNCTION void SetVarBool(PoolString name, bool value);
         BE_FUNCTION void SetVarInt(PoolString name, int32_t value);
 
+        /// The windows and pop-ups of `UIWindows`. A handler of their events may destroy the owner, so nothing of this object is read afterwards
+        BE_FUNCTION void OpenWindow(PoolString window);
+        BE_FUNCTION void CloseWindow(PoolString window);
+        BE_FUNCTION void QueueWindow(PoolString window, PoolString value);
+        BE_FUNCTION void ClearWindows();
+
         /// Emits `InputEvents::ActionEvent`, as a widget does. A handler of it may destroy the owner, so nothing of this object is read afterwards
         BE_FUNCTION void Act(PoolString action, PoolString value);
 

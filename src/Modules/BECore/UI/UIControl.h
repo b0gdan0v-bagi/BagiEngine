@@ -16,18 +16,23 @@ namespace BECore {
     }  // namespace UIControlErrors
 
     /**
-     * @brief Registers the control API methods that look at the in-game UI, press its buttons and type into its fields: `ui_tree`, `ui_click` and `ui_type`.
+     * @brief Registers the control API methods that look at the in-game UI, press its buttons, type into its fields and press Back: `ui_tree`, `ui_click`, `ui_type` and `ui_back`.
      *
-     * All work on the canvases (`UICanvasComponent`) of the active scene, by the layout of their last draw, so a client that wants the rects of this
+     * All but `ui_back` work on the canvases (`UICanvasComponent`) of the active scene, by the layout of their last draw, so a client that wants the rects of this
      * moment `step`s a frame first. Handlers run at frame stage 1b, before this frame's draw.
      *
      * | Method | Params | Result |
      * |--------|--------|--------|
-     * | ui_tree  | none | {"scene", "canvases": [Canvas]} |
+     * | ui_tree  | none | {"scene", "canvases": [Canvas], "windows": {"stack": [id, the top last], "queue": [{"window", "value"}]}} |
      * | ui_click | {"name": element name, "canvas": node name (optional), "index": item of a list (optional), "at": 0..1 (optional)} | {"clicked", "canvas", "x", "y", "consumed", "takenBy",
      * "action"?, "value"?}; errors `no_scene`, `not_found`, `not_clickable`, `invalid_params`, `no_active_app` (`FailClickWhileEditing`) |
      * | ui_type  | {"name"?, "canvas"?, "index"?, "clear"?: bool, "text"?, "keys"?: [key name]} | {"canvas", "element", "focused", "text"}; errors `no_scene`, `not_found`, `not_clickable`,
      * `not_text_field`, `no_focus`, `invalid_params` |
+     * | ui_back  | none | {"taken"}; error `no_active_app` (`FailClickWhileEditing`) |
+     *
+     * `ui_back` is the Back of a phone (`AppLifecycle::OfferBack`): a focused text field loses the focus, else the top window that a canvas shows closes, else the app's handlers are asked; a Back
+     * nobody takes quits nothing. "windows" is `UIWindows` at this moment, also the ids that no canvas shows; the layers and their `WindowDim` element are in "elements" in draw order, as of the last
+     * draw.
      *
      * Canvas: {"node", "space", "visible", "modal", "inputEnabled", "takesInput", "inputOrder", "laidOut"} and, once laid out, "scale" (output pixels per UI
      * unit), "bounds", "safeBounds", "contentBounds" (rects in UI units), "elements" (the tree) and "issues" (the layout validator's findings: {"kind",
@@ -49,6 +54,8 @@ namespace BECore {
      * for a slider (an element with a `UISliderComponent`) "bind", "minValue", "maxValue", "step", "sliderValue" (a number: the variable as the slider reads it, clamped, the minimum when unset),
      * "fraction" (0..1, where the thumb stands), "action" and "disabled". (A slider has no "value" in the tree: its number is "sliderValue"; the `ui_click` answer's "value" is the text that the click
      * emits. A button's "value" is its text in both.) A rect is {"x","y","w","h"}. An element is visible when its rect is not empty.
+     *
+     * **Window buttons** (a `UIWindowButtonComponent`): "window": {"open", "close"}, "" for the one it leaves alone.
      *
      * **Lists** (`UIListView`). Only the items near the view exist, so a list's "children" are those, never its item template. A list adds "list": {"bind", "count", "first", "shown",
      * "columns"} (as of the last layout: "shown" items from item "first" of "count" exist, "columns" side by side) and the root element of each item "index". `ui_click` and `ui_type` take

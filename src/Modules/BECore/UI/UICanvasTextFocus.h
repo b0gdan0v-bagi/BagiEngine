@@ -49,7 +49,8 @@ namespace BECore {
         void OnTextFocusLost() override;
 
     private:
-        /// The field of @p element when it can be typed into now: the canvas takes input and the element is in its tree, shown, enabled up to the root and not locked by a transition
+        /// The field of @p element when it can be typed into now: the canvas takes input and the element is in its tree, shown, enabled up to the root, not locked by a transition and not covered by a
+        /// window
         [[nodiscard]] UITextFieldComponent* UsableField(UIElement& element) const;
         /// The usable field that is edited, null when there is none
         [[nodiscard]] UITextFieldComponent* EditedField() const;

@@ -8,6 +8,7 @@
 #include <BECore/Input/InputControl.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Input/UITextInput.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
@@ -32,6 +33,8 @@
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
 #include <BECore/UI/UIValueText.h>
+#include <BECore/UI/UIWindowButtonComponent.h>
+#include <BECore/UI/UIWindows.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 
@@ -269,6 +272,12 @@ namespace BECore {
             out.box = BuildBox(element.box);
             FillComponents(element, out);
             FillBadgeAndCounter(element, out);
+            if (const auto* button = element.GetComponent<UIWindowButtonComponent>()) {
+                UIWindowButtonAnswer answer;
+                answer.close = button->close;
+                answer.open = button->open;
+                out.window = answer;
+            }
             if (auto* pages = element.AsPages()) {
                 out.bind = pages->bind;
                 out.selectedValue = TextView(UIChoice::GetBoundValue(pages->bind));
@@ -410,6 +419,22 @@ namespace BECore {
             return answer;
         }
 
+        UIWindowsAnswer BuildWindows(const UIWindows& windows) {
+            UIWindowsAnswer answer;
+            answer.stack.reserve(windows.GetStack().size());
+            for (const UIOpenWindow& open : windows.GetStack()) {
+                answer.stack.push_back(open.window);
+            }
+            answer.queue.reserve(windows.GetQueue().size());
+            for (const UIQueuedWindow& queued : windows.GetQueue()) {
+                UIQueuedWindowAnswer entry;
+                entry.value = queued.value;
+                entry.window = queued.window;
+                answer.queue.push_back(entry);
+            }
+            return answer;
+        }
+
         void HandleUITree(ControlCall& call) {
             Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
             if (scene == nullptr) {
@@ -425,6 +450,7 @@ namespace BECore {
             for (const CanvasEntry& entry : canvases) {
                 answer.canvases.push_back(BuildCanvas(entry, *scene));
             }
+            answer.windows = BuildWindows(CoreManager::GetUIWindows());
             call.ReplyObject(answer);
         }
 
@@ -1009,12 +1035,23 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
+        void HandleUIBack(ControlCall& call) {
+            if (FailClickWhileEditing(call)) {
+                return;
+            }
+            // Not HandleBack(): a client that finds nothing to close must not quit the app it drives
+            UIBackAnswer answer;
+            answer.taken = CoreManager::GetLifecycle().OfferBack();
+            call.ReplyObject(answer);
+        }
+
     }  // namespace
 
     void RegisterUIControl(ControlService& service) {
         service.RegisterHandler("ui_tree", HandleUITree);
         service.RegisterHandler("ui_click", [&service](ControlCall& call) { HandleUIClick(call, service); });
         service.RegisterHandler("ui_type", [&service](ControlCall& call) { HandleUIType(call, service); });
+        service.RegisterHandler("ui_back", HandleUIBack);
 
         service.DescribeMethod("ui_tree", {"The canvases and elements of the active scene with their rects and the validator's findings", {}, /*quiet=*/true});
         service.DescribeMethod("ui_click", {"Clicks a visible button, toggle or slider by its name as a person would",
@@ -1022,6 +1059,7 @@ namespace BECore {
                                              {"canvas", "string", false, "The scene node of the canvas, when the name is not unique"},
                                              {"index", "integer", false, "Looks for the name inside this item of a list"},
                                              {"at", "number", false, "The horizontal position inside the element, 0 to 1; sets a slider"}}});
+        service.DescribeMethod("ui_back", {"Presses Back as a phone does: leaves a text field, else closes the top window, else asks the app's Back handlers; never quits"});
         service.DescribeMethod("ui_type", {"Types into a text field as a person would: clicks the named one, else the one that has the focus",
                                            {{"name", "string", false, "The name of the field to click first"},
                                             {"canvas", "string", false, "The scene node of the canvas, when the name is not unique"},

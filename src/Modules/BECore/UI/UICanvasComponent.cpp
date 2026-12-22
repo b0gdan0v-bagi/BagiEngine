@@ -14,6 +14,7 @@
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITransitionComponent.h>
+#include <BECore/UI/UIWindows.h>
 #include <EASTL/algorithm.h>
 #include <Generated/UICanvasComponent.gen.hpp>
 
@@ -403,6 +404,9 @@ namespace BECore {
         if (!_layout.HasLayout()) {
             return;
         }
+        if (DropCovered()) {
+            UpdateLayout(renderer->GetOutputWidth(), renderer->GetOutputHeight());
+        }
         AdvanceScrolls(now);
         _textFocus.Check();  // the layout or a scroll of a list may have hidden the field, taken it out of the tree or given it another item
         if (_transition.IsTransitioning(now) || _layout.IsTransitioning(now)) {
@@ -491,6 +495,46 @@ namespace BECore {
             _pressed.Reset();
         }
         ForgetPointerForScroll(view);
+    }
+
+    bool UICanvasComponent::DropCovered() {
+        if (!_layout.HasWindowLayers() || _layout.GetLayoutRuns() == _coveredLayoutRuns) {
+            return false;
+        }
+        _coveredLayoutRuns = _layout.GetLayoutRuns();
+        const auto covered = [this](const IntrusivePtr<UIElement>& element) { return element && _layout.IsCovered(*element); };
+        if (covered(_pressed)) {
+            _pressed->pressed = false;
+            _pressed.Reset();
+        }
+        if (covered(_hovered)) {
+            SetHovered(nullptr);
+        }
+        if (covered(_pointerOver)) {
+            _tooltip.Reset();
+            _pointerOver.Reset();
+        }
+        if (_scroll.HoldsViewThat([this](const UIElement& view) { return _layout.IsCovered(view); })) {
+            _scroll.Cancel();
+        }
+        bool closed = false;
+        const auto close = [this, &closed](UIElement& popup) {
+            if (popup.IsPopupOpen() && _layout.IsCovered(popup)) {
+                popup.ClosePopup();
+                closed = true;
+            }
+        };
+        _layout.ForEachOpenPopup(close);
+        if (_popup) {
+            close(*_popup);  // the walk passes over a hidden one, and a window with no transition is hidden at once
+        }
+        if (closed) {
+            if (_popup && !_popup->IsPopupOpen()) {
+                _popup.Reset();
+            }
+            Invalidate();
+        }
+        return closed;
     }
 
     void UICanvasComponent::DropRecycledPress() {
@@ -664,6 +708,25 @@ namespace BECore {
             }
         }
         return _modal || hit != nullptr;
+    }
+
+    bool UICanvasComponent::OnBack() {
+        if (!TakesInput()) {
+            return false;
+        }
+        UIWindows& windows = CoreManager::GetUIWindows();
+        const PoolString window = _layout.FindTopWindow(windows);
+        if (window.Empty()) {
+            return false;
+        }
+        if (!IsInputLockedByTransition()) {
+            windows.Close(window);  // last: a handler of the close may switch the scene and destroy this canvas
+        }
+        return true;
+    }
+
+    bool UICanvasComponent::BlocksBack() const {
+        return _modal && TakesInput();
     }
 
     bool UICanvasComponent::SetVisibleByName(Scene& scene, PoolString nodeName, bool visible) {
