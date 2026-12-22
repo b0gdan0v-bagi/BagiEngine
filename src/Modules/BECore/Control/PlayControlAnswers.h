@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Types/Types.h>
 
 namespace BECore {
 
@@ -10,6 +11,7 @@ namespace BECore {
         BE_CLASS(ControlPlayStateAnswer)
 
         BE_REFLECT_FIELD PoolString playState;
+        BE_REFLECT_FIELD Optional<String> note;  ///< of `play` alone: what the active scene shows and no picture will (MakeUndrawn3DNote())
     };
 
     /// `set_time_scale`

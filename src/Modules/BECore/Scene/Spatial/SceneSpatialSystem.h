@@ -80,6 +80,9 @@ namespace BECore {
         /// Whether the component takes part in the picture: enabled, on a node that is visible and not hidden by the editor, up to the root
         [[nodiscard]] static bool IsShown(const IComponent& component);
 
+        /// Whether a shown mesh, model or particle emitter is here: what a renderer with no GPU device leaves out of the picture
+        [[nodiscard]] bool ShowsDrawable() const;
+
         /// The camera the pass and the pick look through: the first shown one in registration order, empty without one
         [[nodiscard]] Optional<Camera3D> FindViewCamera() const;
 
@@ -212,5 +215,12 @@ namespace BECore {
         bool _warnedNoCamera = false;
         bool _cleanedUp = false;
     };
+
+    /// What a control answer says of the 3D of @p scene that is not in the picture of @p renderer. Empty when the renderer has a GPU device or the
+    /// scene shows no mesh, model or particle emitter
+    [[nodiscard]] Optional<String> MakeUndrawn3DNote(IRenderer& renderer, const Scene& scene);
+
+    /// MakeUndrawn3DNote() of the application's renderer and active scene; empty without either
+    [[nodiscard]] Optional<String> FindUndrawn3DNote();
 
 }  // namespace BECore

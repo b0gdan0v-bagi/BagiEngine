@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Utils/Base64.h>
 #include <BECore/Utils/ScopeGuard.h>
 #include <Generated/SDLScreenshot.gen.hpp>
@@ -90,6 +91,7 @@ namespace BECore {
 
                 ScreenshotAnswer answer;
                 answer.height = png->height;
+                answer.note = FindUndrawn3DNote();
                 answer.png_base64 = Base64Encode(Span<const uint8_t>(png->bytes.data(), png->bytes.size()));
                 answer.width = png->width;
                 done.ReplyObject(answer);

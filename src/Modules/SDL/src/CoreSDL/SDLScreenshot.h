@@ -31,6 +31,7 @@ namespace BECore {
         BE_CLASS(ScreenshotAnswer)
 
         BE_REFLECT_FIELD uint32_t height = 0;
+        BE_REFLECT_FIELD Optional<String> note;  ///< what the picture lacks (MakeUndrawn3DNote())
         BE_REFLECT_FIELD String png_base64;
         BE_REFLECT_FIELD uint32_t width = 0;
     };
@@ -48,7 +49,7 @@ namespace BECore {
      *
      * | Params | Result |
      * |--------|--------|
-     * | `{"maxSize"}` (optional: the longer side of the picture, within kMinScreenshotSize and kMaxScreenshotSize) | `{"width", "height", "png_base64"}` |
+     * | `{"maxSize"}` (optional: the longer side of the picture, within kMinScreenshotSize and kMaxScreenshotSize) | `{"width", "height", "png_base64", "note"?}` |
      *
      * The picture is what the renderer presents at the end of one frame that has a clock step of zero seconds: on the manual
      * clock that is a frame of its own, on the real clock the frame in which the request is handled. Nothing moves in it, so

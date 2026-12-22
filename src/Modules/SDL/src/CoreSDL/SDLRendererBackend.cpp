@@ -574,7 +574,7 @@ namespace BECore {
     }
 
     String SDLRendererBackend::GetNoGpuDeviceReason() const {
-        return String("the SDL 2D renderer has no depth buffer and no shaders (use a renderer with a GPU device)");
+        return String("the SDL 2D renderer has no depth buffer and no shaders (for 3D start with --control --hidden-window --backend=vulkan in place of --headless)");
     }
 
     float SDLRendererBackend::GetOutputWidth() const {

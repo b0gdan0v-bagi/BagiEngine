@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/LutTexture.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
@@ -99,6 +100,12 @@ namespace BECore {
             }
         }
         return true;
+    }
+
+    bool SceneSpatialSystem::ShowsDrawable() const {
+        const auto isShown = [](const IComponent* component) { return IsShown(*component); };
+        return std::any_of(_renderers.begin(), _renderers.end(), isShown) || std::any_of(_emitters.begin(), _emitters.end(), isShown) ||
+               std::any_of(_modelRenderers.begin(), _modelRenderers.end(), [](const ModelRendererComponent* component) { return component->GetModel() && IsShown(*component); });
     }
 
     Optional<Camera3D> SceneSpatialSystem::FindViewCamera() const {
@@ -385,7 +392,7 @@ namespace BECore {
         // The reason is a new string, so it is not asked for at every draw of a renderer without 3D
         if (device == nullptr && !_reportedNoDevice) {
             _reportedNoDevice = true;
-            Report(RequireGpuDevice(renderer).error());
+            Report(renderer.GetNoGpuDeviceReason());
         }
         return device;
     }
@@ -594,6 +601,22 @@ namespace BECore {
     void SceneSpatialSystem::RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>) {
         RemoveFrom(_targets, component);
         _targetPick.reset();
+    }
+
+    Optional<String> MakeUndrawn3DNote(IRenderer& renderer, const Scene& scene) {
+        const SceneSpatialSystem* const system = scene.FindSystem<SceneSpatialSystem>();
+        if (system == nullptr || !system->ShowsDrawable() || renderer.GetGpuDevice() != nullptr) {
+            return {};
+        }
+        return "The renderer {} draws no 3D: the meshes, models and particles of scene '{}' are in no picture. The 2D is drawn, and clicks, scripts and values work. For the 3D the person restarts "
+               "the program with --control --hidden-window --backend=vulkan in place of --headless"_format(renderer.GetTypeMeta().typeName, scene.GetName().ToStringView());
+    }
+
+    Optional<String> FindUndrawn3DNote() {
+        const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
+        const SceneManager* const scenes = CoreManager::FindSceneManager();
+        const Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        return renderer && scene != nullptr ? MakeUndrawn3DNote(*renderer, *scene) : Optional<String>();
     }
 
 }  // namespace BECore

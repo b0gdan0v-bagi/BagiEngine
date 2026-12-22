@@ -444,10 +444,13 @@ class AppSession:
             params["dt"] = dt
         return self.call(RUN_UNTIL_METHOD, params)
 
-    def screenshot(self, max_size: int | None = None) -> tuple[bytes, dict[str, int]]:
-        """The PNG of the next frame and its size. `max_size` shrinks the longer side of a bigger picture (the app's default is 1024)."""
+    def screenshot(self, max_size: int | None = None) -> tuple[bytes, dict[str, Any]]:
+        """The PNG of the next frame and the rest of the answer: `width`, `height` and, when the picture lacks something, `note`.
+
+        `max_size` shrinks the longer side of a bigger picture (the app's default is 1024).
+        """
         result = self.call("screenshot", None if max_size is None else {"maxSize": max_size})
-        return base64.b64decode(result["png_base64"]), {"width": result["width"], "height": result["height"]}
+        return base64.b64decode(result["png_base64"]), {key: result[key] for key in ("width", "height", "note") if key in result}
 
     def app_log(self, lines: int = LOG_LINES) -> str:
         """The end of the output of the app this session started; an app it only connected to has none."""

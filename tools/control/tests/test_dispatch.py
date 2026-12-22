@@ -19,6 +19,7 @@ from app_process import free_port
 
 TESTS_DIR = Path(__file__).resolve().parent
 TOOL_DIR = TESTS_DIR.parent
+NOTED_SCREENSHOT_SIZE = 65  # the fake game's picture of this size comes with a note
 
 
 def answered(result) -> dict:
@@ -43,7 +44,10 @@ def echo_handler(method: str, params: dict | None):
     if method in ("play", "stop"):
         return {"playState": "Play" if method == "play" else "Edit"}
     if method == "screenshot":
-        return {"width": 2, "height": 1, "png_base64": base64.b64encode(b"\x89PNG-fake").decode("ascii"), "params": params}
+        picture = {"width": 2, "height": 1, "png_base64": base64.b64encode(b"\x89PNG-fake").decode("ascii"), "params": params}
+        if (params or {}).get("maxSize") == NOTED_SCREENSHOT_SIZE:
+            picture["note"] = "no 3D here"
+        return picture
     if method == "ui_tree":
         return {"scene": "Fake", "canvases": []}
     if method in ("scene_tree", "scene_get"):
@@ -418,10 +422,14 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
             refused = await client.call_tool("perform_action", {"action": {"type": "bad"}})
             assert refused.is_error and "illegal_action" in refused.content[0].text
 
+            noted = await client.call_tool("screenshot", {"max_size": NOTED_SCREENSHOT_SIZE})
+            assert [part.type for part in noted.content] == ["image", "text"] and noted.content[1].text == "no 3D here"
+
             picture = await client.call_tool("screenshot", {"max_size": 64})
             assert not picture.is_error
             assert picture.content[0].type == "image" and picture.content[0].mime_type == "image/png"
             assert base64.b64decode(picture.content[0].data) == b"\x89PNG-fake"
+            assert len(picture.content) == 1
 
             stepped = await client.call_tool("step", {"frames": 2})
             assert not stepped.is_error
