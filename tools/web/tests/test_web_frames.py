@@ -77,6 +77,13 @@ class PartsTest(unittest.TestCase):
         for line in ("[Info] Frame report: frame-report takes a number", "FrameReport: {broken", "FrameReport: [1]"):
             self.assertIsNone(web_frames.parse_report(line), line)
 
+    def test_the_backend_is_read_from_the_line_of_its_start(self):
+        for line, backend in (("[Info] [12:00:00.000] WebGpuRendererBackend: Initialized, 1920 x 1080", "webgpu"),
+                              ("[Info] [12:00:00.000] WebGlRendererBackend: Initialized, 1920 x 1080", "webgl2")):
+            self.assertEqual(web_frames.parse_backend(line), backend, line)
+        for line in (LINE, "[Error] WebGpuRendererBackend: the browser gave no device", "drawing with the fallback 'WebGlRendererBackend'"):
+            self.assertIsNone(web_frames.parse_backend(line), line)
+
     def test_a_software_renderer_is_no_gpu(self):
         for renderer in (None, "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
                          "llvmpipe (LLVM 15.0.7, 256 bits)", "ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)"):
@@ -103,6 +110,13 @@ class RunTest(unittest.TestCase):
         self.assertEqual(result["report"], REPORT)
         self.assertEqual((result["viewport"], result["canvas"], result["uncapped"]), ([800, 600], [800, 600], False))
         self.assertIn("Apple M4 Pro", result["renderer"])
+
+    def test_the_result_names_the_backend_that_started_after_a_fallback(self):
+        console = (("warning", "renderer 'WebGpuRendererBackend' cannot start, drawing with the fallback 'WebGlRendererBackend'"),
+                   ("log", "WebGlRendererBackend: Initialized, 800 x 600"), ("log", LINE))
+        code, output = self.run_main(FakePlaywright(console=console))
+        self.assertEqual(code, 0, output)
+        self.assertEqual(json.loads(output.splitlines()[-1])["backend"], "webgl2")
 
     def test_the_browser_draws_on_the_gpu_and_uncapped_only_when_asked(self):
         fake = FakePlaywright()

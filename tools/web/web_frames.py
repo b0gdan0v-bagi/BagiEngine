@@ -5,10 +5,11 @@
 
 It serves a dist folder (tools/web/package.py) of a release build, opens it at a fixed viewport with a pixel ratio of 1 in a
 headless Chromium that draws on the real GPU, asks the page for its frame report (`?frame-report=N`, FrameReport.h) and prints one
-JSON object: the report (p50 and p95 of cpuMs, gpuMs, frameMs, draw calls and triangles), the browser and its renderer string, the
-size of the canvas and the load of the machine, which the numbers have to be read beside. `frameMs` follows the display's rate;
---uncapped lifts it (no vsync, no frame limit): it then says how fast the page could go, the GPU keeps its clock, and `cpuMs`
-holds the wait for the GPU.
+JSON object: the report (p50 and p95 of cpuMs, gpuMs, frameMs, draw calls and triangles), the engine's renderer that drew (`backend`:
+webgpu or webgl2, null for a page that names neither), the browser and its renderer string, the size of the canvas and the load of the
+machine, which the numbers have to be read beside. `frameMs` follows the display's rate;
+--uncapped lifts it (no vsync, no frame limit): the GPU keeps its clock, and on WebGL 2 it then says how fast the page could go,
+`cpuMs` holding the wait for the GPU. A WebGPU page does not wait there, so its `frameMs` is how fast frames are recorded.
 
 Needs Playwright; when this interpreter has none, the script starts again under the machine's Playwright venv
 (CI/scripts/setup_web_venv.py, which installs it).
@@ -35,6 +36,9 @@ from web_smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, PAGE_NAME  # noqa:
 
 # The line of BECore::FrameReport, behind the level and the time the engine's log puts before it
 REPORT_PATTERN = re.compile(r"FrameReport: (\{.*\})\s*$")
+# The line a renderer logs once it has started; a backend that could not start logs none, so the fallback's is the one seen
+BACKEND_PATTERN = re.compile(r"(WebGpu|WebGl)RendererBackend: Initialized")
+BACKEND_NAMES = {"WebGpu": "webgpu", "WebGl": "webgl2"}
 # The renderer strings of the drivers that draw on the CPU
 SOFTWARE_RENDERER_PATTERN = re.compile(r"SwiftShader|llvmpipe|softpipe|Software Rasterizer|Basic Render", re.IGNORECASE)
 # Playwright's own Chromium in its new headless mode, which has the GPU; the default headless shell draws with SwiftShader
@@ -82,6 +86,12 @@ def parse_report(line: str) -> dict | None:
     return report if isinstance(report, dict) else None
 
 
+def parse_backend(line: str) -> str | None:
+    """The renderer a line of the console says has started, else None."""
+    match = BACKEND_PATTERN.search(line)
+    return BACKEND_NAMES[match.group(1)] if match else None
+
+
 def gpu_problem(renderer: str | None) -> str | None:
     """Why a browser with this renderer string measures no GPU, else None."""
     if renderer is None:
@@ -121,6 +131,7 @@ def measure(playwright, url: str, options: argparse.Namespace) -> dict:
             raise web_smoke.BrowserMissing(str(error).strip().splitlines()[0]) from error
         raise
     reports: list[dict] = []
+    backends: list[str] = []
     errors: list[str] = []
 
     def on_console(message) -> None:
@@ -129,6 +140,8 @@ def measure(playwright, url: str, options: argparse.Namespace) -> dict:
             reports.append(report)
         elif message.type == "error":
             errors.append(message.text)
+        if backend := parse_backend(message.text):
+            backends.append(backend)
         print(message.text, file=sys.stderr, flush=True)
 
     try:
@@ -150,7 +163,8 @@ def measure(playwright, url: str, options: argparse.Namespace) -> dict:
             raise PageFailed(errors[0])
         if not reports:
             raise PageFailed(f"no frame report within {options.timeout:g} s (a release build of this engine? does the page draw on demand?)")
-        return {"browser": f"{options.browser_channel} {browser.version}", "renderer": renderer, "viewport": [width, height],
+        return {"browser": f"{options.browser_channel} {browser.version}", "renderer": renderer,
+                "backend": backends[-1] if backends else None, "viewport": [width, height],
                 "canvas": page.evaluate(CANVAS_SCRIPT), "uncapped": options.uncapped, "report": reports[0]}
     finally:
         browser.close()
