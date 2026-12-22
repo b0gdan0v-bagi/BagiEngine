@@ -8,6 +8,8 @@
 #                                    ENGINE_WITH_VULKAN, the builds that need slangc already.
 #   ENGINE_WITH_WEBGL           ON   Web and Android only (forced ON on Android, OFF on a desktop). WebGlModule: the renderer on WebGL 2 /
 #                                    OpenGL ES 3.0 (it needs slangc and spirv-cross).
+#   ENGINE_WITH_WEBGPU          ON   Web only (forced OFF elsewhere). WebGpuModule: the renderer on WebGPU, over the port emdawnwebgpu that emcc
+#                                    downloads at the first build, and web/webgpu_device.js, which asks the browser for the device.
 #   ENGINE_WEB_GL_TESTS         OFF  Web only: GoogleTest and BagiWebGlTests (tests/WebGl/), the cases a browser runs. Needs ENGINE_WITH_WEBGL.
 #   ENGINE_WITH_REMOTE_CONTROL  ON   The sockets of the engine: RemoteControlModule (the WebSocket server of the control API and the WebSocket
 #                                    client) with its start in Application, RoomServer, and the desktop transport of RoomClient. RoomClient
@@ -54,6 +56,7 @@ set(ENGINE_TARGET_MOBILE ${ENGINE_TARGET_ANDROID})
 option(ENGINE_WITH_VULKAN "Build the Vulkan renderer backend (VulkanModule)" ON)
 option(ENGINE_WITH_SDL_GPU "Build the SDL3 GPU renderer (SdlGpuModule; needs slangc)" ${ENGINE_WITH_VULKAN})
 option(ENGINE_WITH_WEBGL "Build the WebGL 2 / GLES 3.0 renderer (WebGlModule; web and Android only, needs slangc and spirv-cross)" ${ENGINE_TARGET_WEB})
+option(ENGINE_WITH_WEBGPU "Build the WebGPU renderer (WebGpuModule; web only, needs slangc and the port emdawnwebgpu)" ${ENGINE_TARGET_WEB})
 option(ENGINE_WEB_GL_TESTS "Build BagiWebGlTests, the gtest cases of the WebGL 2 renderer that a browser runs (web only)" OFF)
 option(ENGINE_WITH_REMOTE_CONTROL "Build the sockets of the engine: RemoteControlModule (the control API server, the WebSocket client) and RoomServer" ON)
 option(ENGINE_WITH_POSTGRES "Build the Postgres backend of the room server's store (RoomStore; needs libpq)" OFF)
@@ -137,6 +140,14 @@ if(ENGINE_WITH_WEBGL)
     message(STATUS "WebGL: ENABLED (ENGINE_WITH_WEBGL)")
 else()
     message(STATUS "WebGL: DISABLED (ENGINE_WITH_WEBGL)")
+endif()
+if(NOT ENGINE_TARGET_WEB)
+    set(ENGINE_WITH_WEBGPU OFF CACHE BOOL "Build the WebGPU renderer (WebGpuModule; web only, needs slangc and the port emdawnwebgpu)" FORCE)
+endif()
+if(ENGINE_WITH_WEBGPU)
+    message(STATUS "WebGPU: ENABLED (ENGINE_WITH_WEBGPU)")
+else()
+    message(STATUS "WebGPU: DISABLED (ENGINE_WITH_WEBGPU)")
 endif()
 if(ENGINE_WEB_GL_TESTS AND NOT ENGINE_WITH_WEBGL)
     message(FATAL_ERROR "ENGINE_WEB_GL_TESTS needs a web build with ENGINE_WITH_WEBGL=ON")

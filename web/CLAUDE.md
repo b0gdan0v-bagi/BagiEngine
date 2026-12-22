@@ -15,6 +15,7 @@ The files the browser build links or packs in (`cmake/BagiWeb.cmake`), and `lice
 | `shell.html` | The page around the wasm (`--shell-file`): canvas, WebGL test, loading bar, error messages, fullscreen, `window.bagiWebPost` (the page of the match upload), "Report a problem" where the host takes reports (`tools/web/CLAUDE.md`, "Problem reports") |
 | `licenses/` | Copies of the licence texts of the Emscripten SDK for a page's third-party notices (`README.md` inside); not packed into a page |
 | `kept_folder.js` | The machinery that keeps a folder of the page in IndexedDB (`--pre-js`, first of the scripts that use it): "`kept_folder.js`" |
+| `webgpu_device.js` | The WebGPU device asked for before `main()` (`--pre-js`, only with `ENGINE_WITH_WEBGPU`): "`webgpu_device.js`" |
 | `saves.js` | The persistent save folder (`--pre-js`, with `-lidbfs.js`): `/bagi/saves` kept in the site's IndexedDB. The C++ side is `src/Modules/BECore/Save/SaveStorage.*` (`Save/CLAUDE.md`, "In the browser") |
 | `edits_package.js` | The writer of the edits package of an editor page (`--pre-js`, only in a build with the editor, before `edits.js`): the files of the layer in, the bytes of the zip out; byte for byte `tools/webedit/edits_package.py`'s. "`edits_package.js`" |
 | `edits.js` | The edit layer of an editor page (`--pre-js`, only in a build with the editor, after `edits_package.js`): a folder of the page kept in IndexedDB that the editors write into above the shipped content, and its export as a zip. The C++ side is `src/Modules/BECore/FileSystem/EditLayer.*` (`FileSystem/CLAUDE.md`, "Content overlay") |
@@ -39,6 +40,14 @@ One factory, `bagiKeptFolder.create({label, runDependencyId, folderName})`, for 
 **Limits:** the quota is the browser's (per site); clearing the site data clears the saves; a private window or a browser that refuses IndexedDB (Firefox private mode) gives `"memory"`; Safari may evict the data of a site not visited for a week; two tabs of one origin share the database, the last flush wins and a tab sees the other's writes only after a reload.
 
 `tools/web/tests/test_saves_js.py` runs both files under node with a fake `FS` and timers (the rules above are its cases); the real reload round trip is check (8) of the browser smoke.
+
+## `webgpu_device.js`
+
+The renderer cannot wait for a browser's promise, so the page asks before `main()`: a `preRun` function holds the start with `addRunDependency`, asks `navigator.gpu` for a high-performance adapter and a device, and releases the start with the answer. The device gets the compressed texture features the adapter has, since a device has only what was asked for.
+
+`Module.bagiWebGpu` is the contract with C++ (`src/Modules/WebGpu/`): `device` (a `GPUDevice` or `null`), `reason` (one line saying why there is none) and `errorCount` (the errors of the device that no error scope took; the first ones are a `console.warn`). Every way to have no device releases the start: no `navigator.gpu` (also an insecure context), no adapter, a refused device, no answer within `kRequestTimeoutMs` (a late device is destroyed). The script prints no line of its own for them: a page whose renderer is WebGL is a healthy page, and the WebGPU backend warns with the reason when it is chosen. `?webgpu=0` in the address skips the request.
+
+`tools/web/tests/test_webgpu_device_js.py` runs it under node with a fake `navigator.gpu` and timers.
 
 ## `edits.js`
 

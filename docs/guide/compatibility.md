@@ -116,6 +116,7 @@ The other modules and code:
 | `src/Modules/TextureCook/` | internal |
 | `src/Modules/Vulkan/` | internal |
 | `src/Modules/WebGl/` | internal |
+| `src/Modules/WebGpu/` | internal |
 | `src/Application/` and `src/Widgets/` | internal |
 | The own APIs of the vendored libraries (the engine's type names are in `Types` above) | internal |
 
