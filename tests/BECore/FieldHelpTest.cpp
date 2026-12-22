@@ -6,6 +6,7 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/UI/UIComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
@@ -201,6 +202,8 @@ namespace BECore::Tests {
         const TypeRegistry& registry = TypeRegistry::GetInstance();
         const TypeInfo* const component = registry.Find(IComponent::GetStaticTypeMeta().typeHash);
         ASSERT_NE(component, nullptr);
+        const TypeInfo* const uiComponent = registry.Find(UIComponent::GetStaticTypeMeta().typeHash);
+        ASSERT_NE(uiComponent, nullptr);
         FieldHelp help;
         for (const FieldHelpEntry& entry : config.entries) {
             const String name = Format("{}.{}", entry.component.ToStringView(), entry.field.ToStringView());
@@ -211,7 +214,7 @@ namespace BECore::Tests {
                 EXPECT_EQ(entry.component.ToStringView(), kRmlUiComponent) << name.c_str() << " names no registered class";
                 continue;
             }
-            EXPECT_TRUE(registry.IsDerivedFrom(*type, *component)) << name.c_str();
+            EXPECT_TRUE(registry.IsDerivedFrom(*type, *component) || registry.IsDerivedFrom(*type, *uiComponent)) << name.c_str();
             const FieldDesc* const field = FindReflectedField(*type, entry.field.ToStringView());
             if (field == nullptr) {
                 ADD_FAILURE() << name.c_str() << " names no field of its class";

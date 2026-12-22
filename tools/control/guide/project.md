@@ -8,7 +8,7 @@ project_new(folder, name) makes it, since no other tool creates a content file:
 
 - `project.xml`: the name of the app and `startScene`, the scene it starts with.
 - `config/SceneConfig.xml`: the scenes, `["Main"]` unless `scenes` says more. Each has a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document.
-- `config/AppBindings.xml`: the bindings document, with no rule yet.
+- `config/AppBindings.xml`: the bindings document, with no rule yet; its context declares `ui` (the UI variables) and `app`, the roots a rule calls.
 
 project_new(folder, name, template=...) starts from a ready project instead, which is also the place to see how a script plays an app:
 

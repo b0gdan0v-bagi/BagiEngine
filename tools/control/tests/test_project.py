@@ -77,6 +77,14 @@ def read_project(folder: Path) -> dict[str, bytes]:
     return {path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
 
 
+@pytest.mark.parametrize("template", [None, *template_ids()])
+def test_the_bindings_of_a_new_project_can_call_the_ui(tmp_path, template):
+    made = create_project(tmp_path, "Game", template=template)
+
+    context = ElementTree.parse(Path(made["folder"]) / "config" / "AppBindings.xml").getroot().find("context")
+    assert context.get("ui") == "BindingUi"
+
+
 def test_the_empty_template_is_what_a_project_is_without_one(tmp_path):
     plain = create_project(tmp_path / "plain", "Game")
     templated = create_project(tmp_path / "templated", "Game", template="empty")
