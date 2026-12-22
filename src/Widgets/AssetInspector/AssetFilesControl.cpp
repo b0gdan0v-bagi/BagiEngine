@@ -43,27 +43,6 @@ namespace BECore {
 
         constexpr StringView kInvalidParams = ControlErrors::kInvalidParams;
 
-        /// The `invalid_params` of a member the method does not take: the whole list of those it does, so a client that guessed a name sees the real ones
-        [[nodiscard]] Optional<ControlError> CheckKeys(JsonView params, StringView method, Span<const StringView> keys) {
-            String key;
-            for (const JsonMember member : params.Members()) {
-                member.key.ReadText(key);
-                bool known = false;
-                for (const StringView allowed : keys) {
-                    known = known || key == allowed;
-                }
-                if (!known) {
-                    String allowed;
-                    for (const StringView name : keys) {
-                        allowed.append(allowed.empty() ? "" : ", ");
-                        allowed.append(name.data(), name.size());
-                    }
-                    return MakeControlError(kInvalidParams, Format("'{}' is not a parameter of {}: it takes {}", ShownClientText(key), method, allowed));
-                }
-            }
-            return std::nullopt;
-        }
-
         /// A string member that may be left out (or null); a member of another type is the `invalid_params` that names it
         [[nodiscard]] std::expected<String, ControlError> OptionalString(JsonView params, StringView key) {
             const Optional<JsonView> found = FindParam(params, key);
@@ -128,7 +107,7 @@ namespace BECore {
 
         void HandleList(ControlCall& call, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kKindKey, kFolderKey, kNameKey, kLimitKey};
-            if (const Optional<ControlError> refused = CheckKeys(call.Params(), kListMethod, keys)) {
+            if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kListMethod, keys)) {
                 call.Fail(*refused);
                 return;
             }
@@ -156,7 +135,7 @@ namespace BECore {
 
         void HandleImport(ControlCall& call, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kSourceKey, kFolderKey, kNameKey, kSpriteKey};
-            if (const Optional<ControlError> refused = CheckKeys(call.Params(), kImportMethod, keys)) {
+            if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kImportMethod, keys)) {
                 call.Fail(*refused);
                 return;
             }
@@ -246,7 +225,7 @@ namespace BECore {
 
         void HandleDelete(ControlCall& call, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kPathKey};
-            if (const Optional<ControlError> refused = CheckKeys(call.Params(), kDeleteMethod, keys)) {
+            if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kDeleteMethod, keys)) {
                 call.Fail(*refused);
                 return;
             }
@@ -297,7 +276,7 @@ namespace BECore {
 
         void HandleModelCheck(ControlCall& call, AssetInspectorWidget& widget) {
             constexpr StringView keys[] = {kSourceKey};
-            if (const Optional<ControlError> refused = CheckKeys(call.Params(), kModelCheckMethod, keys)) {
+            if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kModelCheckMethod, keys)) {
                 call.Fail(*refused);
                 return;
             }

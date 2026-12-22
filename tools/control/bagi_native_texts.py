@@ -13,16 +13,11 @@ MAX_NOTE = 80
 MAX_NEXT = 120
 
 # The note of an argument that several tools share
-NODE = "path or id"
-INDEX = "of that type, from 0"
-DOCUMENT = "id from doc_list"
 CHILD_INDEX = "child position; none: last"
 TREE_LIMIT = "1 to 5000, default 500"
-FIELD_PATH = "x, color.r, elements[0].text"
 LIST_PATH = "ends at the list: elements, elements[0].children"
 DOC_LIST_PATH = "ends at the list: sprites, elements[0].children"
-DOC_NODE = "scene: path or id; node file: below its node"
-FILE_NODE = "node file: below its node"
+DOC_NODE = "node file: below its node"
 FILE_COMPONENT = "node file: a component type"
 
 
@@ -63,55 +58,56 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_get": Text(
         "Reads a component of a node, or one field of it.",
-        {"node": NODE, "component": "e.g. TransformComponent", "index": INDEX, "path": "x, color.r; none: every saved field"},
+        {"node": "path or id", "path": "x, color.r; none: every saved field"},
     ),
     "scene_set": Text(
         "Writes one field of a component; the scene stays unsaved.",
-        {"node": NODE, "path": FIELD_PATH},
+        {"path": "x, color, elements[0].width"},
+        next="Several fields or a whole element: edit scene_snapshot's JSON and give it to scene_put.",
     ),
-    "scene_set_node": Text("Sets a node's draw layer; a higher one is drawn above.", {"node": NODE}),
+    "scene_set_node": Text("Sets a node's draw layer; a higher one is drawn above."),
     "scene_add_node": Text(
         "Adds an empty node; without `parent`, below the scene root.",
-        {"parent": NODE, "index": CHILD_INDEX},
+        {"index": CHILD_INDEX},
         next="scene_add_component gives the new node its components.",
     ),
-    "scene_remove_node": Text("Removes a node and what is below it.", {"node": NODE}),
-    "scene_move_node": Text("Moves a node below another.", {"node": NODE, "parent": "path or id; null is the scene root", "index": CHILD_INDEX}),
-    "scene_rename_node": Text("Renames a node; a path through the old name may then mean another node.", {"node": NODE}),
+    "scene_remove_node": Text("Removes a node and what is below it."),
+    "scene_move_node": Text("Moves a node below another.", {"parent": "path or id; null is the scene root", "index": CHILD_INDEX}),
+    "scene_rename_node": Text("Renames a node; its path changes."),
     "scene_duplicate_node": Text(
         "Copies a node with all below it and answers the copy.",
-        {"node": NODE, "name": "none: 'Name (copy)'"},
         next="scene_set or scene_rename_node changes the copy.",
     ),
     "scene_add_component": Text(
         "Adds a component with default fields.",
-        {"node": NODE, "component": "from list_types"},
+        {"component": "from list_types"},
         next="scene_set writes its fields, scene_get reads them.",
     ),
-    "scene_remove_component": Text("Removes a component of a node by its type.", {"node": NODE}),
+    "scene_remove_component": Text("Removes a component of a node by its type."),
     "scene_list_insert": Text(
-        "Inserts a default element into a list of a component.",
-        {"node": NODE, "index": INDEX, "path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several"},
+        "Inserts a default element, or `value`, into a list of a component.",
+        {"path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several", "value": "as scene_snapshot shows one"},
+        next="scene_set writes one field of it; several: edit scene_snapshot's JSON and give it to scene_put.",
     ),
     "scene_list_remove": Text(
         "Removes an element of a list of a component.",
-        {"node": NODE, "at": "position from 0"},
+        {"at": "position from 0"},
     ),
     "scene_snapshot": Text(
         "Reads a node and all below it as exact JSON, to edit and give to scene_put.",
         {"node": "path or id; none: the scene root", "depth": "0: the node alone; none: all"},
     ),
     "scene_put": Text(
-        "Makes a node and all below it match an edited snapshot, all or nothing.",
+        "Makes a node match an edited snapshot, all or nothing. A child without `id` is new; what a given children or components list omits is removed.",
         {"node": "path or id; null is the scene root", "snapshot": "from scene_snapshot"},
     ),
-    "undo": Text("Undoes steps of the scene's history, or of a document's.", {"steps": "default 1", "document": DOCUMENT + "; none: the scene"}),
-    "redo": Text("Redoes undone steps of the scene's history, or of a document's.", {"steps": "default 1", "document": DOCUMENT + "; none: the scene"}),
-    "history": Text("Lists the newest history steps of the scene, or of a document.", {"limit": "default 50", "document": DOCUMENT + "; none: the scene"}),
+    "undo": Text("Undoes steps of the scene's history, or of a document's."),
+    "redo": Text("Redoes undone steps of the scene's history, or of a document's."),
+    "history": Text("Lists the newest history steps of the scene, or of a document."),
     "scene_save": Text("Writes the active scene to its file."),
     "content_validate": Text(
         "Checks the scene, a document or the whole project; writes nothing.",
-        {"cook": "also cook; use before a save", "document": DOCUMENT + "; none: the scene", "project": "every scene and document"},
+        {"cook": "also cook; use before a save"},
     ),
     "doc_list": Text(
         "Lists the content documents: id, kind, path, whether unsaved.",
@@ -119,31 +115,23 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_open": Text(
         "Opens a content file; the answered `id` is the `document` of the doc tools.",
-        {"path": "as doc_list gives it"},
         next="The row's id is the `document` of doc_get and doc_set.",
     ),
-    "doc_get": Text("Reads one value of a document.", {"path": FIELD_PATH, "node": DOC_NODE}),
-    "doc_set": Text("Writes one value of a document; in memory until doc_save.", {"node": DOC_NODE}),
+    "doc_get": Text("Reads one value of a document.", {"node": DOC_NODE}),
+    "doc_set": Text("Writes one value of a document; in memory until doc_save."),
     "doc_put": Text(
         "Replaces a value, object, list or element of a document by JSON.",
-        {"value": "JSON as doc_snapshot shows it", "node": FILE_NODE, "component": FILE_COMPONENT},
+        {"value": "JSON as doc_snapshot shows it", "component": FILE_COMPONENT},
     ),
     "doc_list_insert": Text(
         "Adds an element to a list of a document.",
         {
             "path": DOC_LIST_PATH,
-            "at": "position from 0; none: the end",
-            "type": "class, for a list of several",
             "value": "as a file holds it; none: a default one",
-            "node": FILE_NODE,
-            "component": FILE_COMPONENT,
         },
     ),
-    "doc_list_remove": Text(
-        "Removes an element of a list of a document.",
-        {"at": "position from 0"},
-    ),
-    "doc_snapshot": Text("Reads a document, or what an address names, as JSON.", {"node": DOC_NODE}),
+    "doc_list_remove": Text("Removes an element of a list of a document."),
+    "doc_snapshot": Text("Reads a document, or what an address names, as JSON."),
     "doc_save": Text("Writes a document's unsaved edits to its file."),
     "list_types": Text(
         "Lists type names in tiers: groups with no argument, rows with `base` or `query`.",
@@ -178,7 +166,6 @@ TEXTS: dict[str, Text] = {
     ),
     "asset_delete": Text(
         "Deletes a file of assets/ for good: only one you made or were told to remove.",
-        {"path": "assets/..."},
     ),
     "model_check": Text("Checks a .glb with the engine's import; imports nothing.", {"source": "absolute path, or assets/..."}),
     "editor_commands": Text(
@@ -187,7 +174,7 @@ TEXTS: dict[str, Text] = {
     ),
     "editor_command": Text(
         "Runs a command row as a click; `ran` means sent, not changed. A long one answers `job`.",
-        {"id": "a row id from editor_commands", "argument": "only for a row that takes one"},
+        {"argument": "only for a row that takes one"},
         next="`job`: job_status(id, wait=30), never without wait. No `job`: `watch` says why.",
         next_when="started",
     ),
@@ -204,21 +191,26 @@ TEXTS: dict[str, Text] = {
     "job_list": Text("Lists the jobs, the running first."),
     "play": Text(
         "Starts the app on the open scene; no scene save until stop.",
-        next="The app runs between calls too: editor_command play.pause (a toggle, stop releases) makes step exact; stop ends it.",
+        next="It runs between calls too: editor_command play.pause (toggle) makes step exact, play.timeScale 0.05..8 sets speed.",
     ),
     "stop": Text("Stops the app; scenes are as at play."),
     "step": Text(
-        "Runs frames. The app runs between calls too unless editor_command play.pause (a toggle, stop releases) holds it.",
-        {"frames": "1 to 36000; keep to hundreds", "dt": "ignored here"},
+        "Runs frames. The app runs between calls unless editor_command play.pause holds it; play.timeScale speeds it.",
+        {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
     ),
     "status": Text("The editor's clock, playState, runMode, window and log counts."),
     "screenshot": Text("Picture of the whole editor window.", {"max_size": "longer side in pixels, default 1024"}),
+    "audio_state": Text("What the app played: recent sounds, music, levels."),
     "ui_tree": Text("The app UI of the active scene, as last drawn."),
     "ui_click": Text("Presses a button, toggle or slider of the playing app.", {"canvas": "when the name repeats", "at": "0 to 1 across the width; sets a slider"}),
+    "ui_type": Text("Types into a text field of the playing app: clicks `name`, else the focused one.", {"keys": "Enter, Backspace, SelectAll, ..."}),
     "click_at": Text(
         "Clicks a point of the playing app.",
         {"space": "output (default, as outputRect) or scene units", "button": "left (default), right or middle"},
     ),
+    "drag_at": Text("Drags from x, y to to_x, to_y in the playing app, as click_at's points."),
+    "scene_click": Text("Clicks a 3D node of the playing app by name."),
+    "scene_pick": Text("Names the node under a point of viewport_screenshot: x, y from 0 to 1, from its top left."),
     "key_down": Text("Holds a key of the playing app until key_up.", {"key": "Space, Left, A"}),
     "key_up": Text("Releases a key."),
     "input_action": Text("Presses or holds an action, or sets an axis, by name.", {"state": "press (default), down, up", "value": "axis: -1 to 1"}),

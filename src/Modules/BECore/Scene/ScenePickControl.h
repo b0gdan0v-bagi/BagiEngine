@@ -29,7 +29,8 @@ namespace BECore {
     /**
      * @brief Registers the control API method that names the node under a point of the screen: `scene_pick`, by ScenePick::PickAt over the last Draw() of the scene.
      *
-     * The point is in fractions of the screen, so a client that knows only a scaled screenshot can name it. Shapes and codes: `.claude/rules/control-scene-api.md`.
+     * The point is in fractions of the screen, so a client that knows only a scaled screenshot can name it. With `view: "viewport"` the fractions are of
+     * the last draw, the editor's Viewport, and @p sceneIsOnScreen is not asked. Shapes and codes: `.claude/rules/control-scene-api.md`.
      * Registering twice replaces the handler.
      */
     void RegisterScenePickControl(ControlService& service, SceneProvider activeScene, SceneOnScreenProvider sceneIsOnScreen);

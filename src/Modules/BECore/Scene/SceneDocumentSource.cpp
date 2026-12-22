@@ -104,7 +104,7 @@ namespace BECore {
         }
 
         [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& /*address*/, Optional<size_t> /*at*/, StringView /*type*/, Optional<JsonView> /*element*/) override {
-            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "the lists of a scene are edited with scene_list_insert"));
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "the lists of a scene are edited with scene_list_insert; scene_put writes a whole element or several fields"));
         }
 
         [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& /*address*/, size_t /*at*/) override {

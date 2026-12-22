@@ -12,10 +12,10 @@ When the person asks for one of these, say so and say what they do themselves. D
 - The manifest is a document (`doc_open(path="project.xml")`, topic `format`): its name, start scene and description, not the stamped versions, and not under `--content-overlay`. A bindings document that exists takes rules (topic `bindings`); none creates one, but you can point a `BindingsComponent` at it.
 
 ## The running app
-<!-- keywords: click, type, press, play, cannot type, app input, hear, sound -->
+<!-- keywords: click, type, press, play, cannot, app input, hear, sound -->
 
-- You can play(), step(), ui_click(), click_at(), key_down(), input_action(), ui_tree(), screenshot() and log_since(): you click the running app, press its keys and actions, see it and read its log. You cannot type text into it: say what the person should type, and read the effect after they did.
-- You cannot hear a sound: say which clip, bus and action you set and ask the person to listen.
+- You can play(), step(), ui_click(), ui_type(), click_at(), drag_at(), scene_click(), key_down(), input_action(), ui_tree(), screenshot(), audio_state() and log_since(): you click and drag in the running app, type into its text fields, press its keys and actions, see it, read what it played and read its log.
+- You cannot hear a sound: audio_state() says which clip and bus were asked for; ask the person to judge how it sounds.
 
 ## Making and changing things
 <!-- keywords: generate art, picture, new component, action, app state, c++, script input -->

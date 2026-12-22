@@ -20,9 +20,9 @@
 - Nodes: scene_add_node, scene_rename_node, scene_move_node, scene_remove_node. scene_duplicate_node copies a node with its components and children as one step (and names the copy): use it instead of add_node, add_component and a scene_set per field. scene_set_node sets the draw layer: a higher one is drawn above.
 - Components: scene_add_component adds one with default values, scene_set writes a field, scene_remove_component takes one away.
 - Where a node is drawn: `x`, `y` of its `TransformComponent` are the top left corner of its box, not the middle, and `width`, `height` of its `RectComponent` the size. `pivotX`, `pivotY` of that component (0 to 1 of the box, 0.5 the middle) are the point a rotation and a scale turn about: they do not move the box.
-- A colour is four integers 0 to 255: scene_set takes one leaf, `path="color.r"` with `value=200` (then `g`, `b`, `a`), and refuses the whole `color`. scene_put takes it whole, `"color": {"r": 200, "g": 40, "b": 40, "a": 255}`. A UI element's `color` string "r,g,b,a" is another thing (below).
+- scene_set takes a colour whole (`path="color"`, `value="#C82828"` or "r,g,b,a") or one leaf (`color.r`, 200), a UI length or corner radius too (`elements[0].width`, "90%" or 240). In scene_put a component's colour is `{"r": 200, "g": 40, "b": 40, "a": 255}`, a UI element's the string "r,g,b,a".
 - List elements: scene_list_insert (with `type` for a list that holds several classes) and scene_list_remove.
-- A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.
+- A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number) and each node's `id`: a child entry without one is a new node, and what a given `children` or `components` list leaves out is removed, a node with all below it (the answer names it in `removed` and `removedComponents`). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.
 - History: undo(), redo(), history().
 
 ## UI screens and elements
@@ -61,7 +61,7 @@ A button, as an entry of `elements` for scene_put:
 ## UI member paths
 <!-- keywords: ui paths, scene_set element, elements[0], style, anchor path -->
 
-With scene_set the members of an element have longer paths: `elements[0].style.anchor`, `elements[0].style.width.value`, `elements[0].style.fontSize`, `elements[0].color.r`, `elements[0].components[0].text`.
+With scene_set the members of an element are `elements[0].anchor`, `elements[0].width`, `elements[0].fontSize`, `elements[0].color`, `elements[0].cornerRadius` (the full `style.` and `box.` paths work too) and `elements[0].components[0].text`.
 
 ## Physics
 <!-- keywords: physics, body, collider, rigid body, 2d, 3d, world -->
@@ -69,6 +69,22 @@ With scene_set the members of an element have longer paths: `elements[0].style.a
 - One node of the scene holds `PhysicsWorld2DComponent` (2D) or `PhysicsWorld3DComponent` (3D).
 - A body is `TransformComponent` (the position), `RigidBodyComponent` (`bodyType`: `Static`, `Kinematic` or `Dynamic`) and a collider. `BoxColliderComponent` takes the size of the node's `RectComponent` unless its `size` is set; list_types(base="ColliderComponent") lists the others.
 - A 2D body is seen only with something that draws it, such as `QuadRendererComponent` (`color`).
+- Units by default: a 2D world has +Y down, `gravity` (0, 9.81) and `unitsPerMeter` 100 (scene units to a metre); a 3D world has +Y up, `gravity` (0, -9.81) and `unitsPerMeter` 1. `gravity` is in metres per second squared; sizes and velocities are in scene units.
+
+## Physics hits and moving a body
+<!-- keywords: hitAction, collision sound, playAction, move a body, velocity, teleport, stop a body -->
+
+- A collider's `hitAction` names an action (`ActionEvent`) sent when its shape is hit at `hitActionMinSpeed` or faster; the world's `hitSpeedThreshold` is the floor under it. `enterAction` and `exitAction` are sent when a touch begins and ends.
+- A sound on a hit: an `AudioSourceComponent` with a `clip` and `playAction` set to the same name.
+- A script moves a body by writing its transform: that teleports it and **keeps its velocity**. To stop it there, zero the velocities too:
+
+```lua
+local place = self:find("Ball", "TransformComponent")
+local body = self:find("Ball", "RigidBodyComponent")
+place.x, place.y = 300, 100
+body.linearVelocity = vector.create(0, 0, 0)
+body.angularVelocity = vector.create(0, 0, 0)
+```
 
 ## Other documents
 <!-- keywords: doc_open, node file, screen, material, config, add an element to a screen, add a component to a node, other documents -->

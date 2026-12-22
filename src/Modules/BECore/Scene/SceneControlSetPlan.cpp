@@ -1,0 +1,225 @@
+#include "SceneControlSetPlan.h"
+
+#include <BECore/Reflection/PropertyPath.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/UI/UIBoxMesh.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UILength.h>
+#include <BECore/UI/UIValueText.h>
+#include <BECore/Utils/AsciiText.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr StringView kElementsMember = "elements";
+        constexpr StringView kChildrenMember = "children";
+        /// The members of an element whose own members a client may name without them
+        constexpr Array<StringView, 2> kElementOwners = {"style", "box"};
+
+        constexpr Array<StringView, 1> kLengthValue = {"value"};
+        constexpr Array<StringView, 1> kLengthUnit = {"unit"};
+        constexpr Array<StringView, SceneSetPlan::kMaxLeaves> kChannels = {"r", "g", "b", "a"};
+        constexpr Array<StringView, SceneSetPlan::kMaxLeaves> kCornerMembers = {"topLeft", "topRight", "bottomRight", "bottomLeft"};
+        constexpr char kTokenSign = '@';
+
+        [[nodiscard]] String MemberPath(const String& path, StringView member) {
+            return Format("{}.{}", path, member);
+        }
+
+        /// Whether @p component has something at @p path, a value or what holds values
+        [[nodiscard]] bool Reaches(IComponent& component, StringView path) {
+            const auto read = GetProperty(TypedRef::Of(component), path);
+            return read || read.error().code == PropertyErrorCode::not_a_value;
+        }
+
+        /// Whether every one of @p members is at @p path and reads as a @p T
+        template <typename T>
+        [[nodiscard]] bool Reads(IComponent& component, const String& path, Span<const StringView> members) {
+            for (const StringView member : members) {
+                const auto read = GetProperty(TypedRef::Of(component), MemberPath(path, member));
+                if (!read || !std::holds_alternative<T>(*read)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// @p path (`elements[0].x`, `elements[1].children[0].cornerRadius`) with the owner of the member that follows the element, when there is one that has it
+        [[nodiscard]] Optional<String> ResolveElementMember(IComponent& component, StringView path) {
+            auto parsed = ParsePropertyPath(path);
+            if (!parsed) {
+                return std::nullopt;
+            }
+            Vector<PathSegment>& segments = parsed->segments;
+            const auto isElement = [&segments](size_t at, StringView list) {
+                return at + 1 < segments.size() && segments[at].kind == PathSegmentKind::Field && StringView(segments[at].text) == list && segments[at + 1].kind == PathSegmentKind::Index;
+            };
+            if (!isElement(0, kElementsMember)) {
+                return std::nullopt;
+            }
+            size_t member = 2;
+            while (isElement(member, kChildrenMember)) {
+                member += 2;
+            }
+            if (member >= segments.size()) {
+                return std::nullopt;
+            }
+            segments.insert(segments.begin() + member, PathSegment{PathSegmentKind::Field, {}, 0});
+            for (const StringView owner : kElementOwners) {
+                segments[member].text = String(owner);
+                String candidate = FormatPropertyPath(segments, segments.size());
+                if (Reaches(component, candidate)) {
+                    return candidate;
+                }
+            }
+            return std::nullopt;
+        }
+
+        /// The whole value at @p path, told by the members it has; Leaf for a struct of another kind
+        [[nodiscard]] SceneSetShape ProbeShape(IComponent& component, const String& path) {
+            if (Reads<double>(component, path, kLengthValue) && Reads<String>(component, path, kLengthUnit)) {
+                return SceneSetShape::Length;
+            }
+            if (Reads<double>(component, path, kCornerMembers)) {
+                return SceneSetShape::Corners;
+            }
+            if (Reads<uint64_t>(component, path, kChannels)) {
+                return SceneSetShape::Color;
+            }
+            return SceneSetShape::Leaf;
+        }
+
+        std::unexpected<PropertyError> Refuse(const SceneSetPlan& plan, StringView reason) {
+            return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("path '{}': {}", plan.path, reason)});
+        }
+
+        std::expected<void, PropertyError> PlanLength(SceneSetPlan& plan, const PropertyValue& value) {
+            constexpr StringView kForms = "a length takes a number of UI units or a text \"240\", \"240px\" or \"90%\"";
+            PropertyValue number = value;
+            UIUnit unit = UIUnit::Pixels;
+            if (const String* text = std::get_if<String>(&value)) {
+                const Optional<UILength> length = UIText::ParseLength(StringView(*text));
+                if (!length) {
+                    return Refuse(plan, kForms);
+                }
+                number.emplace<double>(length->value);
+                unit = length->unit;
+            } else if (std::holds_alternative<bool>(value)) {
+                return Refuse(plan, kForms);
+            }
+            // The number goes first: it is the one a write can refuse
+            plan.leaves.push_back({MemberPath(plan.path, kLengthValue.front()), std::move(number)});
+            plan.leaves.push_back({MemberPath(plan.path, kLengthUnit.front()), PropertyValue(std::in_place_type<uint64_t>, static_cast<uint64_t>(unit))});
+            return {};
+        }
+
+        std::expected<void, PropertyError> PlanColor(SceneSetPlan& plan, const PropertyValue& value) {
+            constexpr StringView kForms = "a colour takes a text \"#RRGGBB\", \"#RRGGBBAA\" or \"r,g,b,a\"";
+            const String* text = std::get_if<String>(&value);
+            if (text == nullptr) {
+                return Refuse(plan, kForms);
+            }
+            const StringView given = AsciiText::TrimBlanks(StringView(*text));
+            if (!given.empty() && given.front() == kTokenSign) {
+                return Refuse(plan, "a theme token '@name' is not taken here: give the element that holds it to scene_put");
+            }
+            const Optional<Color> color = UIText::ParseColor(given);
+            if (!color) {
+                return Refuse(plan, kForms);
+            }
+            const Array<unsigned char, SceneSetPlan::kMaxLeaves> channels = {color->r, color->g, color->b, color->a};
+            for (size_t i = 0; i < channels.size(); ++i) {
+                plan.leaves.push_back({MemberPath(plan.path, kChannels[i]), PropertyValue(std::in_place_type<uint64_t>, channels[i])});
+            }
+            return {};
+        }
+
+        std::expected<void, PropertyError> PlanCorners(SceneSetPlan& plan, const PropertyValue& value) {
+            constexpr StringView kForms = "corner radii take a number or a text \"12\" or \"topLeft,topRight,bottomRight,bottomLeft\"";
+            Array<PropertyValue, SceneSetPlan::kMaxLeaves> radii = {value, value, value, value};
+            if (const String* text = std::get_if<String>(&value)) {
+                const Optional<UICorners> corners = UIText::ParseCorners(StringView(*text));
+                if (!corners) {
+                    return Refuse(plan, kForms);
+                }
+                radii = {double{corners->topLeft}, double{corners->topRight}, double{corners->bottomRight}, double{corners->bottomLeft}};
+            } else if (std::holds_alternative<bool>(value)) {
+                return Refuse(plan, kForms);
+            }
+            for (size_t i = 0; i < radii.size(); ++i) {
+                plan.leaves.push_back({MemberPath(plan.path, kCornerMembers[i]), std::move(radii[i])});
+            }
+            return {};
+        }
+
+    }  // namespace
+
+    std::expected<SceneSetPlan, PropertyError> PlanSceneSet(IComponent& component, StringView path, const PropertyValue& value) {
+        SceneSetPlan plan;
+        plan.path = String(path);
+        auto read = GetProperty(TypedRef::Of(component), path);
+        if (!read && read.error().code == PropertyErrorCode::not_found && component.Cast<UICanvasComponent>() != nullptr) {
+            if (Optional<String> resolved = ResolveElementMember(component, path)) {
+                plan.path = std::move(*resolved);
+                read = GetProperty(TypedRef::Of(component), StringView(plan.path));
+            }
+        }
+        if (!read && read.error().code == PropertyErrorCode::not_a_value) {
+            plan.shape = ProbeShape(component, plan.path);
+        }
+
+        std::expected<void, PropertyError> planned;
+        switch (plan.shape) {
+            case SceneSetShape::Leaf:
+                plan.leaves.push_back({plan.path, value});
+                break;
+            case SceneSetShape::Length:
+                planned = PlanLength(plan, value);
+                break;
+            case SceneSetShape::Color:
+                planned = PlanColor(plan, value);
+                break;
+            case SceneSetShape::Corners:
+                planned = PlanCorners(plan, value);
+                break;
+        }
+        if (!planned) {
+            return std::unexpected(std::move(planned.error()));
+        }
+        return plan;
+    }
+
+    std::expected<PropertyValue, PropertyError> ReadSceneSet(IComponent& component, const SceneSetPlan& plan) {
+        if (plan.shape == SceneSetShape::Leaf) {
+            return GetProperty(TypedRef::Of(component), StringView(plan.path));
+        }
+        Array<PropertyValue, SceneSetPlan::kMaxLeaves> held;
+        for (size_t i = 0; i < plan.leaves.size(); ++i) {
+            auto read = GetProperty(TypedRef::Of(component), StringView(plan.leaves[i].path));
+            if (!read) {
+                return read;
+            }
+            held[i] = std::move(*read);
+        }
+        // The kind of each member is what ProbeShape told the shape by
+        const auto number = [&held](size_t i) { return static_cast<float>(std::get<double>(held[i])); };
+        const auto channel = [&held](size_t i) { return static_cast<unsigned char>(std::get<uint64_t>(held[i])); };
+        String text;
+        switch (plan.shape) {
+            case SceneSetShape::Leaf:
+                break;
+            case SceneSetShape::Length:
+                text = UIText::FormatLength({number(0), EnumUtils<UIUnit>::FromString(StringView(std::get<String>(held[1])))});
+                break;
+            case SceneSetShape::Color:
+                text = UIText::FormatColor({channel(0), channel(1), channel(2), channel(3)});
+                break;
+            case SceneSetShape::Corners:
+                text = UIText::FormatCorners({number(0), number(1), number(2), number(3)});
+                break;
+        }
+        return PropertyValue(std::in_place_type<String>, std::move(text));
+    }
+
+}  // namespace BECore

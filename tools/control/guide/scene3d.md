@@ -1,0 +1,58 @@
+# 3D in a scene
+
+3D components go on nodes of the same scene as the 2D ones, each node with a `TransformComponent` (`scene_add_node` makes an empty node). `describe_type(name)` gives the fields.
+
+## 3D axes, units and the camera
+<!-- keywords: 3d, camera, axes, coordinates, rotation, pivot, perspective -->
+
+- Right-handed, **Y up**, in world units, not pixels. 2D reads the same transform with y down, so make a node one or the other: no 3D node under a 2D parent, no `RectComponent` on it. 2D and UI are drawn over all the 3D.
+- Without a shown `Camera3DComponent` nothing 3D is drawn. It looks along its node's -Z with +Y up, so an unturned camera at `z` 10 sees the origin. `fovYDegrees` is the vertical angle.
+- `rotation` is a quaternion (`rotation.x`, `.y`, `.z`, `.w`). A turn by an angle `a` about one axis is `math.sin(a/2)` in that member and `math.cos(a/2)` in `w`. A camera looking 30 degrees down at the origin: `y` 5, `z` 8.66, `rotation.x` -0.259, `rotation.w` 0.966.
+- To turn about a point, make an empty node there (the pivot), put the camera below it and turn the pivot.
+
+## 3D light and shadow
+<!-- keywords: light, shadow, sun, lamp, point light, spot light, ambient -->
+
+- `DirectionalLightComponent` is the sun: its light travels along its node's -Z, so turn the node down (`rotation.x` -0.423, `rotation.w` 0.906 is 50 degrees). `color`, `intensity`; `ambientColor` and `ambientIntensity` light the sides it does not reach.
+- Shadows are off until `castShadow` is true. They cover `shadowRadius` world units around the sun's node, so put that node in the middle of what you show.
+- `PointLightComponent` shines all round from its node: `color`, `intensity`, `range` (world units). `SpotLightComponent` is a cone along the node's -Z (`innerAngle`, `outerAngle` in degrees).
+
+## 3D shapes, colour and highlight
+<!-- keywords: primitive, ball, sphere, box, floor, highlight, tint, mesh -->
+
+- `MeshRendererComponent`: `shape` is `Box`, `RoundedBox` or `Plane`; `size.x`, `size.y`, `size.z` in world units, centred on the node. A plane lies flat (x by z), facing up: the floor.
+- There is no sphere: a ball of diameter 1 is a `RoundedBox` with `size` 1, 1, 1, `radius` 0.5 and `segments` 8.
+- Colour: `material.tint` (`scene_set` takes "255,80,80,255"), which multiplies a texture named beside it. `faceMaterial` is the top side of a box.
+- To highlight, change the tint, or put a `PointLightComponent` on a child node close to the thing and raise its `intensity` from 0.
+- To animate a size, change the node's scale: a changed `size` builds a new mesh.
+- A `.glb` model is a `ModelRendererComponent` (`model`).
+
+## Clicks on a 3D node
+<!-- keywords: click 3d, Clickable3DComponent, press, pick, collider, hit -->
+
+- `Clickable3DComponent` with an `actionName` sends that action (`ActionEvent`) when a mesh or model of its node, or below it, is pressed. An empty name takes nothing.
+- Every shown mesh covers what is behind it, with or without a click component; UI and 2D click targets come first.
+- A mesh is hit at its **box**: a ball takes clicks at the empty corners. For the exact shape give the mesh's node a solid collider of a static body: `PhysicsWorld3DComponent` on one node of the scene; on the ball `RigidBodyComponent` (`bodyType` `Static`) and `SphereColliderComponent` (`radius` 0.5 for the ball above). A collider with no body does nothing.
+
+## Turn a 3D camera from a script
+<!-- keywords: turn camera, orbit, rotate, script, luau, quaternion -->
+
+Attach this to the pivot node (the camera is below it). `rotation` is written as a whole table:
+
+```lua
+local Orbit = { speed = 0.5, angle = 0 }   -- radians a second, about Y
+
+function Orbit:start()
+    self.place = self:component("TransformComponent")
+end
+
+function Orbit:update(dt)
+    self.angle += self.speed * dt
+    local half = self.angle / 2
+    self.place.rotation = { x = 0, y = math.sin(half), z = 0, w = math.cos(half) }
+end
+
+return Orbit
+```
+
+A positive angle moves the camera so that its view turns to the left.

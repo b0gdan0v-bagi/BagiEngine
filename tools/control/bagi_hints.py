@@ -57,11 +57,11 @@ HINTS: dict[str, str] = {
     "component_not_found": "See the node's components with scene_tree and add a missing one with scene_add_component.",
     "invalid_path": "A path is field names joined by dots, [i] for a list element: read the names with scene_get or scene_snapshot.",
     "not_found": f"Nothing has that name: read what is there first, with scene_tree for a node, scene_get for a field, ui_tree for a UI element ({PLAYING_ONLY}).",
-    "not_a_value": "The path ends at an object or a list: name one of its members, such as color.r.",
+    "not_a_value": "The path ends at an object or a list: name one of its members, such as color.r, or write it whole (scene_put; a document: doc_put).",
     "not_a_list": "The path has to end at a list: read the component with scene_snapshot.",
     # Values and writes
     "unknown_type": "Take a name from list_types (creatable=True for what can be added).",
-    "type_mismatch": "Read the field's type with describe_type and send a value of that JSON type.",
+    "type_mismatch": "Send the JSON type describe_type gives the field. A list insert without `type` takes a class from list_types(base=\"UIElement\"), or \"UIComponent\" for `components`.",
     "out_of_range": "describe_type gives a field's range, and a position has to be inside the list.",
     "read_only": "This value is not written this way: change what it comes from, or the node file it belongs to (doc_open).",
     "hidden": "The field belongs to the engine and no tool writes it.",
@@ -96,11 +96,11 @@ HINTS: dict[str, str] = {
     "game_over": f"Start over with the tool reset ({LOCAL_ONLY}).",
     "not_clickable": f"Run a frame with the tool step, then click something that is shown and not covered ({PLAYING_ONLY}).",
     "not_text_field": f"ui_tree shows which elements are text fields ({PLAYING_ONLY}).",
-    "no_focus": f"Name the field to type into with ui_type ({LOCAL_ONLY}).",
+    "no_focus": f"Name the field to type into with ui_type ({PLAYING_ONLY}).",
 }
 
 
-# What the editor's own server says where the shared sentence names a tool it lacks (it cannot start an app, type into one, or open an edit
+# What the editor's own server says where the shared sentence names a tool it lacks (it cannot start an app or open an edit
 # group), is qualified by LOCAL_ONLY, or has a next call to name that only this server has. A code of HINTS whose sentence needs no change is not here:
 # its qualifiers are taken out by `hints_for`
 NATIVE_HINTS: dict[str, str] = {
@@ -111,7 +111,7 @@ NATIVE_HINTS: dict[str, str] = {
     "not_editor": "The program runs in the Play run mode (status.runMode), not the Editor run mode: nothing here can do this, so tell the person.",
     "no_imgui": "The program shows no editor UI, so its panels and commands are out of reach: status says runMode, and the person has to run the editor.",
     "not_headless": "Only a headless window can be changed, and the window of this editor is the person's: leave it.",
-    "not_screen_view": "Only a running app outside the editor can be picked this way: while the app plays here, look at it with screenshot() or ui_tree().",
+    "not_screen_view": "The editor's screen is not the scene: scene_pick(x, y) picks over the picture of viewport_screenshot().",
     "interning": "A new name is taken only in the Editor run mode (status.runMode, a play included): use a name the app already has, or tell the person which new name is needed.",
     "edit_open": "An edit group is open and belongs to the editor or the chat: wait until its owner ends it, or ask the person to.",
     "no_edit": "No edit group is open: this server has no tool to open one, the editor or the chat does, so wait and repeat the call, or ask the person.",
@@ -120,7 +120,6 @@ NATIVE_HINTS: dict[str, str] = {
     "not_dispatchable": "That type cannot be subscribed to by name: take an event that describe_type(name, fields=[\"allEvents\"]) lists, or say it is out of reach.",
     "illegal_action": "The app does not take that action now: this server runs no action by name, so press its button with ui_click or tell the person.",
     "game_over": "The game is over: stop() ends the play and play() starts it again from the scenes being edited.",
-    "no_focus": "No field has the focus: this server cannot type into an app, so tell the person what to type.",
 }
 
 _QUALIFIER = re.compile(f" \\((?:{re.escape(PLAYING_ONLY)}|{re.escape(NATIVE_ONLY)})\\)")

@@ -18,6 +18,7 @@
 namespace BECore {
 
     class IDeserializer;
+    class UICanvasComponent;
     class UIElement;
 
     /**
@@ -288,5 +289,14 @@ namespace BECore {
         bool _changedOutside = false;
         bool _journalPaused = false;  // a JournalPause is alive
     };
+
+    /**
+     * @brief What SceneEditHistory::InsertLoadedListElement() refuses an insert into the tree list @p path of @p canvas for, told ahead of the load of the
+     * element: a caller whose load interns names asks it first
+     *
+     * @param path A path IsCanvasTreeList() holds for
+     * @param part The class of a UI component that goes into `components`, empty for an element
+     */
+    [[nodiscard]] std::expected<void, PropertyError> CheckCanvasTreeInsert(const UICanvasComponent& canvas, const PropertyPath& path, Optional<size_t> at, StringView part);
 
 }  // namespace BECore

@@ -89,7 +89,7 @@ A model that connects to a server has no file of this repository: the instructio
 
 ### The tool profiles
 
-`bagi_mcp_profiles.build_server` makes an MCP server of a `Profile`. A tool is served by being listed in `bagi_mcp_tools.py`, never by a prompt. The content tools are `bagi_mcp.py`'s, called as they are. No profile serves the logic of `bagi_mcp_artgen.py`, `_files.py`, `_scripts.py` and `_group.py` now.
+`bagi_mcp_profiles.build_server` makes an MCP server of a `Profile`. A tool is served by being listed in `bagi_mcp_tools.py`, never by a prompt. The content tools are `bagi_mcp.py`'s, called as they are, but for those `Profile.replaces` names, which the profile defines itself. No profile serves the logic of `bagi_mcp_artgen.py`, `_files.py`, `_scripts.py` and `_group.py` now.
 
 **`REMOTE`** (`tools/agentremote/`): `REMOTE_TOOLS`, no script tool (a network client writes no code), no `host:port` in its errors.
 

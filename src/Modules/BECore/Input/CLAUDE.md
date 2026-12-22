@@ -1,6 +1,6 @@
 # Input
 
-`UIInput` (`CoreManager::GetUIInput()`) is the one door for mouse input. `SDLEventsProvider` (`SDL/CLAUDE.md`), `ViewportWidget` (the editor viewport, through `ViewportPointer::Forward`) and the control API's `ui_click`, `click_at`, `wheel_at` and `scene_click` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel`; none of them emits the `SDLEvents` mouse events itself. Positions are render output pixels.
+`UIInput` (`CoreManager::GetUIInput()`) is the one door for mouse input. `SDLEventsProvider` (`SDL/CLAUDE.md`), `ViewportWidget` (the editor viewport, through `ViewportPointer::Forward`) and the control API's `ui_click`, `click_at`, `drag_at`, `wheel_at` and `scene_click` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel`; none of them emits the `SDLEvents` mouse events itself. Positions are render output pixels.
 
 ## The walk
 
@@ -53,6 +53,8 @@
 ## The point click
 
 `click_at {x, y, space?, button?, which?}` (`InputControl.h`) and `ui_click` move, press and release through `UIInput` at a point, with the pointer `kControlPointerId`, as a person does, and are refused while the scenes are edited (`FailClickWhileEditing`); `space` is `output` pixels or `scene` units mapped by the active scene's last draw. "consumed" says whether a handler took the press; `UIInput::LastPressTaker()` names it (an identity to compare, it may be gone) and `ui_click` answers `takenBy` from it: `element` (its own canvas), `target` (a handler above it: `action` and `value` are empty, the element emitted nothing) or `none`.
+
+`drag_at` presses, moves in equal steps with the button held and releases, all in one call with the same `space` and refusals; no frame runs between the moves, so what reads the pointer only in `Update` sees the end point. The motions carry the button in `state` and the relative motion in `xrel` / `yrel`: a canvas follows a held element only by `state`, app code reads the deltas.
 
 ## The wheel
 

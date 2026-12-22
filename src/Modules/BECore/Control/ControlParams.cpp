@@ -66,4 +66,24 @@ namespace BECore {
         return shown;
     }
 
+    Optional<ControlError> CheckParamNames(JsonView params, StringView method, Span<const StringView> names) {
+        String key;
+        for (const JsonMember member : params.Members()) {
+            member.key.ReadText(key);
+            bool known = false;
+            for (const StringView name : names) {
+                known = known || key == name;
+            }
+            if (!known) {
+                String allowed;
+                for (const StringView name : names) {
+                    allowed.append(allowed.empty() ? "" : ", ");
+                    allowed.append(name.data(), name.size());
+                }
+                return MakeControlError(ControlErrors::kInvalidParams, Format("'{}' is not a parameter of {}: it takes {}", ShownClientText(key), method, allowed));
+            }
+        }
+        return std::nullopt;
+    }
+
 }  // namespace BECore

@@ -58,6 +58,8 @@ namespace BECore {
         Vector<ChildListPut> childLists;
         /// The nodes no entry names, to take out once everything is placed; none of them is below another
         Vector<IntrusivePtr<SceneNode>> removed;
+        /// Every authored node the put takes out: those of `removed` and what stays below them, a parent ahead of its children
+        Vector<IntrusivePtr<SceneNode>> leaving;
         /// The runtime ids of the new nodes, a parent before its children, in the order of the snapshot
         Vector<uint64_t> added;
 

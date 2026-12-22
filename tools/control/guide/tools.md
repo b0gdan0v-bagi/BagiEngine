@@ -40,7 +40,8 @@ Writes one field of a component of a node, as an edit in the editor's inspector 
 
 - `node`, `component`, `index` and `path` as in `scene_get`. The editor shows the user the node you changed, and the scene is unsaved until it is saved there.
 - No node, component or list element is added or removed, and a node's name and layer cannot be written (`scene_rename_node`, `scene_set_node`).
-- One leaf at a time: a colour is `path="color.r"`, `value=200` (integers 0 to 255, then `g`, `b`, `a`); the whole `color`, as an object or a string, is refused (`invalid_params`, `not_a_value`). scene_put writes it whole.
+- A colour, a UI length or the corner radii are written whole, as one step: `path="color"` with "#RRGGBB", "#RRGGBBAA" or "r,g,b,a"; a length with "90%", "240" or a number; radii with a number or "8,8,0,0". `value` in the answer is that text. A leaf works too (`color.r`, 200). A theme token "@name" needs scene_put.
+- On a canvas element `x`, `width`, `anchor`, `fontSize`, `cornerRadius` and the like need no `style.` or `box.` (`elements[0].width`); the answer's `path` is the full one.
 - A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` "Editor"); in the Play mode only a text the app already knows, or "". A refused text is the error `interning`.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, `invalid_path`, `not_found`, `not_a_value`, `type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`. A refused write changes nothing.
 
@@ -117,11 +118,13 @@ Removes the first component of a type from a node. Answers `{component, id, node
 ## scene_list_insert
 <!-- keywords: scene_list_insert, list insert, add element, add to list, ui element -->
 
-Inserts a default element into a list of a component and answers `{at, component, id, node, path, size}`.
+Inserts an element into a list of a component and answers `{at, component, id, node, path, size}`.
 
 - `path` ends at the list (`elements`, `elements[0].children`, `variants`). `at` is the position from 0 (none: the end).
-- `type` is a class of the list's factory, for a list of objects of several classes (a canvas: a UI element, or a UI component for `components`); none for every other list. `scene_set` fills the new element.
-- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `not_a_list`, `invalid_path`, `out_of_range`, `unknown_type`, `type_mismatch`, `component_exists`, `invalid_params`.
+- `type` is a class of the list's factory, for a list of objects of several classes (a canvas: a UI element, or a UI component for `components`); none for every other list.
+- `value` (a canvas's element and component lists) is the whole element as `scene_snapshot` shows it, its `children` and `components` included, one step: its `type` may stand for `type`. A field left out gets its default. Without `value` the element has default values, which `scene_set` fills; several fields of an element that is there are `scene_put`'s.
+- A member that is none of the tool's arguments is `invalid_params`.
+- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `not_a_list`, `invalid_path`, `not_found`, `out_of_range`, `unknown_type`, `type_mismatch`, `component_exists`, `bad_snapshot`, `interning`, `invalid_params`.
 
 ## scene_list_remove
 <!-- keywords: scene_list_remove, list remove, remove element, remove from list -->
@@ -147,7 +150,8 @@ Makes a node and what is below it match a snapshot entry (read with `scene_snaps
 
 - A member that a node entry leaves out stays as it is; a component or UI element entry is a whole object, so a field left out of it gets its default. `content` shows the shape.
 - `node` is required: pass null for the scene root.
-- Answers `{added, changed, id, node, scene}`; `changed` false is no step.
+- Keep the `id` of every node of the snapshot: a child entry without one is a new node. A live child that no entry of a given `children` list names is removed with what is below it, a component that no entry of a given `components` list matches is removed.
+- Answers `{added, changed, id, node, removed: [{id, path, components}], removedComponents: [{id, path, type}], scene}`, with the paths as before the put; `changed` false is no step.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `read_only`, `hidden`, `unknown_type`, `component_exists`, `bad_snapshot`, `invalid_params`.
 
 ## undo
@@ -465,7 +469,7 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 Starts the app from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
 
 - A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ app shows its own scene.
-- It acts at once, and the app then runs on by itself, between your calls too: `editor_command("play.pause")` (a toggle, released by `stop`) holds it. When `status` already says `Play` the person is playing: leave it.
+- It acts at once, and the app then runs on by itself, between your calls too: `editor_command("play.pause")` (a toggle, released by `stop`) holds it and `editor_command("play.timeScale", argument=4)` speeds it up (see `step`). When `status` already says `Play` the person is playing: leave it.
 - Refused with `not_editor` in the Play run mode.
 
 ## stop
@@ -480,7 +484,9 @@ Stops the app and brings the scenes back as they were at `play`, dropping what t
 
 Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock after them.
 
-- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The app also runs between calls; while `editor_command("play.pause")` holds it (the same command releases it, and so does `stop`), `step` runs exactly its frames. Keep `frames` to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The app also runs between calls; while `editor_command("play.pause")` holds it (the same command releases it, and so does `stop`), `step` runs exactly its frames.
+- A client gives up on a call after about 60 seconds and the frames still run: one `step` is at most about 1800 frames (30 s at 60 fps).
+- For a longer run speed the app up: after `play`, `editor_command("play.timeScale", argument=4)` makes each second 4 seconds of game time (0.05 to 8); `stop` sets 1 again.
 
 ## status
 <!-- keywords: status, status, run mode, frame, app state -->
@@ -496,6 +502,15 @@ A picture of the whole editor window as it is presented, panels included. The Vi
 
 - `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096, default 1024.
 - Refused with `capture_failed` when the renderer cannot read the frame back.
+
+## audio_state
+<!-- keywords: audio_state, sound, audio, did it play, music, volume -->
+
+What the app played, the way to check a sound you cannot hear: `{backend?, voices, playing, started, requested, levels, music, recent}`.
+
+- `recent`: the last requests, oldest first, `{index, clip, bus, volume, played}`; `played` is false when nothing sounded (no audio device, a clip that did not load).
+- `levels`: `master`, `sfx`, `music` and `ui`, each `{volume, muted}`; `music`: `{clip?, playing, loop, volume, fading}`; `backend` is left out without an audio device.
+- To check a press: read `requested`, press, `step()`, read again: the new entry of `recent` names the clip and the bus.
 
 ## ui_tree
 <!-- keywords: ui_tree, ui tree, canvas, elements, buttons, text -->
@@ -514,6 +529,17 @@ Presses the visible button, toggle or slider called `name` of the playing app, a
 - `takenBy` is `element`, `target` (something drawn above took it; `action` and `value` are then empty) or `none`. A toggle or slider changes only when the app sets its variable: `step()`, then `ui_tree()`.
 - Errors: `invalid_params`, `no_active_app`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
 
+## ui_type
+<!-- keywords: ui_type, type text, text field, enter a name, submit, keyboard input -->
+
+Types into a text field of the playing app as a person does and answers `{canvas, element, focused, text}`: the field after the last key.
+
+- `name`: the field to click first, its caret then at the end; without it the focused one is typed into (`canvas`: the node of the canvas, when the name repeats or to look in one).
+- Then `clear` empties the field, `text` is typed at the caret and `keys` are pressed in order: `Backspace`, `Delete`, `Left`, `Right`, `Home`, `End`, `Enter` (submits: the field's action is emitted), `Escape`, `SelectAll`, `Shift+Left`, `Shift+Right`, `Shift+Home`, `Shift+End`.
+- The field's filter and length limit apply, so compare `text`. A key after the focus was lost is dropped.
+- `play()` and a `step()` first, so the elements have rects; `ui_tree()` shows the text fields (`bind`, `focused`).
+- Errors: `invalid_params`, `no_scene`, `not_found`, `not_clickable` (hidden, covered, disabled; the message says which), `not_text_field`, `no_focus`.
+
 ## click_at
 <!-- keywords: click_at, click a point, scene object, board cell, right click -->
 
@@ -523,6 +549,37 @@ Moves the pointer to a point of the playing app, presses and releases, and answe
 - `space` "scene": scene units of the active scene, as the `x` and `y` of a node, with no `outputRect` needed. `step` first: the fit of the last drawn frame maps them (`no_scene` without one).
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params`, `no_active_app` while the scenes are edited.
+
+## drag_at
+<!-- keywords: drag_at, drag, slider, drag a piece, press move release, swipe -->
+
+Presses at (`x`, `y`) of the playing app, moves with the button held to (`to_x`, `to_y`) and releases there, as a person drags: `{x, y, toX, toY, outputX, outputY, outputToX, outputToY, consumed}`.
+
+- The points and `space` are those of `click_at`. A slider takes the values along the way and ends at that of the end point (its `outputRect` of `ui_tree()` gives the two points); a scene target gets the press, drags and release; app code gets the raw mouse events of a press nobody took.
+- The whole drag is one call with no frame between the moves: `step()` afterwards, then look.
+- `consumed` says whether a canvas or a pointer target took the press.
+- Errors: `invalid_params` (nothing is pressed), `no_active_app` while the scenes are edited, `no_scene` for `space` "scene" with no scene.
+
+## scene_click
+<!-- keywords: scene_click, click a 3d node, 3d click, mesh, model, clickable 3d -->
+
+Clicks a 3D node of the playing app by name, at a point of the screen where its mesh or model shows, and answers `{consumed, id, node, outputX, outputY, takenBy}`. A 2D object or a point of the screen is `click_at`'s, an element of a canvas `ui_click`'s.
+
+- `node`: a path or id, as in `scene_get`. `button`: "left" (default), "right" or "middle". The mesh or model renderers of the node and below it count, but not those of a node below with a 3D pointer target of its own.
+- `takenBy`: `node` (the 3D pointer target of what is there took the press), `other` (a canvas, a 2D target or another handler above it) or `none` (nobody: the app got the raw mouse events).
+- `play()` and a `step()` first: the camera and the screen are those of the last drawn frame.
+- A mesh is hit at its box; a solid collider of a static body on its node gives the exact shape (topic `scene3d`).
+- Errors: `invalid_params`, `no_scene`, `node_not_found`, `not_clickable` (no mesh or model, hidden, no camera, never drawn, off screen, covered; the message says which). Nothing is pressed then.
+
+## scene_pick
+<!-- keywords: scene_pick, what is at a point, which node, pick, under the pointer -->
+
+Names what is under a point of the Viewport, as a click in it picks: `{hit, id, node}`.
+
+- `x`, `y`: fractions 0 to 1 of the picture `viewport_screenshot()` shows, from its left and top, whatever size the picture was shrunk to.
+- A canvas element answers its canvas's node. 2D things are over 3D meshes, models and colliders. A locked node is picked, a hidden one is not.
+- Works while the scenes are edited and while the app plays; `step` first so the scene has drawn. A miss is `hit` false with `id` 0 and an empty `node`.
+- Errors: `invalid_params`, `no_scene`.
 
 ## key_down
 <!-- keywords: key_down, press a key, hold a key, keyboard, arrows, space -->

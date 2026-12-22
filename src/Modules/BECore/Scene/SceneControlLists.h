@@ -28,9 +28,10 @@ namespace BECore {
      * @brief Registers the control API methods that change the number of elements of a list of a component: `scene_list_insert` and
      * `scene_list_remove`.
      *
-     * Each change is a step of @p history, which must outlive the handlers, and is announced by SceneEvents::SceneStructureEditedEvent. Neither
-     * interns. Shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice replaces the handlers.
+     * Each change is a step of @p history, which must outlive the handlers, and is announced by SceneEvents::SceneStructureEditedEvent. Only an insert
+     * of a `value` while @p authoring interns, the names its element brings. Shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice
+     * replaces the handlers.
      */
-    void RegisterSceneListsControl(ControlService& service, SceneProvider activeScene, SceneEditHistory& history);
+    void RegisterSceneListsControl(ControlService& service, SceneProvider activeScene, SceneEditHistory& history, SceneAuthoringProvider authoring = {});
 
 }  // namespace BECore

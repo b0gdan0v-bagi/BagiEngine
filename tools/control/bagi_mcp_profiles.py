@@ -3,7 +3,8 @@
 "The tool profiles"). The editor's server is generated from the `APP` profile (export_mcp.py): no Python program serves it; `tools/agentremote/` builds
 the `REMOTE` one.
 
-A profile serves exactly the tools it names in bagi_mcp_tools.py. The content tools are those of tools/control/bagi_mcp.py, called as they are, over a
+A profile serves exactly the tools it names in bagi_mcp_tools.py. The content tools are those of tools/control/bagi_mcp.py, called as they are but
+for those a profile replaces, over a
 control connection of the profile's own named `agentchat`, made at the first call (the editor may start later) and again after a loss.
 """
 
@@ -95,11 +96,12 @@ class Profile:
     not_reachable: str  # may name {host}, {port} and {reason}
     guide: str  # the profile of bagi_guide.py its `guide` tool serves
     remote: bool = False
+    replaces: tuple[str, ...] = ()  # content tools this module defines for the profile in place of bagi_mcp's
 
 
 REMOTE = Profile(REMOTE_TOOLS, REMOTE_INSTRUCTIONS, REMOTE_NOT_REACHABLE, bagi_guide.EDITOR, remote=True)
 # What the editor's own server is generated from. Like the gateway it sees no end of a turn
-APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.NATIVE, remote=True)
+APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.NATIVE, remote=True, replaces=("scene_list_insert",))
 
 # The session of the call that runs in this thread or task
 _CALL_SESSION: ContextVar[AppSession | None] = ContextVar("bagi_mcp_call_session", default=None)
@@ -380,6 +382,30 @@ def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     return {"job_status": job_status, "job_cancel": job_cancel, "job_list": job_list}
 
 
+def make_list_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """`scene_list_insert` with the `value` of the control method, which `bagi_mcp`'s does not take."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def scene_list_insert(
+        node: bagi_mcp.NodeRef,
+        component: str,
+        path: str,
+        index: int | None = None,
+        at: int | None = None,
+        type: str | None = None,
+        value: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Inserts an element into a list of a component: a default one, or `value`, an element as scene_snapshot shows it.
+
+        Answers {at, component, id, node, path, size}.
+        """
+        return call("scene_list_insert", bagi_mcp.given(node=node, component=component, index=index, path=path, at=at, type=type, value=value))
+
+    return {"scene_list_insert": scene_list_insert}
+
+
 def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
     """The tools that play the app of the editor and look at it, control methods of the names they carry. Not `bagi_mcp`'s: those name `launch_app`,
     a headless app and a software renderer, which this server has not."""
@@ -406,7 +432,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
         """Runs frames (1 to 36000) of dt seconds (0 to 0.25) and answers the clock after them.
 
-        The editor runs on its real clock, also between calls, unless editor_command("play.pause") (a toggle) holds the app: then exactly these frames run. The call waits until they are drawn and ignores dt. Keep frames to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+        The editor runs on its real clock, also between calls, unless editor_command("play.pause") (a toggle) holds the app: then exactly these frames run. The call waits until they are drawn and ignores dt. A client gives up after about 60 seconds while the frames still run, so keep a call to 1800 frames; for a longer run speed the app up with editor_command("play.timeScale", argument=4) (0.05 to 8, stop sets 1).
         """
         params: dict[str, Any] = {"frames": frames}
         if dt is not None:
@@ -440,12 +466,43 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("ui_click", bagi_mcp.given(name=name, canvas=canvas, at=at))
 
     @reports_refusals
+    def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | None = None, clear: bool | None = None, canvas: str | None = None) -> dict[str, Any]:
+        """Types into a text field of the running app, as a person does, and answers {canvas, element, focused, text}.
+
+        name: the field to click first; without it the focused one. clear empties it, then text is typed, then keys pressed.
+        """
+        return call("ui_type", bagi_mcp.given(name=name, text=text, keys=keys, clear=clear, canvas=canvas))
+
+    @reports_refusals
+    def audio_state() -> dict[str, Any]:
+        """What the app played: {backend, voices, playing, started, requested, levels, music, recent}."""
+        return call("audio_state", {})
+
+    @reports_refusals
+    def scene_click(node: bagi_mcp.NodeRef, button: str | None = None) -> dict[str, Any]:
+        """Clicks a 3D node of the running app by name, at a point of the screen where it shows: {consumed, id, node, outputX, outputY, takenBy}."""
+        return call("scene_click", bagi_mcp.given(node=node, button=button))
+
+    @reports_refusals
+    def scene_pick(x: float, y: float) -> dict[str, Any]:
+        """The node under a point of the Viewport: {hit, id, node}. x and y are fractions 0 to 1 of the picture viewport_screenshot shows."""
+        return call("scene_pick", {"x": x, "y": y, "view": "viewport"})
+
+    @reports_refusals
     def click_at(x: float, y: float, space: str | None = None, button: str | None = None) -> dict[str, Any]:
         """Clicks a point of the running app, a scene object included. Refused while the scenes are edited.
 
         space: "output" (default), the output pixels of the Viewport, or "scene", scene units of the active scene (step first). button: "left" (default), "right" or "middle".
         """
         return call("click_at", bagi_mcp.given(x=x, y=y, space=space, button=button))
+
+    @reports_refusals
+    def drag_at(x: float, y: float, to_x: float, to_y: float, space: str | None = None) -> dict[str, Any]:
+        """Drags from one point of the running app to another, as a person drags a slider or a piece. Refused while the scenes are edited.
+
+        space as in click_at.
+        """
+        return call("drag_at", bagi_mcp.given(x=x, y=y, toX=to_x, toY=to_y, space=space))
 
     @reports_refusals
     def key_down(key: str) -> dict[str, Any]:
@@ -483,7 +540,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, status, screenshot, ui_tree, ui_click, click_at, key_down, key_up, input_action, input_state, log_mark, log_since)
+    run = (play, stop, step, status, screenshot, audio_state, ui_tree, ui_click, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 
@@ -529,6 +586,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra
         **make_command_tools(current_link),
         **make_job_tools(current_link),
         **make_asset_tools(current_link),
+        **make_list_tools(current_link),
         **make_run_tools(current_link),
         **(extra_tools or {}),
     }
@@ -538,6 +596,6 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra
         if name in GUIDE_TOOLS or name in HOWTO_TOOLS:
             server.add_tool(guide if name in GUIDE_TOOLS else howto, name=name)  # not `served`: they read no editor
             continue
-        tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS else own_tools[name]
+        tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS and name not in profile.replaces else own_tools[name]
         server.add_tool(served(current_link, tool, name), name=name)
     return server

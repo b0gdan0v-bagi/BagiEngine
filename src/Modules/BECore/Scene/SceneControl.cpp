@@ -10,6 +10,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlAnswers.h>
 #include <BECore/Scene/SceneControlNode.h>
+#include <BECore/Scene/SceneControlSetPlan.h>
 #include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
@@ -150,31 +151,39 @@ namespace BECore {
             SceneEditHistory& history = source.GetHistory();
             Scene& scene = *target->scene;
             IComponent& component = *target->component;
-            const std::expected<PropertyValue, PropertyError> before = GetProperty(TypedRef::Of(component), *path);
+            const auto plan = PlanSceneSet(component, *path, *value);
+            if (!plan) {
+                call.Fail(MakePropertyControlError(plan.error()));
+                return;
+            }
+            const std::expected<PropertyValue, PropertyError> before = ReadSceneSet(component, *plan);
             SceneEditCapture capture;
             IComponent* const edited[] = {&component};
             if (authored) {
                 history.BeginEdit(scene, capture, edited);
             }
-            if (const auto written = WriteComponentField(component, *path, *value, authoring); !written) {
-                call.Fail(MakePropertyControlError(written.error()));
-                return;
+            // The leaves of a plan hold what it parsed, so only the first write can be refused: a refusal leaves the whole value as it was
+            for (const SceneSetPlan::Leaf& leaf : plan->leaves) {
+                if (const auto written = WriteComponentField(component, leaf.path, leaf.value, authoring); !written) {
+                    call.Fail(MakePropertyControlError(written.error()));
+                    return;
+                }
             }
             // A path starts with the name of a field of the component: what a write succeeded through
-            const StringView field = StringView(*path).substr(0, StringView(*path).find_first_of(".["));
+            const StringView field = StringView(plan->path).substr(0, StringView(plan->path).find_first_of(".["));
             component.OnPropertyWritten(field);
             const StringView type = component.GetTypeMeta().typeName;
             if (authored) {
                 // No merge target: one write is one step, and no gesture joins it
                 if (!history.CommitEdit(scene, capture, Format("Set {} of {}", field, type))) {
-                    const std::expected<PropertyValue, PropertyError> after = GetProperty(TypedRef::Of(component), *path);
+                    const std::expected<PropertyValue, PropertyError> after = ReadSceneSet(component, *plan);
                     if (!before || !after || *before != *after) {
                         history.MarkChangedOutside();  // a field the history cannot capture
                     }
                 }
             }
             // The answer is what the field holds now, which the component may have changed
-            const auto readBack = GetProperty(TypedRef::Of(*target->component), *path);
+            const auto readBack = ReadSceneSet(component, *plan);
             if (!readBack) {
                 call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
                 return;
@@ -183,7 +192,7 @@ namespace BECore {
             if (!authored) {
                 SceneEvents::SceneNodeEditedEvent::Emit(target->scene, target->node.node);
             }
-            call.Reply([&](JsonWriter& writer) { WriteFieldAnswer(writer, request->component, target->node, *path, *readBack); });
+            call.Reply([&](JsonWriter& writer) { WriteFieldAnswer(writer, request->component, target->node, plan->path, *readBack); });
         }
 
     }  // namespace
@@ -205,12 +214,15 @@ namespace BECore {
         service.DescribeMethod("scene_get", {"The fields of a component of a node, or one of them by its path",
                                              {node, component, index, {"path", "string", false, "The field, as in get_property; all fields without it"}},
                                              /*quiet=*/true});
-        service.DescribeMethod("scene_set", {"Writes a field of a component of a node, as an edit in the inspector does",
-                                             {node,
-                                              component,
-                                              index,
-                                              {"path", "string", true, "The field, as in set_property"},
-                                              {"value", "any", true, "A boolean, a number or a string; outside the editor run mode a name field takes only a text the program knows"}}});
+        service.DescribeMethod("scene_set",
+                               {"Writes a field of a component of a node, as an edit in the inspector does",
+                                {node,
+                                 component,
+                                 index,
+                                 {"path", "string", true, "The field, as in set_property; an element of a canvas takes x, anchor, cornerRadius without style or box"},
+                                 {"value", "any", true,
+                                  "A boolean, a number or a string (a length, a colour or corner radii whole, as a UI file writes them); outside the editor run mode a name field takes only "
+                                  "a text the program knows"}}});
     }
 
     void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component, StringView field) {

@@ -255,7 +255,7 @@ namespace BECore {
         RegisterScenePutControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
         RegisterSceneStructureControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
         RegisterSceneComponentsControl(*_controlService, activeScene, *_sceneEditHistory);
-        RegisterSceneListsControl(*_controlService, activeScene, *_sceneEditHistory);
+        RegisterSceneListsControl(*_controlService, activeScene, *_sceneEditHistory, authoring);
         const auto editorRuns = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
         RegisterSceneUndoControl(*_controlService, activeScene, *_sceneEditHistory, {_contentDocuments.get(), _editorDocuments.get(), editorRuns});
         RegisterSceneGroupControl(*_controlService, activeScene, *_sceneEditHistory);

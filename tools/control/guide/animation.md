@@ -19,7 +19,7 @@ A track is an element of `clip.tracks` (scene_list_insert(path="clip.tracks"), o
 - `path` is `component/<Type>/<field>` on the node of the player and `child/<name>/component/<Type>/<field>` on a child (`child/` can nest). The field is held by value: not an element of a list, a map or an optional.
 - `kind` is the type of that field: `Float`, `Bool`, `Color` or `Vec2` (a `Vec2` is animated whole by a `Vec2` track, never as `offset.x`).
 - `keys`: `time` in seconds from the start, `ease` (describe_type("ClipKey") lists the curves, default `Linear`) is the curve of the stretch that starts at this key, so the last key's is unused. A key reads only the value of its track's kind: `value` (a `Vec2`'s x, and `valueY` its y) for `Float`, `on` for `Bool`, `color` for `Color`.
-- A `Color` is `{"r": 255, "g": 0, "b": 0, "a": 255}` in a scene_put entry, and one channel at a time with scene_set: `clip.tracks[1].keys[1].color.r`.
+- A `Color` is `{"r": 255, "g": 0, "b": 0, "a": 255}` in a scene_put entry; scene_set takes it whole as "#FF0000" or one channel: `clip.tracks[1].keys[1].color`.
 - Two keys at one time are a step. A value outside the field's range is dropped in silence.
 
 ## A clip step by step

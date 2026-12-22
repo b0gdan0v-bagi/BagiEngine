@@ -13,4 +13,4 @@ An `AudioSourceComponent` plays one clip.
 
 Calls: scene_add_component(component="AudioSourceComponent"), then scene_set for `clip`, `playAction` and the rest. A new action name goes in while the editor is in the Editor run mode (`status.runMode`).
 
-You cannot hear it. Say which clip, bus and action you set, and ask the person to press the button and listen. A file that does not decode is a log error such as `AudioClipLoader: cannot open '<path>'`.
+You cannot hear it: say which clip, bus and action you set, and ask the person to listen. A file that does not decode is a log error such as `AudioClipLoader: cannot open '<path>'`.

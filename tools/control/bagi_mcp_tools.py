@@ -103,7 +103,27 @@ ASSET_TOOLS = ("asset_list", "asset_import", "asset_delete", "model_check")
 
 # Playing, looking at the app and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
 # `set_time_scale`, `record_*` or `log_subscribe`: nothing here is safe to hand to an agent without a stop rule or a stream the MCP does not have
-EDITOR_RUN_TOOLS = ("play", "stop", "step", "status", "screenshot", "ui_tree", "ui_click", "click_at", "key_down", "key_up", "input_action", "input_state", "log_mark", "log_since")
+EDITOR_RUN_TOOLS = (
+    "play",
+    "stop",
+    "step",
+    "status",
+    "screenshot",
+    "audio_state",
+    "ui_tree",
+    "ui_click",
+    "ui_type",
+    "click_at",
+    "drag_at",
+    "scene_click",
+    "scene_pick",
+    "key_down",
+    "key_up",
+    "input_action",
+    "input_state",
+    "log_mark",
+    "log_since",
+)
 
 # What ends an open edit group of the editor's own chat: a Play commits it, and a command may do the same or move the history
 NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "editor_command")

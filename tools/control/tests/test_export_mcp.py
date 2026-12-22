@@ -62,6 +62,17 @@ def test_slim_schema_keeps_the_other_alternatives_of_an_optional_property():
     assert export_mcp.slim_schema({"type": "object", "properties": {"node": prop}})["properties"]["node"] == {"anyOf": [{"type": "string"}, {"type": "integer"}]}
 
 
+def test_slim_schema_drops_what_the_schema_means_without_it():
+    value = {"anyOf": [{"type": "boolean"}, {"type": "integer"}, {"type": "number"}, {"type": "null"}], "default": None}
+    node = {"anyOf": [{"type": "string"}, {"type": "integer"}]}
+    held = {"type": "object", "additionalProperties": True}
+    slim = export_mcp.slim_schema({"type": "object", "properties": {"value": value, "node": node, "held": held}})["properties"]
+
+    assert slim["value"] == {"anyOf": [{"type": "boolean"}, {"type": "number"}]}
+    assert slim["node"] == node
+    assert slim["held"] == {"type": "object"}
+
+
 def test_slim_schema_keeps_a_default_that_is_not_null():
     prop = {"default": 1024, "title": "Max Size", "type": "integer"}
     assert export_mcp.slim_schema({"type": "object", "properties": {"max_size": prop}})["properties"]["max_size"] == {"default": 1024, "type": "integer"}
@@ -156,7 +167,7 @@ def test_every_description_is_short():
         assert len(tool["description"]) <= bagi_native_texts.MAX_DESCRIPTION, (tool["name"], len(tool["description"]))
 
 
-NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "doc_open", "asset_import"}
+NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "scene_find", "scene_duplicate_node", "scene_set", "scene_list_insert", "doc_open", "asset_import"}
 
 
 def test_only_the_listed_rows_carry_a_next_and_the_next_when_is_the_started_of_a_command():
@@ -210,7 +221,7 @@ def test_a_call_by_the_table_is_the_call_the_python_tool_makes():
                 defaults = {name: schema["default"] for name, schema in properties.items() if schema.get("default") is not None}
                 defaults.update(tool.get("defaults", {}))
                 every = {name: sample(schema) for name, schema in properties.items()}
-                for arguments, sent in ((minimal, {**defaults, **minimal}), (every, every)):
+                for arguments, sent in ((minimal, {**defaults, **minimal}), (every, {**tool.get("defaults", {}), **every})):
                     result = await client.call_tool(tool["name"], arguments)
                     assert not result.is_error, (tool["name"], result.content)
                     expected = {tool["renames"].get(name, name): value for name, value in sent.items()}

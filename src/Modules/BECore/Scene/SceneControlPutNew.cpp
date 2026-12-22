@@ -44,6 +44,21 @@ namespace BECore {
             return {};
         }
 
+        /// @p types takes the class of the UI component, which no other of the element may have
+        std::expected<void, ControlError> CheckPartEntry(JsonView entry, StringView path, HashSet<String>& types) {
+            if (const auto kept = RequireKept(entry, path); !kept) {
+                return kept;
+            }
+            String type;
+            if (const Optional<JsonView> member = entry.Find(kTypeKey); !member || !member->ReadText(type)) {
+                return std::unexpected(MakeSnapshotError(path, "a UI component entry is an object with its 'type'"));
+            }
+            if (!types.insert(type).second) {
+                return std::unexpected(MakeControlError(SceneControlErrors::kComponentExists, Format("{}: an element holds one UI component of each class", path)));
+            }
+            return {};
+        }
+
         std::expected<void, ControlError> CheckPartEntries(JsonView entries, StringView path) {
             if (!entries.IsArray()) {
                 return {};
@@ -51,16 +66,8 @@ namespace BECore {
             HashSet<String> types;
             size_t index = 0;
             for (const JsonView entry : entries.Items()) {
-                const String entryPath = Format("{}[{}]", path, index++);
-                if (const auto kept = RequireKept(entry, entryPath); !kept) {
-                    return kept;
-                }
-                String type;
-                if (const Optional<JsonView> member = entry.Find(kTypeKey); !member || !member->ReadText(type)) {
-                    return std::unexpected(MakeSnapshotError(entryPath, "a UI component entry is an object with its 'type'"));
-                }
-                if (!types.insert(type).second) {
-                    return std::unexpected(MakeControlError(SceneControlErrors::kComponentExists, Format("{}: an element holds one UI component of each class", StringView(entryPath))));
+                if (const auto checked = CheckPartEntry(entry, Format("{}[{}]", path, index++), types); !checked) {
+                    return checked;
                 }
             }
             return {};
@@ -182,6 +189,14 @@ namespace BECore {
             }
         }
         return {};
+    }
+
+    std::expected<void, ControlError> CheckSingleElementEntry(JsonView entry, bool isPart, StringView path) {
+        if (!isPart) {
+            return CheckElementEntry(entry, path);
+        }
+        HashSet<String> types;
+        return CheckPartEntry(entry, path, types);
     }
 
     std::expected<void, ControlError> CheckNewElement(JsonView entry, bool isPart, StringView path, PoolNameMode names) {

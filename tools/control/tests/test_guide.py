@@ -288,7 +288,7 @@ def test_the_errors_topic_is_the_table_of_hints_of_its_server():
 def test_the_native_hints_are_the_shared_codes_and_name_no_tool_the_native_server_lacks(served):
     others = set().union(*(set(tools) for name, tools in served.items() if name != "app"))
     lacking = others - set(served["app"])
-    assert {"launch_app", "ui_type", "edit_begin", "reset", "schema", "list_actions"} <= lacking
+    assert {"launch_app", "edit_begin", "reset", "schema", "list_actions"} <= lacking
 
     assert NATIVE_HINTS.keys() <= HINTS.keys()
     assert hints_for(False) is HINTS and hints_for(True).keys() == HINTS.keys()

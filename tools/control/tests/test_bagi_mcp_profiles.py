@@ -199,6 +199,29 @@ def test_the_input_of_the_editors_server_sends_an_axis_at_rest_and_no_member_lef
     assert sent == [("key_down", {"key": "Space"}), ("input_action", {"name": "Jump"}), ("input_action", {"name": "MoveX", "value": 0})]
 
 
+def test_the_input_tools_of_the_editors_server_send_the_params_of_their_methods_and_no_member_left_out():
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(game)
+    link_of_the_call.set(link_of(fake, bagi_mcp_profiles.APP))
+    try:
+        call_text(server, "ui_type", {"name": "Name", "text": "Ann", "keys": ["Enter"]})
+        call_text(server, "scene_click", {"node": "Board/Box"})
+        call_text(server, "scene_pick", {"x": 0.25, "y": 0.5})
+        call_text(server, "drag_at", {"x": 1, "y": 2, "to_x": 3, "to_y": 4})
+        call_text(server, "audio_state", {})
+    finally:
+        fake.stop()
+
+    assert after_connect(fake) == [
+        ("ui_type", {"name": "Name", "text": "Ann", "keys": ["Enter"]}),
+        ("scene_click", {"node": "Board/Box"}),
+        ("scene_pick", {"x": 0.25, "y": 0.5, "view": "viewport"}),
+        ("drag_at", {"x": 1, "y": 2, "toX": 3, "toY": 4}),
+        ("audio_state", {}),
+    ]
+
+
 def test_the_connection_follows_the_editor_in_and_out():
     probe = FakeControlServer(game)
     port = probe.start()
