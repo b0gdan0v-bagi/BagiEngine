@@ -8,6 +8,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <Generated/UITextFieldComponent.gen.hpp>
@@ -372,6 +373,14 @@ namespace BECore {
         themes.Resolve(selectionColor);
         themes.Resolve(caretColor);
         themes.Resolve(focusColor);
+    }
+
+    void UITextFieldComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UITextFieldComponent>()) {
+            scope.BindName(part->bind, bind);
+            scope.BindIndex(part->action, action);
+            scope.BindText(part->placeholder, placeholder);
+        }
     }
 
 }  // namespace BECore

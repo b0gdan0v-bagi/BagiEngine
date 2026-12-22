@@ -4,6 +4,7 @@
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIChoice.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <Events/InputEvents.h>
@@ -241,6 +242,14 @@ namespace BECore {
             return none;
         }
         return UIElement::CheckContent(parts.text.w, parts.text.h, scale);
+    }
+
+    void UIDropdown::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {
+        UIElement::BindItemTokens(from, scope);
+        if (const auto* part = from.Cast<UIDropdown>()) {
+            scope.BindName(part->bind, bind);
+            scope.BindIndex(part->action, action);
+        }
     }
 
 }  // namespace BECore

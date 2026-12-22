@@ -243,6 +243,36 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        constexpr const char* kVariableListSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIListView" name="Items" bind="crowd" x="10" y="10" width="200" height="300">
+            <children>
+              <element type="UIElement" height="40" color="40,40,70,255">
+                <components>
+                  <component type="UIInputClicker" action="SteadyRow-$index" value="$index"/>
+                  <component type="UIBadgeComponent" bind=".news" kind="Count"/>
+                </components>
+                <children>
+                  <element type="UIElement" x="0" y="0" width="120" height="30"><components><component type="UITextComponent" text="{.name} {$index}" wrap="false"/></components></element>
+                  <element type="UIProgressBar" bind=".health" maxValue="100" x="0" y="30" width="100" height="10"/>
+                  <element type="UIElement" x="120" y="0" width="60" height="30">
+                    <components><component type="UITextComponent" text="0"/><component type="UICounterComponent" bind=".gold"/></components>
+                  </element>
+                  <element type="UIElement" x="180" y="0" width="20" height="20"><components><component type="UIImageComponent" sprite="{.icon}"/></components></element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
         /// Writes the index, at a fixed width, into the string the element already has
         class NumberSource : public UIListSource {
         public:
@@ -516,6 +546,42 @@ namespace BECore::Tests {
 
         EXPECT_GT(flung, 0.0f);
         EXPECT_GT(list.GetFirstShown(), 100u);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, ScrollingAListOfAThousandItemsOfVariablesAllocatesNothing) {
+        CoreManager::GetTime().Reset();
+        UIVars& variables = CoreManager::GetUIVars();
+        variables.Set("crowd"_intern, 1000);
+        for (int i = 0; i < 1000; ++i) {
+            const auto set = [&](StringView field, int value) {
+                const String name = Format("crowd.{}.{}", i, field);
+                variables.Set(PoolString::Intern(StringView(name)), value);
+            };
+            set("name", i);
+            set("health", i % 100);
+            set("gold", i);
+            set("news", 1 + i % 3);
+        }
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kVariableListSceneXml));
+        ASSERT_TRUE(_canvas);
+        UIListView& list = Get<UIListView>("Items");
+        Draw();
+
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+            // Short steps turn the pool, long ones recycle every element of it
+            for (const float offset : {0.0f, 40.0f, 120.0f, 80.0f, 20000.0f, 39700.0f, 500.0f}) {
+                list.ScrollTo(offset);
+                CoreManager::GetTime().Advance(kScrollFrame);
+                Draw();
+                FrameArena::Advance();
+            }
+        });
+
+        EXPECT_EQ(list.GetFirstShown(), 12u);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
         }

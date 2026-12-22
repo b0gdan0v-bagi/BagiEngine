@@ -38,6 +38,7 @@ namespace BECore {
         void DrawSelf(IRenderer& renderer, UIElement& owner) override;
         /// The next number is shown at once
         void OnRecycled(UIElement& owner) override;
+        void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
 
     private:
         void Refresh();

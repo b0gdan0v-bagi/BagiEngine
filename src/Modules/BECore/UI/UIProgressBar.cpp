@@ -2,6 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <Generated/UIProgressBar.gen.hpp>
@@ -40,6 +41,13 @@ namespace BECore {
         const float filled = rect.w * GetFraction();
         if (filled > 0.0f) {
             DrawPart(renderer, {rect.x, rect.y, filled, rect.h}, GetCurrentFill(), partShape);
+        }
+    }
+
+    void UIProgressBar::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {
+        UIElement::BindItemTokens(from, scope);
+        if (const auto* part = from.Cast<UIProgressBar>()) {
+            scope.BindName(part->bind, bind);
         }
     }
 

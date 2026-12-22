@@ -18,6 +18,8 @@ namespace BECore {
         ~UITooltipComponent() override = default;
 
         BE_REFLECT_FIELD String text;  ///< empty: no tooltip
+
+        void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
     };
 
 }  // namespace BECore

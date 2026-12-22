@@ -24,6 +24,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool disabled = false;  ///< the whole group takes no clicks and is drawn grey
 
         void DrawSelf(IRenderer& renderer) override;
+        void BindItemTokens(const UIElement& from, const UIListItemScope& scope) override;
 
         /// Sets `selected` and `groupDisabled` of the segments from the variable and `disabled`
         void SyncChildren();

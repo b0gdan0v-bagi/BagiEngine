@@ -95,6 +95,7 @@ namespace BECore {
         void ApplyTheme(UIThemes& themes) override;
         /// Ends the edit and empties the line
         void OnRecycled(UIElement& owner) override;
+        void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
 
     private:
         /// Where the caret can stand: before the byte `offset` of the shown line, `x` output pixels from its start

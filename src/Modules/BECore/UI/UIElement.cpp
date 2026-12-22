@@ -112,6 +112,13 @@ namespace BECore {
         }
     }
 
+    void UIElement::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {
+        const size_t count = std::min(components.size(), from.components.size());
+        for (size_t i = 0; i < count; ++i) {
+            components[i]->BindItemTokens(*from.components[i], scope);
+        }
+    }
+
     bool UIElement::IsInteractive() const {
         if (interactive) {
             return true;

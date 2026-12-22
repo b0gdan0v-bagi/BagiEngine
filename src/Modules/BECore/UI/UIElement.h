@@ -11,6 +11,7 @@
 namespace BECore {
 
     class IRenderer;
+    class UIListItemScope;
     class UIListView;
     class UIPages;
     class UIScrollView;
@@ -162,6 +163,10 @@ namespace BECore {
         /// The element shows something else from now on (a list gave it another index): forgets what belonged to what it showed before (the pointer, the state blend, an open popup, the scroll
         /// offset of a view, what the components keep) and moves `recycleStamp`. This element alone, not its children
         void Recycle();
+
+        /// This element is in a list's item: writes the fields that hold an item token, its own and its components', from those of @p from, the element of the list's template it copies. This
+        /// element alone, not its children. A control with such a field overrides it and calls the base
+        virtual void BindItemTokens(const UIElement& from, const UIListItemScope& scope);
 
         /// A press and its release both landed on this element: the canvas calls it. A button emits its action here; the base forwards to the components
         virtual void OnClick();

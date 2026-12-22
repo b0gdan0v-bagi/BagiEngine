@@ -45,6 +45,7 @@ namespace BECore {
         }
         void DrawOverSubtree(IRenderer& renderer, UIElement& owner) override;
         void ApplyTheme(UIThemes& themes) override;
+        void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
 
     private:
         UITextPainter _painter;

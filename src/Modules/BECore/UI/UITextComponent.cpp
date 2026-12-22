@@ -1,6 +1,7 @@
 #include "UITextComponent.h"
 
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIThemes.h>
 #include <Generated/UITextComponent.gen.hpp>
 
@@ -83,6 +84,12 @@ namespace BECore {
 
     PoolString UITextComponent::GetResolvedFontPath() const {
         return _painter.GetResolvedFontPath(MakeParams(0.0f, text));
+    }
+
+    void UITextComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UITextComponent>()) {
+            scope.BindText(part->text, text);
+        }
     }
 
 }  // namespace BECore

@@ -1,5 +1,6 @@
 #include "UIListView.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Time/FrameWake.h>
@@ -7,6 +8,8 @@
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIScreenContent.h>
 #include <BECore/UI/UITreeLayout.h>
+#include <BECore/UI/UIValueText.h>
+#include <BECore/UI/UIVars.h>
 #include <EASTL/algorithm.h>
 #include <Generated/UIListView.gen.hpp>
 
@@ -31,6 +34,15 @@ namespace BECore {
                 changed = ApplyTemplate(*from.children[i], *item.children[i]) || changed;
             }
             return changed;
+        }
+
+        /// The tokens of the template's subtree, into the item made from it
+        void BindTokens(const UIElement& from, UIElement& item, const UIListItemScope& scope) {
+            item.BindItemTokens(from, scope);
+            const size_t count = std::min(from.children.size(), item.children.size());
+            for (size_t i = 0; i < count; ++i) {
+                BindTokens(*from.children[i], *item.children[i], scope);
+            }
         }
 
         void LockSubtree(UIElement& element, bool locked) {
@@ -83,12 +95,13 @@ namespace BECore {
             TakeTemplate();
         }
         _sourceChanged = false;
-        _count = _source ? std::min(_source->GetCount(), kMaxItemCount) : 0;
-        if (_source && _source->GetVersion() != _version) {
+        _count = ReadCount();
+        const DataVersion version = ReadVersion();
+        if (version != _version) {
             rebind = true;
         }
         if (rebind) {
-            _version = _source ? _source->GetVersion() : 0;
+            _version = version;
             for (Slot& slot : _slots) {
                 slot.stale = true;
             }
@@ -99,8 +112,27 @@ namespace BECore {
         PlaceWindow(true);
     }
 
+    uint32_t UIListView::ReadCount() const {
+        if (_source) {
+            return std::min(_source->GetCount(), kMaxItemCount);
+        }
+        if (bind.Empty()) {
+            return 0;
+        }
+        const Optional<double> number = UIText::ParseFiniteDouble(CoreManager::GetUIVars().Get(bind));
+        if (!number || *number < 1.0 || *number != std::floor(*number)) {
+            return 0;
+        }
+        return static_cast<uint32_t>(std::min(*number, static_cast<double>(kMaxItemCount)));
+    }
+
+    UIListView::DataVersion UIListView::ReadVersion() const {
+        const bool readsVariables = !_source || !bind.Empty();
+        return {_source ? _source->GetVersion() : 0, readsVariables ? CoreManager::GetUIVars().GetVersion() : 0};
+    }
+
     bool UIListView::HasOtherItems() const {
-        return _sourceChanged || (_source && std::min(_source->GetCount(), kMaxItemCount) != _count);
+        return _sourceChanged || ReadCount() != _count;
     }
 
     bool UIListView::Poll() {
@@ -110,8 +142,8 @@ namespace BECore {
         if (HasOtherItems()) {
             return true;
         }
-        if (_source && _source->GetVersion() != _version) {
-            _version = _source->GetVersion();
+        if (const DataVersion version = ReadVersion(); version != _version) {
+            _version = version;
             for (Slot& slot : _slots) {
                 slot.stale = true;
             }
@@ -240,10 +272,12 @@ namespace BECore {
         }
         BinarySerializer writer;
         content.Serialize(writer);
-        if (writer.GetData() == _templateBytes) {
+        if (writer.GetData() == _templateBytes && bind == _itemsBind) {
             return;
         }
         _templateBytes = writer.GetData();
+        _itemsBind = bind;
+        _internedNames.clear();  // the names are of the other `bind`
         for (uint32_t i = 0; i < _shownCount; ++i) {
             RemoveSubtree(*_items[i]);  // a press or a focus may still hold one of them
         }
@@ -317,10 +351,13 @@ namespace BECore {
     }
 
     void UIListView::BindItem(UIElement& item, uint32_t index) {
+        const UIElement* itemTemplate = GetTemplate();
+        if (itemTemplate) {
+            BindTokens(*itemTemplate, item, UIListItemScope(bind, index, _count, _internedNames));
+        }
         if (_source) {
             _source->BindItem(index, item);
         }
-        const UIElement* itemTemplate = GetTemplate();
         if (itemTemplate && ApplyTemplate(*itemTemplate, item)) {
             ++_visibilityRevision;
         }

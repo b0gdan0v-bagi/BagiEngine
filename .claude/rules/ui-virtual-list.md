@@ -16,7 +16,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; what a scroll view doe
 </element>
 ```
 
-The items come from a `UIListSource` (C++) given with `SetSource(source)`; a live canvas needs no `Invalidate()` for it or for new data.
+The items come from a `UIListSource` (C++) given with `SetSource(source)`, or with none from the variables of `bind`; a live canvas needs no `Invalidate()` for a source or for new data.
 
 ## The template and the items
 
@@ -37,14 +37,51 @@ The items come from a `UIListSource` (C++) given with `SetSource(source)`; a liv
 
 ## The source
 
-`UIListSource` (`UIListSource.h`) answers `GetCount()`, `GetVersion()` and `BindItem(index, item)`. `BindItem` adds and removes no element or component and **writes every field it ever writes, for any index**: an element shows one index after another. A source holds no pointer to the canvas or the list.
+`UIListSource` (`UIListSource.h`) answers `GetCount()`, `GetVersion()` and `BindItem(index, item)`. `BindItem` adds and removes no element or component and **writes every field it ever writes, for any index**: an element shows one index after another. It runs after the list resolved the template's tokens, so what it writes stands. A source holds no pointer to the canvas or the list.
+
+## Items from variables
+
+With no source the list is data in `UIVars` alone: the variable `bind` names holds the count (anything but a finite whole number of 1 or more is 0), and item `i` (from 0) has the variables `<bind>.<i>.<field>`. An empty `bind` shows nothing. The template names them by tokens, which each item gets resolved (`UIListItemScope`):
+
+```xml
+<element type="UIListView" name="Heroes" bind="heroes" height="100%">
+  <children>
+    <element type="UIElement" height="72">
+      <components>
+        <component type="UIInputClicker" action="PickHero" value="$index"/>
+        <component type="UIBadgeComponent" bind=".news"/>
+      </components>
+      <children>
+        <element type="UIElement" height="32"><components><component type="UITextComponent" text="{.name}, level {.level}"/></components></element>
+        <element type="UIElement" width="48" height="48"><components><component type="UIImageComponent" sprite="{.icon}"/></components></element>
+        <element type="UIProgressBar" bind=".health" maxValue="100" y="40" height="8"/>
+      </children>
+    </element>
+  </children>
+</element>
+```
+
+| Token | Where | Becomes |
+|-------|-------|---------|
+| `{.x}` | a text: `text` of a text and a tooltip, `placeholder` of a text field | `{heroes.3.x}`, expanded like any variable of a text |
+| `{$index}` | the same texts | `3` |
+| `.x` at the start | `bind` of a progress bar, badge, counter, toggle, slider, text field, segmented group and dropdown | `heroes.3.x` |
+| `$index` | `action` and `value` of a clicker, `action` of a toggle, slider, text field and dropdown | `3` |
+| `{.x}` as the whole field | `sprite` of an image and a panel | the value of `heroes.3.x` |
+
+- **A click says its item only through `$index`** in `action` or `value`. A toggle and a slider emit values of their own, so theirs can say it only in `action`.
+- A translation is not substituted: a `{#key}` whose string holds `{.x}` shows nothing there.
+- The names of a field are made for every item when the count changes, so a scroll makes none.
+- With a source the count is the source's, and `bind` still resolves the tokens; an empty `bind` leaves `{.x}` and `.x` as written.
 
 ## Refresh and recycle
 
 An element of the pool serves one index after another, so two things are kept apart:
 
-- **Refresh: same index, other data** (`GetVersion()` moved, or an `Invalidate()`). The item is bound again in place and keeps its hover, press, focus, blends and what its components keep. A bind that shows or hides an element makes the draw list again, with no layout of the canvas.
+- **Refresh: same index, other data** (`GetVersion()` moved, a variable changed while the list reads them, that is with no source or a `bind`, or an `Invalidate()`). The item is bound again in place and keeps its hover, press, focus, blends and what its components keep. A bind that shows or hides an element makes the draw list again, with no layout of the canvas.
 - **Recycle: another index** (the list scrolled, or the source is another). Before the bind, every element of the item forgets what belonged to the other one (`UIElement::Recycle`): hover, press, the state blend, an open popup, the scroll offset of a view, and what each component drops in `UIComponent::OnRecycled` (a counter, a tint blend, a slider's last value, a text field's edit). `selected` and `groupDisabled` are written by their components at every draw.
+
+**A component or control with a field that may hold a token overrides `BindItemTokens`.**
 
 **A component that keeps state about what its owner shows overrides `OnRecycled`** (no allocation there: it runs while a list scrolls). **Who holds an element across frames to finish a gesture** keeps `UIElement::recycleStamp` with it and lets go when it moved, also for an item that is shown no more: the canvas's press (a held slider or a click of a recycled item ends), its tooltip, the views of a scroll gesture.
 

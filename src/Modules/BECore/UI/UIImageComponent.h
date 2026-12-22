@@ -49,6 +49,7 @@ namespace BECore {
         /// Resolves the colour fields of this component: `tint` and the three state tints
         void ApplyTheme(UIThemes& themes) override;
         void OnRecycled(UIElement& owner) override;
+        void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
 
         /// The tint the picture is drawn with for @p state
         [[nodiscard]] Color GetStateTint(const UIStateLook::State& state) const;

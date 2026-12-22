@@ -24,7 +24,8 @@ namespace BECore {
          * @brief Writes item @p index (below `GetCount()`) into @p item, a copy of the list's item template that shows another index a moment later.
          *
          * It **adds and removes no element or component**, and it **writes every field it ever writes, for any index**: what one index wrote stays in the element for the next one that is
-         * not told otherwise. Of the style only `style.visible` reaches the screen, and only where no variant decides it. It runs while a list scrolls, so a scroll allocates what this does.
+         * not told otherwise. The list wrote the template's tokens first (`UIListItemScope`), so what the source writes stands. Of the style only `style.visible` reaches the screen, and only where no
+         * variant decides it. It runs while a list scrolls, so a scroll allocates what this does.
          */
         virtual void BindItem(uint32_t index, UIElement& item) = 0;
     };

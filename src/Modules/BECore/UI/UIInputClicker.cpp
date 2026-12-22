@@ -1,6 +1,7 @@
 #include "UIInputClicker.h"
 
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <Events/InputEvents.h>
 #include <Generated/UIInputClicker.gen.hpp>
 
@@ -19,6 +20,13 @@ namespace BECore {
 
     bool UIInputClicker::GivesStateLook() const {
         return stateLook;
+    }
+
+    void UIInputClicker::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UIInputClicker>()) {
+            scope.BindIndex(part->action, action);
+            scope.BindIndex(part->value, value);
+        }
     }
 
 }  // namespace BECore

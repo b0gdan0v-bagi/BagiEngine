@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIListSource.h>
 #include <BECore/UI/UIScrollView.h>
 
@@ -12,6 +13,9 @@ namespace BECore {
      * authored tree: `GetShownChildren()` answers them, `children` does not. Shown child `k` is item `GetFirstShown() + k`, and every shown one holds a real item.
      *
      * All items have the template's size. `wrapChildren` makes a grid; `spacing` and `padding` are the ordinary ones, `layout` is ignored.
+     *
+     * The data comes from a `UIListSource`, or with none from `UIVars`: the variable `bind` holds the count and `<bind>.<i>.<field>` what item `i` shows, which the template names by tokens
+     * (`UIListItemScope`).
      */
     class UIListView : public UIScrollView {
         BE_CLASS(UIListView)
@@ -22,7 +26,7 @@ namespace BECore {
         UIListView() = default;
         ~UIListView() override = default;
 
-        BE_REFLECT_FIELD PoolString bind;  ///< the name the data of the items is known by
+        BE_REFLECT_FIELD PoolString bind;  ///< the variable that holds the count when there is no source, and the prefix of the items' own variables
 
         [[nodiscard]] UIListView* AsListView() override {
             return this;
@@ -31,7 +35,7 @@ namespace BECore {
             return {_items.data(), _shownCount};
         }
 
-        /// Where the items come from; null for none. Runtime: not saved. A live canvas shows it at its next draw, with no `Invalidate()`
+        /// Where the items come from; null for the variables of `bind`. Runtime: not saved. A live canvas shows it at its next draw, with no `Invalidate()`
         void SetSource(IntrusivePtr<UIListSource> source);
 
         /// The items of the last layout, shown or not
@@ -51,7 +55,8 @@ namespace BECore {
         void ScrollToItem(size_t index, bool animated = false) override;
 
         /**
-         * @brief The canvas asks at every look at its layout, once the list was laid out: binds the shown items again when the version of the source moved (their state stays).
+         * @brief The canvas asks at every look at its layout, once the list was laid out: binds the shown items again when the data moved (their state stays): the version of the source, or a
+         * variable while there is no source or a `bind` whose tokens read them.
          *
          * @return true when the count or the source is another than at the last layout, so the view has to be laid out again. A hidden view asks for nothing
          */
@@ -114,7 +119,17 @@ namespace BECore {
             return _metrics.columns == 0 ? 0 : (_count + _metrics.columns - 1) / _metrics.columns;
         }
 
-        /// Drops the items when the template no longer serializes to the bytes they were made from
+        /// The versions of what the items are bound from
+        struct DataVersion {
+            uint64_t source = 0;
+            uint64_t variables = 0;
+            bool operator==(const DataVersion&) const = default;
+        };
+
+        [[nodiscard]] uint32_t ReadCount() const;
+        [[nodiscard]] DataVersion ReadVersion() const;
+
+        /// Drops the items when the template no longer serializes to the bytes they were made from, or `bind` is another
         void TakeTemplate();
         [[nodiscard]] IntrusivePtr<UIElement> MakeItem() const;
         /// The source or its count is not what the last layout measured
@@ -131,10 +146,12 @@ namespace BECore {
         Vector<IntrusivePtr<UIElement>> _items;  ///< the pool; it never shrinks, and the first `_shownCount` are the shown ones in index order
         Vector<Slot> _slots;                     ///< of `_items`, element for element
         Vector<uint8_t> _templateBytes;          ///< the template as the items were made from it
+        UIListItemScope::InternedNames _internedNames;
+        PoolString _itemsBind;  ///< `bind` as the items were bound with it
         Metrics _metrics;
         Rect _contentBounds;
         Rect _fullBounds;
-        uint64_t _version = 0;  ///< of the source when the shown items were last all bound
+        DataVersion _version;  ///< when the shown items were last all bound
         uint64_t _visibilityRevision = 0;
         uint32_t _count = 0;
         uint32_t _first = 0;

@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIProgressBar.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
@@ -177,6 +178,13 @@ namespace BECore {
 
     void UISliderComponent::OnDrag(UIElement& owner, float x, float /*y*/) {
         Follow(owner, x);
+    }
+
+    void UISliderComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UISliderComponent>()) {
+            scope.BindName(part->bind, bind);
+            scope.BindIndex(part->action, action);
+        }
     }
 
 }  // namespace BECore

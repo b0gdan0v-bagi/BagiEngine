@@ -7,6 +7,7 @@ namespace BECore {
 
     class IRenderer;
     class UIElement;
+    class UIListItemScope;
     class UIThemes;
     struct UIContentFit;
 
@@ -53,6 +54,10 @@ namespace BECore {
         /// The owner shows another item of a list now (`UIElement::Recycle`): a component forgets what it keeps about the one before, such as a blend, a gesture or an edit. Called while the list
         /// scrolls, so it allocates nothing
         virtual void OnRecycled(UIElement& owner);
+
+        /// The owner is an element of a list's item: writes the fields that hold an item token (`UIListItemScope`), from the same fields of @p from, the component of the list's template. Called
+        /// at every bind of the item, so while the list scrolls
+        virtual void BindItemTokens(const UIComponent& from, const UIListItemScope& scope);
 
         /// Writes the current theme's colours into the colour fields of this component that are tokens (`UIColor::token`); called by `UIElement::ApplyTheme` when the theme version moved.
         /// A component with no colour keeps the empty default

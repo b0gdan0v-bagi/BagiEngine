@@ -1,6 +1,7 @@
 #include "UISegmented.h"
 
 #include <BECore/UI/UIChoice.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <Generated/UISegmented.gen.hpp>
 
 namespace BECore {
@@ -18,6 +19,13 @@ namespace BECore {
     void UISegmented::DrawSelf(IRenderer& renderer) {
         UIElement::DrawSelf(renderer);
         SyncChildren();
+    }
+
+    void UISegmented::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {
+        UIElement::BindItemTokens(from, scope);
+        if (const auto* part = from.Cast<UISegmented>()) {
+            scope.BindName(part->bind, bind);
+        }
     }
 
 }  // namespace BECore
