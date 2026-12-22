@@ -50,10 +50,10 @@ A typed name is applied when committed (Enter, or the field is left), never per 
 
 ## Play and Stop
 
-A Stop of the play session makes every node of the loaded scenes anew while the `Scene` objects stay (`Edit/CLAUDE.md`, "Play session"), so no panel notices by comparing scenes.
+A Stop of the play session makes every node of the loaded scenes anew while the `Scene` objects stay (`Edit/CLAUDE.md`, "Play session"), so no panel notices by comparing scenes. A replacement of nodes with no Stop (`Edit/CLAUDE.md`, "A changed node file"; also during a Play) comes with the same two events.
 
 - **Whoever keeps a pointer to a node, a component or a canvas element drops it at `ScenesWillRestoreEvent`**, also while its window is closed, and also a pointer it only compares (a new node may take its address). The widget announces an empty selection and element there, so the panels that follow let go too; the Add dialogs close.
-- The selection at Play (`ScenesCapturedEvent`) is selected again at `ScenesRestoredEvent` by runtime id (a widget made during the Play takes the one at the Stop), without the canvas element. The rects waiting for a node file are noted again, as after an undo.
+- The selection at Play (`ScenesCapturedEvent`) is selected again at `ScenesRestoredEvent` by runtime id (a widget made during the Play takes the one at the Stop), without the canvas element. A replacement with no Stop (`PlaySession::IsStopping()` is false) selects what was selected just before it and leaves the Play's selection to the Stop. The rects waiting for a node file are noted again, as after an undo.
 - **Save** is refused while the session blocks it (`IsSaveBlocked`): neither the scene nor a node file is written. The inspector stays editable, and the Stop discards what it changes.
 
 ## Defaults and marks

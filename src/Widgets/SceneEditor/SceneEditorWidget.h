@@ -61,7 +61,8 @@ namespace BECore {
      * Undo, redo and the unsaved mark are `CoreManager::GetSceneEditHistory()`, which the widget keeps bound to the active scene.
      *
      * A Stop of the PlaySession makes every node of the scenes anew: the widget lets go of what it keeps of them before (ScenesWillRestoreEvent) and
-     * after it selects again, by runtime id, what was selected at the Play. While the session blocks the Save, `scene.save` writes nothing and says why.
+     * after it selects again, by runtime id, what was selected at the Play. Objects made anew with no Stop come with the same events, and then it selects what
+     * was selected before them. While the session blocks the Save, `scene.save` writes nothing and says why.
      *
      * In remote mode (`RemoteSessionRegistry::GetRemote`) it shows the attached program through `RemoteSceneView`, holds no node of the local scene
      * and ignores what would edit, undo or save it (`scene.save` saves the attached program's scene, by the program).
@@ -186,7 +187,7 @@ namespace BECore {
         /// Lets go of every node, component and element of the scene and announces that nothing is selected, while they are all alive
         void OnScenesWillRestore();
 
-        /// Selects and reveals what is left of the selection noted for the Stop (a node the game made is gone) and notes the unsaved canvas rects again
+        /// Selects and reveals what is left of the noted selection (a node the game made is gone after a Stop) and notes the unsaved canvas rects again
         void OnScenesRestored();
 
         /// Drops what was kept of another scene, once per replaced scene
@@ -322,7 +323,7 @@ namespace BECore {
         SceneEditCapture _colliderCapture;            // the same for a drag of a collider handle
         SceneEditCapture _ropeCapture;                // the same for a drag of the handle of a rope's pin
         Optional<Vector<uint64_t>> _selectionAtPlay;  // noted when the scenes were captured; none for a widget made during a Play
-        Vector<uint64_t> _selectionToRestore;         // between the two events of a Stop
+        Vector<uint64_t> _selectionToRestore;         // between the two restore events
         ComponentDefaults _componentDefaults;
         FieldHelp _fieldHelp;
         FieldTooltips _fieldTooltips{_fieldHelp, _componentDefaults};

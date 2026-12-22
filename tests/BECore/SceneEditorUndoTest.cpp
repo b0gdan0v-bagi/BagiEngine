@@ -1576,6 +1576,36 @@ namespace BECore::Tests {
         EXPECT_EQ(UnsavedNodeFiles(), 1u);
     }
 
+    TEST_F(SceneEditorUndoTest, ANodeMadeAnewDuringAPlayStaysSelectedAndTheStopSelectsWhatThePlayHad) {
+        const auto writePanel = [this](StringView more) {
+            WriteFile(
+                _dir / "nodes" / "UndoPanel.xml",
+                Format(
+                    R"(<node name="Hud" contentVersion="{}"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component>{}</components></node>)",
+                    kContentVersion, more));
+        };
+        writePanel("");
+        NodeFileImages images(_fileSystem);
+        pugi::xml_document read;
+        String error;
+        ASSERT_TRUE(images.Load("nodes/UndoPanel", read, error)) << error.c_str();
+        NodeFileSync sync(images);
+        Select(Node("Token"));
+        const SelectionRecorder selection;
+        Play();
+        Select(Node("Hud"));
+        writePanel(R"(<component type="ClickableComponent"/>)");
+
+        ASSERT_EQ(sync.Apply(), 1u);
+        Settle();
+        EXPECT_EQ(selection.nodes, (Vector<const SceneNode*>{&Node("Hud")}));
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Hud"));
+
+        Stop();
+        EXPECT_EQ(selection.nodes, (Vector<const SceneNode*>{&Node("Token")}));
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Token"));
+    }
+
     TEST_F(SceneEditorUndoTest, SaveIsRefusedAndDisabledWhileTheGamePlays) {
         MovePanel();
         const String loaded = ReadFile(_sceneFile);

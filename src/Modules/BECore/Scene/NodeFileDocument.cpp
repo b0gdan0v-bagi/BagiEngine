@@ -18,6 +18,7 @@
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Scene/SceneControlPutNew.h>
@@ -457,13 +458,12 @@ namespace BECore {
 
     void NodeFileDocument::AppendSaveNotes(Vector<String>& notes) {
         CoreManager::GetNodeFileSync().Request();
-        const PlaySession& play = CoreManager::GetPlaySession();
-        if (play.IsEditing()) {
+        // The sync takes the change into what was made through the images, in any state of the session; a build without the editor makes its scenes past them
+        if (CoreManager::GetPlaySession().IsEditing() || CoreManager::GetNodeFileImages().Holds(_ref.ToStringView())) {
             return;  // the instances take the change in the next frame
         }
         if (const size_t instances = _countInstances ? _countInstances(_ref) : 0; instances > 0) {
-            const StringView until = play.IsSaveBlocked() ? StringView("they take the change at the Stop") : StringView("they keep the old values until the scene is loaded again");
-            notes.push_back(Format("the active scene holds {} instance(s) of the node file: {}", instances, until));
+            notes.push_back(Format("the active scene holds {} instance(s) of the node file: they keep the old values until the scene is loaded again", instances));
         }
     }
 

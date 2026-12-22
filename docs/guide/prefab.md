@@ -255,7 +255,7 @@ Leave the editor open. In your copy open `$HOME/bagi-prefab/config/nodes/Badge.x
 
 <!-- illustration: the line the engine writes when it takes a changed node file into the open scene; the time of day is whenever you do it -->
 ```text
-[Info] [12:00:00.000] Node files: 2 instance(s) in the edited scenes made anew from changed files
+[Info] [12:00:00.000] Node files: 2 instance(s) made anew from changed files
 ```
 
 The editor built `BadgeOne` and `BadgeTwo` again from the new file and put on each what it overrides. `BadgeThree` is left as it is: the new file with its override gives exactly what it already holds. This does not mark the scene unsaved, since your scene file did not change, and what was unsaved before stays unsaved. But the editor forgets the undo steps of the scene: an old step could point at a place in a list that holds something else now.

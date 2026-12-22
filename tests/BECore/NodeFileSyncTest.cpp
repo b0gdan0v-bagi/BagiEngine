@@ -5,6 +5,7 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/DrawWriteLedger.h>
 #include <BECore/Edit/NodeFileSync.h>
+#include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
@@ -77,6 +78,25 @@ namespace BECore::Tests {
             String components = Format("{}{}{}", kRect, kQuad, kClip);
             String children = kDot;
             StringView attributes;
+        };
+
+        /// How often a holder of pointers into the scenes was told to drop them and to look up again
+        struct RestoreRecorder : SubscriptionHolder {
+            RestoreRecorder() {
+                Subscribe<ScenesWillRestoreEvent, &RestoreRecorder::OnWillRestore>(this);
+                Subscribe<ScenesRestoredEvent, &RestoreRecorder::OnRestored>(this);
+            }
+
+            void OnWillRestore() {
+                ++dropped;
+            }
+
+            void OnRestored() {
+                ++restored;
+            }
+
+            int32_t dropped = 0;
+            int32_t restored = 0;
         };
 
         class NodeFileSyncTest : public ::testing::Test {
@@ -414,19 +434,93 @@ namespace BECore::Tests {
             EXPECT_FALSE(history.IsDirty());
         }
 
-        TEST_F(NodeFileSyncTest, ARequestWaitsThroughAPlayAndAppliesAfterItsStop) {
+        TEST_F(NodeFileSyncTest, APlayTakesEveryChangeAndItsStopGivesTheEditedScenesTheLatestWithNoOverride) {
+            const String untouched = Written();
+            const RestoreRecorder told;
+            PlaySession& session = CoreManager::GetPlaySession();
+            session.Play(false);
+            TransformOf(Node("One")).SetPosition2D({kPersonX, 0.0f});
+
+            WriteBadge({.x = kNewX});
+            _sync.Request();
+            _sync.Update();
+
+            EXPECT_EQ(XOf(Node("One")), kPersonX) << "what the app changed is its own difference";
+            EXPECT_EQ(XOf(Node("Two")), kNewX);
+            EXPECT_EQ(told.dropped, 1);
+            EXPECT_EQ(told.restored, 1);
+
+            WriteBadge({.x = kNewX, .components = Format("{}{}{}{}", kRect, kQuad, kClip, kClickable)});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+            EXPECT_TRUE(Node("Two").GetComponent<ClickableComponent>());
+
+            session.Stop();
+            EXPECT_EQ(XOf(Node("Two")), kBadgeX);
+            EXPECT_FALSE(Node("Two").GetComponent<ClickableComponent>());
+            EXPECT_EQ(Written(), untouched);
+
+            _sync.Update();
+            EXPECT_EQ(XOf(Node("One")), kNewX);
+            EXPECT_EQ(XOf(Node("Two")), kNewX);
+            EXPECT_TRUE(Node("Two").GetComponent<ClickableComponent>());
+            EXPECT_EQ(Written(), untouched);
+        }
+
+        TEST_F(NodeFileSyncTest, AChangeRevertedDuringAPlayLeavesTheRestoredScenesAsTheyWere) {
+            const String untouched = Written();
             PlaySession& session = CoreManager::GetPlaySession();
             session.Play(false);
             WriteBadge({.x = kNewX});
-
-            EXPECT_EQ(_sync.Apply(), 0u);
-            _sync.Request();
-            _sync.Update();
-            EXPECT_EQ(XOf(Node("One")), kBadgeX);
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+            WriteBadge({});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
 
             session.Stop();
+            const SceneNode* const one = &Node("One");
             _sync.Update();
+
+            EXPECT_EQ(&Node("One"), one);
+            EXPECT_EQ(XOf(Node("One")), kBadgeX);
+            EXPECT_EQ(Written(), untouched);
+        }
+
+        TEST_F(NodeFileSyncTest, AFileTakenInDuringAPlayWithNothingToReplaceStillReachesTheRestoredScenes) {
+            const String untouched = Written();
+            PlaySession& session = CoreManager::GetPlaySession();
+            session.Play(false);
+            // The app has moved the only instance of the file to where the file goes
+            TransformOf(Node("Panel")).SetPosition2D({kPersonX, 0.0f});
+            WritePanel(kPersonX);
+            EXPECT_EQ(_sync.Apply(), 0u);
+
+            session.Stop();
+            EXPECT_EQ(XOf(Node("Panel")), 0.0f);
+            _sync.Update();
+
+            EXPECT_EQ(XOf(Node("Panel")), kPersonX);
+            EXPECT_EQ(Written(), untouched);
+        }
+
+        TEST_F(NodeFileSyncTest, ASessionNeverPutToEditAppliesToo) {
+            CoreManager::GetPlaySession().Reset();
+            WriteBadge({.x = kNewX});
+
+            _sync.Request();
+            _sync.Update();
+
             EXPECT_EQ(XOf(Node("One")), kNewX);
+        }
+
+        TEST_F(NodeFileSyncTest, ABrokenFileInAPlayChangesNothing) {
+            const RestoreRecorder told;
+            CoreManager::GetPlaySession().Play(false);
+            const SceneNode* const one = &Node("One");
+
+            WriteFile(NodeFile("Badge"), "<node name=");
+            EXPECT_EQ(_sync.Apply(), 0u);
+
+            EXPECT_EQ(&Node("One"), one);
+            EXPECT_EQ(told.dropped, 0);
         }
 
         TEST_F(NodeFileSyncTest, ARestoreOfTheScenesAChangedConfigAndAWatchedFileAreTakenInByTheNextUpdate) {

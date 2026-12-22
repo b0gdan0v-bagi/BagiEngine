@@ -438,7 +438,9 @@ namespace BECore {
     }
 
     void SceneEditorWidget::OnScenesWillRestore() {
-        if (_selectionAtPlay) {
+        // Objects may be made anew with no Stop, also during a Play, whose selection at Play then stays for its Stop
+        const bool stops = CoreManager::GetPlaySession().IsStopping();
+        if (stops && _selectionAtPlay) {
             _selectionToRestore = eastl::move(*_selectionAtPlay);
             _selectionAtPlay.reset();
         } else {
@@ -455,9 +457,9 @@ namespace BECore {
         _rectCapture.Release();
         _colliderCapture.Release();
         _ropeCapture.Release();
-        // A Stop throws away what was edited during the Play. Objects made anew while the scenes are edited keep the rects that wait for their file
+        // A Stop throws away what was edited during the Play. Objects made anew otherwise keep the rects that wait for their file
         Scene* const scene = FindActiveScene();
-        if (CoreManager::GetPlaySession().IsEditing() && scene != nullptr && scene == _lastScene) {
+        if (!stops && scene != nullptr && scene == _lastScene) {
             _uiFileSession.Detach(*scene);
         } else {
             _uiFileSession.Clear();
