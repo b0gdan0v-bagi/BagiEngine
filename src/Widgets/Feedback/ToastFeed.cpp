@@ -62,6 +62,8 @@ namespace BECore {
             }
         } else if (event.cause == ConfigEvents::ConfigChangeCause::Reloaded) {
             _list.Push(ToastLevel::Info, "Config reloaded: {}"_format(event.name.ToStringView()));
+        } else if (event.cause == ConfigEvents::ConfigChangeCause::Added) {
+            _list.Push(ToastLevel::Info, "Config added: {}"_format(event.name.ToStringView()));
         }
     }
 

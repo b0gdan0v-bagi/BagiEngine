@@ -156,6 +156,14 @@ namespace BECore::Tests {
         ExpectOneToast(ToastLevel::Info, "Config reloaded: ToastedConfig");
     }
 
+    TEST_F(ToastFeedTest, ANewConfigIsToasted) {
+        feed.Connect(service.Activity());
+
+        ConfigEvents::ConfigChangedEvent::Emit(kSomeConfig, ConfigEvents::ConfigChangeCause::Added);
+
+        ExpectOneToast(ToastLevel::Info, "Config added: ToastedConfig");
+    }
+
     TEST_F(ToastFeedTest, AFailedReloadIsAnError) {
         feed.Connect(service.Activity());
 
