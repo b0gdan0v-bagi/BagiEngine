@@ -33,7 +33,7 @@
 
 - `Clickable3DComponent` with an `actionName` sends that action (`ActionEvent`) when a mesh or model of its node, or below it, is pressed. An empty name takes nothing.
 - Every shown mesh covers what is behind it, with or without a click component; UI and 2D click targets come first.
-- A mesh is hit at its **box**: a ball takes clicks at the empty corners. For the exact shape give the mesh's node a solid collider of a static body: `PhysicsWorld3DComponent` on one node of the scene; on the ball `RigidBodyComponent` (`bodyType` `Static`) and `SphereColliderComponent` (`radius` 0.5 for the ball above). A collider with no body does nothing.
+- A mesh is hit at its shape: a `RoundedBox` misses where its rounding took the corner off. A model is hit at **boxes** (one per joint), so it takes clicks in the air beside it. For an exact shape give its node a solid collider of a static body: `PhysicsWorld3DComponent` on one node of the scene; on the model's node `RigidBodyComponent` (`bodyType` `Static`) and, for a ball, `SphereColliderComponent`. A collider with no body does nothing.
 
 ## Turn a 3D camera from a script
 <!-- keywords: turn camera, orbit, rotate, script, luau, quaternion -->

@@ -28,20 +28,24 @@ namespace BECore {
             static constexpr auto other = "other"_intern;
         };
 
-        /// How far a corner point stands from the middle of its box: short of the corner, which a rounded box does not have
+        /// How far a corner point stands from the middle of its box, in half extents: short of the corner
         constexpr float kCornerReach = 0.8f;
+
+        /// How far into its radius a corner point may stand past the flat part of a rounded box: on the shape up to 1 / sqrt(3)
+        constexpr float kRoundedCornerReach = 0.5f;
 
         // Points of a box in units of its half extents, tried in this order: the middle and the middles of the faces (+Y, the face, first)
         constexpr Array<Vec3, 7> kMiddlePoints{{{0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, -1.0f, 0.0f}}};
 
-        constexpr Array<Vec3, 8> kCornerPoints{{{-kCornerReach, kCornerReach, -kCornerReach},
-                                                {kCornerReach, kCornerReach, -kCornerReach},
-                                                {-kCornerReach, kCornerReach, kCornerReach},
-                                                {kCornerReach, kCornerReach, kCornerReach},
-                                                {-kCornerReach, -kCornerReach, -kCornerReach},
-                                                {kCornerReach, -kCornerReach, -kCornerReach},
-                                                {-kCornerReach, -kCornerReach, kCornerReach},
-                                                {kCornerReach, -kCornerReach, kCornerReach}}};
+        // Then the corners, in units of GetCornerReach()
+        constexpr Array<Vec3, 8> kCornerPoints{
+            {{-1.0f, 1.0f, -1.0f}, {1.0f, 1.0f, -1.0f}, {-1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, -1.0f}, {1.0f, -1.0f, -1.0f}, {-1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, 1.0f}}};
+
+        /// Where the corner points of @p box stand: drawn in from its corners, and further where a rounding takes more of them off
+        Vec3 GetCornerReach(const SpatialBox& box) {
+            const auto reach = [rounding = box.rounding](float half) { return std::min(half * kCornerReach, half - rounding * (1.0f - kRoundedCornerReach)); };
+            return {reach(box.halfExtents.x), reach(box.halfExtents.y), reach(box.halfExtents.z)};
+        }
 
         struct ProjectedPoint {
             Vec2 output;
@@ -133,11 +137,12 @@ namespace BECore {
             const Mat4 viewProjection = eye->ProjectionMatrix(output.x / output.y) * eye->ViewMatrix();
             const IComponent* cover = nullptr;
             bool isOnScreen = false;
-            for (const Span<const Vec3> points : {Span<const Vec3>(kMiddlePoints), Span<const Vec3>(kCornerPoints)}) {
+            for (const bool areCorners : {false, true}) {
+                const Span<const Vec3> points = areCorners ? Span<const Vec3>(kCornerPoints) : Span<const Vec3>(kMiddlePoints);
                 for (const auto& [component, box] : own.boxes) {
-                    const Vec3& half = box.halfExtents;
+                    const Vec3 reach = areCorners ? GetCornerReach(box) : box.halfExtents;
                     for (const Vec3& unit : points) {
-                        const Vec3 world = box.world.TransformPoint(box.center + Vec3{unit.x * half.x, unit.y * half.y, unit.z * half.z});
+                        const Vec3 world = box.world.TransformPoint(box.center + Vec3{unit.x * reach.x, unit.y * reach.y, unit.z * reach.z});
                         const Optional<ProjectedPoint> point = ProjectToOutput(viewProjection, output, world);
                         if (!point) {
                             continue;

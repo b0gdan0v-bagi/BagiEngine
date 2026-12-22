@@ -17,6 +17,7 @@ namespace BECore {
         Vec3 center;
         Vec3 halfExtents;
         bool isOneSided = false;  ///< a rectangle in XZ that is drawn, and so hit, from one side only
+        float rounding = 0.0f;    ///< the radius of the rounded edges and corners, at most the smallest half extent
     };
 
     /// The box of a mesh renderer; none for a size that draws nothing
@@ -25,7 +26,7 @@ namespace BECore {
     /// The boxes of a model renderer in its pose (VisitPosedBounds()); none without a model
     void VisitSpatialBoxes(const ModelRendererComponent& component, FunctionRef<void(const SpatialBox&)> visit);
 
-    /// The parameter at which @p ray enters the drawn side of @p box (Ray3::EnterBox()); empty when it does not, or the matrix has no inverse
+    /// The parameter at which @p ray enters the drawn side of @p box (Ray3::EnterRoundedBox()); empty when it does not, or the matrix has no inverse
     [[nodiscard]] Optional<float> EnterSpatialBox(const SpatialBox& box, const Ray3& ray);
 
 }  // namespace BECore

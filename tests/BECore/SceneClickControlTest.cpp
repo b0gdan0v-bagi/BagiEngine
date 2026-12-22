@@ -219,6 +219,22 @@ namespace BECore::Tests {
         EXPECT_EQ(actions.Total(), 1u);
     }
 
+    TEST_F(SceneClickControlTest, APartlyCoveredBallIsClickedWhereItShows) {
+        // Two bars cross over the ball, so it shows only between them: toward what a box would have as corners
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", Tile("Ball", {}, "Take", {2.0f, 2.0f, 2.0f}), Tile("AlongX", {0.0f, 1.5f, 0.0f}, "Bar", {4.0f, 0.1f, 0.4f}),
+                                            Tile("AlongZ", {0.0f, 1.5f, 0.0f}, "Bar", {0.4f, 0.1f, 4.0f}))));
+        MeshRendererComponent& mesh = Require(Node("Ball").GetComponent<MeshRendererComponent>());
+        mesh._shape = MeshShape::RoundedBox;
+        mesh._radius = 1.0f;
+        Draw();
+        const ActionLog actions;
+
+        const ControlReply reply = Click("Ball");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.Text().data();
+        EXPECT_EQ(actions.LastAction().ToStringView(), "Take");
+    }
+
     TEST_F(SceneClickControlTest, ANodeThatShowsNowhereIsRefusedAndNothingIsPressed) {
         ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}{}{}{}", Tile("Under", {}, "Under"), Tile("Lid", {0.0f, 1.0f, 0.0f}, "Lid", {3.0f, 0.5f, 3.0f}), Tile("Far", {200.0f, 0.0f, 0.0f}, "Far"),
                                             Tile("Deep", {-50.0f, -100.0f, 0.0f}, "Deep"), Tile("Unseen", {-5.0f, 0.0f, 0.0f}, "Unseen"), Tile("Asleep", {5.0f, 0.0f, 0.0f}, "Asleep"),

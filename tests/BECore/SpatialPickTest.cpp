@@ -16,6 +16,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <cmath>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -126,10 +127,70 @@ namespace BECore::Tests {
         EXPECT_EQ(PickedAt({kMiddle.x, kMiddle.y - 34.0f}), "");
     }
 
-    TEST_F(SpatialPickTest, ARoundedBoxIsItsBox) {
-        ASSERT_NO_FATAL_FAILURE(Load(MeshNode("Tile", {}, {2.0f, 2.0f, 2.0f}, "RoundedBox")));
+    TEST_F(SpatialPickTest, WhatARoundingTakesOffIsNotHit) {
+        const String below = MeshNode("Floor", {0.0f, -2.0f, 0.0f}, {9.0f, 0.0f, 9.0f}, "Plane");
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", MeshNode("Tile", {}, {2.0f, 2.0f, 2.0f}, "RoundedBox"), below)));
+        Require(Node("Tile").GetComponent<MeshRendererComponent>())._radius = 0.5f;
 
-        EXPECT_EQ(PickedAt({kMiddle.x + 33.0f, kMiddle.y + 33.0f}), "Tile") << "the corner the rounding takes off";
+        EXPECT_EQ(PickedAt({kMiddle.x + 32.0f, kMiddle.y + 32.0f}), "Floor") << "the corner the rounding takes off";
+        EXPECT_EQ(PickedAt({kMiddle.x + 26.0f, kMiddle.y + 26.0f}), "Tile") << "on the corner's arc";
+        EXPECT_NEAR(DepthAt(kMiddle), 9.0f, kTolerance);
+    }
+
+    TEST_F(SpatialPickTest, ARoundedBoxOfHalfItsSizeIsABall) {
+        ASSERT_NO_FATAL_FAILURE(Load(MeshNode("Ball", {}, {2.0f, 2.0f, 2.0f}, "RoundedBox")));
+        Require(Node("Ball").GetComponent<MeshRendererComponent>())._radius = 100.0f;  // clamped to half the smallest side, as the mesh is
+
+        // The silhouette of a ball of radius 1 at 10 from the eye: the sine of its half angle is 0.1
+        const float rim = kOutput.y * 0.5f * 0.1f / std::sqrt(1.0f - 0.1f * 0.1f);
+        EXPECT_EQ(PickedAt({kMiddle.x + rim - 0.2f, kMiddle.y}), "Ball");
+        EXPECT_EQ(PickedAt({kMiddle.x + rim + 0.2f, kMiddle.y}), "");
+        EXPECT_EQ(PickedAt({kMiddle.x + 22.0f, kMiddle.y + 22.0f}), "");
+        EXPECT_NEAR(DepthAt(kMiddle), 9.0f, kTolerance);
+    }
+
+    TEST_F(SpatialPickTest, ARayEntersARoundedBoxAtItsShape) {
+        constexpr Vec3 kHalf{3.0f, 2.0f, 1.0f};
+        constexpr float kRadius = 0.5f;
+        const float inArc = kRadius / std::sqrt(2.0f);
+        const auto enter = [kHalf](const Vec3& origin, const Vec3& direction) { return Ray3{origin, direction}.EnterRoundedBox(kHalf, kRadius); };
+
+        // The middles of three faces, each at the box's own depth
+        EXPECT_NEAR(Require(enter({-10.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f})), 7.0f, kTolerance);
+        EXPECT_NEAR(Require(enter({0.0f, 10.0f, 0.0f}, {0.0f, -2.0f, 0.0f})), 4.0f, kTolerance);
+        EXPECT_NEAR(Require(enter({0.0f, 0.0f, 10.0f}, {0.0f, 0.0f, -1.0f})), 9.0f, kTolerance);
+
+        // Into an edge along each axis, straight down the middle of its arc: toward the corner of the two other axes
+        EXPECT_NEAR(Require(enter({0.0f, 1.5f + 10.0f, 0.5f + 10.0f}, {0.0f, -1.0f, -1.0f})), 10.0f - inArc, kTolerance);
+        EXPECT_NEAR(Require(enter({2.5f + 10.0f, 0.0f, 0.5f + 10.0f}, {-1.0f, 0.0f, -1.0f})), 10.0f - inArc, kTolerance);
+        EXPECT_NEAR(Require(enter({2.5f + 10.0f, 1.5f + 10.0f, 0.0f}, {-1.0f, -1.0f, 0.0f})), 10.0f - inArc, kTolerance);
+
+        // Into the far corner, toward the middle of its ball
+        const float inBall = kRadius / std::sqrt(3.0f);
+        EXPECT_NEAR(Require(enter({-2.5f - 10.0f, -1.5f - 10.0f, -0.5f - 10.0f}, {1.0f, 1.0f, 1.0f})), 10.0f - inBall, kTolerance);
+
+        // Grazing an edge: the line passes the arc's middle at a little less and a little more than the radius
+        EXPECT_TRUE(enter({2.5f + 0.499f, 10.0f, 0.0f}, {0.0f, -1.0f, 0.0f}).has_value());
+        EXPECT_FALSE(enter({2.5f + 0.501f, 10.0f, 0.0f}, {0.0f, -1.0f, 0.0f}).has_value());
+        // Between the corner of the box and its ball
+        EXPECT_FALSE(enter({2.9f, 10.0f, 0.9f}, {0.0f, -1.0f, 0.0f}).has_value());
+        EXPECT_TRUE((Ray3{{2.9f, 10.0f, 0.9f}, {0.0f, -1.0f, 0.0f}}.EnterBox(kHalf)).has_value());
+
+        // From inside the parameter is behind, and a shape that is all behind is not met
+        EXPECT_NEAR(Require(enter({}, {1.0f, 0.0f, 0.0f})), -3.0f, kTolerance);
+        EXPECT_FALSE(enter({10.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}).has_value());
+    }
+
+    TEST_F(SpatialPickTest, ARoundedBoxIsMetAsItIsTurnedAndScaled) {
+        ASSERT_NO_FATAL_FAILURE(Load(MeshNode("Pill", {}, {2.0f, 2.0f, 2.0f}, "RoundedBox")));
+        Require(Node("Pill").GetComponent<MeshRendererComponent>())._radius = 1.0f;
+        Transform("Pill").SetScale({3.0f, 1.0f, 1.0f});
+        Transform("Pill").SetRotation({0.0f, 0.70710678f, 0.0f, 0.70710678f});  // 90 degrees about Y: the long axis runs along Z
+
+        EXPECT_EQ(PickedAt(PixelOf({0.0f, 0.0f, 2.8f})), "Pill");
+        EXPECT_EQ(PickedAt(PixelOf({2.8f, 0.0f, 0.0f})), "");
+        EXPECT_EQ(PickedAt(PixelOf({0.8f, 0.0f, 2.4f})), "") << "the box's corner, outside the ellipse the ball became";
+        EXPECT_NEAR(DepthAt(kMiddle), 9.0f, kTolerance);
     }
 
     TEST_F(SpatialPickTest, TheNearestWinsAndATieGoesToTheFirst) {
@@ -242,7 +303,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(SpatialPickTest, ASteadyPickAllocatesNothing) {
-        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", MeshNode("Tile", {}, {2.0f, 2.0f, 2.0f}), MeshNode("Floor", {0.0f, -2.0f, 0.0f}, {9.0f, 0.0f, 9.0f}, "Plane"))));
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", MeshNode("Tile", {}, {2.0f, 2.0f, 2.0f}, "RoundedBox"), MeshNode("Floor", {0.0f, -2.0f, 0.0f}, {9.0f, 0.0f, 9.0f}, "Plane"))));
         const auto round = [this] {
             EXPECT_TRUE(PickAt(kMiddle).has_value());
             EXPECT_TRUE(PickAt(PixelOf({3.0f, -2.0f, 0.0f})).has_value());
