@@ -19,6 +19,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 | Opacity, show / hide transitions, the smooth hover and press | `.claude/rules/ui-transitions.md` |
 | Rounded boxes, borders, gradients, shadows | `.claude/rules/ui-shapes.md` |
 | A text field | `.claude/rules/ui-text-field.md` |
+| A scroll view (`UIScrollView`) | `.claude/rules/ui-scroll.md` |
 
 ## Rules
 

@@ -11,6 +11,7 @@
 namespace BECore {
 
     class IRenderer;
+    class UIScrollView;
     class UIThemes;
 
     /// How an element lays out its children: each one against the element's rect through its own anchor, or one after another
@@ -24,8 +25,8 @@ namespace BECore {
     };
 
     /**
-     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, dropdown, progress bar) derive from it; a text, a
-     * picture, a button, a toggle and a slider are an element with components.
+     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, dropdown, progress bar, scroll view) derive from it;
+     * a text, a picture, a button, a toggle and a slider are an element with components.
      *
      * `style` is what was authored. `active` is what is in effect after the variants of the canvas matched (UIVariants::Apply): layout reads
      * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
@@ -90,6 +91,14 @@ namespace BECore {
         bool groupDisabled = false;  ///< runtime: the group this element is in is disabled
         bool inputLocked = false;    ///< runtime, set by the layout pass of the transitions: the element or an ancestor is showing / hiding with `inputDuringTransition` off; the canvas consumes what
                                      ///< lands on it and delivers nothing (`UITransitionComponent`)
+
+        /// This element when it is a scroll view (UIScrollView), else null: what the tree layout asks to place its content
+        [[nodiscard]] virtual UIScrollView* AsScrollView() {
+            return nullptr;
+        }
+        [[nodiscard]] virtual const UIScrollView* AsScrollView() const {
+            return nullptr;
+        }
 
         /// Draws this element, not its children, with the view transform of the canvas in effect (units of the canvas). The base draws the box (`DrawBox`) of `color` and `box`
         virtual void DrawSelf(IRenderer& renderer);
