@@ -83,6 +83,7 @@
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindows.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
@@ -119,8 +120,8 @@ namespace BECore {
           _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })), _widgetManager(MakeUnique<WidgetManager>()),
           _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
-          _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()),
-          _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
+          _uiVars(MakeUnique<UIVars>()), _uiWindows(MakeUnique<UIWindows>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()),
+          _actionsLibrary(MakeUnique<ActionsLibrary>()), _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
           _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
           _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
           _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
@@ -475,7 +476,11 @@ namespace BECore {
 
     CoreManager::ShownState CoreManager::GetShownState() const {
         const SceneManager* scenes = _sceneManager.Get();
-        return {.strings = _uiStrings->GetVersion(), .themes = _uiThemes->GetVersion(), .vars = _uiVars->GetVersion(), .scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr};
+        return {.strings = _uiStrings->GetVersion(),
+                .themes = _uiThemes->GetVersion(),
+                .vars = _uiVars->GetVersion(),
+                .windows = _uiWindows->GetVersion(),
+                .scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr};
     }
 
     void CoreManager::BeginDemandedFrame(std::chrono::steady_clock::time_point now) {
