@@ -344,13 +344,13 @@ namespace BECore::Tests {
         EXPECT_EQ(NumberOf(Read().Result(), "total"), 1.0);
     }
 
-    TEST_F(PanelRootControlTest, TheChatWindowAndNewAppPanelsAreRefusedByTheirNames) {
+    TEST_F(PanelRootControlTest, TheChatPanelsAreRefusedByTheirNames) {
         DeniedPanel chat("TerminalChatPanel", "", kPlainAsset);
-        DeniedPanel newApp("NewAppPanel", "", kPlainAsset);
+        DeniedPanel newChat("NewChatPanel", "", kPlainAsset);
         EXPECT_EQ(Set("p.title", R"("x")", "TerminalChatPanel").ErrorCode(), "panel_denied");
-        EXPECT_EQ(Set("p.title", R"("x")", "NewAppPanel").ErrorCode(), "panel_denied");
+        EXPECT_EQ(Set("p.title", R"("x")", "NewChatPanel").ErrorCode(), "panel_denied");
         EXPECT_TRUE(chat.probe.title.empty());
-        EXPECT_TRUE(newApp.probe.title.empty());
+        EXPECT_TRUE(newChat.probe.title.empty());
     }
 
     TEST_F(PanelRootControlTest, WriteBindValuesLeavesOutWhatTheAccessListRefusesAndTheAssetLacks) {

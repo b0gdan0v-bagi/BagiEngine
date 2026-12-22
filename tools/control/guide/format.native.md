@@ -1,1 +1,6 @@
 Whether this editor has File, New app... is the row `project.new`: read `editor_commands(id="project.new")` and its `available` before you name a menu item to the person, and when it is not available say so and do not look for another way to make a project.
+
+## Make or open a project
+<!-- keywords: new app, new project, open project, make a project, switch project -->
+
+Only where `editor_commands(id="project.new")` says `available`. Make one: `editor_command(id="project.new")`, then `editor_panel_set` on `NewAppPanel` (`newApp.name`, `newApp.folder` as a full path, `newApp.templateIndex` by the template's name), then `editor_command(id="project.new.create", argument=...)`: `here` opens it in place of this editor, `only` just makes it. Open one with `editor_command(id="project.open", argument="/full/path")`, which also replaces this editor. Unsaved edits are `unsaved_changes`: save first. An answer with `closing` means the editor is restarting: wait a few seconds, then call `status`. Without it nothing was opened: `editor_panels(id="NewAppPanel")` says why in `newApp.error` or `newApp.openError`, and `project.open.close` closes that popup.

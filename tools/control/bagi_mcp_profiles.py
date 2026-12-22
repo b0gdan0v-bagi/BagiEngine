@@ -280,7 +280,7 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         """Runs a command row as a click does and answers after the frame it ran in: {command, ran, panel?}.
 
         ran means emitted, not changed: read the effect with the state tools. argument: a string, or a number for a number row. A closed panel's button is panel_closed. A long row (export, generate) adds started, watch and, when the panel took it, job: follow the job with job_status(id, wait=30).
-        A row that ends the editor (quit, restart) is unsaved_changes over unsaved edits unless discard, and answers closing and reconnect.
+        A row that ends the editor is unsaved_changes over unsaved edits unless discard, and answers closing and reconnect.
         """
         params: dict[str, Any] = {"id": id}
         if argument is not None:

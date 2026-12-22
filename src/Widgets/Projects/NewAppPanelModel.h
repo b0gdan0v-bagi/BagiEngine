@@ -68,14 +68,17 @@ namespace BECore {
 
     /**
      * @brief The model of the "New app" dialog and of File > Open project...: makes a project from a template or takes an existing folder and
-     * opens it in a second program, with no ImGui
+     * opens it, with no ImGui
      *
      * The templates are those of ProjectTemplateFolders(), listed at each opening; of two with one id the higher content root's one is taken.
-     * The project folder is set before the application starts, so opening starts this program again with `--editor --project=<folder>`. This one
-     * quits only when it had no project open, so no unsaved work is lost.
+     * The project folder is set before the application starts, so opening takes another process. With no argument, which is a person's click, a
+     * second program starts with `--editor --project=<folder>` and this one quits only when it had no project open, so no unsaved work is lost.
+     * A command with an argument is an agent's, whose MCP client reaches this editor alone: it asks the application to replace the editor
+     * (`ApplicationEvents::EndEditorRequestEvent`) instead, and `editor_command` refuses that over unsaved edits.
      *
-     * Commands (`EditorCommandIds`): `project.new` opens the dialog, `project.new.create`, `project.new.chooseFolder` and `project.new.cancel`
-     * (also the popup's `closeCommand`) act on an open one. `project.open` asks for a folder, and `project.open.close` closes the popup of
+     * Commands (`EditorCommandIds`): `project.new` opens the dialog, `project.new.create` (argument: `ProjectCreateArgs`),
+     * `project.new.chooseFolder` (argument: the folder, else the system dialog) and `project.new.cancel` (also the popup's `closeCommand`) act
+     * on an open one. `project.open` takes the folder of a project as argument or asks for one, and `project.open.close` closes the popup of
      * its refusal.
      */
     class NewAppPanelModel : public IPanelModel {
@@ -126,11 +129,15 @@ namespace BECore {
 
     private:
         void Open();
-        void Create();
+        void Create(StringView argument);
         /// Starts this program on the project in @p folder, and quits this one when it has no project
         [[nodiscard]] std::expected<void, String> OpenProject(StringView folder);
-        void ChooseFolder();
+        /// Asks the application to restart this editor on @p folder, when CheckProjectOpens() takes it
+        [[nodiscard]] std::expected<void, String> ReplaceEditor(const Path& folder);
+        void ChooseFolder(StringView argument);
         void ChooseProject();
+        /// `project.open` with a folder: replaces the editor, or says why not in the popup of a refusal
+        void TakeProjectPath(StringView folder);
         /// Starts the program on the chosen folder when CheckProjectOpens() takes it
         void TakeProject(const FolderAnswer& answer);
         /// Shows the folder dialog at @p start, or at its parent while it is not there

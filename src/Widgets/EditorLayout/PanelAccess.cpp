@@ -6,14 +6,12 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kDialogsReason = "The project dialogs open and replace projects through native dialogs and the running program: they are the person's.";
         constexpr StringView kChatReason = "A chat window runs any program of the person's machine.";
         constexpr StringView kSceneEditReason = "It edits the scene outside an edit group and its own history step: change a node's name and layer with the scene tools.";
 
         constexpr PanelDenial kPanelDenials[] = {
             {"TerminalChatPanel", kChatReason},
             {"NewChatPanel", kChatReason},
-            {"NewAppPanel", kDialogsReason},
         };
 
         constexpr BindingDenial kBindingDenials[] = {

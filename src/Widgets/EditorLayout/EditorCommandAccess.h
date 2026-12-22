@@ -24,16 +24,18 @@ namespace BECore {
     CORE_ENUM(EditorEnding, uint8_t, Quit, Restart)
 
     /// A row of the table whose command ends or replaces the editor. `editor_command` refuses it over unsaved edits, unless told to drop them, and its
-    /// answer says what ends and how to reach an editor again
+    /// answer says what ends and how to reach an editor again, when the command did ask for that
     struct EditorEndingRow {
         StringView id;
+        /// The argument the row ends the editor with; empty: whatever it takes (`project.new.create` with `only` ends nothing)
+        StringView argument;
         EditorEnding ending = EditorEnding::Quit;
         /// One sentence for the agent: what ends with the editor
         StringView closing;
     };
 
-    /// The ending row @p id, or nullptr
-    [[nodiscard]] const EditorEndingRow* FindEndingRow(StringView id);
+    /// The ending row @p id runs as with @p argument (empty for none), or nullptr
+    [[nodiscard]] const EditorEndingRow* FindEndingRow(StringView id, StringView argument);
 
     /// The group of a row: the text of its id before the first dot (`view.poolStrings` is `view`); a game's `<prefix>.<name>` rows follow the same rule.
     /// A view into @p id

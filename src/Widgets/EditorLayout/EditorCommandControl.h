@@ -135,7 +135,7 @@ namespace BECore {
         BE_CLASS(EditorCommandRanAnswer)
 
         BE_REFLECT_FIELD Optional<TextView> argument;
-        /// An ending row only: what ends with the editor, and how to reach one again (@ref reconnect)
+        /// Of an ending row that asked to end the editor: what ends with it, and how to reach one again (@ref reconnect)
         BE_REFLECT_FIELD Optional<TextView> closing;
         BE_REFLECT_FIELD TextView command;
         BE_REFLECT_FIELD Optional<EditorCommandRanPanelAnswer> panel;

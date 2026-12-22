@@ -3,6 +3,7 @@
 #include <BECore/ScopedEditorHost.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/TestFiles.h>
+#include <Events/ApplicationEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommandAccess.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
@@ -30,6 +31,8 @@ namespace BECore::Tests {
             /// Flipped by the command that opens the fake panel, as the panel's own subscriber does
             bool* openFlag = nullptr;
             StringView opens;
+            /// The command asks the application to end the editor, as the subscriber of an ending row does
+            bool asksToEnd = false;
 
         private:
             void OnCommand(const EditorCommandEvent& event) {
@@ -37,6 +40,9 @@ namespace BECore::Tests {
                 arguments.push_back(event.argument);
                 if (openFlag != nullptr && event.commandId.ToStringView() == opens) {
                     *openFlag = true;
+                }
+                if (asksToEnd) {
+                    ApplicationEvents::EndEditorRequestEvent::Emit(true);
                 }
             }
         };
@@ -168,7 +174,7 @@ namespace BECore::Tests {
         EXPECT_EQ(sum, static_cast<int64_t>(CountListed()));
         EXPECT_TRUE(HasGroup(groups, "view"));
         EXPECT_TRUE(HasGroup(groups, "play"));
-        for (const StringView denied : {"mode", "project", "terminal"}) {
+        for (const StringView denied : {"mode", "terminal"}) {
             EXPECT_FALSE(HasGroup(groups, denied)) << String(denied).c_str();
         }
     }
@@ -241,7 +247,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorCommandControlTest, ADeniedRowIsAnsweredWithItsReasonAndNeverEnabled) {
-        for (const StringView id : {"terminal.newChat", "project.open", "mcpConnect.revoke", "mcpConnect.copySetup", "todo.signIn"}) {
+        for (const StringView id : {"terminal.newChat", "mcpConnect.revoke", "mcpConnect.copySetup", "todo.signIn"}) {
             const ControlReply info = List(Format(R"({{"id":"{}"}})", id));
             ASSERT_TRUE(info.IsOk()) << String(id).c_str();
             EXPECT_FALSE(StringOf(info.Result(), "denied").empty()) << String(id).c_str();
@@ -254,8 +260,7 @@ namespace BECore::Tests {
             StringView id;
             StringView argument;
         };
-        const Attempt attempts[] = {{"terminal.newChat", {}},         {"project.open", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}},
-                                    {"mcpConnect.revoke", "agent-1"}, {"todo.signIn", {}},  {"mode.toggle", {}}};
+        const Attempt attempts[] = {{"terminal.newChat", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}}, {"mcpConnect.revoke", "agent-1"}, {"todo.signIn", {}}, {"mode.toggle", {}}};
         CommandRecorder recorder;
         for (const Attempt& attempt : attempts) {
             const String params = attempt.argument.empty() ? Format(R"({{"id":"{}"}})", attempt.id) : Format(R"({{"id":"{}","argument":"{}"}})", attempt.id, attempt.argument);
@@ -287,6 +292,8 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, AnEndingRowSaysWhatEndsAndHowToReachAnEditorAgain) {
         service.SetMcpStatus({.listening = true, .port = 4321});
+        CommandRecorder recorder;
+        recorder.asksToEnd = true;
 
         const ControlReply restart = Run(R"({"id":"file.restart"})");
         ASSERT_TRUE(restart.IsOk());
@@ -298,8 +305,37 @@ namespace BECore::Tests {
         EXPECT_FALSE(StringOf(quit.Result(), "closing").empty());
         EXPECT_NE(StringOf(quit.Result(), "reconnect").find("--mcp --mcp-port=4321"), StringView::npos);
 
+        recorder.asksToEnd = false;
         const ControlReply plain = Run(R"({"id":"edit.undo"})");
         EXPECT_FALSE(MemberOf(plain.Result(), "closing").IsValid());
+    }
+
+    TEST_F(EditorCommandControlTest, AProjectRowEndsTheEditorOnlyWhenItOpensAnotherProject) {
+        const ScopedProjectTemplates templates(true);
+        unsaved = {"scene"};
+        CommandRecorder recorder;
+        for (const StringView params : {R"({"id":"project.open","argument":"/some/project"})", R"({"id":"project.new.create","argument":"here"})"}) {
+            EXPECT_EQ(Run(params).ErrorCode(), String(EditorCommandControlErrors::kUnsavedChanges)) << String(params).c_str();
+        }
+        EXPECT_TRUE(recorder.ids.empty());
+        EXPECT_TRUE(Run(R"({"id":"project.new.create","argument":"only"})").IsOk()) << "it ends nothing";
+        EXPECT_EQ(Run(R"({"id":"project.new.create","argument":"only","discard":true})").ErrorCode(), String(ControlErrors::kInvalidParams));
+        // An agent names what would ask the person
+        for (const StringView params : {R"({"id":"project.open"})", R"({"id":"project.new.create"})", R"({"id":"project.new.chooseFolder"})", R"({"id":"project.new.create","argument":"there"})"}) {
+            EXPECT_EQ(Run(params).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(params).c_str();
+        }
+
+        // The model refuses a folder that does not open, and asks for nothing
+        const ControlReply refused = Run(R"({"id":"project.open","argument":"/some/project","discard":true})");
+        ASSERT_TRUE(refused.IsOk()) << refused.Text().data();
+        EXPECT_FALSE(MemberOf(refused.Result(), "closing").IsValid());
+        EXPECT_FALSE(MemberOf(refused.Result(), "reconnect").IsValid());
+
+        recorder.asksToEnd = true;
+        const ControlReply opened = Run(R"({"id":"project.open","argument":"/some/project","discard":true})");
+        ASSERT_TRUE(opened.IsOk()) << opened.Text().data();
+        EXPECT_FALSE(StringOf(opened.Result(), "closing").empty());
+        EXPECT_NE(StringOf(opened.Result(), "reconnect").find("status"), StringView::npos);
     }
 
     TEST_F(EditorCommandControlTest, ARowThatIsNoRowIsUnknown) {

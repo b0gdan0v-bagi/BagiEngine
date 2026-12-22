@@ -7,6 +7,8 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <Events/ApplicationEvents.h>
+#include <Events/SubscriptionHolder.h>
 #include <Generated/EditorCommandControl.gen.hpp>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
@@ -32,6 +34,25 @@ namespace BECore {
         };
 
         using CommandSourcePtr = IntrusivePtr<CommandSource>;
+
+        /// Hears whether a command, while it is emitted, asked the application to end the editor: a row that would may refuse by its own state
+        class EndRequestListener : public SubscriptionHolder {
+        public:
+            EndRequestListener() {
+                Subscribe<ApplicationEvents::EndEditorRequestEvent, &EndRequestListener::OnEndRequest>(this);
+            }
+
+            [[nodiscard]] bool Heard() const {
+                return _heard;
+            }
+
+        private:
+            void OnEndRequest(const ApplicationEvents::EndEditorRequestEvent& /*event*/) {
+                _heard = true;
+            }
+
+            bool _heard = false;
+        };
 
         const EditorCommand* FindRow(Span<const EditorCommand> rows, StringView id) {
             for (const EditorCommand& row : rows) {
@@ -447,7 +468,7 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, *problem);
                 return;
             }
-            const EditorEndingRow* const ending = FindEndingRow(rowId);
+            const EditorEndingRow* const ending = FindEndingRow(rowId, argument->value_or(String()));
             if (ending == nullptr && discard.value_or(false)) {
                 call.Fail(ControlErrors::kInvalidParams, Format("'{}' does not end the editor: it takes no 'discard'", rowId));
                 return;
@@ -487,38 +508,43 @@ namespace BECore {
             if (longRow != nullptr && !longRow->jobKind.empty()) {
                 operationBefore = service.Jobs().GetOperation(longRow->jobKind);
             }
-            // The row's own pool entry: the client's text never reaches the pool
-            EditorCommandEvent::Emit(row->id, text.value_or(String()));
-            call.DeferFrames(
-                1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId, longRow, operationBefore, ending, reconnect](ControlCall& done) {
-                    const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
-                    if (longRow != nullptr) {
-                        Optional<String> job;
-                        if (operationBefore) {
-                            job = service.Jobs().Adopt(longRow->jobKind, client, *operationBefore);
-                        }
-                        AnswerLongRan(done, command.ToStringView(), argument, job, panel, *longRow);
-                        return;
+            bool closing = false;
+            {
+                const EndRequestListener listener;
+                // The row's own pool entry: the client's text never reaches the pool
+                EditorCommandEvent::Emit(row->id, text.value_or(String()));
+                closing = listener.Heard();
+            }
+            call.DeferFrames(1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId, longRow, operationBefore,
+                                 ending = closing ? ending : nullptr, reconnect](ControlCall& done) {
+                const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
+                if (longRow != nullptr) {
+                    Optional<String> job;
+                    if (operationBefore) {
+                        job = service.Jobs().Adopt(longRow->jobKind, client, *operationBefore);
                     }
-                    EditorCommandRanAnswer answer;
-                    answer.command = TextView(command.ToStringView());
-                    if (argument) {
-                        answer.argument = TextView(StringView(*argument));
-                    }
-                    if (ending != nullptr) {
-                        answer.closing = TextView(ending->closing);
-                        answer.reconnect = TextView(StringView(reconnect));
-                    }
-                    // The panel may have gone with the command: leave it out then
-                    if (panel != nullptr) {
-                        EditorCommandRanPanelAnswer described;
-                        described.id = TextView(StringView(panel->GetPanelId()));
-                        described.open = panel->IsPanelOpen();
-                        described.title = TextView(StringView(panel->GetPanelTitle()));
-                        answer.panel = described;
-                    }
-                    done.ReplyObject(answer);
-                });
+                    AnswerLongRan(done, command.ToStringView(), argument, job, panel, *longRow);
+                    return;
+                }
+                EditorCommandRanAnswer answer;
+                answer.command = TextView(command.ToStringView());
+                if (argument) {
+                    answer.argument = TextView(StringView(*argument));
+                }
+                if (ending != nullptr) {
+                    answer.closing = TextView(ending->closing);
+                    answer.reconnect = TextView(StringView(reconnect));
+                }
+                // The panel may have gone with the command: leave it out then
+                if (panel != nullptr) {
+                    EditorCommandRanPanelAnswer described;
+                    described.id = TextView(StringView(panel->GetPanelId()));
+                    described.open = panel->IsPanelOpen();
+                    described.title = TextView(StringView(panel->GetPanelTitle()));
+                    answer.panel = described;
+                }
+                done.ReplyObject(answer);
+            });
         }
 
     }  // namespace
@@ -537,8 +563,8 @@ namespace BECore {
         service.DescribeMethod(kRunMethod,
                                {"Runs a command of the table as a click on its menu item or button does, and answers after the frame it ran in. A button of a panel runs only while its panel "
                                 "is open: open it with its view.* command first. Rows an agent may not run are refused with the reason. A long row (export, generate) answers started with the "
-                                "panel values to watch: read them again with editor_panels. A row that ends the editor (file.quit, file.restart) is refused over unsaved edits and answers "
-                                "closing and reconnect",
+                                "panel values to watch: read them again with editor_panels. A row that ends the editor (file.quit, file.restart, project.open, project.new.create "
+                                "with here) is refused over unsaved edits and answers closing and reconnect",
                                 {{"id", "string", true, "The command's id, from editor_commands"},
                                  {"argument", "string", false, "The argument the row takes, which editor_commands says with its id"},
                                  {"discard", "boolean", false, "For a row that ends the editor: do it although there are unsaved edits"}}});

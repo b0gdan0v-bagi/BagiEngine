@@ -1,6 +1,7 @@
 #include "EditorCommandAccess.h"
 
 #include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore {
 
@@ -11,7 +12,6 @@ namespace BECore {
 
         constexpr AgentDenial kDenials[] = {
             {"mode.toggle", "An agent does not leave the editor for the Play mode: the MCP server does not run there."},
-            {"project.", "A native dialog is refused in a headless editor and Open Project replaces the running program; the launcher's project_new makes a project."},
             {"mcpConnect.stop", "Stopping the server drops every issued token, and revoking tokens is the person's."},
             {"mcpConnect.copySetup", "It issues a token of a client, which only the person hands out."},
             {"mcpConnect.revoke", "Revoking a client's token is the person's."},
@@ -22,9 +22,13 @@ namespace BECore {
             {"help.cancelUpdate", kSelfUpdateReason},
         };
 
+        constexpr StringView kOtherProjectClosing = "The editor restarts on the other project, and its chats and a running export end.";
+
         constexpr EditorEndingRow kEndingRows[] = {
-            {"file.quit", EditorEnding::Quit, "The editor quits, and its servers, its chats and a running export end with it."},
-            {"file.restart", EditorEnding::Restart, "The editor restarts, and its chats and a running export end."},
+            {"file.quit", {}, EditorEnding::Quit, "The editor quits, and its servers, its chats and a running export end with it."},
+            {"file.restart", {}, EditorEnding::Restart, "The editor restarts, and its chats and a running export end."},
+            {"project.open", {}, EditorEnding::Restart, kOtherProjectClosing},
+            {"project.new.create", ProjectCreateArgs::kHere, EditorEnding::Restart, kOtherProjectClosing},
         };
 
         constexpr StringView kProfilerTraceValues[] = {"record", "restart", "stop", "write", "writeFrames"};
@@ -34,6 +38,7 @@ namespace BECore {
         constexpr StringView kArtGenReferenceValues[] = {"useFile", "clear", "useSprite", "useShape"};
         constexpr StringView kArtGenRunValues[] = {"generate", "cancel"};
         constexpr StringView kArtGenAcceptValues[] = {"image", "sound", "model"};
+        constexpr StringView kProjectCreateValues[] = {ProjectCreateArgs::kHere, ProjectCreateArgs::kOnly};
 
         constexpr EditorCommandArgument Text(StringView meaning) {
             return {EditorArgumentKind::Text, true, meaning, {}};
@@ -65,6 +70,9 @@ namespace BECore {
             {"artgen.reference", Literal("what the button of a reference slot does", kArtGenReferenceValues)},
             {"artgen.run", Literal("what the Generate button does", kArtGenRunValues)},
             {"artgen.accept", Literal("which kind of variant is accepted", kArtGenAcceptValues)},
+            {"project.open", Text("the full path of the folder of a project, which takes the place of this editor's")},
+            {"project.new.chooseFolder", Text("the full path of a folder: an empty one takes the project, any other gets a folder of its own in it")},
+            {"project.new.create", Literal("`here` opens the new project in place of this editor, `only` makes it and opens nothing", kProjectCreateValues)},
             {"phone.open", Text("the id of a panel (`panel.id` of its row)")},
             {"document.new", Text("the kind of the new document; its name is the `documents.newName` field of the panel")},
             {"document.open", Text("`kind/name` of a document of the app")},
@@ -116,9 +124,9 @@ namespace BECore {
         return id.substr(0, id.find('.'));
     }
 
-    const EditorEndingRow* FindEndingRow(StringView id) {
+    const EditorEndingRow* FindEndingRow(StringView id, StringView argument) {
         for (const EditorEndingRow& row : kEndingRows) {
-            if (row.id == id) {
+            if (row.id == id && (row.argument.empty() || row.argument == argument)) {
                 return &row;
             }
         }

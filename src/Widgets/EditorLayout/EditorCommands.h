@@ -72,19 +72,26 @@ namespace BECore {
 
     /// Ids of the commands (a panel compares the id of an event with the ones it owns). Each is declared with `BE_EDITOR_COMMAND(kName, "id", CATEGORY = X)`:
     /// the generator gathers the category from the marker, so a constant declared any other way has none (check_editor_commands.py)
+    /// What `project.new.create` does with the project for an agent: `here` replaces this editor by one on it, `only` makes it and opens nothing
+    namespace ProjectCreateArgs {
+        inline constexpr StringView kHere = "here";
+        inline constexpr StringView kOnly = "only";
+    }  // namespace ProjectCreateArgs
+
     namespace EditorCommandIds {
         BE_EDITOR_COMMAND(kFileQuit, "file.quit", CATEGORY = File);
         /// Starts the editor again, with the same project; EditorLayoutWidget runs it and the application does it (ApplicationEvents::EndEditorRequestEvent).
         /// No desktop menu has it: the palette and an agent do. A host that starts no program does not offer it (EditorHost.h)
         BE_EDITOR_COMMAND(kFileRestart, "file.restart", CATEGORY = File);
-        /// Opens the "New app" dialog. NewAppPanelModel owns it and the dialog's buttons; none takes an argument. Only a program that ships project
-        /// templates offers them (EditorHost.h)
+        /// Opens the "New app" dialog. NewAppPanelModel owns it and the dialog's buttons. `project.new.create` takes `here` or `only`
+        /// (`ProjectCreateArgs`) and `project.new.chooseFolder` a folder; a person's button passes neither, and the dialog's checkbox and the
+        /// system folder dialog decide. Only a program that ships project templates offers them (EditorHost.h)
         BE_EDITOR_COMMAND(kProjectNew, "project.new", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewCreate, "project.new.create", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewChooseFolder, "project.new.chooseFolder", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewCancel, "project.new.cancel", CATEGORY = File);
-        /// Asks for the folder of a project and starts the program on it, and closes the window that says why it did not. NewAppPanelModel
-        /// owns both, offered like `project.new`
+        /// Opens the project of the folder in the argument in place of this editor, or asks for one and starts the program on it, and closes
+        /// the window that says why it did not. NewAppPanelModel owns both, offered like `project.new`
         BE_EDITOR_COMMAND(kProjectOpen, "project.open", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectOpenClose, "project.open.close", CATEGORY = File);
         /// Opens the page of the newer release in the browser. MainMenuModel owns it and does nothing while ReleaseCheck knows none

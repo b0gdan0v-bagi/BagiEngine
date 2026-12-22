@@ -31,6 +31,22 @@ namespace BECore::Tests {
             }
         };
 
+        /// What the application is asked: the folder of each restart
+        class RestartRecorder : public SubscriptionHolder {
+        public:
+            RestartRecorder() {
+                Subscribe<ApplicationEvents::EndEditorRequestEvent, &RestartRecorder::OnEndRequest>(this);
+            }
+
+            Vector<String> folders;
+
+        private:
+            void OnEndRequest(const ApplicationEvents::EndEditorRequestEvent& event) {
+                EXPECT_TRUE(event.relaunch);
+                folders.push_back(event.projectFolder);
+            }
+        };
+
         /// The dialog's model over a program with two templates, with a launcher and a folder dialog that only record what they are asked
         class NewProjectPanelTest : public ::testing::Test {
         protected:
@@ -64,8 +80,8 @@ namespace BECore::Tests {
                 WriteFile(folder / "config" / "SceneConfig.xml", "<SceneManager/>\n");
             }
 
-            void Run(PoolString command) {
-                EXPECT_TRUE(_model.RunCommand(command.ToStringView(), {}));
+            void Run(PoolString command, StringView argument = {}) {
+                EXPECT_TRUE(_model.RunCommand(command.ToStringView(), argument));
                 _model.Update();
             }
 
@@ -101,6 +117,7 @@ namespace BECore::Tests {
             FileSystem _files;
             CommandLine _commandLine;
             QuitCounter _quits;
+            RestartRecorder _restarts;
             Vector<String> _launched;
             String _launchRefusal;
             String _dialogStart;
@@ -281,6 +298,60 @@ namespace BECore::Tests {
         OpenChosen(String(other.View()));
         EXPECT_FALSE(View().openFailed) << View().openError.c_str();
         EXPECT_FALSE(_launched.empty());
+        EXPECT_EQ(_quits.quits, 0);
+    }
+
+    TEST_F(NewProjectPanelTest, AnAgentsCreateHereReplacesTheEditorAndOnlyOpensNothing) {
+        Run(EditorCommandIds::kProjectNew);
+        Type(&NewAppPanelView::name, "Cats");
+        _model.GetView().openAfter = false;
+        Run(EditorCommandIds::kProjectNewCreate, ProjectCreateArgs::kHere);
+
+        EXPECT_FALSE(View().open) << View().error.c_str();
+        EXPECT_TRUE(Exists(Path(Suggested("Cats")) / kProjectManifestFile));
+        EXPECT_EQ(_restarts.folders, (Vector<String>{Suggested("Cats")}));
+
+        Run(EditorCommandIds::kProjectNew);
+        Type(&NewAppPanelView::name, "Dogs");
+        Run(EditorCommandIds::kProjectNewCreate, ProjectCreateArgs::kOnly);
+
+        EXPECT_FALSE(View().open) << View().error.c_str();
+        EXPECT_TRUE(Exists(Path(Suggested("Dogs")) / kProjectManifestFile));
+        EXPECT_EQ(_restarts.folders.size(), 1u);
+        EXPECT_TRUE(_launched.empty()) << "a second program is one the agent cannot reach";
+        EXPECT_EQ(_quits.quits, 0);
+    }
+
+    TEST_F(NewProjectPanelTest, AnAgentNamesTheFolderInsteadOfTheDialog) {
+        const String games = _temp.PathOf("games");
+        WriteFile(Path(games) / "other" / "file.txt", "x");
+        Run(EditorCommandIds::kProjectNew);
+
+        Run(EditorCommandIds::kProjectNewChooseFolder, games);
+        EXPECT_EQ(View().folder, String((Path(games) / "My App").View()));
+        Run(EditorCommandIds::kProjectNewChooseFolder, "relative");
+        EXPECT_NE(View().error.find("full path"), String::npos) << View().error.c_str();
+        EXPECT_FALSE(_dialog);
+    }
+
+    TEST_F(NewProjectPanelTest, OpenProjectWithAFolderReplacesTheEditorOrSaysWhyNot) {
+        const Path project(_temp.PathOf("there"));
+        WriteTemplate(project, "There", "");
+        const String bare = _temp.PathOf("bare");
+        MakeDirectory(Path(bare));
+
+        for (const String& refused : {bare, String("there")}) {
+            Run(EditorCommandIds::kProjectOpen, refused);
+            EXPECT_TRUE(View().openFailed) << refused.c_str();
+            EXPECT_FALSE(View().openError.empty()) << refused.c_str();
+        }
+        EXPECT_TRUE(_restarts.folders.empty());
+
+        Run(EditorCommandIds::kProjectOpen, project.View());
+        EXPECT_FALSE(View().openFailed) << View().openError.c_str();
+        EXPECT_EQ(_restarts.folders, (Vector<String>{String(project.View())}));
+        EXPECT_TRUE(_launched.empty());
+        EXPECT_FALSE(_dialog);
         EXPECT_EQ(_quits.quits, 0);
     }
 

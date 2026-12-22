@@ -98,12 +98,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(FindBindingRefusal("SceneInspectorPanel", "scene.nameReadOnly").has_value());
     }
 
-    TEST(PanelAccessTest, TheNewAppPanelIsRefused) {
-        EXPECT_TRUE(FindPanelRefusal(FakePanel("NewAppPanel", "")).has_value()) << "found by its name too";
-    }
-
     TEST(PanelAccessTest, APanelUnderADeniedCommandIsRefusedByDerivationAndOthersAreNot) {
-        EXPECT_TRUE(FindPanelRefusal(FakePanel("FuturePanel", "project.future")).has_value());
         EXPECT_TRUE(FindPanelRefusal(FakePanel("FuturePanel", "terminal.future")).has_value());
         EXPECT_FALSE(FindPanelRefusal(FakePanel("FuturePanel", "view.future")).has_value());
         EXPECT_FALSE(FindPanelRefusal(FakePanel("StringTablePanel", "view.stringTable")).has_value());
