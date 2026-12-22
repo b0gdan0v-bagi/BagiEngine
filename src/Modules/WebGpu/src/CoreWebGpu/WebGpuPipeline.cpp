@@ -161,68 +161,82 @@ namespace BECore {
             return std::unexpected(Refusal(desc, valid.error()));
         }
 
-        Array<WGPUBindGroupLayout, 2> groups{bindings.GetConstantsLayout(desc.frameConstantsSize, desc.drawConstantsSize)};
+        const StringView label = desc.debugName.ToStringView();
+        WebGpuShaderModulePtr vertex = MakeModule(device, program->vertex, label);
+        WebGpuShaderModulePtr fragment = desc.colorAttachment ? MakeModule(device, program->fragment, label) : WebGpuShaderModulePtr{};
+        IntrusivePtr<WebGpuPipeline> pipeline = New<WebGpuPipeline>(desc, deviceId, declared.textureSlots, std::move(vertex), std::move(fragment));
+        // The one without a depth texture is made now: it is what most draws take, and a refusal of the device belongs to the creation
+        if (pipeline->GetHandle(device, bindings, 0) == nullptr) {
+            return std::unexpected(Refusal(desc, "the device makes no pipeline"));
+        }
+        return pipeline;
+    }
+
+    WGPURenderPipeline WebGpuPipeline::GetHandle(WGPUDevice device, WebGpuBindings& bindings, uint32_t depthSlots) {
+        for (const Variant& variant : _variants) {
+            if (variant.depthSlots == depthSlots) {
+                return variant.pipeline.get();
+            }
+        }
+        BE_PROFILE_SCOPE("WebGpuPipeline::MakeVariant");
+
+        Array<WGPUBindGroupLayout, 2> groups{bindings.GetConstantsLayout(_desc.frameConstantsSize, _desc.drawConstantsSize)};
         size_t groupCount = 1;
-        if (declared.textureSlots != 0) {
-            groups[groupCount++] = bindings.GetTextureLayout(declared.textureSlots);
+        if (_textureSlots != 0) {
+            groups[groupCount++] = bindings.GetTextureLayout(_textureSlots, depthSlots);
         }
         WGPUPipelineLayoutDescriptor layoutDescriptor = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
         layoutDescriptor.bindGroupLayoutCount = groupCount;
         layoutDescriptor.bindGroupLayouts = groups.data();
         const WebGpuPipelineLayoutPtr layout(wgpuDeviceCreatePipelineLayout(device, &layoutDescriptor));
 
-        const StringView label = desc.debugName.ToStringView();
-        const WebGpuShaderModulePtr vertex = MakeModule(device, program->vertex, label);
-        const WebGpuShaderModulePtr fragment = desc.colorAttachment ? MakeModule(device, program->fragment, label) : WebGpuShaderModulePtr{};
-
         // The vertex buffer takes slot 0 and the instance buffer the next one, as the device binds them
         Array<BufferLayout, 2> attributes;
         Array<WGPUVertexBufferLayout, 2> buffers{};
         size_t bufferCount = 0;
-        if (desc.vertexLayout.stride != 0) {
-            buffers[bufferCount] = attributes[bufferCount].Make(desc.vertexLayout, WGPUVertexStepMode_Vertex);
+        if (_desc.vertexLayout.stride != 0) {
+            buffers[bufferCount] = attributes[bufferCount].Make(_desc.vertexLayout, WGPUVertexStepMode_Vertex);
             ++bufferCount;
         }
-        if (desc.IsInstanced()) {
-            buffers[bufferCount] = attributes[bufferCount].Make(desc.instanceLayout, WGPUVertexStepMode_Instance);
+        if (_desc.IsInstanced()) {
+            buffers[bufferCount] = attributes[bufferCount].Make(_desc.instanceLayout, WGPUVertexStepMode_Instance);
             ++bufferCount;
         }
 
         WGPURenderPipelineDescriptor descriptor = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
-        descriptor.label = ToWebGpu(label);
+        descriptor.label = ToWebGpu(_desc.debugName.ToStringView());
         descriptor.layout = layout.get();
-        descriptor.vertex.module = vertex.get();
+        descriptor.vertex.module = _vertex.get();
         descriptor.vertex.bufferCount = bufferCount;
         descriptor.vertex.buffers = buffers.data();
         descriptor.primitive.topology = WGPUPrimitiveTopology_TriangleList;
         descriptor.primitive.frontFace = WGPUFrontFace_CCW;
-        descriptor.primitive.cullMode = ToWebGpuCullMode(desc.cullMode);
+        descriptor.primitive.cullMode = ToWebGpuCullMode(_desc.cullMode);
 
         WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
-        if (desc.depthFormat != DepthFormat::None) {
+        if (_desc.depthFormat != DepthFormat::None) {
             depth.format = WGPUTextureFormat_Depth32Float;
-            depth.depthWriteEnabled = desc.depthWrite ? WGPUOptionalBool_True : WGPUOptionalBool_False;
-            depth.depthCompare = desc.depthTest ? ToWebGpuCompare(desc.depthCompare) : WGPUCompareFunction_Always;
+            depth.depthWriteEnabled = _desc.depthWrite ? WGPUOptionalBool_True : WGPUOptionalBool_False;
+            depth.depthCompare = _desc.depthTest ? ToWebGpuCompare(_desc.depthCompare) : WGPUCompareFunction_Always;
             descriptor.depthStencil = &depth;
         }
 
-        const WGPUBlendState blend = ToWebGpuBlend(desc.blend);
+        const WGPUBlendState blend = ToWebGpuBlend(_desc.blend);
         WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
-        target.format = desc.colorFormat == ColorFormat::Rgba16Float ? WGPUTextureFormat_RGBA16Float : WGPUTextureFormat_RGBA8UnormSrgb;
+        target.format = _desc.colorFormat == ColorFormat::Rgba16Float ? WGPUTextureFormat_RGBA16Float : WGPUTextureFormat_RGBA8UnormSrgb;
         target.blend = &blend;
         WGPUFragmentState fragmentState = WGPU_FRAGMENT_STATE_INIT;
-        fragmentState.module = fragment.get();
+        fragmentState.module = _fragment.get();
         fragmentState.targetCount = 1;
         fragmentState.targets = &target;
-        if (desc.colorAttachment) {
+        if (_desc.colorAttachment) {
             descriptor.fragment = &fragmentState;
         }
 
         WebGpuRenderPipelinePtr pipeline(wgpuDeviceCreateRenderPipeline(device, &descriptor));
-        if (!pipeline) {
-            return std::unexpected(Refusal(desc, "the device makes no pipeline"));
-        }
-        return New<WebGpuPipeline>(desc, deviceId, declared.textureSlots, std::move(pipeline));
+        const WGPURenderPipeline handle = pipeline.get();
+        _variants.push_back({depthSlots, std::move(pipeline)});
+        return handle;
     }
 
 }  // namespace BECore

@@ -41,8 +41,8 @@ namespace BECore {
     CORE_ENUM(WebGpuFault, uint8_t, PassOrder, Pass, Pipeline, Buffer, Texture, Constants, Draw)
 
     /**
-     * IGpuDevice of a started WebGpuRendererBackend. A pass is a render pass of the frame's command encoder; constants and frame geometry go
-     * into rings that are written before the frame is submitted (UploadFrameData()).
+     * IGpuDevice of a started WebGpuRendererBackend. A pass is a render pass of the frame's command encoder; constants, frame geometry and
+     * instance blocks go into rings that are written before the frame is submitted (UploadFrameData()).
      *
      * Every rule of a call is checked here, before the API: the browser reports a bad call later, drops the whole submit with it and fails the
      * test run. A call that breaks the contract is dropped and logged once per WebGpuFault; so are a draw without a texture the shader reads,
@@ -81,7 +81,6 @@ namespace BECore {
         std::expected<IntrusivePtr<IGpuPipeline>, String> CreatePipeline(const PipelineDesc& desc) override;
         IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height) override;
 
-        /// No instances: an empty block, reported
         GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override;
         /// No storage blocks: an empty block, reported
         GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) override;
@@ -96,7 +95,6 @@ namespace BECore {
         void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override;
         void SetFrameStorage(const GpuFrameStorage& storage) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
-        /// Depth is not sampled: dropped and reported
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         /// A target is not sampled: dropped and reported
         void SetTargetTexture(uint32_t slot, IRenderTarget& target) override;
@@ -111,7 +109,14 @@ namespace BECore {
             IntrusivePtr<WebGpuPipeline> pipeline;
             Array<bool, kConstantsSlotCount> constantsSet{};
             Array<WebGpuRingRange, kConstantsSlotCount> constants{};
+            // A slot has a texture or a depth texture, the one set last
             Array<IntrusivePtr<WebGpuTexture>, kMaxTextureSlots> textures;
+            Array<IntrusivePtr<WebGpuDepthTexture>, kMaxTextureSlots> depthTextures;
+            GpuFrameInstances instances;  // empty for none
+            uint32_t firstInstance = 0;
+            WGPUBuffer instanceBuffer = nullptr;
+            uint64_t instanceOffset = 0;  // bytes, of the first instance
+            uint64_t instanceBytes = 0;   // from the first instance to the end of the block
             WGPUBuffer vertexBuffer = nullptr;
             uint64_t vertexOffset = 0;  // bytes
             uint64_t vertexBytes = 0;
@@ -123,6 +128,11 @@ namespace BECore {
             // What the handles above are of when they are a caller's buffers, which may be let go of before the draw
             IntrusivePtr<WebGpuBuffer> heldVertices;
             IntrusivePtr<WebGpuBuffer> heldIndices;
+        };
+
+        struct InstanceBlock {
+            GpuFrameInstances handle;
+            WebGpuRingRange range;
         };
 
         void Report(WebGpuFault fault, StringView reason);
@@ -145,7 +155,9 @@ namespace BECore {
         uint64_t _maxBufferBytes = 0;
         WebGpuBindings _bindings;
         WebGpuRing _constants;
-        WebGpuRing _geometry;
+        WebGpuRing _geometry;  // the vertices and indices of SetFrameGeometry() and the blocks of AddFrameInstances()
+        Vector<InstanceBlock> _instanceBlocks;
+        uint64_t _frame = 0;
 
         WebGpuPassState _pass = WebGpuPassState::Closed;
         // Of the open pass

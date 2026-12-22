@@ -19,6 +19,10 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(WebGpuPassTest, APassIntoTheBoundTargetKeepsItsClearColourAndThe2DDrawsAroundIt) {
+        WithPassBackend([](WebGpuRendererBackend& backend) { ExpectAPassIntoTheBoundTargetToKeepItsClearColourAndThe2DDrawsAroundIt(backend, kWebGpuFramesInFlight, ReadTargetsOf(backend)); });
+    }
+
     TEST(WebGpuPassTest, AnExplicitTargetIsDrawnWithoutBeingBoundAndKeepsItsContent) {
         WithPassBackend([](WebGpuRendererBackend& backend) { ExpectAnExplicitTargetToBeDrawnWithoutBeingBoundAndKeepItsContent(backend, ReadTargetsOf(backend)); });
     }

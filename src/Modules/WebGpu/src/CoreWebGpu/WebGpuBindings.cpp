@@ -12,6 +12,10 @@ namespace BECore {
         // What a key of group 0 gives each of its parts
         constexpr uint32_t kKeyPartBits = 16;
 
+        uint32_t TextureLayoutKey(uint32_t count, uint32_t depthSlots) {
+            return count | (depthSlots << kKeyPartBits);
+        }
+
         uint64_t LayoutKey(uint32_t frameSize, uint32_t drawSize) {
             return uint64_t{frameSize} | (uint64_t{drawSize} << kKeyPartBits);
         }
@@ -34,14 +38,17 @@ namespace BECore {
         descriptor.minFilter = WGPUFilterMode_Linear;
         descriptor.mipmapFilter = WGPUMipmapFilterMode_Linear;
         _sampler.reset(wgpuDeviceCreateSampler(device, &descriptor));  // the address modes of the default clamp to the edge
+        const WGPUSamplerDescriptor nearest = WGPU_SAMPLER_DESCRIPTOR_INIT;
+        _depthSampler.reset(wgpuDeviceCreateSampler(device, &nearest));
     }
 
     void WebGpuBindings::Destroy() {
         _textureGroups.clear();
         _constantsGroups.clear();
         _constantsLayouts.clear();
-        _textureLayouts = {};
+        _textureLayouts.clear();
         _sampler.reset();
+        _depthSampler.reset();
         _device = nullptr;
     }
 
@@ -79,21 +86,22 @@ namespace BECore {
         return layout.get();
     }
 
-    WGPUBindGroupLayout WebGpuBindings::GetTextureLayout(uint32_t count) {
+    WGPUBindGroupLayout WebGpuBindings::GetTextureLayout(uint32_t count, uint32_t depthSlots) {
         ASSERT(count > 0 && count <= kMaxTextureSlots);
-        WebGpuBindGroupLayoutPtr& layout = _textureLayouts[count];
+        WebGpuBindGroupLayoutPtr& layout = _textureLayouts[TextureLayoutKey(count, depthSlots)];
         if (!layout) {
             Array<WGPUBindGroupLayoutEntry, kMaxTextureSlots * kBindingsPerSlot> entries{};
             for (uint32_t slot = 0; slot < count; ++slot) {
                 WGPUBindGroupLayoutEntry texture = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
                 texture.binding = slot * kBindingsPerSlot;
                 texture.visibility = WGPUShaderStage_Fragment;
-                texture.texture.sampleType = WGPUTextureSampleType_Float;
+                const bool depth = (depthSlots & (1u << slot)) != 0;
+                texture.texture.sampleType = depth ? WGPUTextureSampleType_UnfilterableFloat : WGPUTextureSampleType_Float;
                 texture.texture.viewDimension = WGPUTextureViewDimension_2D;
                 WGPUBindGroupLayoutEntry sampler = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
                 sampler.binding = slot * kBindingsPerSlot + 1;
                 sampler.visibility = WGPUShaderStage_Fragment;
-                sampler.sampler.type = WGPUSamplerBindingType_Filtering;
+                sampler.sampler.type = depth ? WGPUSamplerBindingType_NonFiltering : WGPUSamplerBindingType_Filtering;
                 entries[slot * kBindingsPerSlot] = texture;
                 entries[slot * kBindingsPerSlot + 1] = sampler;
             }
@@ -145,12 +153,12 @@ namespace BECore {
                 texture.textureView = textures.views[slot];
                 WGPUBindGroupEntry sampler = WGPU_BIND_GROUP_ENTRY_INIT;
                 sampler.binding = slot * kBindingsPerSlot + 1;
-                sampler.sampler = _sampler.get();
+                sampler.sampler = (textures.depthSlots & (1u << slot)) != 0 ? _depthSampler.get() : _sampler.get();
                 entries[slot * kBindingsPerSlot] = texture;
                 entries[slot * kBindingsPerSlot + 1] = sampler;
             }
             WGPUBindGroupDescriptor descriptor = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
-            descriptor.layout = GetTextureLayout(textures.count);
+            descriptor.layout = GetTextureLayout(textures.count, textures.depthSlots);
             descriptor.entryCount = static_cast<size_t>(textures.count) * kBindingsPerSlot;
             descriptor.entries = entries.data();
             found.group.reset(wgpuDeviceCreateBindGroup(_device, &descriptor));

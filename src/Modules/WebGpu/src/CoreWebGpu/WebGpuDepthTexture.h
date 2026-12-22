@@ -27,7 +27,11 @@ namespace BECore {
         [[nodiscard]] bool IsOwnedBy(const WebGpuResources& resources) const {
             return _image.IsOwnedBy(resources);
         }
-        /// An earlier pass has given it content, which a later one may load
+        /// Of the image the view is of (WebGpuImage::serial)
+        [[nodiscard]] uint64_t GetImageSerial() const {
+            return _image.GetSerial();
+        }
+        /// An earlier pass has given it content, which a later one may load and a draw may sample
         [[nodiscard]] bool IsWritten() const {
             return _written;
         }
