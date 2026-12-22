@@ -57,6 +57,25 @@ The files go first, each an attachment: `screenshot.png` (longer side `kTelemetr
 
 The state and the picture come from an `ITelemetryHost` (`SetHost`): the engine's (`src/Application/TelemetryHost.cpp`) gives `WriteState` of the active controllable app and the engine's PNG encoder. The scrubber replaces text only: nothing is removed from a picture.
 
+## The form
+
+`TelemetryFeedbackComponent` and `assets/ui/feedback.ui.xml` are the engine's screen over the two steps. An app puts this node on a top layer and, wherever it likes, a button with the action `FeedbackOpen`:
+
+```xml
+<node name="Feedback" layer="90"><components>
+  <component type="TelemetryFeedbackComponent"/>
+  <component type="UICanvasComponent" source="assets/ui/feedback.ui.xml" scaleMode="ScaleWithScreen" referenceWidth="1280" referenceHeight="720" minScale="0.7" useSafeArea="true" modal="true" visible="false"/>
+</components></node>
+```
+
+| Action | What the form does |
+|--------|--------------------|
+| `FeedbackOpen` | takes the draft and shows itself once the picture of the screen without it has arrived (with none when the renderer cannot take one). While `CanTakeFeedback()` is false: a warning and no form |
+| `FeedbackSend`, also Enter in the field | `SendFeedback`, then says saved or failed; saved clears the field, a blank text does nothing |
+| `FeedbackCancel` | closes and drops the draft |
+
+A disabled component and a left scene close it too. The engine ships no words: the app's table holds `feedback.title`, `feedback.hint`, `feedback.note` (it tells the player that a screenshot, log lines and the game's state go with the text), `feedback.send`, `feedback.cancel`, `feedback.saved` and `feedback.failed`. A screen file of the app's own keeps the field bound to the variable `feedback.text` and the elements `FeedbackSaved` and `FeedbackFailed`. A build with asserts also opens the form by Ctrl+Shift+B and by four fingers down at once.
+
 ## The piece format
 
 A piece has an address, `(stream, index)`, and a kind (`TelemetryPieceKind`): event lines, or an attachment. An event piece is UTF-8 JSON lines, every line ending in `\n`. The number `kTelemetryFormatVersion` names this format.

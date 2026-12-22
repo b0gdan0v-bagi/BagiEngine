@@ -1,0 +1,53 @@
+<?xml version="1.0"?>
+<!--
+  The feedback form, for the modal canvas on the node of TelemetryFeedbackComponent (src/Modules/BECore/Telemetry/CLAUDE.md, "The form").
+  A game's file of the same name restyles it: the text field stays bound to `feedback.text` and the two status lines keep their names.
+  The plate hangs from the top, so that the keyboard of a phone leaves the field in sight; on a low screen the note gives way.
+-->
+<ui>
+  <elements>
+    <element type="UIPanel" name="FeedbackShade" anchor="Stretch" color="0,0,0,160" ignoreSafeArea="true"/>
+    <element type="UIPanel" name="FeedbackPlate" anchor="Top" y="8" width="92%" maxWidth="720" height="94%" maxHeight="340" layout="Stack" direction="Vertical" padding="12" spacing="8" crossAlign="Stretch" color="24,28,40,250" cornerRadius="14">
+      <children>
+        <element type="UIElement" name="FeedbackTitle" height="32" fontSize="26">
+          <components><component type="UITextComponent" text="{#feedback.title}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit" minFontSize="14"/></components>
+        </element>
+        <element type="UIElement" name="FeedbackText" height="56" fontSize="24" color="12,14,22,255" cornerRadius="10">
+          <components>
+            <component type="UIInputClicker"/>
+            <component type="UITextFieldComponent" bind="feedback.text" action="FeedbackSend" placeholder="{#feedback.hint}" maxLength="500"/>
+          </components>
+        </element>
+        <element type="UIElement" name="FeedbackNote" flex="1" fontSize="20">
+          <components><component type="UITextComponent" text="{#feedback.note}" align="Center" verticalAlign="Center" overflow="AutoFit" minFontSize="12"/></components>
+        </element>
+        <element type="UIElement" name="FeedbackStatus" height="40" fontSize="20">
+          <children>
+            <element type="UIElement" name="FeedbackSaved" anchor="Stretch" visible="false">
+              <components><component type="UITextComponent" text="{#feedback.saved}" textColor="134,214,140,255" align="Center" verticalAlign="Center" overflow="AutoFit" minFontSize="12"/></components>
+            </element>
+            <element type="UIElement" name="FeedbackFailed" anchor="Stretch" visible="false">
+              <components><component type="UITextComponent" text="{#feedback.failed}" textColor="240,130,120,255" align="Center" verticalAlign="Center" overflow="AutoFit" minFontSize="12"/></components>
+            </element>
+          </children>
+        </element>
+        <element type="UIElement" name="FeedbackButtons" height="56" layout="Stack" direction="Horizontal" spacing="16">
+          <children>
+            <element type="UIElement" name="FeedbackCancelButton" flex="1" height="56" fontSize="24" color="62,66,84,255" cornerRadius="10">
+              <components>
+                <component type="UITextComponent" text="{#feedback.cancel}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit" minFontSize="12"/>
+                <component type="UIInputClicker" action="FeedbackCancel"/>
+              </components>
+            </element>
+            <element type="UIElement" name="FeedbackSendButton" flex="1" height="56" fontSize="24" color="52,112,196,255" cornerRadius="10">
+              <components>
+                <component type="UITextComponent" text="{#feedback.send}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit" minFontSize="12"/>
+                <component type="UIInputClicker" action="FeedbackSend"/>
+              </components>
+            </element>
+          </children>
+        </element>
+      </children>
+    </element>
+  </elements>
+</ui>

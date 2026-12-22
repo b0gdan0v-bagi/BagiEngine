@@ -41,8 +41,8 @@ namespace BECore {
         return "WidgetsConfig"_intern;
     }
 
-    bool IsEditorToggle(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
-        if (repeat || key != kEditorToggleKey || (mod & kEditorToggleForbiddenMods) != 0) {
+    bool IsEngineChord(SDL_Keycode expected, SDL_Keycode key, SDL_Keymod mod, bool repeat) {
+        if (repeat || key != expected || (mod & kEditorToggleForbiddenMods) != 0) {
             return false;
         }
         for (const SDL_Keymod required : kEditorToggleRequiredMods) {
@@ -51,6 +51,10 @@ namespace BECore {
             }
         }
         return true;
+    }
+
+    bool IsEditorToggle(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
+        return IsEngineChord(kEditorToggleKey, key, mod, repeat);
     }
 
 }  // namespace BECore
