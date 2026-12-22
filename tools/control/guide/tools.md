@@ -501,6 +501,15 @@ A picture of the whole editor window as it is presented, panels included. The Vi
 - `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096, default 1024.
 - Refused with `capture_failed` when the renderer cannot read the frame back.
 
+## audio_state
+<!-- keywords: audio_state, sound, audio, did it play, music, volume -->
+
+What the app played, the way to check a sound you cannot hear: `{backend?, voices, playing, started, requested, levels, music, recent}`.
+
+- `recent`: the last requests, oldest first, `{index, clip, bus, volume, played}`; `played` is false when nothing sounded (no audio device, a clip that did not load).
+- `levels`: `master`, `sfx`, `music` and `ui`, each `{volume, muted}`; `music`: `{clip?, playing, loop, volume, fading}`; `backend` is left out without an audio device.
+- To check a press: read `requested`, press, `step()`, read again: the new entry of `recent` names the clip and the bus.
+
 ## ui_tree
 <!-- keywords: ui_tree, ui tree, canvas, elements, buttons, text -->
 
@@ -518,6 +527,17 @@ Presses the visible button, toggle or slider called `name` of the playing app, a
 - `takenBy` is `element`, `target` (something drawn above took it; `action` and `value` are then empty) or `none`. A toggle or slider changes only when the app sets its variable: `step()`, then `ui_tree()`.
 - Errors: `invalid_params`, `no_active_app`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
 
+## ui_type
+<!-- keywords: ui_type, type text, text field, enter a name, submit, keyboard input -->
+
+Types into a text field of the playing app as a person does and answers `{canvas, element, focused, text}`: the field after the last key.
+
+- `name`: the field to click first, its caret then at the end; without it the focused one is typed into (`canvas`: the node of the canvas, when the name repeats or to look in one).
+- Then `clear` empties the field, `text` is typed at the caret and `keys` are pressed in order: `Backspace`, `Delete`, `Left`, `Right`, `Home`, `End`, `Enter` (submits: the field's action is emitted), `Escape`, `SelectAll`, `Shift+Left`, `Shift+Right`, `Shift+Home`, `Shift+End`.
+- The field's filter and length limit apply, so compare `text`. A key after the focus was lost is dropped.
+- `play()` and a `step()` first, so the elements have rects; `ui_tree()` shows the text fields (`bind`, `focused`).
+- Errors: `invalid_params`, `no_scene`, `not_found`, `not_clickable` (hidden, covered, disabled; the message says which), `not_text_field`, `no_focus`.
+
 ## click_at
 <!-- keywords: click_at, click a point, scene object, board cell, right click -->
 
@@ -527,6 +547,26 @@ Moves the pointer to a point of the playing app, presses and releases, and answe
 - `space` "scene": scene units of the active scene, as the `x` and `y` of a node, with no `outputRect` needed. `step` first: the fit of the last drawn frame maps them (`no_scene` without one).
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params`, `no_active_app` while the scenes are edited.
+
+## scene_click
+<!-- keywords: scene_click, click a 3d node, 3d click, mesh, model, clickable 3d -->
+
+Clicks a 3D node of the playing app by name, at a point of the screen where its mesh or model shows, and answers `{consumed, id, node, outputX, outputY, takenBy}`. A 2D object or a point of the screen is `click_at`'s, an element of a canvas `ui_click`'s.
+
+- `node`: a path or id, as in `scene_get`. `button`: "left" (default), "right" or "middle". The mesh or model renderers of the node and below it count, but not those of a node below with a 3D pointer target of its own.
+- `takenBy`: `node` (the 3D pointer target of what is there took the press), `other` (a canvas, a 2D target or another handler above it) or `none` (nobody: the app got the raw mouse events).
+- `play()` and a `step()` first: the camera and the screen are those of the last drawn frame.
+- Errors: `invalid_params`, `no_scene`, `node_not_found`, `not_clickable` (no mesh or model, hidden, no camera, never drawn, off screen, covered; the message says which). Nothing is pressed then.
+
+## scene_pick
+<!-- keywords: scene_pick, what is at a point, which node, pick, under the pointer -->
+
+Names what is under a point of the Viewport, as a click in it picks: `{hit, id, node}`.
+
+- `x`, `y`: fractions 0 to 1 of the picture `viewport_screenshot()` shows, from its left and top, whatever size the picture was shrunk to.
+- A canvas element answers its canvas's node. 2D things are over 3D meshes, models and colliders. A locked node is picked, a hidden one is not.
+- Works while the scenes are edited and while the app plays; `step` first so the scene has drawn. A miss is `hit` false with `id` 0 and an empty `node`.
+- Errors: `invalid_params`, `no_scene`.
 
 ## key_down
 <!-- keywords: key_down, press a key, hold a key, keyboard, arrows, space -->

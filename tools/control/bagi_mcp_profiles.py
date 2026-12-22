@@ -466,6 +466,29 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("ui_click", bagi_mcp.given(name=name, canvas=canvas, at=at))
 
     @reports_refusals
+    def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | None = None, clear: bool | None = None, canvas: str | None = None) -> dict[str, Any]:
+        """Types into a text field of the running app, as a person does, and answers {canvas, element, focused, text}.
+
+        name: the field to click first; without it the focused one. clear empties it, then text is typed, then keys pressed.
+        """
+        return call("ui_type", bagi_mcp.given(name=name, text=text, keys=keys, clear=clear, canvas=canvas))
+
+    @reports_refusals
+    def audio_state() -> dict[str, Any]:
+        """What the app played: {backend, voices, playing, started, requested, levels, music, recent}."""
+        return call("audio_state", {})
+
+    @reports_refusals
+    def scene_click(node: bagi_mcp.NodeRef, button: str | None = None) -> dict[str, Any]:
+        """Clicks a 3D node of the running app by name, at a point of the screen where it shows: {consumed, id, node, outputX, outputY, takenBy}."""
+        return call("scene_click", bagi_mcp.given(node=node, button=button))
+
+    @reports_refusals
+    def scene_pick(x: float, y: float) -> dict[str, Any]:
+        """The node under a point of the Viewport: {hit, id, node}. x and y are fractions 0 to 1 of the picture viewport_screenshot shows."""
+        return call("scene_pick", {"x": x, "y": y, "view": "viewport"})
+
+    @reports_refusals
     def click_at(x: float, y: float, space: str | None = None, button: str | None = None) -> dict[str, Any]:
         """Clicks a point of the running app, a scene object included. Refused while the scenes are edited.
 
@@ -509,7 +532,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, status, screenshot, ui_tree, ui_click, click_at, key_down, key_up, input_action, input_state, log_mark, log_since)
+    run = (play, stop, step, status, screenshot, audio_state, ui_tree, ui_click, ui_type, click_at, scene_click, scene_pick, key_down, key_up, input_action, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

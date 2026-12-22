@@ -1,5 +1,7 @@
 // Every tool of the MCP table is a method the editor registers. A file of its own: two of them come from editor widgets.
 
+#include <BECore/Audio/AudioControl.h>
+#include <BECore/Audio/AudioManager.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlJobsControl.h>
 #include <BECore/Control/ControlService.h>
@@ -18,7 +20,9 @@
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/SceneNodeControl.h>
+#include <BECore/Scene/ScenePickControl.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Scene/Spatial/SceneClickControl.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIControl.h>
 #include <BECore/Widgets/ContentDocuments.h>
@@ -50,6 +54,7 @@ namespace BECore::Tests {
         ContentDocuments documents;
         EditorDocuments panels;
         ViewportCaptureSlot viewport;
+        AudioManager audio;
         ControlService service;
         const auto scene = []() -> Scene* { return nullptr; };
         const auto editor = [] { return true; };
@@ -63,6 +68,9 @@ namespace BECore::Tests {
         RegisterSceneListsControl(service, scene, history, [] { return false; });
         RegisterScenePutControl(service, scene, [] { return false; }, history);
         RegisterSceneSaveControl(service, scene, []() -> ConfigManager* { return nullptr; });
+        RegisterScenePickControl(service, scene, [] { return false; });
+        RegisterSceneClickControl(service, scene);
+        RegisterAudioControl(service, audio);
         RegisterSceneUndoControl(service, scene, history, {&documents, &panels, editor});
         RegisterDocumentControl(service, documents, panels, editor);
         RegisterContentValidateControl(service, {scene, []() -> ConfigManager* { return nullptr; }, []() -> const TextureLibrary* { return nullptr; }, &documents, &panels, editor});

@@ -34,8 +34,8 @@ IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
 SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
 RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}}
-# The text arguments the C++ server adds when the client gave none; bagi_mcp.py sends the same ones from its own code
-DEFAULTS = {"doc_list": {"scope": "app"}}
+# The text arguments the C++ server adds when the client gave none; the Python tool sends the same ones from its own code
+DEFAULTS = {"doc_list": {"scope": "app"}, "scene_pick": {"view": "viewport"}}
 
 EXIT_FRESH = 0
 EXIT_STALE = 1
@@ -48,8 +48,9 @@ class ExportError(Exception):
 
 
 def slim_schema(schema: dict[str, Any]) -> dict[str, Any]:
-    """The schema without what a model reads at every connection and the C++ server ignores: the generated `title` keys, and for an optional
-    property the `null` alternative and `default: null` (an argument left out is the same call). A required property keeps its `null`
+    """The schema without what a model reads at every connection and the C++ server ignores: the generated `title` keys, for an optional
+    property the `null` alternative and `default: null` (an argument left out is the same call), and what JSON Schema already means without
+    it (`additionalProperties: true`, an `integer` alternative beside `number`). A required property keeps its `null`
     (`scene_move_node.parent`: null is the scene root)."""
     required = set(schema.get("required", []))
     slim = {key: value for key, value in schema.items() if key not in ("title", "properties")}
@@ -59,7 +60,9 @@ def slim_schema(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def _slim_property(prop: dict[str, Any], required: bool) -> dict[str, Any]:
-    slim = {key: value for key, value in prop.items() if key != "title"}
+    slim = {key: value for key, value in prop.items() if key != "title" and not (key == "additionalProperties" and value is True)}
+    if {"type": "number"} in slim.get("anyOf", ()):
+        slim["anyOf"] = [option for option in slim["anyOf"] if option != {"type": "integer"}]
     if required:
         return slim
     alternatives = slim.get("anyOf")

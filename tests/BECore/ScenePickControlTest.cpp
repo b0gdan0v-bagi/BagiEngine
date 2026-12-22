@@ -195,6 +195,19 @@ namespace BECore::Tests {
         EXPECT_EQ(PickPixel(210.0f, 410.0f).Text(), kMiss);
     }
 
+    TEST_F(ScenePickControlTest, TheViewportViewPicksTheLastDrawWhenTheScreenIsNotTheScene) {
+        Show("Main");
+        _onScreen = false;
+        const SceneNode& hud = Node("Main", "Hud");
+        const String at = Format(R"("x":{},"y":{})", 700.0f / kWidth, 50.0f / kHeight);
+
+        EXPECT_EQ(Call(Format(R"({{{},"view":"viewport"}})", at)).Text(), HitText(hud, "Hud"));
+        EXPECT_EQ(Call(Format(R"({{{},"view":null}})", at)).ErrorCode(), "not_screen_view") << "a null view reads as absent";
+        for (const StringView view : {StringView(R"("screen")"), StringView(R"("")"), StringView("1")}) {
+            EXPECT_EQ(Call(Format(R"({{{},"view":{}}})", at, view)).ErrorCode(), "invalid_params") << String(view).c_str();
+        }
+    }
+
     TEST_F(ScenePickControlTest, EachRefusalHasItsCode) {
         Show("Main");
 
