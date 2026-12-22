@@ -264,18 +264,16 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            const std::expected<PropertyValue, ControlError> value = target->document->Get(*address);
-            if (!value) {
-                call.Fail(value.error());
-                return;
-            }
-            call.Reply([&](JsonWriter& writer) {
+            call.TryReply([&](JsonWriter& writer) -> std::expected<void, ControlError> {
                 writer.BeginObject();
                 writer.Member("document", StringView(target->id));
                 writer.Member("path", StringView(address->path));
                 writer.Key("value");
-                WritePropertyValue(writer, *value);
+                if (auto written = target->document->WriteValue(*address, writer); !written) {
+                    return written;
+                }
                 writer.EndObject();
+                return {};
             });
         }
 

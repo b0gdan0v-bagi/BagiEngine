@@ -67,6 +67,9 @@ namespace BECore {
         /// The leaf value at @p address
         [[nodiscard]] virtual std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) = 0;
 
+        /// Writes the value `doc_get` answers for @p address: the leaf of Get(), unless the kind reads more than a leaf as one value
+        [[nodiscard]] virtual std::expected<void, ControlError> WriteValue(const ContentAddress& address, JsonWriter& writer);
+
         /// Writes the leaf at @p address by the write rules of a client (`SetClientProperty`); a refused write changes nothing
         [[nodiscard]] virtual std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) = 0;
 

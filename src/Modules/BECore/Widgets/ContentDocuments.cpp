@@ -94,6 +94,15 @@ namespace BECore {
         return EditResult::NothingToDo;
     }
 
+    std::expected<void, ControlError> ContentDocument::WriteValue(const ContentAddress& address, JsonWriter& writer) {
+        const std::expected<PropertyValue, ControlError> value = Get(address);
+        if (!value) {
+            return std::unexpected(value.error());
+        }
+        WritePropertyValue(writer, *value);
+        return {};
+    }
+
     std::expected<ContentDocument*, ControlError> ContentDocumentSource::Create(NewDocumentKind /*kind*/, StringView /*path*/) {
         return nullptr;
     }

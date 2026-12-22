@@ -7,6 +7,7 @@
 #include <BECore/Values/ValueLinkScope.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <Widgets/ConfigEditor/ConfigDeclarations.h>
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/Viewport/ViewportWidget.h>
@@ -305,7 +306,11 @@ namespace BECore {
         if (!_root) {
             return {};
         }
-        Object root{_root->node, _root->type, _makeRoot(), nullptr, {}};
+        // With the declarations the object holds: an edit may have changed them since the DOM was written, and a value is read under those
+        pugi::xml_document held;
+        const pugi::xml_node node = held.append_copy(_root->node);
+        ConfigDeclarations::WriteInto(TypedRef{_root->object.Get(), _root->type}, node);
+        Object root{node, _root->type, _makeRoot(), nullptr, {}};
         return LoadRoot(root, _lists);
     }
 
@@ -542,6 +547,8 @@ namespace BECore {
             LOG_WARNING("[ReflectedConfigDocument] The root of '{}' cannot be read again: {}", _stem, declared.error());
             return false;
         }
+        // A scope of its own: a `<context>` that is the field declares into it
+        const ValueLinkScope fieldScope(_stem);
         return LoadReflectedField(RefOf(object), field, text);
     }
 

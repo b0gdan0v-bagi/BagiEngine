@@ -168,7 +168,7 @@ namespace BECore {
         /// The element @p node as a new object of @p type
         static std::expected<Element, String> LoadElement(pugi::xml_node node, const TypeInfo& type);
 
-        /// Gives the open `ValueLinkScope` the `<context>` the values of the document may name, by reading the root again
+        /// Gives the open `ValueLinkScope` the `<context>` and `<formulas>` the document holds now, by reading the root again
         [[nodiscard]] std::expected<void, String> DeclareContext() const;
 
         /// Pushes what changed since the last capture as one step; nothing without a history

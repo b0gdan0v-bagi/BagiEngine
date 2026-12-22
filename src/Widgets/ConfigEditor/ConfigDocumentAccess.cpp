@@ -10,6 +10,7 @@
 #include <BECore/Widgets/ContentReferences.h>
 #include <BECore/Widgets/ContentSnapshot.h>
 #include <EASTL/algorithm.h>
+#include <Widgets/ConfigEditor/ConfigDeclarations.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSession.h>
 
 namespace BECore {
@@ -99,6 +100,20 @@ namespace BECore {
             return target;
         }
 
+        /// The declaration field the path names whole, if it names one
+        Optional<FieldRef> DeclarationOf(const ConfigTarget& target) {
+            if (target.object == nullptr || target.inner.segments.size() != 1 || target.inner.segments.front().kind != PathSegmentKind::Field) {
+                return std::nullopt;
+            }
+            const StringView name(target.inner.segments.front().text);
+            for (const FieldRef& field : TypeRegistry::GetInstance().AllFields(*target.object->type)) {
+                if (field.field->name == name && ConfigDeclarations::IsDeclaration(*field.field)) {
+                    return field;
+                }
+            }
+            return std::nullopt;
+        }
+
         std::expected<PropertyValue, ControlError> ReadTarget(const ConfigTarget& target) {
             if (target.object == nullptr || target.inner.segments.empty()) {
                 return Refuse(PropertyErrorCode::not_a_value, "the path names a list or an element, not a value");
@@ -148,6 +163,14 @@ namespace BECore {
                 }
             }
             if (const ReflectedConfigDocument::Object* root = document.GetRoot()) {
+                // Ahead of the root's own fields for the same reason: a declaration is read and put as an object, not in the form a file holds it
+                const TypedRef ref{root->object.Get(), root->type};
+                for (const FieldRef& field : TypeRegistry::GetInstance().AllFields(*root->type)) {
+                    if (ConfigDeclarations::IsDeclaration(*field.field) && serializer.BeginObject(field.field->name)) {
+                        ConfigDeclarations::ForEach(ref, field, [&serializer](StringView name, StringView text) { serializer.WriteAttribute(name, text); });
+                        serializer.EndObject();
+                    }
+                }
                 root->type->serialize(root->object.Get(), serializer);
             }
             serializer.Finish();
@@ -230,15 +253,25 @@ namespace BECore {
             }
             const TypedRef fresh{made.Get(), target.object->type};
 
-            const String wrapped = Format(R"({{"{}":{}}})", name, value.Raw());
-            JsonDeserializer reader;
-            reader.SetDiagnostics(DiagnosticsMode::Error);
-            reader.Load(StringView(wrapped));
-            field->field->load(OwnerOf(fresh, *field), reader);
-            reader.FinishLoad();
-            if (reader.HasErrors()) {
-                const DeserializeError& first = reader.GetErrors().front();
-                return RefuseParams(Format("{}.{}: the value does not read: {}: {}", LabelOf(target), name, first.path, first.errorMessage));
+            if (ConfigDeclarations::IsDeclaration(*field->field)) {
+                std::expected<void, String> read = ConfigDeclarations::Read(fresh, *field, value);
+                if (read) {
+                    read = ConfigDeclarations::Check(target.Ref(), *field, fresh);
+                }
+                if (!read) {
+                    return RefuseParams(Format("{}.{}: {}", LabelOf(target), name, read.error()));
+                }
+            } else {
+                const String wrapped = Format(R"({{"{}":{}}})", name, value.Raw());
+                JsonDeserializer reader;
+                reader.SetDiagnostics(DiagnosticsMode::Error);
+                reader.Load(StringView(wrapped));
+                field->field->load(OwnerOf(fresh, *field), reader);
+                reader.FinishLoad();
+                if (reader.HasErrors()) {
+                    const DeserializeError& first = reader.GetErrors().front();
+                    return RefuseParams(Format("{}.{}: the value does not read: {}: {}", LabelOf(target), name, first.path, first.errorMessage));
+                }
             }
             if (const auto writable = RequireWritable(*field->field, target.Ref(), fresh, LabelOf(target)); !writable) {
                 return std::unexpected(writable.error());
@@ -363,6 +396,15 @@ namespace BECore {
             return std::unexpected(target.error());
         }
         return ReadTarget(*target);
+    }
+
+    bool NamesConfigDeclaration(ConfigDocumentSession& session, StringView path) {
+        const auto document = RequireDocument(session);
+        if (!document) {
+            return false;
+        }
+        const auto target = Resolve(**document, path);
+        return target && DeclarationOf(*target).has_value();
     }
 
     std::expected<void, ControlError> WriteConfigValue(ConfigDocumentSession& session, StringView path, const PropertyValue& value) {
@@ -510,6 +552,12 @@ namespace BECore {
         }
         if (target->inner.segments.empty()) {
             WriteElement(target->Element(), writer);
+            return {};
+        }
+        if (const Optional<FieldRef> declaration = DeclarationOf(*target)) {
+            writer.BeginObject();
+            ConfigDeclarations::ForEach(target->Ref(), *declaration, [&writer](StringView name, StringView text) { writer.Member(name, text); });
+            writer.EndObject();
             return {};
         }
         const std::expected<PropertyValue, ControlError> leaf = ReadTarget(*target);

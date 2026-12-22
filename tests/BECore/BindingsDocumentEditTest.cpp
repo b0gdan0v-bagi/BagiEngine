@@ -59,6 +59,10 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(Open(kDemoFile));
         }
 
+        ControlReply Put(StringView document, StringView path, StringView value) {
+            return Call("doc_put", Format(R"({{"document":"{}","path":"{}","value":{}}})", document, path, value));
+        }
+
         String _demo;
         String _sample;
     };
@@ -130,15 +134,81 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(File(kDemoFile)), _demo);
     }
 
-    TEST_F(BindingsDocumentEditTest, TheContextAndTheFormulasAreNeitherReadNorReplacedByPathAndTheRulesStayEditable) {
-        // Their reflection is by accessor (a `<context>` is attributes, `<formulas>` link against the scope of the load): they hold no member a path can name
-        EXPECT_EQ(Get(kDemo, "context"), "not_a_value");
-        EXPECT_EQ(Get(kDemo, "formulas"), "not_a_value");
-        EXPECT_FALSE(Call("doc_put", Format(R"({{"document":"{}","path":"context","value":{{"ui":"BindingUi"}}}})", kDemo)).IsOk());
-        EXPECT_FALSE(Call("doc_put", Format(R"({{"document":"{}","path":"formulas","value":[{{"name":"f","expr":"1 == 1"}}]}})", kDemo)).IsOk());
+    TEST_F(BindingsDocumentEditTest, TheContextIsAnObjectOfLevelToTypeThatAPutReplacesInItsOrderAndAnUndoTakesBack) {
+        EXPECT_EQ(Get(kDemo, "context"), R"({"ui":"BindingUi","flash":"AnimationPlayerComponent"})");
+        EXPECT_NE(RawOf(Call("doc_snapshot", Format(R"({{"document":"{}"}})", kDemo)).Result(), "value").find(R"("context":{"ui":"BindingUi","flash":"AnimationPlayerComponent"})"), String::npos);
+        EXPECT_EQ(Get(kDemo, "context.ui"), "not_found") << "a level is no leaf of its own";
+
+        constexpr StringView kWider = R"({"ui":"BindingUi","flash":"AnimationPlayerComponent","again":"AnimationPlayerComponent"})";
+        const ControlReply put = Put(kDemo, "context", kWider);
+        ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+        EXPECT_EQ(Get(kDemo, "context"), String(kWider));
+        EXPECT_EQ(RawOf(Put(kDemo, "context", kWider).Result(), "changed"), "false");
+        ASSERT_TRUE(Save(kDemo).IsOk());
+
+        const String saved = ReadFile(File(kDemoFile));
+        EXPECT_NE(saved.find(R"(<level name="again" type="AnimationPlayerComponent")"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("<!-- The game side"), String::npos) << "the comments stay";
+        const auto linked = Link(saved);
+        ASSERT_TRUE(linked.has_value()) << (linked.has_value() ? "" : linked.error().front().c_str());
+        EXPECT_EQ((*linked)->levels.Size(), 3u);
+
+        ASSERT_TRUE(Call("undo", Format(R"({{"document":"{}"}})", kDemo)).IsOk());
+        EXPECT_EQ(Get(kDemo, "context"), R"({"ui":"BindingUi","flash":"AnimationPlayerComponent"})");
+    }
+
+    TEST_F(BindingsDocumentEditTest, TheFormulasAreCheckedAgainstTheContextTheDocumentHoldsThroughAPutAnUndoAndARedo) {
+        EXPECT_EQ(Get(kDemo, "formulas"), "{}");
+        ASSERT_TRUE(Put(kDemo, "context", R"({"ui":"BindingUi","flash":"AnimationPlayerComponent","again":"AnimationPlayerComponent"})").IsOk());
+        // Neither is saved: the level the formulas read is in the document alone
+        constexpr StringView kFormulas = R"({"doubled":"again.speed * 2","fast":"doubled > 2"})";
+        const ControlReply put = Put(kDemo, "formulas", kFormulas);
+        ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+        ASSERT_TRUE(Call("undo", Format(R"({{"document":"{}"}})", kDemo)).IsOk());
+        EXPECT_EQ(Get(kDemo, "formulas"), "{}");
+        ASSERT_TRUE(Call("redo", Format(R"({{"document":"{}"}})", kDemo)).IsOk());
+        EXPECT_EQ(Get(kDemo, "formulas"), String(kFormulas));
+
+        const ControlReply refused = Put(kDemo, "context", R"({"ui":"BindingUi","flash":"AnimationPlayerComponent"})");
+        EXPECT_EQ(refused.ErrorCode(), "invalid_params");
+        EXPECT_NE(refused.ErrorMessage().find("doubled"), String::npos) << "the formulas read the level: " << refused.ErrorMessage().c_str();
 
         ASSERT_TRUE(Save(kDemo).IsOk());
-        EXPECT_EQ(ReadFile(File(kDemoFile)), _demo) << "a refused put leaves the file as it was";
+        const String saved = ReadFile(File(kDemoFile));
+        EXPECT_NE(saved.find(R"(<formula name="doubled" expr="again.speed * 2")"), String::npos) << saved.c_str();
+        const auto linked = Link(saved);
+        EXPECT_TRUE(linked.has_value()) << (linked.has_value() ? "" : linked.error().front().c_str());
+
+        const ControlReply cleared = Put(kDemo, "formulas", "{}");
+        ASSERT_TRUE(cleared.IsOk()) << cleared.ErrorMessage().c_str();
+        ASSERT_TRUE(Save(kDemo).IsOk());
+        EXPECT_EQ(ReadFile(File(kDemoFile)).find("<formula"), String::npos) << ReadFile(File(kDemoFile)).c_str();
+    }
+
+    TEST_F(BindingsDocumentEditTest, AContextOrAFormulaThatBreaksTheRulesIsRefusedAndTheFileIsUntouched) {
+        const auto refusal = [this](StringView path, StringView value) {
+            const ControlReply reply = Put(kDemo, path, value);
+            EXPECT_EQ(reply.ErrorCode(), "invalid_params") << String(value).c_str();
+            return reply.ErrorMessage();
+        };
+        EXPECT_NE(refusal("context", R"({"ui":"NoSuchType"})").find("NoSuchType"), String::npos);
+        refusal("context", R"(["BindingUi"])");
+        refusal("context", R"({"ui":1})");
+        refusal("formulas", R"({"two words":"1 + 1"})");
+        EXPECT_NE(refusal("formulas", R"({"f":"nobody.speed"})").find("nobody"), String::npos);
+        ASSERT_TRUE(Put(kDemo, "formulas", R"({"two":"1 + 1"})").IsOk());
+        EXPECT_NE(refusal("context", "{}").find("context"), String::npos) << "formulas are not read without a context";
+        ASSERT_TRUE(Call("undo", Format(R"({{"document":"{}"}})", kDemo)).IsOk());
+
+        // What only the link knows is the save's to refuse: a rule calls a level that went
+        ASSERT_TRUE(Put(kDemo, "context", R"({"ui":"BindingUi"})").IsOk());
+        const ControlReply refused = Save(kDemo);
+        EXPECT_EQ(refused.ErrorCode(), "save_failed");
+        EXPECT_NE(refused.ErrorMessage().find("flash"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_EQ(ReadFile(File(kDemoFile)), _demo);
+    }
+
+    TEST_F(BindingsDocumentEditTest, ASaveOfAnEditedRuleKeepsTheContextAsWritten) {
         ASSERT_TRUE(Set(kDemo, "machines[0].states[0].transitions[0].when", R"("true")").IsOk());
         ASSERT_TRUE(Save(kDemo).IsOk());
         const String saved = ReadFile(File(kDemoFile));

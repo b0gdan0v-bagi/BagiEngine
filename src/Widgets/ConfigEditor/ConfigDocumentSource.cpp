@@ -67,6 +67,16 @@ namespace BECore {
             return ReadConfigValue(Session(), address.path);
         }
 
+        [[nodiscard]] std::expected<void, ControlError> WriteValue(const ContentAddress& address, JsonWriter& writer) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return taken;
+            }
+            if (NamesConfigDeclaration(Session(), address.path)) {
+                return WriteConfigSnapshot(Session(), address.path, writer);
+            }
+            return ContentDocument::WriteValue(address, writer);
+        }
+
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override {
             if (auto taken = RequirePathAddress(address); !taken) {
                 return taken;
