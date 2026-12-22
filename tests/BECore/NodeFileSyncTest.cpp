@@ -466,6 +466,25 @@ namespace BECore::Tests {
             EXPECT_EQ(Written(), untouched);
         }
 
+        TEST_F(NodeFileSyncTest, ARestartOfTheRunTakesTheFilesThatChangedIntoTheScenesOfItsStart) {
+            const String untouched = Written();
+            PlaySession& session = CoreManager::GetPlaySession();
+            session.Play(false);
+            const SceneStateSnapshot runStart = SceneStateSnapshot::Capture(*_manager);
+            WriteBadge({.x = kNewX});
+            EXPECT_EQ(_sync.Apply(), kBadgeInstances);
+
+            session.RestartRun(runStart);
+            _sync.Update();
+
+            EXPECT_EQ(XOf(Node("One")), kNewX);
+            EXPECT_EQ(Written(), untouched);
+            session.Stop();
+            _sync.Update();
+            EXPECT_EQ(XOf(Node("One")), kNewX);
+            EXPECT_EQ(Written(), untouched);
+        }
+
         TEST_F(NodeFileSyncTest, AChangeRevertedDuringAPlayLeavesTheRestoredScenesAsTheyWere) {
             const String untouched = Written();
             PlaySession& session = CoreManager::GetPlaySession();

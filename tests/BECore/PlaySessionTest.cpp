@@ -310,6 +310,38 @@ namespace BECore::Tests {
         EXPECT_TRUE(CoreManager::GetPause().IsPaused());
     }
 
+    TEST_F(PlaySessionTest, ARestartOfTheRunBringsBackItsStartAndTheStopStillTheScenesOfThePlay) {
+        _session.BeginEditing();
+        _session.Play(true);
+        MoveToX(Transform(), kPlayedX);
+        const SceneStateSnapshot runStart = SceneStateSnapshot::Capture(*_manager);
+        MoveToX(Transform(), kStoppingX);
+        CoreManager::GetUIVars().Set("score"_intern, "7");
+        ASSERT_TRUE(History().RenameNode(Main(), Node(), "Played"_intern));
+
+        _session.RestartRun(runStart);
+
+        EXPECT_EQ(_session.GetState(), PlayState::Play);
+        EXPECT_FALSE(_session.IsRestarting());
+        EXPECT_TRUE(_session.IsSaveBlocked());
+        EXPECT_FLOAT_EQ(Transform().GetPosition2D().x, kPlayedX);
+        EXPECT_FALSE(CoreManager::GetUIVars().Has("score"_intern));
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 0u) << "the steps of the run name what it threw away";
+
+        _session.Stop();
+        EXPECT_FLOAT_EQ(Transform().GetPosition2D().x, kAuthoredX);
+    }
+
+    TEST_F(PlaySessionTest, NoRunIsRestartedWhileTheScenesAreEdited) {
+        const SceneStateSnapshot runStart = SceneStateSnapshot::Capture(*_manager);
+        _session.BeginEditing();
+        MoveToX(Transform(), kPlayedX);
+
+        _session.RestartRun(runStart);
+
+        EXPECT_FLOAT_EQ(Transform().GetPosition2D().x, kPlayedX);
+    }
+
     TEST_F(PlaySessionTest, TheGameGetsNoInputWhileEditingOrPaused) {
         _session.BeginEditing();
         EXPECT_TRUE(_session.DropsGameInput());

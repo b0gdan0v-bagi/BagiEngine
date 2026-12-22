@@ -1,10 +1,12 @@
 #pragma once
 
 #include <Apps/IApp.h>
+#include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Strings.h>
+#include <BECore/Types/Types.h>
 
 namespace BECore::Player {
 
@@ -25,6 +27,9 @@ namespace BECore::Player {
         PoolString GetSceneName() const override;
         /// A project is data: whichever scene is being edited is the one to try
         bool PlaysOpenScene() const override;
+        void Start() override;
+        void Stop() override;
+        /// Starts the run again: every loaded scene comes back as Start() found it, the one then shown included
         void Reset() override;
 
         /// Shows the loaded scene @p name; an unknown one is an error of the log and changes nothing. What a binding calls
@@ -39,6 +44,7 @@ namespace BECore::Player {
     private:
         PoolString _name;
         PoolString _startScene;
+        Optional<SceneStateSnapshot> _runStart;  // holds a value from a Start() until its Stop()
     };
 
 }  // namespace BECore::Player

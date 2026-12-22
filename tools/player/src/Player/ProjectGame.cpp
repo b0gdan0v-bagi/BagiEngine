@@ -1,5 +1,6 @@
 #include "ProjectGame.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneManager.h>
@@ -42,8 +43,20 @@ namespace BECore::Player {
         return true;
     }
 
+    void ProjectGame::Start() {
+        if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
+            _runStart = SceneStateSnapshot::Capture(*scenes);
+        }
+    }
+
+    void ProjectGame::Stop() {
+        _runStart.reset();
+    }
+
     void ProjectGame::Reset() {
-        CoreManager::GetSceneManager().SetActiveScene(_startScene);
+        if (_runStart) {
+            CoreManager::GetPlaySession().RestartRun(*_runStart);
+        }
     }
 
     void ProjectGame::ShowScene(PoolString name) {

@@ -242,7 +242,8 @@ namespace BECore {
     }
 
     void NodeFileSync::OnScenesWillRestore() {
-        if (CoreManager::GetPlaySession().IsStopping()) {
+        const PlaySession& session = CoreManager::GetPlaySession();
+        if (session.IsStopping() || session.IsRestarting()) {
             // The scenes come back as made from these; the request after the restore takes the files into them
             _images.Take(eastl::move(_imagesAtPlay));
         }

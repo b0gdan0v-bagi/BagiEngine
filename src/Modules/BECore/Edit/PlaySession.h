@@ -64,9 +64,24 @@ namespace BECore {
         /// Ends a Play that Play() began: stops the game and brings the scenes back as they were. Nothing for any other state
         void Stop();
 
+        /**
+         * @brief Starts a running game over while the session stays in Play: what a Stop() ends is ended and the scenes come back as @p runStart
+         *
+         * The edits of the run in the scene history go with it, and what the session captured at Play() stays for its Stop(). Nothing unless playing.
+         * Called between the parts of a frame, as Stop().
+         *
+         * @param runStart The host's capture of the scenes when its game started
+         */
+        void RestartRun(const SceneStateSnapshot& runStart);
+
         /// Inside Stop(). A ScenesWillRestoreEvent sent at another time replaces objects with no Stop: the session and its snapshot go on
         [[nodiscard]] bool IsStopping() const {
             return _stopping;
+        }
+
+        /// Inside RestartRun(): the replaced objects and what was done to them are thrown away, as by a Stop, and the Play goes on
+        [[nodiscard]] bool IsRestarting() const {
+            return _restarting;
         }
 
         /// Play() at the next ApplyRequests(); the latest request wins
@@ -104,6 +119,7 @@ namespace BECore {
         PlayState _state = PlayState::Play;
         bool _shownByEditor = false;
         bool _stopping = false;  // inside Stop(), whose events and host must not start or end another Play
+        bool _restarting = false;
     };
 
 }  // namespace BECore
