@@ -7,7 +7,7 @@ the running program (LuauHost/ScriptGuide.h), so they name what this app really 
 from pathlib import Path
 from typing import Any, Callable
 
-from bagi_guide import without_keywords
+from bagi_guide import load, without_keywords
 
 GUIDE_FILE = Path(__file__).resolve().parent / "guide" / "scripts.md"
 
@@ -19,4 +19,4 @@ def script_guide(call: Call, type: str = "") -> str:
     text = call("script_guide", {"type": type})["text"]
     if type:
         return text
-    return f"{without_keywords(GUIDE_FILE.read_text(encoding='utf-8').strip())}\n\n{text}"
+    return f"{without_keywords(load(GUIDE_FILE))}\n\n{text}"

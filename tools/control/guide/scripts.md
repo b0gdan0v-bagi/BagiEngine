@@ -112,6 +112,20 @@ An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/
 
 A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is skipped with an error in the log.
 
+## A settings screen: the controls
+<!-- keywords: settings screen, toggle, slider, text field, name field, options menu -->
+
+A name field, a sound toggle, a volume slider and a greeting, as elements of the canvas on the node `Screen`. Add each entry of the list with `scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", value=...)`. Where that tool takes no `value`, add the entries to `elements` of the canvas in the snapshot of `scene_snapshot(node="Screen")` and give it to `scene_put`. The script of the next recipe stores what the toggle and the slider ask for.
+
+<!-- include: tools/control/guide/settings-screen.json -->
+
+## A settings screen: the script
+<!-- keywords: settings script, SetSound, SetVolume, SaveName, default values -->
+
+Write it with `script_write(path="assets/scripts/settings.luau", text=...)`, add a `ScriptComponent` to the node `Screen` and set its `script` to that path. A toggle and a slider send the value the person asks for and keep none; the text field writes `name` itself. The values last until Play stops.
+
+<!-- include: tools/control/guide/settings-screen.luau -->
+
 ## A worked mechanic
 <!-- keywords: worked example, mechanic, write a luau script, clicker, score -->
 
