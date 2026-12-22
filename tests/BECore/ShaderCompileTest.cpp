@@ -1,5 +1,6 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/File/File.h>
+#include <BECore/Renderer/Shader/CompiledShader.h>
 #include <BECore/Renderer/Shader/ShaderCompile.h>
 #include <BECore/Renderer/Shader/ShaderForms.h>
 #include <BECore/Renderer/Shader/ShaderReflection.h>
@@ -75,6 +76,27 @@ namespace BECore::Tests {
         const String wgslFragment = Text(Blob(blobs, ShaderForm::Wgsl, ShaderStage::Fragment));
         EXPECT_NE(wgslVertex.find("fn vsMain"), String::npos) << wgslVertex.c_str();
         EXPECT_NE(wgslFragment.find("fn fsMain"), String::npos) << wgslFragment.c_str();
+    }
+
+    // Sprite2D.slangh has semantics whose indices are not its locations, which slangc alone numbers the WGSL inputs by
+    TEST(ShaderCompileTest, TheWgslFormReadsItsVerticesAtTheLocationsOfTheOtherForms) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        const TestTempFolder work("ShaderCompileTest");
+        ShaderCompileRequest request = MakeEngineShaderRequest(ShippedDescriptor("SpriteFlash"), work.PathOf("."));
+        request.forms = {ShaderForm::Wgsl};
+        const auto compiled = CompileShader("SpriteFlash", request);
+        const CompiledShader& shader = Require(compiled);
+
+        const String wgsl = Text(Blob(shader.blobs, ShaderForm::Wgsl, ShaderStage::Vertex));
+        const size_t inputs = wgsl.find("struct vertexInput");
+        ASSERT_NE(inputs, String::npos) << wgsl.c_str();
+        const String members = wgsl.substr(inputs, wgsl.find('}', inputs) - inputs);
+        // By the name the source gives the input, which slangc keeps with a number behind it
+        const Array<Pair<StringView, uint32_t>, 5> expected{{{"position_", 0}, {"color_", 1}, {"uv_", 2}, {"bounds_", 3}, {"values_", 4}}};
+        for (const auto& [name, location] : expected) {
+            const String declared = Format("@location({}) {}", location, name);
+            EXPECT_NE(members.find(declared), String::npos) << declared.c_str() << " in " << members.c_str();
+        }
     }
 
     TEST(ShaderCompileTest, SdlSpirvTakesTheBindingLayoutOfItsStage) {

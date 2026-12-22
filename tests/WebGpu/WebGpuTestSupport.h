@@ -15,6 +15,9 @@
 
 namespace BECore::Tests {
 
+    /// What the shared cases take for the frames a GPU may still be drawing: the browser says nothing of how many it has queued
+    inline constexpr uint32_t kWebGpuFramesInFlight = 2;
+
     /// The backend as the active renderer, which is what picks its loader
     class ActiveWebGpuRenderer {
     public:
@@ -80,6 +83,11 @@ namespace BECore::Tests {
     /// The stored bytes of a level of an RGBA8 texture of @p width x @p height texels at that level, the top row first
     inline PixelBuffer ReadWebGpuPixels(WebGpuRendererBackend& backend, WGPUTexture texture, uint32_t level, uint32_t width, uint32_t height) {
         return {width, height, ReadWebGpuLevel(backend, texture, level, width * static_cast<uint32_t>(kPixelChannels), height, {width, height, 1})};
+    }
+
+    /// The pixels of a render target of @p backend as the frames submitted so far left it
+    inline PixelBuffer ReadWebGpuTarget(WebGpuRendererBackend& backend, const IRenderTarget& target) {
+        return ReadWebGpuPixels(backend, static_cast<const WebGpuRenderTarget&>(target).GetTexture(), 0, target.GetWidth(), target.GetHeight());
     }
 
     /// The device reports an error some time after the call that made it, so @p backend waits for its queue first. The count runs over the

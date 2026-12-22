@@ -87,6 +87,10 @@ namespace BECore {
         [[nodiscard]] bool IsOwnedBy(const WebGpuResources& resources) const {
             return _image && _image->IsOwnedBy(resources);
         }
+        /// Of the image the view is of (WebGpuImage::serial), 0 for a texture that failed
+        [[nodiscard]] uint64_t GetImageSerial() const {
+            return _image ? _image->GetSerial() : 0;
+        }
 
     private:
         PoolString _path;

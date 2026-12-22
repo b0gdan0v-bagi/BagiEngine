@@ -20,6 +20,14 @@ namespace BECore {
         }
     };
 
+    // For a buffer that nothing outside its owner holds: its memory goes at once
+    struct WebGpuBufferDestroyer {
+        void operator()(WGPUBuffer buffer) const {
+            wgpuBufferDestroy(buffer);
+            wgpuBufferRelease(buffer);
+        }
+    };
+
     using WebGpuBindGroupLayoutPtr = UniquePtr<WGPUBindGroupLayoutImpl, WebGpuReleaser<&wgpuBindGroupLayoutRelease>>;
     using WebGpuBindGroupPtr = UniquePtr<WGPUBindGroupImpl, WebGpuReleaser<&wgpuBindGroupRelease>>;
     using WebGpuBufferPtr = UniquePtr<WGPUBufferImpl, WebGpuReleaser<&wgpuBufferRelease>>;
@@ -27,9 +35,12 @@ namespace BECore {
     using WebGpuCommandEncoderPtr = UniquePtr<WGPUCommandEncoderImpl, WebGpuReleaser<&wgpuCommandEncoderRelease>>;
     using WebGpuDevicePtr = UniquePtr<WGPUDeviceImpl, WebGpuReleaser<&wgpuDeviceRelease>>;
     using WebGpuInstancePtr = UniquePtr<WGPUInstanceImpl, WebGpuReleaser<&wgpuInstanceRelease>>;
+    using WebGpuOwnBufferPtr = UniquePtr<WGPUBufferImpl, WebGpuBufferDestroyer>;
+    using WebGpuPipelineLayoutPtr = UniquePtr<WGPUPipelineLayoutImpl, WebGpuReleaser<&wgpuPipelineLayoutRelease>>;
     using WebGpuQueuePtr = UniquePtr<WGPUQueueImpl, WebGpuReleaser<&wgpuQueueRelease>>;
     using WebGpuRenderPassPtr = UniquePtr<WGPURenderPassEncoderImpl, WebGpuReleaser<&wgpuRenderPassEncoderRelease>>;
     using WebGpuRenderPipelinePtr = UniquePtr<WGPURenderPipelineImpl, WebGpuReleaser<&wgpuRenderPipelineRelease>>;
+    using WebGpuSamplerPtr = UniquePtr<WGPUSamplerImpl, WebGpuReleaser<&wgpuSamplerRelease>>;
     using WebGpuShaderModulePtr = UniquePtr<WGPUShaderModuleImpl, WebGpuReleaser<&wgpuShaderModuleRelease>>;
     using WebGpuSurfacePtr = UniquePtr<WGPUSurfaceImpl, WebGpuReleaser<&wgpuSurfaceRelease>>;
     using WebGpuTexturePtr = UniquePtr<WGPUTextureImpl, WebGpuTextureDestroyer>;

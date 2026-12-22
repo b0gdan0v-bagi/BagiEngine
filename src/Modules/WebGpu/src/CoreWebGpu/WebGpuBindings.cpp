@@ -1,0 +1,161 @@
+#include "WebGpuBindings.h"
+
+namespace BECore {
+
+    namespace {
+
+        constexpr uint32_t kFrameBinding = 0;
+        constexpr uint32_t kDrawBinding = 2;
+        constexpr uint32_t kBindingsPerSlot = 2;  // the texture and its sampler
+        // How long a group of textures that no draw asks for is kept
+        constexpr uint64_t kKeptFrames = 60;
+        // What a key of group 0 gives each of its parts
+        constexpr uint32_t kKeyPartBits = 16;
+
+        uint64_t LayoutKey(uint32_t frameSize, uint32_t drawSize) {
+            return uint64_t{frameSize} | (uint64_t{drawSize} << kKeyPartBits);
+        }
+
+    }  // namespace
+
+    size_t WebGpuBindings::SerialsHash::operator()(const Array<uint64_t, kMaxTextureSlots>& serials) const {
+        constexpr uint64_t kPrime = 1099511628211ull;
+        uint64_t hash = 0;
+        for (const uint64_t serial : serials) {
+            hash = (hash ^ serial) * kPrime;
+        }
+        return static_cast<size_t>(hash ^ (hash >> 32));
+    }
+
+    void WebGpuBindings::Initialize(WGPUDevice device) {
+        _device = device;
+        WGPUSamplerDescriptor descriptor = WGPU_SAMPLER_DESCRIPTOR_INIT;
+        descriptor.magFilter = WGPUFilterMode_Linear;
+        descriptor.minFilter = WGPUFilterMode_Linear;
+        descriptor.mipmapFilter = WGPUMipmapFilterMode_Linear;
+        _sampler.reset(wgpuDeviceCreateSampler(device, &descriptor));  // the address modes of the default clamp to the edge
+    }
+
+    void WebGpuBindings::Destroy() {
+        _textureGroups.clear();
+        _constantsGroups.clear();
+        _constantsLayouts.clear();
+        _textureLayouts = {};
+        _sampler.reset();
+        _device = nullptr;
+    }
+
+    void WebGpuBindings::BeginFrame() {
+        ++_frame;
+        for (auto group = _textureGroups.begin(); group != _textureGroups.end();) {
+            group = _frame - group->second.usedIn > kKeptFrames ? _textureGroups.erase(group) : eastl::next(group);
+        }
+    }
+
+    WGPUBindGroupLayout WebGpuBindings::GetConstantsLayout(uint32_t frameSize, uint32_t drawSize) {
+        WebGpuBindGroupLayoutPtr& layout = _constantsLayouts[LayoutKey(frameSize, drawSize)];
+        if (!layout) {
+            Array<WGPUBindGroupLayoutEntry, kConstantsSlotCount> entries{};
+            size_t count = 0;
+            const auto add = [&entries, &count](uint32_t binding, uint32_t size) {
+                if (size == 0) {
+                    return;
+                }
+                WGPUBindGroupLayoutEntry entry = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
+                entry.binding = binding;
+                entry.visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+                entry.buffer.type = WGPUBufferBindingType_Uniform;
+                entry.buffer.hasDynamicOffset = 1;
+                entry.buffer.minBindingSize = size;
+                entries[count++] = entry;
+            };
+            add(kFrameBinding, frameSize);
+            add(kDrawBinding, drawSize);
+            WGPUBindGroupLayoutDescriptor descriptor = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+            descriptor.entryCount = count;
+            descriptor.entries = entries.data();
+            layout.reset(wgpuDeviceCreateBindGroupLayout(_device, &descriptor));
+        }
+        return layout.get();
+    }
+
+    WGPUBindGroupLayout WebGpuBindings::GetTextureLayout(uint32_t count) {
+        ASSERT(count > 0 && count <= kMaxTextureSlots);
+        WebGpuBindGroupLayoutPtr& layout = _textureLayouts[count];
+        if (!layout) {
+            Array<WGPUBindGroupLayoutEntry, kMaxTextureSlots * kBindingsPerSlot> entries{};
+            for (uint32_t slot = 0; slot < count; ++slot) {
+                WGPUBindGroupLayoutEntry texture = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
+                texture.binding = slot * kBindingsPerSlot;
+                texture.visibility = WGPUShaderStage_Fragment;
+                texture.texture.sampleType = WGPUTextureSampleType_Float;
+                texture.texture.viewDimension = WGPUTextureViewDimension_2D;
+                WGPUBindGroupLayoutEntry sampler = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
+                sampler.binding = slot * kBindingsPerSlot + 1;
+                sampler.visibility = WGPUShaderStage_Fragment;
+                sampler.sampler.type = WGPUSamplerBindingType_Filtering;
+                entries[slot * kBindingsPerSlot] = texture;
+                entries[slot * kBindingsPerSlot + 1] = sampler;
+            }
+            WGPUBindGroupLayoutDescriptor descriptor = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+            descriptor.entryCount = static_cast<size_t>(count) * kBindingsPerSlot;
+            descriptor.entries = entries.data();
+            layout.reset(wgpuDeviceCreateBindGroupLayout(_device, &descriptor));
+        }
+        return layout.get();
+    }
+
+    WGPUBindGroup WebGpuBindings::FindConstantsGroup(uint32_t frameSize, uint32_t drawSize, const WebGpuRingRange& frame, const WebGpuRingRange& draw) {
+        const uint32_t framePage = frameSize != 0 ? frame.page : 0;
+        const uint32_t drawPage = drawSize != 0 ? draw.page : 0;
+        const uint64_t key = LayoutKey(frameSize, drawSize) | (uint64_t{framePage} << (2 * kKeyPartBits)) | (uint64_t{drawPage} << (3 * kKeyPartBits));
+        WebGpuBindGroupPtr& group = _constantsGroups[key];
+        if (!group) {
+            Array<WGPUBindGroupEntry, kConstantsSlotCount> entries{};
+            size_t count = 0;
+            const auto add = [&entries, &count](uint32_t binding, uint32_t size, const WebGpuRingRange& range) {
+                if (size == 0) {
+                    return;
+                }
+                WGPUBindGroupEntry entry = WGPU_BIND_GROUP_ENTRY_INIT;
+                entry.binding = binding;
+                entry.buffer = range.buffer;
+                entry.size = size;
+                entries[count++] = entry;
+            };
+            add(kFrameBinding, frameSize, frame);
+            add(kDrawBinding, drawSize, draw);
+            WGPUBindGroupDescriptor descriptor = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+            descriptor.layout = GetConstantsLayout(frameSize, drawSize);
+            descriptor.entryCount = count;
+            descriptor.entries = entries.data();
+            group.reset(wgpuDeviceCreateBindGroup(_device, &descriptor));
+        }
+        return group.get();
+    }
+
+    WGPUBindGroup WebGpuBindings::FindTextureGroup(const Textures& textures) {
+        TextureGroup& found = _textureGroups[textures.serials];
+        found.usedIn = _frame;
+        if (!found.group) {
+            Array<WGPUBindGroupEntry, kMaxTextureSlots * kBindingsPerSlot> entries{};
+            for (uint32_t slot = 0; slot < textures.count; ++slot) {
+                WGPUBindGroupEntry texture = WGPU_BIND_GROUP_ENTRY_INIT;
+                texture.binding = slot * kBindingsPerSlot;
+                texture.textureView = textures.views[slot];
+                WGPUBindGroupEntry sampler = WGPU_BIND_GROUP_ENTRY_INIT;
+                sampler.binding = slot * kBindingsPerSlot + 1;
+                sampler.sampler = _sampler.get();
+                entries[slot * kBindingsPerSlot] = texture;
+                entries[slot * kBindingsPerSlot + 1] = sampler;
+            }
+            WGPUBindGroupDescriptor descriptor = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+            descriptor.layout = GetTextureLayout(textures.count);
+            descriptor.entryCount = static_cast<size_t>(textures.count) * kBindingsPerSlot;
+            descriptor.entries = entries.data();
+            found.group.reset(wgpuDeviceCreateBindGroup(_device, &descriptor));
+        }
+        return found.group.get();
+    }
+
+}  // namespace BECore

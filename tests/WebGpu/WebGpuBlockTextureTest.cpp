@@ -2,6 +2,7 @@
 #include <BECore/Renderer/BlockImage.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/GpuBlockCases.h>
 #include <CoreSDL/ImageLoadJob.h>
 #include <CoreWebGpu/WebGpuTexture.h>
 #include <WebGpu/WebGpuTestSupport.h>
@@ -16,8 +17,31 @@ namespace BECore::Tests {
         constexpr const char* kFlatPicture = "/cooked_sample/flat.png";
         constexpr uint32_t kPictureSide = 64;
         constexpr uint32_t kSide = 32;
+        const Color kBackground{10, 20, 30, 255};
+
+        IntrusivePtr<ITexture> Upload(WebGpuRendererBackend& backend, PoolString path, const TextureImage& image) {
+            if (const BlockImage* blocks = std::get_if<BlockImage>(&image)) {
+                return backend.CreateFileTexture(path, *blocks);
+            }
+            const RgbaLevels& rgba = std::get<RgbaLevels>(image);
+            return backend.CreateFileTexture(path, rgba.image.pixels.data(), rgba.chain);
+        }
+
+        PixelBuffer DrawCorner(WebGpuRendererBackend& backend, ITexture& texture, float side) {
+            return CaptureFrame(backend, kBackground, [&] { backend.DrawTexture(texture, nullptr, 0.0f, 0.0f, side, side); });
+        }
 
     }  // namespace
+
+    TEST(WebGpuBlockTextureTest, TheBlocksOfACookedPictureDrawAsThePictureInEveryFormatOfTheDevice) {
+        EngineEnvironment::EnsureCoreServices();
+        WithWebGpuBackend(kBlockFrameSide, kBlockFrameSide, [](WebGpuRendererBackend& backend) {
+            const auto samples = [&backend](TextureBlockFormat format) { return backend.SamplesBlockFormat(format); };
+            const auto upload = [&backend](PoolString path, const TextureImage& image) { return Upload(backend, path, image); };
+            const auto draw = [&backend](ITexture& texture, float side) { return DrawCorner(backend, texture, side); };
+            ExpectBlockFormatsDraw({backend, samples, upload, draw}, kPicture, kFlatPicture);
+        });
+    }
 
     TEST(WebGpuBlockTextureTest, TheBlocksOfACookedPictureAreTheLevelsOfTheTextureInEveryFormatOfTheDevice) {
         EngineEnvironment::EnsureCoreServices();

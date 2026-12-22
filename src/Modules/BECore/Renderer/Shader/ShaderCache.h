@@ -10,8 +10,9 @@
 
 namespace BECore {
 
-    /// Bumped with `kShaderBinaryVersion` and whenever a flag of `ShaderForms.h` changes: the tools' arguments are not part of the key
-    inline constexpr uint32_t kShaderCacheFormat = 3;
+    /// Bumped with `kShaderBinaryVersion`, whenever a flag of `ShaderForms.h` changes and when a tool's output is rewritten another way: neither
+    /// the tools' arguments nor that rewrite are part of the key
+    inline constexpr uint32_t kShaderCacheFormat = 5;
 
     /// Names the folder of the cache, over the default one (a test or a build machine keeps its own)
     inline constexpr StringView kShaderCacheEnvironmentVariable = "BAGI_SHADER_CACHE";

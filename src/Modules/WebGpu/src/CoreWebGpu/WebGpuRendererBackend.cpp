@@ -4,6 +4,7 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Renderer/RenderBatch.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreWebGpu/WebGpuPageDevice.h>
@@ -125,6 +126,9 @@ namespace BECore {
         for (const TextureBlockFormat format : EnumUtils<TextureBlockFormat>::Values()) {
             _blockFormats[static_cast<size_t>(format)] = wgpuDeviceHasFeature(_device.get(), BlockFeature(format)) != 0;
         }
+        _gpuDevice = New<WebGpuDevice>();
+        _gpuDevice->Initialize(*this, _resources, _device.get(), limits);
+        SetBatchingEnabled(true);
         return true;
     }
 
@@ -155,7 +159,14 @@ namespace BECore {
             }
         }
         _readbacks.clear();
+        // Before the device and the textures go: the painter holds pipelines and a texture of theirs
+        _painter.Reset();
         // What was recorded is never submitted
+        _drawPass.reset();
+        if (_gpuDevice) {
+            _gpuDevice->Destroy();
+            _gpuDevice = {};
+        }
         _encoder.reset();
         _boundTarget = {};
         _resources.Destroy();
@@ -172,6 +183,9 @@ namespace BECore {
         _blockFormats = {};
         _targetClearColor.reset();
         _loggedBoundAtPresent = false;
+        _loggedDrawInGpuPass = false;
+        _loggedSetTargetInGpuPass = false;
+        _loggedUnsetTargetInGpuPass = false;
         _inFrame = false;
 
         // Last: a callback may call the renderer
@@ -192,6 +206,8 @@ namespace BECore {
                 return;
             }
             _inFrame = true;
+            _backBufferWritten = false;
+            _gpuDevice->BeginFrame();
             eastl::erase_if(_readbacks, [](const IntrusivePtr<WebGpuReadback>& readback) { return readback->IsAnswered(); });
         }
         _frameClearColor = ColorToLinear(clearColor);
@@ -240,6 +256,9 @@ namespace BECore {
     void WebGpuRendererBackend::Present() {
         BE_PROFILE_SCOPE("WebGpu::Present");
         Flush();
+        if (_gpuDevice) {
+            _gpuDevice->ClosePassAtPresent();
+        }
         if (_boundTarget) {
             if (!_loggedBoundAtPresent) {
                 _loggedBoundAtPresent = true;
@@ -252,8 +271,11 @@ namespace BECore {
         }
         _inFrame = false;
 
+        EndDrawPass();
         const WGPUCommandEncoder encoder = FrameEncoder();
-        ClearColorView(encoder, _backBufferView.get(), _frameClearColor);
+        if (!_backBufferWritten) {
+            ClearColorView(encoder, _backBufferView.get(), _frameClearColor);
+        }
         IntrusivePtr<WebGpuReadback> readback;
         bool unwritten = false;
         if (_capture.callback) {
@@ -269,6 +291,7 @@ namespace BECore {
         if (_canvas.IsCreated()) {
             _canvas.Present(encoder);
         }
+        _gpuDevice->UploadFrameData(_queue.get());
         const WebGpuCommandBufferPtr commands(wgpuCommandEncoderFinish(encoder, nullptr));
         const WGPUCommandBuffer submitted = commands.get();
         wgpuQueueSubmit(_queue.get(), 1, &submitted);
@@ -411,6 +434,13 @@ namespace BECore {
         if (!_inFrame) {
             return;
         }
+        if (_gpuDevice->IsPassOpen()) {
+            if (!_loggedSetTargetInGpuPass) {
+                _loggedSetTargetInGpuPass = true;
+                LOG_ERROR("WebGpuRendererBackend: SetRenderTarget() inside a pass of the GPU device does nothing (end the pass first)");
+            }
+            return;
+        }
         auto* webGpuTarget = dynamic_cast<WebGpuRenderTarget*>(target);
         if (webGpuTarget == nullptr || !webGpuTarget->IsOwnedBy(_resources)) {
             LOG_ERROR("WebGpuRendererBackend: SetRenderTarget() got no render target of this backend");
@@ -421,6 +451,7 @@ namespace BECore {
             LOG_ERROR("WebGpuRendererBackend: SetRenderTarget() takes a target of CreateRenderTarget(), not one of another colour format; the call does nothing");
             return;
         }
+        EndDrawPass();
         _boundTarget = IntrusivePtr<WebGpuRenderTarget>(webGpuTarget);
         ClearColorView(FrameEncoder(), webGpuTarget->GetView(), clearColor);
         webGpuTarget->MarkWritten();
@@ -428,9 +459,102 @@ namespace BECore {
 
     void WebGpuRendererBackend::UnsetRenderTarget() {
         Flush();
+        if (_boundTarget && _gpuDevice && _gpuDevice->IsPassOpen() && !_loggedUnsetTargetInGpuPass) {
+            _loggedUnsetTargetInGpuPass = true;
+            LOG_ERROR("WebGpuRendererBackend: UnsetRenderTarget() inside a pass of the GPU device (end the pass first); the target is unbound");
+        }
+        EndDrawPass();
         _boundTarget = {};
     }
 
-    void WebGpuRendererBackend::SubmitBatch(const RenderBatch& /*batch*/) {}
+    std::expected<WebGpuColorTarget, StringView> WebGpuRendererBackend::FindColorTarget(const PassDesc& desc) const {
+        WebGpuRenderTarget* renderTarget = _boundTarget.Get();
+        if (desc.target) {
+            renderTarget = dynamic_cast<WebGpuRenderTarget*>(desc.target);
+            if (renderTarget == nullptr || !renderTarget->IsOwnedBy(_resources)) {
+                return std::unexpected(StringView("the target of the pass is not a render target of this backend"));
+            }
+        }
+        WebGpuColorTarget target;
+        target.renderTarget = renderTarget;
+        target.view = renderTarget ? renderTarget->GetView() : _backBufferView.get();
+        target.width = renderTarget ? renderTarget->GetWidth() : _width;
+        target.height = renderTarget ? renderTarget->GetHeight() : _height;
+        target.loadOp = desc.colorLoadOp;
+        target.clearColor = ColorToLinear(desc.clearColor);
+        // There is nothing to load from a target nothing has written, nor from a back buffer nothing has written in this frame, which has the
+        // frame's colour to start from
+        const bool written = renderTarget ? renderTarget->IsWritten() : _backBufferWritten;
+        if (desc.colorLoadOp == PassLoadOp::Load && !written) {
+            target.loadOp = PassLoadOp::Clear;
+            if (!renderTarget) {
+                target.clearColor = _frameClearColor;
+            }
+        }
+        return target;
+    }
+
+    bool WebGpuRendererBackend::EnsureDrawPass() {
+        if (_drawPass) {
+            return true;
+        }
+        if (!_inFrame) {
+            return false;
+        }
+        if (_gpuDevice->IsPassOpen()) {
+            if (!_loggedDrawInGpuPass) {
+                _loggedDrawInGpuPass = true;
+                LOG_ERROR("WebGpuRendererBackend: a 2D draw inside a pass of the GPU device is dropped (end the pass first)");
+            }
+            return false;
+        }
+        PassDesc desc;
+        desc.colorLoadOp = PassLoadOp::Load;
+        const std::expected<WebGpuColorTarget, StringView> target = FindColorTarget(desc);
+        ASSERT(target.has_value(), "a pass that names no target has one");
+        WGPURenderPassColorAttachment attachment = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+        attachment.view = target->view;
+        attachment.loadOp = target->loadOp == PassLoadOp::Load ? WGPULoadOp_Load : WGPULoadOp_Clear;
+        attachment.storeOp = WGPUStoreOp_Store;
+        attachment.clearValue = {target->clearColor.x, target->clearColor.y, target->clearColor.z, target->clearColor.w};
+        WGPURenderPassDescriptor descriptor = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+        descriptor.colorAttachmentCount = 1;
+        descriptor.colorAttachments = &attachment;
+        _drawPass.reset(wgpuCommandEncoderBeginRenderPass(FrameEncoder(), &descriptor));
+        MarkWritten(target->renderTarget);
+        _painterNeedsNewPass = true;
+        return true;
+    }
+
+    void WebGpuRendererBackend::EndDrawPass() {
+        if (_drawPass) {
+            wgpuRenderPassEncoderEnd(_drawPass.get());
+            _drawPass.reset();
+        }
+    }
+
+    bool WebGpuRendererBackend::PrepareDraw() {
+        if (!EnsureDrawPass()) {
+            return false;
+        }
+        const Optional<Rect> clip = GetClipRect();
+        return !clip || ScissorInTarget(*clip, static_cast<uint32_t>(GetOutputWidth()), static_cast<uint32_t>(GetOutputHeight())).has_value();
+    }
+
+    void WebGpuRendererBackend::SubmitBatch(const RenderBatch& batch) {
+        // A batch gathered when no pass can be opened is dropped like the draws made then
+        if (!EnsureDrawPass()) {
+            return;
+        }
+        const bool newPass = std::exchange(_painterNeedsNewPass, false);
+        const auto width = static_cast<uint32_t>(GetOutputWidth());
+        const auto height = static_cast<uint32_t>(GetOutputHeight());
+        _gpuDevice->RecordInto2DPass({}, _drawPass.get(), width, height, newPass, [this, &batch, width, height, newPass] {
+            if (newPass) {
+                _painter.NewPass(width, height, true);  // every colour target here is sRGB
+            }
+            _painter.Draw(*this, *_gpuDevice, batch, GetClipRect());
+        });
+    }
 
 }  // namespace BECore

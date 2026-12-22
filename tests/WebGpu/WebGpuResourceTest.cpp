@@ -40,10 +40,6 @@ namespace BECore::Tests {
             return ReadWebGpuPixels(backend, static_cast<const WebGpuTexture&>(texture).GetTexture(), level, width, height);
         }
 
-        PixelBuffer ReadTarget(WebGpuRendererBackend& backend, const IRenderTarget& target) {
-            return ReadWebGpuPixels(backend, static_cast<const WebGpuRenderTarget&>(target).GetTexture(), 0, target.GetWidth(), target.GetHeight());
-        }
-
     }  // namespace
 
     TEST(WebGpuResourceTest, ATextureKeepsItsPixelsGetsItsMipLevelsAndCountsThem) {
@@ -111,12 +107,12 @@ namespace BECore::Tests {
                 EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kSide));
             });
             ExpectPixel(back, kSide / 2, kSide / 2, kBackground);
-            ExpectPixel(ReadTarget(backend, *target), kTextureWidth - 1, kTextureHeight - 1, kGreen);
+            ExpectPixel(ReadWebGpuTarget(backend, *target), kTextureWidth - 1, kTextureHeight - 1, kGreen);
 
             // The colour of a Clear() serves one binding, and a target left bound is unbound at the present
             CaptureFrame(backend, kBackground, [&] { backend.SetRenderTarget(target.Get()); });
             EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kSide));
-            ExpectPixel(ReadTarget(backend, *target), 0, 0, kBlack);
+            ExpectPixel(ReadWebGpuTarget(backend, *target), 0, 0, kBlack);
 
             EXPECT_FALSE(backend.CreateRenderTarget(0, kTextureHeight));
             EXPECT_FALSE(backend.CreateRenderTarget(kTextureWidth, kBeyondAnyDevice));
@@ -160,14 +156,19 @@ namespace BECore::Tests {
             backend.RequestTargetCapture(target, [&refused](CaptureResult result) { refused = std::move(result); });
             ASSERT_TRUE(refused);
             EXPECT_FALSE(refused->has_value());
+            const IntrusivePtr<ITexture> fresh = backend.CreateTexture(pixels.rgba.data(), kTextureWidth, kTextureHeight);
+            ASSERT_TRUE(fresh);
             backend.TakeRenderCounters();
-            CaptureFrame(backend, kBackground, [&] {
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
                 backend.SetRenderTarget(target.Get());
                 EXPECT_EQ(backend.GetOutputWidth(), static_cast<float>(kSide));
                 backend.DrawTexture(*texture, nullptr, 0.0f, 0.0f, 4.0f, 4.0f);
                 backend.UnsetRenderTarget();
+                backend.DrawTexture(*fresh, nullptr, 8.0f, 8.0f, 4.0f, 4.0f);
             });
-            EXPECT_EQ(backend.TakeRenderCounters().drawCalls, 0u);
+            EXPECT_EQ(backend.TakeRenderCounters().drawCalls, 1u) << "the texture of the new start alone is drawn";
+            ExpectPixel(image, 2, 2, kBackground);
+            ExpectPixel(image, 10, 10, kRed);
         });
     }
 
@@ -205,8 +206,13 @@ namespace BECore::Tests {
                 EXPECT_EQ(absent->GetNativeHandle(), nullptr);
                 EXPECT_EQ(absent->GetMemoryUsage(), 0u);
                 backend.TakeRenderCounters();
-                CaptureFrame(backend, kBackground, [&] { backend.DrawTexture(*absent, nullptr, 0.0f, 0.0f, 4.0f, 4.0f); });
-                EXPECT_EQ(backend.TakeRenderCounters().drawCalls, 0u);
+                const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                    backend.DrawTexture(*absent, nullptr, 0.0f, 0.0f, 4.0f, 4.0f);
+                    backend.DrawTexture(*texture.Get(), nullptr, 8.0f, 8.0f, 4.0f, 4.0f);
+                });
+                EXPECT_EQ(backend.TakeRenderCounters().drawCalls, 1u) << "the loaded texture alone is drawn";
+                ExpectPixel(image, 2, 2, kBackground);
+                ExpectPixel(image, 10, 10, kRed);
             }
             CoreManager::GetTextureLibrary().Remove(optOut.name);
             resources.Evict(whole.c_str());

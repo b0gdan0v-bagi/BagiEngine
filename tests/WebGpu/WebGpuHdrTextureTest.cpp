@@ -34,6 +34,10 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(WebGpuHdrTextureTest, AHalfFloatTextureKeepsItsValuesAndDrawsAsGiven) {
+        WithWebGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](WebGpuRendererBackend& backend) { GpuEnvironment::ExpectAHdrTextureToKeepItsValuesAndDrawAsGiven(backend); });
+    }
+
     TEST(WebGpuHdrTextureTest, AnImageThatCannotBeATextureMakesNone) {
         WithWebGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](WebGpuRendererBackend& backend) { GpuEnvironment::ExpectABadHdrImageToBeRefused(backend); });
     }

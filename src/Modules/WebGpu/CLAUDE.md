@@ -12,7 +12,7 @@ C++ cannot wait for a browser's promise, so `web/webgpu_device.js` asks for the 
 
 ## Life
 
-`WebGpuRendererBackend` is chosen by `renderer="WebGpuRendererBackend"` of a page's `ApplicationConfig.xml`; no shipped config names it. It clears, presents and makes textures and render targets: no draw and no ImGui.
+`WebGpuRendererBackend` is chosen by `renderer="WebGpuRendererBackend"` of a page's `ApplicationConfig.xml`; no shipped config names it. It draws 2D and no ImGui; what its `IGpuDevice` does of 3D is in "`WebGpuDevice`".
 
 - **Fallback:** `Initialize()` needs a device, the back buffer and then the canvas, in that order. A canvas that gave a `webgpu` context gives no WebGL one, so everything that can fail on a browser without WebGPU fails before the canvas is touched, with a warning and never an error line (that fails the browser smoke), and `SDL3ApplicationFabric` starts `fallbackRenderer="WebGlRendererBackend"`.
 - **Offscreen:** `InitializeOffscreen()` makes no surface, so tests can start and destroy it repeatedly on one page.
@@ -34,6 +34,19 @@ The pixels of the back buffer are copied into a buffer in the frame that takes t
 - **Textures** are `RGBA8UnormSrgb` (`RGBA8Unorm` for a data texture) with the levels of `MipChain`, `RGBA16Float` with the levels as given, or the blocks of a cooked file. A texture's native handle, like a target's ImGui id, is its `WGPUTextureView`; the sampler is no part of the texture.
 - **Targets** keep the contract of `../SdlGpu/CLAUDE.md`, "Targets": `SetRenderTarget()` clears at once with the colour of the last `Clear()`, else opaque black, and does nothing between frames. A float target is a `CreateColorTarget()` one: no `SetRenderTarget()` target (dropped, logged: the 2D pipelines are the back buffer's format) and no ImGui id. Every WebGPU device draws into `RGBA16Float`, so there is no format to ask about.
 - **Files:** `WebGpuTextureLoader` serves image files while this backend is the active renderer; a file it cannot make a texture of gives a failed one, which nothing draws or counts.
+
+## `WebGpuDevice`
+
+The `IGpuDevice` of the backend, from its start to `Destroy()`: colour passes, depth attachments and depth-only passes, vertex and index buffers, frame geometry. Not there: frame instance and storage blocks (empty, reported), a pipeline of a shader that reads storage (refused), sampling a depth texture or a target (reported, not bound). Every rule is checked before the API and logged once per kind.
+
+- **One encoder:** passes and 2D draws go into the frame's command encoder in call order. It records one pass at a time, so `BeginPass()` flushes the 2D batch and ends the 2D pass.
+- **Rings** (`WebGpuRing`): constants and frame geometry are gathered on the CPU and written by the queue just before the submit. Such a write lands before the whole submit, so every `SetConstants()` and `SetFrameGeometry()` takes a range of its own, and nothing is reused within a frame. Constants are bound at dynamic offsets.
+- **Bind groups** (`WebGpuBindings`): the layouts are made from the shader's `ShaderInterface`, never `layout: 'auto'`, so pipelines that declare the same share groups. Group 0 is `Frame` (binding 0) and `Draw` (2), group 1 the texture of slot n (2n) and its sampler (2n + 1; one trilinear sampler, clamped), as `ShaderBindings.slangh` compiles them. A texture group is keyed by the serial of each image, which no later image gets, and is let go of when no draw asks for it for some frames.
+- **Ownership:** a pipeline and a buffer carry the id of their device, so one of an earlier start is refused. A buffer is not destroyed with the backend: its last reference releases it. Depth textures are released as textures are ("Resources").
+
+## 2D draws
+
+`SubmitBatch()` hands the batch to `GpuPainter2D` over the device, inside a pass of the backend's own. The first 2D draw opens it on the output, which it loads; a back buffer nothing has drawn into in the frame starts from the frame's colour instead, and `Present()` clears one still untouched. A pass of the device, a target call and `Present()` end it. Inside a pass of the device a 2D draw is dropped and `SetRenderTarget()` does nothing; `UnsetRenderTarget()` still unbinds; each is logged once.
 
 ## Tests
 

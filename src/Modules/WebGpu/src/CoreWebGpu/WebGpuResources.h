@@ -12,6 +12,8 @@ namespace BECore {
     struct WebGpuImage {
         WebGpuTexturePtr texture;
         WebGpuTextureViewPtr view;
+        /// No other image of the process has had it, so it tells a new one from a released one at the same address
+        uint64_t serial = 0;
     };
 
     /// A 2D texture of @p levels levels and its view. The caller has checked the sides and that the device takes @p format
@@ -35,6 +37,9 @@ namespace BECore {
         }
         [[nodiscard]] WGPUTextureView GetView() const {
             return _image.view.get();
+        }
+        [[nodiscard]] uint64_t GetSerial() const {
+            return _image.serial;
         }
         /// False for a resource of another backend, and of an earlier start of the same one
         [[nodiscard]] bool IsOwnedBy(const WebGpuResources& resources) const {

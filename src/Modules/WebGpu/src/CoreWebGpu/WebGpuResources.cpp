@@ -11,6 +11,8 @@ namespace BECore {
         WebGpuImage image;
         image.texture.reset(wgpuDeviceCreateTexture(device, &descriptor));
         image.view.reset(wgpuTextureCreateView(image.texture.get(), nullptr));
+        static uint64_t lastSerial = 0;  // main thread only
+        image.serial = ++lastSerial;
         return image;
     }
 

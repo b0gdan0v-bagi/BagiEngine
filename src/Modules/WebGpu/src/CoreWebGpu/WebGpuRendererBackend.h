@@ -2,12 +2,15 @@
 
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/BlockImage.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/PassKey.h>
 #include <CoreWebGpu/WebGpuCanvas.h>
+#include <CoreWebGpu/WebGpuDevice.h>
 #include <CoreWebGpu/WebGpuObjects.h>
 #include <CoreWebGpu/WebGpuReadback.h>
 #include <CoreWebGpu/WebGpuRenderTarget.h>
@@ -24,11 +27,10 @@ namespace BECore {
     /**
      * IRenderer on WebGPU in the browser, over the device the page asked for before main() (web/webgpu_device.js). In a window or without
      * one it draws into a back buffer of its own, which RequestCapture() reads back; with a window Present() also draws it into the page's
-     * canvas. A frame is BeginFrame() .. Present(). Main thread only.
+     * canvas. A frame is BeginFrame() .. Present(): one command encoder, submitted by Present(). The passes of GetGpuDevice() and the 2D
+     * draws are recorded into it in the order they are made. Main thread only.
      *
      * A page without a device fails the start before the canvas is touched, so that a fallback renderer can still take it.
-     *
-     * It clears, presents and makes textures and render targets; every draw is dropped uncounted.
      */
     class WebGpuRendererBackend : public IRenderer {
         BE_CLASS(WebGpuRendererBackend)
@@ -89,16 +91,51 @@ namespace BECore {
         float GetOutputHeight() const override {
             return static_cast<float>(_boundTarget ? _boundTarget->GetHeight() : _height);
         }
+        /// Null before a start and after Destroy()
+        [[nodiscard]] IGpuDevice* GetGpuDevice() override {
+            return _gpuDevice.Get();
+        }
+        [[nodiscard]] String GetNoGpuDeviceReason() const override {
+            return String("the WebGPU backend is not started");
+        }
         /// The page's device, null before a start and after Destroy()
         [[nodiscard]] WGPUDevice GetDevice() const {
             return _device.get();
         }
 
-    protected:
-        [[nodiscard]] bool PrepareDraw() override {
-            return false;
+        /// Between BeginFrame() and Present(): the only time something is recorded
+        [[nodiscard]] bool IsInFrame(PassKey<WebGpuDevice>) const {
+            return _inFrame;
         }
+        /// What the passes of this frame are recorded into
+        [[nodiscard]] WGPUCommandEncoder FrameEncoder(PassKey<WebGpuDevice>) {
+            return FrameEncoder();
+        }
+        /// Ends the pass of the 2D draws, since an encoder records one pass at a time
+        void EndDrawPass(PassKey<WebGpuDevice>) {
+            EndDrawPass();
+        }
+        /// The colour attachment of a pass of @p desc, or why it has none
+        [[nodiscard]] std::expected<WebGpuColorTarget, StringView> FindGpuColorTarget(PassKey<WebGpuDevice>, const PassDesc& desc) const {
+            return FindColorTarget(desc);
+        }
+        void MarkColorWritten(PassKey<WebGpuDevice>, WebGpuRenderTarget* renderTarget) {
+            MarkWritten(renderTarget);
+        }
+        void CountGpuDraw(PassKey<WebGpuDevice>, const ITexture* texture, uint64_t triangles, uint32_t instances) {
+            CountInstancedDraw(texture, triangles, instances);
+        }
+        void CountGpuUpload(PassKey<WebGpuDevice>, uint64_t bytes) {
+            CountGeometryUpload(bytes);
+        }
+
+    protected:
+        /// Opens the pass of the 2D draws; false without a frame, inside a pass of the device and under a clip that leaves no pixel
+        [[nodiscard]] bool PrepareDraw() override;
         [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
+        [[nodiscard]] bool CanDrawMaterials() const override {
+            return true;
+        }
         void SubmitBatch(const RenderBatch& batch) override;
 
     private:
@@ -111,6 +148,17 @@ namespace BECore {
         // What the commands of this frame are recorded into, made at the first of them
         [[nodiscard]] WGPUCommandEncoder FrameEncoder();
         [[nodiscard]] WebGpuTextureContext TextureContext();
+        // The pass of the 2D draws into the current output, opened by the first of them; false when none can be drawn
+        [[nodiscard]] bool EnsureDrawPass();
+        void EndDrawPass();
+        [[nodiscard]] std::expected<WebGpuColorTarget, StringView> FindColorTarget(const PassDesc& desc) const;
+        void MarkWritten(WebGpuRenderTarget* renderTarget) {
+            if (renderTarget) {
+                renderTarget->MarkWritten();
+            } else {
+                _backBufferWritten = true;
+            }
+        }
 
         WebGpuInstancePtr _instance;
         WebGpuDevicePtr _device;
@@ -123,6 +171,12 @@ namespace BECore {
         WebGpuCommandEncoderPtr _encoder;
         // What the textures and the targets own on the device
         WebGpuResources _resources;
+        IntrusivePtr<WebGpuDevice> _gpuDevice;
+        GpuPainter2D _painter;
+        // The pass of the 2D draws, open until something else records into the frame's encoder
+        WebGpuRenderPassPtr _drawPass;
+        // No batch has been recorded into _drawPass, so the painter and the device know nothing of it
+        bool _painterNeedsNewPass = false;
         // Bound by SetRenderTarget(), null for the back buffer
         IntrusivePtr<WebGpuRenderTarget> _boundTarget;
         // The window of Initialize(), null for an offscreen start
@@ -143,6 +197,11 @@ namespace BECore {
         Color _boundClear{0, 0, 0, 255};
         Color _pendingClear{0, 0, 0, 255};
         bool _loggedBoundAtPresent = false;
+        bool _loggedDrawInGpuPass = false;
+        bool _loggedSetTargetInGpuPass = false;
+        bool _loggedUnsetTargetInGpuPass = false;
+        // Something of this frame has drawn into the back buffer; Present() clears one that nothing has
+        bool _backBufferWritten = false;
         // Between BeginFrame() and Present()
         bool _inFrame = false;
         // The capture request not yet served by a frame; its target is a WebGpuRenderTarget of this start
