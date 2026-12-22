@@ -141,6 +141,7 @@ A retry posts the same bytes, and an answer can be lost after the receiver store
 |----------|--------------|-------|
 | Page | `WebPostStartBytes` to its own origin, with the page's credentials (`PageTelemetryTransport`) | an address that is a path, `/...` |
 | Desktop | `HttpClient` on a thread of its own (`ThreadedTelemetryTransport`) | a key, and `https://` with a TLS backend (macOS, Windows; `http://` only to the loopback) |
+| Android | `HttpsURLConnection` of `BagiActivity` over JNI, on the same thread; a post under way ends by its own time limits, not by being given up | a key and `https://` |
 
 A post that does not end in a status is `Retry`. Giving one up (a newer `Start()`, the end of the run) sends the piece again later, the same bytes. The key is in the build, the request header and no log line.
 

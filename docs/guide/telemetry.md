@@ -38,7 +38,7 @@ The files are sealed every couple of minutes, and when the app goes to the backg
 
 ## How an app switches it on
 
-Tell the build where to send, when you configure it. For a desktop app the address is an `https://` one, with a key that may only post; `MyApp` is the name of your executable:
+Tell the build where to send, when you configure it. For a desktop or a phone app the address is an `https://` one, with a key that may only post; `MyApp` is the name of your executable:
 
 <!-- illustration: the address and the key are the reader's own -->
 ```bash

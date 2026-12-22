@@ -59,6 +59,12 @@ namespace BECore {
         std::atomic<bool> _cancel{false};  // of the post under way; set under the mutex
     };
 
+#ifdef PLATFORM_ANDROID
+    /// One post through the activity's Java (BagiActivity.postTelemetry), which verifies the server over TLS. Blocks: the transport's
+    /// thread. @p cancel stops a post only before the call, which ends by its own time limits
+    [[nodiscard]] TelemetryPostResult PostTelemetryThroughActivity(StringView url, StringView key, const TelemetryPiece& piece, const std::atomic<bool>& cancel);
+#endif
+
     /**
      * @brief Posts from a page to its own origin with the page's credentials (WebPostStartBytes).
      *

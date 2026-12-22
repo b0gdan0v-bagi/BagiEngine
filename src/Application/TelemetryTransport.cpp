@@ -137,6 +137,13 @@ namespace BECore {
             return nullptr;
         }
         return MakeUnique<PageTelemetryTransport>(url);
+#elif defined(PLATFORM_ANDROID)
+        if (key.empty() || !url.starts_with("https://")) {
+            LOG_WARNING("[Telemetry] a phone posts to an https:// address with a key, and the build does not have both: nothing is sent");
+            return nullptr;
+        }
+        return MakeUnique<ThreadedTelemetryTransport>(
+            [url = String(url), key = String(key)](const TelemetryPiece& piece, const std::atomic<bool>& cancel) { return PostTelemetryThroughActivity(url, key, piece, cancel); });
 #elif BE_WITH_REMOTE_CONTROL
         if (key.empty()) {
             LOG_WARNING("[Telemetry] the build names a receiver but no key: nothing is sent");

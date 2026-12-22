@@ -10,6 +10,12 @@ import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.URL;
+
+import javax.net.ssl.HttpsURLConnection;
+
 /**
  * The activity of every game: SDL's own, with the game's library named by the manifest (meta-data dev.bagi.library, written by
  * tools/mobile/android_apk.py) instead of SDL's fixed "main", so every game keeps the library name of its CMake target. A debuggable
@@ -21,6 +27,7 @@ public class BagiActivity extends SDLActivity {
     private static final String LIBRARY_KEY = "dev.bagi.library";
     private static final String ARGUMENTS_KEY = "dev.bagi.args";
     private static final String EDITOR_KEY = "dev.bagi.editor";
+    private static final int TELEMETRY_TIMEOUT_MS = 10000;
 
     // Pixels of the window's bottom under the on-screen keyboard, 0 where the system pans the window instead. The engine reads it over JNI
     public static volatile int keyboardInset;
@@ -63,6 +70,41 @@ public class BagiActivity extends SDLActivity {
             // The own activity is always there
         }
         super.setOrientationBis(w, h, resizable, hint);
+    }
+
+    /**
+     * One post of the telemetry channel, over https alone. It blocks, so the engine calls it on a thread of its own, over JNI
+     * (src/Application/TelemetryTransportAndroid.cpp). Returns the HTTP status, 0 without an answer. Nothing is logged: the key is in
+     * the request.
+     */
+    public static int postTelemetry(String address, String contentType, String key, byte[] body) {
+        HttpsURLConnection connection = null;
+        try {
+            URL url = new URL(address);
+            if (!"https".equals(url.getProtocol())) {
+                return 0;
+            }
+            connection = (HttpsURLConnection) url.openConnection();
+            connection.setConnectTimeout(TELEMETRY_TIMEOUT_MS);
+            connection.setReadTimeout(TELEMETRY_TIMEOUT_MS);
+            connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Content-Type", contentType);
+            connection.setRequestProperty("Authorization", "Bearer " + key);
+            connection.setDoOutput(true);
+            connection.setFixedLengthStreamingMode(body.length);
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(body);
+            }
+            return connection.getResponseCode();
+        } catch (IOException | RuntimeException ignored) {
+            return 0;
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
     }
 
     private String gameLibrary() {
