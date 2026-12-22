@@ -35,7 +35,7 @@ namespace BECore {
 
             void VisitRoot(const UIElement& root) {
                 CheckStackSiblings(root);
-                for (const auto& child : root.children) {
+                for (const auto& child : root.GetShownChildren()) {
                     Above above;
                     above.ignoresSafeArea = child->ignoreSafeArea;
                     above.keepsOffView = eastl::find(_options.keepOffView.begin(), _options.keepOffView.end(), child->name) != _options.keepOffView.end();
@@ -92,7 +92,7 @@ namespace BECore {
                 below.scrolled = above.scrolled || scrollView;
                 below.regionsIgnored = element.layout == UILayoutKind::Stack || element.HasPopupChildren() || below.scrolled;
                 below.view = element.HasPopupChildren() ? nullptr : (scrollView ? scrollView : above.view);
-                for (const auto& child : element.children) {
+                for (const auto& child : element.GetShownChildren()) {
                     Visit(*child, below);
                 }
             }
@@ -133,13 +133,14 @@ namespace BECore {
                 if (parent.layout != UILayoutKind::Stack) {
                     return;
                 }
-                for (size_t i = 0; i < parent.children.size(); ++i) {
-                    const UIElement& first = *parent.children[i];
+                const Span<const IntrusivePtr<UIElement>> children = parent.GetShownChildren();
+                for (size_t i = 0; i < children.size(); ++i) {
+                    const UIElement& first = *children[i];
                     if (!first.active.visible || first.rect.IsEmpty()) {
                         continue;
                     }
-                    for (size_t j = i + 1; j < parent.children.size(); ++j) {
-                        const UIElement& second = *parent.children[j];
+                    for (size_t j = i + 1; j < children.size(); ++j) {
+                        const UIElement& second = *children[j];
                         if (second.active.visible && !second.rect.IsEmpty() && Overlap(first.rect, second.rect)) {
                             Report(UILayoutIssueKind::SiblingsOverlap, first, second.name);
                         }

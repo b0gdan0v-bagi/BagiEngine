@@ -1,0 +1,126 @@
+#pragma once
+
+#include <BECore/UI/UIListSource.h>
+#include <BECore/UI/UIScrollView.h>
+
+namespace BECore {
+
+    /**
+     * @brief A list or a grid of N items of which only those near the view exist: a scroll view whose content is made from an item template (`.claude/rules/ui-virtual-list.md`).
+     *
+     * `children[0]` is the **item template**: authored, saved and edited like any element, never laid out, drawn or hit. What is on screen is a pool of copies of it, which are no part of the
+     * authored tree: `GetShownChildren()` answers them, `children` does not. Shown child `k` is item `GetFirstShown() + k`, and every shown one holds a real item.
+     *
+     * All items have the template's size. `wrapChildren` makes a grid; `spacing` and `padding` are the ordinary ones, `layout` is ignored.
+     */
+    class UIListView : public UIScrollView {
+        BE_CLASS(UIListView)
+    public:
+        static constexpr uint32_t kMaxItemCount = 100000;  ///< a source that answers more is cut to this
+        static constexpr uint32_t kMaxPoolItems = 1024;    ///< elements a list makes at most, however small its items are
+
+        UIListView() = default;
+        ~UIListView() override = default;
+
+        BE_REFLECT_FIELD PoolString bind;  ///< the name the data of the items is known by
+
+        [[nodiscard]] UIListView* AsListView() override {
+            return this;
+        }
+        [[nodiscard]] Span<const IntrusivePtr<UIElement>> GetShownChildren() const override {
+            return {_items.data(), _shownCount};
+        }
+
+        /// Where the items come from; null for none. Runtime: not saved. A live canvas shows it after `Invalidate()`
+        void SetSource(IntrusivePtr<UIListSource> source);
+
+        /// The items of the last layout, shown or not
+        [[nodiscard]] uint32_t GetItemCount() const {
+            return _count;
+        }
+        /// The item the first shown child is
+        [[nodiscard]] uint32_t GetFirstShown() const {
+            return _first;
+        }
+        /// The items side by side across the axis: 1 in a list, 0 before the items have a size
+        [[nodiscard]] uint32_t GetColumns() const {
+            return _metrics.columns;
+        }
+
+        /// Computes the place from the index, so it needs no element of the item. Nothing for an index past the count
+        void ScrollToItem(size_t index, bool animated = false) override;
+
+        /// The variants of the canvas ran: the template may differ from the one the items were made of
+        void MarkTemplateStale() {
+            _templateStale = true;
+        }
+
+        /// The tree layout calls it once the view has its rect: measures the content, gives the window its items and lays each out. The bounds are those the tree was laid out in
+        void LayoutItems(const Rect& contentBounds, const Rect& fullBounds);
+
+    protected:
+        [[nodiscard]] float MeasureContentExtent(Span<UIElement* const> visibleChildren) const override;
+        /// One point per row
+        void AppendSnapPoints(Span<UIElement* const> visibleChildren, Vector<float>& points) const override;
+
+    private:
+        static constexpr uint32_t kNoIndex = ~uint32_t{0};
+
+        /// What the items of the last layout measure, in canvas units
+        struct Metrics {
+            float itemAlong = 0.0f;  ///< the size along the axis and across it
+            float itemAcross = 0.0f;
+            float spacing = 0.0f;
+            float startAlong = 0.0f;  ///< the padding ahead of the first item on each axis
+            float startAcross = 0.0f;
+            float endAlong = 0.0f;
+            uint32_t columns = 0;   ///< 0: the items have no size, and none is made
+            uint32_t poolSize = 0;  ///< the most items the view can show at once
+        };
+
+        /// What a pool element holds
+        struct Slot {
+            uint32_t index = kNoIndex;
+            bool stale = true;  ///< it is to be bound again before it is shown
+        };
+
+        /// The items the view shows at its offset
+        struct Window {
+            uint32_t first = 0;
+            uint32_t count = 0;
+        };
+
+        [[nodiscard]] const UIElement* GetTemplate() const {
+            return children.empty() ? nullptr : children.front().Get();
+        }
+        [[nodiscard]] Metrics MeasureItems();
+        [[nodiscard]] Window FindWindow() const;
+        [[nodiscard]] Rect GetItemRect(uint32_t index) const;
+        [[nodiscard]] uint32_t GetRows() const {
+            return _metrics.columns == 0 ? 0 : (_count + _metrics.columns - 1) / _metrics.columns;
+        }
+
+        /// Drops the items when the template no longer serializes to the bytes they were made from
+        void TakeTemplate();
+        [[nodiscard]] IntrusivePtr<UIElement> MakeItem() const;
+        /// Grows the pool to the window, turns it with the window and gives each shown element its index, rect and layout
+        void PlaceWindow();
+        void BindItem(UIElement& item, uint32_t index);
+
+        IntrusivePtr<UIListSource> _source;
+        Vector<IntrusivePtr<UIElement>> _items;  ///< the pool; it never shrinks, and the first `_shownCount` are the shown ones in index order
+        Vector<Slot> _slots;                     ///< of `_items`, element for element
+        Vector<uint8_t> _templateBytes;          ///< the template as the items were made from it
+        Metrics _metrics;
+        Rect _contentBounds;
+        Rect _fullBounds;
+        uint64_t _version = 0;  ///< of the source when the shown items were last all bound
+        uint32_t _count = 0;
+        uint32_t _first = 0;
+        uint32_t _shownCount = 0;
+        bool _templateStale = true;
+        bool _warnedChildren = false;
+        bool _warnedSize = false;
+    };
+
+}  // namespace BECore

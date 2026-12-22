@@ -178,8 +178,9 @@ namespace BECore {
         /// Whether a variable names another page of one of `_pages` than at the last choice. Costs one comparison while no variable changes
         [[nodiscard]] bool HavePagesMoved();
 
-        /// Hides the pages that are not shown in the subtree of @p element and lists its `UIPages` in `_pages`
-        void ChoosePages(UIElement& element);
+        /// What follows a choice of the variants in the subtree of @p element: hides the pages that are not shown and lists its `UIPages` in `_pages`, and tells each list to look at its template
+        /// again
+        void FollowVariants(UIElement& element);
 
         UICanvasScaleParams _params;
         UIRegionSet _regions;

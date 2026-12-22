@@ -2,6 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
+#include <BECore/UI/UIListView.h>
 #include <BECore/UI/UITreeLayout.h>
 #include <BECore/UI/UIVars.h>
 
@@ -9,9 +10,9 @@ namespace BECore {
 
     namespace {
 
-        /// The topmost visible element at a point that @p accepts: a child before its parent, a later sibling before an earlier one
+        /// The topmost visible element at a point that @p accepts: a child before its parent, a later sibling before an earlier one. Without @p entersLists a list's items are not looked at
         template <typename TAccept>
-        UIElement* FindIn(UIElement& element, float x, float y, const TAccept& accept) {
+        UIElement* FindIn(UIElement& element, float x, float y, const TAccept& accept, bool entersLists) {
             if (!element.active.visible) {
                 return nullptr;
             }
@@ -21,9 +22,9 @@ namespace BECore {
                 return nullptr;  // nothing under it shows here
             }
             // The children of a popup element are found through the overlay pass of FindTopmost(), not here
-            if (!element.HasPopupChildren()) {
-                for (auto it = element.children.rbegin(); it != element.children.rend(); ++it) {
-                    if (UIElement* hit = FindIn(**it, x, y, accept)) {
+            if (!element.HasPopupChildren() && (entersLists || !element.AsListView())) {
+                for (auto it = element.GetShownChildren().rbegin(); it != element.GetShownChildren().rend(); ++it) {
+                    if (UIElement* hit = FindIn(**it, x, y, accept, entersLists)) {
                         return hit;
                     }
                 }
@@ -37,7 +38,7 @@ namespace BECore {
                 return UICanvasLayout::CutRect(element.rect, cut);
             }
             const Optional<Rect> below = UICanvasLayout::CutBelow(element, cut);
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 if (const Optional<Rect> found = FindVisibleRect(*child, searched, below)) {
                     return found;
                 }
@@ -55,7 +56,7 @@ namespace BECore {
                 }
                 return;
             }
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 VisitOpenPopups(*child, visit);
             }
         }
@@ -67,7 +68,7 @@ namespace BECore {
             if (element.HasPopupChildren()) {
                 return element.IsPopupOpen();
             }
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 if (AnyOpenPopup(*child)) {
                     return true;
                 }
@@ -77,23 +78,23 @@ namespace BECore {
 
         /// The children of the open popups, the topmost first: the reverse of the tree order, so a later popup comes before an earlier one and a later child before an earlier one
         template <typename TAccept>
-        UIElement* FindInPopups(UIElement& element, float x, float y, const TAccept& accept) {
-            if (!element.active.visible) {
+        UIElement* FindInPopups(UIElement& element, float x, float y, const TAccept& accept, bool entersLists) {
+            if (!element.active.visible || (!entersLists && element.AsListView())) {
                 return nullptr;
             }
             if (element.HasPopupChildren()) {
                 if (!element.IsPopupOpen()) {
                     return nullptr;
                 }
-                for (auto child = element.children.rbegin(); child != element.children.rend(); ++child) {
-                    if (UIElement* hit = FindIn(**child, x, y, accept)) {
+                for (auto child = element.GetShownChildren().rbegin(); child != element.GetShownChildren().rend(); ++child) {
+                    if (UIElement* hit = FindIn(**child, x, y, accept, entersLists)) {
                         return hit;
                     }
                 }
                 return nullptr;
             }
-            for (auto child = element.children.rbegin(); child != element.children.rend(); ++child) {
-                if (UIElement* hit = FindInPopups(**child, x, y, accept)) {
+            for (auto child = element.GetShownChildren().rbegin(); child != element.GetShownChildren().rend(); ++child) {
+                if (UIElement* hit = FindInPopups(**child, x, y, accept, entersLists)) {
                     return hit;
                 }
             }
@@ -104,7 +105,7 @@ namespace BECore {
             if (UIScrollView* view = element.AsScrollView()) {
                 views.push_back(IntrusivePtr<UIScrollView>(view));
             }
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 CollectScrollViews(*child, views);
             }
         }
@@ -113,7 +114,7 @@ namespace BECore {
             if (UITransitionComponent* transition = element.GetComponent<UITransitionComponent>()) {
                 saved.push_back({transition, transition->run, transition->held});
             }
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 SaveTransitions(*child, saved);
             }
         }
@@ -122,7 +123,7 @@ namespace BECore {
             element.active = {};
             element.rect = {};
             element.inputLocked = false;
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 ClearResults(*child);
             }
         }
@@ -146,7 +147,7 @@ namespace BECore {
                 found.push_back(IntrusivePtr<UITransitionComponent>(transition));
             }
             element.inputLocked = lock;
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 SyncTransitions(*child, now, lock, variantsChosen, found);
             }
         }
@@ -206,12 +207,15 @@ namespace BECore {
         return std::any_of(_pages.begin(), _pages.end(), [](const PagesChoice& choice) { return choice.pages->FindNamedPage() != choice.named; });
     }
 
-    void UICanvasLayout::ChoosePages(UIElement& element) {
+    void UICanvasLayout::FollowVariants(UIElement& element) {
         if (UIPages* pages = element.AsPages()) {
             _pages.push_back({IntrusivePtr<UIPages>(pages), pages->HideOtherPages()});
         }
-        for (const auto& child : element.children) {
-            ChoosePages(*child);
+        if (UIListView* list = element.AsListView()) {
+            list->MarkTemplateStale();
+        }
+        for (const auto& child : element.GetShownChildren()) {
+            FollowVariants(*child);
         }
     }
 
@@ -236,7 +240,7 @@ namespace BECore {
         if (!_valid || !_variantsChosen || _resolved.bounds != _variantBounds) {
             UIVariants::Apply(*root, variants, _resolved.bounds);
             _pages.clear();
-            ChoosePages(*root);
+            FollowVariants(*root);
             if (!_pages.empty()) {
                 _pagesVarsVersion = CoreManager::GetUIVars().GetVersion();
             }
@@ -327,27 +331,28 @@ namespace BECore {
 
         /// The walk of HitTest() and PickElement(): the open popups first, then the tree; they differ in what @p accept takes
         template <typename TAccept>
-        UIElement* FindTopmost(const UICanvasLayout& layout, float x, float y, const TAccept& accept) {
+        UIElement* FindTopmost(const UICanvasLayout& layout, float x, float y, const TAccept& accept, bool entersLists) {
             if (!layout.HasLayout() || !layout.root) {
                 return nullptr;
             }
             // The open popups are drawn above the whole tree, so they are tested first (FindInPopups)
-            if (UIElement* hit = FindInPopups(*layout.root, x, y, accept)) {
+            if (UIElement* hit = FindInPopups(*layout.root, x, y, accept, entersLists)) {
                 return hit;
             }
-            return FindIn(*layout.root, x, y, accept);
+            return FindIn(*layout.root, x, y, accept, entersLists);
         }
 
     }  // namespace
 
     UIElement* UICanvasLayout::HitTest(float canvasX, float canvasY) const {
-        return FindTopmost(*this, canvasX, canvasY, [](const UIElement& element) { return element.IsHitTestable(); });
+        return FindTopmost(*this, canvasX, canvasY, [](const UIElement& element) { return element.IsHitTestable(); }, true);
     }
 
     UIElement* UICanvasLayout::PickElement(float canvasX, float canvasY) const {
         const UIElement* canvasRoot = root.Get();
-        return FindTopmost(*this, canvasX, canvasY,
-                           [canvasRoot](const UIElement& element) { return &element != canvasRoot && (element.IsHitTestable() || element.color.a > 0 || !element.components.empty()); });
+        // The items of a list are no elements of the authored tree, so there is nothing to edit in one: the list is what is picked
+        const auto picked = [canvasRoot](const UIElement& element) { return &element != canvasRoot && (element.IsHitTestable() || element.color.a > 0 || !element.components.empty()); };
+        return FindTopmost(*this, canvasX, canvasY, picked, false);
     }
 
     Rect UICanvasLayout::CutRect(const Rect& rect, const Optional<Rect>& cut) {

@@ -57,7 +57,7 @@ namespace BECore {
         if (this == &searched) {
             return true;
         }
-        for (const auto& child : children) {
+        for (const auto& child : GetShownChildren()) {
             if (child->HasInSubtree(searched)) {
                 return true;
             }
@@ -70,7 +70,7 @@ namespace BECore {
         if (this == &searched) {
             return true;
         }
-        for (const auto& child : children) {
+        for (const auto& child : GetShownChildren()) {
             if (child->FindPathTo(searched, path)) {
                 return true;
             }

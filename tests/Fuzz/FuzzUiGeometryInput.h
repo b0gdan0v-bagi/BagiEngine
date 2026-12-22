@@ -120,8 +120,8 @@ namespace BECore::Fuzz::UiGeometryInput {
         UILayoutContext context;
         uint8_t childCount = 0;
         uint8_t grandChildCount = 0;
-        uint8_t stackBits =
-            0;  ///< bit 0: the first child lays its children out in a stack; bit 1: the root's stack settings come from `stack`; bit 2: the first child is a scroll view; bit 3: a horizontal one
+        uint8_t stackBits = 0;  ///< bit 0: the first child lays its children out in a stack; bit 1: the root's stack settings come from `stack`; bit 2: the first child is a scroll view; bit 3: a
+                                ///< horizontal one; bit 4: a list view instead (`grandChildren[0]` is its item template)
         SpecCase children[kMaxCanvasChildren];
         SpecCase grandChildren[kMaxGrandChildren];
         StackCase stack;

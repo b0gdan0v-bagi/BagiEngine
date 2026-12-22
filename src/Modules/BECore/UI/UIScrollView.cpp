@@ -17,7 +17,7 @@ namespace BECore {
             if (element.rect != Rect{}) {
                 element.rect = UIBounds::Bound(Rect{element.rect.x + deltaX, element.rect.y + deltaY, element.rect.w, element.rect.h});
             }
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 Shift(*child, deltaX, deltaY);
             }
         }
@@ -206,25 +206,33 @@ namespace BECore {
     }
 
     void UIScrollView::Measure(Span<UIElement* const> visibleChildren) {
+        _contentExtent = MeasureContentExtent(visibleChildren);
+        _viewExtent = IsVertical() ? rect.h : rect.w;
+        _model.SetExtents(GetMaxOffset(), _viewExtent);
+
+        _snapPoints.clear();
+        if (snap != UIScrollSnap::None) {
+            AppendSnapPoints(visibleChildren, _snapPoints);
+        }
+    }
+
+    float UIScrollView::MeasureContentExtent(Span<UIElement* const> visibleChildren) const {
         const float start = IsVertical() ? rect.y : rect.x;
         float farEdge = start;
         for (const UIElement* child : visibleChildren) {
             farEdge = std::max(farEdge, IsVertical() ? child->rect.y + child->rect.h : child->rect.x + child->rect.w);
         }
         const float trailing = layout != UILayoutKind::Stack ? 0.0f : (IsVertical() ? active.stack.padding.bottom : active.stack.padding.right);
-        _contentExtent = std::max(UIBounds::Bound(farEdge - start + UIBounds::Bound(trailing)), 0.0f);
-        _viewExtent = IsVertical() ? rect.h : rect.w;
-        _model.SetExtents(GetMaxOffset(), _viewExtent);
+        return std::max(UIBounds::Bound(farEdge - start + UIBounds::Bound(trailing)), 0.0f);
+    }
 
-        _snapPoints.clear();
-        if (snap == UIScrollSnap::None) {
-            return;
-        }
+    void UIScrollView::AppendSnapPoints(Span<UIElement* const> visibleChildren, Vector<float>& points) const {
+        const float start = IsVertical() ? rect.y : rect.x;
         const float leading = GetLeadingPadding();
         for (const UIElement* child : visibleChildren) {
             const float childStart = (IsVertical() ? child->rect.y : child->rect.x) - start;
             const float childLength = IsVertical() ? child->rect.h : child->rect.w;
-            _snapPoints.push_back(UIBounds::Bound(snap == UIScrollSnap::Start ? childStart - leading : childStart + (childLength - _viewExtent) * 0.5f));
+            points.push_back(UIBounds::Bound(snap == UIScrollSnap::Start ? childStart - leading : childStart + (childLength - _viewExtent) * 0.5f));
         }
     }
 
@@ -236,7 +244,7 @@ namespace BECore {
             return;
         }
         _stirred = true;
-        for (const auto& child : children) {
+        for (const auto& child : GetShownChildren()) {
             Shift(*child, IsVertical() ? 0.0f : delta, IsVertical() ? delta : 0.0f);
         }
     }

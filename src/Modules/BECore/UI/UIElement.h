@@ -11,6 +11,7 @@
 namespace BECore {
 
     class IRenderer;
+    class UIListView;
     class UIPages;
     class UIScrollView;
     class UIThemes;
@@ -26,8 +27,8 @@ namespace BECore {
     };
 
     /**
-     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, pages, dropdown, progress bar, scroll view) derive
-     * from it; a text, a picture, a button, a toggle and a slider are an element with components.
+     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, pages, dropdown, progress bar, scroll view, virtual
+     * list) derive from it; a text, a picture, a button, a toggle and a slider are an element with components.
      *
      * `style` is what was authored. `active` is what is in effect after the variants of the canvas matched (UIVariants::Apply): layout reads
      * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
@@ -99,6 +100,19 @@ namespace BECore {
         }
         [[nodiscard]] virtual const UIScrollView* AsScrollView() const {
             return nullptr;
+        }
+
+        /// This element when it is a virtual list (UIListView), else null
+        [[nodiscard]] virtual UIListView* AsListView() {
+            return nullptr;
+        }
+
+        /**
+         * @brief The children of the live tree, those that are laid out, drawn, hit and looked for on the screen: `children`, but for a list (UIListView) its items, which are no part of the
+         * authored tree. **A walk of the screen reads this. A walk of what was authored** (save, variants, `FindByName`, prefab overrides, file documents, editor tools) **reads `children`.**
+         */
+        [[nodiscard]] virtual Span<const IntrusivePtr<UIElement>> GetShownChildren() const {
+            return {children.data(), children.size()};
         }
 
         /// This element when it is tab pages (UIPages), else null: what the layout asks to choose the page it shows
@@ -184,10 +198,10 @@ namespace BECore {
         /// The first element named @p searched, this one included, depth first; null when there is none
         [[nodiscard]] UIElement* FindByName(PoolString searched);
 
-        /// Whether @p searched is this element or lies below it
+        /// Whether @p searched is this element or lies below it, on the screen (`GetShownChildren`)
         [[nodiscard]] bool HasInSubtree(const UIElement& searched) const;
 
-        /// Appends the elements from this one down to @p searched to @p path; nothing and false when it is not this element or below it
+        /// Appends the elements from this one down to @p searched to @p path, through the children of the screen (`GetShownChildren`); nothing and false when it is not this element or below it
         bool FindPathTo(const UIElement& searched, Vector<IntrusivePtr<UIElement>>& path);
 
         /// A component uses a drag of this direction that begins here (`UIComponent::ClaimsDrag`)

@@ -373,6 +373,14 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             const RoundCase screen = ScreenRound();
             seeds.push_back({kUiGeometryFolder, "screen.bin", WriteRounds({screen})});
 
+            // A virtual list in the place of the first child, then a horizontal grid of the same template
+            RoundCase list = screen;
+            list.canvas.stackBits = 0x10;
+            RoundCase grid = list;
+            grid.canvas.stackBits = 0x18;
+            grid.canvas.stack.wrap = 1;
+            seeds.push_back({kUiGeometryFolder, "list.bin", WriteRounds({list, grid})});
+
             RoundCase small = screen;
             small.box.rect = {0.0f, 0.0f, 6.0f, 4.0f};
             small.box.corners = UICorners::Uniform(40.0f);
