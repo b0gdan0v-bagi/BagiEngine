@@ -7,8 +7,9 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
-#include <Events/SubscriptionHolder.h>
 #include <Generated/EditorCommandControl.gen.hpp>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
@@ -378,6 +379,9 @@ namespace BECore {
 
         /// How an agent gets an editor again after the row @p ending
         String MakeReconnect(const ControlService& service, EditorEnding ending) {
+            if (ending == EditorEnding::Play) {
+                return String("This server stays: editor_command mode.toggle returns to the editor.");
+            }
             const bool mcp = service.GetMcpStatus().listening;
             if (ending == EditorEnding::Restart) {
                 return String(mcp ? "The same URL and the same token work again: wait a few seconds, then call status." : "Wait a few seconds, connect to the same port again and call status.");
@@ -513,7 +517,8 @@ namespace BECore {
                 const EndRequestListener listener;
                 // The row's own pool entry: the client's text never reaches the pool
                 EditorCommandEvent::Emit(row->id, text.value_or(String()));
-                closing = listener.Heard();
+                // A switch of the run mode is no request to the application: it waits in the widget manager for the end of the frame
+                closing = listener.Heard() || (ending != nullptr && ending->ending == EditorEnding::Play && CoreManager::GetWidgetManager().HasPendingMode());
             }
             call.DeferFrames(1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId, longRow, operationBefore,
                                  ending = closing ? ending : nullptr, reconnect](ControlCall& done) {
@@ -547,6 +552,30 @@ namespace BECore {
             });
         }
 
+        /// `editor_command` while no editor panel exists, which is the Play run mode: the one row that leads back
+        void HandleRunInPlay(ControlCall& call) {
+            const std::expected<String, ControlError> id = RequireParamString(call.Params(), "id");
+            if (!id) {
+                call.Fail(id.error());
+                return;
+            }
+            const StringView toggle = PoolString(EditorCommandIds::kModeToggle).ToStringView();
+            if (StringView(*id) != toggle) {
+                call.Fail(EditorControlErrors::kNotEditor, Format("in the Play run mode only '{}' runs: it returns to the editor", toggle));
+                return;
+            }
+            if (FindParam(call.Params(), "argument") || FindParam(call.Params(), "discard")) {
+                call.Fail(ControlErrors::kInvalidParams, Format("in the Play run mode '{}' takes its 'id' alone", toggle));
+                return;
+            }
+            CoreManager::GetWidgetManager().RequestMode(RunMode::Editor);
+            call.DeferFrames(1, [toggle](ControlCall& done) {
+                EditorCommandRanAnswer answer;
+                answer.command = TextView(toggle);
+                done.ReplyObject(answer);
+            });
+        }
+
     }  // namespace
 
     void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider, EditorUnsavedProvider unsaved) {
@@ -573,6 +602,8 @@ namespace BECore {
     void UnregisterEditorCommandControl(ControlService& service) {
         service.UnregisterHandler(kListMethod);
         service.UnregisterHandler(kRunMethod);
+        service.RegisterHandler(kRunMethod, &HandleRunInPlay);
+        service.DescribeMethod(kRunMethod, {"Outside the editor: runs mode.toggle alone, which returns from the Play run mode to the editor", {{"id", "string", true, "mode.toggle"}}});
     }
 
 }  // namespace BECore

@@ -34,9 +34,18 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(EditorCommandAccessTest, TheDenylistIsTheBorderAndNothingElse) {
+        Vector<String> entries;
+        for (const AgentDenial& denial : GetAgentDenials()) {
+            entries.emplace_back(denial.entry);
+        }
+        EXPECT_EQ(entries,
+                  (Vector<String>{"mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "terminal.", "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate"}));
+    }
+
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
-        for (const StringView id : {"mode.toggle", "terminal.insertNode", "terminal.begin", "mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "todo.signIn", "todo.entries.startAgent",
-                                    "help.updateApp", "help.cancelUpdate"}) {
+        for (const StringView id : {"terminal.insertNode", "terminal.begin", "mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "todo.signIn", "todo.entries.startAgent", "help.updateApp",
+                                    "help.cancelUpdate"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             const Optional<StringView> reason = FindAgentRefusal(id);
             ASSERT_TRUE(reason.has_value()) << String(id).c_str();
@@ -57,7 +66,8 @@ namespace BECore::Tests {
                                     "preferences.swap",   "preferences.cancelRebind",
                                     "file.quit",          "file.restart",
                                     "project.open",       "project.new",
-                                    "project.new.create", "project.new.chooseFolder"}) {
+                                    "project.new.create", "project.new.chooseFolder",
+                                    "mode.toggle"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
         }
@@ -81,7 +91,8 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, TheOpenedRowsThatReadAnArgumentAskForIt) {
-        for (const StringView id : {"preferences.rebind", "preferences.clear", "preferences.reset", "mcpConnect.showCalls", "shaders.open", "project.open", "project.new.chooseFolder"}) {
+        for (const StringView id :
+             {"preferences.rebind", "preferences.clear", "preferences.reset", "mcpConnect.showCalls", "shaders.open", "project.open", "project.new.chooseFolder", "todo.entries.select"}) {
             const EditorCommandArgument* argument = FindCommandArgument(id);
             ASSERT_NE(argument, nullptr) << String(id).c_str();
             EXPECT_EQ(argument->kind, EditorArgumentKind::Text) << String(id).c_str();

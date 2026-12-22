@@ -157,6 +157,8 @@ namespace BECore {
      */
     void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider, EditorUnsavedProvider unsaved);
 
+    /// Ends the registration and leaves an `editor_command` that runs `mode.toggle` alone (any other id is `not_editor`): the widget that answers the commands dies
+    /// at a switch to the Play run mode, and this is an agent's way back
     void UnregisterEditorCommandControl(ControlService& service);
 
 }  // namespace BECore

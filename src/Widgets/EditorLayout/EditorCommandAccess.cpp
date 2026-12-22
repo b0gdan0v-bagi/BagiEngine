@@ -11,7 +11,6 @@ namespace BECore {
         constexpr StringView kSelfUpdateReason = "It replaces the program and signs in to the person's account.";
 
         constexpr AgentDenial kDenials[] = {
-            {"mode.toggle", "An agent does not leave the editor for the Play mode: the MCP server does not run there."},
             {"mcpConnect.stop", "Stopping the server drops every issued token, and revoking tokens is the person's."},
             {"mcpConnect.copySetup", "It issues a token of a client, which only the person hands out."},
             {"mcpConnect.revoke", "Revoking a client's token is the person's."},
@@ -27,6 +26,7 @@ namespace BECore {
         constexpr EditorEndingRow kEndingRows[] = {
             {"file.quit", {}, EditorEnding::Quit, "The editor quits, and its servers, its chats and a running export end with it."},
             {"file.restart", {}, EditorEnding::Restart, "The editor restarts, and its chats and a running export end."},
+            {"mode.toggle", {}, EditorEnding::Play, "The editor's panels and their commands are gone: the program is in the Play run mode."},
             {"project.open", {}, EditorEnding::Restart, kOtherProjectClosing},
             {"project.new.create", ProjectCreateArgs::kHere, EditorEnding::Restart, kOtherProjectClosing},
         };
@@ -97,6 +97,7 @@ namespace BECore {
             {"preferences.rebind", Text("a command id and its new shortcut, as in `scene.save Ctrl+Alt+S`")},
             {"preferences.clear", Text("the id of a command of the table, whose shortcut is removed")},
             {"preferences.reset", Text("the id of a command of the table, whose default shortcut comes back")},
+            {"todo.entries.select", Text("the id of an entry of the Todo panel's list (`id` of its row)")},
             {"mcpConnect.showCalls", Text("the name of a client of the MCP panel (`name` of its row)")},
             {"shaders.open", Text("the file and line of a problem (`location` of its row on the Shader Problems panel)")},
         };

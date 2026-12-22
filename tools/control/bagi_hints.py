@@ -108,7 +108,7 @@ NATIVE_HINTS: dict[str, str] = {
     "unknown_document": "Open the file first with doc_open, such as doc_open(path=\"project.xml\"); a scene that is not shown is switched with editor_command(id=\"scene.open\", argument=name).",
     "not_editable": "A scene is written with the scene_* tools (scene_set, scene_put, scene_list_insert), never doc_put; for another file the message says what it takes.",
     "save_failed": "Nothing was written: while the app plays call stop() first, else the message says why (a check of the document names what to fix).",
-    "not_editor": "The program runs in the Play run mode (status.runMode), not the Editor run mode: nothing here can do this, so tell the person.",
+    "not_editor": "The program runs in the Play run mode (status.runMode): editor_command(id=\"mode.toggle\") returns to the editor. Use it when you switched yourself, else tell the person.",
     "no_imgui": "The program shows no editor UI, so its panels and commands are out of reach: status says runMode, and the person has to run the editor.",
     "not_headless": "Only a headless window can be changed, and the window of this editor is the person's: leave it.",
     "not_screen_view": "The editor's screen is not the scene: scene_pick(x, y) picks over the picture of viewport_screenshot().",

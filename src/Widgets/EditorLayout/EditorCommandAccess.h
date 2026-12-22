@@ -20,8 +20,8 @@ namespace BECore {
         Span<const StringView> values;
     };
 
-    /// What a row that ends the editor does: an agent's connection goes down with it
-    CORE_ENUM(EditorEnding, uint8_t, Quit, Restart)
+    /// What a row that ends the editor does: an agent's connection goes down with it, but for Play, where the program and its servers stay and the panels go
+    CORE_ENUM(EditorEnding, uint8_t, Quit, Restart, Play)
 
     /// A row of the table whose command ends or replaces the editor. `editor_command` refuses it over unsaved edits, unless told to drop them, and its
     /// answer says what ends and how to reach an editor again, when the command did ask for that

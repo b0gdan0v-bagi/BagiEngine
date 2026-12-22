@@ -1,7 +1,11 @@
 #include <BECore/AssetFakePanel.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/ScopedEditorHost.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/WidgetManager.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
 #include <Common/TestFiles.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/SubscriptionHolder.h>
@@ -33,6 +37,8 @@ namespace BECore::Tests {
             StringView opens;
             /// The command asks the application to end the editor, as the subscriber of an ending row does
             bool asksToEnd = false;
+            /// `mode.toggle` asks the widget manager for the other run mode, as the layout widget does
+            bool togglesMode = false;
 
         private:
             void OnCommand(const EditorCommandEvent& event) {
@@ -40,6 +46,9 @@ namespace BECore::Tests {
                 arguments.push_back(event.argument);
                 if (openFlag != nullptr && event.commandId.ToStringView() == opens) {
                     *openFlag = true;
+                }
+                if (togglesMode && event.commandId.ToStringView() == "mode.toggle") {
+                    CoreManager::GetWidgetManager().RequestToggle();
                 }
                 if (asksToEnd) {
                     ApplicationEvents::EndEditorRequestEvent::Emit(true);
@@ -174,7 +183,7 @@ namespace BECore::Tests {
         EXPECT_EQ(sum, static_cast<int64_t>(CountListed()));
         EXPECT_TRUE(HasGroup(groups, "view"));
         EXPECT_TRUE(HasGroup(groups, "play"));
-        for (const StringView denied : {"mode", "terminal"}) {
+        for (const StringView denied : {"terminal"}) {
             EXPECT_FALSE(HasGroup(groups, denied)) << String(denied).c_str();
         }
     }
@@ -260,7 +269,7 @@ namespace BECore::Tests {
             StringView id;
             StringView argument;
         };
-        const Attempt attempts[] = {{"terminal.newChat", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}}, {"mcpConnect.revoke", "agent-1"}, {"todo.signIn", {}}, {"mode.toggle", {}}};
+        const Attempt attempts[] = {{"terminal.newChat", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}}, {"mcpConnect.revoke", "agent-1"}, {"todo.signIn", {}}};
         CommandRecorder recorder;
         for (const Attempt& attempt : attempts) {
             const String params = attempt.argument.empty() ? Format(R"({{"id":"{}"}})", attempt.id) : Format(R"({{"id":"{}","argument":"{}"}})", attempt.id, attempt.argument);
@@ -336,6 +345,38 @@ namespace BECore::Tests {
         ASSERT_TRUE(opened.IsOk()) << opened.Text().data();
         EXPECT_FALSE(StringOf(opened.Result(), "closing").empty());
         EXPECT_NE(StringOf(opened.Result(), "reconnect").find("status"), StringView::npos);
+    }
+
+    TEST_F(EditorCommandControlTest, ModeToggleGoesToThePlayRunModeAndBack) {
+        EngineEnvironment::EnsureCoreServices();
+        WidgetManager& widgets = CoreManager::GetWidgetManager();
+        const RunMode before = widgets.GetMode();
+        widgets.SetWidgetLoader([](RunMode) { return Vector<IntrusivePtr<IWidget>>(); });
+        widgets.CreateWidgets(RunMode::Editor);
+        unsaved = {"scene"};
+        CommandRecorder recorder;
+        recorder.togglesMode = true;
+
+        EXPECT_EQ(Run(R"({"id":"mode.toggle"})").ErrorCode(), String(EditorCommandControlErrors::kUnsavedChanges));
+        const ControlReply left = Run(R"({"id":"mode.toggle","discard":true})");
+        ASSERT_TRUE(left.IsOk()) << left.Text().data();
+        EXPECT_FALSE(StringOf(left.Result(), "closing").empty());
+        EXPECT_NE(StringOf(left.Result(), "reconnect").find("mode.toggle"), StringView::npos);
+        // What the application does at the end of the frame, and the layout widget as it dies
+        UnregisterEditorCommandControl(service);
+        ASSERT_TRUE(widgets.ApplyPendingMode());
+        ASSERT_EQ(widgets.GetMode(), RunMode::Play);
+
+        EXPECT_EQ(Run(R"({"id":"edit.undo"})").ErrorCode(), String(EditorControlErrors::kNotEditor));
+        EXPECT_EQ(Run(R"({"id":"mode.toggle","argument":"x"})").ErrorCode(), String(ControlErrors::kInvalidParams));
+        const ControlReply back = Run(R"({"id":"mode.toggle"})");
+        ASSERT_TRUE(back.IsOk()) << back.Text().data();
+        EXPECT_EQ(StringOf(back.Result(), "command"), "mode.toggle");
+        ASSERT_TRUE(widgets.ApplyPendingMode());
+        EXPECT_EQ(widgets.GetMode(), RunMode::Editor);
+
+        widgets.CreateWidgets(before);
+        widgets.SetWidgetLoader({});
     }
 
     TEST_F(EditorCommandControlTest, ARowThatIsNoRowIsUnknown) {
