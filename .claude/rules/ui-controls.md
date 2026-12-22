@@ -69,7 +69,7 @@ The elements and variants are reflected fields of `UICanvasComponent`, so a scre
 
 ## Controls
 
-Each derives from `UIElement`, draws itself in `DrawSelf` in canvas units; `color` is a fill behind the content. Sprites come from `TextureLibrary` by name. **A text, a picture, a button, a toggle and a slider are not classes** (`UILabel`, `UIImage`, `UIButton`, `UIToggle`, `UISlider` are removed; the old files are moved by `tools/migrate`): they are a plain `UIElement` with the components of "Components" below. A control is a class only when it holds behaviour a component does not: a panel, a stack, a choice group, pages, a dropdown, a progress bar.
+Each derives from `UIElement`, draws itself in `DrawSelf` in canvas units; `color` is a fill behind the content. Sprites come from `TextureLibrary` by name. **A text, a picture, a button, a toggle and a slider are not classes** (`UILabel`, `UIImage`, `UIButton`, `UIToggle`, `UISlider` are removed; the old files are moved by `tools/migrate`): they are a plain `UIElement` with the components of "Components" below. A control is a class only when it holds behaviour a component does not: a panel, a stack, a choice group, pages, a window layer, a dropdown, a progress bar.
 
 | Type | Fields | Behavior |
 |------|--------|----------|
@@ -78,6 +78,7 @@ Each derives from `UIElement`, draws itself in `DrawSelf` in canvas units; `colo
 | `UIStack` | — | a stack container |
 | `UISegmented` | `bind`, `disabled` | radio group over direct children that are options (`UIChoice::IsOption`: an element with a `UIInputClicker`): the segment whose `value` equals the variable is `selected`. **Every segment needs an explicit `height`**, also with `flex` (else it is a 0-high rect: not drawn, not clickable, skipped by the validator) |
 | `UIPages` | `bind` | of its direct children one is shown, the one named like the variable, else the first visible (`ui-tabs-badges.md`, "Tabs") |
+| `UIWindowLayer` | `dimColor`, `dimFade`, `preview` | of its direct children those that `UIWindows` has open are shown, in stack order over a dim (`ui-windows.md`) |
 | `UIDropdown` | `bind`, `action`, `disabled`, `optionHeight`, `arrowColor` | a header that is the box of any element (with the shifts of a button) and a `UITextComponent` in its `components` (the font, colour and placeholder `text`; `fontSize` is the element's) over direct options (a popup; elements with a `UIInputClicker`): the text component draws left of the arrow (`GetComponentArea()`) and shows the caption of the option whose `value` equals the variable (`GetTextOverride()`), else its own `text`; a click on an option emits `ActionEvent(action, option value)` and closes the list. **Every option needs a height**: its own, else `optionHeight`, else the header's. The list opens under the header, above when it does not fit, else shifted into `contentBounds`; no scrolling |
 | `UIProgressBar` | `bind`, `minValue`, `maxValue`, track / fill colors, `partShape` | read-only fraction of the width; anything that is not a number in range is 0; takes no input. `partShape="Round"`: pill track and fill |
 | `UIScrollView` | `scrollAxis`, `snap`, `scrollBar`, `thumbColor` | content larger than the box, shown shifted along one axis (`ui-scroll.md`); `blocksInput` by default |

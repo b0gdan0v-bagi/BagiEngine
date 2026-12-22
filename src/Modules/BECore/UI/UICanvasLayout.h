@@ -11,6 +11,7 @@
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UITransitionComponent.h>
 #include <BECore/UI/UIVariant.h>
+#include <BECore/UI/UIWindowLayer.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
 
@@ -32,6 +33,9 @@ namespace BECore {
      *
      * **Pages.** Right after the variants each `UIPages` hides every child but the one it shows. Update() looks at the variables they are bound to and, when another page
      * is to be shown, chooses the variants and lays out again as after Invalidate(): that is what gives the page that comes back its authored `active`.
+     *
+     * **Windows.** Right after the variants each `UIWindowLayer` hides the windows that are not open and orders the others. Update() looks at `UIWindows::GetVersion()` (and at whether the
+     * scenes are edited, for the preview) and, when it moved, chooses the variants and lays out again. After the tree layout the dim of a layer takes the canvas bounds.
      *
      * **Transitions.** After the variants (and on every layout) a pass `Sync`s the run of each `UITransitionComponent` with the element's authored `active.visible`, makes a leaving element visible
      * again so it keeps its rect and is drawn, and sets `UIElement::inputLocked` on the subtree of a transitioning element whose input is off. The authored state is the target.
@@ -125,6 +129,18 @@ namespace BECore {
             return _layoutRuns;
         }
 
+        /// The last layout found a `UIWindowLayer`, so something can be covered
+        [[nodiscard]] bool HasWindowLayers() const {
+            return !_windowLayers.empty();
+        }
+
+        /**
+         * @brief Whether @p element is out of the player's reach: drawn under the shown dim of a window layer (in a popup of such an element too), or in a window that is closed.
+         *
+         * False for an element that is not in the tree. An element that holds the dim is not under it. A walk of the tree while there is a layer, nothing otherwise; allocates nothing
+         */
+        [[nodiscard]] bool IsCovered(const UIElement& element) const;
+
         /// Moves when a list changed what is drawn or in which order with no layout run (`UIListView::GetDrawListRevision`): with `GetLayoutRuns()` the key of a draw list
         [[nodiscard]] uint64_t GetListRevision() const;
 
@@ -187,8 +203,11 @@ namespace BECore {
         /// Whether a variable names another page of one of `_pages` than at the last choice. Costs one comparison while no variable changes
         [[nodiscard]] bool HavePagesMoved();
 
-        /// What follows a choice of the variants in the subtree of @p element: hides the pages that are not shown and lists its `UIPages` in `_pages`, and tells each list to look at its template
-        /// again
+        /// Whether the windows, or whether the scenes are edited, changed since the last choice
+        [[nodiscard]] bool HaveWindowsMoved() const;
+
+        /// What follows a choice of the variants in the subtree of @p element: hides the pages that are not shown and lists its `UIPages` in `_pages`, arranges the window layers and lists them in
+        /// `_windowLayers`, and tells each list to look at its template again
         void FollowVariants(UIElement& element);
 
         UICanvasScaleParams _params;
@@ -206,6 +225,9 @@ namespace BECore {
         Vector<IntrusivePtr<UIElement>> _scrollPath;               ///< scratch of AdvanceScrolls
         Vector<PagesChoice> _pages;                                ///< found when the variants were last chosen, hidden ones too
         uint64_t _pagesVarsVersion = 0;                            ///< `UIVars::GetVersion()` when `_pages` were last looked at
+        Vector<IntrusivePtr<UIWindowLayer>> _windowLayers;         ///< found when the variants were last chosen, hidden ones too
+        uint64_t _windowsVersion = 0;                              ///< `UIWindows::GetVersion()` at that choice
+        bool _windowsEditing = false;                              ///< `PlaySession::IsEditing()` at that choice
     };
 
 }  // namespace BECore

@@ -16,6 +16,7 @@ namespace BECore {
     class UIPages;
     class UIScrollView;
     class UIThemes;
+    class UIWindowLayer;
 
     /// How an element lays out its children: each one against the element's rect through its own anchor, or one after another
     CORE_ENUM(UILayoutKind, uint8_t, Anchor, Stack)
@@ -121,6 +122,14 @@ namespace BECore {
 
         /// This element when it is tab pages (UIPages), else null: what the layout asks to choose the page it shows
         [[nodiscard]] virtual UIPages* AsPages() {
+            return nullptr;
+        }
+
+        /// This element when it is a window layer (UIWindowLayer), else null: what the layout asks to arrange its windows and to tell what its dim covers
+        [[nodiscard]] virtual UIWindowLayer* AsWindowLayer() {
+            return nullptr;
+        }
+        [[nodiscard]] virtual const UIWindowLayer* AsWindowLayer() const {
             return nullptr;
         }
 

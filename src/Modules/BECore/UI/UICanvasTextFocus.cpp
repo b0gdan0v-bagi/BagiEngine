@@ -76,10 +76,10 @@ namespace BECore {
 
     UITextFieldComponent* UICanvasTextFocus::UsableField(UIElement& element) const {
         UITextFieldComponent* field = element.GetComponent<UITextFieldComponent>();
-        if (!field || !_canvas.TakesInput() || element.rect.IsEmpty() || element.inputLocked) {
+        const UICanvasLayout& layout = _canvas.GetLayout();
+        if (!field || !_canvas.TakesInput() || element.rect.IsEmpty() || element.inputLocked || layout.IsCovered(element)) {
             return nullptr;
         }
-        const UICanvasLayout& layout = _canvas.GetLayout();
         if (_path.empty() || _path.back().Get() != &element || _pathRuns != layout.GetLayoutRuns() || !layout.IsValid()) {
             _path.clear();
             layout.root->FindPathTo(element, _path);

@@ -1,6 +1,7 @@
 #include "UILayoutValidator.h"
 
 #include <BECore/UI/UIScrollView.h>
+#include <BECore/UI/UIWindowLayer.h>
 
 namespace BECore {
 
@@ -92,8 +93,12 @@ namespace BECore {
                 below.scrolled = above.scrolled || scrollView;
                 below.regionsIgnored = element.layout == UILayoutKind::Stack || element.HasPopupChildren() || below.scrolled;
                 below.view = element.HasPopupChildren() ? nullptr : (scrollView ? scrollView : above.view);
+                const UIWindowLayer* layer = element.AsWindowLayer();
                 for (const auto& child : element.GetShownChildren()) {
-                    Visit(*child, below);
+                    // The dim of a window layer covers the canvas, past the safe area too, and holds nothing to check
+                    if (!layer || child.Get() != layer->GetDim()) {
+                        Visit(*child, below);
+                    }
                 }
             }
 
