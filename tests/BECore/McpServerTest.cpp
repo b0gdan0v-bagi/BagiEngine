@@ -666,6 +666,20 @@ namespace BECore::Tests {
         EXPECT_EQ(server.IssueClient("agent").name, "agent-3");
     }
 
+    TEST_F(McpServerTest, AHandoverLeavesOutTheClientsThatEndWithTheEditor) {
+        McpServer server(_service, _table, Settings());
+        static_cast<void>(server.IssueClient("agent"));
+        static_cast<void>(server.IssueClient("terminal", McpClientLifetime::EndsWithEditor));
+
+        const McpHandover handover = server.ExportHandover();
+
+        ASSERT_EQ(handover.clients.size(), 1u);
+        EXPECT_EQ(handover.clients.front().name, "agent-1");
+        EXPECT_EQ(handover.lastIssued, 2u);
+        // A relaunch that fails goes on with the same server, so the chat keeps its token
+        EXPECT_EQ(server.GetClientNames(), (Vector<String>{"agent-1", "terminal-2"}));
+    }
+
     TEST_F(McpServerTest, ACallAnsweredJustBeforeStopReachesItsClient) {
         McpServer server(_service, _table, Settings());
         const uint16_t port = Start(server);

@@ -11,6 +11,7 @@
 #include <BECore/Threading/LockGuards.h>
 #include <BECore/Threading/Mutex.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <RemoteControl/HttpServer.h>
 #include <RemoteControl/McpJournal.h>
 #include <chrono>
@@ -35,6 +36,9 @@ namespace BECore {
 
         HttpServerSettings http{.logName = "MCP", .threadName = "MCP"};
     };
+
+    /// Whether an issued client is one a relaunched editor admits too. What ends with the editor that made it, as one of its chats does, is not
+    CORE_ENUM(McpClientLifetime, uint8_t, OutlivesEditor, EndsWithEditor)
 
     /**
      * @brief The editor's MCP server: `POST /mcp` on 127.0.0.1 (HttpServer), each message taken by HandleMcpMessage() over the control service.
@@ -104,7 +108,7 @@ namespace BECore {
          * @brief Admits a new token for a client named `<prefix>-<n>` (`n` counts from 1 per server and is never reused) until RevokeClient(), the
          * 17th issue or the end of the server. The token is a secret and lives in memory only. Any thread
          */
-        [[nodiscard]] IssuedClient IssueClient(StringView prefix);
+        [[nodiscard]] IssuedClient IssueClient(StringView prefix, McpClientLifetime lifetime = McpClientLifetime::OutlivesEditor);
 
         /// Ends the token of the client @p name; false when no such client stands. Any thread
         bool RevokeClient(StringView name);
@@ -112,7 +116,8 @@ namespace BECore {
         /// The names of the clients that hold a token, oldest first. Any thread
         [[nodiscard]] Vector<String> GetClientNames();
 
-        /// The tokens a relaunched editor needs so that the same clients still reach it: the lasting one and the issued ones. Secrets. Any thread
+        /// The tokens a relaunched editor needs so that the same clients still reach it: the lasting one and those of the issued clients that
+        /// outlive this editor. Revokes nothing, since the relaunch may fail. Secrets. Any thread
         [[nodiscard]] McpHandover ExportHandover();
 
         /// Admits the issued tokens of the server of an editor this one replaces, under their names, and goes on counting where it stopped. An
@@ -159,6 +164,7 @@ namespace BECore {
         struct IssuedEntry {
             String name;
             String token;
+            McpClientLifetime lifetime = McpClientLifetime::OutlivesEditor;
             GroupState group;
         };
 

@@ -166,13 +166,14 @@ namespace BECore {
         return call.answered;
     }
 
-    McpServer::IssuedClient McpServer::IssueClient(StringView prefix) {
+    McpServer::IssuedClient McpServer::IssueClient(StringView prefix, McpClientLifetime lifetime) {
         const LockGuard lock(_groupsMutex);
         if (_issued.size() >= kMaxIssuedClients) {
             CommitGroup(_issued.front().group);
             _issued.erase(_issued.begin());
         }
         IssuedEntry entry = MakeIssuedEntry(Format("{}-{}", prefix, ++_lastIssued), MakeToken());
+        entry.lifetime = lifetime;
         IssuedClient issued{entry.name, entry.token};
         _issued.push_back(std::move(entry));
         return issued;
@@ -198,7 +199,9 @@ namespace BECore {
         handover.lastIssued = _lastIssued;
         handover.clients.reserve(_issued.size());
         for (const IssuedEntry& entry : _issued) {
-            handover.clients.push_back({entry.name, entry.token});
+            if (entry.lifetime == McpClientLifetime::OutlivesEditor) {
+                handover.clients.push_back({entry.name, entry.token});
+            }
         }
         return handover;
     }

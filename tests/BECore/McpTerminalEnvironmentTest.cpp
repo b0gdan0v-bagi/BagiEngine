@@ -61,6 +61,7 @@ namespace BECore::Tests {
         EXPECT_NE(environment->token, StringView(kSecret)) << "the lasting token is not handed out";
         EXPECT_EQ(environment->clientName.find(environment->token.c_str()), String::npos) << "the name is not the secret";
         EXPECT_TRUE(Holds(*_server, environment->clientName));
+        EXPECT_TRUE(_server->ExportHandover().clients.empty()) << "a chat ends with its editor, so no handover holds it";
     }
 
     TEST_F(McpTerminalEnvironmentTest, RevokingTheNameEndsTheClientOnce) {
