@@ -1,6 +1,6 @@
 # Telemetry
 
-The app's channel to its makers: `Telemetry` (`Telemetry.h`) takes typed records and keeps them as sealed pieces. An app opts in with `Open(TelemetryOptions)`; nothing is recorded before that, nor while the consent is not `Granted`. The engine has no transport of its own: an app, or a test, hands one to `SetTransport`, and `Update(now)` drives it.
+The app's channel to its makers: `Telemetry` (`Telemetry.h`) takes typed records and blocks of bytes (`Attach`) and keeps them as sealed pieces. An app opts in with `Open(TelemetryOptions)`; nothing is recorded before that, nor while the consent is not `Granted`. The engine has no transport of its own: an app, or a test, hands one to `SetTransport`, and `Update(now)` drives it.
 
 **Thread:** main thread only.
 
@@ -41,12 +41,14 @@ A record is a `BE_EVENT`; its reflected fields become `data`. It leaves the devi
 
 ## The piece format
 
-A piece is UTF-8 JSON lines, every line ending in `\n`; its address is `(stream, index)`. The number `kTelemetryFormatVersion` names this format.
+A piece has an address, `(stream, index)`, and a kind (`TelemetryPieceKind`): event lines, or an attachment. An event piece is UTF-8 JSON lines, every line ending in `\n`. The number `kTelemetryFormatVersion` names this format.
 
 | Line | Content |
 |------|---------|
-| 0 | `{"event":"start","version":1,...}` with `stream` (32 lower-case hex, one per run), `index`, `install` (32 hex), `app`, `appVersion`, `engine`, `platform` (`SDL_GetPlatform()`), `started` (Unix seconds of the session) and `dropped` (the events this run had lost when the piece began) |
+| 0 | `{"event":"start","version":1,...}` with `stream` (32 lower-case hex, one per run), `index`, `install` (32 hex), `app`, `appVersion`, `engine`, `platform` (`SDL_GetPlatform()`), `started` (Unix seconds of the session) and `dropped` (the events and attachments this run had lost when the piece began) |
 | 1.. | `{"event":"<type name>","t":<seconds since the session began>,"data":{...}}` |
+
+An attachment (`Telemetry::Attach`) is the raw bytes alone, with no start line: a record of an event piece names it by its index, within the same stream, so a receiver learns the run and the build from that record. The two arrive apart and either can be lost, so **a receiver accepts a record whose attachment never comes, and an attachment no record names**.
 
 A receiver must accept gaps in `index`: a piece pushed out by the limits, refused or dropped by a deny is never sent.
 
@@ -70,6 +72,7 @@ A retry posts the same bytes, and an answer can be lost after the receiver store
 |------|---------|
 | `state.json` | `TelemetryState`: consent and install id. Damaged, oversized or with a field it does not know, it reads as `NotAsked` |
 | `<started>-<stream>-<index>.jsonl` | one sealed piece, written at the seal and removed once its answer is final, the cap pushes it out or the consent is withdrawn |
+| `<started>-<stream>-<index>.bin` | one attachment, kept and removed as a piece; only its size is checked at `Open` |
 | `<started>-<stream>-<number>.crash` | a crash report ("Crash reports"): number 0 is the crash, the others failed assertions; removed once its record is stored or the consent is withdrawn |
 
 - **Order:** the names sort by the run's start, then the index, which is the order of sending; a run sends what earlier runs left.
@@ -102,4 +105,4 @@ A report is text: `kind` and `reason` lines, what was prepared at install (`engi
 
 ## Limits
 
-`TelemetryLimits` holds them. A piece is sealed when the next line does not fit; a line that does not fit an empty piece is dropped and counted. Over the total of the sealed pieces the oldest that is not being posted goes and its events are counted. A piece is also sealed by `Update` once its flush interval has passed. `Send` with warm buffers allocates nothing; sealing allocates.
+`TelemetryLimits` holds them. A piece is sealed when the next line does not fit; a line that does not fit an empty piece is dropped and counted. Over the total of the event pieces the oldest that is not being posted goes and its events are counted. Attachments have a limit each and a total of their own: an empty or larger one is refused, over the total the oldest goes, and each counts as one. A piece is also sealed by `Update` once its flush interval has passed. `Send` with warm buffers allocates nothing; sealing allocates.

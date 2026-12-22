@@ -21,13 +21,14 @@ namespace BECore::Tests {
     class FakeTelemetryTransport final : public ITelemetryTransport {
     public:
         struct Post {
+            TelemetryPieceKind kind = TelemetryPieceKind::Events;
             String stream;
             uint32_t index = 0;
             String bytes;
         };
 
         void Start(const TelemetryPiece& piece) override {
-            posts.push_back(Post{.stream = piece.stream, .index = piece.index, .bytes = piece.bytes});
+            posts.push_back(Post{.kind = piece.kind, .stream = piece.stream, .index = piece.index, .bytes = piece.bytes});
         }
 
         TelemetryPostResult Poll() override {

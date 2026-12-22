@@ -97,6 +97,15 @@ namespace BECore {
             }
         }
 
+        /**
+         * @brief Takes a copy of @p bytes as a piece of its own, after what is recorded so far, which is sealed first.
+         *
+         * Empty or above TelemetryLimits::attachmentBytes is refused and counted as lost.
+         *
+         * @return the index of the piece; empty when nothing is taken, also while the channel does not record
+         */
+        Optional<uint32_t> Attach(Span<const uint8_t> bytes);
+
         /// Where the sealed pieces go; without one they wait
         void SetTransport(UniquePtr<ITelemetryTransport> transport);
 
@@ -114,7 +123,7 @@ namespace BECore {
             return {_sealed.data(), _sealed.size()};
         }
 
-        /// The events of this run lost to the limits: a line too long for a piece, a piece pushed out by newer ones
+        /// What this run has lost to the limits: events (a line too long for a piece, a piece pushed out or refused) and attachments, one each
         [[nodiscard]] uint64_t GetDroppedCount() const {
             return _dropped;
         }
@@ -154,13 +163,15 @@ namespace BECore {
         /// Whether the sealed piece is on the disk
         bool Seal();
         void TrimToCap();
+        void TrimKind(TelemetryPieceKind kind, size_t& bytes, size_t cap);
+        /// Takes the piece out and returns its bytes to the total of its kind
+        void RemoveSealed(size_t position);
         void DropQueued();
         /// Keeps a crash handler exactly while the channel records into a folder
         void UpdateCrashHandler();
         /// Tells the page whether to keep its failures. Its record outlives the run, so unlike the handler it does not follow Close()
         void UpdatePageCrashes();
         void FinishPost(TelemetryPostResult result, Clock::time_point now);
-        void RemoveSealed(size_t position);
 
         bool _open = false;
         bool _suppressed = false;
@@ -192,7 +203,8 @@ namespace BECore {
         uint32_t _nextIndex = 0;
 
         Vector<TelemetryPiece> _sealed;
-        size_t _sealedBytes = 0;
+        size_t _eventBytes = 0;  // of the event pieces of _sealed
+        size_t _attachmentBytes = 0;
         uint64_t _dropped = 0;
 
         UniquePtr<ITelemetryTransport> _transport;

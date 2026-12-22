@@ -136,7 +136,7 @@ namespace BECore {
         return names;
     }
 
-    Vector<TelemetryPiece> TelemetrySpool::LoadPieces(size_t maxPieceBytes) {
+    Vector<TelemetryPiece> TelemetrySpool::LoadPieces(const TelemetryLimits& limits) {
         Vector<TelemetryPiece> pieces;
         for (const String& name : ListFiles()) {
             if (StringView(name) == kStateFileName || ParseFileName(name, kReportExtension)) {
@@ -145,13 +145,21 @@ namespace BECore {
             const Path path = _folder / StringView(name);
             Optional<TelemetryPiece> piece = ParseFileName(name, kPieceExtension);
             if (piece) {
-                auto bytes = ReadTextFile(path, maxPieceBytes);
+                auto bytes = ReadTextFile(path, limits.pieceBytes);
                 if (bytes) {
                     piece->bytes = std::move(*bytes);
                     if (CheckPieceBytes(*piece)) {
                         pieces.push_back(std::move(*piece));
                         continue;
                     }
+                }
+            } else if ((piece = ParseFileName(name, kAttachmentExtension))) {
+                auto bytes = ReadTextFile(path, limits.attachmentBytes);
+                if (bytes && !bytes->empty()) {
+                    piece->kind = TelemetryPieceKind::Attachment;
+                    piece->bytes = std::move(*bytes);
+                    pieces.push_back(std::move(*piece));
+                    continue;
                 }
             }
             LOG_WARNING("[Telemetry] removing {}: not a whole piece", path.View());
@@ -161,7 +169,8 @@ namespace BECore {
     }
 
     Path TelemetrySpool::PathOfPiece(const TelemetryPiece& piece) const {
-        return _folder / StringView(FileName(piece.started, piece.stream, piece.index, kPieceExtension));
+        const StringView extension = piece.kind == TelemetryPieceKind::Attachment ? kAttachmentExtension : kPieceExtension;
+        return _folder / StringView(FileName(piece.started, piece.stream, piece.index, extension));
     }
 
     Path TelemetrySpool::PathOfReport(int64_t started, StringView stream, uint32_t number) const {

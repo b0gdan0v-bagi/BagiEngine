@@ -13,6 +13,13 @@ namespace BECore::Tests {
 
         constexpr TelemetryLimits kSmallPieces{.pieceBytes = 512};
 
+        Optional<uint32_t> Attach(Telemetry& telemetry, StringView bytes) {
+            return telemetry.Attach({reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()});
+        }
+
+        /// Bytes that are no text: a zero, line ends and bytes above ASCII
+        const StringView kBlock("\x89PNG\r\n\0\xff\n", 9);
+
         class TelemetrySpoolTest : public ::testing::Test {
         protected:
             /// A channel over the test's save folder, as the next run of the app has it
@@ -334,6 +341,128 @@ namespace BECore::Tests {
         EXPECT_EQ(changes, 3) << "a piece removed";
 
         SetSaveChangedHandler({});
+    }
+
+    TEST_F(TelemetrySpoolTest, AnAttachmentIsSentOnceByTheNextRunBetweenTheEventPieces) {
+        {
+            Telemetry telemetry;
+            OpenGranted(telemetry);
+            SendLevels(telemetry, 1);
+            EXPECT_EQ(Attach(telemetry, kBlock), Optional<uint32_t>(1)) << "the open piece is sealed first";
+            SendLevels(telemetry, 1);
+            telemetry.Close();
+        }
+        {
+            Telemetry telemetry;
+            Open(telemetry);
+            FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+            fake.answer = TelemetryPostResult::Retry;
+            telemetry.Update(_clock.now);
+            telemetry.Update(_clock.now);
+            fake.answer = TelemetryPostResult::Sent;
+            _clock.Advance(TelemetryLimits::kDefaultFirstRetryDelay);
+            Deliver(telemetry);
+            ASSERT_EQ(fake.delivered.size(), 3u);
+            EXPECT_EQ(fake.delivered[0].kind, TelemetryPieceKind::Events);
+            EXPECT_EQ(fake.delivered[1].kind, TelemetryPieceKind::Attachment);
+            EXPECT_EQ(fake.delivered[2].kind, TelemetryPieceKind::Events);
+            for (size_t i = 0; i < fake.delivered.size(); ++i) {
+                EXPECT_EQ(fake.delivered[i].index, i);
+            }
+            EXPECT_EQ(StringView(fake.delivered[1].bytes), kBlock);
+            EXPECT_TRUE(PieceFiles().empty());
+        }
+        Telemetry telemetry;
+        Open(telemetry);
+        EXPECT_TRUE(telemetry.GetSealedPieces().empty());
+    }
+
+    TEST_F(TelemetrySpoolTest, ARetriedAttachmentPostsTheSameBytes) {
+        Telemetry telemetry;
+        OpenGranted(telemetry);
+        FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+        fake.answer = TelemetryPostResult::Retry;
+        ASSERT_TRUE(Attach(telemetry, kBlock).has_value());
+        telemetry.Update(_clock.now);
+        telemetry.Update(_clock.now);
+        fake.answer = TelemetryPostResult::Refused;
+        _clock.Advance(TelemetryLimits::kDefaultFirstRetryDelay);
+        Deliver(telemetry);
+        ASSERT_EQ(fake.posts.size(), 2u);
+        EXPECT_EQ(fake.posts[1].index, fake.posts[0].index);
+        EXPECT_EQ(fake.posts[1].bytes, fake.posts[0].bytes);
+        EXPECT_EQ(telemetry.GetDroppedCount(), 1u) << "a refused attachment is one lost";
+        EXPECT_TRUE(PieceFiles().empty());
+    }
+
+    TEST_F(TelemetrySpoolTest, AttachmentsHaveCapsOfTheirOwn) {
+        constexpr TelemetryLimits kLimits{.pieceBytes = 512, .storedBytes = 1200, .attachmentBytes = 100, .storedAttachmentBytes = 250};
+        Telemetry telemetry;
+        OpenGranted(telemetry, kLimits);
+        SendLevels(telemetry, 1);
+        EXPECT_FALSE(Attach(telemetry, {}).has_value());
+        EXPECT_FALSE(Attach(telemetry, String(101, 'x')).has_value());
+        EXPECT_EQ(telemetry.GetDroppedCount(), 2u);
+
+        const Optional<uint32_t> first = Attach(telemetry, String(100, 'a'));
+        const Optional<uint32_t> second = Attach(telemetry, String(100, 'b'));
+        const Optional<uint32_t> third = Attach(telemetry, String(100, 'c'));
+        ASSERT_TRUE(first && second && third);
+        EXPECT_EQ(telemetry.GetDroppedCount(), 3u) << "the oldest attachment went";
+        ASSERT_EQ(telemetry.GetSealedPieces().size(), 3u) << "and no event piece";
+        EXPECT_EQ(telemetry.GetSealedPieces()[0].kind, TelemetryPieceKind::Events);
+        EXPECT_EQ(telemetry.GetSealedPieces()[1].index, *second);
+        EXPECT_EQ(PieceFiles().size(), 3u);
+
+        // The attachment that is with the transport stays, the next oldest one goes
+        FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+        telemetry.Update(_clock.now);
+        telemetry.Update(_clock.now);  // the event piece is delivered and the oldest attachment posted
+        fake.answer = TelemetryPostResult::Pending;
+        ASSERT_EQ(fake.posts.back().index, *second);
+        ASSERT_TRUE(Attach(telemetry, String(100, 'd')).has_value());
+        ASSERT_EQ(telemetry.GetSealedPieces().size(), 2u);
+        EXPECT_EQ(telemetry.GetSealedPieces()[0].index, *second);
+        EXPECT_NE(telemetry.GetSealedPieces()[1].index, *third);
+    }
+
+    TEST_F(TelemetrySpoolTest, NoAttachmentIsKeptWithoutConsent) {
+        {
+            Telemetry telemetry;
+            Open(telemetry);
+            EXPECT_FALSE(Attach(telemetry, kBlock).has_value());
+            EXPECT_TRUE(telemetry.GetSealedPieces().empty());
+            EXPECT_EQ(telemetry.GetDroppedCount(), 0u);
+        }
+        EXPECT_FALSE(PathExists(Channel()));
+
+        Telemetry telemetry;
+        OpenGranted(telemetry);
+        ASSERT_TRUE(Attach(telemetry, kBlock).has_value());
+        ASSERT_EQ(PieceFiles().size(), 1u);
+        telemetry.SetConsent(TelemetryConsent::Denied);
+        EXPECT_TRUE(PieceFiles().empty());
+        EXPECT_TRUE(telemetry.GetSealedPieces().empty());
+    }
+
+    TEST_F(TelemetrySpoolTest, AnEmptyOrOversizedAttachmentFileIsRemoved) {
+        {
+            Telemetry telemetry;
+            OpenGranted(telemetry);
+            ASSERT_TRUE(Attach(telemetry, kBlock).has_value());
+        }
+        ASSERT_EQ(PieceFiles().size(), 1u);
+        const String good = PieceFiles()[0];
+        EXPECT_TRUE(StringView(good).ends_with(TelemetrySpool::kAttachmentExtension));
+        const String suffix(StringView(good).substr(StringView(good).find('-')));
+        WriteFile(Channel(Format("000000000001{}", suffix)), "");
+        WriteFile(Channel(Format("000000000002{}", suffix)), String(kBlock.size() + 1, 'x'));
+
+        Telemetry telemetry;
+        Open(telemetry, TelemetryLimits{.attachmentBytes = kBlock.size()});
+        ASSERT_EQ(telemetry.GetSealedPieces().size(), 1u);
+        EXPECT_EQ(StringView(telemetry.GetSealedPieces()[0].bytes), kBlock);
+        EXPECT_EQ(PieceFiles(), Vector<String>{good});
     }
 
 }  // namespace BECore::Tests

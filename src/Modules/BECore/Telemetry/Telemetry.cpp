@@ -27,6 +27,11 @@ namespace BECore {
             return id;
         }
 
+        /// What the drop of a piece adds to the count of what is lost
+        uint32_t LostWith(const TelemetryPiece& piece) {
+            return piece.kind == TelemetryPieceKind::Attachment ? 1 : piece.events;
+        }
+
         /// Takes one line of a crash record away, the oldest log line first, then the deepest frame; false when none is left
         bool Shorten(TelemetryCrash& crash) {
             if (!crash.log.empty()) {
@@ -69,9 +74,9 @@ namespace BECore {
             _spool.RemovePieces();
             return;
         }
-        _sealed = _spool.LoadPieces(_limits.pieceBytes);
+        _sealed = _spool.LoadPieces(_limits);
         for (const TelemetryPiece& piece : _sealed) {
-            _sealedBytes += piece.bytes.size();
+            (piece.kind == TelemetryPieceKind::Attachment ? _attachmentBytes : _eventBytes) += piece.bytes.size();
         }
         TrimToCap();
         RecordStoredCrashes();
@@ -320,6 +325,27 @@ namespace BECore {
         _piece.push_back('\n');
     }
 
+    Optional<uint32_t> Telemetry::Attach(Span<const uint8_t> bytes) {
+        if (!IsRecording()) {
+            return std::nullopt;
+        }
+        if (bytes.empty() || bytes.size() > _limits.attachmentBytes) {
+            LOG_WARNING("[Telemetry] an attachment of {} bytes is not taken: the limit is {}", bytes.size(), _limits.attachmentBytes);
+            ++_dropped;
+            return std::nullopt;
+        }
+        Seal();  // the pieces go in the order of their indices
+        const uint32_t index = _nextIndex++;
+        _sealed.push_back(TelemetryPiece{
+            .kind = TelemetryPieceKind::Attachment, .stream = _stream, .index = index, .started = _startedUnixSeconds, .bytes = String(reinterpret_cast<const char*>(bytes.data()), bytes.size())});
+        _attachmentBytes += bytes.size();
+        _spool.Store(_sealed.back());
+        TrimToCap();
+        // The cap takes the new one itself when every older attachment is gone or with the transport
+        const bool kept = !_sealed.empty() && _sealed.back().index == index && _sealed.back().stream == _stream;
+        return kept ? Optional<uint32_t>(index) : std::nullopt;
+    }
+
     void Telemetry::SetTransport(UniquePtr<ITelemetryTransport> transport) {
         _transport = std::move(transport);
         _posting = false;
@@ -372,8 +398,9 @@ namespace BECore {
             return;
         }
         if (result == TelemetryPostResult::Refused) {
-            LOG_WARNING("[Telemetry] the receiver refused piece {} with {} events", _sealed.front().index, _sealed.front().events);
-            _dropped += _sealed.front().events;
+            const TelemetryPiece& piece = _sealed.front();
+            LOG_WARNING("[Telemetry] the receiver refused piece {} ({}, {} bytes)", piece.index, EnumUtils<TelemetryPieceKind>::ToString(piece.kind), piece.bytes.size());
+            _dropped += LostWith(piece);
         }
         _retryAt = {};
         _retryDelay = {};
@@ -391,7 +418,7 @@ namespace BECore {
             return false;
         }
         _sealed.push_back(TelemetryPiece{.stream = _stream, .index = _nextIndex, .events = _pieceEvents, .started = _startedUnixSeconds, .bytes = _piece});
-        _sealedBytes += _piece.size();
+        _eventBytes += _piece.size();
         const bool stored = _spool.Store(_sealed.back());
         ++_nextIndex;
         _piece.clear();
@@ -401,17 +428,27 @@ namespace BECore {
     }
 
     void Telemetry::TrimToCap() {
+        TrimKind(TelemetryPieceKind::Events, _eventBytes, _limits.storedBytes);
+        TrimKind(TelemetryPieceKind::Attachment, _attachmentBytes, _limits.storedAttachmentBytes);
+    }
+
+    void Telemetry::TrimKind(TelemetryPieceKind kind, size_t& bytes, size_t cap) {
         // A piece that is with the transport is not pushed out: its answer is still to come
-        const size_t oldest = _posting ? 1 : 0;
-        while (_sealedBytes > _limits.storedBytes && _sealed.size() > oldest) {
-            _dropped += _sealed[oldest].events;
-            RemoveSealed(oldest);
+        size_t position = _posting ? 1 : 0;
+        while (bytes > cap && position < _sealed.size()) {
+            if (_sealed[position].kind != kind) {
+                ++position;
+                continue;
+            }
+            _dropped += LostWith(_sealed[position]);
+            RemoveSealed(position);
         }
     }
 
     void Telemetry::RemoveSealed(size_t position) {
-        _spool.Remove(_sealed[position]);
-        _sealedBytes -= _sealed[position].bytes.size();
+        const TelemetryPiece& piece = _sealed[position];
+        _spool.Remove(piece);
+        (piece.kind == TelemetryPieceKind::Attachment ? _attachmentBytes : _eventBytes) -= piece.bytes.size();
         _sealed.erase(_sealed.begin() + position);
     }
 
@@ -419,7 +456,8 @@ namespace BECore {
         _piece.clear();
         _pieceEvents = 0;
         _sealed.clear();
-        _sealedBytes = 0;
+        _eventBytes = 0;
+        _attachmentBytes = 0;
         _posting = false;
         _retryAt = {};
         _retryDelay = {};

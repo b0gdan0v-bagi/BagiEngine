@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/Telemetry/TelemetryLimits.h>
 #include <BECore/Telemetry/TelemetryPiece.h>
 #include <BECore/Telemetry/TelemetryState.h>
 #include <BECore/Types/Types.h>
@@ -26,6 +27,7 @@ namespace BECore {
         static constexpr StringView kFolderName = "telemetry";
         static constexpr StringView kStateFileName = "state.json";
         static constexpr StringView kPieceExtension = ".jsonl";
+        static constexpr StringView kAttachmentExtension = ".bin";
         static constexpr StringView kReportExtension = ".crash";
         /// The largest state file read
         static constexpr size_t kMaxStateBytes = 4096;
@@ -56,8 +58,8 @@ namespace BECore {
 
         void SaveState(const TelemetryState& state);
 
-        /// The stored pieces, the oldest run first and a run's in the order of their indices
-        [[nodiscard]] Vector<TelemetryPiece> LoadPieces(size_t maxPieceBytes);
+        /// The stored pieces of both kinds, the oldest run first and a run's in the order of their indices
+        [[nodiscard]] Vector<TelemetryPiece> LoadPieces(const TelemetryLimits& limits);
 
         /// Writes the piece so that it survives a crash of the app; false when it is not on the disk, without a folder too
         bool Store(const TelemetryPiece& piece);
