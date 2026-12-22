@@ -2,10 +2,12 @@
 
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreWebGpu/WebGpuPageDevice.h>
+#include <CoreWebGpu/WebGpuTexture.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Generated/WebGpuRendererBackend.gen.hpp>
@@ -24,9 +26,37 @@ namespace BECore {
         constexpr uint32_t kCaptureDelayFrames = 60;
         // How long WaitIdle() yields to the browser between two looks
         constexpr unsigned kWaitSliceMs = 1;
+        // What a target bound without a Clear() before it starts with
+        const Vec4 kOpaqueBlack{0.0f, 0.0f, 0.0f, 1.0f};
 
         void OnWorkDone(WGPUQueueWorkDoneStatus /*status*/, WGPUStringView /*message*/, void* done, void* /*unused*/) {
             *static_cast<bool*>(done) = true;
+        }
+
+        WGPUFeatureName BlockFeature(TextureBlockFormat format) {
+            switch (format) {
+                case TextureBlockFormat::Astc4x4:
+                    return WGPUFeatureName_TextureCompressionASTC;
+                case TextureBlockFormat::Bc7:
+                    return WGPUFeatureName_TextureCompressionBC;
+                case TextureBlockFormat::Etc2Rgba8:
+                    return WGPUFeatureName_TextureCompressionETC2;
+            }
+            return WGPUFeatureName_Force32;
+        }
+
+        // A pass that only clears
+        void ClearColorView(WGPUCommandEncoder encoder, WGPUTextureView view, const Vec4& color) {
+            WGPURenderPassColorAttachment attachment = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+            attachment.view = view;
+            attachment.loadOp = WGPULoadOp_Clear;
+            attachment.storeOp = WGPUStoreOp_Store;
+            attachment.clearValue = {color.x, color.y, color.z, color.w};
+            WGPURenderPassDescriptor descriptor = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+            descriptor.colorAttachmentCount = 1;
+            descriptor.colorAttachments = &attachment;
+            const WebGpuRenderPassPtr pass(wgpuCommandEncoderBeginRenderPass(encoder, &descriptor));
+            wgpuRenderPassEncoderEnd(pass.get());
         }
 
     }  // namespace
@@ -92,6 +122,9 @@ namespace BECore {
             return false;
         }
         _maxTextureSide = limits.maxTextureDimension2D;
+        for (const TextureBlockFormat format : EnumUtils<TextureBlockFormat>::Values()) {
+            _blockFormats[static_cast<size_t>(format)] = wgpuDeviceHasFeature(_device.get(), BlockFeature(format)) != 0;
+        }
         return true;
     }
 
@@ -122,6 +155,10 @@ namespace BECore {
             }
         }
         _readbacks.clear();
+        // What was recorded is never submitted
+        _encoder.reset();
+        _boundTarget = {};
+        _resources.Destroy();
         _canvas.Destroy();
         _backBufferView.reset();
         _backBuffer.reset();
@@ -132,6 +169,9 @@ namespace BECore {
         _width = 0;
         _height = 0;
         _maxTextureSide = 0;
+        _blockFormats = {};
+        _targetClearColor.reset();
+        _loggedBoundAtPresent = false;
         _inFrame = false;
 
         // Last: a callback may call the renderer
@@ -183,47 +223,64 @@ namespace BECore {
         Flush();
     }
 
-    void WebGpuRendererBackend::Clear(const Color& /*color*/) {
+    void WebGpuRendererBackend::Clear(const Color& color) {
         Flush();
+        _targetClearColor = ColorToLinear(color);
+        _pendingClear = color;
     }
 
-    void WebGpuRendererBackend::ClearBackBuffer(WGPUCommandEncoder encoder) const {
-        WGPURenderPassColorAttachment attachment = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
-        attachment.view = _backBufferView.get();
-        attachment.loadOp = WGPULoadOp_Clear;
-        attachment.storeOp = WGPUStoreOp_Store;
-        attachment.clearValue = {_frameClearColor.x, _frameClearColor.y, _frameClearColor.z, _frameClearColor.w};
-        WGPURenderPassDescriptor descriptor = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
-        descriptor.colorAttachmentCount = 1;
-        descriptor.colorAttachments = &attachment;
-        const WebGpuRenderPassPtr pass(wgpuCommandEncoderBeginRenderPass(encoder, &descriptor));
-        wgpuRenderPassEncoderEnd(pass.get());
+    WGPUCommandEncoder WebGpuRendererBackend::FrameEncoder() {
+        if (!_encoder) {
+            _encoder.reset(wgpuDeviceCreateCommandEncoder(_device.get(), nullptr));
+            _resources.BeginRecording();
+        }
+        return _encoder.get();
     }
 
     void WebGpuRendererBackend::Present() {
         BE_PROFILE_SCOPE("WebGpu::Present");
         Flush();
+        if (_boundTarget) {
+            if (!_loggedBoundAtPresent) {
+                _loggedBoundAtPresent = true;
+                LOG_ERROR("WebGpuRendererBackend: Present() found a render target still bound (SetRenderTarget() without UnsetRenderTarget()), it is unbound");
+            }
+            UnsetRenderTarget();
+        }
         if (!_inFrame) {
             return;
         }
         _inFrame = false;
 
-        const WebGpuCommandEncoderPtr encoder(wgpuDeviceCreateCommandEncoder(_device.get(), nullptr));
-        ClearBackBuffer(encoder.get());
+        const WGPUCommandEncoder encoder = FrameEncoder();
+        ClearColorView(encoder, _backBufferView.get(), _frameClearColor);
         IntrusivePtr<WebGpuReadback> readback;
+        bool unwritten = false;
         if (_capture.callback) {
-            // What the alpha of a window's picture holds is not on the screen: the canvas is opaque
-            readback = WebGpuReadback::Record(_device.get(), encoder.get(), _backBuffer.get(), _width, _height, _window != nullptr, std::exchange(_capture.callback, {}));
+            const auto* target = static_cast<const WebGpuRenderTarget*>(_capture.target.Get());
+            unwritten = target && !target->IsWritten();
+            if (!unwritten) {
+                // What the alpha of a window's picture holds is not on the screen: the canvas is opaque. A target keeps its own
+                readback = WebGpuReadback::Record(_device.get(), encoder, target ? target->GetTexture() : _backBuffer.get(), target ? target->GetWidth() : _width,
+                                                  target ? target->GetHeight() : _height, !target && _window != nullptr, std::exchange(_capture.callback, {}));
+                _capture.target = {};
+            }
         }
         if (_canvas.IsCreated()) {
-            _canvas.Present(encoder.get());
+            _canvas.Present(encoder);
         }
-        const WebGpuCommandBufferPtr commands(wgpuCommandEncoderFinish(encoder.get(), nullptr));
+        const WebGpuCommandBufferPtr commands(wgpuCommandEncoderFinish(encoder, nullptr));
         const WGPUCommandBuffer submitted = commands.get();
         wgpuQueueSubmit(_queue.get(), 1, &submitted);
+        _encoder.reset();
+        _resources.EndRecording();
         if (readback) {
             _readbacks.push_back(readback);
             readback->Map();
+        }
+        // Last: the callback may call the renderer
+        if (unwritten) {
+            _capture.Answer(std::unexpected(String("nothing has drawn into the render target")));
         }
     }
 
@@ -235,6 +292,25 @@ namespace BECore {
             return;
         }
         _capture.Replace(std::move(callback), {});
+    }
+
+    void WebGpuRendererBackend::RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) {
+        const auto* webGpuTarget = dynamic_cast<const WebGpuRenderTarget*>(target.Get());
+        // IsOwnedBy() also refuses a target of an earlier start, whose GPU texture is gone
+        if (!_device || !webGpuTarget || !webGpuTarget->IsOwnedBy(_resources)) {
+            if (callback) {
+                callback(std::unexpected(String("the capture needs a live render target of this renderer")));
+            }
+            return;
+        }
+        if (webGpuTarget->GetColorFormat() != ColorFormat::Output) {
+            // The read-back is of four bytes a pixel
+            if (callback) {
+                callback(std::unexpected(String("the capture reads a target of CreateRenderTarget(), not one of another colour format")));
+            }
+            return;
+        }
+        _capture.Replace(std::move(callback), std::move(target));
     }
 
     uint32_t WebGpuRendererBackend::GetMaxCaptureDelayFrames() const {
@@ -261,20 +337,98 @@ namespace BECore {
         return DecodePngOrJpegImage(encoded, maxSide);
     }
 
-    IntrusivePtr<ITexture> WebGpuRendererBackend::CreateTexture(const uint8_t* /*rgba*/, uint32_t /*width*/, uint32_t /*height*/, TextureMips /*mips*/) {
-        return {};
+    WebGpuTextureContext WebGpuRendererBackend::TextureContext() {
+        return {_device.get(), _queue.get(), _maxTextureSide, _resources};
     }
 
-    IntrusivePtr<IRenderTarget> WebGpuRendererBackend::CreateRenderTarget(uint32_t /*width*/, uint32_t /*height*/) {
-        return {};
+    IntrusivePtr<ITexture> WebGpuRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
+        if (!_device) {
+            return {};
+        }
+        return WebGpuTexture::Create(*this, TextureContext(), TexturePaths::memory, rgba, width, height, mips, TexelContent::Color);
     }
 
-    void WebGpuRendererBackend::SetRenderTarget(IRenderTarget* /*target*/) {
+    IntrusivePtr<ITexture> WebGpuRendererBackend::CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
+        if (!_device) {
+            return {};
+        }
+        return WebGpuTexture::Create(*this, TextureContext(), TexturePaths::memory, rgba, width, height, TextureMips::Full(), TexelContent::Data);
+    }
+
+    IntrusivePtr<ITexture> WebGpuRendererBackend::CreateHdrTexture(const HdrImage& image) {
+        if (!_device) {
+            return {};
+        }
+        return WebGpuTexture::Create(*this, TextureContext(), TexturePaths::memory, image);
+    }
+
+    IntrusivePtr<ITexture> WebGpuRendererBackend::CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain) {
+        if (!_device) {
+            return {};
+        }
+        return WebGpuTexture::Create(*this, TextureContext(), path, rgba, chain, TexelContent::Color);
+    }
+
+    IntrusivePtr<ITexture> WebGpuRendererBackend::CreateFileTexture(PoolString path, const BlockImage& blocks) {
+        // The device would report a format whose feature it does not have, as every start without a device has none
+        if (!SamplesBlockFormat(blocks.format)) {
+            return {};
+        }
+        return WebGpuTexture::Create(*this, TextureContext(), path, blocks);
+    }
+
+    Optional<TextureBlockFormat> WebGpuRendererBackend::GetSampledBlockFormat() const {
+        return PickBlockFormat([this](TextureBlockFormat format) { return SamplesBlockFormat(format); });
+    }
+
+    IntrusivePtr<IRenderTarget> WebGpuRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
+        if (!_device) {
+            return {};
+        }
+        return WebGpuRenderTarget::Create(_device.get(), _maxTextureSide, _resources, width, height);
+    }
+
+    IntrusivePtr<IRenderTarget> WebGpuRendererBackend::CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) {
+        if (!_device) {
+            return {};
+        }
+        return WebGpuRenderTarget::Create(_device.get(), _maxTextureSide, _resources, width, height, format);
+    }
+
+    bool WebGpuRendererBackend::CanDrawTexture(const ITexture& texture) const {
+        const auto* webGpuTexture = dynamic_cast<const WebGpuTexture*>(&texture);
+        return webGpuTexture != nullptr && webGpuTexture->IsOwnedBy(_resources);
+    }
+
+    void WebGpuRendererBackend::SetRenderTarget(IRenderTarget* target) {
+        BE_PROFILE_SCOPE("WebGpu::SetRenderTarget");
         Flush();
+        // The colour of a Clear() is for this binding even when it is dropped: it must not wait for a later one of another target
+        const Vec4 clearColor = _targetClearColor.value_or(kOpaqueBlack);
+        _targetClearColor.reset();
+        _boundClear = _pendingClear;
+        _pendingClear = Color{0, 0, 0, 255};
+        if (!_inFrame) {
+            return;
+        }
+        auto* webGpuTarget = dynamic_cast<WebGpuRenderTarget*>(target);
+        if (webGpuTarget == nullptr || !webGpuTarget->IsOwnedBy(_resources)) {
+            LOG_ERROR("WebGpuRendererBackend: SetRenderTarget() got no render target of this backend");
+            return;
+        }
+        if (webGpuTarget->GetColorFormat() != ColorFormat::Output) {
+            // The 2D pipelines are made for the back buffer's format, and a pass of another one cannot draw them
+            LOG_ERROR("WebGpuRendererBackend: SetRenderTarget() takes a target of CreateRenderTarget(), not one of another colour format; the call does nothing");
+            return;
+        }
+        _boundTarget = IntrusivePtr<WebGpuRenderTarget>(webGpuTarget);
+        ClearColorView(FrameEncoder(), webGpuTarget->GetView(), clearColor);
+        webGpuTarget->MarkWritten();
     }
 
     void WebGpuRendererBackend::UnsetRenderTarget() {
         Flush();
+        _boundTarget = {};
     }
 
     void WebGpuRendererBackend::SubmitBatch(const RenderBatch& /*batch*/) {}

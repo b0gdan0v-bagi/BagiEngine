@@ -12,3 +12,9 @@ target_link_options(BagiWebGpuTests PRIVATE
     "SHELL:--pre-js \"${BE_WEB_WEBGPU_DEVICE_JS}\""
 )
 set_property(TARGET BagiWebGpuTests APPEND PROPERTY LINK_DEPENDS "${BE_WEB_WEBGPU_DEVICE_JS}")
+
+# The pictures with cooked files of BagiWebGlTests (../WebGl/CMakeLists.txt says how they are made)
+set(_COOKED_SAMPLE_DIR "${BAGI_ENGINE_DIR}/tests/WebGl/CookedSample/assets")
+target_link_options(BagiWebGpuTests PRIVATE "SHELL:--preload-file \"${_COOKED_SAMPLE_DIR}@/cooked_sample\"")
+file(GLOB _COOKED_SAMPLE CONFIGURE_DEPENDS "${_COOKED_SAMPLE_DIR}/*")
+set_property(TARGET BagiWebGpuTests APPEND PROPERTY LINK_DEPENDS ${_COOKED_SAMPLE})

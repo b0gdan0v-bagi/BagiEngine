@@ -1,18 +1,25 @@
 #pragma once
 
 #include <BECore/Math/Vec4.h>
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <CoreWebGpu/WebGpuCanvas.h>
 #include <CoreWebGpu/WebGpuObjects.h>
 #include <CoreWebGpu/WebGpuReadback.h>
+#include <CoreWebGpu/WebGpuRenderTarget.h>
+#include <CoreWebGpu/WebGpuResources.h>
 #include <cstdint>
 
 struct SDL_Window;
 
 namespace BECore {
+
+    class MipChain;
+    struct WebGpuTextureContext;
 
     /**
      * IRenderer on WebGPU in the browser, over the device the page asked for before main() (web/webgpu_device.js). In a window or without
@@ -21,7 +28,7 @@ namespace BECore {
      *
      * A page without a device fails the start before the canvas is touched, so that a fallback renderer can still take it.
      *
-     * It clears and presents: it makes no texture and no render target, and every draw is dropped uncounted.
+     * It clears, presents and makes textures and render targets; every draw is dropped uncounted.
      */
     class WebGpuRendererBackend : public IRenderer {
         BE_CLASS(WebGpuRendererBackend)
@@ -40,11 +47,12 @@ namespace BECore {
 
         void BeginFrame(const Color& clearColor) override;
         void EndFrame() override;
-        /// The colour of the next SetRenderTarget(); with no render target there is nothing it applies to
+        /// The colour the next SetRenderTarget() clears its target with. It never fills the back buffer
         void Clear(const Color& color) override;
         void Present() override;
         /// The answer comes frames after the Present() that takes the image: the browser maps the copy from its own loop
         void RequestCapture(CaptureCallback callback) override;
+        void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) override;
         [[nodiscard]] uint32_t GetMaxCaptureDelayFrames() const override;
         /// Returns once the GPU has done what was submitted and every capture is answered, in a page linked with Asyncify (the test page).
         /// Any other page cannot block its thread and returns at once
@@ -53,23 +61,44 @@ namespace BECore {
         [[nodiscard]] std::expected<PixelBuffer, String> DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) override;
         using IRenderer::CreateTexture;
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
+        [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
+        [[nodiscard]] IntrusivePtr<ITexture> CreateHdrTexture(const HdrImage& image) override;
+        /// As CreateTexture(), for the pixels of the file @p path, which the texture reports, with the levels @p chain built from them
+        [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain);
+        /// The same from the blocks of a cooked file; empty for a format the device does not sample
+        [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const BlockImage& blocks);
+        /// The device has the feature of @p format, which the page asked it for
+        [[nodiscard]] bool SamplesBlockFormat(TextureBlockFormat format) const {
+            return _blockFormats[static_cast<size_t>(format)];
+        }
+        /// The first format the device samples, which the file loader asks cooked textures in
+        [[nodiscard]] Optional<TextureBlockFormat> GetSampledBlockFormat() const;
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
+        /// A target of @p format for the passes of a device (no SetRenderTarget(), no ImGui)
+        [[nodiscard]] IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override;
+        /// Binds and clears at once. Takes a target of CreateRenderTarget(), and nothing outside a frame
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
+        /// The colour of BeginFrame() for the back buffer; for a target bound by SetRenderTarget() the colour of the Clear() before it
         [[nodiscard]] Color GetOutputClearColor() const override {
-            return _frameClear;
+            return _boundTarget ? _boundClear : _frameClear;
         }
         float GetOutputWidth() const override {
-            return static_cast<float>(_width);
+            return static_cast<float>(_boundTarget ? _boundTarget->GetWidth() : _width);
         }
         float GetOutputHeight() const override {
-            return static_cast<float>(_height);
+            return static_cast<float>(_boundTarget ? _boundTarget->GetHeight() : _height);
+        }
+        /// The page's device, null before a start and after Destroy()
+        [[nodiscard]] WGPUDevice GetDevice() const {
+            return _device.get();
         }
 
     protected:
         [[nodiscard]] bool PrepareDraw() override {
             return false;
         }
+        [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override;
         void SubmitBatch(const RenderBatch& batch) override;
 
     private:
@@ -79,8 +108,9 @@ namespace BECore {
         bool CreateBackBuffer(uint32_t width, uint32_t height);
         // Gives the back buffer and the canvas the window's size. False for a frame that records nothing
         [[nodiscard]] bool FollowWindow();
-        // Clears the back buffer with the colour of the frame
-        void ClearBackBuffer(WGPUCommandEncoder encoder) const;
+        // What the commands of this frame are recorded into, made at the first of them
+        [[nodiscard]] WGPUCommandEncoder FrameEncoder();
+        [[nodiscard]] WebGpuTextureContext TextureContext();
 
         WebGpuInstancePtr _instance;
         WebGpuDevicePtr _device;
@@ -89,18 +119,33 @@ namespace BECore {
         WebGpuTexturePtr _backBuffer;
         WebGpuTextureViewPtr _backBufferView;
         WebGpuCanvas _canvas;
+        // Between the first command of a frame and its submit
+        WebGpuCommandEncoderPtr _encoder;
+        // What the textures and the targets own on the device
+        WebGpuResources _resources;
+        // Bound by SetRenderTarget(), null for the back buffer
+        IntrusivePtr<WebGpuRenderTarget> _boundTarget;
         // The window of Initialize(), null for an offscreen start
         SDL_Window* _window = nullptr;
         uint32_t _width = 0;
         uint32_t _height = 0;
         // The longest side of a texture the device takes
         uint32_t _maxTextureSide = 0;
+        // By TextureBlockFormat: what the device samples
+        Array<bool, EnumUtils<TextureBlockFormat>::Count()> _blockFormats{};
         // The colour of BeginFrame(), linear: the back buffer encodes on write
         Vec4 _frameClearColor;
+        // The colour of a Clear() that no SetRenderTarget() has taken yet, linear
+        Optional<Vec4> _targetClearColor;
+        // The colours as the engine gave them, for GetOutputClearColor(): of BeginFrame(), of the Clear() the bound target was bound with, and of
+        // a Clear() no SetRenderTarget() has taken yet
         Color _frameClear{0, 0, 0, 255};
+        Color _boundClear{0, 0, 0, 255};
+        Color _pendingClear{0, 0, 0, 255};
+        bool _loggedBoundAtPresent = false;
         // Between BeginFrame() and Present()
         bool _inFrame = false;
-        // The capture request not yet served by a frame
+        // The capture request not yet served by a frame; its target is a WebGpuRenderTarget of this start
         PendingCapture _capture;
         // The captures a frame took and the browser has not answered
         Vector<IntrusivePtr<WebGpuReadback>> _readbacks;
