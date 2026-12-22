@@ -71,7 +71,7 @@ git add engine && git commit -m "Update engine"
 
 ## The todo store
 
-The entries, plans and reviews of the app (area `@Area@`) and of the engine are in the todo store, not in git: [TODO.md](TODO.md). Copy `.env.example` to `.env` and fill it, or sign in with `python3 engine/tools/todo/todo.py login <the address of the store>`. The branches of a machine and the engine branch of this app: `engine/tools/sync/CLAUDE.md`, "The branch model".
+The entries, plans and reviews of the app (area `@Area@`) and of the engine are in the todo store, not in git: [TODO.md](TODO.md). Copy `.env.example` to `.env` and fill it, or sign in with `python3 engine/tools/todo/todo.py login <the address of the store>`. The branches of a machine and the app branch of this app in the engine: `engine/tools/sync/CLAUDE.md`, "The branch model".
 @EndTodo@
 
 ## Layout

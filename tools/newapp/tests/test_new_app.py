@@ -255,8 +255,8 @@ class RepositoryFilesTest(NewAppTest):
                 own = (folder / ".claude/rules" / name).read_text(encoding="utf-8")
                 engine = (CHECKOUT / ".claude/rules" / name).read_text(encoding="utf-8")
                 self.assertEqual(re.findall(heading, own, re.MULTILINE), re.findall(heading, engine, re.MULTILINE))
-        # /sync names the engine branch of an app after this row
-        self.assertEqual(pc_sync.game_area(folder), "sample")
+        # /sync names the app branch of the engine after this row
+        self.assertEqual(pc_sync.app_area(folder), "sample")
 
 
 class SubmoduleTest(NewAppTest):
