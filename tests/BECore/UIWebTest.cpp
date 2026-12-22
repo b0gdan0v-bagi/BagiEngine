@@ -16,6 +16,7 @@
 #include <BECore/UI/UIHtmlParser.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIListView.h>
 #include <BECore/UI/UIPages.h>
 #include <BECore/UI/UIPanel.h>
 #include <BECore/UI/UIProgressBar.h>
@@ -40,6 +41,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
+#include <Common/UIInputEvents.h>
 #include <Common/UILayoutMatrix.h>
 #include <Common/UITestSupport.h>
 #include <Common/UITreeCompare.h>
@@ -992,7 +994,7 @@ button   { width: 124px; height: 48px; font-size: 24px; }
     TEST_F(UIWebTest, ChoiceGroupsOutsideTheSubsetAreReported) {
         const auto unknown = Compile(R"(<div id="g" data-widget="dropdown"></div>)");
         EXPECT_EQ(unknown->IssuesMentioning("data-widget=\"dropdown\" is not supported"), 1u);
-        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\" and \"pages\""), 1u) << "the message names every widget";
+        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\" and \"list\""), 1u) << "the message names every widget";
         EXPECT_EQ(unknown->Find("g").attribute("type").as_string(), String("UIElement"));
 
         const auto bind = Compile(R"(<div id="g" data-bind="v"></div><button id="b" data-bind="w">B</button>)");
@@ -3376,6 +3378,205 @@ button:checked { background: var(--panel); }
 
         Turn(200.0f, 200.0f, 0.0f, -1.0f);
         EXPECT_GT(page->GetOffset(), 0.0f);
+    }
+
+    // ---- lists -----------------------------------------------------------------------------------------------------------------
+
+    namespace {
+
+        // A list of heroes and a grid of cards over variables, once in HTML + CSS and once as the XML they stand for
+        constexpr const char* kListHtml = R"(
+<div id="Heroes" data-widget="list" data-bind="heroes">
+  <div id="Hero" data-badge=".news">
+    <span id="Title">{.name}, no. {$index}</span>
+    <img id="Face" src="{.icon}">
+    <div id="Health" data-widget="progress" data-bind=".health" data-max="100"></div>
+    <button id="Pick" data-action="Pick" data-value="$index">Pick</button>
+  </div>
+</div>
+<div id="Cards" data-widget="list" data-bind="cards">
+  <span id="Card">{.name}</span>
+</div>)";
+
+        constexpr const char* kListCss = R"(
+#Heroes { width: 400px; height: 300px; display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow: auto; -be-scroll-snap: start; -be-scroll-bar: always; -be-thumb-color: #ff8800 }
+#Hero   { height: 72px }
+#Title  { width: 200px; height: 20px }
+#Face   { left: 300px; width: 40px; height: 40px }
+#Health { top: 40px; width: 200px; height: 8px }
+#Pick   { top: 50px; width: 80px; height: 20px }
+#Cards  { top: 300px; width: 400px; height: 200px; display: flex; flex-wrap: wrap; gap: 4px }
+#Card   { width: 90px; height: 50px })";
+
+        constexpr const char* kListXml = R"(<ui><elements>
+  <element type="UIListView" name="Heroes" bind="heroes" width="400" height="300" spacing="8" padding="12" scrollAxis="Vertical" snap="Start" scrollBar="Always" thumbColor="255,136,0,255">
+    <children>
+      <element type="UIElement" name="Hero" height="72">
+        <components><component type="UIBadgeComponent" bind=".news"/></components>
+        <children>
+          <element type="UIElement" name="Title" width="200" height="20">
+            <components><component type="UITextComponent" text="{.name}, no. {$index}"/></components>
+          </element>
+          <element type="UIElement" name="Face" x="300" width="40" height="40">
+            <components><component type="UIImageComponent" sprite="{.icon}"/></components>
+          </element>
+          <element type="UIProgressBar" name="Health" bind=".health" maxValue="100" y="40" width="200" height="8"/>
+          <element type="UIElement" name="Pick" y="50" width="80" height="20">
+            <components>
+              <component type="UITextComponent" text="Pick" align="Center" verticalAlign="Center" wrap="false"/>
+              <component type="UIInputClicker" action="Pick" value="$index"/>
+            </components>
+          </element>
+        </children>
+      </element>
+    </children>
+  </element>
+  <element type="UIListView" name="Cards" bind="cards" y="300" width="400" height="200" wrapChildren="true" spacing="4" scrollAxis="Vertical">
+    <children>
+      <element type="UIElement" name="Card" width="90" height="50">
+        <components><component type="UITextComponent" text="{.name}"/></components>
+      </element>
+    </children>
+  </element>
+</elements></ui>)";
+
+    }  // namespace
+
+    TEST_F(UIWebTest, AListAndAGridCompileToTheElementsOfTheXml) {
+        const auto compiled = Compile(kListHtml, kListCss);
+        ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
+        ASSERT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str();
+
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(kListXml));
+        for (pugi::xml_node element : reference.child("ui").child("elements").children()) {
+            ExpectSameAttributes(element, compiled->Find(element.attribute("name").as_string()));
+        }
+        ASSERT_NE(compiled->Element("Heroes"), nullptr);
+        EXPECT_NE(compiled->Element("Heroes")->AsListView(), nullptr);
+    }
+
+    TEST_F(UIWebTest, TheTokensOfAListItemGoIntoTheFieldsThatTakeThem) {
+        const auto compiled = Compile(R"(<div data-widget="list"><div id="item">)"
+                                      R"(<button id="b" data-action="Buy-$index" data-value="$index" data-icon="{.icon}" title="{.hint}">{.name}</button>)"
+                                      R"(<span id="g" data-counter=".gold" data-badge=".news">-</span>)"
+                                      R"(<div id="t" data-widget="toggle" data-bind=".on" data-action="Flip-$index">{.name}</div>)"
+                                      R"(<div id="s" data-widget="slider" data-bind=".volume" data-action="Volume-$index"></div>)"
+                                      R"(<div id="k" data-widget="segmented" data-bind=".size" style="display: flex"></div>)"
+                                      R"(<input id="n" data-bind=".note" data-action="Note-$index" placeholder="{.hint} {$index}">)"
+                                      R"(</div></div>)");
+        ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
+        ASSERT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str() << " / " << compiled->xml.c_str();
+
+        EXPECT_EQ(compiled->ComponentAttr("b", "UIInputClicker", "action"), "Buy-$index");
+        EXPECT_EQ(compiled->ComponentAttr("b", "UIInputClicker", "value"), "$index");
+        EXPECT_EQ(compiled->ComponentAttr("b", "UITooltipComponent", "text"), "{.hint}");
+        EXPECT_EQ(compiled->ComponentAttr("bIcon", "UIImageComponent", "sprite"), "{.icon}");
+        EXPECT_EQ(compiled->ComponentAttr("bCaption", "UITextComponent", "text"), "{.name}");
+        EXPECT_EQ(compiled->ComponentAttr("g", "UICounterComponent", "bind"), ".gold");
+        EXPECT_EQ(compiled->ComponentAttr("g", "UIBadgeComponent", "bind"), ".news");
+        EXPECT_EQ(compiled->ComponentAttr("t", "UIToggleComponent", "bind"), ".on");
+        EXPECT_EQ(compiled->ComponentAttr("t", "UIToggleComponent", "action"), "Flip-$index");
+        EXPECT_EQ(compiled->ComponentAttr("tCaption", "UITextComponent", "text"), "{.name}");
+        EXPECT_EQ(compiled->ComponentAttr("s", "UISliderComponent", "bind"), ".volume");
+        EXPECT_EQ(compiled->ComponentAttr("s", "UISliderComponent", "action"), "Volume-$index");
+        EXPECT_EQ(compiled->Attr("k", "bind"), ".size");
+        EXPECT_EQ(compiled->ComponentAttr("n", "UITextFieldComponent", "bind"), ".note");
+        EXPECT_EQ(compiled->ComponentAttr("n", "UITextFieldComponent", "action"), "Note-$index");
+        EXPECT_EQ(compiled->ComponentAttr("n", "UITextFieldComponent", "placeholder"), "{.hint} {$index}");
+    }
+
+    TEST_F(UIWebTest, TheAxisOfAListFollowsOverflowElseTheFlexDirection) {
+        const auto compiled =
+            Compile(R"(<div id="plain" data-widget="list"><i></i></div><div id="row" data-widget="list"><i></i></div><div id="column" data-widget="list"><i></i></div>)"
+                    R"(<div id="grid" data-widget="list"><i></i></div><div id="columns" data-widget="list"><i></i></div><div id="x" data-widget="list"><i></i></div>)"
+                    R"(<div id="y" data-widget="list"><i></i></div><div id="hidden" data-widget="list"><i></i></div>)",
+                    "#row { display: flex } #column { display: flex; flex-direction: column } #grid { display: flex; flex-wrap: wrap }"
+                    "#columns { display: flex; flex-direction: column; flex-wrap: wrap } #x { overflow-x: scroll } #y { display: flex; overflow-y: auto } #hidden { overflow: hidden }");
+        for (const UIWebIssue& issue : compiled->report.issues) {
+            EXPECT_NE(issue.message.find("<i> is not supported"), String::npos) << issue.message.c_str();
+        }
+        for (const auto& [name, axis] : {Pair<const char*, const char*>{"plain", "Vertical"},
+                                         {"row", "Horizontal"},
+                                         {"column", "Vertical"},
+                                         {"grid", "Vertical"},
+                                         {"columns", "Horizontal"},
+                                         {"x", "Horizontal"},
+                                         {"y", "Vertical"},
+                                         {"hidden", "Vertical"}}) {
+            EXPECT_EQ(compiled->Attr(name, "type"), "UIListView") << name;
+            EXPECT_EQ(compiled->Attr(name, "scrollAxis"), axis) << name;
+        }
+        EXPECT_EQ(compiled->Attr("grid", "wrapChildren"), "true");
+        EXPECT_FALSE(compiled->Has("row", "wrapChildren"));
+    }
+
+    TEST_F(UIWebTest, AMisusedListIsReported) {
+        const auto templates = Compile(R"(<div id="none" data-widget="list"></div><div id="two" data-widget="list"><div></div><div></div></div>)");
+        EXPECT_EQ(templates->IssuesMentioning("needs an element inside it, the item template"), 1u);
+        EXPECT_EQ(templates->IssuesMentioning("copies of its first element only"), 1u);
+        EXPECT_EQ(templates->report.issues.size(), 2u);
+
+        const auto text = Compile(R"(<div data-widget="list">{.name}</div>)");
+        EXPECT_EQ(text->IssuesMentioning("text next to other elements is left out"), 1u);
+        EXPECT_EQ(text->IssuesMentioning("needs an element inside it"), 1u);
+
+        const auto places = Compile(R"(<button data-widget="list">B</button><div data-widget="list" data-counter="n"><div></div></div>)");
+        EXPECT_EQ(places->IssuesMentioning("data-widget=\"list\" on a <button> is left out"), 1u);
+        EXPECT_EQ(places->IssuesMentioning("data-counter needs an element with a text"), 1u);
+
+        const auto styled = Compile(R"(<div id="l" data-widget="list"><div></div></div>)", "#l { display: flex; align-items: center; background-image: url(Plate) }");
+        EXPECT_EQ(styled->IssuesMentioning("align-items does not apply to data-widget=\"list\""), 1u);
+        EXPECT_EQ(styled->IssuesMentioning("background-image is not drawn by a scroll view"), 1u);
+        EXPECT_FALSE(styled->Has("l", "crossAlign"));
+        EXPECT_FALSE(styled->Has("l", "sprite"));
+
+        const auto variant = Compile(R"(<div id="l" data-widget="list"><div></div></div>)", "@media (orientation: portrait) { #l { overflow-x: auto } }");
+        EXPECT_EQ(variant->IssuesMentioning("@media changes 'scrollAxis'"), 1u) << "the axis of a list is not a variant's to change";
+    }
+
+    TEST_F(UIWebScrollTest, AListAndAGridOfACompiledPageShowTheirVariablesAndScroll) {
+        UIVars& vars = CoreManager::GetUIVars();
+        vars.Set("heroes"_intern, 1000);
+        vars.Set("cards"_intern, 50);
+        for (const char* hero : {"0", "500"}) {
+            vars.Set(PoolString::Intern(StringView(Format("heroes.{}.name", hero))), "Ann");
+            vars.Set(PoolString::Intern(StringView(Format("heroes.{}.icon", hero))), "ann");
+            vars.Set(PoolString::Intern(StringView(Format("heroes.{}.health", hero))), "25");
+        }
+        vars.Set("cards.5.name"_intern, "Sixth");
+        const auto compiled = Compile(kListHtml, kListCss);
+        ASSERT_NO_FATAL_FAILURE(Load(*compiled));
+        UIListView* heroes = El("Heroes").AsListView();
+        UIListView* cards = El("Cards").AsListView();
+        ASSERT_TRUE(heroes != nullptr && cards != nullptr);
+        ASSERT_FALSE(heroes->GetShownChildren().empty());
+        EXPECT_LT(heroes->GetShownChildren().size(), 10u);
+        EXPECT_EQ(cards->GetColumns(), 4u);
+        ASSERT_GT(cards->GetShownChildren().size(), 5u);
+        EXPECT_EQ(ShownText(*cards->GetShownChildren()[5]), "Sixth");
+
+        const ActionLog actions;
+        const auto checkItem = [&](uint32_t index) {
+            ASSERT_LT(index - heroes->GetFirstShown(), heroes->GetShownChildren().size());
+            UIElement& item = *heroes->GetShownChildren()[index - heroes->GetFirstShown()];
+            const UIElement& title = Require(item.FindByName("Title"_intern));
+            EXPECT_EQ(ShownText(title), Format("Ann, no. {}", index));
+            EXPECT_EQ(Require(Require(item.FindByName("Face"_intern)).GetComponent<UIImageComponent>()).sprite, "ann"_intern);
+            EXPECT_FLOAT_EQ(static_cast<const UIProgressBar&>(Require(item.FindByName("Health"_intern))).GetFraction(), 0.25f);
+            CoreManager::GetUIInput().DispatchMouseButtonDown(Button(50.0f, 70.0f, true));
+            CoreManager::GetUIInput().DispatchMouseButtonUp(Button(50.0f, 70.0f, false));
+            ASSERT_FALSE(actions.All().empty());
+            EXPECT_EQ(actions.All().back().value.ToStringView(), Format("{}", index));
+        };
+        ASSERT_NO_FATAL_FAILURE(checkItem(0));
+
+        Turn(200.0f, 150.0f, 0.0f, -1.0f);
+        EXPECT_GT(heroes->GetOffset(), 0.0f);
+
+        heroes->ScrollToItem(500);
+        Draw();
+        ASSERT_NO_FATAL_FAILURE(checkItem(500));
     }
 
     // ---- tabs, badges, counters ------------------------------------------------------------------------------------------------

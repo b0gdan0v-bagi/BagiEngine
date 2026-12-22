@@ -92,7 +92,7 @@ namespace BECore {
         }
 
         // The kinds of element the compile writes
-        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, Toggle, Slider, Progress, Input)
+        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Toggle, Slider, Progress, Input)
 
         const char* TypeName(WebKind kind) {
             switch (kind) {
@@ -104,6 +104,8 @@ namespace BECore {
                     return "UISegmented";
                 case WebKind::Pages:
                     return "UIPages";
+                case WebKind::List:
+                    return "UIListView";
                 case WebKind::Progress:
                     return "UIProgressBar";
                 case WebKind::Group:
@@ -128,7 +130,8 @@ namespace BECore {
             StringView name;
             WebKind kind;
         };
-        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider}, {"progress", WebKind::Progress}, {"pages", WebKind::Pages}};
+        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider},
+                                               {"progress", WebKind::Progress},   {"pages", WebKind::Pages},   {"list", WebKind::List}};
 
         bool IsWidgetKind(WebKind kind) {
             return std::any_of(std::begin(kWidgetNames), std::end(kWidgetNames), [kind](const WidgetName& widget) { return widget.kind == kind; });
@@ -136,7 +139,7 @@ namespace BECore {
 
         /// A kind that is a control of its own whose children (if the markup has any) are not read as elements: its content is its text or nothing
         bool ReadsChildren(WebKind kind) {
-            return kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Scroll || kind == WebKind::Segmented || kind == WebKind::Pages;
+            return kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Scroll || kind == WebKind::Segmented || kind == WebKind::Pages || kind == WebKind::List;
         }
 
         bool IsOneOf(StringView tag, std::initializer_list<StringView> names) {
@@ -1350,7 +1353,7 @@ namespace BECore {
                 Vector<VariantOutput> variants = BuildVariants();
                 ApplyStates();
                 for (size_t i = 0; i < _nodes.size(); ++i) {
-                    if (_nodes[i].kind != WebKind::Scroll) {
+                    if (_nodes[i].kind != WebKind::Scroll && _nodes[i].kind != WebKind::List) {
                         _baseAttrs[i].Remove("scrollAxis");
                     }
                 }
@@ -1911,12 +1914,13 @@ namespace BECore {
                 const bool widget = IsWidgetKind(kind);
                 if (const String* name = html.FindAttribute(kWidgetAttribute)) {
                     if (!widget) {
-                        report(WidgetKindOf(*name) ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
-                                                   : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\", \"progress\" and \"pages\")", name->c_str()));
+                        report(WidgetKindOf(*name)
+                                   ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
+                                   : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\" and \"list\")", name->c_str()));
                     }
                 }
                 if (!widget && kind != WebKind::Input && html.HasAttribute("data-bind")) {
-                    report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\", \"progress\" or \"pages\"");
+                    report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\" or \"list\"");
                 }
                 if (kind == WebKind::Pages && !html.HasAttribute("data-bind")) {
                     report("data-widget=\"pages\" needs data-bind: without it only its first page is ever shown");
@@ -2022,6 +2026,19 @@ namespace BECore {
                 } else {
                     ReportUnreadComponentsInside(htmlIndex);
                 }
+                if (_nodes[index].kind == WebKind::List) {
+                    CheckItemTemplate(index, html.line);
+                }
+            }
+
+            /// The list shows copies of its first element child and nothing else of what is inside it
+            void CheckItemTemplate(int index, int line) {
+                const size_t elements = _nodes[index].children.size();
+                if (elements == 0) {
+                    _report.AddOnce(kHtmlSource, line, "data-widget=\"list\" needs an element inside it, the item template: nothing is shown");
+                } else if (elements > 1) {
+                    _report.AddOnce(kHtmlSource, line, "data-widget=\"list\" shows copies of its first element only, the item template: the others are never shown");
+                }
             }
 
             // ---- the attributes ----
@@ -2062,7 +2079,7 @@ namespace BECore {
                 AddTransition(attrs, r, report);
                 // A panel takes clicks by itself; any other element does when it is a visible plate, and `pointer-events` decides when it is said.
                 // A button, a toggle, a slider and an input are interactive already, which is hit-testable, and a progress bar takes no input at all, so they are left alone
-                const bool defaultBlocks = node.kind == WebKind::Panel || node.kind == WebKind::Scroll;
+                const bool defaultBlocks = node.kind == WebKind::Panel || node.kind == WebKind::Scroll || node.kind == WebKind::List;
                 const bool blocks = r.pointerEvents.value_or(defaultBlocks || hasFill);
                 const bool ownsInput = node.kind == WebKind::Button || node.kind == WebKind::Toggle || node.kind == WebKind::Slider || node.kind == WebKind::Progress || node.kind == WebKind::Input;
                 if (!ownsInput && blocks != defaultBlocks) {
@@ -2101,6 +2118,10 @@ namespace BECore {
                         if (!r.sprite.empty()) {
                             Note(report, "background-image is not drawn by data-widget=\"pages\": put it on a <div> around it");
                         }
+                        break;
+                    case WebKind::List:
+                        AddBind(attrs, html);
+                        DropListStack(attrs, report);
                         break;
                     case WebKind::Toggle:
                         AddText(attrs, r, node, html, report);
@@ -2233,6 +2254,16 @@ namespace BECore {
                 }
             }
 
+            /// A list places its items itself: of the stack of `display: flex` only `spacing`, `padding` and `wrapChildren` (a grid) are its own
+            static void DropListStack(Attrs& attrs, UIWebReport* report) {
+                if (const String* align = attrs.Find("crossAlign"); align != nullptr && *align != "Stretch") {
+                    Note(report, "align-items does not apply to data-widget=\"list\": its items start at the padding, and one with no size across fills the view");
+                }
+                for (const StringView key : {"layout", "direction", "crossAlign"}) {
+                    attrs.Remove(key);
+                }
+            }
+
             /// `data-action`, or `action` as on a button
             static void AddAction(Attrs& attrs, const UIHtmlNode& html) {
                 const String* action = html.FindAttribute("data-action");
@@ -2299,7 +2330,7 @@ namespace BECore {
             /// The engine-only colors of the parts of the widgets and of the thumb of a scroll view; on any other element they are reported
             static void AddWidgetColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
                 const bool track = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress;
-                const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Scroll;
+                const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Scroll || kind == WebKind::List;
                 if (r.trackColor) {
                     if (track) {
                         attrs.Set("trackColor", UIText::FormatColorRef(*r.trackColor));
@@ -2500,7 +2531,7 @@ namespace BECore {
             }
 
             /// The axis `overflow` makes an element scroll along; nothing when neither axis says `auto` or `scroll`. A view has one axis, so where both are asked for it is the one the content
-            /// runs along: the direction of the flex row or column, crossed when it wraps, and downwards without `display: flex`
+            /// runs along
             [[nodiscard]] static Optional<UIScrollAxis> ScrollAxisOf(const Resolved& r) {
                 const bool alongX = r.overflowX.value_or(r.overflow) == OverflowMode::Scroll;
                 const bool alongY = r.overflowY.value_or(r.overflow) == OverflowMode::Scroll;
@@ -2510,16 +2541,25 @@ namespace BECore {
                 if (!alongX) {
                     return std::nullopt;
                 }
+                return ContentAxisOf(r);
+            }
+
+            /// The axis the content runs along: the direction of the flex row or column, crossed when it wraps, and downwards without `display: flex`
+            [[nodiscard]] static UIScrollAxis ContentAxisOf(const Resolved& r) {
                 const bool sideways = r.flex && (r.flexDirection != "Vertical") != r.wrapChildren.value_or(false);
                 return sideways ? UIScrollAxis::Horizontal : UIScrollAxis::Vertical;
             }
 
             /// `overflow` and the `-be-scroll-*` properties. `scrollAxis` is set whatever the element became, so that a `@media` or a state rule that starts or stops the scrolling shows in the
-            /// difference of the attributes and is reported; `Run` drops it from everything but a scroll view before the output is written
+            /// difference of the attributes and is reported; `Run` drops it from everything but a scroll view and a list before the output is written
             static void AddScroll(Attrs& attrs, const Resolved& r, WebKind kind, const String& tag, UIWebReport* report) {
                 const OverflowMode x = r.overflowX.value_or(r.overflow);
                 const OverflowMode y = r.overflowY.value_or(r.overflow);
-                const Optional<UIScrollAxis> axis = ScrollAxisOf(r);
+                const bool list = kind == WebKind::List;
+                Optional<UIScrollAxis> axis = ScrollAxisOf(r);
+                if (list && !axis) {
+                    axis = ContentAxisOf(r);  // a list scrolls whether the page says so or not
+                }
                 if (axis) {
                     attrs.Set("scrollAxis", Format("{}", *axis));
                 } else if (x == OverflowMode::Hidden || y == OverflowMode::Hidden) {
@@ -2528,7 +2568,7 @@ namespace BECore {
                 if ((r.overflowX || r.overflowY) && x == OverflowMode::Scroll && y == OverflowMode::Scroll) {
                     Note(report, "a scroll view moves along one axis, not both: the one its content runs along is taken");
                 }
-                if (kind != WebKind::Scroll) {
+                if (kind != WebKind::Scroll && !list) {
                     if (axis) {
                         Note(report, Format("overflow is left out on a <{}>: a button, a widget, an image, an input or a text does not scroll (put it in a <div> that does)", tag.c_str()));
                     }

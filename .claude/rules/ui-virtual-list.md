@@ -8,7 +8,7 @@ paths:
 
 The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; what a scroll view does, which a list is: `ui-scroll.md`; `ui_tree` and `ui_click` by item: `ui-control-api.md`.
 
-`UIListView` is a `UIScrollView` that shows N items of one template and keeps alive only those near the view. One element is both the list and the grid.
+`UIListView` is a `UIScrollView` that shows N items of one template and keeps alive only those near the view. One element is both the list and the grid. In HTML + CSS it is `data-widget="list"` (`ui-web.md`).
 
 ```xml
 <element type="UIListView" name="Heroes" bind="heroes" height="100%" spacing="8" padding="12">

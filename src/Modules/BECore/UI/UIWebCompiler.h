@@ -27,6 +27,7 @@ namespace BECore {
      * | any element with `data-widget="slider"` | `UIElement` with `UIInputClicker` (`stateLook="false"`) and `UISliderComponent` |
      * | any element with `data-widget="progress"` | `UIProgressBar` (`data-bind`, `data-min`, `data-max`) |
      * | any element with `data-widget="pages"` | `UIPages` (`data-bind`; each child is a page and its `id` is the value that shows it) |
+     * | any element with `data-widget="list"` | `UIListView` (`ui-virtual-list.md`): `data-bind`; its one element child is the item template |
      * | `data-badge` on any element | a `UIBadgeComponent` (`data-badge-kind="dot\|count"`, `-be-badge-color`) |
      * | `data-counter` on an element with a text, also an empty one | a `UICounterComponent` beside the `UITextComponent` (`data-counter-time` in seconds is its `duration`) |
      * | a container with `overflow: auto` or `scroll` | `UIScrollView` (`ui-scroll.md`); `-be-scroll-snap` is `snap`, `-be-scroll-bar` is `scrollBar` |
