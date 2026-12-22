@@ -28,7 +28,8 @@ namespace BECore {
     }
 
     void UIScrollView::ScrollTo(float offset) {
-        SetOffset(std::clamp(UIBounds::Bound(offset), 0.0f, GetMaxOffset()));
+        _model.Jump(offset);
+        Present();
     }
 
     void UIScrollView::ScrollToItem(size_t index) {
@@ -36,9 +37,13 @@ namespace BECore {
             return;
         }
         const Rect& item = children[index]->rect;
-        const float leading = layout != UILayoutKind::Stack ? 0.0f : (IsVertical() ? active.stack.padding.top : active.stack.padding.left);
         const float shown = IsVertical() ? item.y - rect.y : item.x - rect.x;
-        ScrollTo(shown + _offset - UIBounds::Bound(leading));
+        ScrollTo(shown + _shownOffset - GetLeadingPadding());
+    }
+
+    float UIScrollView::GetLeadingPadding() const {
+        const float leading = layout != UILayoutKind::Stack ? 0.0f : (IsVertical() ? active.stack.padding.top : active.stack.padding.left);
+        return UIBounds::Bound(leading);
     }
 
     void UIScrollView::PlaceContent(Span<UIElement* const> visibleChildren) {
@@ -46,7 +51,7 @@ namespace BECore {
         // The children have no laid-out descendants yet: those are placed from the shifted rects
         for (UIElement* child : visibleChildren) {
             const Rect& placed = child->rect;
-            child->rect = UIBounds::Bound(IsVertical() ? Rect{placed.x, placed.y - _offset, placed.w, placed.h} : Rect{placed.x - _offset, placed.y, placed.w, placed.h});
+            child->rect = UIBounds::Bound(IsVertical() ? Rect{placed.x, placed.y - _shownOffset, placed.w, placed.h} : Rect{placed.x - _shownOffset, placed.y, placed.w, placed.h});
         }
     }
 
@@ -59,11 +64,24 @@ namespace BECore {
         const float trailing = layout != UILayoutKind::Stack ? 0.0f : (IsVertical() ? active.stack.padding.bottom : active.stack.padding.right);
         _contentExtent = std::max(UIBounds::Bound(farEdge - start + UIBounds::Bound(trailing)), 0.0f);
         _viewExtent = IsVertical() ? rect.h : rect.w;
+        _model.SetExtents(GetMaxOffset(), _viewExtent);
+
+        _snapPoints.clear();
+        if (snap == UIScrollSnap::None) {
+            return;
+        }
+        const float leading = GetLeadingPadding();
+        for (const UIElement* child : visibleChildren) {
+            const float childStart = (IsVertical() ? child->rect.y : child->rect.x) - start;
+            const float childLength = IsVertical() ? child->rect.h : child->rect.w;
+            _snapPoints.push_back(UIBounds::Bound(snap == UIScrollSnap::Start ? childStart - leading : childStart + (childLength - _viewExtent) * 0.5f));
+        }
     }
 
-    void UIScrollView::SetOffset(float offset) {
-        const float delta = _offset - offset;
-        _offset = offset;
+    void UIScrollView::Present() {
+        const float offset = _model.GetOffset();
+        const float delta = _shownOffset - offset;
+        _shownOffset = offset;
         if (delta == 0.0f) {
             return;
         }

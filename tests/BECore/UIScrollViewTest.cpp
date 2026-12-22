@@ -255,6 +255,34 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(view->GetOffset(), view->GetMaxOffset()) << "the last item cannot come to the top";
     }
 
+    TEST_F(UIScrollViewTest, TheSnapPointsOfALayoutBringAVisibleChildToTheStartOrTheMiddle) {
+        UICanvasLayout canvas = MakeCanvas();
+        const auto view = AddList(canvas);
+        view->children[1]->active.visible = false;
+        view->children[1]->style.visible = false;
+        view->ScrollTo(0.0f);
+        canvas.Update(kOutput);
+        EXPECT_TRUE(view->GetSnapPoints().empty()) << "no snapping unless asked for";
+
+        view->snap = UIScrollSnap::Start;
+        canvas.Invalidate();
+        canvas.Update(kOutput);
+        ASSERT_EQ(view->GetSnapPoints().size(), static_cast<size_t>(kRows - 1));
+        EXPECT_FLOAT_EQ(view->GetSnapPoints()[0], 0.0f) << "behind the leading padding";
+        EXPECT_FLOAT_EQ(view->GetSnapPoints()[1], kRow + kSpacing);
+
+        // The points are of the content: an offset does not move them
+        view->ScrollTo(200.0f);
+        canvas.Invalidate();
+        canvas.Update(kOutput);
+        EXPECT_FLOAT_EQ(view->GetSnapPoints()[1], kRow + kSpacing);
+
+        view->snap = UIScrollSnap::Center;
+        canvas.Invalidate();
+        canvas.Update(kOutput);
+        EXPECT_FLOAT_EQ(view->GetSnapPoints()[1], kPadding + kRow + kSpacing + kRow * 0.5f - kViewHeight * 0.5f);
+    }
+
     TEST_F(UIScrollViewTest, APopupInsideTheViewOpensFromWhereItsHeaderIsShown) {
         UICanvasLayout canvas = MakeCanvas();
         const auto view = AddView(*canvas.root);
@@ -279,8 +307,8 @@ namespace BECore::Tests {
 
     TEST_F(UIScrollViewTest, AViewSavesItsAxisAndNotItsOffset) {
         XmlDeserializer deserializer;
-        ASSERT_TRUE(deserializer.LoadFromString(
-            "<root><component><elements><element type=\"UIScrollView\" name=\"Side\" scrollAxis=\"Horizontal\"/><element type=\"UIScrollView\" name=\"Down\"/></elements></component></root>"));
+        ASSERT_TRUE(deserializer.LoadFromString("<root><component><elements><element type=\"UIScrollView\" name=\"Side\" scrollAxis=\"Horizontal\" snap=\"Center\"/><element type=\"UIScrollView\" "
+                                                "name=\"Down\"/></elements></component></root>"));
         auto canvas = New<UICanvasComponent>();
         ASSERT_TRUE(deserializer.BeginObject("component"));
         canvas->Deserialize(deserializer);
@@ -296,6 +324,8 @@ namespace BECore::Tests {
         ASSERT_TRUE(side && down);
         EXPECT_EQ(side->scrollAxis, UIScrollAxis::Horizontal);
         EXPECT_EQ(down->scrollAxis, UIScrollAxis::Vertical);
+        EXPECT_EQ(side->snap, UIScrollSnap::Center);
+        EXPECT_EQ(down->snap, UIScrollSnap::None);
         EXPECT_TRUE(down->blocksInput);
         EXPECT_EQ(xml.find("offset"), String::npos) << xml.c_str();
         ExpectSameElementXml(*canvas, *loaded);

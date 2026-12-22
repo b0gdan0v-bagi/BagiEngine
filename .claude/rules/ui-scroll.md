@@ -19,6 +19,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; the validator and layo
 | Field | Values | Does |
 |-------|--------|------|
 | `scrollAxis` | `Vertical` (default), `Horizontal` | the one axis the content moves along; both at once is a view in a view |
+| `snap` | `None` (default), `Start`, `Center` | where the offset comes to rest: with a direct child at the start of the view (behind a stack's leading padding) or in its middle |
 
 `blocksInput` is true by default. A list is a stack along the axis; a grid is a wrapping horizontal stack (`wrapChildren="true"`) in a vertical view.
 
@@ -36,3 +37,13 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; the validator and layo
 - **`rect` is where an element is shown**, scrolled or not. The layout places the content shifted by the offset; `ScrollTo` / `ScrollToItem` move the rects of the subtree in place, with no `Invalidate()`. Code that reads a rect knows nothing about scrolling; code that keeps one across frames reads it again.
 - The offset is runtime state: not saved, not reflected. The layout never changes it, so a probe of another shape (the editor's device outlines, the validator's matrix) loses nothing; after content shrank it can be past `GetMaxOffset()`.
 - `ScrollTo` cuts to the extents of the last layout, so a screen that was never laid out stays at 0.
+
+## Motion and snap
+
+How an offset moves is `UIScrollModel`, pure and one axis, held by the view; its constants are there. Every motion is computed in closed form, so the frame rate does not change where it ends.
+
+- A drag past an end follows less and less. A release there springs back and never crosses into the content.
+- A release flings at the speed of the last moments of the drag (a finger held still releases with none); a fling into an end bounces.
+- The wheel glides to a target that further notches move on; a notch is one item with `snap`, parts of a notch add up to it.
+- With `snap` a release goes to the point nearest to where the fling would end. The layout finds the points (the visible direct children); both ends of the range are points too, so the last items can be reached whole.
+- An offset left outside the range at rest (the content shrank) is cut by the next `Advance`.
