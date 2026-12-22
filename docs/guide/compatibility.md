@@ -269,7 +269,7 @@ Before a major release, `python3 CI/scripts/check_deprecated.py --root .` lists 
 |----------|---------|
 | macOS on Apple Silicon | supported and tested |
 | Windows x64, built with Clang | supported and tested |
-| Web (Emscripten, WebGL 2) | supported; the test suite does not run in a browser |
+| Web (Emscripten, WebGPU or WebGL 2) | supported; the test suite does not run in a browser |
 | Android, API 26 and up (arm64) | experimental until it is checked on real phones |
 | Linux | the room server only |
 | iOS | not supported, there is no build yet |

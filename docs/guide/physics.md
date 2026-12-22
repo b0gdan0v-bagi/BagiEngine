@@ -16,7 +16,7 @@ The first opens a field of 2D physics: slanted planks, pegs, a turning windmill,
 
 The 3D scene pours balls, crates, capsules and crystals. The demo's ball and capsule are models, because the engine has no sphere or capsule shape to draw; their colliders are the exact sphere and capsule, and do not read the model, so the picture and the shape are two separate things that you keep equal by hand. The crystal is a model too, and its collider is made from that model. A ball of your own can be a model, or a rounded box whose radius is half its side.
 
-**3D is drawn only by the Vulkan, the SDL GPU and the WebGL renderers.** A headless app draws no 3D at all: the 3D scene still runs there, and the log says once that it cannot draw in 3D. Only the physics debug draw shows there ([below](#what-a-scene-shows-on-a-screen-with-no-3d)).
+**3D is drawn only by the Vulkan, the SDL GPU, the WebGPU and the WebGL renderers.** A headless app draws no 3D at all: the 3D scene still runs there, and the log says once that it cannot draw in 3D. Only the physics debug draw shows there ([below](#what-a-scene-shows-on-a-screen-with-no-3d)).
 
 ## A ball is a body and a collider
 

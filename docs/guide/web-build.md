@@ -10,7 +10,7 @@ The build writes a **page**: `index.html`, a script, a `.wasm` (the engine and t
 
 The browser is not a desktop, and the page differs from the program of [Run the demo](run-the-demo.md) in a few ways:
 
-- The app draws into a canvas of the page with WebGL 2, 3D included. It has no window of its own.
+- The app draws into a canvas of the page with WebGPU, or with WebGL 2 where the browser has no WebGPU, 3D included. It has no window of its own.
 - It has no control port: a page cannot listen on one.
 - It does not watch files. The `config/` and `assets/` are packed into the `.data` file when the page is built, so a file you changed on disk reaches the page with the next build.
 - Its workers need two headers from the server (section 5), or the page does not start.
@@ -149,19 +149,22 @@ Putting a page on a server for other people is a separate step that the owner of
 
 ## 8. Settings of your app's page
 
-The engine has a few config files that only a page reads, in its `web/config/`. One of them replaces the `ApplicationConfig.xml` of every app, because a browser needs another renderer:
+The engine has a few config files that only a page reads, in its `web/config/`. One of them replaces the `ApplicationConfig.xml` of every app, because a browser needs other renderers:
 
 <!-- source: web/config/ApplicationConfig.xml -->
 ```xml
 <root
   type="SDL3ApplicationFabric"
-  renderer="WebGlRendererBackend"
+  renderer="WebGpuRendererBackend"
+  fallbackRenderer="WebGlRendererBackend"
   path="config/SDLWindowConfig.xml"
   mode="Play">
   <clearColor r="30" g="30" b="30" a="255" />
   <assets budgetMB="256" />
 </root>
 ```
+
+There are two renderers because not every browser has WebGPU. The page asks for it first; where the browser gives no device, the same app is drawn with WebGL 2, and the console has a line that says so. Add `?webgpu=0` to the address to try the WebGL 2 side in a browser that has WebGPU.
 
 `budgetMB` is how many megabytes of loaded files the page keeps in memory, because a browser tab has less of it than a computer. Past that, the files that were not used for the longest time and that nothing holds are dropped, and are loaded again when they are needed.
 
