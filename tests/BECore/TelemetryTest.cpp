@@ -1,0 +1,215 @@
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
+#include <BECore/Format/Format.h>
+#include <BECore/Telemetry/Telemetry.h>
+#include <BECore/TelemetryTestSupport.h>
+#include <BECore/Utils/EngineVersion.h>
+#include <Common/AllocCheck.h>
+#include <Generated/TelemetryTestSupport.gen.hpp>
+#include <SDL3/SDL_platform.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+    namespace {
+
+        using std::chrono::milliseconds;
+
+        /// The lines of a piece without their newlines
+        Vector<StringView> Lines(StringView bytes) {
+            Vector<StringView> lines;
+            while (!bytes.empty()) {
+                const size_t end = bytes.find('\n');
+                EXPECT_NE(end, StringView::npos) << "a line without a newline";
+                if (end == StringView::npos) {
+                    break;
+                }
+                lines.push_back(bytes.substr(0, end));
+                bytes.remove_prefix(end + 1);
+            }
+            return lines;
+        }
+
+        int64_t NumberIn(StringView line, StringView key) {
+            JsonTape tape;
+            EXPECT_TRUE(tape.Parse(line).has_value());
+            const auto found = JsonView(tape, 0).Find(key);
+            EXPECT_TRUE(found.has_value());
+            return found ? found->AsInt64().value_or(-1) : -1;
+        }
+
+        /// The `level` numbers of the events of a piece, in order
+        void AppendLevels(StringView bytes, Vector<int64_t>& levels) {
+            const Vector<StringView> lines = Lines(bytes);
+            for (size_t i = 1; i < lines.size(); ++i) {
+                JsonTape tape;
+                ASSERT_TRUE(tape.Parse(lines[i]).has_value());
+                const auto data = JsonView(tape, 0).Find("data");
+                ASSERT_TRUE(data.has_value());
+                levels.push_back(data->Find("level")->AsInt64().value_or(-1));
+            }
+        }
+
+        constexpr TelemetryLimits kSmallPieces{.pieceBytes = 512};
+
+    }  // namespace
+
+    TEST(TelemetryTest, PieceBytes) {
+        TelemetryTestClock clock;
+        Telemetry telemetry;
+        telemetry.Open(MakeTelemetryOptions(clock));
+        telemetry.SetConsent(TelemetryConsent::Granted);
+
+        telemetry.Send(TelemetryTestLevel{.level = 3, .name = "a \"b\"\n"});
+        clock.Advance(milliseconds(1500));
+        telemetry.Send(TelemetryTestLevel{.level = 4});
+        telemetry.Flush();
+
+        ASSERT_EQ(telemetry.GetSealedPieces().size(), 1u);
+        const TelemetryPiece& piece = telemetry.GetSealedPieces()[0];
+        EXPECT_EQ(piece.index, 0u);
+        EXPECT_EQ(piece.events, 2u);
+        EXPECT_EQ(StringView(piece.stream), telemetry.GetStreamId());
+        const String expected = Format("{{\"event\":\"start\",\"version\":1,\"stream\":\"{}\",\"index\":0,\"install\":\"{}\",\"app\":\"TestApp\",\"appVersion\":\"1.2.3\","
+                                       "\"engine\":\"{}\",\"platform\":\"{}\",\"started\":{},\"dropped\":0}}\n"
+                                       "{{\"event\":\"TelemetryTestLevel\",\"t\":0.0,\"data\":{{\"level\":3,\"name\":\"a \\\"b\\\"\\n\"}}}}\n"
+                                       "{{\"event\":\"TelemetryTestLevel\",\"t\":1.5,\"data\":{{\"level\":4,\"name\":\"\"}}}}\n",
+                                       telemetry.GetStreamId(), telemetry.GetInstallId(), kEngineVersion, SDL_GetPlatform(), telemetry.GetStartedUnixSeconds());
+        EXPECT_EQ(StringView(piece.bytes), StringView(expected));
+    }
+
+    TEST(TelemetryTest, IdsAreLowerCaseHexAndPerChannel) {
+        TelemetryTestClock clock;
+        Telemetry first;
+        Telemetry second;
+        first.Open(MakeTelemetryOptions(clock));
+        first.SetConsent(TelemetryConsent::Granted);
+        for (const StringView id : {first.GetStreamId(), first.GetInstallId()}) {
+            EXPECT_EQ(id.size(), 32u);
+            EXPECT_EQ(id.find_first_not_of("0123456789abcdef"), StringView::npos);
+        }
+        EXPECT_NE(first.GetStreamId(), second.GetStreamId());
+    }
+
+    TEST(TelemetryTest, FullPiecesAreSealedInOrder) {
+        TelemetryTestClock clock;
+        Telemetry telemetry;
+        telemetry.Open(MakeTelemetryOptions(clock, kSmallPieces));
+        telemetry.SetConsent(TelemetryConsent::Granted);
+
+        constexpr int64_t kEvents = 30;
+        for (int64_t i = 0; i < kEvents; ++i) {
+            telemetry.Send(TelemetryTestLevel{.level = static_cast<int32_t>(i)});
+        }
+        telemetry.Flush();
+
+        const auto pieces = telemetry.GetSealedPieces();
+        ASSERT_GE(pieces.size(), 2u);
+        Vector<int64_t> levels;
+        for (size_t i = 0; i < pieces.size(); ++i) {
+            EXPECT_LE(pieces[i].bytes.size(), kSmallPieces.pieceBytes);
+            EXPECT_EQ(pieces[i].index, i);
+            EXPECT_EQ(NumberIn(Lines(pieces[i].bytes).front(), "index"), static_cast<int64_t>(i));
+            AppendLevels(pieces[i].bytes, levels);
+        }
+        ASSERT_EQ(levels.size(), static_cast<size_t>(kEvents));
+        for (int64_t i = 0; i < kEvents; ++i) {
+            EXPECT_EQ(levels[i], i);
+        }
+        EXPECT_EQ(telemetry.GetDroppedCount(), 0u);
+    }
+
+    TEST(TelemetryTest, NothingIsRecordedWithoutConsent) {
+        TelemetryTestClock clock;
+        Telemetry telemetry;
+        telemetry.Send(TelemetryTestLevel{});
+        telemetry.SetConsent(TelemetryConsent::Granted);
+        EXPECT_EQ(telemetry.GetConsent(), TelemetryConsent::NotAsked) << "a channel that is not open takes no consent";
+
+        telemetry.Open(MakeTelemetryOptions(clock));
+        telemetry.Send(TelemetryTestLevel{});
+        telemetry.SetConsent(TelemetryConsent::Denied);
+        telemetry.Send(TelemetryTestLevel{});
+        telemetry.Flush();
+        EXPECT_TRUE(telemetry.GetSealedPieces().empty());
+        EXPECT_TRUE(telemetry.GetInstallId().empty());
+    }
+
+    TEST(TelemetryTest, DenyDropsWhatIsQueued) {
+        TelemetryTestClock clock;
+        Telemetry telemetry;
+        telemetry.Open(MakeTelemetryOptions(clock));
+        telemetry.SetConsent(TelemetryConsent::Granted);
+        telemetry.Send(TelemetryTestLevel{.level = 1});
+        telemetry.Flush();
+        telemetry.Send(TelemetryTestLevel{.level = 2});
+
+        telemetry.SetConsent(TelemetryConsent::Denied);
+        telemetry.Flush();
+        EXPECT_TRUE(telemetry.GetSealedPieces().empty());
+    }
+
+    TEST(TelemetryTest, TheCapDropsTheOldestPieceAndCountsItsEvents) {
+        TelemetryTestClock clock;
+        Telemetry telemetry;
+        constexpr TelemetryLimits kLimits{.pieceBytes = 512, .storedBytes = 1200};
+        telemetry.Open(MakeTelemetryOptions(clock, kLimits));
+        telemetry.SetConsent(TelemetryConsent::Granted);
+
+        constexpr uint64_t kEvents = 60;
+        for (uint64_t i = 0; i < kEvents; ++i) {
+            telemetry.Send(TelemetryTestLevel{.level = static_cast<int32_t>(i)});
+        }
+        telemetry.Flush();
+
+        size_t storedBytes = 0;
+        uint64_t storedEvents = 0;
+        for (const TelemetryPiece& piece : telemetry.GetSealedPieces()) {
+            storedBytes += piece.bytes.size();
+            storedEvents += piece.events;
+        }
+        EXPECT_LE(storedBytes, kLimits.storedBytes);
+        ASSERT_FALSE(telemetry.GetSealedPieces().empty());
+        EXPECT_GT(telemetry.GetSealedPieces().front().index, 0u) << "the oldest pieces went";
+        EXPECT_EQ(storedEvents + telemetry.GetDroppedCount(), kEvents);
+        EXPECT_GT(NumberIn(Lines(telemetry.GetSealedPieces().back().bytes).front(), "dropped"), 0);
+    }
+
+    TEST(TelemetryTest, ALineTooLongForAPieceIsDroppedAndCounted) {
+        TelemetryTestClock clock;
+        Telemetry telemetry;
+        telemetry.Open(MakeTelemetryOptions(clock, kSmallPieces));
+        telemetry.SetConsent(TelemetryConsent::Granted);
+
+        const TelemetryTestLevel huge{.name = String(kSmallPieces.pieceBytes, 'x')};
+        telemetry.Send(huge);
+        EXPECT_EQ(telemetry.GetDroppedCount(), 1u);
+        telemetry.Send(TelemetryTestLevel{.level = 1});
+        telemetry.Send(huge);
+        telemetry.Send(TelemetryTestLevel{.level = 2});
+        telemetry.Flush();
+        EXPECT_EQ(telemetry.GetDroppedCount(), 2u);
+
+        Vector<int64_t> levels;
+        for (const TelemetryPiece& piece : telemetry.GetSealedPieces()) {
+            EXPECT_LE(piece.bytes.size(), kSmallPieces.pieceBytes);
+            AppendLevels(piece.bytes, levels);
+        }
+        EXPECT_EQ(levels, (Vector<int64_t>{1, 2}));
+    }
+
+    TEST(TelemetryTest, AWarmSendAllocatesNothing) {
+        TelemetryTestClock clock;
+        Telemetry telemetry;
+        telemetry.Open(MakeTelemetryOptions(clock));
+        telemetry.SetConsent(TelemetryConsent::Granted);
+        const TelemetryTestLevel record{.level = 7, .name = "a name too long to sit inside the string object itself"};
+        telemetry.Send(record);
+
+        ExpectNoAllocations([&] {
+            telemetry.Send(record);
+            clock.Advance(milliseconds(10));
+            telemetry.Send(record);
+        });
+    }
+
+}  // namespace BECore::Tests
