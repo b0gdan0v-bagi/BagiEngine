@@ -1,11 +1,13 @@
 // The editor while a field of the game holds the text focus: the Viewport and the editor's hotkeys, drawn in an ImGui context with no backend and keyboard navigation on.
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Time/PlayPause.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
@@ -103,12 +105,15 @@ namespace BECore::Tests {
             _viewport = New<ViewportWidget>();
             XmlDeserializer widgetConfig;
             ASSERT_TRUE(_viewport->Initialize(widgetConfig));
+            CoreManager::GetPlaySession().BeginEditing();  // no game that the keys could be for
         }
 
         void TearDown() override {
             CoreManager::GetUIInput().GetTextInput().Release(_field);
             _viewport.Reset();
             ImGui::DestroyContext();
+            CoreManager::GetPause().SetPaused(false);
+            CoreManager::GetPlaySession().Reset();
             EngineEnvironment::UseSceneManager({});
             _scenes.Reset();
             CoreManager::GetMainWindowManager().SetMainWindow(IntrusivePtr<IMainWindow>());
@@ -161,6 +166,25 @@ namespace BECore::Tests {
         CoreManager::GetUIInput().GetTextInput().Blur();
         Frames(kViewport);
         EXPECT_TRUE(ImGui::GetIO().WantCaptureKeyboard);
+    }
+
+    TEST_F(ViewportTextInputTest, TheKeysOfAPlayingGameAreNotImGuisInTheFocusedViewport) {
+        Frames(kViewport);
+        ASSERT_TRUE(ImGui::GetIO().WantCaptureKeyboard);
+
+        CoreManager::GetPlaySession().Play(true);
+        Frames(kViewport);
+        EXPECT_FALSE(ImGui::GetIO().WantCaptureKeyboard);
+        const ImGuiWindow* const viewport = ImGui::FindWindowByName(kViewport);
+        ASSERT_NE(viewport, nullptr);
+        EXPECT_NE(viewport->Flags & ImGuiWindowFlags_NoNavInputs, 0);
+
+        Frames(kOtherWindow);
+        EXPECT_TRUE(ImGui::GetIO().WantCaptureKeyboard) << "another panel keeps the keyboard";
+
+        CoreManager::GetPause().SetPaused(true);
+        Frames(kViewport);
+        EXPECT_TRUE(ImGui::GetIO().WantCaptureKeyboard) << "a paused game gets no keys";
     }
 
     TEST_F(ViewportTextInputTest, TheUndoChordIsNotTheEditorsWhileAFieldOfTheGameGetsTheKeys) {

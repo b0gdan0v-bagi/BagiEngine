@@ -115,12 +115,15 @@ namespace BECore {
         /// The "Viewport" window in remote mode
         void DrawRemoteWindow(RemoteSession& session);
 
+        /// Whether the keys of a focused "Viewport" window are the game's and not ImGui's navigation: a field of the game holds the text focus, or the scenes play and are not paused
+        [[nodiscard]] static bool GameTakesKeys();
+
         /// `Begin` of the "Viewport" window in either mode; the focus arriving at it makes the scene the undo target, or the document whose the Viewport is. False when the Phone layout shows another
         /// page: there is no window then and no `End`. Otherwise @p drawn is what `Begin` answered
-        [[nodiscard]] bool BeginViewportWindow(bool& drawn);
+        [[nodiscard]] bool BeginViewportWindow(bool& drawn, bool gameTakesKeys);
 
-        /// Inside the focused "Viewport" window: gives the keys to the field of the game that holds the text focus
-        void YieldKeyboardToTextField() const;
+        /// Inside the focused "Viewport" window: gives the keys to the game (GameTakesKeys)
+        void YieldKeyboardToGame() const;
 
         // The grid preference of the editor (EditorLayoutWidget sends it on its first frame and on every change)
         void OnPreferencesChanged(const EditorPreferencesChangedEvent& event);

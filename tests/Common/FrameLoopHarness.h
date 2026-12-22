@@ -6,6 +6,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/FrameDemand.h>
@@ -42,7 +43,8 @@ namespace BECore::Tests {
         explicit FrameLoopHarness(StringView sceneXml = kEmptyScene, FramePacingParams params = {.mode = FramePacingMode::OnDemand}) {
             CoreManager::GetTime().Reset();
             CoreManager::GetPause().SetPaused(false);
-            CoreManager::GetTweens().Clear();  // a tween another case left behind would ask this loop for frames
+            CoreManager::GetTweens().Clear();         // a tween another case left behind would ask this loop for frames
+            CoreManager::GetInputMap().ReleaseAll();  // and so would a held input
             FrameDemand& demand = CoreManager::GetFrameDemand();
             demand.Reset();
             demand.Configure(params);

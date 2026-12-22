@@ -26,7 +26,7 @@
 
 ## Text focus
 
-`UITextInput` (`GetUIInput().GetTextInput()`) holds the one text focus of the program; an `IUITextHandler` (a text field) takes it with `Focus`. While one holds it the main window has text input on (`IMainWindow::StartTextInput`), and typed text, the composition of an input method, key downs and pastes are the holder's: `SDLEventsProvider` hands them to the `Dispatch*` first and keeps a consumed one from app code, under the same gates as keys (pause, ImGui capture). Key ups always pass, so a key held since before the focus is released. Android Back blurs and goes no further. Without a holder nothing changes.
+`UITextInput` (`GetUIInput().GetTextInput()`) holds the one text focus of the program; an `IUITextHandler` (a text field) takes it with `Focus`. While one holds it the main window has text input on (`IMainWindow::StartTextInput`), and typed text, the composition of an input method, key downs and pastes are the holder's: `SDLEventsProvider` hands them to the `Dispatch*` first (key downs through `InputMap::DispatchKeyDown`) and keeps a consumed one from app code, under the same gates as keys (pause, ImGui capture). Key ups always pass, so a key held since before the focus is released. Android Back blurs and goes no further. Without a holder nothing changes.
 
 - The focus ends by `Blur` or another `Focus` (the old holder gets `OnTextFocusLost`), by `Release` (no callback: a destructor), by a left press through `UIInput` that neither the holder claims (`Claim`) nor anything focuses during its walk ("a click outside", whoever takes it, also nobody) and by `Update` (once a frame) when `KeepsTextFocus()` is false.
 - `Update` gives the window the holder's area (output pixels there, window units to the window; whoever shows the output inside the window, as the editor's viewport does, says where with `SetOutputPlacement`) when it moved. A text input that ended by itself is started again under ImGui (its SDL backend stops the window's text input with its own text boxes); without ImGui the person closed the keyboard, so it blurs. A window that never said text input was on is not read that way. A blur leaves it on while an ImGui text box types.
@@ -38,10 +38,14 @@
 
 `config/InputActions.xml` (`InputActions.h`) holds one source per row; an app's file replaces the engine's whole. `<actions>`: `action` plus one of `key` (SDL scancode name, so a place on the keyboard whatever its layout), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` with `threshold`, whose sign is the direction. `<axes>`: `axis` plus `negativeKey` / `positiveKey`, `negativeButton` / `positiveButton`, or `gamepadAxis` with `deadzone`, the rest of the travel rescaled to the full range. Of the rows of one axis the largest magnitude wins. A bad row is one `LOG_ERROR` and is skipped. The map is rebuilt on `ConfigChangedEvent` of the config, releasing all, and its action names go into `ActionsLibrary`.
 
-- Held state is per physical input and holder (the keyboard apart from the control API, the mouse apart from each finger, each gamepad), so one release does not drop another. All gamepads feed the same actions.
+- Held state is per physical input and holder (the keyboard apart from the control API, the mouse apart from each finger and from the synthesized touch, each gamepad), so one release does not drop another. All gamepads feed the same actions.
 - `ActionEvent` is emitted when an action goes from up to down: not for a second input of a held one, not on release. Poll `IsDown` for the held state.
 - A feed changes the state first and emits after, so a handler may feed, release or rebuild the map. The map applies no gate: whoever feeds it does.
 - `SetInjectedAction`, `PressAction` and `SetInjectedAxis` work by name, beside the bindings.
+
+**The doors.** A key goes through `DispatchKeyDown` / `DispatchKeyUp`: the text focus is asked first, then the map, then `SDLEvents::KeyDownEvent`, so a handler of the raw key sees the new state. The mouse comes from `UIInput`: a down that nobody consumed (not while the scenes are edited) and every up, so a click on a button fires no binding.
+
+**The gates** are the feeder's. The provider drops presses while the game is paused, the scenes are edited or ImGui has the device, but every release of a key, a mouse button or a finger still reaches the map, so nothing stays down. `PlaySession::Stop()` releases all. A control API click is not gated by a pause. In the editor the focused Viewport window gives its keys to a playing game (`ViewportWidget`): no ImGui navigation there while the scenes play and are not paused.
 
 ## The point click
 
@@ -71,4 +75,4 @@
 - Register and unregister inside a handler are safe: a registration joins after the dispatch in progress, an unregistered handler is not called again, not even by that dispatch, and is never called to leave. A handler that unregisters itself while answering `true` starts no capture.
 - **A dispatch allocates nothing:** no container per event; `PointerTracker` holds `kMaxEntries` captures and hovers inline (a further one is refused and the dispatcher then simply holds nothing).
 - `ActionsLibrary` (`CoreManager::GetActionsLibrary()`) is the one list of action names: a component that emits actions adds its own to it, and the editor's action pickers offer what it holds.
-- Tests: `PointerTrackerTest`, `UIInputTest`, `UIInputPointerTest`, `SceneInputOrderTest`, `PointerTargetComponentTest`, `PointerTarget3DTest`, `ClickableComponentTest`, `ClipRectComponentTest`, `FingerPointersTest`, `ClickAtControlTest`, `WheelAtControlTest`, `ImGuiItemIndexTest`, `ImGuiInputEventsTest`, `ImGuiInputControlTest`, `UITextInputTest`, `InputMapTest`.
+- Tests: `PointerTrackerTest`, `UIInputTest`, `UIInputPointerTest`, `SceneInputOrderTest`, `PointerTargetComponentTest`, `PointerTarget3DTest`, `ClickableComponentTest`, `ClipRectComponentTest`, `FingerPointersTest`, `ClickAtControlTest`, `WheelAtControlTest`, `ImGuiItemIndexTest`, `ImGuiInputEventsTest`, `ImGuiInputControlTest`, `UITextInputTest`, `InputMapTest`, `InputMapProviderTest`.

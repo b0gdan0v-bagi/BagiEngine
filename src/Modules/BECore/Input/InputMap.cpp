@@ -5,9 +5,11 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ActionsLibrary.h>
 #include <BECore/Input/InputActions.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <Events/ConfigEvents.h>
 #include <Events/InputEvents.h>
+#include <Events/SDLEvents.h>
 #include <Generated/InputActions.gen.hpp>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_mouse.h>
@@ -22,10 +24,15 @@ namespace BECore {
         constexpr StringView kMiddleMouse = "middle";
 
         constexpr uint16_t kMouseBit = 1;
+        constexpr uint32_t kTouchMousePlace = 1 + kMaxFingerPointers;
 
-        /// The bit of a pointer among the holders of a mouse button: the mouse, a pen and a synthesized touch are one holder, each finger its own
+        /// The bit of a pointer among the holders of a mouse button: the mouse and a pen are one holder; the mouse SDL synthesizes from a touch and each finger are
+        /// their own, so their release never drops a held mouse button
         uint16_t HolderBit(uint32_t which) {
-            return IsFingerPointer(which) ? static_cast<uint16_t>(kMouseBit << (1 + which - kFingerPointerBase)) : kMouseBit;
+            if (IsFingerPointer(which)) {
+                return static_cast<uint16_t>(kMouseBit << (1 + which - kFingerPointerBase));
+            }
+            return which == SDL_TOUCH_MOUSEID ? static_cast<uint16_t>(kMouseBit << kTouchMousePlace) : kMouseBit;
         }
 
         float Clamped(float value) {
@@ -221,6 +228,22 @@ namespace BECore {
             binding.target = static_cast<uint16_t>(*target);
             _bindings.push_back(binding);
         }
+    }
+
+    void InputMap::DispatchKeyDown(SDL_Scancode scancode, SDL_Keycode key, SDL_Keymod mod, bool repeat, InputSource source) {
+        if (CoreManager::GetUIInput().GetTextInput().DispatchKeyDown(key, mod, repeat)) {
+            return;
+        }
+        // Not for a repeat: after a ReleaseAll() the key still down would press its actions again
+        if (!repeat) {
+            SetKey(scancode, true, source);
+        }
+        SDLEvents::KeyDownEvent::Emit(key, mod, repeat);
+    }
+
+    void InputMap::DispatchKeyUp(SDL_Scancode scancode, SDL_Keycode key, SDL_Keymod mod, InputSource source) {
+        SetKey(scancode, false, source);
+        SDLEvents::KeyUpEvent::Emit(key, mod);
     }
 
     void InputMap::SetKey(SDL_Scancode scancode, bool down, InputSource source) {

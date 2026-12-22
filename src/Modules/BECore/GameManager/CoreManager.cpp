@@ -437,8 +437,9 @@ namespace BECore {
         sources.eventsPending = waiter != nullptr && waiter->HasPending();
         sources.workPending = _pause->IsStepDue() || _controlService->HasQueuedRequests() || _clipboard->HasPending() || (tasksRun && tasks.HasQueuedWork());
         // A fade moves by the frame time, of which a paused game has none
-        sources.fullRate = _controlService->HasPendingCall() || (!paused && _audioManager->IsFadingMusic());
         sources.gamePaused = editing || paused;
+        // A game that polls a held input moves with no event to wake the loop
+        sources.fullRate = _controlService->HasPendingCall() || (!paused && _audioManager->IsFadingMusic()) || (!sources.gamePaused && _inputMap->IsAnyHeld());
         if (tasksRun) {
             sources.wallDeadline = tasks.GetNextWallDeadline();
         }

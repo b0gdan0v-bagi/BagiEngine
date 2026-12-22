@@ -6,6 +6,7 @@
 #include <BECore/Utils/EnumUtils.h>
 #include <Events/SubscriptionHolder.h>
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_scancode.h>
 #include <cstddef>
 #include <cstdint>
@@ -45,6 +46,13 @@ namespace BECore {
         /// Takes @p bindings instead of the config's, until the next Reload()
         void SetBindings(const InputActions& bindings);
 
+        /// The door of a key that goes down, for the window and the control API: the text focus is asked first, and a key it does not take reaches the map
+        /// and then `SDLEvents::KeyDownEvent`, whose handlers see the new state. A repeat presses nothing
+        void DispatchKeyDown(SDL_Scancode scancode, SDL_Keycode key, SDL_Keymod mod, bool repeat, InputSource source = InputSource::Device);
+        /// Releases the key, then emits `SDLEvents::KeyUpEvent`; the text focus takes no key up
+        void DispatchKeyUp(SDL_Scancode scancode, SDL_Keycode key, SDL_Keymod mod, InputSource source = InputSource::Device);
+
+        /// The held state alone, with no text focus and no raw event
         void SetKey(SDL_Scancode scancode, bool down, InputSource source = InputSource::Device);
         /// @p button is SDL's; a finger (`which` of FingerPointers) holds apart from the mouse
         void SetMouseButton(uint8_t button, uint32_t which, bool down);
@@ -133,7 +141,7 @@ namespace BECore {
         Vector<AxisState> _axes;
 
         Array<uint8_t, SDL_SCANCODE_COUNT> _keys{};  // a bit per InputSource
-        Array<uint16_t, kMouseButtons> _mouse{};     // bit 0 the mouse, then a bit per finger
+        Array<uint16_t, kMouseButtons> _mouse{};     // bit 0 the mouse, then a bit per finger and one for the synthesized touch
         Array<Gamepad, kMaxGamepads> _gamepads{};
     };
 

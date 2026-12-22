@@ -3,6 +3,7 @@
 #include <BECore/Clipboard/Clipboard.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/MainWindow/IMainWindow.h>
@@ -115,6 +116,11 @@ namespace BECore {
 
         bool IsBackKey(const SDL_KeyboardEvent& key) {
             return key.key == SDLK_AC_BACK;
+        }
+
+        /// A release the gates keep from the game still reaches the held state, so nothing stays down
+        void ReleaseMouseButton(uint8_t button, uint32_t which) {
+            CoreManager::GetInputMap().SetMouseButton(button, which, false);
         }
 
         UITextInput& TextInput() {
@@ -241,8 +247,11 @@ namespace BECore {
                 break;
 
             case SDL_EVENT_MOUSE_BUTTON_UP:
+                // A duplicate of a finger releases too: the editor viewport presses with the id of the synthesized touch, and no other event releases that
                 if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.button.which)) {
                     CoreManager::GetUIInput().DispatchMouseButtonUp(InOutputPixels(sdlEvent.button));
+                } else {
+                    ReleaseMouseButton(sdlEvent.button.button, sdlEvent.button.which);
                 }
                 break;
 
@@ -282,9 +291,7 @@ namespace BECore {
                     break;
                 }
                 if (KeyboardReachesGame()) {
-                    if (!TextInput().DispatchKeyDown(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat)) {
-                        SDLEvents::KeyDownEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat);
-                    }
+                    CoreManager::GetInputMap().DispatchKeyDown(sdlEvent.key.scancode, sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat);
                     // A focused field takes the text of the paste too (it listens for the PasteEvent)
                     if (IsPasteShortcut(sdlEvent.key.key, sdlEvent.key.mod, sdlEvent.key.repeat)) {
                         CoreManager::GetClipboard().RequestPaste();  // answered by Clipboard::Update() after this frame's input
@@ -294,8 +301,12 @@ namespace BECore {
 
             case SDL_EVENT_KEY_UP:
                 NoteKeyInput();
-                if (!IsBackKey(sdlEvent.key) && KeyboardReachesGame()) {
-                    SDLEvents::KeyUpEvent::Emit(sdlEvent.key.key, sdlEvent.key.mod);
+                if (!IsBackKey(sdlEvent.key)) {
+                    if (KeyboardReachesGame()) {
+                        CoreManager::GetInputMap().DispatchKeyUp(sdlEvent.key.scancode, sdlEvent.key.key, sdlEvent.key.mod);
+                    } else {
+                        CoreManager::GetInputMap().SetKey(sdlEvent.key.scancode, false);
+                    }
                 }
                 break;
 
@@ -402,6 +413,8 @@ namespace BECore {
                 }
                 if (MouseReachesGame()) {
                     input.DispatchMouseButtonUp(ButtonOf(finger, *which, *place, false));
+                } else {
+                    ReleaseMouseButton(SDL_BUTTON_LEFT, *which);
                 }
                 // SDL sends no leave for a lifted finger, and its place is reused by the next one
                 input.EndHover(*which);

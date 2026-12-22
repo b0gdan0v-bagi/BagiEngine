@@ -52,7 +52,7 @@ An app starts in Play mode by shipping its own `config/ApplicationConfig.xml` wi
 |---|-------|-------|------|
 | 0 | Clock | `PlayPause::BeginFrame`, then `Time::Tick`, `Advance` or `Hold` | Fixes the frame kind and time for the rest of the frame |
 | 0b | Frame | `IRenderer::BeginFrame(clearColor)` | Names the frame's colour before any widget |
-| 1 | Input | `EventsProviderManager::ProcessEvents`, `Clipboard`, `UITextInput`, `FileWatcher`, `ShaderReloader` | Events become `SDLEvents`, the mouse through `UIInput` first (`Input/CLAUDE.md`), where pointer targets emit `InputEvents::ActionEvent` |
+| 1 | Input | `EventsProviderManager::ProcessEvents`, `Clipboard`, `UITextInput`, `FileWatcher`, `ShaderReloader` | Events become `SDLEvents`, the mouse through `UIInput` first (`Input/CLAUDE.md`), where pointer targets emit `InputEvents::ActionEvent`; keys and unconsumed presses drive `InputMap`, which emits it too |
 | 1b | Commands | `ControlService::Drain` | Control requests see this frame's input |
 | 2 | Tasks | `TaskManager::Update` | Due delayed tasks and tasks queued for the main thread |
 | 2b | Tweens | `TweenManager::Advance(dt)` | Setters write before the logic reads them (`Animation/CLAUDE.md`) |
