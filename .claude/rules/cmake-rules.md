@@ -197,7 +197,7 @@ BECoreModule must be first (provides PCH):
 
 The engine's shaders are content (`config/shaders/`, `Renderer/Shader/CLAUDE.md`): the Vulkan and SDL GPU backends read them through `ShaderLibrary` at run time and have **no shader step** in their `CMakeLists.txt`, apart from Vulkan's `imgui.vert.glsl` (`glslc`, the vertex shader `imgui_impl_vulkan` takes as it is). **A new shader is a descriptor** and a source in `config/shaders/`, with no line in a module and no row in a table; the app's cook (`<Name>Cook`) makes its `.shaderbin`.
 
-Nothing compiles a shader at build time: the cook (`<Name>Cook`) makes the three backends' forms, and a page or a phone, which has no `slangc` or `spirv-cross`, takes `.shaderbin` files a desktop cook wrote (`ENGINE_WEB_SHADER_DIR`, `ENGINE_ANDROID_SHADER_DIR`; the tools that build them cook first). The one `glslc` step is Vulkan's `imgui.vert.glsl`: `src/Modules/Vulkan/CMakeLists.txt` runs `glslc` (from `VULKAN_SDK`, else `PATH`) and `cmake/SpvToHeader.cmake` embeds the SPIR-V.
+Nothing compiles a shader at build time: the cook (`<Name>Cook`) makes the form of every backend, and a page or a phone, which has no `slangc` or `spirv-cross`, takes `.shaderbin` files a desktop cook wrote (`ENGINE_WEB_SHADER_DIR`, `ENGINE_ANDROID_SHADER_DIR`; the tools that build them cook first). The one `glslc` step is Vulkan's `imgui.vert.glsl`: `src/Modules/Vulkan/CMakeLists.txt` runs `glslc` (from `VULKAN_SDK`, else `PATH`) and `cmake/SpvToHeader.cmake` embeds the SPIR-V.
 
 ## Dependency Notes
 
