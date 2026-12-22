@@ -88,6 +88,8 @@ namespace BECore {
             return static_cast<void*>(GetSDLTexture());
         }
 
+        bool TakeContent(ITexture& fresh) override;
+
         /// Level 0, the picture at its own size
         SDL_Texture* GetSDLTexture() const {
             return _levels.Get(0);

@@ -69,6 +69,7 @@ One asset file holds the data of several consumers, so a headless run does not l
 | `RegisterLoader(loader)` | rarely needed, see below |
 | `ClearCache()` | releases every cached resource |
 | `Replace(path, resource)` | `Evict` and store a resource the caller made from the new file |
+| `ReloadTexture(path)` | read the file of a cached texture again into the same object, so holders follow with no call; what it held is freed at the next `Update`, after a GPU wait, because a draw of the running frame may name it (main thread only) |
 
 `ClearCache`, `TrimCache`, `Evict` and `Replace` wait for the GPU before they destroy a resource (main thread only).
 
@@ -112,7 +113,7 @@ For `Request` the default job runs `LoadSync` in `Finish`, one such load per fra
 
 - Overlapping loads of a path may both read the file, and the first stored wins: `GetOrPut` hands every caller that one object. No caller waits for a load in flight, so a `Load` on the main thread cannot deadlock on one.
 - `ResourceCache` takes shared locks for reads and an exclusive lock for `Put()` / `GetOrPut()` / `Clear()`. A holder that keeps a texture for a path (`UISprite`, `ParticleEmitterComponent`, the Sprite Library) notices an `Evict` by asking `Holds(path, handle)` and loads the path again; a handle given out stays valid but is the old picture.
-- Resources are immutable after loading, so concurrent reads are safe. The reference count is atomic (`IResource` derives from `RefCountedAtomic`): readers copy the same pointer out of the cache under a shared lock. The `IntrusivePtr<T>` of a resource is atomic by its counter: there is no conversion.
+- Resources are immutable after loading, so concurrent reads are safe. The one exception is `ReloadTexture`, on the main thread: it changes the size, levels and native handle of a texture, so another thread must not read those while it may run. The reference count is atomic (`IResource` derives from `RefCountedAtomic`): readers copy the same pointer out of the cache under a shared lock. The `IntrusivePtr<T>` of a resource is atomic by its counter: there is no conversion.
 - The `*Async` calls copy the path before they return, so a temporary string is safe as the argument.
 - `LoadAsync` leaves the calling thread only where the loader does (not for textures).
 - Tests that call `LoadAsync` must run it through `CoreManager::GetTaskManager().Run(...)` and wait on the handle (`.claude/rules/tests-module.md`).

@@ -112,6 +112,19 @@ namespace BECore {
         return std::max(_levels.GetCount(), 1u);
     }
 
+    bool SDLTexture::TakeContent(ITexture& fresh) {
+        auto* other = dynamic_cast<SDLTexture*>(&fresh);
+        if (!other || other->_state != ResourceState::Loaded) {
+            return false;
+        }
+        // The levels carry the record of what SDL was last told about each of them, so the record stays with its texture
+        std::swap(_levels, other->_levels);
+        std::swap(_width, other->_width);
+        std::swap(_height, other->_height);
+        std::swap(_state, other->_state);
+        return true;
+    }
+
     void SDLTexture::SetLoaded(PoolString path, SDLMipTextures levels, float width, float height) {
         _path = path;
         _levels = std::move(levels);
