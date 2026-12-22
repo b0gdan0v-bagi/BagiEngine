@@ -22,6 +22,10 @@ namespace BECore {
 
     class JsonWriter;
 
+    /// What Telemetry's post under way is of: an event or attachment piece, a deletion request, or something no longer queued,
+    /// whose answer is Ignored
+    CORE_ENUM(TelemetryPost, uint8_t, None, Piece, Deletion, Ignored)
+
     /// What an app hands to Telemetry::Open
     struct TelemetryOptions {
         /// The app's save folder, for the files in `telemetry/` below it (TelemetrySpool); empty: everything stays in memory
@@ -103,7 +107,8 @@ namespace BECore {
          * @brief Asks the receiver to delete what it holds of this install.
          *
          * The consent becomes Denied, what is queued is dropped and the id is kept in the folder until the receiver has taken the
-         * request, which is sent without consent and ahead of every piece. A later grant makes a new id.
+         * request, which is sent without consent, ahead of every piece still waiting and only after a post already under way has
+         * ended. A later grant makes a new id.
          */
         void RequestDeletion();
 
@@ -273,8 +278,7 @@ namespace BECore {
 
         UniquePtr<ITelemetryHost> _host;
         UniquePtr<ITelemetryTransport> _transport;
-        bool _posting = false;                // a post is with the transport: of _deletion or of the front of _sealed
-        bool _postingDeletion = false;        // which of the two, while _posting
+        TelemetryPost _post = TelemetryPost::None;
         Clock::time_point _pollAt{};          // when a pending post is read again
         Clock::time_point _retryAt{};         // no post starts before it
         std::chrono::seconds _retryDelay{0};  // the last one, 0 after a final answer

@@ -409,6 +409,7 @@ class ShellWebPostTest(unittest.TestCase):
             assert.strictEqual(call.options.headers["Content-Type"], "text/plain");
             assert.strictEqual(call.options.credentials, "same-origin");
             assert.strictEqual(call.options.cache, "no-store");
+            assert.strictEqual(call.options.redirect, "manual");
             assert.strictEqual(call.options.keepalive, true);
             w.post.start("/x", "", undefined);
             assert.strictEqual(w.calls[1].options.headers["Content-Type"], "application/x-ndjson");

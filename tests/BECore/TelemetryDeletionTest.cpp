@@ -148,6 +148,72 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(TelemetryDeletionTest, ARequestWaitsForThePostUnderWay) {
+        for (const bool deniedFirst : {false, true}) {
+            SCOPED_TRACE(deniedFirst);
+            Telemetry telemetry;
+            OpenGrantedWithAPiece(telemetry);
+            FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+            fake.answer = TelemetryPostResult::Pending;
+            telemetry.Update(_clock.now);
+            ASSERT_EQ(fake.posts.size(), 1u);
+
+            if (deniedFirst) {
+                telemetry.SetConsent(TelemetryConsent::Denied);
+            }
+            telemetry.RequestDeletion();
+            Pump(telemetry);
+            EXPECT_EQ(fake.posts.size(), 1u) << "nothing overtakes the piece that is still being posted";
+
+            fake.answer = TelemetryPostResult::Retry;
+            telemetry.Update(_clock.now);
+            ASSERT_EQ(fake.posts.size(), 2u) << "no back-off for the answer of a withdrawn piece";
+            EXPECT_EQ(fake.posts[1].kind, TelemetryPieceKind::Forget);
+
+            fake.answer = TelemetryPostResult::Sent;
+            Pump(telemetry);
+            EXPECT_EQ(fake.posts.size(), 2u);
+            EXPECT_FALSE(telemetry.GetNextUpdate().has_value());
+        }
+    }
+
+    TEST_F(TelemetryDeletionTest, TheAnswerOfAWithdrawnPieceTouchesNoLaterOne) {
+        Telemetry telemetry;
+        OpenGrantedWithAPiece(telemetry);
+        FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+        fake.answer = TelemetryPostResult::Pending;
+        telemetry.Update(_clock.now);
+        telemetry.SetConsent(TelemetryConsent::Denied);
+        telemetry.SetConsent(TelemetryConsent::Granted);
+        telemetry.Send(TelemetryTestLevel{.level = 2});
+        telemetry.Flush();
+
+        fake.answer = TelemetryPostResult::Sent;
+        telemetry.Update(_clock.now);
+        ASSERT_EQ(fake.posts.size(), 2u);
+        EXPECT_NE(fake.posts[1].index, fake.posts[0].index);
+        EXPECT_EQ(telemetry.GetSealedPieces().size(), 1u) << "the new piece waits for its own answer";
+    }
+
+    TEST_F(TelemetryDeletionTest, ARequestForgottenWhileBeingPostedTakesNoOtherWithIt) {
+        Telemetry telemetry;
+        Open(telemetry);
+        FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+        fake.answer = TelemetryPostResult::Pending;
+        Vector<String> installs;
+        for (size_t i = 0; i <= kMaxTelemetryDeletions; ++i) {
+            telemetry.SetConsent(TelemetryConsent::Granted);
+            installs.emplace_back(telemetry.GetInstallId());
+            telemetry.RequestDeletion();
+            telemetry.Update(_clock.now);  // the first one stays with the transport
+        }
+
+        fake.answer = TelemetryPostResult::Sent;
+        Pump(telemetry);
+        ASSERT_EQ(fake.posts.size(), kMaxTelemetryDeletions + 1);
+        EXPECT_EQ(StringView(fake.posts[1].bytes), StringView(RequestFor(installs[1])));
+    }
+
     TEST_F(TelemetryDeletionTest, ASuppressedRunPostsNoRequest) {
         {
             Telemetry telemetry;

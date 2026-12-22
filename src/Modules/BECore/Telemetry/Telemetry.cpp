@@ -125,6 +125,9 @@ namespace BECore {
         RecordSessionSummary();
         Flush();
         DropQueued();
+        if (_post != TelemetryPost::None) {
+            _post = TelemetryPost::Ignored;  // also a deletion request: the next Open may bring another list
+        }
         _spool = {};
         _consent = TelemetryConsent::NotAsked;
         _install.clear();
@@ -166,6 +169,9 @@ namespace BECore {
             LOG_WARNING("[Telemetry] too many deletion requests wait: the oldest is forgotten");
             _forget.erase(_forget.begin());
             _deletion.bytes.clear();
+            if (_post == TelemetryPost::Deletion) {
+                _post = TelemetryPost::Ignored;  // its answer must not take the next id off the list
+            }
         }
         _forget.push_back(std::move(_install));
         _install.clear();
@@ -511,7 +517,7 @@ namespace BECore {
 
     void Telemetry::SetTransport(UniquePtr<ITelemetryTransport> transport) {
         _transport = std::move(transport);
-        _posting = false;
+        _post = TelemetryPost::None;
         _retryAt = {};
         _retryDelay = {};
     }
@@ -524,7 +530,7 @@ namespace BECore {
         if (_pieceEvents > 0 && now >= _sealAt) {
             Seal();
         }
-        if (_posting) {
+        if (_post != TelemetryPost::None) {
             const TelemetryPostResult result = _transport->Poll();
             if (result == TelemetryPostResult::Pending) {
                 _pollAt = now + kPostPollInterval;
@@ -533,12 +539,12 @@ namespace BECore {
             FinishPost(result, now);
         }
         if (_transport && (!_forget.empty() || !_sealed.empty()) && now >= _retryAt) {
-            _postingDeletion = !_forget.empty();
-            if (_postingDeletion && _deletion.bytes.empty()) {
+            const bool deletion = !_forget.empty();
+            if (deletion && _deletion.bytes.empty()) {
                 MakeDeletion();
             }
-            _transport->Start(_postingDeletion ? _deletion : _sealed.front());
-            _posting = true;
+            _transport->Start(deletion ? _deletion : _sealed.front());
+            _post = deletion ? TelemetryPost::Deletion : TelemetryPost::Piece;
             _pollAt = now + kPostPollInterval;
         }
     }
@@ -552,23 +558,26 @@ namespace BECore {
             due = _sealAt;
         }
         if (_transport && (!_forget.empty() || !_sealed.empty())) {
-            const Clock::time_point post = _posting ? _pollAt : _retryAt;
+            const Clock::time_point post = _post != TelemetryPost::None ? _pollAt : _retryAt;
             due = due ? std::min(*due, post) : post;
         }
         return due;
     }
 
     void Telemetry::FinishPost(TelemetryPostResult result, Clock::time_point now) {
-        _posting = false;
+        const TelemetryPost ended = std::exchange(_post, TelemetryPost::None);
+        if (ended == TelemetryPost::Ignored) {
+            return;
+        }
         // A deletion request waits for a receiver that takes it, however often it is refused
-        if (result == TelemetryPostResult::Retry || (_postingDeletion && result == TelemetryPostResult::Refused)) {
+        if (result == TelemetryPostResult::Retry || (ended == TelemetryPost::Deletion && result == TelemetryPostResult::Refused)) {
             _retryDelay = _retryDelay.count() == 0 ? _limits.firstRetryDelay : std::min(_retryDelay * 2, _limits.maxRetryDelay);
             _retryAt = now + _retryDelay;
             return;
         }
         _retryAt = {};
         _retryDelay = {};
-        if (_postingDeletion) {
+        if (ended == TelemetryPost::Deletion) {
             _forget.erase(_forget.begin());
             _deletion.bytes.clear();
             SaveState();
@@ -621,7 +630,7 @@ namespace BECore {
 
     void Telemetry::TrimKind(TelemetryPieceKind kind, size_t& bytes, size_t cap) {
         // A piece that is with the transport is not pushed out: its answer is still to come
-        size_t position = _posting && !_postingDeletion ? 1 : 0;
+        size_t position = _post == TelemetryPost::Piece ? 1 : 0;
         while (bytes > cap && position < _sealed.size()) {
             if (_sealed[position].kind != kind) {
                 ++position;
@@ -645,7 +654,10 @@ namespace BECore {
         _sealed.clear();
         _eventBytes = 0;
         _attachmentBytes = 0;
-        _posting = false;
+        // The transport may still be sending the piece, so nothing else starts until that post has ended
+        if (_post == TelemetryPost::Piece) {
+            _post = TelemetryPost::Ignored;
+        }
         _retryAt = {};
         _retryDelay = {};
     }

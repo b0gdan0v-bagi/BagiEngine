@@ -28,7 +28,7 @@ It shows a title, a few sprites, two particle emitters, three shapes that move a
 
 Try the panel. The field at the top takes a name: click it and type. `Burst` fires the second emitter once. `Animate` stops and starts the moving shapes. The `Emission` slider changes how many sparks the first emitter makes each second. The panel is part of the scene, not part of the window, so it is drawn by the engine in the same way as everything else.
 
-`Feedback` and `Privacy` report back to the makers of the app, and do nothing until you start the demo with a folder for it, `--telemetry=<folder>`: then the demo asks whether it may, `Feedback` opens a form for a message and `Privacy` the screen where you take your answer back. Nothing is sent anywhere: the demo keeps it in the folder ([What an app sends to its makers](telemetry.md)).
+`Feedback` and `Privacy` report back to the makers of the app. Unless the build was given a server's address, they do nothing until you start the demo with a folder for it, `--telemetry=<folder>`, and nothing is sent anywhere: the demo keeps it in the folder ([What an app sends to its makers](telemetry.md)). With the folder the demo asks whether it may, `Feedback` opens a form for a message and `Privacy` the screen where you take your answer back.
 
 Close the window to quit.
 

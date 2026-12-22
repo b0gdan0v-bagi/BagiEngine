@@ -24,6 +24,7 @@ The contract of the service the channel posts to. The client side, the piece for
 | 429 | too many posts; allow at least 600 an hour per address | posts the same bytes later |
 | 507, any 5xx | the store is full or cannot write | posts the same bytes later |
 | 401, 403, 404 | the access is refused, or nothing is there | posts the same bytes later |
+| 3xx | never: a receiver does not redirect, and no client follows one | posts the same bytes later |
 
 - A client can lose an answer and post again, also in a later run, so the same bytes under a stored address must be 200.
 - A deletion request is never dropped: the client posts it until it gets a 2xx, and sends nothing else before that.

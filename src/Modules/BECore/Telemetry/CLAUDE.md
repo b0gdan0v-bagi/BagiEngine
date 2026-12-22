@@ -121,15 +121,15 @@ A receiver must accept gaps in `index`: a piece pushed out by the limits, refuse
 
 ## Sending
 
-`ITelemetryTransport` posts one piece at a time, a waiting deletion request ahead of the rest, then oldest first, and is polled; a piece stays until its answer is final. `EnterBackground()` starts a post too, since a hidden page or a phone may get no further `Update`.
+`ITelemetryTransport` posts one piece at a time, a waiting deletion request ahead of the rest, then oldest first, and is polled; a piece stays until its answer is final. A post under way when its piece is dropped (a deny, a deletion request) cannot be taken back: nothing else starts until it ends, and its answer is ignored. `EnterBackground()` starts a post too, since a hidden page or a phone may get no further `Update`.
 
 | Answer | From HTTP (`TelemetryPostResultForHttp`) | The piece |
 |--------|------------------------------------------|-----------|
 | `Sent` | 2xx | removed |
-| `Retry` | 401, 403, 404, 429, 5xx, no answer | stays; the next post waits, the delay doubles up to its bound |
+| `Retry` | 3xx, 401, 403, 404, 429, 5xx, no answer | stays; the next post waits, the delay doubles up to its bound |
 | `Refused` | any other | removed and counted as dropped; a deletion request waits as with `Retry` |
 
-401, 403 and 404 are no refusal of the data: a sign-in can run out, a key be changed, a receiver not be deployed yet. The limits and the retention bound what waits.
+3xx, 401, 403 and 404 are no refusal of the data: a sign-in can redirect or run out, a key be changed, a receiver not be deployed yet. The limits and the retention bound what waits.
 
 A retry posts the same bytes, and an answer can be lost after the receiver stored the piece. So **a receiver treats the same `(stream, index)` with the same bytes as success**, and other bytes under a stored address as a refusal.
 

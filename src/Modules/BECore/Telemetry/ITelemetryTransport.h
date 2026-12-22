@@ -15,6 +15,7 @@ namespace BECore {
         constexpr int kNoAnswer = 0;
         constexpr int kFirstSuccess = 200;
         constexpr int kEndOfSuccess = 300;
+        constexpr int kEndOfRedirect = 400;
         constexpr int kUnauthorized = 401;
         constexpr int kForbidden = 403;
         constexpr int kNotFound = 404;
@@ -24,8 +25,10 @@ namespace BECore {
         if (status >= kFirstSuccess && status < kEndOfSuccess) {
             return TelemetryPostResult::Sent;
         }
-        // A sign-in that ran out, a key that is being changed or a receiver that is not deployed yet must not destroy what waits
-        const bool notYet = status == kUnauthorized || status == kForbidden || status == kNotFound || status == kTooManyRequests;
+        // A redirect, a sign-in that ran out, a key that is being changed or a receiver that is not deployed yet must not destroy
+        // what waits
+        const bool redirected = status >= kEndOfSuccess && status < kEndOfRedirect;
+        const bool notYet = redirected || status == kUnauthorized || status == kForbidden || status == kNotFound || status == kTooManyRequests;
         if (status == kNoAnswer || notYet || (status >= kFirstServerError && status < kEndOfServerError)) {
             return TelemetryPostResult::Retry;
         }

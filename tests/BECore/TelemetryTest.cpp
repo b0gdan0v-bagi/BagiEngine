@@ -363,10 +363,10 @@ namespace BECore::Tests {
         for (const int status : {200, 204}) {
             EXPECT_EQ(TelemetryPostResultForHttp(status), TelemetryPostResult::Sent) << status;
         }
-        for (const int status : {0, 401, 403, 404, 429, 500, 503}) {
+        for (const int status : {0, 301, 302, 307, 401, 403, 404, 429, 500, 503}) {
             EXPECT_EQ(TelemetryPostResultForHttp(status), TelemetryPostResult::Retry) << status;
         }
-        for (const int status : {301, 400, 409, 411, 413}) {
+        for (const int status : {400, 409, 411, 413}) {
             EXPECT_EQ(TelemetryPostResultForHttp(status), TelemetryPostResult::Refused) << status;
         }
     }
