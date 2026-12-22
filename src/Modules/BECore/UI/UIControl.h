@@ -54,6 +54,8 @@ namespace BECore {
      * "fraction" (0..1, where the thumb stands), "action" and "disabled". (A slider has no "value" in the tree: its number is "sliderValue"; the `ui_click` answer's "value" is the text that the click
      * emits. A button's "value" is its text in both.) A rect is {"x","y","w","h"}. An element is visible when its rect is not empty.
      *
+     * **Window buttons** (a `UIWindowButtonComponent`): "window": {"open", "close"}, "" for the one it leaves alone.
+     *
      * **Lists** (`UIListView`). Only the items near the view exist, so a list's "children" are those, never its item template. A list adds "list": {"bind", "count", "first", "shown",
      * "columns"} (as of the last layout: "shown" items from item "first" of "count" exist, "columns" side by side) and the root element of each item "index". `ui_click` and `ui_type` take
      * "index": "name" is then looked for inside that item of a list whose template has an element of that name (the item itself may be the target). `not_clickable` when the list does not

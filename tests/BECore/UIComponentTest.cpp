@@ -20,6 +20,7 @@
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITransitionComponent.h>
+#include <BECore/UI/UIWindowButtonComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/EvictProbe.h>
 #include <Common/Printers.h>
@@ -865,6 +866,32 @@ namespace BECore::Tests {
         ASSERT_NE(counter, nullptr);
         EXPECT_EQ(counter->bind, "gold"_intern);
         EXPECT_FLOAT_EQ(counter->duration, 1.5f);
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+    }
+
+    TEST_F(UIComponentTest, TheWindowButtonComponentComesFromAFileAndSavesBack) {
+        constexpr const char* xml = R"(<root><element type="UIElement" name="Buy"><components><component type="UIWindowButtonComponent" open="reward" close="shop"/></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UIWindowButtonComponent* button = loaded->GetComponent<UIWindowButtonComponent>();
+        ASSERT_NE(button, nullptr);
+        EXPECT_EQ(button->open, "reward"_intern);
+        EXPECT_EQ(button->close, "shop"_intern);
 
         const String saved = ElementToXml(*loaded);
         XmlDeserializer again;

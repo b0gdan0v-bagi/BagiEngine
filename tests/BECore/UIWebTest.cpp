@@ -35,6 +35,7 @@
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWebCompiler.h>
 #include <BECore/UI/UIWebText.h>
+#include <BECore/UI/UIWindowLayer.h>
 #include <BECore/UIScreenFixtures.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -994,7 +995,7 @@ button   { width: 124px; height: 48px; font-size: 24px; }
     TEST_F(UIWebTest, ChoiceGroupsOutsideTheSubsetAreReported) {
         const auto unknown = Compile(R"(<div id="g" data-widget="dropdown"></div>)");
         EXPECT_EQ(unknown->IssuesMentioning("data-widget=\"dropdown\" is not supported"), 1u);
-        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\" and \"list\""), 1u) << "the message names every widget";
+        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\" and \"windows\""), 1u) << "the message names every widget";
         EXPECT_EQ(unknown->Find("g").attribute("type").as_string(), String("UIElement"));
 
         const auto bind = Compile(R"(<div id="g" data-bind="v"></div><button id="b" data-bind="w">B</button>)");
@@ -1027,6 +1028,59 @@ button   { width: 124px; height: 48px; font-size: 24px; }
         EXPECT_EQ(compiled->report.elements, 3u);
         EXPECT_EQ(compiled->report.rules, 1u);
         EXPECT_EQ(compiled->report.declarations, 1u);
+    }
+
+    TEST_F(UIWebTest, AWindowLayerAndTheButtonsOfItsWindowsComeFromHtml) {
+        const auto compiled = Compile(R"(<button id="open" data-open="shop">Shop</button>
+<div id="windows" data-widget="windows" data-dim-time="0.5" data-preview="shop">
+  <div id="shop" class="window"><button id="buy" data-action="Buy" data-close="shop" data-open="reward">Buy</button><span id="cross" data-close="shop">X</span></div>
+  <div id="reward" class="window">Reward</div>
+</div>)",
+                                      "#windows { -be-dim-color: #000000 } .window { anchor: center; width: 200px; height: 100px }");
+        EXPECT_TRUE(compiled->report.issues.empty()) << compiled->xml.c_str();
+        EXPECT_FALSE(compiled->deserializeErrors);
+
+        EXPECT_EQ(compiled->Attr("windows", "type"), "UIWindowLayer");
+        EXPECT_EQ(compiled->Attr("windows", "anchor"), "Stretch");
+        EXPECT_EQ(compiled->Attr("windows", "dimFade"), "0.5");
+        EXPECT_EQ(compiled->Attr("windows", "preview"), "shop");
+        const UIElement* layer = compiled->Element("windows");
+        ASSERT_NE(layer, nullptr);
+        ASSERT_NE(layer->AsWindowLayer(), nullptr);
+        EXPECT_EQ(layer->AsWindowLayer()->dimColor, (UIColor{0, 0, 0, 255}));
+
+        EXPECT_EQ(compiled->ComponentAttr("open", "UIWindowButtonComponent", "open"), "shop");
+        EXPECT_FALSE(compiled->HasComponentAttr("open", "UIWindowButtonComponent", "close"));
+        EXPECT_EQ(compiled->ComponentAttr("buy", "UIWindowButtonComponent", "open"), "reward");
+        EXPECT_EQ(compiled->ComponentAttr("buy", "UIWindowButtonComponent", "close"), "shop");
+        EXPECT_EQ(compiled->ComponentAttr("buy", "UIInputClicker", "action"), "Buy");
+        EXPECT_EQ(compiled->ComponentAttr("cross", "UIWindowButtonComponent", "close"), "shop");
+        EXPECT_FALSE(compiled->Has("open", "windowOpen")) << "the keys of the component are no attributes of the element";
+
+        const auto placed = Compile(R"(<div id="w" data-widget="windows"><div id="a">A</div></div>)", "#w { left: 4px; top: 4px; width: 100px; height: 100px }");
+        EXPECT_FALSE(placed->Has("w", "anchor")) << "a layer the style places is not stretched";
+    }
+
+    TEST_F(UIWebTest, MisusedWindowAttributesAreReported) {
+        const auto toggle = Compile(R"(<div id="t" data-widget="toggle" data-bind="v" data-open="shop"><span>On</span></div>)");
+        EXPECT_EQ(toggle->IssuesMentioning("data-open only applies"), 1u);
+        EXPECT_FALSE(toggle->Component("t", "UIWindowButtonComponent"));
+
+        const auto empty = Compile(R"(<button id="b" data-close="">B</button>)");
+        EXPECT_EQ(empty->IssuesMentioning("data-close needs the id of a window"), 1u);
+        EXPECT_FALSE(empty->Component("b", "UIWindowButtonComponent"));
+
+        const auto elsewhere = Compile(R"(<div id="g" data-dim-time="1" data-preview="a">G</div>)", "div { -be-dim-color: #112233 }");
+        EXPECT_EQ(elsewhere->IssuesMentioning("data-dim-time only applies"), 1u);
+        EXPECT_EQ(elsewhere->IssuesMentioning("data-preview only applies"), 1u);
+        EXPECT_EQ(elsewhere->IssuesMentioning("-be-dim-color applies"), 1u);
+        EXPECT_FALSE(elsewhere->Has("g", "dimColor"));
+
+        const auto layer = Compile(R"(<div id="w" data-widget="windows" data-dim-time="soon" data-preview="nope"><div>no id</div></div>)");
+        EXPECT_EQ(layer->IssuesMentioning("is not a number of seconds"), 1u);
+        EXPECT_EQ(layer->IssuesMentioning("names no window"), 1u);
+        EXPECT_EQ(layer->IssuesMentioning("needs an id"), 1u);
+        EXPECT_FALSE(layer->Has("w", "dimFade"));
     }
 
     // ---- toggle, slider and progress bar ------------------------------------------------------------------------------------------

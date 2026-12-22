@@ -33,6 +33,7 @@
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
 #include <BECore/UI/UIValueText.h>
+#include <BECore/UI/UIWindowButtonComponent.h>
 #include <BECore/UI/UIWindows.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
@@ -271,6 +272,12 @@ namespace BECore {
             out.box = BuildBox(element.box);
             FillComponents(element, out);
             FillBadgeAndCounter(element, out);
+            if (const auto* button = element.GetComponent<UIWindowButtonComponent>()) {
+                UIWindowButtonAnswer answer;
+                answer.close = button->close;
+                answer.open = button->open;
+                out.window = answer;
+            }
             if (auto* pages = element.AsPages()) {
                 out.bind = pages->bind;
                 out.selectedValue = TextView(UIChoice::GetBoundValue(pages->bind));

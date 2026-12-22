@@ -30,7 +30,7 @@ A document with any mistake is refused as a whole, and the app's log says where 
 ## What can be called
 <!-- keywords: bind button, scene switch, call a method, app.ShowScene, what can be called -->
 
-- An object of type `BindingUi`, by convention `ui`, works on the scene of the component: `ui.SetCanvasVisible` (node, visible), `ui.SetElementVisible` (element, visible), `ui.SetVar` (name, value), `ui.SetVarBool`, `ui.SetVarInt`, `ui.Act` (action, value). A text `{name}` in a UI shows the variable.
+- An object of type `BindingUi`, by convention `ui`, works on the scene of the component: `ui.SetCanvasVisible` (node, visible), `ui.SetElementVisible` (element, visible), `ui.SetVar` (name, value), `ui.SetVarBool`, `ui.SetVarInt`, `ui.Act` (action, value), `ui.OpenWindow` (window), `ui.CloseWindow` (window), `ui.QueueWindow` (window, value), `ui.ClearWindows`: a window is a child of a `UIWindowLayer` element of a UI, by its name, and `on="UIWindowClosedEvent"` hears a close (`event.window`). A text `{name}` in a UI shows the variable.
 - A component type, for example `anim="AnimationPlayerComponent"`: the first such component on the node, else the first in the scene. describe_type(name) lists its methods.
 - In a data-only app, `app="ProjectGame"`: `app.ShowScene` with the scene name in single quotes shows that scene. A C++ app has no `ProjectGame` (`describe_type` answers `unknown_type`), and its own type is the one `editor_state` calls `appType` while it plays.
 

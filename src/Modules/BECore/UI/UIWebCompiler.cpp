@@ -51,6 +51,8 @@ namespace BECore {
         };
         constexpr ComponentKey kBadgeKeys[] = {{"badgeBind", "bind"}, {"badgeKind", "kind"}, {"badgeColor", "color"}};
         constexpr ComponentKey kCounterKeys[] = {{"counterBind", "bind"}, {"counterDuration", "duration"}};
+        constexpr ComponentKey kWindowButtonKeys[] = {{"windowOpen", "open"}, {"windowClose", "close"}};  // `data-open` and `data-close`; either one makes the component
+        constexpr const char* kWindowButtonAttributes[] = {"data-open", "data-close"};
         constexpr StringView kIconKeys[] = {"icon", "iconTint"};
         constexpr StringView kStackKeys[] = {"layout", "direction", "spacing", "padding", "crossAlign", "wrapChildren"};
         // What a button or a toggle does with its text and a `UITextComponent` does not
@@ -88,11 +90,12 @@ namespace BECore {
         /// A key that goes into a component of its own, so no writer puts it on the element
         bool IsComponentKey(StringView key) {
             const auto matches = [key](const ComponentKey& entry) { return entry.attribute == key; };
-            return IsKeyOf(kTransitionKeys, key) || std::any_of(std::begin(kBadgeKeys), std::end(kBadgeKeys), matches) || std::any_of(std::begin(kCounterKeys), std::end(kCounterKeys), matches);
+            return IsKeyOf(kTransitionKeys, key) || std::any_of(std::begin(kBadgeKeys), std::end(kBadgeKeys), matches) || std::any_of(std::begin(kCounterKeys), std::end(kCounterKeys), matches) ||
+                   std::any_of(std::begin(kWindowButtonKeys), std::end(kWindowButtonKeys), matches);
         }
 
         // The kinds of element the compile writes
-        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Toggle, Slider, Progress, Input)
+        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Windows, Toggle, Slider, Progress, Input)
 
         const char* TypeName(WebKind kind) {
             switch (kind) {
@@ -106,6 +109,8 @@ namespace BECore {
                     return "UIPages";
                 case WebKind::List:
                     return "UIListView";
+                case WebKind::Windows:
+                    return "UIWindowLayer";
                 case WebKind::Progress:
                     return "UIProgressBar";
                 case WebKind::Group:
@@ -130,8 +135,8 @@ namespace BECore {
             StringView name;
             WebKind kind;
         };
-        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider},
-                                               {"progress", WebKind::Progress},   {"pages", WebKind::Pages},   {"list", WebKind::List}};
+        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider},  {"progress", WebKind::Progress},
+                                               {"pages", WebKind::Pages},         {"list", WebKind::List},     {"windows", WebKind::Windows}};
 
         bool IsWidgetKind(WebKind kind) {
             return std::any_of(std::begin(kWidgetNames), std::end(kWidgetNames), [kind](const WidgetName& widget) { return widget.kind == kind; });
@@ -139,7 +144,8 @@ namespace BECore {
 
         /// A kind that is a control of its own whose children (if the markup has any) are not read as elements: its content is its text or nothing
         bool ReadsChildren(WebKind kind) {
-            return kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Scroll || kind == WebKind::Segmented || kind == WebKind::Pages || kind == WebKind::List;
+            return kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Scroll || kind == WebKind::Segmented || kind == WebKind::Pages || kind == WebKind::List ||
+                   kind == WebKind::Windows;
         }
 
         bool IsOneOf(StringView tag, std::initializer_list<StringView> names) {
@@ -259,6 +265,7 @@ namespace BECore {
             Optional<UIColor> thumbColor;
             Optional<UIColor> iconColor;
             Optional<UIColor> badgeColor;
+            Optional<UIColor> dimColor;
             Optional<UIColor> caretColor;
             Optional<UIColor> placeholderColor;
             Optional<UIColor> selectionColor;
@@ -1172,6 +1179,7 @@ namespace BECore {
                  return color.has_value();
              }},
             {"-be-badge-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.badgeColor); }},
+            {"-be-dim-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.dimColor); }},
             {"caret-color",
              [](Resolved& r, StringView v) {
                  if (AsciiText::ToLowerString(UIWebText::TrimSpace(v)) == "auto") {
@@ -1888,7 +1896,7 @@ namespace BECore {
 
             /// A badge or a counter written on what becomes no element would be lost in silence
             void ReportUnreadComponent(const UIHtmlNode& html) {
-                for (const char* attribute : {"data-badge", "data-counter"}) {
+                for (const char* attribute : {"data-badge", "data-counter", kWindowButtonAttributes[0], kWindowButtonAttributes[1]}) {
                     if (html.HasAttribute(attribute)) {
                         _report.AddOnce(kHtmlSource, html.line,
                                         Format("{} on a <{}> that makes no element of its own (<html>, <body>, or inside a text or a control) is left out", attribute, html.tag.c_str()));
@@ -1907,6 +1915,32 @@ namespace BECore {
                 }
             }
 
+            /// `data-open` and `data-close` go on what has no click of its own but a button's; `data-dim-time` and `data-preview` on a layer of windows
+            void CheckWindowAttributes(const UIHtmlNode& html, WebKind kind) {
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                const bool clickable = kind == WebKind::Button || kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Label || kind == WebKind::Image;
+                for (const char* attribute : kWindowButtonAttributes) {
+                    const String* window = html.FindAttribute(attribute);
+                    if (window == nullptr) {
+                        continue;
+                    }
+                    if (!clickable) {
+                        report(Format("{} only applies to a <button> or a plain element (a <div>, a text or an <img>): it is left out here", attribute));
+                    } else if (window->empty()) {
+                        report(Format("{} needs the id of a window", attribute));
+                    }
+                }
+                if (kind != WebKind::Windows) {
+                    for (const char* attribute : {"data-dim-time", "data-preview"}) {
+                        if (html.HasAttribute(attribute)) {
+                            report(Format("{} only applies to an element with data-widget=\"windows\"", attribute));
+                        }
+                    }
+                } else if (const String* time = html.FindAttribute("data-dim-time"); time != nullptr && !ReadNumber(html, "data-dim-time", 0.0f)) {
+                    report(Format("data-dim-time=\"{}\" is not a number of seconds, 0 or more: the default is kept", time->c_str()));
+                }
+            }
+
             /// `data-widget` and the `data-*` attributes of the widgets outside the places that understand them are reported, never dropped in silence
             void CheckWidgetAttributes(int htmlIndex, WebKind kind) {
                 const UIHtmlNode& html = _document.nodes[htmlIndex];
@@ -1916,7 +1950,8 @@ namespace BECore {
                     if (!widget) {
                         report(WidgetKindOf(*name)
                                    ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
-                                   : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\" and \"list\")", name->c_str()));
+                                   : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\" and \"windows\")",
+                                            name->c_str()));
                     }
                 }
                 if (!widget && kind != WebKind::Input && html.HasAttribute("data-bind")) {
@@ -1934,6 +1969,7 @@ namespace BECore {
                 CheckIconAttributes(html, kind);
                 CheckInputAttributes(html, kind);
                 CheckComponentAttributes(html, kind);
+                CheckWindowAttributes(html, kind);
                 if (kind != WebKind::Toggle) {
                     for (const char* attribute : {"data-on", "data-off"}) {
                         if (html.HasAttribute(attribute)) {
@@ -2015,6 +2051,9 @@ namespace BECore {
                 if (parent != -1 && _nodes[parent].kind == WebKind::Pages && node.name.empty()) {
                     _report.AddOnce(kHtmlSource, html.line, "a page of data-widget=\"pages\" needs an id: the id is the value of the variable that shows it");
                 }
+                if (parent != -1 && _nodes[parent].kind == WebKind::Windows && node.name.empty()) {
+                    _report.AddOnce(kHtmlSource, html.line, "a window of data-widget=\"windows\" needs an id: without one nothing opens it");
+                }
 
                 const int index = static_cast<int>(_nodes.size());
                 _nodes.push_back(std::move(node));
@@ -2028,6 +2067,17 @@ namespace BECore {
                 }
                 if (_nodes[index].kind == WebKind::List) {
                     CheckItemTemplate(index, html.line);
+                }
+                if (_nodes[index].kind == WebKind::Windows) {
+                    CheckPreview(index, html);
+                }
+            }
+
+            void CheckPreview(int index, const UIHtmlNode& html) {
+                const String* preview = html.FindAttribute("data-preview");
+                const auto& windows = _nodes[index].children;
+                if (preview != nullptr && std::none_of(windows.begin(), windows.end(), [&](int child) { return _nodes[child].name == *preview; })) {
+                    _report.AddOnce(kHtmlSource, html.line, Format("data-preview=\"{}\" names no window of this element", preview->c_str()));
                 }
             }
 
@@ -2047,8 +2097,12 @@ namespace BECore {
             [[nodiscard]] Attrs BuildAttrs(int index, const Vector<DeclarationList>& styles, UIWebReport* report) const {
                 const WebNode& node = _nodes[index];
                 const UIHtmlNode& html = _document.nodes[node.html];
-                const Resolved r = Resolve(styles[node.html]);
+                Resolved r = Resolve(styles[node.html]);
                 Attrs attrs;
+                // A layer of windows fills its parent unless the style places or sizes it
+                if (node.kind == WebKind::Windows && r.anchor.empty() && !r.left && !r.top && !r.right && !r.bottom && !r.width && !r.height) {
+                    r.anchor = "Stretch";
+                }
 
                 if (r.displayNone || r.visibilityHidden || html.HasAttribute("hidden")) {
                     attrs.Set("visible", "false");
@@ -2123,6 +2177,15 @@ namespace BECore {
                         AddBind(attrs, html);
                         DropListStack(attrs, report);
                         break;
+                    case WebKind::Windows:
+                        AddNumber(attrs, html, "data-dim-time", "dimFade", 0.0f);
+                        if (const String* preview = html.FindAttribute("data-preview")) {
+                            attrs.Set("preview", *preview);
+                        }
+                        if (!r.sprite.empty()) {
+                            Note(report, "background-image is not drawn by data-widget=\"windows\": put it on a window");
+                        }
+                        break;
                     case WebKind::Toggle:
                         AddText(attrs, r, node, html, report);
                         AddBind(attrs, html);
@@ -2162,6 +2225,7 @@ namespace BECore {
                 AddWidgetColors(attrs, r, node.kind, report);
                 AddFieldColors(attrs, r, node.kind, report);
                 AddBadge(attrs, r, html, report);
+                AddWindowButton(attrs, html, node.kind);
                 if (IsTextKind(node.kind)) {
                     AddCounter(attrs, html);
                 }
@@ -2238,6 +2302,18 @@ namespace BECore {
                 }
                 if (r.badgeColor) {
                     attrs.Set("badgeColor", UIText::FormatColorRef(*r.badgeColor));
+                }
+            }
+
+            /// On a kind that may not have it the attribute was reported when the node was added
+            static void AddWindowButton(Attrs& attrs, const UIHtmlNode& html, WebKind kind) {
+                if (kind != WebKind::Button && kind != WebKind::Group && kind != WebKind::Panel && kind != WebKind::Label && kind != WebKind::Image) {
+                    return;
+                }
+                for (size_t i = 0; i < std::size(kWindowButtonAttributes); ++i) {
+                    if (const String* window = html.FindAttribute(kWindowButtonAttributes[i]); window != nullptr && !window->empty()) {
+                        attrs.Set(kWindowButtonKeys[i].attribute, *window);
+                    }
                 }
             }
 
@@ -2343,6 +2419,13 @@ namespace BECore {
                         attrs.Set("fillColor", UIText::FormatColorRef(*r.fillColor));
                     } else {
                         Note(report, "-be-fill-color applies to a toggle, slider or progress bar only");
+                    }
+                }
+                if (r.dimColor) {
+                    if (kind == WebKind::Windows) {
+                        attrs.Set("dimColor", UIText::FormatColorRef(*r.dimColor));
+                    } else {
+                        Note(report, "-be-dim-color applies to an element with data-widget=\"windows\" only");
                     }
                 }
                 if (r.iconColor && kind != WebKind::Button) {
@@ -2835,10 +2918,24 @@ namespace BECore {
                 }
             }
 
+            static void AddWindowButtonComponent(pugi::xml_node element, const Attrs& attrs) {
+                if (std::none_of(std::begin(kWindowButtonKeys), std::end(kWindowButtonKeys), [&attrs](const ComponentKey& key) { return attrs.Find(key.attribute) != nullptr; })) {
+                    return;
+                }
+                pugi::xml_node component = ComponentsOf(element).append_child("component");
+                component.append_attribute("type") = "UIWindowButtonComponent";
+                for (const ComponentKey& key : kWindowButtonKeys) {
+                    if (const String* value = attrs.Find(key.attribute)) {
+                        component.append_attribute(String(key.field).c_str()) = value->c_str();
+                    }
+                }
+            }
+
             /// What goes on the element of a node itself, whatever it became
             static void AddElementComponents(pugi::xml_node element, const Attrs& attrs) {
                 AddTransitionComponent(element, attrs);
                 AddDataComponent(element, attrs, "UIBadgeComponent", kBadgeKeys);
+                AddWindowButtonComponent(element, attrs);
             }
 
             /// Goes where the `UITextComponent` is: on the element, or on the caption child

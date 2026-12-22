@@ -109,6 +109,14 @@ namespace BECore {
         BE_REFLECT_FIELD TextView target;
     };
 
+    /// The windows a click opens and closes (`UIWindowButtonComponent`), "" for none
+    struct UIWindowButtonAnswer {
+        BE_CLASS(UIWindowButtonAnswer)
+
+        BE_REFLECT_FIELD PoolString close;
+        BE_REFLECT_FIELD PoolString open;
+    };
+
     /// A list (`UIListView`) as the last layout left it: of its `count` items the `shown` ones from item `first` on exist, `columns` of them side by side
     struct UIListAnswer {
         BE_CLASS(UIListAnswer)
@@ -178,6 +186,7 @@ namespace BECore {
         BE_REFLECT_FIELD TextView type;
         BE_REFLECT_FIELD Optional<PoolString> value;
         BE_REFLECT_FIELD Optional<bool> visible;
+        BE_REFLECT_FIELD Optional<UIWindowButtonAnswer> window;
     };
 
     /// A canvas of `ui_tree`. `scale`, `bounds`, `safeBounds` and `contentBounds` exist once the canvas is laid out, `view` for a `SceneView` canvas; `issues` is empty before the layout

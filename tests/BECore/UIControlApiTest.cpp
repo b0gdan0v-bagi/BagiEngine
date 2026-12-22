@@ -697,9 +697,18 @@ namespace BECore::Tests {
           <element type="UIElement" name="Under" x="10" y="10" width="100" height="40">
             <components><component type="UIInputClicker" action="Under"/></components>
           </element>
+          <element type="UIElement" name="OpenShop" x="10" y="60" width="100" height="40">
+            <components><component type="UIWindowButtonComponent" open="shop"/></components>
+          </element>
           <element type="UIWindowLayer" name="Layer" anchor="Stretch">
             <children>
-              <element type="UIPanel" name="shop" anchor="Center" width="200" height="100"/>
+              <element type="UIPanel" name="shop" anchor="Center" width="200" height="100">
+                <children>
+                  <element type="UIElement" name="ShopNext" width="100" height="40">
+                    <components><component type="UIWindowButtonComponent" close="shop" open="reward"/></components>
+                  </element>
+                </children>
+              </element>
               <element type="UIPanel" name="reward" anchor="Center" width="200" height="100"/>
             </children>
           </element>
@@ -1597,6 +1606,34 @@ namespace BECore::Tests {
         EXPECT_TRUE(BoolMember(back.Result(), "taken"));
         ASSERT_EQ(windows.GetStack().size(), 2u) << "the next pop-up of the queue came";
         EXPECT_TRUE(windows.GetQueue().empty());
+    }
+
+    TEST_F(UIControlApiTest, WindowButtonsOpenAndCloseByUiClickAndTheTreeSaysWhatEachDoes) {
+        const UIWindows& windows = CoreManager::GetUIWindows();
+        Show("Windows");
+        const ControlReply before = Call("ui_tree");
+        ASSERT_TRUE(before.IsOk()) << before.ErrorMessage();
+        const JsonView button = Member(FindElement(FindCanvas(before.Result(), "Hud"), "OpenShop"), "window");
+        EXPECT_EQ(StringMember(button, "open"), "shop");
+        EXPECT_EQ(StringMember(button, "close"), "");
+
+        const ControlReply opened = Call("ui_click", Click("OpenShop"));
+        ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage();
+        EXPECT_TRUE(BoolMember(opened.Result(), "consumed"));
+        ASSERT_EQ(windows.GetStack().size(), 1u);
+        EXPECT_EQ(windows.GetStack().back().window, "shop"_intern);
+
+        Show("Windows");
+        const ControlReply next = Call("ui_click", Click("ShopNext"));
+        ASSERT_TRUE(next.IsOk()) << next.ErrorMessage();
+        ASSERT_EQ(windows.GetStack().size(), 1u) << "closed, then opened";
+        EXPECT_EQ(windows.GetStack().back().window, "reward"_intern);
+
+        Show("Windows");
+        const ControlReply after = Call("ui_tree");
+        const JsonView stack = Member(Member(after.Result(), "windows"), "stack");
+        ASSERT_EQ(stack.Size(), 1u);
+        EXPECT_TRUE(ItemAt(stack, 0).TextEquals("reward"));
     }
 
     TEST_F(UIControlApiTest, UiBackAsksTheHandlersOfTheAppAndNeverQuitsIt) {

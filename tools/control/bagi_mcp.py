@@ -399,7 +399,8 @@ def ui_tree() -> dict[str, Any]:
     Tab pages (type UIPages) have bind and selectedValue; the pages are its children, visible says which one shows. An element with a badge has badge:
     {bind, count, kind}. One with a rolling counter has counter: {bind, rolling, target}, and its text is the number shown now.
     windows at the top is the window stack of the app: {stack: [ids, the top last], queue: [{window, value}]}, as it is now. A layer of windows
-    (type UIWindowLayer) lists them in draw order, visible says which are open, and WindowDim is its dim under the top one.
+    (type UIWindowLayer) lists them in draw order, visible says which are open, and WindowDim is its dim under the top one. An element whose click opens or
+    closes a window has window: {open, close}, "" for the one it leaves alone; ui_click presses it by its name.
     Not shown: the documents of RmlUi screens.
     """
     return session.call("ui_tree")

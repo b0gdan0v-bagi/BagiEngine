@@ -6,6 +6,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindows.h>
 #include <Events/InputEvents.h>
 #include <Generated/BindingUi.gen.hpp>
 
@@ -65,6 +66,22 @@ namespace BECore {
 
     void BindingUi::SetVarInt(PoolString name, int32_t value) {
         CoreManager::GetUIVars().Set(name, value);
+    }
+
+    void BindingUi::OpenWindow(PoolString window) {
+        CoreManager::GetUIWindows().Open(window);
+    }
+
+    void BindingUi::CloseWindow(PoolString window) {
+        CoreManager::GetUIWindows().Close(window);
+    }
+
+    void BindingUi::QueueWindow(PoolString window, PoolString value) {
+        CoreManager::GetUIWindows().Enqueue(window, value);
+    }
+
+    void BindingUi::ClearWindows() {
+        CoreManager::GetUIWindows().Clear();
     }
 
     void BindingUi::Act(PoolString action, PoolString value) {
