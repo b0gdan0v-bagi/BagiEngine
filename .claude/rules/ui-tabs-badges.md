@@ -49,3 +49,13 @@ A tab bar and its pages are two elements on one variable: a `UISegmented` (the b
 - **Do not set a variable that is also a prefix** unless its number is meant to add to what is below it.
 - The badge is drawn over the element's children, but it is part of the element: its opacity, its transition and a clip above it apply, so a button at the edge of a scroll view needs an offset inwards.
 - A changed variable costs one walk of all the variables per drawn badge; a steady frame costs a comparison.
+
+## Counters
+
+`<component type="UICounterComponent" bind="gold"/>` beside a `UITextComponent`: that text shows the number of the variable instead of its own `text`, and rolls from the shown number to a new one in `duration` seconds of game time (0.5 by default, 0 shows it at once).
+
+- **The number only.** A unit, a label and an icon are elements of their own beside it; there is no grouping or prefix.
+- **The app sets the final value.** A roll is a picture: the variable holds the new number at once, so nothing waits for it.
+- A whole target rolls in whole numbers, `2.50` with two decimals; at rest the text is the variable's, as the app wrote it.
+- A text that is no number (`MAX`) and a variable nobody set (empty) are shown as they are, and the number after them does not roll. Set the variable before the screen opens.
+- The first number a counter sees does not roll, and a hidden one rolls when it is shown again.

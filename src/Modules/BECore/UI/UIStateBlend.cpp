@@ -14,6 +14,14 @@ namespace BECore {
             return ColorsEqual(a.fill, b.fill) && ColorsEqual(a.gradientEnd, b.gradientEnd) && a.box == b.box;
         }
 
+        bool Same(double a, double b) {
+            return a == b;
+        }
+
+        double Blend(double from, double to, float t) {
+            return std::lerp(from, to, static_cast<double>(t));  // `to - from` of two large numbers can overflow
+        }
+
         Color Blend(const Color& from, const Color& to, float t) {
             return Lerp(from, to, t);
         }
@@ -65,5 +73,6 @@ namespace BECore {
 
     template class UIBlend<Color>;
     template class UIBlend<UIStateLook::Look>;
+    template class UIBlend<double>;
 
 }  // namespace BECore

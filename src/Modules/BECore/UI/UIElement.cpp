@@ -160,6 +160,15 @@ namespace BECore {
         return clicker && clicker->disabled;
     }
 
+    const String* UIElement::GetTextOverride() const {
+        for (const auto& component : components) {
+            if (const String* text = component->GetTextOverride(*this)) {
+                return text;
+            }
+        }
+        return nullptr;
+    }
+
     const String& UIElement::GetTooltipText() const {
         static const String none;
         const UITooltipComponent* tooltip = GetComponent<UITooltipComponent>();

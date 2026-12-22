@@ -29,6 +29,10 @@ namespace BECore {
         /// Draws in the rect of @p owner, after the owner's own box and before its children, with the view transform of the canvas in effect (canvas units)
         virtual void DrawSelf(IRenderer& renderer, UIElement& owner);
 
+        /// The text a `UITextComponent` of the owner shows instead of its own `text`, null for none; the first component that answers wins (`UIElement::GetTextOverride`). Asked on every
+        /// draw and check of that text, so it must not allocate in a steady frame. Not const: a component may bring its text up to the present when asked (`UICounterComponent`)
+        [[nodiscard]] virtual const String* GetTextOverride(const UIElement& owner);
+
         /// The component draws over its owner and the whole subtree of it. Asked when the draw list is made, so an answer that changes needs an `Invalidate()`
         [[nodiscard]] virtual bool DrawsOverSubtree() const;
 

@@ -7,6 +7,10 @@ namespace BECore {
 
     void UIComponent::DrawSelf(IRenderer& /*renderer*/, UIElement& /*owner*/) {}
 
+    const String* UIComponent::GetTextOverride(const UIElement& /*owner*/) {
+        return nullptr;
+    }
+
     bool UIComponent::DrawsOverSubtree() const {
         return false;
     }

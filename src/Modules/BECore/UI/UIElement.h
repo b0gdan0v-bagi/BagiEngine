@@ -252,11 +252,10 @@ namespace BECore {
             return rect;
         }
 
-        /// The text a `UITextComponent` of this element shows instead of its own `text`, null for none (the default). A dropdown answers the caption of the chosen option, so the authored `text`
-        /// (its placeholder) stays what a file holds. It must not allocate: the component asks on every draw and every check
-        [[nodiscard]] virtual const String* GetTextOverride() const {
-            return nullptr;
-        }
+        /// The text a `UITextComponent` of this element shows instead of its own `text`, null for none. The base answers what a component says (`UIComponent::GetTextOverride`); a dropdown
+        /// answers the caption of the chosen option, so the authored `text` (its placeholder) stays what a file holds. It must not allocate in a steady frame: the component asks on every
+        /// draw and every check
+        [[nodiscard]] virtual const String* GetTextOverride() const;
 
         /// The text of the tooltip the canvas shows after a hover or a long touch press, empty for none: the `UITooltipComponent` text (a control with a tooltip of its own overrides it); it may hold
         /// `{#key}` and `{var}`

@@ -11,6 +11,7 @@
 #include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIColor.h>
+#include <BECore/UI/UICounterComponent.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UILayoutValidator.h>
 #include <BECore/UI/UIPreviewOverlay.h>
@@ -837,6 +838,33 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(badge->offsetX, -4.0f);
         EXPECT_FLOAT_EQ(badge->offsetY, 3.0f);
         EXPECT_FALSE(loaded->IsInteractive()) << "a badge takes no input";
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+    }
+
+    TEST_F(UIComponentTest, TheCounterComponentComesFromAFileAndSavesBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="Gold"><components><component type="UITextComponent" text="0"/><component type="UICounterComponent" bind="gold" duration="1.5"/></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UICounterComponent* counter = loaded->GetComponent<UICounterComponent>();
+        ASSERT_NE(counter, nullptr);
+        EXPECT_EQ(counter->bind, "gold"_intern);
+        EXPECT_FLOAT_EQ(counter->duration, 1.5f);
 
         const String saved = ElementToXml(*loaded);
         XmlDeserializer again;
