@@ -33,6 +33,13 @@ namespace BECore {
         /// Stores the command line without the program name. Call it before Initialize()
         void SetArguments(int argc, const char* const* argv);
 
+        /// Whether this build may serve the control API (`--control`, `--mcp`, a config's `control`, StartControlServerRequestEvent): a release
+        /// build of an app that did not declare it refuses them (cmake/CLAUDE.md, "The control server"). True until a host says otherwise,
+        /// so the test executables keep the API. Call it before Initialize()
+        void SetControlServerAllowed(bool allowed) {
+            _controlServerAllowed = allowed;
+        }
+
         /// `--cook=<dir>` (BECore/Cook/CLAUDE.md): cooks, and verifies when asked, the content of the roots added to the file system, with the file
         /// system and the task manager only: no window, GPU or control server, and no `Initialize()`. Returns the exit code of the process
         int RunCook(const CookRequest& request);
@@ -103,6 +110,7 @@ namespace BECore {
         bool _coreStarted = false;  // the core services are up: a shutdown is the whole Cleanup()
         bool _finished = false;     // the shutdown has run (Finish(), or a failed Initialize()): it must run once
         int _exitCode = 0;
+        bool _controlServerAllowed = true;
         bool _headless = false;               // a headless window gets no keys: the switch chord is ignored
         ControlIdleExit _idleExit;            // `--idle-exit`, with the default of an unseen run
         Color _clearColor{20, 20, 100, 255};  // ApplicationConfig::_clearColor: what IRenderer::BeginFrame() opens each frame with

@@ -42,6 +42,11 @@ def files_of(folder: Path) -> set[str]:
     return {name for name, data in tree(folder).items() if data is not None}
 
 
+def test_the_manifest_has_the_version_of_the_app_when_the_build_wrote_one(tmp_path):
+    assert package_desktop.read_manifest(FakeGame(tmp_path / "new", version="2.0.1").manifest).version == "2.0.1"
+    assert package_desktop.read_manifest(FakeGame(tmp_path / "old").manifest).version is None
+
+
 def test_the_package_holds_the_program_its_libraries_and_the_content(tmp_path):
     game = FakeGame(tmp_path)
     for skipped in ("config/imgui.ini", "config/.hidden", "assets/.cache/a.png", "assets/art/a.artgen.json"):
@@ -59,6 +64,16 @@ def test_the_package_holds_the_program_its_libraries_and_the_content(tmp_path):
     if os.name != "nt":
         assert os.access(out / TARGET, os.X_OK)
     assert sorted(path.name for path in out.parent.iterdir()) == ["Game-debug"]
+
+
+def test_only_a_release_package_asks_for_the_user_folder_of_its_program(tmp_path):
+    game = FakeGame(tmp_path)
+
+    release = make(game, tmp_path / "release", release=True, runner=FakeCook(layers=2))
+    debug = make(game, tmp_path / "debug")
+
+    assert (release / "bagi-package.txt").read_text(encoding="utf-8").splitlines() == [TARGET, "app"]
+    assert (debug / "bagi-package.txt").read_text(encoding="utf-8").splitlines() == [TARGET]
 
 
 def test_one_folder_may_be_both_content_roots(tmp_path):

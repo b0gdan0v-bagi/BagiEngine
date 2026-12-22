@@ -18,6 +18,7 @@ if(TARGET RmlUiHostModule)
 endif()
 
 be_add_app_executable(BagiStress
+    CONTROL_SERVER
     APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR}
     MODULES StressModule
 )

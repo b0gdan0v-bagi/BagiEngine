@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "changelog"))
 import changelog  # noqa: E402
 import package_desktop  # noqa: E402
 import scenes  # noqa: E402
-from package_desktop import APP_FOLDER, CONTENT_FOLDER, ENGINE_FOLDER, MARKER_NAME, NOTICES_NAME, Manifest, PackageError, Runner  # noqa: E402
+from package_desktop import APP_FOLDER, BUNDLE_LINE, CONTENT_FOLDER, EDITOR_LINE, ENGINE_FOLDER, MARKER_NAME, NOTICES_NAME, Manifest, PackageError, Runner  # noqa: E402
 
 APP_NAME = "BagiEngine"
 BUNDLE_NAME = f"{APP_NAME}.app"  # the editor's
@@ -36,9 +36,6 @@ ARCHITECTURE = "arm64"
 DOCUMENTS_USAGE = "BagiEngine opens and saves the project folders you choose."
 # src/Modules/BECore/FileSystem/PackagedContent.h reads them
 PLATFORM_FOLDER = "platform"
-# The marker's second line: the program keeps its writes out of a package of the editor, and out of an app's macOS app
-EDITOR_LINE = "editor"
-BUNDLE_LINE = "app"
 # The identity the macOS apps are signed with, the environment variable that names another one, and what codesign takes for none
 SIGNING_IDENTITY = "BagiEngine Mac"
 SIGNING_IDENTITY_VARIABLE = "BAGIENGINE_MAC_IDENTITY"
@@ -144,13 +141,14 @@ def editor_bundle_id(target: str) -> str:
     return EDITOR_BUNDLE_IDS.get(target, BUNDLE_ID)
 
 
-def play_application_config(manifest: Manifest) -> bytes:
-    """The application config of an app's macOS app: the file the app reads, set to draw over Metal and to start the app."""
+def play_application_config(manifest: Manifest, overlay_folder: Path = PLATFORM_CONFIG) -> bytes:
+    """The application config of an app's own app: the file the app reads, with the renderers of the platform's `overlay_folder`
+    (macOS: Metal, Windows: Vulkan and the SDL renderer when it cannot start) and `mode="Play"`."""
     sources = [root / "config" / APPLICATION_CONFIG_NAME for root in (manifest.app_root, manifest.engine_root)]
     source = next((path for path in sources if path.is_file()), None)
     if source is None:
         raise PackageError(f"there is no {sources[0]} and no {sources[1]}")
-    overlay = scenes.root_attributes((PLATFORM_CONFIG / APPLICATION_CONFIG_NAME).read_bytes())
+    overlay = scenes.root_attributes((overlay_folder / APPLICATION_CONFIG_NAME).read_bytes())
     values = {name: overlay[name] for name in RENDERER_ATTRIBUTES}
     text = scenes.set_root_attributes(source.read_bytes(), {**values, "mode": PLAY_MODE})
     if text is None:
@@ -168,6 +166,11 @@ def engine_version(engine_root: Path) -> str:
         return changelog.version_text(changelog.read_version_header(engine_root))
     except changelog.ChangelogError as error:
         raise PackageError(f"cannot read the engine version: {error}") from error
+
+
+def app_version(manifest: Manifest) -> str:
+    """The version of the app the manifest describes, the engine's for a manifest that has none."""
+    return manifest.version or engine_version(manifest.engine_root)
 
 
 def commit_count(root: Path) -> int:
@@ -333,7 +336,8 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     if chat and play:
         raise PackageError("--chat is the editor's: an app's macOS app only starts the app")
     manifest = package_desktop.read_manifest(manifest_file)
-    version = engine_version(manifest.engine_root)
+    # The editor's app is the engine's product; an app's own macOS app carries the app's version
+    version = app_version(manifest) if play else engine_version(manifest.engine_root)
     build = build_number(manifest.app_root if play else manifest.engine_root)
     # Read before anything is written, so a game without a usable file is refused at once
     play_config = play_application_config(manifest) if play else b""

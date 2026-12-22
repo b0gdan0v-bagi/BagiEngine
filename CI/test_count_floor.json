@@ -11,7 +11,7 @@
         },
         "windows-clang-debug": {
             "ctest_entries": 99,
-            "gtest_cases": 18816,
+            "gtest_cases": 18817,
             "pytest": {
                 "tools/control/tests": 923,
                 "tools/todo/tests": 7
