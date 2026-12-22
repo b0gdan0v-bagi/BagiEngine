@@ -1,5 +1,7 @@
 #include <BECore/Control/ControlRoots.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scripting/ScriptHost.h>
+#include <BECore/UI/UIVars.h>
 #include <Fuzz/FuzzChecks.h>
 #include <Fuzz/FuzzProbeAccess.h>
 #include <Fuzz/FuzzTargets.h>
@@ -110,6 +112,7 @@ namespace BECore::Fuzz {
         vm.CollectGarbage();
         FUZZ_CHECK(vm.GetMemoryStats().liveBytes <= kLimits.memoryBytes + kHeldOverCap);
         instances.Release();
+        CoreManager::GetUIVars().Clear();
     }
 
 }  // namespace BECore::Fuzz
