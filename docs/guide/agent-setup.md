@@ -239,7 +239,7 @@ Once it is connected to the editor, your agent can use the editor much as you do
 - **Files as documents.** It adds an element to a screen, a string, a font face, a logger sink, a sprite or a component of a node file, replaces a part of one, and saves it; each edit is a step you can undo. [What the agent can change in your files](agent-edits-files.md) shows each one.
 - **Long jobs.** Export and Generate take a while. The agent starts one and gets a job it follows: it asks for the job's progress and waits up to 30 seconds for the end, then reads the result. You see the same run in the Export or Generate window, and you can press Cancel there while the agent waits. The agent can cancel it too. A run you start yourself with the button is not a job of the agent.
 
-Some things are always yours. The agent never quits the editor, opens a project, or changes your key bindings. It does not start or stop its own server, issue a token, or touch the Terminal and the chat. It is refused any path outside the project, and any provider that charges money. If it needs one of these, it tells you and waits.
+Some things are always yours. The agent does not sign in to your accounts, issue or revoke tokens (so it does not stop its own server), use the Terminal and the chats, choose the program that opens your files, pick a provider that charges money, or update the editor. It also does not quit the editor or open a project. If it needs one of these, it tells you and waits.
 
 ## What you did
 

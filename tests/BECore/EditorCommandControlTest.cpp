@@ -167,7 +167,7 @@ namespace BECore::Tests {
         EXPECT_EQ(sum, static_cast<int64_t>(CountListed()));
         EXPECT_TRUE(HasGroup(groups, "view"));
         EXPECT_TRUE(HasGroup(groups, "play"));
-        for (const StringView denied : {"file", "mode", "project", "mcpConnect", "terminal", "editLayer"}) {
+        for (const StringView denied : {"file", "mode", "project", "terminal"}) {
             EXPECT_FALSE(HasGroup(groups, denied)) << String(denied).c_str();
         }
     }
@@ -239,7 +239,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorCommandControlTest, ADeniedRowIsAnsweredWithItsReasonAndNeverEnabled) {
-        for (const StringView id : {"file.quit", "editLayer.discard", "project.open", "mcpConnect.start", "mcpConnect.copySetup", "preferences.rebind"}) {
+        for (const StringView id : {"file.quit", "terminal.newChat", "project.open", "mcpConnect.revoke", "mcpConnect.copySetup", "preferences.rebind"}) {
             const ControlReply info = List(Format(R"({{"id":"{}"}})", id));
             ASSERT_TRUE(info.IsOk()) << String(id).c_str();
             EXPECT_FALSE(StringOf(info.Result(), "denied").empty()) << String(id).c_str();
@@ -252,9 +252,14 @@ namespace BECore::Tests {
             StringView id;
             StringView argument;
         };
-        const Attempt attempts[] = {
-            {"file.quit", {}},  {"editLayer.discard", {}}, {"project.open", {}}, {"mcpConnect.start", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}}, {"preferences.rebind", "edit.undo"},
-            {"mode.toggle", {}}};
+        const Attempt attempts[] = {{"file.quit", {}},
+                                    {"terminal.newChat", {}},
+                                    {"project.open", {}},
+                                    {"mcpConnect.stop", {}},
+                                    {"mcpConnect.copySetup", {}},
+                                    {"mcpConnect.revoke", "agent-1"},
+                                    {"preferences.rebind", "edit.undo"},
+                                    {"mode.toggle", {}}};
         CommandRecorder recorder;
         for (const Attempt& attempt : attempts) {
             const String params = attempt.argument.empty() ? Format(R"({{"id":"{}"}})", attempt.id) : Format(R"({{"id":"{}","argument":"{}"}})", attempt.id, attempt.argument);
@@ -450,11 +455,11 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, ARowOfARefusedPanelOrWithNoPanelListsNoInputs) {
         constexpr StringView kPlain = R"(<PanelAsset id="Chat" title="Chat" open="true"><sources><source name="p" model="Probe"/></sources><elements>
-            <element type="PanelInput" id="in" bind="p.text" submitCommand="mcpConnect.start"/></elements></PanelAsset>)";
-        AssetFakePanel chat("McpConnectPanel", "view.mcpConnect", kPlain);
+            <element type="PanelInput" id="in" bind="p.text" submitCommand="terminal.newChat"/></elements></PanelAsset>)";
+        AssetFakePanel chat("NewChatPanel", "terminal.newChat", kPlain);
         const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(chat);
 
-        const ControlReply refused = List(R"({"id":"mcpConnect.start"})");
+        const ControlReply refused = List(R"({"id":"terminal.newChat"})");
         ASSERT_TRUE(refused.IsOk()) << refused.Text().data();
         EXPECT_TRUE(MemberOf(refused.Result(), "panel").IsValid());
         EXPECT_FALSE(MemberOf(refused.Result(), "inputs").IsValid()) << "a panel the person alone may use shows no field";

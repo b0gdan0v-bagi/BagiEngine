@@ -6,35 +6,22 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kShortcutsReason = "Shortcuts are the person's to rebind.";
-        constexpr StringView kTerminalReason = "The chat windows run programs of the person's machine.";
+        constexpr StringView kTerminalReason = "The terminal and the chat windows run any program of the person's machine.";
         constexpr StringView kSelfUpdateReason = "It replaces the program and signs in to the person's account.";
 
         constexpr AgentDenial kDenials[] = {
             {"file.quit", "An agent does not end the editor it works in."},
             {"mode.toggle", "An agent does not leave the editor for the Play mode: the MCP server does not run there."},
-            {"editLayer.", "Exporting or discarding the edits of a browser page is the person's decision."},
             {"project.", "A native dialog is refused in a headless editor and Open Project replaces the running program; the launcher's project_new makes a project."},
-            {"mcpConnect.", "The MCP panel's rows start and stop the MCP server and issue tokens of clients; an agent never stops its own server nor issues a token."},
-            {"view.mcpConnect", "The MCP panel is the person's: its rows start and stop the MCP server and issue tokens."},
-            {"preferences.rebind", kShortcutsReason},
-            {"preferences.clear", kShortcutsReason},
-            {"preferences.reset", kShortcutsReason},
-            {"preferences.resetAll", kShortcutsReason},
-            {"preferences.swap", kShortcutsReason},
-            {"preferences.cancelRebind", kShortcutsReason},
+            {"mcpConnect.stop", "Stopping the server drops every issued token, and revoking tokens is the person's."},
+            {"mcpConnect.copySetup", "It issues a token of a client, which only the person hands out."},
+            {"mcpConnect.revoke", "Revoking a client's token is the person's."},
+            {"preferences.rebind", "Shortcuts are the person's to rebind."},
             {"terminal.", kTerminalReason},
-            {"todo.signIn", "Signing in opens the person's browser to their account."},
-            {"todo.entries.openDashboard", "It opens the person's browser."},
-            {"todo.entries.startAgent", "It starts an agent program of the person's machine."},
-            {"remote.", "Attach and Detach link the editor to a program of the person's choosing and end the link it works through."},
-            {"shaders.open", "It starts the person's own editor program."},
-            {"help.openRelease", "It opens the person's browser."},
+            {"todo.signIn", "Signing in to the person's account is theirs."},
+            {"todo.entries.startAgent", "It starts a chat in the terminal, which runs any program of the person's machine."},
             {"help.updateApp", kSelfUpdateReason},
             {"help.cancelUpdate", kSelfUpdateReason},
-            {"help.getEditor", "It opens the person's browser."},
-            {"export.openFolder", "It opens the person's file manager."},
-            {"export.run", "It starts the exported program, or a server and the person's browser."},
         };
 
         constexpr StringView kProfilerTraceValues[] = {"record", "restart", "stop", "write", "writeFrames"};
@@ -96,6 +83,10 @@ namespace BECore {
             {"appPanel.perform", Integer("the index of a row of the app's actions, a whole number")},
             {"appPanel.call", Integer("the index of a row of the app's methods, a whole number")},
             {"configEditor.select", Text("the name of a loaded config")},
+            {"preferences.clear", Text("the id of a command of the table, whose shortcut is removed")},
+            {"preferences.reset", Text("the id of a command of the table, whose default shortcut comes back")},
+            {"mcpConnect.showCalls", Text("the name of a client of the MCP panel (`name` of its row)")},
+            {"shaders.open", Text("the file and line of a problem (`location` of its row on the Shader Problems panel)")},
         };
 
         constexpr StringView kExportStartWatch[] = {"export.status", "export.countsText", "export.canCancel", "export.hasResult"};

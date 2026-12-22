@@ -28,8 +28,9 @@ namespace BECore {
      * @brief Why an agent may not run the command @p id, or nothing when it may.
      *
      * The rule is a denylist matched by id or, for an entry ending in a dot, by prefix: a row added later is allowed until someone moves it, and a row added
-     * under a denied prefix is denied with no change here. A row that ends the editor, issues or revokes a token, stops the server, starts a program or needs a
-     * native dialog belongs in the list in the same commit as the row (`.claude/rules/control-editor-api.md`, "What an agent may run"). The answer is one sentence for the agent.
+     * under a denied prefix is denied with no change here. A row is listed only for the border between an agent and the person: signing in to accounts, issuing
+     * and revoking tokens, the terminal, the program's update of itself. It is not listed because it starts a program or needs a dialog (a dialog row takes its
+     * path as an argument). `.claude/rules/control-editor-api.md`, "What an agent may run". The answer is one sentence for the agent.
      */
     [[nodiscard]] Optional<StringView> FindAgentRefusal(StringView id);
 

@@ -8,7 +8,7 @@ A panel holds fields a person types into, and buttons. `editor_commands(id=...)`
 ## Reading a panel
 <!-- keywords: editor_panels, read a panel, list panels, controls, readouts, state, version -->
 
-1. `editor_panels()` lists the panels you may use: `id`, `open`, `title`. A panel that is the person's alone (the chat, the terminal, the project dialogs, the program's address) is not listed, nor is one that names no field.
+1. `editor_panels()` lists the panels you may use: `id`, `open`, `title`. A panel that is the person's alone (the chat, the terminal, the project dialogs) is not listed, nor is one that names no field.
 2. `editor_panels(id="StringTablePanel")` reads one: `controls` (`bind`, `kind`: text, bool, number or choice, `value`, `enabled`, `shown`, `help`, `min`, `max`, `values`), `readouts` (what it shows), `state` (the flags its buttons depend on, such as `strings.canSave`), `tables` and a `version`. `editor_panels(id=..., bind="strings.dirty")` reads one binding, a table's first rows too.
 ## Setting a field and pressing a button
 <!-- keywords: editor_panel_set, set a field, press a button, bind, value, panel_closed -->

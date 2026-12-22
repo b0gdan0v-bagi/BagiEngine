@@ -213,7 +213,7 @@ namespace BECore {
         /// Shows and hides the MCP panel (the server, its token holders and the setup text per agent): the `command` of config/panels/McpConnectPanel.xml
         BE_EDITOR_COMMAND(kViewMcpConnect, "view.mcpConnect", CATEGORY = Agents);
         /// The MCP panel's buttons (config/panels/McpConnectPanel.xml names them). McpConnectPanelModel owns them and runs them only while its panel is open; none is rebindable.
-        /// One prefix, so the list of commands an agent may not run names them with one line. `revoke` and `showCalls` take a client's name as the argument
+        /// `revoke` and `showCalls` take a client's name as the argument
         BE_EDITOR_COMMAND(kMcpConnectStart, "mcpConnect.start", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kMcpConnectStop, "mcpConnect.stop", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kMcpConnectCopySetup, "mcpConnect.copySetup", CATEGORY = Agents);
