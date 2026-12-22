@@ -60,6 +60,24 @@ namespace BECore::Tests {
             Color accent;
         };
 
+        /// Fills the rect of its owner with `colour` once the subtree is drawn, and says what was in effect then
+        class CoverProbe : public UIComponent {
+        public:
+            [[nodiscard]] bool DrawsOverSubtree() const override {
+                return true;
+            }
+            void DrawOverSubtree(IRenderer& renderer, UIElement& owner) override {
+                renderer.DrawFilledRect(owner.rect.x, owner.rect.y, owner.rect.w, owner.rect.h, colour);
+            }
+            Color colour;
+        };
+
+        void Cover(UIElement& element, const Color& colour) {
+            auto probe = New<CoverProbe>();
+            probe->colour = colour;
+            element.components.push_back(probe);
+        }
+
         /// A box of @p colour at @p rect, as a layout would leave it
         template <typename TElement = UIElement>
         IntrusivePtr<TElement> Box(UIElement& parent, const Rect& rect, const Color& colour) {
@@ -73,6 +91,8 @@ namespace BECore::Tests {
         constexpr Color kViewColour{1, 0, 0, 255};
         constexpr Color kContentColour{2, 0, 0, 255};
         constexpr Color kAfterColour{3, 0, 0, 255};
+        constexpr Color kCoverColour{4, 0, 0, 255};
+        constexpr Color kOuterCoverColour{5, 0, 0, 255};
 
         /// The draw of the box of @p colour, told apart by its red alone: opacity changes the alpha
         const DrawCall& CallOf(const RecordingRenderer& renderer, const Color& colour) {
@@ -426,6 +446,54 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(CallOf(renderer, kContentColour).clip);
         EXPECT_EQ(renderer.GetClipDepth(), 0u);
+    }
+
+    // A badge is over its button and whatever the button holds, outside the button's own clip, and part of what fades
+    TEST_F(UIDrawListTest, WhatDrawsOverASubtreeComesAfterItOutsideItsClipAndInsideItsOpacity) {
+        EngineEnvironment::EnsureCoreServices();
+        auto view = Box<UIScrollView>(*_root, Rect{100.0f, 50.0f, 200.0f, 300.0f}, kViewColour);
+        view->opacity = 0.5f;
+        Cover(*view, kCoverColour);
+        auto content = Box(*view, view->rect, kContentColour);
+        Cover(*content, kOuterCoverColour);
+        Box(*content, view->rect, kViewColour);
+        Box(*_root, Rect{0.0f, 0.0f, 10.0f, 10.0f}, kAfterColour);
+        _list.Rebuild(*_root);
+        RecordingRenderer renderer;
+        UIThemes themes;
+
+        _list.Draw(renderer, 0.0, themes);
+
+        Vector<uint8_t> order;
+        for (const DrawCall& call : renderer.calls) {
+            order.push_back(call.color.r);
+        }
+        EXPECT_EQ(order, (Vector<uint8_t>{kViewColour.r, kContentColour.r, kViewColour.r, kOuterCoverColour.r, kCoverColour.r, kAfterColour.r}));
+        const DrawCall& cover = CallOf(renderer, kCoverColour);
+        EXPECT_FALSE(cover.clip) << "the clip of the view is for its descendants";
+        EXPECT_LT(cover.color.a, 255);
+        EXPECT_TRUE(CallOf(renderer, kOuterCoverColour).clip) << "a clip above the element cuts it";
+        EXPECT_EQ(CallOf(renderer, kAfterColour).color.a, 255);
+        EXPECT_FLOAT_EQ(renderer.GetOpacity(), 1.0f);
+    }
+
+    TEST_F(UIDrawListTest, APopupOwnerIsCoveredBeforeItsOpenListIsDrawn) {
+        EngineEnvironment::EnsureCoreServices();
+        auto popup = AddPopup(*_root, "popup");
+        popup->rect = {0.0f, 0.0f, 100.0f, 40.0f};
+        popup->color = kViewColour;
+        popup->open = true;
+        Cover(*popup, kCoverColour);
+        Box(*popup, Rect{0.0f, 40.0f, 100.0f, 40.0f}, kContentColour);
+        _list.Rebuild(*_root);
+        RecordingRenderer renderer;
+        UIThemes themes;
+
+        _list.Draw(renderer, 0.0, themes);
+
+        ASSERT_EQ(renderer.calls.size(), 3u);
+        EXPECT_EQ(renderer.calls[1].color.r, kCoverColour.r);
+        EXPECT_EQ(renderer.calls[2].color.r, kContentColour.r);
     }
 
 }  // namespace BECore::Tests

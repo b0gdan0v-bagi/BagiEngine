@@ -7,13 +7,16 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/Time.h>
+#include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UICounterComponent.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIDocument.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIHtmlParser.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIPages.h>
 #include <BECore/UI/UIPanel.h>
 #include <BECore/UI/UIProgressBar.h>
 #include <BECore/UI/UIScreenContent.h>
@@ -989,7 +992,7 @@ button   { width: 124px; height: 48px; font-size: 24px; }
     TEST_F(UIWebTest, ChoiceGroupsOutsideTheSubsetAreReported) {
         const auto unknown = Compile(R"(<div id="g" data-widget="dropdown"></div>)");
         EXPECT_EQ(unknown->IssuesMentioning("data-widget=\"dropdown\" is not supported"), 1u);
-        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\" and \"progress\""), 1u) << "the message names every widget";
+        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\" and \"pages\""), 1u) << "the message names every widget";
         EXPECT_EQ(unknown->Find("g").attribute("type").as_string(), String("UIElement"));
 
         const auto bind = Compile(R"(<div id="g" data-bind="v"></div><button id="b" data-bind="w">B</button>)");
@@ -3373,6 +3376,201 @@ button:checked { background: var(--panel); }
 
         Turn(200.0f, 200.0f, 0.0f, -1.0f);
         EXPECT_GT(page->GetOffset(), 0.0f);
+    }
+
+    // ---- tabs, badges, counters ------------------------------------------------------------------------------------------------
+
+    namespace {
+
+        constexpr const char* kTabsHtml = R"(
+<div id="Screen">
+  <div id="Tabs" data-widget="segmented" data-bind="tab">
+    <button id="TabHeroes" data-action="ShowTab" data-value="heroes" data-badge="badge.heroes">Heroes</button>
+    <button id="TabShop" data-action="ShowTab" data-value="shop" data-badge="badge.shop" data-badge-kind="count">Shop</button>
+  </div>
+  <div id="Pages" data-widget="pages" data-bind="tab">
+    <div id="heroes"><div id="Gold" data-counter="gold"></div></div>
+    <div id="shop"><button id="Buy" data-action="Buy" data-icon="Star" data-counter="price" data-counter-time="0"></button></div>
+  </div>
+</div>)";
+
+        constexpr const char* kTabsCss = R"(
+#Screen { left: 0; top: 0; right: 0; bottom: 0 }
+#Tabs { left: 0; top: 0; right: 0; bottom: auto; anchor: top; width: 100%; height: 64px; display: flex }
+#Tabs button { flex: 1; height: 64px; -be-badge-color: var(--danger) }
+#Pages { left: 0; top: 64px; right: 0; bottom: 0 }
+#heroes, #shop { left: 0; top: 0; right: 0; bottom: 0 }
+#Gold, #Buy { width: 200px; height: 64px }
+)";
+
+        template <class T>
+        const T* FindComponent(const UIElement* element) {
+            if (element) {
+                for (const auto& component : element->components) {
+                    if (const auto* found = dynamic_cast<const T*>(component.Get())) {
+                        return found;
+                    }
+                }
+            }
+            return nullptr;
+        }
+
+    }  // namespace
+
+    TEST_F(UIWebTest, TabsBadgesAndCountersCompileToTheirElements) {
+        const auto compiled = Compile(kTabsHtml, "#Tabs { display: flex } #Tabs button { -be-badge-color: var(--danger) }");
+        ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
+        ASSERT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str();
+
+        constexpr const char* kExpected = R"(<elements>
+  <element type="UIPages" name="Pages" bind="tab">
+    <children>
+      <element type="UIElement" name="heroes">
+        <children>
+          <element type="UIElement" name="Gold">
+            <components><component type="UITextComponent" text=""/><component type="UICounterComponent" bind="gold"/></components>
+          </element>
+        </children>
+      </element>
+      <element type="UIElement" name="shop">
+        <children>
+          <element type="UIElement" name="Buy" layout="Stack" direction="Horizontal" padding="8,0,0,0" spacing="6" crossAlign="Center">
+            <components><component type="UIInputClicker" action="Buy"/></components>
+            <children>
+              <element type="UIElement" name="BuyIcon" height="50%" aspectRatio="1">
+                <components><component type="UIImageComponent" sprite="Star"/></components>
+              </element>
+              <element type="UIElement" name="BuyCaption" flex="1" height="100%">
+                <components>
+                  <component type="UITextComponent" text="" align="Center" verticalAlign="Center" wrap="false"/>
+                  <component type="UICounterComponent" bind="price" duration="0"/>
+                </components>
+              </element>
+            </children>
+          </element>
+        </children>
+      </element>
+    </children>
+  </element>
+  <element type="UIElement" name="TabHeroes">
+    <components>
+      <component type="UITextComponent" text="Heroes" align="Center" verticalAlign="Center" wrap="false"/>
+      <component type="UIInputClicker" action="ShowTab" value="heroes"/>
+      <component type="UIBadgeComponent" bind="badge.heroes" color="@danger"/>
+    </components>
+  </element>
+  <element type="UIElement" name="TabShop">
+    <components>
+      <component type="UITextComponent" text="Shop" align="Center" verticalAlign="Center" wrap="false"/>
+      <component type="UIInputClicker" action="ShowTab" value="shop"/>
+      <component type="UIBadgeComponent" bind="badge.shop" kind="Count" color="@danger"/>
+    </components>
+  </element>
+</elements>)";
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(kExpected));
+        for (pugi::xml_node element : reference.child("elements").children()) {
+            ExpectSameAttributes(element, compiled->Find(element.attribute("name").as_string()));
+        }
+
+        ASSERT_TRUE(compiled->Element("Pages") != nullptr && compiled->Element("Pages")->AsPages() != nullptr);
+        const auto* badge = FindComponent<UIBadgeComponent>(compiled->Element("TabShop"));
+        ASSERT_NE(badge, nullptr);
+        EXPECT_EQ(badge->kind, UIBadgeKind::Count);
+        const auto* counter = FindComponent<UICounterComponent>(compiled->Element("BuyCaption"));
+        ASSERT_NE(counter, nullptr);
+        EXPECT_EQ(counter->duration, 0.0f);
+    }
+
+    TEST_F(UIWebTest, ABadgeAndACounterGoOnWhateverHasTheirPlace) {
+        const auto compiled = Compile(R"(<div id="t" data-widget="toggle" data-badge="a" data-counter="n">T</div><div id="s" data-widget="slider" data-badge="b"></div><input id="i" data-badge="c">)"
+                                      R"(<img id="m" src="Star" data-badge="d"><span id="l" data-counter="n" data-counter-time="2">0</span><div id="p" data-widget="progress" data-badge="e"></div>)");
+        ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
+        ASSERT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str();
+        for (const char* name : {"t", "s", "i", "m", "p"}) {
+            EXPECT_FALSE(compiled->Component(name, "UIBadgeComponent").empty()) << name;
+        }
+        EXPECT_EQ(compiled->ComponentAttr("tCaption", "UICounterComponent", "bind"), "n") << "the text of a toggle is its caption's";
+        EXPECT_TRUE(compiled->Component("t", "UICounterComponent").empty());
+        EXPECT_EQ(compiled->ComponentAttr("l", "UICounterComponent", "duration"), "2");
+        EXPECT_FALSE(compiled->xml.find("badgeBind") != String::npos || compiled->xml.find("counterBind") != String::npos) << compiled->xml.c_str();
+    }
+
+    TEST_F(UIWebTest, ATabbedScreenInHtmlPassesTheSizeMatrixOnEveryTab) {
+        const auto compiled = Compile(kTabsHtml, kTabsCss);
+        ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
+        ASSERT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str();
+        LaidOut web(compiled->content);
+        UILayoutValidatorOptions options;
+        options.minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
+        CoreManager::GetUIVars().Set("gold"_intern, 1234567);
+        CoreManager::GetUIVars().Set("price"_intern, 500);
+        const Pair<const char*, const char*> tabs[] = {{"heroes", "shop"}, {"shop", "heroes"}};
+        for (const auto& [shown, hidden] : tabs) {
+            CoreManager::GetUIVars().Set("tab"_intern, shown);
+            const auto failures = ValidateOnMatrix(web.layout, options);
+            EXPECT_TRUE(failures.empty()) << shown << ": " << DescribeMatrixFailures(failures).c_str();
+            EXPECT_FALSE(web.Find(shown)->rect.IsEmpty()) << shown;
+            EXPECT_TRUE(web.Find(hidden)->rect.IsEmpty()) << hidden;
+        }
+    }
+
+    TEST_F(UIWebTest, AMisusedTabPageBadgeOrCounterIsReported) {
+        const auto pages = Compile(R"(<div data-widget="pages"><div></div></div><button data-widget="pages">B</button>)");
+        EXPECT_EQ(pages->IssuesMentioning("needs data-bind"), 1u);
+        EXPECT_EQ(pages->IssuesMentioning("needs an id"), 1u);
+        EXPECT_EQ(pages->IssuesMentioning("data-widget=\"pages\" on a <button> is left out"), 1u);
+        const auto picture = Compile(R"(<div data-widget="pages" data-bind="t"></div>)", "div { background-image: url(Star) }");
+        EXPECT_EQ(picture->IssuesMentioning("background-image is not drawn by data-widget=\"pages\""), 1u);
+
+        const auto badge = Compile(R"(<div id="a" data-badge=""></div><div id="b" data-badge-kind="count"></div><div id="c" data-badge="x" data-badge-kind="star"></div><div id="d"></div>)",
+                                   "#a, #d { -be-badge-color: red }");
+        EXPECT_EQ(badge->IssuesMentioning("data-badge needs the name"), 1u);
+        EXPECT_EQ(badge->IssuesMentioning("data-badge-kind only applies"), 1u);
+        EXPECT_EQ(badge->IssuesMentioning("data-badge-kind=\"star\" is not supported"), 1u);
+        EXPECT_EQ(badge->IssuesMentioning("-be-badge-color applies to an element with data-badge only"), 1u);
+        for (const char* name : {"a", "b", "d"}) {
+            EXPECT_TRUE(badge->Component(name, "UIBadgeComponent").empty()) << name;
+        }
+        EXPECT_FALSE(badge->HasComponentAttr("c", "UIBadgeComponent", "kind")) << "the default is kept";
+
+        const auto counter = Compile(R"(<span id="e" data-counter=""></span><div id="t" data-counter-time="1"></div><span id="n" data-counter="x" data-counter-time="-1"></span>)");
+        EXPECT_EQ(counter->IssuesMentioning("data-counter needs the name"), 1u);
+        EXPECT_EQ(counter->IssuesMentioning("data-counter-time only applies"), 1u);
+        EXPECT_EQ(counter->IssuesMentioning("data-counter-time=\"-1\" is not a number"), 1u);
+        EXPECT_TRUE(counter->Component("e", "UICounterComponent").empty());
+        EXPECT_FALSE(counter->HasComponentAttr("n", "UICounterComponent", "duration"));
+    }
+
+    TEST_F(UIWebTest, ACounterOnWhatHasNoTextIsReportedAndLeftOut) {
+        const char* cases[] = {R"(<div id="x" data-counter="v"><div></div></div>)",
+                               R"(<input id="x" data-counter="v">)",
+                               R"(<img id="x" src="Star" data-counter="v">)",
+                               R"(<div id="x" data-widget="slider" data-counter="v"></div>)",
+                               R"h(<div id="x" data-counter="v" style="background-image: url(Star)"></div>)h",
+                               R"(<div id="x" data-counter="v" style="overflow: auto"></div>)"};
+        for (const char* html : cases) {
+            const auto compiled = Compile(html);
+            EXPECT_EQ(compiled->IssuesMentioning("data-counter needs an element with a text"), 1u) << html;
+            EXPECT_TRUE(compiled->xml.find("UICounterComponent") == String::npos) << html << " -> " << compiled->xml.c_str();
+        }
+    }
+
+    TEST_F(UIWebTest, ABadgeOrACounterWhereNoElementIsMadeIsReported) {
+        const char* cases[] = {R"(<p>Gold <span data-counter="v"></span></p>)", R"(<button>Heroes<span data-badge="b"></span></button>)", R"(<body data-badge="b"><div></div></body>)",
+                               R"(<div data-widget="slider"><span data-counter="v"></span></div>)"};
+        for (const char* html : cases) {
+            const auto compiled = Compile(html);
+            EXPECT_EQ(compiled->IssuesMentioning("makes no element of its own"), 1u) << html;
+        }
+    }
+
+    TEST_F(UIWebTest, ABadgeColorThatAVariantOrAStateWouldChangeIsReported) {
+        const auto compiled =
+            Compile(R"(<button id="b" data-badge="x">B</button>)", "#b { -be-badge-color: red } #b:hover { -be-badge-color: blue } @media (orientation: portrait) { #b { -be-badge-color: green } }");
+        EXPECT_EQ(compiled->IssuesMentioning("@media changes 'badgeColor'"), 1u);
+        EXPECT_EQ(compiled->IssuesMentioning("not 'badgeColor'"), 1u);
+        EXPECT_EQ(compiled->ComponentAttr("b", "UIBadgeComponent", "color"), "255,0,0,255");
     }
 
 }  // namespace BECore::Tests

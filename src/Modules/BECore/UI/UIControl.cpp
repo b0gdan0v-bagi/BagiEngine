@@ -12,13 +12,16 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Text/Utf8.h>
+#include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UICanvasWalk.h>
 #include <BECore/UI/UIChoice.h>
 #include <BECore/UI/UIControlAnswers.h>
+#include <BECore/UI/UICounterComponent.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIPages.h>
 #include <BECore/UI/UIProgressBar.h>
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISegmented.h>
@@ -134,9 +137,10 @@ namespace BECore {
             }
             out.components = std::move(types);
             const bool hasClicker = element.GetComponent<UIInputClicker>() != nullptr;
-            const UITextComponent* caption = hasClicker ? UIChoice::FindCaption(element) : element.GetComponent<UITextComponent>();
-            if (caption != nullptr) {
-                out.text = ArenaText(caption->GetDisplayText(element));  // as shown: a dropdown's header says the chosen caption
+            // The element the text stands on: what replaces the text (a dropdown's chosen caption, a counter) is asked from it
+            const UIElement* captioned = hasClicker ? UIChoice::FindCaptionElement(element) : &element;
+            if (const auto* caption = captioned != nullptr ? captioned->GetComponent<UITextComponent>() : nullptr) {
+                out.text = ArenaText(caption->GetDisplayText(*captioned));  // as shown
             }
             if (const auto* clicker = element.GetComponent<UIInputClicker>()) {
                 out.action = clicker->action;
@@ -154,6 +158,26 @@ namespace BECore {
             const String& tooltip = element.GetTooltipText();
             if (!tooltip.empty()) {
                 out.tooltip = TextView(tooltip);
+            }
+        }
+
+        /// The badge and the counter of an element, as they are now
+        void FillBadgeAndCounter(UIElement& element, UITreeElement& out) {
+            if (auto* badge = element.GetComponent<UIBadgeComponent>()) {
+                UIBadgeAnswer answer;
+                answer.bind = badge->bind;
+                answer.count = badge->GetCount();
+                answer.kind = badge->kind;
+                out.badge = std::move(answer);
+            }
+            if (auto* counter = element.GetComponent<UICounterComponent>()) {
+                static_cast<void>(counter->GetTextOverride(element));  // brings the number to now, also with no text component to ask for it
+                UICounterAnswer answer;
+                answer.bind = counter->bind;
+                // A counter with no rect keeps the state it left with, so it would be "rolling" for as long as it is hidden
+                answer.rolling = !element.rect.IsEmpty() && counter->IsRolling();
+                answer.target = TextView(UIChoice::GetBoundValue(counter->bind));
+                out.counter = std::move(answer);
             }
         }
 
@@ -233,6 +257,11 @@ namespace BECore {
             }
             out.box = BuildBox(element.box);
             FillComponents(element, out);
+            FillBadgeAndCounter(element, out);
+            if (auto* pages = element.AsPages()) {
+                out.bind = pages->bind;
+                out.selectedValue = TextView(UIChoice::GetBoundValue(pages->bind));
+            }
             if (auto* group = element.Cast<UISegmented>()) {
                 // The segments take `selected` and `groupDisabled` at the draw; apply them now so the tree shows the variable as it is, not as of the last draw
                 group->SyncChildren();

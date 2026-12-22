@@ -33,7 +33,7 @@ namespace BECore {
             section.end = static_cast<uint32_t>(_entries.size());
         }
         _scopes.clear();
-        _scopes.reserve(size_t{2} * _maxDepth);  // one for the opacity and the transition of an element, one for its clip
+        _scopes.reserve(size_t{3} * _maxDepth);  // per element: its opacity and transition, what draws over its subtree, its clip
         _owners.resize(_ownerCount);
     }
 
@@ -62,6 +62,8 @@ namespace BECore {
             if (scope.clipping) {
                 renderer.PopClipRect();
                 scope.clipping->DrawOverlay(renderer);
+            } else if (scope.covered) {
+                scope.covered->DrawComponentsOverSubtree(renderer);
             } else {
                 if (scope.viewChanged) {
                     renderer.SetViewTransform(scope.view);
@@ -111,6 +113,12 @@ namespace BECore {
             }
             element.DrawSelf(renderer);
             element.DrawComponents(renderer);
+            // Before the clip: scopes close in reverse order, so this one is drawn over the clip's content and outside the clip
+            if (entry.drawsOverSubtree) {
+                Scope& scope = _scopes.emplace_back();
+                scope.end = entry.subtreeEnd;
+                scope.covered = &element;
+            }
             if (element.ClipsChildren()) {
                 Scope& scope = _scopes.emplace_back();
                 scope.end = entry.subtreeEnd;
@@ -132,6 +140,7 @@ namespace BECore {
             entry.element = IntrusivePtr<UIElement>(&element);
             entry.transition = IntrusivePtr<UITransitionComponent>(element.GetComponent<UITransitionComponent>());
             entry.inheritSlot = inheritSlot;
+            entry.drawsOverSubtree = element.DrawsOverSubtree();
             if (element.OwnsState()) {
                 entry.ownSlot = static_cast<int32_t>(_ownerCount++);
             }

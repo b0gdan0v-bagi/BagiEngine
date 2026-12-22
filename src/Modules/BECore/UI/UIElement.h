@@ -11,6 +11,7 @@
 namespace BECore {
 
     class IRenderer;
+    class UIPages;
     class UIScrollView;
     class UIThemes;
 
@@ -25,8 +26,8 @@ namespace BECore {
     };
 
     /**
-     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, dropdown, progress bar, scroll view) derive from it;
-     * a text, a picture, a button, a toggle and a slider are an element with components.
+     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, pages, dropdown, progress bar, scroll view) derive
+     * from it; a text, a picture, a button, a toggle and a slider are an element with components.
      *
      * `style` is what was authored. `active` is what is in effect after the variants of the canvas matched (UIVariants::Apply): layout reads
      * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
@@ -100,6 +101,11 @@ namespace BECore {
             return nullptr;
         }
 
+        /// This element when it is tab pages (UIPages), else null: what the layout asks to choose the page it shows
+        [[nodiscard]] virtual UIPages* AsPages() {
+            return nullptr;
+        }
+
         /// Nothing of the children shows outside `rect`: the draw is cut to it, and a hit test does not look into them from outside. The children of a popup are not cut by the popup's ancestors
         [[nodiscard]] virtual bool ClipsChildren() const {
             return false;
@@ -113,6 +119,12 @@ namespace BECore {
 
         /// Draws the components in list order, with the view transform of the canvas in effect. The canvas calls it after `DrawSelf` and before the children
         void DrawComponents(IRenderer& renderer);
+
+        /// Some component draws over the subtree (`UIComponent::DrawsOverSubtree`)
+        [[nodiscard]] bool DrawsOverSubtree() const;
+
+        /// Calls `DrawOverSubtree` of the components that have one, in list order. The canvas calls it once the subtree is drawn
+        void DrawComponentsOverSubtree(IRenderer& renderer);
 
         /// Resolves the theme tokens of this element (not its children: the draw list visits each) when the version of @p themes moved since the last call; at once otherwise. The
         /// canvas calls it before `DrawSelf`, so a theme switch or a `ResetTheme()` recolours the open screen at the next frame with no tree edit and no `Invalidate()`; a hidden element resolves when
@@ -240,11 +252,10 @@ namespace BECore {
             return rect;
         }
 
-        /// The text a `UITextComponent` of this element shows instead of its own `text`, null for none (the default). A dropdown answers the caption of the chosen option, so the authored `text`
-        /// (its placeholder) stays what a file holds. It must not allocate: the component asks on every draw and every check
-        [[nodiscard]] virtual const String* GetTextOverride() const {
-            return nullptr;
-        }
+        /// The text a `UITextComponent` of this element shows instead of its own `text`, null for none. The base answers what a component says (`UIComponent::GetTextOverride`); a dropdown
+        /// answers the caption of the chosen option, so the authored `text` (its placeholder) stays what a file holds. It must not allocate in a steady frame: the component asks on every
+        /// draw and every check
+        [[nodiscard]] virtual const String* GetTextOverride() const;
 
         /// The text of the tooltip the canvas shows after a hover or a long touch press, empty for none: the `UITooltipComponent` text (a control with a tooltip of its own overrides it); it may hold
         /// `{#key}` and `{var}`

@@ -25,19 +25,24 @@ namespace BECore::UIChoice {
         return clicker ? clicker->value : PoolString{};
     }
 
-    const UITextComponent* FindCaption(const UIElement& element) {
-        if (const UITextComponent* own = element.GetComponent<UITextComponent>()) {
-            return own;
+    const UIElement* FindCaptionElement(const UIElement& element) {
+        if (element.GetComponent<UITextComponent>() != nullptr) {
+            return &element;
         }
         for (const auto& child : element.children) {
             if (IsOption(*child)) {
                 continue;  // another button: what it shows is its own
             }
-            if (const UITextComponent* caption = FindCaption(*child)) {
-                return caption;
+            if (const UIElement* captioned = FindCaptionElement(*child)) {
+                return captioned;
             }
         }
         return nullptr;
+    }
+
+    const UITextComponent* FindCaption(const UIElement& element) {
+        const UIElement* captioned = FindCaptionElement(element);
+        return captioned != nullptr ? captioned->GetComponent<UITextComponent>() : nullptr;
     }
 
     const String& GetText(const UIElement& element) {

@@ -1,6 +1,7 @@
 #include "UIWebCompiler.h"
 
 #include <BECore/Config/StringXmlWriter.h>
+#include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIHtmlParser.h>
@@ -42,6 +43,14 @@ namespace BECore {
         // The fields of the `UITransitionComponent` a `transition` makes (written as attributes of the node, moved into the component by the writers)
         constexpr StringView kTransitionKeys[] = {"fade", "scaleFrom", "slideX", "slideY", "duration", "ease", "inputDuringTransition"};
         constexpr StringView kImageKeys[] = {"sprite", "stretch"};  // of the `UIImageComponent` of an `img`
+        // What `data-badge` and `data-counter` become. Among the attributes of a node the keys have names of their own (`bind` and `color` are the element's), and the writers move
+        // them into the component; the first key of each is what makes the component
+        struct ComponentKey {
+            StringView attribute;
+            StringView field;
+        };
+        constexpr ComponentKey kBadgeKeys[] = {{"badgeBind", "bind"}, {"badgeKind", "kind"}, {"badgeColor", "color"}};
+        constexpr ComponentKey kCounterKeys[] = {{"counterBind", "bind"}, {"counterDuration", "duration"}};
         constexpr StringView kIconKeys[] = {"icon", "iconTint"};
         constexpr StringView kStackKeys[] = {"layout", "direction", "spacing", "padding", "crossAlign", "wrapChildren"};
         // What a button or a toggle does with its text and a `UITextComponent` does not
@@ -76,8 +85,14 @@ namespace BECore {
             return std::find(std::begin(keys), std::end(keys), key) != std::end(keys);
         }
 
+        /// A key that goes into a component of its own, so no writer puts it on the element
+        bool IsComponentKey(StringView key) {
+            const auto matches = [key](const ComponentKey& entry) { return entry.attribute == key; };
+            return IsKeyOf(kTransitionKeys, key) || std::any_of(std::begin(kBadgeKeys), std::end(kBadgeKeys), matches) || std::any_of(std::begin(kCounterKeys), std::end(kCounterKeys), matches);
+        }
+
         // The kinds of element the compile writes
-        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Toggle, Slider, Progress, Input)
+        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, Toggle, Slider, Progress, Input)
 
         const char* TypeName(WebKind kind) {
             switch (kind) {
@@ -87,6 +102,8 @@ namespace BECore {
                     return "UIScrollView";
                 case WebKind::Segmented:
                     return "UISegmented";
+                case WebKind::Pages:
+                    return "UIPages";
                 case WebKind::Progress:
                     return "UIProgressBar";
                 case WebKind::Group:
@@ -111,7 +128,7 @@ namespace BECore {
             StringView name;
             WebKind kind;
         };
-        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider}, {"progress", WebKind::Progress}};
+        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider}, {"progress", WebKind::Progress}, {"pages", WebKind::Pages}};
 
         bool IsWidgetKind(WebKind kind) {
             return std::any_of(std::begin(kWidgetNames), std::end(kWidgetNames), [kind](const WidgetName& widget) { return widget.kind == kind; });
@@ -119,7 +136,7 @@ namespace BECore {
 
         /// A kind that is a control of its own whose children (if the markup has any) are not read as elements: its content is its text or nothing
         bool ReadsChildren(WebKind kind) {
-            return kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Scroll || kind == WebKind::Segmented;
+            return kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Scroll || kind == WebKind::Segmented || kind == WebKind::Pages;
         }
 
         bool IsOneOf(StringView tag, std::initializer_list<StringView> names) {
@@ -238,6 +255,7 @@ namespace BECore {
             Optional<UIColor> fillColor;
             Optional<UIColor> thumbColor;
             Optional<UIColor> iconColor;
+            Optional<UIColor> badgeColor;
             Optional<UIColor> caretColor;
             Optional<UIColor> placeholderColor;
             Optional<UIColor> selectionColor;
@@ -1150,6 +1168,7 @@ namespace BECore {
                  }
                  return color.has_value();
              }},
+            {"-be-badge-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.badgeColor); }},
             {"caret-color",
              [](Resolved& r, StringView v) {
                  if (AsciiText::ToLowerString(UIWebText::TrimSpace(v)) == "auto") {
@@ -1692,6 +1711,7 @@ namespace BECore {
                         continue;
                     }
                     if (IsTransparentTag(html.tag)) {
+                        ReportUnreadComponent(html);
                         if (ScrollAxisOf(Resolve(base[child]))) {
                             _report.AddOnce(kHtmlSource, html.line, Format("overflow does not apply to <{}>, which makes no element: put it on a <div>", html.tag.c_str()));
                         }
@@ -1821,6 +1841,69 @@ namespace BECore {
                 return std::nullopt;
             }
 
+            [[nodiscard]] static Optional<UIBadgeKind> BadgeKindOf(const String& kind) {
+                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(kind));
+                if (lower == "dot") {
+                    return UIBadgeKind::Dot;
+                }
+                if (lower == "count") {
+                    return UIBadgeKind::Count;
+                }
+                return std::nullopt;
+            }
+
+            /// `data-badge` goes on any element, `data-counter` on one that has a text component
+            void CheckComponentAttributes(const UIHtmlNode& html, WebKind kind) {
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                const String* badge = html.FindAttribute("data-badge");
+                if (badge != nullptr && badge->empty()) {
+                    report("data-badge needs the name of a variable: no badge is made");
+                }
+                if (const String* badgeKind = html.FindAttribute("data-badge-kind")) {
+                    if (badge == nullptr) {
+                        report("data-badge-kind only applies to an element with data-badge");
+                    } else if (!BadgeKindOf(*badgeKind)) {
+                        report(Format("data-badge-kind=\"{}\" is not supported (\"dot\" or \"count\"): the default (dot) is kept", badgeKind->c_str()));
+                    }
+                }
+                const String* counter = html.FindAttribute("data-counter");
+                if (counter != nullptr && !IsTextKind(kind)) {
+                    report(
+                        Format("data-counter needs an element with a text (a text element, a <button> or a toggle; an empty <div> with no background-image or overflow): it is left out on this <{}>",
+                               html.tag.c_str()));
+                } else if (counter != nullptr && counter->empty()) {
+                    report("data-counter needs the name of a variable: no counter is made");
+                }
+                if (const String* time = html.FindAttribute("data-counter-time")) {
+                    if (counter == nullptr) {
+                        report("data-counter-time only applies to an element with data-counter");
+                    } else if (!ReadNumber(html, "data-counter-time", 0.0f)) {
+                        report(Format("data-counter-time=\"{}\" is not a number of seconds, 0 or more: the default is kept", time->c_str()));
+                    }
+                }
+            }
+
+            /// A badge or a counter written on what becomes no element would be lost in silence
+            void ReportUnreadComponent(const UIHtmlNode& html) {
+                for (const char* attribute : {"data-badge", "data-counter"}) {
+                    if (html.HasAttribute(attribute)) {
+                        _report.AddOnce(kHtmlSource, html.line,
+                                        Format("{} on a <{}> that makes no element of its own (<html>, <body>, or inside a text or a control) is left out", attribute, html.tag.c_str()));
+                    }
+                }
+            }
+
+            /// The same for everything inside an element whose children are not read
+            void ReportUnreadComponentsInside(int htmlIndex) {
+                for (const int child : _document.nodes[htmlIndex].children) {
+                    const UIHtmlNode& html = _document.nodes[child];
+                    if (html.IsElement()) {
+                        ReportUnreadComponent(html);
+                        ReportUnreadComponentsInside(child);
+                    }
+                }
+            }
+
             /// `data-widget` and the `data-*` attributes of the widgets outside the places that understand them are reported, never dropped in silence
             void CheckWidgetAttributes(int htmlIndex, WebKind kind) {
                 const UIHtmlNode& html = _document.nodes[htmlIndex];
@@ -1829,11 +1912,14 @@ namespace BECore {
                 if (const String* name = html.FindAttribute(kWidgetAttribute)) {
                     if (!widget) {
                         report(WidgetKindOf(*name) ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
-                                                   : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\" and \"progress\")", name->c_str()));
+                                                   : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\", \"progress\" and \"pages\")", name->c_str()));
                     }
                 }
                 if (!widget && kind != WebKind::Input && html.HasAttribute("data-bind")) {
-                    report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\" or \"progress\"");
+                    report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\", \"progress\" or \"pages\"");
+                }
+                if (kind == WebKind::Pages && !html.HasAttribute("data-bind")) {
+                    report("data-widget=\"pages\" needs data-bind: without it only its first page is ever shown");
                 }
                 if (kind != WebKind::Button && html.HasAttribute("data-value")) {
                     report("data-value only applies to a <button>");
@@ -1843,6 +1929,7 @@ namespace BECore {
                 }
                 CheckIconAttributes(html, kind);
                 CheckInputAttributes(html, kind);
+                CheckComponentAttributes(html, kind);
                 if (kind != WebKind::Toggle) {
                     for (const char* attribute : {"data-on", "data-off"}) {
                         if (html.HasAttribute(attribute)) {
@@ -1901,6 +1988,10 @@ namespace BECore {
                 } else {
                     const Resolved resolved = Resolve(base[htmlIndex]);
                     node.kind = ScrollAxisOf(resolved) ? WebKind::Scroll : resolved.sprite.empty() ? WebKind::Group : WebKind::Panel;
+                    // The number is the text of an empty box, unless the box is something else: a text has no picture and does not scroll
+                    if (node.kind == WebKind::Group && html.HasAttribute("data-counter") && IsContainerTag(html.tag) && IsEmptyContent(htmlIndex)) {
+                        node.kind = WebKind::Label;
+                    }
                     if (!IsContainerTag(html.tag) && !IsLabelTag(html.tag)) {
                         _report.AddOnce(kHtmlSource, html.line, Format("<{}> is not supported, it is read as a <div>", html.tag.c_str()));
                     }
@@ -1917,6 +2008,10 @@ namespace BECore {
                     }
                 }
 
+                if (parent != -1 && _nodes[parent].kind == WebKind::Pages && node.name.empty()) {
+                    _report.AddOnce(kHtmlSource, html.line, "a page of data-widget=\"pages\" needs an id: the id is the value of the variable that shows it");
+                }
+
                 const int index = static_cast<int>(_nodes.size());
                 _nodes.push_back(std::move(node));
                 if (parent != -1) {
@@ -1924,6 +2019,8 @@ namespace BECore {
                 }
                 if (ReadsChildren(_nodes[index].kind)) {
                     BuildTree(htmlIndex, index, base);
+                } else {
+                    ReportUnreadComponentsInside(htmlIndex);
                 }
             }
 
@@ -1999,6 +2096,12 @@ namespace BECore {
                         AddBind(attrs, html);
                         AddDisabled(attrs, html);
                         break;
+                    case WebKind::Pages:
+                        AddBind(attrs, html);
+                        if (!r.sprite.empty()) {
+                            Note(report, "background-image is not drawn by data-widget=\"pages\": put it on a <div> around it");
+                        }
+                        break;
                     case WebKind::Toggle:
                         AddText(attrs, r, node, html, report);
                         AddBind(attrs, html);
@@ -2037,6 +2140,10 @@ namespace BECore {
                 AddScroll(attrs, r, node.kind, html.tag, report);
                 AddWidgetColors(attrs, r, node.kind, report);
                 AddFieldColors(attrs, r, node.kind, report);
+                AddBadge(attrs, r, html, report);
+                if (IsTextKind(node.kind)) {
+                    AddCounter(attrs, html);
+                }
                 if (node.kind == WebKind::Toggle) {
                     AddDerivedSwitchColors(attrs, r, report);
                 }
@@ -2091,6 +2198,32 @@ namespace BECore {
                 }
                 if (r.transitionInput.value_or(false)) {
                     attrs.Set("inputDuringTransition", "true");
+                }
+            }
+
+            static void AddBadge(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
+                const String* bind = html.FindAttribute("data-badge");
+                if (bind == nullptr || bind->empty()) {
+                    if (r.badgeColor) {
+                        Note(report, "-be-badge-color applies to an element with data-badge only");
+                    }
+                    return;
+                }
+                attrs.Set("badgeBind", *bind);
+                if (const String* text = html.FindAttribute("data-badge-kind")) {
+                    if (const auto kind = BadgeKindOf(*text); kind && *kind != UIBadgeKind::Dot) {
+                        attrs.Set("badgeKind", Format("{}", *kind));
+                    }
+                }
+                if (r.badgeColor) {
+                    attrs.Set("badgeColor", UIText::FormatColorRef(*r.badgeColor));
+                }
+            }
+
+            static void AddCounter(Attrs& attrs, const UIHtmlNode& html) {
+                if (const String* bind = html.FindAttribute("data-counter"); bind != nullptr && !bind->empty()) {
+                    attrs.Set("counterBind", *bind);
+                    AddNumber(attrs, html, "data-counter-time", "counterDuration", 0.0f);
                 }
             }
 
@@ -2617,11 +2750,11 @@ namespace BECore {
                 }
             }
 
-            /// A button with an icon and a text: the icon is left of the caption, in a child each
+            /// A button with an icon and a text (a counter's number is one): the icon is left of the caption, in a child each
             [[nodiscard]] bool IsIconLeft(int index) const {
                 const Attrs& attrs = _baseAttrs[index];
                 const String* text = attrs.Find("text");
-                return attrs.Find("icon") != nullptr && text != nullptr && !text->empty();
+                return attrs.Find("icon") != nullptr && ((text != nullptr && !text->empty()) || attrs.Find("counterBind") != nullptr);
             }
 
             static void AddComponentAttribute(pugi::xml_node component, const Attrs& attrs, StringView key) {
@@ -2630,20 +2763,47 @@ namespace BECore {
                 }
             }
 
+            static pugi::xml_node ComponentsOf(pugi::xml_node element) {
+                const pugi::xml_node components = element.child("components");
+                return components ? components : element.append_child("components");
+            }
+
             /// The `UITransitionComponent` of an element, from the transition keys of its attributes; none when it has no duration
             static void AddTransitionComponent(pugi::xml_node element, const Attrs& attrs) {
                 if (attrs.Find("duration") == nullptr) {
                     return;
                 }
-                pugi::xml_node components = element.child("components");
-                if (!components) {
-                    components = element.append_child("components");
-                }
-                pugi::xml_node component = components.append_child("component");
+                pugi::xml_node component = ComponentsOf(element).append_child("component");
                 component.append_attribute("type") = "UITransitionComponent";
                 for (const StringView key : kTransitionKeys) {
                     AddComponentAttribute(component, attrs, key);
                 }
+            }
+
+            /// The badge or the counter of an element; none when the attributes have no first key of @p keys
+            template <size_t N>
+            static void AddDataComponent(pugi::xml_node element, const Attrs& attrs, const char* type, const ComponentKey (&keys)[N]) {
+                if (attrs.Find(keys[0].attribute) == nullptr) {
+                    return;
+                }
+                pugi::xml_node component = ComponentsOf(element).append_child("component");
+                component.append_attribute("type") = type;
+                for (const ComponentKey& key : keys) {
+                    if (const String* value = attrs.Find(key.attribute)) {
+                        component.append_attribute(String(key.field).c_str()) = value->c_str();
+                    }
+                }
+            }
+
+            /// What goes on the element of a node itself, whatever it became
+            static void AddElementComponents(pugi::xml_node element, const Attrs& attrs) {
+                AddTransitionComponent(element, attrs);
+                AddDataComponent(element, attrs, "UIBadgeComponent", kBadgeKeys);
+            }
+
+            /// Goes where the `UITextComponent` is: on the element, or on the caption child
+            static void AddCounterComponent(pugi::xml_node element, const Attrs& attrs) {
+                AddDataComponent(element, attrs, "UICounterComponent", kCounterKeys);
             }
 
             /// The text of a control as a `UITextComponent`, with what a button or a toggle does by itself (@p defaults: a button centres its text, a toggle's caption centres it vertically and does
@@ -2701,8 +2861,8 @@ namespace BECore {
                 }
                 bool ownStack = false;
                 for (const auto& [key, value] : attrs.Entries()) {
-                    const bool moved = IsKeyOf(kTextComponentKeys, key) || IsKeyOf(kClickerKeys, key) || IsKeyOf(kIconKeys, key) || IsKeyOf(kTransitionKeys, key) || key == "tooltip" ||
-                                       (iconLeft && key == "fontSize");
+                    const bool moved =
+                        IsKeyOf(kTextComponentKeys, key) || IsKeyOf(kClickerKeys, key) || IsKeyOf(kIconKeys, key) || IsComponentKey(key) || key == "tooltip" || (iconLeft && key == "fontSize");
                     // The children of an icon button are a stack of their own, so its own stack attributes would fight them
                     const bool stack = hasIcon && IsKeyOf(kStackKeys, key);
                     ownStack |= stack;
@@ -2726,6 +2886,7 @@ namespace BECore {
                 pugi::xml_node components = element.append_child("components");
                 if (!hasIcon) {
                     AddTextComponent(components, attrs, false);
+                    AddCounterComponent(element, attrs);
                 } else if (!iconLeft) {
                     AddTextComponent(components, attrs, true);
                 }
@@ -2739,7 +2900,7 @@ namespace BECore {
                     component.append_attribute("type") = "UITooltipComponent";
                     component.append_attribute("text") = tooltip->c_str();
                 }
-                AddTransitionComponent(element, attrs);
+                AddElementComponents(element, attrs);
                 if (!hasIcon) {
                     return;
                 }
@@ -2771,6 +2932,7 @@ namespace BECore {
                         caption.append_attribute("fontSize") = fontSize->c_str();
                     }
                     AddTextComponent(caption.append_child("components"), attrs, false);
+                    AddCounterComponent(caption, attrs);
                 }
             }
 
@@ -2787,8 +2949,7 @@ namespace BECore {
                 }
                 bool ownStack = false;
                 for (const auto& [key, value] : attrs.Entries()) {
-                    const bool moved =
-                        IsKeyOf(kTextComponentKeys, key) || IsKeyOf(kToggleKeys, key) || IsKeyOf(kSwitchKeys, key) || IsKeyOf(kTransitionKeys, key) || key == "disabled" || key == "fontSize";
+                    const bool moved = IsKeyOf(kTextComponentKeys, key) || IsKeyOf(kToggleKeys, key) || IsKeyOf(kSwitchKeys, key) || IsComponentKey(key) || key == "disabled" || key == "fontSize";
                     const bool stack = IsKeyOf(kStackKeys, key);  // the row is a stack of its own
                     ownStack |= stack;
                     if (!moved && !stack) {
@@ -2814,7 +2975,7 @@ namespace BECore {
                 for (const StringView key : kToggleKeys) {
                     AddComponentAttribute(toggle, attrs, key);
                 }
-                AddTransitionComponent(element, attrs);
+                AddElementComponents(element, attrs);
 
                 pugi::xml_node children = element.append_child("children");
                 pugi::xml_node caption = AppendPartChild(children, node, kCaptionSuffix);
@@ -2826,6 +2987,7 @@ namespace BECore {
                 pugi::xml_node captionComponents = caption.append_child("components");
                 AddTextComponent(captionComponents, attrs, false, kToggleTextDefaults);
                 captionComponents.last_child().append_attribute(kFadeWhenDisabledKey) = "true";
+                AddCounterComponent(caption, attrs);
                 pugi::xml_node track = AppendPartChild(children, node, kSwitchSuffix);
                 track.append_attribute("height") = "100%";
                 track.append_attribute("aspectRatio") = Number(UISwitchComponent::kAreaAspect).c_str();
@@ -2847,7 +3009,7 @@ namespace BECore {
                     element.append_attribute("name") = node.name.c_str();
                 }
                 for (const auto& [key, value] : attrs.Entries()) {
-                    if (!IsKeyOf(kSliderKeys, key) && !IsKeyOf(kSwitchKeys, key) && !IsKeyOf(kTransitionKeys, key) && key != "disabled") {
+                    if (!IsKeyOf(kSliderKeys, key) && !IsKeyOf(kSwitchKeys, key) && !IsComponentKey(key) && key != "disabled") {
                         element.append_attribute(key.c_str()) = value.c_str();
                     }
                 }
@@ -2866,7 +3028,7 @@ namespace BECore {
                 for (const StringView key : kSwitchKeys) {
                     AddComponentAttribute(slider, attrs, key);
                 }
-                AddTransitionComponent(element, attrs);
+                AddElementComponents(element, attrs);
             }
 
             /// A text field as one element with a clicker (`disabled`, the states of the box) and the field component
@@ -2880,7 +3042,7 @@ namespace BECore {
                     element.append_attribute("name") = node.name.c_str();
                 }
                 for (const auto& [key, value] : attrs.Entries()) {
-                    if (!IsKeyOf(kFieldKeys, key) && !IsKeyOf(kTransitionKeys, key) && key != "disabled") {
+                    if (!IsKeyOf(kFieldKeys, key) && !IsComponentKey(key) && key != "disabled") {
                         element.append_attribute(key.c_str()) = value.c_str();
                     }
                 }
@@ -2895,7 +3057,7 @@ namespace BECore {
                 for (const StringView key : kFieldKeys) {
                     AddComponentAttribute(field, attrs, key);
                 }
-                AddTransitionComponent(element, attrs);
+                AddElementComponents(element, attrs);
             }
 
             void WriteNode(pugi::xml_node parent, int index) {
@@ -2925,7 +3087,7 @@ namespace BECore {
                 const bool isText = node.kind == WebKind::Label;
                 const bool isImage = node.kind == WebKind::Image;
                 for (const auto& [key, value] : attrs.Entries()) {
-                    if (!(isText && IsKeyOf(kTextComponentKeys, key)) && !(isImage && IsKeyOf(kImageKeys, key)) && !IsKeyOf(kTransitionKeys, key)) {
+                    if (!(isText && IsKeyOf(kTextComponentKeys, key)) && !(isImage && IsKeyOf(kImageKeys, key)) && !IsComponentKey(key)) {
                         element.append_attribute(key.c_str()) = value.c_str();
                     }
                 }
@@ -2943,7 +3105,8 @@ namespace BECore {
                         }
                     }
                 }
-                AddTransitionComponent(element, attrs);
+                AddCounterComponent(element, attrs);
+                AddElementComponents(element, attrs);
                 if (!node.children.empty()) {
                     pugi::xml_node children = element.append_child("children");
                     for (const int child : node.children) {

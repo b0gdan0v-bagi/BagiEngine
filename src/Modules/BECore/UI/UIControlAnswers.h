@@ -6,6 +6,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Types/Types.h>
+#include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UIBoxMesh.h>
 #include <BECore/UI/UICanvasScaler.h>
 #include <BECore/UI/UILayoutValidator.h>
@@ -89,6 +90,24 @@ namespace BECore {
         BE_REFLECT_FIELD double viewExtent = 0.0;
     };
 
+    /// The badge of an element (`UIBadgeComponent`): the count is that of the moment of the call, 0 draws nothing
+    struct UIBadgeAnswer {
+        BE_CLASS(UIBadgeAnswer)
+
+        BE_REFLECT_FIELD PoolString bind;
+        BE_REFLECT_FIELD uint32_t count = 0;
+        BE_REFLECT_FIELD UIBadgeKind kind = UIBadgeKind::Dot;
+    };
+
+    /// The counter of an element (`UICounterComponent`): `target` is the variable as it is now, `rolling` whether the number shown is still on its way to it
+    struct UICounterAnswer {
+        BE_CLASS(UICounterAnswer)
+
+        BE_REFLECT_FIELD PoolString bind;
+        BE_REFLECT_FIELD bool rolling = false;
+        BE_REFLECT_FIELD TextView target;
+    };
+
     /**
      * @brief An element of `ui_tree` with its children.
      *
@@ -100,6 +119,7 @@ namespace BECore {
 
         BE_REFLECT_FIELD Optional<PoolString> action;
         BE_REFLECT_FIELD Optional<uint32_t> anchor;
+        BE_REFLECT_FIELD Optional<UIBadgeAnswer> badge;
         BE_REFLECT_FIELD Optional<PoolString> bind;
         BE_REFLECT_FIELD bool blocksInput = false;
         BE_REFLECT_FIELD Optional<UIBoxAnswer> box;
@@ -110,6 +130,7 @@ namespace BECore {
         BE_REFLECT_FIELD ArenaVector<UITreeElement> children;
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> components;
         BE_REFLECT_FIELD Optional<ArenaString> composition;
+        BE_REFLECT_FIELD Optional<UICounterAnswer> counter;
         BE_REFLECT_FIELD Optional<bool> disabled;
         BE_REFLECT_FIELD Optional<bool> focused;
         BE_REFLECT_FIELD Optional<double> fraction;

@@ -1,7 +1,9 @@
 #include "UICanvasLayout.h"
 
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/UI/UITreeLayout.h>
+#include <BECore/UI/UIVars.h>
 
 namespace BECore {
 
@@ -184,6 +186,7 @@ namespace BECore {
         ClearResults(*root);
         _transitions.clear();
         _scrollViews.clear();
+        _pages.clear();
         _context = {};
         _resolved = {};
         _hasContext = false;
@@ -191,9 +194,33 @@ namespace BECore {
         _valid = false;
     }
 
+    bool UICanvasLayout::HavePagesMoved() {
+        if (_pages.empty()) {
+            return false;
+        }
+        const uint64_t version = CoreManager::GetUIVars().GetVersion();
+        if (version == _pagesVarsVersion) {
+            return false;
+        }
+        _pagesVarsVersion = version;
+        return std::any_of(_pages.begin(), _pages.end(), [](const PagesChoice& choice) { return choice.pages->FindNamedPage() != choice.named; });
+    }
+
+    void UICanvasLayout::ChoosePages(UIElement& element) {
+        if (UIPages* pages = element.AsPages()) {
+            _pages.push_back({IntrusivePtr<UIPages>(pages), pages->HideOtherPages()});
+        }
+        for (const auto& child : element.children) {
+            ChoosePages(*child);
+        }
+    }
+
     bool UICanvasLayout::Update(const UILayoutContext& context) {
         BE_PROFILE_SCOPE("UICanvasLayout::Update");
         BE_MEM_TAG(UI);
+        if (HavePagesMoved()) {
+            _valid = false;
+        }
         if (_valid && _hasContext && context == _context && params == _params && regions == _regions) {
             return false;
         }
@@ -208,6 +235,11 @@ namespace BECore {
         bool variantsChosen = false;
         if (!_valid || !_variantsChosen || _resolved.bounds != _variantBounds) {
             UIVariants::Apply(*root, variants, _resolved.bounds);
+            _pages.clear();
+            ChoosePages(*root);
+            if (!_pages.empty()) {
+                _pagesVarsVersion = CoreManager::GetUIVars().GetVersion();
+            }
             _variantBounds = _resolved.bounds;
             _variantsChosen = true;
             variantsChosen = true;

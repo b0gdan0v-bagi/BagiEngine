@@ -15,6 +15,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Time/Time.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIControl.h>
 #include <BECore/UI/UIDropdown.h>
@@ -614,6 +615,54 @@ namespace BECore::Tests {
     </components></node>
   </nodes></scene>
   <scene type="Scene" name="Empty"><nodes/></scene>
+)"
+                                           R"(  <scene type="Scene" name="Tabs"><nodes>
+    <node name="Meta"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="NavHeroes" x="10" y="10" width="100" height="56">
+            <components><component type="UIInputClicker" action="UIControlApiNav"/><component type="UIBadgeComponent" bind="uiApiBadge.heroes" kind="Count"/></components>
+          </element>
+          <element type="UISegmented" name="Bar" bind="uiApiTab" x="10" y="100" width="300" height="56" direction="Horizontal">
+            <children>
+              <element type="UIElement" name="TabHeroes" flex="1" height="56">
+                <components><component type="UIInputClicker" action="UIControlApiTab" value="heroes"/><component type="UIBadgeComponent" bind="uiApiBadge.heroes"/></components>
+              </element>
+              <element type="UIElement" name="TabShop" flex="1" height="56">
+                <components><component type="UIInputClicker" action="UIControlApiTab" value="shop"/></components>
+              </element>
+            </children>
+          </element>
+          <element type="UIPages" name="Pages" bind="uiApiTab" x="10" y="200" width="400" height="300">
+            <children>
+              <element type="UIElement" name="heroes" x="0" y="0" width="400" height="300">
+                <children>
+                  <element type="UIElement" name="Item" x="10" y="10" width="100" height="56">
+                    <components><component type="UIBadgeComponent" bind="uiApiBadge.heroes.mage" kind="Count"/></components>
+                  </element>
+                </children>
+              </element>
+              <element type="UIElement" name="shop" x="0" y="0" width="400" height="300">
+                <children>
+                  <element type="UIElement" name="Gold" x="10" y="10" width="200" height="40">
+                    <components><component type="UITextComponent" text="0"/><component type="UICounterComponent" bind="uiApiGold" duration="1"/></components>
+                  </element>
+                  <element type="UIElement" name="Buy" x="10" y="100" width="200" height="56">
+                    <components><component type="UIInputClicker" action="UIControlApiBuy"/></components>
+                    <children>
+                      <element type="UIElement" name="Price" x="0" y="0" width="200" height="56">
+                        <components><component type="UITextComponent" text="0"/><component type="UICounterComponent" bind="uiApiPrice"/></components>
+                      </element>
+                    </children>
+                  </element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
 </scenes></SceneManager>)";
 
         /// Counts the actions the buttons emit and the mouse events that reach game code
@@ -653,6 +702,21 @@ namespace BECore::Tests {
 
             Vector<PoolString> _actions;
             Vector<PoolString> _values;
+        };
+
+        /// An app's side of a tab bar: it sets the variable the segment's action names
+        class TabApp : public SubscriptionHolder {
+        public:
+            TabApp() {
+                Subscribe<InputEvents::ActionEvent, &TabApp::OnAction>(this);
+            }
+
+        private:
+            void OnAction(const InputEvents::ActionEvent& event) {
+                if (event.action == "UIControlApiTab"_intern) {
+                    CoreManager::GetUIVars().Set("uiApiTab"_intern, event.value.ToStringView());
+                }
+            }
         };
 
         /// The text of a number as the writer makes it (`1.0` stays a double, which `Format` would make `1`)
@@ -1546,6 +1610,89 @@ namespace BECore::Tests {
         ASSERT_TRUE(panel.IsValid());
         EXPECT_FALSE(BoolMember(FindElement(panel, "Left"), "selected"));
         EXPECT_TRUE(BoolMember(FindElement(panel, "Right"), "selected"));
+    }
+
+    TEST_F(UIControlApiTest, AClickOnATabShowsOnlyItsPageOnceTheAppSetTheVariable) {
+        CoreManager::GetUIVars().Set("uiApiTab"_intern, "heroes");
+        Show("Tabs");
+        const TabApp app;
+        const auto visible = [](const ControlReply& tree, StringView name) { return BoolMember(FindElement(FindCanvas(tree.Result(), "Meta"), name), "visible"); };
+        const ControlReply before = Call("ui_tree");
+        ASSERT_TRUE(before.IsOk()) << before.ErrorMessage();
+        const JsonView pages = FindElement(FindCanvas(before.Result(), "Meta"), "Pages");
+        EXPECT_EQ(StringMember(pages, "bind"), "uiApiTab");
+        EXPECT_EQ(StringMember(pages, "selectedValue"), "heroes");
+        EXPECT_TRUE(visible(before, "heroes"));
+        EXPECT_FALSE(visible(before, "shop"));
+
+        ASSERT_TRUE(Call("ui_click", Click("TabShop")).IsOk());
+        Show("Tabs");  // the "step"
+
+        const ControlReply after = Call("ui_tree");
+        ASSERT_TRUE(after.IsOk()) << after.ErrorMessage();
+        EXPECT_EQ(StringMember(FindElement(FindCanvas(after.Result(), "Meta"), "Pages"), "selectedValue"), "shop");
+        EXPECT_FALSE(visible(after, "heroes"));
+        EXPECT_FALSE(visible(after, "Item"));
+        EXPECT_TRUE(visible(after, "shop"));
+        EXPECT_TRUE(visible(after, "Gold"));
+    }
+
+    TEST_F(UIControlApiTest, ABadgeSetDeepIsCountedOnTheNavButtonTheTabAndTheItem) {
+        CoreManager::GetUIVars().Set("uiApiTab"_intern, "heroes");
+        Show("Tabs");
+        const auto badges = [this](double count) {
+            const ControlReply tree = Call("ui_tree");
+            ASSERT_TRUE(tree.IsOk()) << tree.ErrorMessage();
+            for (const char* name : {"NavHeroes", "TabHeroes", "Item"}) {
+                const JsonView badge = Member(FindElement(FindCanvas(tree.Result(), "Meta"), name), "badge");
+                ASSERT_TRUE(badge.IsValid()) << name;
+                EXPECT_EQ(NumberMember(badge, "count"), count) << name;
+            }
+            const JsonView item = Member(FindElement(FindCanvas(tree.Result(), "Meta"), "Item"), "badge");
+            EXPECT_EQ(StringMember(item, "bind"), "uiApiBadge.heroes.mage");
+            EXPECT_EQ(StringMember(item, "kind"), "Count");
+            EXPECT_FALSE(Member(FindElement(FindCanvas(tree.Result(), "Meta"), "TabShop"), "badge").IsValid());
+        };
+
+        CoreManager::GetUIVars().Set("uiApiBadge.heroes.mage.upgrade"_intern, 1);
+        badges(1.0);
+        CoreManager::GetUIVars().Remove("uiApiBadge.heroes.mage.upgrade"_intern);
+        badges(0.0);
+    }
+
+    TEST_F(UIControlApiTest, ACounterTellsTheNumberItShowsAndWhetherItStillRolls) {
+        CoreManager::GetTime().Reset();
+        CoreManager::GetUIVars().Set("uiApiTab"_intern, "shop");
+        CoreManager::GetUIVars().Set("uiApiGold"_intern, "100");
+        CoreManager::GetUIVars().Set("uiApiPrice"_intern, "5");
+        Show("Tabs");
+        const auto element = [](const ControlReply& tree, StringView name) { return FindElement(FindCanvas(tree.Result(), "Meta"), name); };
+        const auto frames = [this](int count) {
+            for (int i = 0; i < count; ++i) {
+                CoreManager::GetTime().Advance(0.25f);
+                Show("Tabs");
+            }
+        };
+
+        CoreManager::GetUIVars().Set("uiApiGold"_intern, "200");
+        frames(3);
+        const ControlReply rolling = Call("ui_tree");
+        ASSERT_TRUE(rolling.IsOk()) << rolling.ErrorMessage();
+        const JsonView counter = Member(element(rolling, "Gold"), "counter");
+        EXPECT_EQ(StringMember(counter, "bind"), "uiApiGold");
+        EXPECT_EQ(StringMember(counter, "target"), "200");
+        EXPECT_TRUE(BoolMember(counter, "rolling"));
+        const String shown = StringMember(element(rolling, "Gold"), "text");
+        EXPECT_NE(shown, "100");
+        EXPECT_NE(shown, "200");
+        EXPECT_EQ(StringMember(element(rolling, "Buy"), "text"), "5") << "the caption of a button is shown as its counter has it";
+
+        frames(4);
+        const ControlReply done = Call("ui_tree");
+        ASSERT_TRUE(done.IsOk()) << done.ErrorMessage();
+        EXPECT_FALSE(BoolMember(Member(element(done, "Gold"), "counter"), "rolling"));
+        EXPECT_EQ(StringMember(element(done, "Gold"), "text"), "200");
+        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UIControlApiTest, ADisabledGroupTakesTheClickAndEmitsNothing) {
