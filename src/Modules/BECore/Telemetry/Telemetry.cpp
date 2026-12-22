@@ -1,10 +1,15 @@
 #include "Telemetry.h"
 
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/Telemetry/TelemetryCrashReport.h>
 #include <BECore/Telemetry/TelemetryPageCrash.h>
+#include <BECore/Telemetry/TelemetryScrubber.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <Generated/TelemetryEvents.gen.hpp>
 #include <SDL3/SDL_filesystem.h>
@@ -25,6 +30,27 @@ namespace BECore {
                 AppendFormat(id, "{:08x}", static_cast<uint32_t>(device()));
             }
             return id;
+        }
+
+        /// The home folder of the user, which no text may name; empty where the system has none
+        StringView HomeFolder() {
+            const char* const home = SDL_GetUserFolder(SDL_FOLDER_HOME);
+            return home != nullptr ? StringView(home) : StringView();
+        }
+
+        /// Cuts @p text to at most @p maxBytes, at the end of a UTF-8 character
+        void CutAtCharacter(String& text, size_t maxBytes) {
+            if (text.size() <= maxBytes) {
+                return;
+            }
+            constexpr uint8_t kContinuationMask = 0xC0;
+            constexpr uint8_t kContinuationBits = 0x80;
+            size_t length = maxBytes;
+            // text[length] is the first byte left out: while it continues a character, the cut is inside one
+            while (length > 0 && (static_cast<uint8_t>(text[length]) & kContinuationMask) == kContinuationBits) {
+                --length;
+            }
+            text.resize(length);
         }
 
         /// What the drop of a piece adds to the count of what is lost
@@ -184,12 +210,12 @@ namespace BECore {
     }
 
     void Telemetry::RecordStoredCrashes() {
-        const char* const home = SDL_GetUserFolder(SDL_FOLDER_HOME);  // null where the system has none
+        const StringView home = HomeFolder();
         for (const TelemetryCrashFile& report : _spool.ListReports()) {
             const auto text = ReadTextFile(report.path, kMaxTelemetryCrashReportBytes);
             Optional<TelemetryCrash> crash;
             if (text) {
-                crash = ParseTelemetryCrashReport(*text, home != nullptr ? StringView(home) : StringView());
+                crash = ParseTelemetryCrashReport(*text, home);
             }
             if (!crash) {
                 LOG_WARNING("[Telemetry] removing {}: not a crash report", report.path.View());
@@ -213,17 +239,7 @@ namespace BECore {
 
     bool Telemetry::RecordCrash(TelemetryCrash& crash) {
         // A piece of its own, so that the report goes only once that piece is on the disk
-        Seal();
-        StartPiece();
-        const size_t room = _limits.pieceBytes > _piece.size() ? _limits.pieceBytes - _piece.size() : 0;
-        const auto format = [this, &crash] { return FormatLine(TelemetryCrash::GetStaticTypeName(), [&crash](JsonWriter& writer) { crash.WriteJson(writer); }); };
-        bool formatted = format();
-        while (formatted && _line.size() > room && Shorten(crash)) {
-            formatted = format();
-        }
-        if (formatted) {
-            AppendLine();
-        }
+        AppendAlone(TelemetryCrash::GetStaticTypeName(), [&crash](JsonWriter& writer) { crash.WriteJson(writer); }, [&crash] { return Shorten(crash); });
         // A record that is in no piece was dropped and counted: keeping its report would only bring it back
         if (_pieceEvents == 0) {
             return true;
@@ -283,6 +299,99 @@ namespace BECore {
 
     Telemetry::Clock::time_point Telemetry::Now() {
         return _clock ? _clock() : Clock::now();
+    }
+
+    TelemetryFeedbackDraft Telemetry::DraftFeedback() {
+        TelemetryFeedbackDraft draft;
+        if (!CanTakeFeedback()) {
+            return draft;
+        }
+        if (_logTail) {
+            draft.log = TelemetryLogTail::Copy();
+        }
+        draft.language = _language;
+        if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
+            if (const Scene* const scene = scenes->GetActiveScene()) {
+                draft.scene = scene->GetName();
+            }
+        }
+        if (_host) {
+            JsonWriter writer(draft.state);
+            if (!_host->WriteState(writer) || !writer.IsComplete()) {
+                draft.state.clear();
+            }
+        }
+        return draft;
+    }
+
+    bool Telemetry::SendFeedback(const TelemetryFeedbackDraft& draft, StringView text) {
+        const StringView written = AsciiText::TrimWhitespace(text);
+        if (!CanTakeFeedback() || written.empty()) {
+            return false;
+        }
+        const StringView home = HomeFolder();
+        TelemetryFeedback feedback{.text = ScrubTelemetryText(written, home), .scene = draft.scene, .language = draft.language};
+        CutAtCharacter(feedback.text, kMaxTelemetryFeedbackTextBytes);
+        feedback.log.reserve(draft.log.size());
+        for (const String& line : draft.log) {
+            feedback.log.push_back(ScrubTelemetryText(line, home));
+        }
+        AttachScreenshot(draft.screenshot, feedback.attachments);
+        const String state = ScrubTelemetryText(draft.state, home);
+        JsonTape tape;
+        if (state.size() <= _limits.attachmentBytes && tape.Parse(state)) {
+            AttachFile(kTelemetryStateName, {reinterpret_cast<const uint8_t*>(state.data()), state.size()}, feedback.attachments);
+        }
+        AppendAlone(
+            TelemetryFeedback::GetStaticTypeName(), [&feedback](JsonWriter& writer) { feedback.WriteJson(writer); },
+            [&feedback] {
+                if (feedback.log.empty()) {
+                    return false;
+                }
+                feedback.log.erase(feedback.log.begin());
+                return true;
+            });
+        if (_pieceEvents == 0) {
+            return false;
+        }
+        Seal();
+        return true;
+    }
+
+    void Telemetry::AttachFile(StringView name, Span<const uint8_t> bytes, Vector<TelemetryAttachment>& files) {
+        if (const Optional<uint32_t> index = Attach(bytes)) {
+            files.push_back(TelemetryAttachment{.name = String(name.data(), name.size()), .index = *index, .bytes = bytes.size()});
+        }
+    }
+
+    void Telemetry::AttachScreenshot(const PixelBuffer& image, Vector<TelemetryAttachment>& files) {
+        if (!_host || image.rgba.empty()) {
+            return;
+        }
+        for (const uint32_t side : {kTelemetryScreenshotSide, kTelemetrySmallScreenshotSide}) {
+            const Vector<uint8_t> png = _host->EncodePng(image, side);
+            if (png.empty()) {
+                return;
+            }
+            if (png.size() <= _limits.attachmentBytes) {
+                AttachFile(kTelemetryScreenshotName, {png.data(), png.size()}, files);
+                return;
+            }
+        }
+        LOG_WARNING("[Telemetry] the screenshot is left out: too large for an attachment at {} pixels too", kTelemetrySmallScreenshotSide);
+    }
+
+    void Telemetry::AppendAlone(StringView name, FunctionRef<void(JsonWriter&)> writeData, FunctionRef<bool()> shorten) {
+        Seal();
+        StartPiece();
+        const size_t room = _limits.pieceBytes > _piece.size() ? _limits.pieceBytes - _piece.size() : 0;
+        bool formatted = FormatLine(name, writeData);
+        while (formatted && _line.size() > room && shorten()) {
+            formatted = FormatLine(name, writeData);
+        }
+        if (formatted) {
+            AppendLine();
+        }
     }
 
     void Telemetry::SendRecord(StringView name, FunctionRef<void(JsonWriter&)> writeData) {

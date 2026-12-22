@@ -2,6 +2,7 @@
 
 #include <Application/ControlLinkPage.h>
 #include <Application/ReplayRequest.h>
+#include <Application/TelemetryHost.h>
 #include <Apps/AppManager.h>
 #include <Apps/ReplayControl.h>
 #include <BECore/Application/ApplicationConfig.h>
@@ -241,6 +242,7 @@ namespace BECore {
 
         // A run that a tool drives is no session of a player. Before the app, which opens the channel
         CoreManager::GetTelemetry().SetSuppressed(controlSettings->headless || manualClock || !controlSettings->replayPath.empty());
+        CoreManager::GetTelemetry().SetHost(MakeUnique<TelemetryHost>());
 
         // Before the first frame: the loop reads it from the start
         CoreManager::GetControlService().SetManualClock(manualClock);

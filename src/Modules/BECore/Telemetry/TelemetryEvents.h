@@ -76,4 +76,22 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<String> log;  // the oldest first; the oldest are cut when the record would not fit a piece
     };
 
+    /// A file that came with a feedback: the attachment piece `index` of the record's stream
+    struct TelemetryAttachment {
+        BE_EVENT(TelemetryAttachment)
+        BE_REFLECT_FIELD String name;
+        BE_REFLECT_FIELD uint32_t index = 0;
+        BE_REFLECT_FIELD uint64_t bytes = 0;
+    };
+
+    /// What a player reported from inside the app (Telemetry::SendFeedback)
+    struct TelemetryFeedback {
+        BE_EVENT(TelemetryFeedback)
+        BE_REFLECT_FIELD String text;       // the player's words
+        BE_REFLECT_FIELD PoolString scene;  // the active one when the player asked
+        BE_REFLECT_FIELD PoolString language;
+        BE_REFLECT_FIELD Vector<String> log;  // as TelemetryCrash::log
+        BE_REFLECT_FIELD Vector<TelemetryAttachment> attachments;
+    };
+
 }  // namespace BECore

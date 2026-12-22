@@ -1,10 +1,12 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/Telemetry/ITelemetryHost.h>
 #include <BECore/Telemetry/ITelemetryTransport.h>
 #include <BECore/Telemetry/TelemetryConsent.h>
 #include <BECore/Telemetry/TelemetryCrashHandler.h>
 #include <BECore/Telemetry/TelemetryEvents.h>
+#include <BECore/Telemetry/TelemetryFeedback.h>
 #include <BECore/Telemetry/TelemetryFrameTimes.h>
 #include <BECore/Telemetry/TelemetryLimits.h>
 #include <BECore/Telemetry/TelemetryLogTail.h>
@@ -107,6 +109,29 @@ namespace BECore {
          */
         Optional<uint32_t> Attach(Span<const uint8_t> bytes);
 
+        /// What a feedback takes from the program; without one it has no state and no picture. Kept over Open() and Close()
+        void SetHost(UniquePtr<ITelemetryHost> host) {
+            _host = std::move(host);
+        }
+
+        /// Whether SendFeedback() would take a text now: only while the channel records
+        [[nodiscard]] bool CanTakeFeedback() const {
+            return IsRecording();
+        }
+
+        /// The log tail, the app's state, the scene and the language of this moment, the screenshot left to the caller; empty while
+        /// no feedback can be taken
+        [[nodiscard]] TelemetryFeedbackDraft DraftFeedback();
+
+        /**
+         * @brief Records a TelemetryFeedback of @p text and @p draft, its screenshot and state as attachments ahead of it.
+         *
+         * Every text is scrubbed. The record is a piece of its own, sealed at once; a file over the limits is left out.
+         *
+         * @return false when nothing is taken: CanTakeFeedback() is false, or @p text has nothing but blanks
+         */
+        bool SendFeedback(const TelemetryFeedbackDraft& draft, StringView text);
+
         /// Where the sealed pieces go; without one they wait
         void SetTransport(UniquePtr<ITelemetryTransport> transport);
 
@@ -157,6 +182,12 @@ namespace BECore {
         void RecordStoredCrashes();
         /// Whether the report of @p crash may go: its piece is stored, or it can never be one
         [[nodiscard]] bool RecordCrash(TelemetryCrash& crash);
+        /// Puts the record into a piece of its own, still open; while it is too long for one, @p shorten takes something from the
+        /// record and says whether it could. A record that fits no piece is dropped and counted
+        void AppendAlone(StringView name, FunctionRef<void(JsonWriter&)> writeData, FunctionRef<bool()> shorten);
+        /// Attach(), and the file's entry in @p files when it was taken
+        void AttachFile(StringView name, Span<const uint8_t> bytes, Vector<TelemetryAttachment>& files);
+        void AttachScreenshot(const PixelBuffer& image, Vector<TelemetryAttachment>& files);
         /// Builds `_line`; false, counted as dropped, when the record cannot be written
         [[nodiscard]] bool FormatLine(StringView name, FunctionRef<void(JsonWriter&)> writeData);
         void AppendLine();
@@ -211,6 +242,7 @@ namespace BECore {
         size_t _attachmentBytes = 0;
         uint64_t _dropped = 0;
 
+        UniquePtr<ITelemetryHost> _host;
         UniquePtr<ITelemetryTransport> _transport;
         bool _posting = false;                // the front of _sealed is with the transport
         Clock::time_point _pollAt{};          // when a pending post is read again

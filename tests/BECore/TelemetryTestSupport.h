@@ -1,6 +1,8 @@
 #pragma once
 
+#include <BECore/Control/JsonWriter.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Telemetry/ITelemetryHost.h>
 #include <BECore/Telemetry/ITelemetryTransport.h>
 #include <BECore/Telemetry/Telemetry.h>
 #include <BECore/Types/Types.h>
@@ -50,6 +52,30 @@ namespace BECore::Tests {
         telemetry.SetTransport(std::move(transport));
         return fake;
     }
+
+    /// A program a test sets up: it offers `state` as its app's, and its pictures are as many bytes as the test says
+    class FakeTelemetryHost final : public ITelemetryHost {
+    public:
+        bool WriteState(JsonWriter& writer) override {
+            writer.BeginObject();
+            if (state.empty()) {
+                return false;
+            }
+            writer.Member("note", StringView(state));
+            writer.EndObject();
+            return true;
+        }
+
+        Vector<uint8_t> EncodePng(const PixelBuffer&, uint32_t maxSide) override {
+            sides.push_back(maxSide);
+            return Vector<uint8_t>(maxSide == kTelemetryScreenshotSide ? largeBytes : smallBytes, uint8_t{'p'});
+        }
+
+        String state;
+        size_t largeBytes = 32;
+        size_t smallBytes = 16;
+        Vector<uint32_t> sides;
+    };
 
     /// A clock a test moves by hand; it outlives the channel that reads it
     struct TelemetryTestClock {

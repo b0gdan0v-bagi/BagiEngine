@@ -16,7 +16,7 @@ CoreManager::GetTelemetry().Open({.directory = saveFolder, .app = "Name", .appVe
 
 | When | What the engine does |
 |------|----------------------|
-| `Application::Start` | `SetSuppressed` for `--headless`, `--replay` and the manual clock, before the app |
+| `Application::Start` | `SetSuppressed` for `--headless`, `--replay` and the manual clock, and `SetHost` ("Feedback"), before the app |
 | End of a frame | `RecordLoaded` with the first one (window, language, seconds since `Application::Start`), then `AddFrame` |
 | End of a frame, and between frames of an idle loop | `Update`, then `FrameDemand::WakeAt` of the next due time; while nothing waits, no frame is asked for |
 | `AppLifecycle::EnterBackground` | `EnterBackground()`, after the handlers of `EnterBackgroundEvent`: the summary, then what is recorded is stored |
@@ -37,13 +37,25 @@ A summary covers the whole run up to it, so a receiver takes the latest one of a
 
 ## What a record may hold
 
-A record is a `BE_EVENT`; its reflected fields become `data`. It leaves the device, so it holds no name, address, token, file path or text a person typed. The only identity is the install id, a random number made at the first grant. `TelemetryCrash` alone carries free text, the log lines and the stack of a failed run; so **an app logs nothing personal**.
+A record is a `BE_EVENT`; its reflected fields become `data`. It leaves the device, so it holds no name, address, token, file path or text a person typed. The only identity is the install id, a random number made at the first grant. Two records carry more: `TelemetryCrash` the log lines and the stack of a failed run, `TelemetryFeedback` the text the player typed and the log lines, with the state and the picture beside it, which show what the app shows. So **an app logs nothing personal, and its state (`IControllableApp::WriteState`) holds nothing personal**.
 
 ## The log tail and the scrubber
 
 While the channel records, with a folder or without one and in a page too, it holds a `TelemetryLogTail`: the last lines the frame flush delivered (`kTelemetryLogLines`, each cut to `kTelemetryLogLineBytes`). A deny or `Close()` forgets them, so nothing logged without consent is kept. The lines are the process's, since the crash handler reads them in a signal handler, so a second channel of one process gets none.
 
 Every text that may leave the device passes `ScrubTelemetryText`: the home folder becomes `~`, also where the cut of a line ends the text inside the folder's own name, and the value of a `token=`, in any case of letters, becomes `***`. A new text of a record goes through it too.
+
+## Feedback
+
+A feedback is what a player reports from inside the app, taken in two steps so that it shows what the player saw before a form covered it: `DraftFeedback()` (the log tail, the state, the active scene, the language; the caller adds the pixels), then `SendFeedback(draft, text)`. Nothing is taken unless `CanTakeFeedback()`.
+
+The files go first, each an attachment: `screenshot.png` (longer side `kTelemetryScreenshotSide`, else `kTelemetrySmallScreenshotSide`, else left out) and `state.json` (left out when over the limit or not whole JSON). Then the record, in a piece of its own sealed at once:
+
+| Record | `data` |
+|--------|--------|
+| `TelemetryFeedback` | `text` (scrubbed, cut to `kMaxTelemetryFeedbackTextBytes`), `scene`, `language`, `log` (the oldest lines give way until the record fits a piece), `attachments`: `name`, `index`, `bytes` of each file |
+
+The state and the picture come from an `ITelemetryHost` (`SetHost`): the engine's (`src/Application/TelemetryHost.cpp`) gives `WriteState` of the active controllable app and the engine's PNG encoder. The scrubber replaces text only: nothing is removed from a picture.
 
 ## The piece format
 
