@@ -90,6 +90,10 @@ namespace BECore {
 
         Subscribe<RenderEvents::RenderPresentEvent, &WebGpuRendererBackend::Present>(this);
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &WebGpuRendererBackend::Destroy>(this);
+        Subscribe<RenderEvents::ImGuiInitEvent, &WebGpuRendererBackend::OnImGuiInit>(this);
+        Subscribe<RenderEvents::ImGuiShutdownEvent, &WebGpuRendererBackend::ShutdownImGui>(this);
+        Subscribe<RenderEvents::ImGuiNewFrameEvent, &WebGpuRendererBackend::OnImGuiNewFrame>(this);
+        Subscribe<RenderEvents::ImGuiRenderEvent, &WebGpuRendererBackend::OnImGuiRender>(this);
 
         LOG_INFO("WebGpuRendererBackend: Initialized, {} x {}", _width, _height);
         return true;
@@ -159,6 +163,8 @@ namespace BECore {
             }
         }
         _readbacks.clear();
+        // Before the textures go, when nothing else has: ImGui's are among them
+        ShutdownImGui();
         // Before the device and the textures go: the painter holds pipelines and a texture of theirs
         _painter.Reset();
         // What was recorded is never submitted
@@ -208,6 +214,7 @@ namespace BECore {
             _inFrame = true;
             _backBufferWritten = false;
             _gpuDevice->BeginFrame();
+            _imgui.BeginFrame();
             eastl::erase_if(_readbacks, [](const IntrusivePtr<WebGpuReadback>& readback) { return readback->IsAnswered(); });
         }
         _frameClearColor = ColorToLinear(clearColor);
@@ -292,6 +299,7 @@ namespace BECore {
             _canvas.Present(encoder);
         }
         _gpuDevice->UploadFrameData(_queue.get());
+        _imgui.Upload(_queue.get());
         const WebGpuCommandBufferPtr commands(wgpuCommandEncoderFinish(encoder, nullptr));
         const WGPUCommandBuffer submitted = commands.get();
         wgpuQueueSubmit(_queue.get(), 1, &submitted);

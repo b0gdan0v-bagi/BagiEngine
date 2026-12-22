@@ -81,6 +81,10 @@ namespace BECore {
         /// Releases what the resources still alive own. Safe to repeat
         void Destroy();
 
+        /// The serial of the live image whose view is @p view, 0 when none has it. It only compares the address, so a view of a released image
+        /// is safe to ask about
+        [[nodiscard]] uint64_t FindSerial(WGPUTextureView view) const;
+
         /// Commands are being recorded that are not submitted yet. A destroyed texture fails the whole submit that names it, so until
         /// EndRecording() the texture of a released resource is kept
         void BeginRecording() {

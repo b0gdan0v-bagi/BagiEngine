@@ -12,7 +12,7 @@ C++ cannot wait for a browser's promise, so `web/webgpu_device.js` asks for the 
 
 ## Life
 
-`WebGpuRendererBackend` is chosen by `renderer="WebGpuRendererBackend"` of a page's `ApplicationConfig.xml`; no shipped config names it. It draws 2D and 3D, and no ImGui.
+`WebGpuRendererBackend` is chosen by `renderer="WebGpuRendererBackend"` of a page's `ApplicationConfig.xml`; no shipped config names it. It draws 2D, 3D and ImGui.
 
 - **Fallback:** `Initialize()` needs a device, the back buffer and then the canvas, in that order. A canvas that gave a `webgpu` context gives no WebGL one, so everything that can fail on a browser without WebGPU fails before the canvas is touched, with a warning and never an error line (that fails the browser smoke), and `SDL3ApplicationFabric` starts `fallbackRenderer="WebGlRendererBackend"`.
 - **Offscreen:** `InitializeOffscreen()` makes no surface, so tests can start and destroy it repeatedly on one page.
@@ -48,6 +48,14 @@ The `IGpuDevice` of the backend, from its start to `Destroy()`, with the whole c
 ## 2D draws
 
 `SubmitBatch()` hands the batch to `GpuPainter2D` over the device, inside a pass of the backend's own. The first 2D draw opens it on the output, which it loads; a back buffer nothing has drawn into in the frame starts from the frame's colour instead, and `Present()` clears one still untouched. A pass of the device, a target call and `Present()` end it. Inside a pass of the device a 2D draw is dropped and `SetRenderTarget()` does nothing; `UnsetRenderTarget()` still unbinds; each is logged once.
+
+## ImGui
+
+In a window the backend serves `RenderEvents::ImGui*Event` as the WebGL one does, with `ImGui_ImplSDL3` for the platform side and a renderer of its own (`WebGpuImGuiRenderer`), since no ImGui backend is vendored for WebGPU. It records into the back buffer's pass with the pipeline of `ImGui.slang`, its own rings and bind groups.
+
+- **Textures:** ImGui asks for them as it goes; they are `RGBA8Unorm`, whose texels are taken as they are. What `ImGui::Image` shows is the `WGPUTextureView` of an engine texture or target.
+- **A released texture** still named by a draw list: a submit that names a destroyed texture fails whole, so a command draws only a view that a live image of `WebGpuResources` has (compared by address, never dereferenced), else nothing.
+- `Destroy()` stops the renderer and the platform backend first, when nothing else has.
 
 ## Tests
 

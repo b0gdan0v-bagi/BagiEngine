@@ -39,6 +39,11 @@ namespace BECore {
         EndRecording();
     }
 
+    uint64_t WebGpuResources::FindSerial(WGPUTextureView view) const {
+        const auto found = std::find_if(_owners.begin(), _owners.end(), [view](const WebGpuOwnedImage* owner) { return owner->GetView() == view; });
+        return found != _owners.end() ? (*found)->GetSerial() : 0;
+    }
+
     void WebGpuResources::Release(WebGpuOwnedImage& owner) {
         owner._image.view.reset();
         if (_recording && owner._image.texture) {

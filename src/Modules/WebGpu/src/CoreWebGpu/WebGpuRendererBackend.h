@@ -11,6 +11,7 @@
 #include <BECore/Utils/PassKey.h>
 #include <CoreWebGpu/WebGpuCanvas.h>
 #include <CoreWebGpu/WebGpuDevice.h>
+#include <CoreWebGpu/WebGpuImGuiRenderer.h>
 #include <CoreWebGpu/WebGpuObjects.h>
 #include <CoreWebGpu/WebGpuReadback.h>
 #include <CoreWebGpu/WebGpuRenderTarget.h>
@@ -29,6 +30,8 @@ namespace BECore {
      * one it draws into a back buffer of its own, which RequestCapture() reads back; with a window Present() also draws it into the page's
      * canvas. A frame is BeginFrame() .. Present(): one command encoder, submitted by Present(). The passes of GetGpuDevice() and the 2D
      * draws are recorded into it in the order they are made. Main thread only.
+     *
+     * In a window it serves RenderEvents::ImGui*Event, with ImGui drawn into the back buffer.
      *
      * A page without a device fails the start before the canvas is touched, so that a fallback renderer can still take it.
      */
@@ -151,6 +154,11 @@ namespace BECore {
         // The pass of the 2D draws into the current output, opened by the first of them; false when none can be drawn
         [[nodiscard]] bool EnsureDrawPass();
         void EndDrawPass();
+        // The RenderEvents::ImGui*Event (WebGpuRendererBackendImGui.cpp)
+        void OnImGuiInit();
+        void OnImGuiNewFrame();
+        void OnImGuiRender();
+        void ShutdownImGui();
         [[nodiscard]] std::expected<WebGpuColorTarget, StringView> FindColorTarget(const PassDesc& desc) const;
         void MarkWritten(WebGpuRenderTarget* renderTarget) {
             if (renderTarget) {
@@ -173,6 +181,7 @@ namespace BECore {
         WebGpuResources _resources;
         IntrusivePtr<WebGpuDevice> _gpuDevice;
         GpuPainter2D _painter;
+        WebGpuImGuiRenderer _imgui;
         // The pass of the 2D draws, open until something else records into the frame's encoder
         WebGpuRenderPassPtr _drawPass;
         // No batch has been recorded into _drawPass, so the painter and the device know nothing of it

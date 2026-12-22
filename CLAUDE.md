@@ -24,7 +24,7 @@ ctest --preset macos-debug-all       # every test (build-project.md, "Tests")
 
 **Module order** (bottom → top; every module links `BECoreModule`, which provides the PCH):
 ```
-BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulkan / SdlGpu / WebGl → Apps → Rooms → RoomClient → RoomStore → RoomServer → Runtime (src/Application, src/Widgets) → app → executable
+BECore → Events → TaskSystem → Physics → RemoteControl → SDL → Vulkan / SdlGpu / WebGl / WebGpu → Apps → Rooms → RoomClient → RoomStore → RoomServer → Runtime (src/Application, src/Widgets) → app → executable
 ```
 `BECore` includes headers of Events, TaskSystem and the SDL3 **library** (input types, files), never of the SDL module or of any module above it. `LuauHost` (the Luau binding of `BECore/Scripting` and `ScriptComponent`) stands on `BECore` and Events; `be_link_engine` links it into every executable.
 
