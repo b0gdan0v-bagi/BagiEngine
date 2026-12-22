@@ -1,8 +1,8 @@
 #include <BECore/Assert/AssertEvent.h>
 #include <BECore/File/File.h>
-#include <BECore/Format/Format.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Telemetry/Telemetry.h>
+#include <BECore/Telemetry/TelemetryCrashReport.h>
 #include <BECore/TelemetryTestSupport.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/EngineVersion.h>
@@ -267,6 +267,18 @@ namespace BECore::Tests {
         EXPECT_TRUE(Holds(bytes, "\"stack\":[\"0 ~/game 0x1\"]")) << bytes.c_str();
         EXPECT_EQ(telemetry.GetDroppedCount(), 0u);
         EXPECT_TRUE(Reports().empty()) << "the text that is no report goes too";
+    }
+
+    // The shape the script "bagi-web-crash" of web/shell.html writes: no file name says which run it was of
+    TEST_F(TelemetryCrashTest, APagesReportNamesItsRunInTheText) {
+        const auto crash = ParseTelemetryCrashReport("kind: abort\nreason: stop\nstream: feed\nstarted: 1700000000\nimage: engine 0123456\nstack:\n    at f\nlog:\nstarted: 1", {});
+        ASSERT_TRUE(crash.has_value());
+        EXPECT_EQ(StringView(crash->stream), "feed");
+        EXPECT_EQ(crash->started, 1700000000);
+        EXPECT_EQ(StringView(crash->image), "engine 0123456");
+        ASSERT_EQ(crash->stack.size(), 1u);
+        ASSERT_EQ(crash->log.size(), 1u);
+        EXPECT_EQ(StringView(crash->log[0]), "started: 1");
     }
 
 #if !defined(SDL_PLATFORM_WINDOWS)

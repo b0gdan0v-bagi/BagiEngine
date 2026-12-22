@@ -60,6 +60,10 @@ namespace BECore {
                 crash.platform = Scrubbed(value, homeFolder);
             } else if (key == TelemetryCrashFormat::kImage) {
                 crash.image = Scrubbed(value, homeFolder);
+            } else if (key == TelemetryCrashFormat::kStream) {
+                crash.stream = Scrubbed(value, homeFolder);
+            } else if (key == TelemetryCrashFormat::kStarted) {
+                crash.started = StringUtils::ParseNumber<int64_t>(value).value_or(0);
             }
         }
 

@@ -1,8 +1,10 @@
 #include "Telemetry.h"
 
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
 #include <BECore/Telemetry/TelemetryCrashReport.h>
+#include <BECore/Telemetry/TelemetryPageCrash.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <Generated/TelemetryEvents.gen.hpp>
 #include <SDL3/SDL_filesystem.h>
@@ -62,6 +64,7 @@ namespace BECore {
         TelemetryState state = _spool.LoadState();
         _consent = state.consent;
         _install = std::move(state.install);
+        UpdatePageCrashes();
         if (_consent != TelemetryConsent::Granted) {
             _spool.RemovePieces();
             return;
@@ -110,6 +113,7 @@ namespace BECore {
             }
         }
         UpdateCrashHandler();
+        UpdatePageCrashes();
         RecordSessionStart();
     }
 
@@ -190,6 +194,13 @@ namespace BECore {
                 _spool.RemoveReport(report);
             }
         }
+        while (const Optional<String> text = Detail::OldestPageCrash()) {
+            Optional<TelemetryCrash> crash = ParseTelemetryCrashReport(*text, {});
+            // One whose piece is not on the disk stays for a later load, as a report file does
+            if ((crash && !RecordCrash(*crash)) || !Detail::RemoveOldestPageCrash()) {
+                break;
+            }
+        }
     }
 
     bool Telemetry::RecordCrash(TelemetryCrash& crash) {
@@ -220,6 +231,27 @@ namespace BECore {
             }
             _crashHandler = TelemetryCrashHandler::Install(setup, _assertSites);
         }
+    }
+
+    void Telemetry::UpdatePageCrashes() {
+        if (_suppressed) {
+            Detail::MutePageCrashes();
+            return;
+        }
+        if (_consent != TelemetryConsent::Granted || !_spool.HasFolder()) {
+            Detail::DisarmPageCrashes();
+            return;
+        }
+        String header;
+        const auto line = [&header](StringView key, const auto& value) { AppendFormat(header, "{}{}{}\n", key, TelemetryCrashFormat::kSeparator, value); };
+        line(TelemetryCrashFormat::kStream, StringView(_stream));
+        line(TelemetryCrashFormat::kStarted, _startedUnixSeconds);
+        line(TelemetryCrashFormat::kEngine, kEngineVersion);
+        line(TelemetryCrashFormat::kApp, StringView(_app));
+        line(TelemetryCrashFormat::kAppVersion, StringView(_appVersion));
+        line(TelemetryCrashFormat::kContentVersion, kContentVersion);
+        line(TelemetryCrashFormat::kPlatform, StringView(SDL_GetPlatform()));
+        Detail::ArmPageCrashes(header);
     }
 
     Telemetry::Clock::time_point Telemetry::Now() {

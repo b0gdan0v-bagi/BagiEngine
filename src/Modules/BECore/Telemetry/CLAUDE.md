@@ -88,7 +88,7 @@ While a channel is open, granted, not suppressed and has a folder, it holds a `T
 | macOS, iOS, Linux | `sigaction` for SEGV, ABRT, BUS, ILL, FPE and TRAP, then the previous action | `backtrace` with symbol names |
 | Android | the same | none |
 | Windows | `SetUnhandledExceptionFilter`, which then calls the previous filter; an `abort()` raises no exception | bare addresses |
-| Web | nothing | |
+| Web | the page's script, below | of the JavaScript error, or of the call of `abort`, where the browser gives one |
 
 A report is text: `kind` and `reason` lines, what was prepared at install (`engine`, `app`, `appVersion`, `contentVersion`, `platform`, `image` as the load address and the build identifier, by which a stack is read later), `stack:` with its lines, `log:` with the last lines the frame flush had delivered (`kTelemetryCrashLogLines`, each cut to `kTelemetryCrashLogLineBytes`).
 
@@ -96,7 +96,9 @@ A report is text: `kind` and `reason` lines, what was prepared at install (`engi
 
 **Failed assertions:** the same handler reports a failed `ASSERT` or `FATALERROR` (not an `EXPECT`) from any thread, so only a build that compiles them in has these reports. One report a site and at most `TelemetryAssertSites::kMaxSites` a run, whatever the consent did in between. It runs before `DebugBreakHandler`, so where that traps, the run leaves the assertion's report and the trap's.
 
-**Pickup:** the next `Open` that finds the consent granted turns each report into a `TelemetryCrash` record (`kind`: `signal`, `exception`, `assert` or `fatal`; `reason`; `stream` and `started` of the failed run; its build and `image`; `stack`; `log`) in a piece of its own, and removes the file once that piece is on the disk; a piece that cannot be written leaves the file for a later run. A record too long for a piece loses its oldest log lines, then its deepest frames.
+**In a page** a crashed module writes nothing, so the script `bagi-web-crash` of `web/shell.html` does (`TelemetryPageCrash.h` is the C++ side). While it is armed it keeps a report of an uncaught error, an unhandled rejection or an abort in `localStorage`, bounded in number and size, with `image` as the build's commits and `log` as the console's lines. The channel arms it while the consent is granted and it has a folder, disarms it (which forgets the reports) on any other consent, and mutes it when suppressed; `Close()` leaves it armed. The arming outlives the load, so a failure before the next `Open` is kept too, with no `stream` or build lines. A report is removed once its piece is in the folder, which the page writes to IndexedDB a moment later.
+
+**Pickup:** the next `Open` that finds the consent granted turns each report, of the folder and of the page, into a `TelemetryCrash` record (`kind`: `signal`, `exception`, `assert` or `fatal`; `reason`; `stream` and `started` of the failed run; its build and `image`; `stack`; `log`) in a piece of its own, and removes the report once that piece is on the disk; a piece that cannot be written leaves the report for a later run. A record too long for a piece loses its oldest log lines, then its deepest frames.
 
 ## Limits
 

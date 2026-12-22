@@ -143,7 +143,7 @@ namespace BECore {
         void SendRecord(StringView name, FunctionRef<void(JsonWriter&)> writeData);
         void RecordSessionStart();
         void RecordSessionSummary();
-        /// Turns every crash report of the folder into a stored piece and removes it
+        /// Turns every crash report of the folder and of the page into a stored piece and removes it
         void RecordStoredCrashes();
         /// Whether the report of @p crash may go: its piece is stored, or it can never be one
         [[nodiscard]] bool RecordCrash(TelemetryCrash& crash);
@@ -157,6 +157,8 @@ namespace BECore {
         void DropQueued();
         /// Keeps a crash handler exactly while the channel records into a folder
         void UpdateCrashHandler();
+        /// Tells the page whether to keep its failures. Its record outlives the run, so unlike the handler it does not follow Close()
+        void UpdatePageCrashes();
         void FinishPost(TelemetryPostResult result, Clock::time_point now);
         void RemoveSealed(size_t position);
 
