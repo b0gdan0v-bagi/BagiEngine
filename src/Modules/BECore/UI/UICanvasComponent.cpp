@@ -217,7 +217,7 @@ namespace BECore {
 
     bool UICanvasComponent::NeedsDrawListRebuild() const {
         // Every edit that changes the list reaches a layout run: a tree or component edit by Invalidate(), a popup by SyncPopups(), a transition by its Sync() or AdvanceTransitions()
-        // A list of items binds in place with no layout run; it counts the binds that changed what is visible
+        // A list of items binds and reorders its items in place with no layout run; it counts what changes the list
         return _drawListBuilds == 0 || _drawListRoot != _layout.root.Get() || _drawListLayoutRuns != _layout.GetLayoutRuns() || _drawListListRevision != _layout.GetListRevision();
     }
 

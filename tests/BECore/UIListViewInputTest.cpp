@@ -1,6 +1,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Time/Time.h>
+#include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICounterComponent.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIListView.h>
@@ -213,6 +214,40 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(List().GetOffset(), kMaxOffset);
         EXPECT_EQ(List().GetFirstShown() + List().GetShownChildren().size(), kCount);
         expectSame();
+    }
+
+    // A badge sticks out of its item, so an item drawn after the one below it covers that one's badge
+    TEST_F(UIListViewInputTest, AScrollKeepsTheDrawOrderOfTheItems) {
+        constexpr Color kPlate{40, 40, 40, 255};
+        constexpr Color kBadge{220, 50, 50, 255};  // the default of UIBadgeComponent
+        constexpr float kTolerance = 1.0f;         // the soft edge of a dot
+        List().children.front()->AddComponent<UIBadgeComponent>().bind = "listBadge"_intern;
+        CoreManager::GetUIVars().Set("listBadge"_intern, 1);
+        _canvas->Invalidate();
+        const auto is = [](const Color& color, const Color& other) { return color.r == other.r && color.g == other.g && color.b == other.b; };
+
+        // By one row and by several, both ways, then past the whole pool
+        for (const float offset : {0.0f, 100.0f, 300.0f, 200.0f, 0.0f, 5000.0f, 5100.0f}) {
+            SCOPED_TRACE(offset);
+            List().ScrollTo(offset);
+            Frame();
+
+            Vector<float> drawn;  // the top of each item plate and the middle of each badge, which is at its item's top
+            for (const DrawCall& call : _renderer->calls) {
+                if (is(call.color, kPlate)) {
+                    drawn.push_back(call.rect.y);
+                } else if (is(call.color, kBadge)) {
+                    drawn.push_back(call.rect.y + call.rect.h * 0.5f);
+                }
+            }
+            const size_t shown = List().GetShownChildren().size();
+            ASSERT_EQ(drawn.size(), 2 * shown);
+            const float top = static_cast<float>(List().GetFirstShown()) * kPitch - List().GetOffset();
+            for (size_t i = 0; i < drawn.size(); ++i) {
+                const size_t item = i / 2;  // each plate, then its badge, then the item below
+                EXPECT_NEAR(drawn[i], top + static_cast<float>(item) * kPitch, kTolerance) << "draw " << i;
+            }
+        }
     }
 
     TEST_F(UIListViewInputTest, ADragPastAnEndKeepsTheItemsOfThatEnd) {

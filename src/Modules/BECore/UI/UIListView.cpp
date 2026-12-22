@@ -238,7 +238,7 @@ namespace BECore {
         }
     }
 
-    void UIListView::ScrollToItem(size_t index, bool animated) {
+    void UIListView::BringItemToStart(size_t index, bool animated) {
         if (index >= _count || _metrics.columns == 0 || rect.IsEmpty()) {
             return;
         }
@@ -317,6 +317,7 @@ namespace BECore {
             const auto turn = static_cast<ptrdiff_t>(moved > 0 ? moved : shown + moved);
             eastl::rotate(_items.begin(), _items.begin() + turn, _items.begin() + shown);
             eastl::rotate(_slots.begin(), _slots.begin() + turn, _slots.begin() + shown);
+            ++_drawListRevision;  // a draw list holds the items in the order of the pool
         }
         for (uint32_t i = shown; i < _shownCount; ++i) {
             RemoveSubtree(*_items[i]);
@@ -330,7 +331,7 @@ namespace BECore {
             const uint32_t index = window.first + i;
             if (slot.index != index) {
                 if (RecycleSubtree(item)) {
-                    ++_visibilityRevision;
+                    ++_drawListRevision;
                 }
                 slot = {index, true};
             }
@@ -359,7 +360,7 @@ namespace BECore {
             _source->BindItem(index, item);
         }
         if (itemTemplate && ApplyTemplate(*itemTemplate, item)) {
-            ++_visibilityRevision;
+            ++_drawListRevision;
         }
     }
 

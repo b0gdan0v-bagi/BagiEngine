@@ -106,8 +106,11 @@ namespace BECore {
         /// the next frames of the canvas instead of at once
         void ScrollTo(float offset, bool animated = false);
 
-        /// Brings `children[index]` to the start of the view (behind the leading padding of a stack), cut as by `ScrollTo`. Nothing for an index past the end, a hidden child or a view with no rect
-        virtual void ScrollToItem(size_t index, bool animated = false);
+        /// Brings item `index` to the start of the view (behind the leading padding of a stack), cut as by `ScrollTo`; an item of a plain view is `children[index]`. Nothing for an index
+        /// past the end, a hidden child or a view with no rect
+        void ScrollToItem(size_t index, bool animated = false) {
+            BringItemToStart(index, animated);
+        }
 
         /// Whether a pointer or the wheel can move it and its motion goes on: it is shown, enabled and not locked by a transition
         [[nodiscard]] bool TakesScroll() const {
@@ -163,6 +166,9 @@ namespace BECore {
 
         /// Moves the laid-out content @p delta units along the axis, after the offset changed
         virtual void MoveContent(float delta);
+
+        /// What `ScrollToItem` does for this kind of view
+        virtual void BringItemToStart(size_t index, bool animated);
 
         /// Moves every laid-out rect of the subtree; a rect the layout cleared (a hidden element, a closed popup) stays cleared
         static void ShiftSubtree(UIElement& element, float deltaX, float deltaY);

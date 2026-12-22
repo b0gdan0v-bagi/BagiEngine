@@ -125,7 +125,7 @@ namespace BECore {
             return _layoutRuns;
         }
 
-        /// Moves when a list bound an item with other elements shown than before (`UIListView::GetVisibilityRevision`): with `GetLayoutRuns()` the key of a list of what is visible
+        /// Moves when a list changed what is drawn or in which order with no layout run (`UIListView::GetDrawListRevision`): with `GetLayoutRuns()` the key of a draw list
         [[nodiscard]] uint64_t GetListRevision() const;
 
         /// A point in render output pixels as a point of the canvas, using the layout of the last Update()

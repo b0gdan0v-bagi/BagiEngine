@@ -51,9 +51,6 @@ namespace BECore {
             return _metrics.columns;
         }
 
-        /// Computes the place from the index, so it needs no element of the item. Nothing for an index past the count
-        void ScrollToItem(size_t index, bool animated = false) override;
-
         /**
          * @brief The canvas asks at every look at its layout, once the list was laid out: binds the shown items again when the data moved (their state stays): the version of the source, or a
          * variable while there is no source or a `bind` whose tokens read them.
@@ -62,9 +59,9 @@ namespace BECore {
          */
         [[nodiscard]] bool Poll();
 
-        /// Moves when a bind shows or hides an element of an item, which a draw list made before does not know
-        [[nodiscard]] uint64_t GetVisibilityRevision() const {
-            return _visibilityRevision;
+        /// Moves when a draw list made before no longer fits: a bind showed or hid an element of an item, or the pool turned, so the items are drawn in another order
+        [[nodiscard]] uint64_t GetDrawListRevision() const {
+            return _drawListRevision;
         }
 
         /// The variants of the canvas ran: the template may differ from the one the items were made of
@@ -79,6 +76,8 @@ namespace BECore {
         [[nodiscard]] float MeasureContentExtent(Span<UIElement* const> visibleChildren) const override;
         /// The offset changed: the items that stay move with it, those that leave at one end come back at the other with their next index
         void MoveContent(float delta) override;
+        /// Computes the place from the index, so it needs no element of the item. Nothing for an index past the count
+        void BringItemToStart(size_t index, bool animated) override;
         /// One point per row
         void AppendSnapPoints(Span<UIElement* const> visibleChildren, Vector<float>& points) const override;
 
@@ -152,7 +151,7 @@ namespace BECore {
         Rect _contentBounds;
         Rect _fullBounds;
         DataVersion _version;  ///< when the shown items were last all bound
-        uint64_t _visibilityRevision = 0;
+        uint64_t _drawListRevision = 0;
         uint32_t _count = 0;
         uint32_t _first = 0;
         uint32_t _shownCount = 0;

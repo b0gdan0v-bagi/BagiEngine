@@ -88,3 +88,5 @@ An element of the pool serves one index after another, so two things are kept ap
 Another count, or another source, lays the canvas out again; a new index alone does not. So does a variant run, hence the editor's other device shapes can recycle the items of the live list.
 
 A scroll binds, lays out and hides only the items that got another index; the rest move to where their index is. Past what the source and the elements themselves allocate, it allocates nothing.
+
+**The items are drawn and hit in index order**, so what sticks out of an item (a badge, a shadow) lies the same whatever was scrolled before: a scroll that turns the pool makes the draw list again, with no layout of the canvas.

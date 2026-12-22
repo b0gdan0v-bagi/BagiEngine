@@ -172,7 +172,7 @@ namespace BECore {
         themes.Resolve(thumbColor);
     }
 
-    void UIScrollView::ScrollToItem(size_t index, bool animated) {
+    void UIScrollView::BringItemToStart(size_t index, bool animated) {
         if (index >= children.size() || !children[index]->active.visible || rect.IsEmpty()) {
             return;
         }

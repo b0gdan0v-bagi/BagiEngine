@@ -221,7 +221,7 @@ namespace BECore {
         uint64_t revision = 0;
         for (const auto& view : _scrollViews) {
             if (const UIListView* list = view->AsListView()) {
-                revision += list->GetVisibilityRevision();
+                revision += list->GetDrawListRevision();
             }
         }
         return revision;

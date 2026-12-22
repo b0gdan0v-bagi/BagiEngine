@@ -25,8 +25,9 @@ namespace BECore {
      * |--------|--------|--------|
      * | ui_tree  | none | {"scene", "canvases": [Canvas]} |
      * | ui_click | {"name": element name, "canvas": node name (optional), "index": item of a list (optional), "at": 0..1 (optional)} | {"clicked", "canvas", "x", "y", "consumed", "takenBy",
-     * "action"?, "value"?}; errors `no_scene`, `not_found`, `not_clickable`, `invalid_params`, `no_active_app` (`FailClickWhileEditing`) | | ui_type  | {"name"?, "canvas"?, "index"?, "clear"?: bool,
-     * "text"?, "keys"?: [key name]} | {"canvas", "element", "focused", "text"}; errors `no_scene`, `not_found`, `not_clickable`, `not_text_field`, `no_focus`, `invalid_params` |
+     * "action"?, "value"?}; errors `no_scene`, `not_found`, `not_clickable`, `invalid_params`, `no_active_app` (`FailClickWhileEditing`) |
+     * | ui_type  | {"name"?, "canvas"?, "index"?, "clear"?: bool, "text"?, "keys"?: [key name]} | {"canvas", "element", "focused", "text"}; errors `no_scene`, `not_found`, `not_clickable`,
+     * `not_text_field`, `no_focus`, `invalid_params` |
      *
      * Canvas: {"node", "space", "visible", "modal", "inputEnabled", "takesInput", "inputOrder", "laidOut"} and, once laid out, "scale" (output pixels per UI
      * unit), "bounds", "safeBounds", "contentBounds" (rects in UI units), "elements" (the tree) and "issues" (the layout validator's findings: {"kind",
