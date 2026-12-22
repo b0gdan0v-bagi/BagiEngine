@@ -99,6 +99,7 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<IntrusivePtr<UIElement>> _elements;
         BE_REFLECT_FIELD Vector<UIVariant> _variants;
 
+        void DropNestedDefaults(pugi::xml_node fields) const override;
         void Initialize() override;
         void OnAttached() override;
         void OnPropertyWritten(StringView field) override;

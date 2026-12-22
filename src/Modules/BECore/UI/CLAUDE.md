@@ -89,7 +89,7 @@ The pure parts of these tools (`UIRectEdit`, `UIAnchorPresets`, `UIPreview*`, `U
 
 `UIFileDocument` (an `XmlFileDocument`, `BECore/Widgets/`): a `.ui.xml` edited by property path, with no canvas (`control-document-api.md`).
 
-- A save patches what changed: fields, and elements and components added or taken out. Comments, attribute order, explicit defaults, unknown attributes and what does not load (`enabled="false"`, a second component of a type) stay, and the layout where `XmlLayoutMerge` can carry it.
+- A save patches what changed: fields, and elements and components added or taken out; a new one is written without its defaults. Comments, attribute order, explicit defaults, unknown attributes and what does not load (`enabled="false"`, a second component of a type) stay, and the layout where `XmlLayoutMerge` can carry it.
 - It is never rewritten whole, which would lose those: a patch that does not load as the document is `save_failed`.
 - `Put` and the list methods change nothing when the result does not read strictly.
 - A file that loads with an error is `not_editable`: no patch of it could be checked.

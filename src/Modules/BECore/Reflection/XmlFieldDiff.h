@@ -35,6 +35,9 @@ namespace BECore::XmlFieldDiff {
     /// The field @p name of the element @p fields; an empty Field when it has none
     Field ReadField(pugi::xml_node fields, const char* name);
 
+    /// Whether a factory list loads @p element of a file: one that is switched off (`enabled="false"`) is skipped
+    bool LoadsAsListElement(pugi::xml_node element);
+
     /// The names of the fields of both elements, each once, those of @p current first
     Vector<String> FieldNames(pugi::xml_node current, pugi::xml_node base);
 
@@ -71,12 +74,15 @@ namespace BECore::XmlFieldDiff {
      * - A differing field is replaced whole where it stands, and its other spelling (attribute or element of the name) is removed.
      * - A field that @p current no longer writes (an emptied Optional) is removed, so the loader keeps the owner's default: a type
      *   that must load an emptied list under a filled default has to write the empty list.
+     * - A factory list (every element says its class in `type`) is edited by PatchListRuns, at any length: the elements are paired by
+     *   what they say, then by class and `name`, and the elements of @p target that do not load stay where they are. It takes the next
+     *   rule's way, or the last one's, when the elements of @p target that load are not as many as those of @p base.
      * - A list of unchanged length (as XML shows one: no attributes, elements of one name, so a nested object with one object member
      *   too) is patched element by element with these rules when the n-th element of @p target loads as the n-th of @p base: the
      *   same number of them and, in a map, the same keys in the same order. An element whose `type` or `index` differs is replaced
      *   whole, because what it leaves out would load as the defaults of the other type.
      * - Any other differing list is written anew, and its elements take the name of the first old one where the loader reads every
-     *   name. Elements of @p target that the object does not hold (a disabled one of a factory list) go with the old list.
+     *   name. Elements of @p target that the object does not hold go with the old list.
      *
      * @param current,base The elements that hold the fields, as for AppendChangedFields
      */

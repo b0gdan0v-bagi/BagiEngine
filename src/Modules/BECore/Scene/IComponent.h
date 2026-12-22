@@ -6,6 +6,10 @@
 #include <Events/SubscriptionHolder.h>
 #include <type_traits>
 
+namespace pugi {
+    class xml_node;
+}
+
 namespace BECore {
 
     class ComponentProblems;
@@ -82,6 +86,13 @@ namespace BECore {
         virtual bool IsFieldSaved(StringView /*field*/) const {
             return true;
         }
+
+        /**
+         * @brief Takes out of @p fields, what a save that leaves out defaults writes for this component, the defaults of the objects inside its fields
+         *
+         * The component's own fields that are defaults are left out before the call; one that holds objects of a factory overrides it.
+         */
+        virtual void DropNestedDefaults(pugi::xml_node /*fields*/) const {}
 
         /**
          * @brief Draw this component. Called once per frame while its scene is the active one, in the draw order of Scene::Draw().

@@ -10,6 +10,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIDocument.h>
+#include <BECore/UI/UIElementDefaults.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
@@ -131,6 +132,12 @@ namespace BECore {
         _textFocus.Check();  // after Invalidate(), so the field is searched in the new tree
         CoreManager::GetFrameDemand().Request();
         return true;
+    }
+
+    void UICanvasComponent::DropNestedDefaults(pugi::xml_node fields) const {
+        for (const pugi::xml_node element : fields.child("elements").children()) {
+            DropDefaultElementFields(element);
+        }
     }
 
     void UICanvasComponent::Initialize() {

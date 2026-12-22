@@ -114,7 +114,12 @@ namespace BECore {
                 return {};
             }
             const pugi::xml_node list = owner.child(kChildrenElementName.data());
-            return list || !make ? list : owner.append_child(kChildrenElementName.data());
+            if (list || !make) {
+                return list;
+            }
+            // A save writes the children of an element ahead of its components, the other way round than of a node
+            const pugi::xml_node components = owner.child(kComponentsElementName.data());
+            return components ? owner.insert_child_before(kChildrenElementName.data(), components) : owner.append_child(kChildrenElementName.data());
         }
 
         String PathText(Span<const PoolString> names) {
@@ -255,9 +260,7 @@ namespace BECore {
         }
         pugi::xml_node list = element.parent();
         list.remove_child(element);
-        if (!list.first_child() && list.parent() == canvas) {
-            canvas.remove_child(list);
-        }
+        DropIfEmpty(list.parent(), list.name());
         return {};
     }
 
@@ -292,6 +295,7 @@ namespace BECore {
             return std::unexpected(Format("the element '{}' holds no component of the class '{}'", PathText(names), type));
         }
         list.remove_child(found.element);
+        DropIfEmpty(element, kComponentsElementName);
         return {};
     }
 
