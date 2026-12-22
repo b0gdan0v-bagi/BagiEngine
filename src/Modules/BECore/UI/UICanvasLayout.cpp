@@ -29,26 +29,12 @@ namespace BECore {
             return inside && accept(element) ? &element : nullptr;
         }
 
-        /// The part of @p rect inside @p cut; the zero rect when there is none
-        Rect Intersect(const Rect& rect, const Rect& cut) {
-            const float left = std::max(rect.x, cut.x);
-            const float top = std::max(rect.y, cut.y);
-            const float right = std::min(rect.x + rect.w, cut.x + cut.w);
-            const float bottom = std::min(rect.y + rect.h, cut.y + cut.h);
-            return right > left && bottom > top ? Rect{left, top, right - left, bottom - top} : Rect{};
-        }
-
         /// The rect of @p searched cut by @p cut and by the clipping elements between @p element and it; nothing when it is not below @p element
         Optional<Rect> FindVisibleRect(const UIElement& element, const UIElement& searched, const Optional<Rect>& cut) {
             if (&element == &searched) {
-                return cut ? Intersect(element.rect, *cut) : element.rect;
+                return UICanvasLayout::CutRect(element.rect, cut);
             }
-            Optional<Rect> below = cut;
-            if (element.HasPopupChildren()) {
-                below.reset();  // a popup is drawn over the whole tree
-            } else if (element.ClipsChildren()) {
-                below = cut ? Intersect(element.rect, *cut) : element.rect;
-            }
+            const Optional<Rect> below = UICanvasLayout::CutBelow(element, cut);
             for (const auto& child : element.children) {
                 if (const Optional<Rect> found = FindVisibleRect(*child, searched, below)) {
                     return found;
@@ -327,6 +313,24 @@ namespace BECore {
         const UIElement* canvasRoot = root.Get();
         return FindTopmost(*this, canvasX, canvasY,
                            [canvasRoot](const UIElement& element) { return &element != canvasRoot && (element.IsHitTestable() || element.color.a > 0 || !element.components.empty()); });
+    }
+
+    Rect UICanvasLayout::CutRect(const Rect& rect, const Optional<Rect>& cut) {
+        if (!cut) {
+            return rect;
+        }
+        const float left = std::max(rect.x, cut->x);
+        const float top = std::max(rect.y, cut->y);
+        const float right = std::min(rect.x + rect.w, cut->x + cut->w);
+        const float bottom = std::min(rect.y + rect.h, cut->y + cut->h);
+        return right > left && bottom > top ? Rect{left, top, right - left, bottom - top} : Rect{};
+    }
+
+    Optional<Rect> UICanvasLayout::CutBelow(const UIElement& element, const Optional<Rect>& cut) {
+        if (element.HasPopupChildren()) {
+            return {};  // a popup is drawn over the whole tree
+        }
+        return element.ClipsChildren() ? Optional<Rect>{CutRect(element.rect, cut)} : cut;
     }
 
     Rect UICanvasLayout::VisibleRect(const UIElement& element) const {

@@ -144,6 +144,11 @@ namespace BECore {
          */
         [[nodiscard]] Rect VisibleRect(const UIElement& element) const;
 
+        /// The two steps of `VisibleRect`, for a walk of the tree that carries the clip along: what @p cut leaves of @p rect (the zero rect when nothing; no cut leaves all of it), and the
+        /// cut the children of @p element are in when the element is in @p cut
+        [[nodiscard]] static Rect CutRect(const Rect& rect, const Optional<Rect>& cut);
+        [[nodiscard]] static Optional<Rect> CutBelow(const UIElement& element, const Optional<Rect>& cut);
+
         /// Calls @p visit for each element with `HasPopupChildren()` that is open, in tree order; only visible ones, and a popup inside the children of another is not looked for.
         /// Allocates nothing. @p visit may call `ClosePopup()` on the element it is given (the walk has read the flag and does not enter it); nothing else may change the tree inside one
         void ForEachOpenPopup(FunctionRef<void(UIElement&)> visit) const;

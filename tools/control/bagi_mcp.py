@@ -392,6 +392,8 @@ def ui_tree() -> dict[str, Any]:
     name. An element deeper than 100 levels has `truncated` and no children.
     A text field has text (its value), bind, action, disabled, focused, caret (in code points) and anchor (with a selection), and composition,
     placeholder and maxLength when set.
+    A scroll view (type UIScrollView) has scroll: {axis, offset, maxOffset, contentExtent, viewExtent, moving, snap}; an element cut away whole by it
+    has clipped: true. ui_click refuses such an element: turn wheel_at over the view, step and ask again.
     Not shown: the documents of RmlUi screens.
     """
     return session.call("ui_tree")
