@@ -114,6 +114,7 @@ EDITOR_RUN_TOOLS = (
     "ui_click",
     "ui_type",
     "click_at",
+    "drag_at",
     "scene_click",
     "scene_pick",
     "key_down",

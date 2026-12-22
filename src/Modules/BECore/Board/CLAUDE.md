@@ -85,7 +85,7 @@ A bindings document (`Bindings/CLAUDE.md`) is all that stands between a model an
 
 ## Seeing the state
 
-The control method `board_state` (`BoardControl.h`; the shape is in `BoardControlAnswers.h`) tells for every board of the active scene its zones and the items it shows, placed in scene units, so a client taps one with `click_at` in `space: scene`. It reads what the board was shown, so what an app keeps out of its view is nowhere in it. There is no method that drags: the control API has no pointer drag, so drags are tried in gtest.
+The control method `board_state` (`BoardControl.h`; the shape is in `BoardControlAnswers.h`) tells for every board of the active scene its zones and the items it shows, placed in scene units, so a client taps one with `click_at` in `space: scene`. It reads what the board was shown, so what an app keeps out of its view is nowhere in it. A drag is `drag_at` between two such places.
 
 ## Edit-mode preview
 

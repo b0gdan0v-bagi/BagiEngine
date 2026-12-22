@@ -497,6 +497,14 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("click_at", bagi_mcp.given(x=x, y=y, space=space, button=button))
 
     @reports_refusals
+    def drag_at(x: float, y: float, to_x: float, to_y: float, space: str | None = None) -> dict[str, Any]:
+        """Drags from one point of the running app to another, as a person drags a slider or a piece. Refused while the scenes are edited.
+
+        space as in click_at.
+        """
+        return call("drag_at", bagi_mcp.given(x=x, y=y, toX=to_x, toY=to_y, space=space))
+
+    @reports_refusals
     def key_down(key: str) -> dict[str, Any]:
         """Holds a key of the running app, as the keyboard does, until key_up. key: an SDL scancode name, such as "Space", "Left" or "A". Refused while the scenes are edited."""
         return call("key_down", {"key": key})
@@ -532,7 +540,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, status, screenshot, audio_state, ui_tree, ui_click, ui_type, click_at, scene_click, scene_pick, key_down, key_up, input_action, input_state, log_mark, log_since)
+    run = (play, stop, step, status, screenshot, audio_state, ui_tree, ui_click, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

@@ -73,7 +73,7 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_remove_node": Text("Removes a node and what is below it."),
     "scene_move_node": Text("Moves a node below another.", {"parent": "path or id; null is the scene root", "index": CHILD_INDEX}),
-    "scene_rename_node": Text("Renames a node; a path through the old name may then mean another node."),
+    "scene_rename_node": Text("Renames a node; its path changes."),
     "scene_duplicate_node": Text(
         "Copies a node with all below it and answers the copy.",
         next="scene_set or scene_rename_node changes the copy.",
@@ -103,7 +103,7 @@ TEXTS: dict[str, Text] = {
     ),
     "undo": Text("Undoes steps of the scene's history, or of a document's."),
     "redo": Text("Redoes undone steps of the scene's history, or of a document's."),
-    "history": Text("Lists the newest history steps of the scene, or of a document.", {"limit": "default 50"}),
+    "history": Text("Lists the newest history steps of the scene, or of a document."),
     "scene_save": Text("Writes the active scene to its file."),
     "content_validate": Text(
         "Checks the scene, a document or the whole project; writes nothing.",
@@ -115,7 +115,6 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_open": Text(
         "Opens a content file; the answered `id` is the `document` of the doc tools.",
-        {"path": "as doc_list gives it"},
         next="The row's id is the `document` of doc_get and doc_set.",
     ),
     "doc_get": Text("Reads one value of a document.", {"node": DOC_NODE}),
@@ -128,15 +127,10 @@ TEXTS: dict[str, Text] = {
         "Adds an element to a list of a document.",
         {
             "path": DOC_LIST_PATH,
-            "at": "position from 0; none: the end",
-            "type": "class, for a list of several",
             "value": "as a file holds it; none: a default one",
         },
     ),
-    "doc_list_remove": Text(
-        "Removes an element of a list of a document.",
-        {"at": "position from 0"},
-    ),
+    "doc_list_remove": Text("Removes an element of a list of a document."),
     "doc_snapshot": Text("Reads a document, or what an address names, as JSON."),
     "doc_save": Text("Writes a document's unsaved edits to its file."),
     "list_types": Text(
@@ -172,7 +166,6 @@ TEXTS: dict[str, Text] = {
     ),
     "asset_delete": Text(
         "Deletes a file of assets/ for good: only one you made or were told to remove.",
-        {"path": "assets/..."},
     ),
     "model_check": Text("Checks a .glb with the engine's import; imports nothing.", {"source": "absolute path, or assets/..."}),
     "editor_commands": Text(
@@ -215,6 +208,7 @@ TEXTS: dict[str, Text] = {
         "Clicks a point of the playing app.",
         {"space": "output (default, as outputRect) or scene units", "button": "left (default), right or middle"},
     ),
+    "drag_at": Text("Drags from x, y to to_x, to_y in the playing app, as click_at's points."),
     "scene_click": Text("Clicks a 3D node of the playing app by name."),
     "scene_pick": Text("Names the node under a point of viewport_screenshot: x, y from 0 to 1, from its top left."),
     "key_down": Text("Holds a key of the playing app until key_up.", {"key": "Space, Left, A"}),

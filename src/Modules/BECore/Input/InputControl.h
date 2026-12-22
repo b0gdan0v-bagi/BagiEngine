@@ -14,8 +14,8 @@ namespace BECore {
     class IUIInputHandler;
     class UIInput;
 
-    /// The pointer id of a click made over the control API (`click_at`, `ui_click`): an id no real mouse has (SDL numbers mice from 1), so a handler that tells pointers apart sees one pointer of its
-    /// own
+    /// The pointer id of a click or a drag made over the control API (`click_at`, `ui_click`, `drag_at`): an id no real mouse has (SDL numbers mice from 1), so a handler that tells pointers apart
+    /// sees one pointer of its own
     inline constexpr uint32_t kControlPointerId = 0;
 
     /// The word that the `takenBy` of every click by name (`ui_click`, `scene_click`) has for a press no handler took
@@ -50,7 +50,7 @@ namespace BECore {
     bool WheelOutputPoint(UIInput& input, float x, float y, float dx, float dy, bool flipped, uint32_t which);
 
     /**
-     * @brief Registers the control API methods `click_at` and `wheel_at`.
+     * @brief Registers the control API methods `click_at`, `drag_at` and `wheel_at`.
      *
      * `click_at`: a click at a point, through `UIInput`, with no element name.
      *
@@ -63,6 +63,14 @@ namespace BECore {
      * (`step` a frame first; `no_scene` when there is none). A number that is not finite, or outside +-kMaxClickCoordinate, is `invalid_params`, checked before
      * anything is pressed. "consumed" says whether a handler took the press: a scene target (`ClickableComponent`, a game's `PointerTargetComponent`) or a
      * canvas. A press that nobody takes reaches game code as the raw mouse events. The answer comes after the click.
+     *
+     * | Method | Params | Result |
+     * |--------|--------|--------|
+     * | drag_at | {"x", "y", "toX", "toY": numbers; "space"?, "button"?, "which"? as `click_at`} | {"x", "y", "toX", "toY", "outputX", "outputY", "outputToX", "outputToY", "consumed"}; errors as
+     * `click_at` |
+     *
+     * A press at (x, y), equal moves with the button held to (toX, toY) and a release there, all in one call and no frame between: a slider follows the moves, a scene target
+     * gets its press, drags and release, app code gets the raw events of a press nobody took. Every param is checked before anything is pressed. "consumed" is of the press.
      *
      * | Method | Params | Result |
      * |--------|--------|--------|

@@ -548,6 +548,16 @@ Moves the pointer to a point of the playing app, presses and releases, and answe
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params`, `no_active_app` while the scenes are edited.
 
+## drag_at
+<!-- keywords: drag_at, drag, slider, drag a piece, press move release, swipe -->
+
+Presses at (`x`, `y`) of the playing app, moves with the button held to (`to_x`, `to_y`) and releases there, as a person drags: `{x, y, toX, toY, outputX, outputY, outputToX, outputToY, consumed}`.
+
+- The points and `space` are those of `click_at`. A slider takes the values along the way and ends at that of the end point (its `outputRect` of `ui_tree()` gives the two points); a scene target gets the press, drags and release; app code gets the raw mouse events of a press nobody took.
+- The whole drag is one call with no frame between the moves: `step()` afterwards, then look.
+- `consumed` says whether a canvas or a pointer target took the press.
+- Errors: `invalid_params` (nothing is pressed), `no_active_app` while the scenes are edited, `no_scene` for `space` "scene" with no scene.
+
 ## scene_click
 <!-- keywords: scene_click, click a 3d node, 3d click, mesh, model, clickable 3d -->
 

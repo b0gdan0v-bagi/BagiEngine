@@ -2,6 +2,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/InputControl.h>
+#include <BECore/PointerTargetComponentTest.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/SceneManager.h>
@@ -9,6 +10,9 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/UIInputEvents.h>
 #include <Events/InputEvents.h>
 #include <Events/SDLEvents.h>
 #include <gtest/gtest.h>
@@ -57,6 +61,25 @@ namespace BECore::Tests {
       </components></node>
     </children></node>
   </nodes></scene>
+  <scene type="Scene" name="Drag"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="Volume" x="100" y="10" width="300" height="56">
+            <components>
+              <component type="UIInputClicker" stateLook="false"/>
+              <component type="UISliderComponent" bind="dragAtVolume" action="DragAtSlider" minValue="0" maxValue="1" step="0.1"/>
+            </components>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+    <node name="Piece"><components>
+      <component type="TransformComponent" x="100" y="300"/>
+      <component type="RectComponent" width="200" height="100"/>
+      <component type="PointerTargetTestComponent"/>
+    </components></node>
+  </nodes></scene>
 </scenes></SceneManager>)";
 
         /// Counts the actions and the raw presses that reach game code
@@ -65,6 +88,8 @@ namespace BECore::Tests {
             Recorder() {
                 Subscribe<InputEvents::ActionEvent, &Recorder::OnAction>(this);
                 Subscribe<SDLEvents::MouseButtonDownEvent, &Recorder::OnDown>(this);
+                Subscribe<SDLEvents::MouseButtonUpEvent, &Recorder::OnUp>(this);
+                Subscribe<SDLEvents::MouseMotionEvent, &Recorder::OnMotion>(this);
             }
 
             int Count(const char* action) const {
@@ -75,6 +100,9 @@ namespace BECore::Tests {
             }
 
             int downs = 0;
+            int ups = 0;
+            float heldDx = 0.0f;  ///< the relative motion made with a button held
+            float heldDy = 0.0f;
             uint8_t lastButton = 0;
             uint32_t lastWhich = 0;
 
@@ -86,6 +114,15 @@ namespace BECore::Tests {
                 ++downs;
                 lastButton = event.button.button;
                 lastWhich = event.button.which;
+            }
+            void OnUp(const SDLEvents::MouseButtonUpEvent&) {
+                ++ups;
+            }
+            void OnMotion(const SDLEvents::MouseMotionEvent& event) {
+                if (event.motion.state != 0) {
+                    heldDx += event.motion.xrel;
+                    heldDy += event.motion.yrel;
+                }
             }
 
             Vector<PoolString> _actions;
@@ -129,6 +166,10 @@ namespace BECore::Tests {
         void Show(const char* sceneName) {
             _manager->SetActiveScene(PoolString::Intern(sceneName));
             _manager->DrawAll();
+        }
+
+        ControlReply Drag(StringView paramsText) {
+            return CallControlText(_service, ++_nextId, "drag_at", paramsText);
         }
 
         /// One request whose params are the text as written: a value no `double` can hold (`1e999`), an escaped key or value and a null stand in the text
@@ -299,6 +340,73 @@ namespace BECore::Tests {
         ASSERT_TRUE(Call(R"({"x":10,"y":10,"button":"r\u0069ght","which":-0})").IsOk());
         EXPECT_EQ(recorder.lastButton, SDL_BUTTON_RIGHT) << "an escape in a string value is decoded";
         EXPECT_EQ(recorder.lastWhich, 0u) << "-0 is the pointer 0";
+    }
+
+    TEST_F(ClickAtControlTest, ADragSlidesASliderThroughTheValuesToTheOneOfTheEndPoint) {
+        Show("Drag");
+        ActionLog actions;
+
+        const ControlReply response = Drag(R"({"x":100,"y":38,"toX":250,"toY":38})");
+
+        ASSERT_TRUE(response.IsOk()) << response.ErrorMessage().c_str();
+        EXPECT_TRUE(Consumed(response));
+        EXPECT_GT(actions.Count("DragAtSlider"), 2u) << "the value follows the moves, not the ends alone";
+        EXPECT_EQ(actions.Values("DragAtSlider").substr(0, 2), "0 ");
+        EXPECT_EQ(actions.LastValue(), "0.5"_intern);
+    }
+
+    TEST_F(ClickAtControlTest, ASceneTargetGetsThePressTheDragsAndTheReleaseAtTheEndPoint) {
+        Show("Drag");
+        TargetScript script;
+        SceneNode* piece = FindNodeBelow(_manager->GetActiveScene()->GetRootNode(), "Piece");
+        Require(Require(piece).GetComponent<PointerTargetTestComponent>()).script = &script;
+
+        const ControlReply response = Drag(R"({"x":150,"y":350,"toX":600,"toY":500})");
+
+        EXPECT_TRUE(Consumed(response));
+        EXPECT_EQ(script.Count(TargetCall::Press), 1u);
+        EXPECT_GT(script.Count(TargetCall::Drag), 1u);
+        EXPECT_EQ(script.Count(TargetCall::Release), 1u);
+        const TargetRecord& release = Back(script.log);
+        EXPECT_EQ(release.call, TargetCall::Release);
+        EXPECT_EQ(release.event.outputX, 600.0f);
+        EXPECT_EQ(release.event.outputY, 500.0f);
+    }
+
+    TEST_F(ClickAtControlTest, ADragThatNobodyTakesReachesGameCodeAsAHeldMotion) {
+        Show("Fitted");
+        Recorder recorder;
+
+        const ControlReply response = Drag(R"({"x":10,"y":10,"toX":50,"toY":20,"space":"scene"})");
+
+        ASSERT_TRUE(response.IsOk());
+        EXPECT_FALSE(Consumed(response));
+        EXPECT_EQ(recorder.downs, 1);
+        EXPECT_EQ(recorder.ups, 1);
+        EXPECT_NEAR(recorder.heldDx, (50.0 - 10.0) * kFitScale, kTolerance) << "both ends are mapped, and the moves add up";
+        EXPECT_NEAR(recorder.heldDy, (20.0 - 10.0) * kFitScale, kTolerance);
+        EXPECT_NEAR(Number(Result(response), "outputToX"), 50.0 * kFitScale, kTolerance);
+    }
+
+    TEST_F(ClickAtControlTest, ADragIsRefusedWhileTheScenesAreEditedAndWithABadParameterBeforeAnythingIsPressed) {
+        Show("Plain");
+        Recorder recorder;
+        const StringView badParams[] = {
+            R"({"x":200,"y":150,"toX":10})",
+            R"({"x":200,"y":150,"toX":"10","toY":10})",
+            R"({"x":200,"y":150,"toX":1e999,"toY":10})",
+            R"({"x":200,"y":150,"toX":10,"toY":10,"space":"world"})",
+            R"({"x":200,"y":150,"toX":10,"toY":10,"button":"left-ish"})",
+        };
+
+        for (const StringView params : badParams) {
+            EXPECT_EQ(Drag(params).ErrorCode(), "invalid_params") << String(params).c_str();
+        }
+        CoreManager::GetPlaySession().BeginEditing();
+        EXPECT_EQ(Drag(R"({"x":200,"y":150,"toX":10,"toY":10})").ErrorCode(), "no_active_app");
+
+        EXPECT_EQ(recorder.Total(), 0u);
+        EXPECT_EQ(recorder.downs, 0);
     }
 
     TEST_F(ClickAtControlTest, ASceneUnitClickNeedsAnActiveScene) {

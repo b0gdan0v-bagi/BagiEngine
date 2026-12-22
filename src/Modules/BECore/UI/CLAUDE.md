@@ -93,4 +93,4 @@ The pure parts of these tools (`UIRectEdit`, `UIAnchorPresets`, `UIPreview*`, `U
 
 ## Not done
 
-Fonts and shape values as theme tokens: a numeric token needs a new grammar in every length field. Regions in the HTML + CSS front-end. A round hit test for round buttons, a tooltip style per app (`UITooltip`'s constants), a hover command in the control API. Button sounds, keyboard / gamepad navigation, scrolling, clipping, a vertical or range slider, a drag over the control API, OS language detection, plural forms.
+Fonts and shape values as theme tokens: a numeric token needs a new grammar in every length field. Regions in the HTML + CSS front-end. A round hit test for round buttons, a tooltip style per app (`UITooltip`'s constants), a hover command in the control API. Button sounds, keyboard / gamepad navigation, scrolling, clipping, a vertical or range slider, OS language detection, plural forms.

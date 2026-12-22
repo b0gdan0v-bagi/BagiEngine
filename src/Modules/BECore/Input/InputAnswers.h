@@ -18,6 +18,21 @@ namespace BECore {
         BE_REFLECT_FIELD double y = 0.0;
     };
 
+    /// `drag_at`: the two points of the request and the output pixels they hit; `consumed` is of the press
+    struct InputDragAnswer {
+        BE_CLASS(InputDragAnswer)
+
+        BE_REFLECT_FIELD bool consumed = false;
+        BE_REFLECT_FIELD double outputToX = 0.0;
+        BE_REFLECT_FIELD double outputToY = 0.0;
+        BE_REFLECT_FIELD double outputX = 0.0;
+        BE_REFLECT_FIELD double outputY = 0.0;
+        BE_REFLECT_FIELD double toX = 0.0;
+        BE_REFLECT_FIELD double toY = 0.0;
+        BE_REFLECT_FIELD double x = 0.0;
+        BE_REFLECT_FIELD double y = 0.0;
+    };
+
     /// `wheel_at`: the output pixel the wheel turned at, as doubles so the text of a widened float stays
     struct InputWheelAnswer {
         BE_CLASS(InputWheelAnswer)

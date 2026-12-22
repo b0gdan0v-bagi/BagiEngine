@@ -14,7 +14,7 @@ When the person asks for one of these, say so and say what they do themselves. D
 ## The running app
 <!-- keywords: click, type, press, play, cannot, app input, hear, sound -->
 
-- You can play(), step(), ui_click(), ui_type(), click_at(), scene_click(), key_down(), input_action(), ui_tree(), screenshot(), audio_state() and log_since(): you click the running app, type into its text fields, press its keys and actions, see it, read what it played and read its log.
+- You can play(), step(), ui_click(), ui_type(), click_at(), drag_at(), scene_click(), key_down(), input_action(), ui_tree(), screenshot(), audio_state() and log_since(): you click and drag in the running app, type into its text fields, press its keys and actions, see it, read what it played and read its log.
 - You cannot hear a sound: audio_state() says which clip and bus were asked for; ask the person to judge how it sounds.
 
 ## Making and changing things
