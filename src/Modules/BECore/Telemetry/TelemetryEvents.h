@@ -60,4 +60,20 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString language;
     };
 
+    /// A crash or a failed assertion of an earlier run, recorded by the run that found its report
+    struct TelemetryCrash {
+        BE_EVENT(TelemetryCrash)
+        BE_REFLECT_FIELD String kind;    // "signal", "exception" (Windows), "assert" or "fatal"
+        BE_REFLECT_FIELD String reason;  // the signal or the exception code; for an assertion its site, expression and message
+        BE_REFLECT_FIELD String stream;  // of the run that failed
+        BE_REFLECT_FIELD int64_t started = 0;
+        BE_REFLECT_FIELD String engine;  // the failed run's build, which the start line of this piece may not be
+        BE_REFLECT_FIELD String appVersion;
+        BE_REFLECT_FIELD uint32_t contentVersion = 0;
+        BE_REFLECT_FIELD String platform;
+        BE_REFLECT_FIELD String image;  // load address and build identifier, to read the stack by
+        BE_REFLECT_FIELD Vector<String> stack;
+        BE_REFLECT_FIELD Vector<String> log;  // the oldest first; the oldest are cut when the record would not fit a piece
+    };
+
 }  // namespace BECore

@@ -8,6 +8,13 @@
 
 namespace BECore {
 
+    /// A crash report in the folder, and the run that wrote it
+    struct TelemetryCrashFile {
+        Path path;
+        String stream;
+        int64_t started = 0;
+    };
+
     /**
      * @brief The files of Telemetry in `<directory>/telemetry/`: the state, one file per sealed piece that waits and the crash reports
      *
@@ -35,8 +42,14 @@ namespace BECore {
         /// Makes the folder, which a write of the state or of a piece also does by itself
         void MakeFolder();
 
-        /// The crash report of a run; the crash handler writes it, not this class
-        [[nodiscard]] Path PathOfReport(int64_t started, StringView stream) const;
+        /// A crash report of a run; the crash handler writes it, not this class
+        [[nodiscard]] Path PathOfReport(int64_t started, StringView stream, uint32_t number) const;
+
+        /// The stored crash reports, the oldest run first
+        [[nodiscard]] Vector<TelemetryCrashFile> ListReports() const;
+
+        /// Removes a report that ListReports gave, once its record is stored
+        void RemoveReport(const TelemetryCrashFile& report);
 
         /// The stored state; the default one when there is no file, and when the file is damaged
         [[nodiscard]] TelemetryState LoadState();
@@ -46,8 +59,8 @@ namespace BECore {
         /// The stored pieces, the oldest run first and a run's in the order of their indices
         [[nodiscard]] Vector<TelemetryPiece> LoadPieces(size_t maxPieceBytes);
 
-        /// Writes the piece so that it survives a crash of the app
-        void Store(const TelemetryPiece& piece);
+        /// Writes the piece so that it survives a crash of the app; false when it is not on the disk, without a folder too
+        bool Store(const TelemetryPiece& piece);
 
         void Remove(const TelemetryPiece& piece);
 

@@ -8,17 +8,17 @@
 namespace BECore::Detail {
 
     // No signal reaches a page: its crashes are the business of the page's shell
-    CrashFile::CrashFile() : _handle(-1) {}
+    CrashFile::CrashFile(size_t) : _handle(-1) {}
     CrashFile::~CrashFile() = default;
 
     bool CrashFile::IsOpen() const {
-        return false;
+        return _handle >= 0;
     }
 
     void CrashFile::Write(StringView) {}
     void CrashFile::WriteStack() {}
 
-    bool PrepareCrashPath(StringView) {
+    bool PrepareCrashPath(size_t, StringView) {
         return false;
     }
 
@@ -87,7 +87,7 @@ namespace BECore::Detail {
         constexpr int kWaitSteps = 200;
 
         // Process state: a signal handler gets no context of its own
-        char g_path[kMaxPathBytes];
+        char g_paths[kTelemetryCrashReports][kMaxPathBytes];
         struct sigaction g_previous[kSignals.size()];
         alignas(16) char g_altStack[kAltStackBytes];
         bool g_ownsAltStack = false;
@@ -101,7 +101,7 @@ namespace BECore::Detail {
             }
             const CrashSignal& crash = kSignals[position];
             if (!g_reporting.exchange(true)) {
-                WriteCrashReport("signal", crash.name);
+                WriteCrashReport(0, "signal", crash.name);
                 g_reported.store(true);
             } else {
                 for (int step = 0; step < kWaitSteps && !g_reported.load(); ++step) {
@@ -190,7 +190,7 @@ namespace BECore::Detail {
 
     }  // namespace
 
-    CrashFile::CrashFile() : _handle(::open(g_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, kReportMode)) {}
+    CrashFile::CrashFile(size_t slot) : _handle(::open(g_paths[slot], O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, kReportMode)) {}
 
     CrashFile::~CrashFile() {
         if (IsOpen()) {
@@ -221,12 +221,12 @@ namespace BECore::Detail {
 #endif
     }
 
-    bool PrepareCrashPath(StringView path) {
+    bool PrepareCrashPath(size_t slot, StringView path) {
         if (path.size() >= kMaxPathBytes) {
             return false;
         }
-        path.copy(g_path, path.size());
-        g_path[path.size()] = '\0';
+        path.copy(g_paths[slot], path.size());
+        g_paths[slot][path.size()] = '\0';
         return true;
     }
 

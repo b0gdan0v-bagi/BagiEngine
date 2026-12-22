@@ -164,8 +164,22 @@ namespace BECore {
         return _folder / StringView(FileName(piece.started, piece.stream, piece.index, kPieceExtension));
     }
 
-    Path TelemetrySpool::PathOfReport(int64_t started, StringView stream) const {
-        return _folder / StringView(FileName(started, stream, 0, kReportExtension));
+    Path TelemetrySpool::PathOfReport(int64_t started, StringView stream, uint32_t number) const {
+        return _folder / StringView(FileName(started, stream, number, kReportExtension));
+    }
+
+    Vector<TelemetryCrashFile> TelemetrySpool::ListReports() const {
+        Vector<TelemetryCrashFile> reports;
+        for (const String& name : ListFiles()) {
+            if (const Optional<TelemetryPiece> address = ParseFileName(name, kReportExtension)) {
+                reports.push_back(TelemetryCrashFile{.path = _folder / StringView(name), .stream = address->stream, .started = address->started});
+            }
+        }
+        return reports;
+    }
+
+    void TelemetrySpool::RemoveReport(const TelemetryCrashFile& report) {
+        RemoveFileAt(report.path);
     }
 
     void TelemetrySpool::MakeFolder() {
@@ -178,17 +192,18 @@ namespace BECore {
         }
     }
 
-    void TelemetrySpool::Store(const TelemetryPiece& piece) {
+    bool TelemetrySpool::Store(const TelemetryPiece& piece) {
         if (_folder.Empty()) {
-            return;
+            return false;
         }
         // No disk sync: a piece is sealed on the main thread, and one a power loss damages is removed by the next LoadPieces
         const auto written = WriteFileAtomically(PathOfPiece(piece), StringView(piece.bytes), WriteDurability::Flushed);
         if (!written) {
             LOG_WARNING("[Telemetry] piece {} is kept in memory only: {}", piece.index, written.error());
-            return;
+            return false;
         }
         NotifySaveChanged();
+        return true;
     }
 
     void TelemetrySpool::Remove(const TelemetryPiece& piece) {

@@ -1,8 +1,11 @@
 #include "Telemetry.h"
 
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/File/File.h>
+#include <BECore/Telemetry/TelemetryCrashReport.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <Generated/TelemetryEvents.gen.hpp>
+#include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform.h>
 #include <random>
 
@@ -20,6 +23,19 @@ namespace BECore {
                 AppendFormat(id, "{:08x}", static_cast<uint32_t>(device()));
             }
             return id;
+        }
+
+        /// Takes one line of a crash record away, the oldest log line first, then the deepest frame; false when none is left
+        bool Shorten(TelemetryCrash& crash) {
+            if (!crash.log.empty()) {
+                crash.log.erase(crash.log.begin());
+                return true;
+            }
+            if (!crash.stack.empty()) {
+                crash.stack.pop_back();
+                return true;
+            }
+            return false;
         }
 
     }  // namespace
@@ -55,6 +71,7 @@ namespace BECore {
             _sealedBytes += piece.bytes.size();
         }
         TrimToCap();
+        RecordStoredCrashes();
         UpdateCrashHandler();
         RecordSessionStart();
     }
@@ -154,12 +171,54 @@ namespace BECore {
                                      .language = _language});
     }
 
+    void Telemetry::RecordStoredCrashes() {
+        const char* const home = SDL_GetUserFolder(SDL_FOLDER_HOME);  // null where the system has none
+        for (const TelemetryCrashFile& report : _spool.ListReports()) {
+            const auto text = ReadTextFile(report.path, kMaxTelemetryCrashReportBytes);
+            Optional<TelemetryCrash> crash;
+            if (text) {
+                crash = ParseTelemetryCrashReport(*text, home != nullptr ? StringView(home) : StringView());
+            }
+            if (!crash) {
+                LOG_WARNING("[Telemetry] removing {}: not a crash report", report.path.View());
+                _spool.RemoveReport(report);
+                continue;
+            }
+            crash->stream = report.stream;
+            crash->started = report.started;
+            if (RecordCrash(*crash)) {
+                _spool.RemoveReport(report);
+            }
+        }
+    }
+
+    bool Telemetry::RecordCrash(TelemetryCrash& crash) {
+        // A piece of its own, so that the report goes only once that piece is on the disk
+        Seal();
+        StartPiece();
+        const size_t room = _limits.pieceBytes > _piece.size() ? _limits.pieceBytes - _piece.size() : 0;
+        const auto format = [this, &crash] { return FormatLine(TelemetryCrash::GetStaticTypeName(), [&crash](JsonWriter& writer) { crash.WriteJson(writer); }); };
+        bool formatted = format();
+        while (formatted && _line.size() > room && Shorten(crash)) {
+            formatted = format();
+        }
+        if (formatted) {
+            AppendLine();
+        }
+        // A record that is in no piece was dropped and counted: keeping its report would only bring it back
+        return _pieceEvents == 0 || Seal();
+    }
+
     void Telemetry::UpdateCrashHandler() {
         if (!IsRecording() || !_spool.HasFolder()) {
             _crashHandler.reset();
         } else if (!_crashHandler) {
             _spool.MakeFolder();
-            _crashHandler = TelemetryCrashHandler::Install({.crashReport = _spool.PathOfReport(_startedUnixSeconds, _stream), .app = _app, .appVersion = _appVersion});
+            TelemetryCrashHandler::Setup setup{.app = _app, .appVersion = _appVersion};
+            for (size_t number = 0; number < setup.reports.size(); ++number) {
+                setup.reports[number] = _spool.PathOfReport(_startedUnixSeconds, _stream, static_cast<uint32_t>(number));
+            }
+            _crashHandler = TelemetryCrashHandler::Install(setup, _assertSites);
         }
     }
 
@@ -168,6 +227,12 @@ namespace BECore {
     }
 
     void Telemetry::SendRecord(StringView name, FunctionRef<void(JsonWriter&)> writeData) {
+        if (FormatLine(name, writeData)) {
+            AppendLine();
+        }
+    }
+
+    bool Telemetry::FormatLine(StringView name, FunctionRef<void(JsonWriter&)> writeData) {
         const auto sinceStart = std::chrono::floor<std::chrono::milliseconds>(Now() - *_sessionStart);
         _line.clear();
         JsonWriter writer(_line);
@@ -179,10 +244,10 @@ namespace BECore {
         writer.EndObject();
         if (!writer.IsComplete()) {
             ++_dropped;
-            return;
+            return false;
         }
         _line.push_back('\n');
-        AppendLine();
+        return true;
     }
 
     void Telemetry::AppendLine() {
@@ -289,17 +354,18 @@ namespace BECore {
         }
     }
 
-    void Telemetry::Seal() {
+    bool Telemetry::Seal() {
         if (_pieceEvents == 0) {
-            return;
+            return false;
         }
         _sealed.push_back(TelemetryPiece{.stream = _stream, .index = _nextIndex, .events = _pieceEvents, .started = _startedUnixSeconds, .bytes = _piece});
         _sealedBytes += _piece.size();
-        _spool.Store(_sealed.back());
+        const bool stored = _spool.Store(_sealed.back());
         ++_nextIndex;
         _piece.clear();
         _pieceEvents = 0;
         TrimToCap();
+        return stored;
     }
 
     void Telemetry::TrimToCap() {

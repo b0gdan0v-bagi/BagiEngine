@@ -37,7 +37,7 @@ A summary covers the whole run up to it, so a receiver takes the latest one of a
 
 ## What a record may hold
 
-A record is a `BE_EVENT`; its reflected fields become `data`. It leaves the device, so it holds no name, address, token, file path or text a person typed. The only identity is the install id, a random number made at the first grant.
+A record is a `BE_EVENT`; its reflected fields become `data`. It leaves the device, so it holds no name, address, token, file path or text a person typed. The only identity is the install id, a random number made at the first grant. `TelemetryCrash` alone carries free text, the log lines and the stack of a failed run, with the home folder and the value of a `token=` replaced; so **an app logs nothing personal**.
 
 ## The piece format
 
@@ -70,7 +70,7 @@ A retry posts the same bytes, and an answer can be lost after the receiver store
 |------|---------|
 | `state.json` | `TelemetryState`: consent and install id. Damaged, oversized or with a field it does not know, it reads as `NotAsked` |
 | `<started>-<stream>-<index>.jsonl` | one sealed piece, written at the seal and removed once its answer is final, the cap pushes it out or the consent is withdrawn |
-| `<started>-<stream>-<number>.crash` | a crash report, written by the handler of the run that crashed ("Crash reports"); removed when the consent is withdrawn |
+| `<started>-<stream>-<number>.crash` | a crash report ("Crash reports"): number 0 is the crash, the others failed assertions; removed once its record is stored or the consent is withdrawn |
 
 - **Order:** the names sort by the run's start, then the index, which is the order of sending; a run sends what earlier runs left.
 - **Exactly once:** a run can end after the receiver stored a piece and before the file went; the next run posts the same bytes under the same address.
@@ -93,6 +93,10 @@ While a channel is open, granted, not suppressed and has a folder, it holds a `T
 A report is text: `kind` and `reason` lines, what was prepared at install (`engine`, `app`, `appVersion`, `contentVersion`, `platform`, `image` as the load address and the build identifier, by which a stack is read later), `stack:` with its lines, `log:` with the last lines the frame flush had delivered (`kTelemetryCrashLogLines`, each cut to `kTelemetryCrashLogLineBytes`).
 
 **In the handler** only async-signal-safe calls, on buffers and paths prepared at install (`TelemetryCrashText`, `Detail::CrashFile`): no allocation, no lock, no `printf`, no engine service. The alternate signal stack is the installing thread's, so a stack overflow of another thread leaves no report.
+
+**Failed assertions:** the same handler reports a failed `ASSERT` or `FATALERROR` (not an `EXPECT`) from any thread, so only a build that compiles them in has these reports. One report a site and at most `TelemetryAssertSites::kMaxSites` a run, whatever the consent did in between. It runs before `DebugBreakHandler`, so where that traps, the run leaves the assertion's report and the trap's.
+
+**Pickup:** the next `Open` that finds the consent granted turns each report into a `TelemetryCrash` record (`kind`: `signal`, `exception`, `assert` or `fatal`; `reason`; `stream` and `started` of the failed run; its build and `image`; `stack`; `log`) in a piece of its own, and removes the file once that piece is on the disk; a piece that cannot be written leaves the file for a later run. A record too long for a piece loses its oldest log lines, then its deepest frames.
 
 ## Limits
 

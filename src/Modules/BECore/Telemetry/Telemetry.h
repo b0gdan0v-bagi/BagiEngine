@@ -46,7 +46,8 @@ namespace BECore {
         Telemetry(const Telemetry&) = delete;
         Telemetry& operator=(const Telemetry&) = delete;
 
-        /// Takes the consent, the install id and, when granted, the pieces that wait from the folder. An open channel is closed first.
+        /// Takes the consent, the install id and, when granted, the pieces that wait from the folder, where the crash reports become
+        /// TelemetryCrash records. An open channel is closed first.
         void Open(TelemetryOptions options);
 
         /// Records the session's summary, seals and stores what is recorded without waiting for the transport, then forgets all but what
@@ -142,9 +143,16 @@ namespace BECore {
         void SendRecord(StringView name, FunctionRef<void(JsonWriter&)> writeData);
         void RecordSessionStart();
         void RecordSessionSummary();
+        /// Turns every crash report of the folder into a stored piece and removes it
+        void RecordStoredCrashes();
+        /// Whether the report of @p crash may go: its piece is stored, or it can never be one
+        [[nodiscard]] bool RecordCrash(TelemetryCrash& crash);
+        /// Builds `_line`; false, counted as dropped, when the record cannot be written
+        [[nodiscard]] bool FormatLine(StringView name, FunctionRef<void(JsonWriter&)> writeData);
         void AppendLine();
         void StartPiece();
-        void Seal();
+        /// Whether the sealed piece is on the disk
+        bool Seal();
         void TrimToCap();
         void DropQueued();
         /// Keeps a crash handler exactly while the channel records into a folder
@@ -155,7 +163,8 @@ namespace BECore {
         bool _open = false;
         bool _suppressed = false;
         TelemetrySpool _spool;
-        UniquePtr<TelemetryCrashHandler> _crashHandler;
+        TelemetryAssertSites _assertSites;
+        UniquePtr<TelemetryCrashHandler> _crashHandler;  // after _assertSites, which it holds
         TelemetryConsent _consent = TelemetryConsent::NotAsked;
         TelemetryLimits _limits;
         MoveOnlyFunction<Clock::time_point()> _clock;

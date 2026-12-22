@@ -1,3 +1,4 @@
+#include <BECore/Assert/AssertEvent.h>
 #include <BECore/File/File.h>
 #include <BECore/Format/Format.h>
 #include <BECore/Logger/LogEvent.h>
@@ -5,9 +6,11 @@
 #include <BECore/TelemetryTestSupport.h>
 #include <BECore/Utils/ChildProcess.h>
 #include <BECore/Utils/EngineVersion.h>
+#include <Common/AssertBridge.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
+#include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
 #include <cstdlib>
@@ -64,6 +67,35 @@ namespace BECore::Tests {
                                 }).has_value());
                 }
                 return reports;
+            }
+
+            /// A channel that records into the folder, as a run of the app has it
+            void OpenGranted(Telemetry& telemetry, const TelemetryLimits& limits = {}) {
+                telemetry.Open(MakeTelemetryOptions(_clock, limits, _save));
+                telemetry.SetConsent(TelemetryConsent::Granted);
+            }
+
+            /// The crash records the next run sends: the lines of the pieces it delivers that are one
+            Vector<String> SendByTheNextRun() {
+                Telemetry telemetry;
+                telemetry.Open(MakeTelemetryOptions(_clock, {}, _save));
+                FakeTelemetryTransport& fake = SetFakeTransport(telemetry);
+                constexpr int kEnough = 20;
+                for (int i = 0; i < kEnough; ++i) {
+                    telemetry.Update(_clock.now);
+                }
+                Vector<String> records;
+                for (const FakeTelemetryTransport::Post& post : fake.delivered) {
+                    StringView rest(post.bytes);
+                    while (!rest.empty()) {
+                        const StringView line = rest.substr(0, rest.find('\n'));
+                        rest.remove_prefix(std::min(line.size() + 1, rest.size()));
+                        if (line.starts_with("{\"event\":\"TelemetryCrash\"")) {
+                            records.emplace_back(line.data(), line.size());
+                        }
+                    }
+                }
+                return records;
             }
 
             TestTempFolder _folder{"telemetry_crash"};
@@ -145,6 +177,96 @@ namespace BECore::Tests {
         ASSERT_TRUE(exitCode.has_value());
         EXPECT_NE(*exitCode, 0);
         EXPECT_TRUE(Reports().empty());
+    }
+
+    TEST_F(TelemetryCrashTest, TheNextRunSendsACrashOnce) {
+        const Optional<int> exitCode = CrashAChild("fault");
+        ASSERT_TRUE(exitCode.has_value());
+        ASSERT_EQ(Reports().size(), 1u);
+        const String report = Reports()[0].View().data();
+        const StringView name = PathFilename(report);
+
+        const Vector<String> records = SendByTheNextRun();
+        ASSERT_EQ(records.size(), 1u);
+        const StringView record(records[0]);
+#if defined(SDL_PLATFORM_WINDOWS)
+        EXPECT_TRUE(Holds(record, "\"kind\":\"exception\"")) << records[0].c_str();
+#else
+        EXPECT_TRUE(Holds(record, "\"kind\":\"signal\"")) << records[0].c_str();
+        EXPECT_TRUE(Holds(record, "\"reason\":\"SIGSEGV\"")) << records[0].c_str();
+#endif
+        // The record names the run that crashed, which the name of its file holds
+        EXPECT_TRUE(Holds(record, Format("\"stream\":\"{}\"", name.substr(name.find('-') + 1, 32)))) << records[0].c_str();
+        EXPECT_TRUE(Holds(record, "[Info] the line before the crash")) << records[0].c_str();
+        EXPECT_TRUE(Holds(record, "\"appVersion\":\"1.2.3\"")) << records[0].c_str();
+        EXPECT_TRUE(Reports().empty());
+        EXPECT_TRUE(SendByTheNextRun().empty());
+    }
+
+    TEST_F(TelemetryCrashTest, AFailedAssertionLeavesAReportASite) {
+        Telemetry telemetry;
+        OpenGranted(telemetry);
+        {
+            const AssertBridge::Capture capture;
+            AssertEvent::Emit("/build/machine/src/Modules/Thing.cpp", 12, "count > 0", nullptr, AssertType::Expect);
+            EXPECT_TRUE(Reports().empty()) << "an EXPECT is no failure to report";
+            for (int i = 0; i < 2; ++i) {
+                AssertEvent::Emit("/build/machine/src/Modules/Thing.cpp", 12, "count > 0", "two\nlines", AssertType::Assert);
+            }
+        }
+        ASSERT_EQ(Reports().size(), 1u);
+        const String report = ReadFile(Reports()[0]);
+        EXPECT_TRUE(Holds(report, "kind: assert\nreason: src/Modules/Thing.cpp:12: count > 0: two lines\n")) << report.c_str();
+        EXPECT_FALSE(Holds(report, "\nstack:\nlog:\n")) << report.c_str();
+    }
+
+    TEST_F(TelemetryCrashTest, ARunReportsOnlySoManyAssertSites) {
+        Telemetry telemetry;
+        OpenGranted(telemetry);
+        const AssertBridge::Capture capture;
+        AssertEvent::Emit("Thing.cpp", 1, nullptr, "broken", AssertType::FatalError);
+        ASSERT_EQ(Reports().size(), 1u);
+        EXPECT_TRUE(Holds(ReadFile(Reports()[0]), "kind: fatal\nreason: Thing.cpp:1: broken\n"));
+        for (int line = 2; line < 20; ++line) {
+            AssertEvent::Emit("Thing.cpp", line, "ok", nullptr, AssertType::Assert);
+        }
+        EXPECT_EQ(Reports().size(), TelemetryAssertSites::kMaxSites);
+
+        // The run's share stays taken when the handler is installed again
+        telemetry.SetConsent(TelemetryConsent::Denied);
+        telemetry.SetConsent(TelemetryConsent::Granted);
+        AssertEvent::Emit("Thing.cpp", 100, "ok", nullptr, AssertType::Assert);
+        EXPECT_TRUE(Reports().empty());
+    }
+
+    TEST_F(TelemetryCrashTest, AReportIsCutToOnePieceAndTellsNoHomeFolderOrToken) {
+        constexpr TelemetryLimits kSmallPieces{.pieceBytes = 1024};
+        {
+            Telemetry telemetry;
+            OpenGranted(telemetry);
+        }
+        const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);
+        ASSERT_NE(home, nullptr);
+        String report = Format("kind: signal\nreason: SIGABRT\nstack:\n0 {}game 0x1\nlog:\n", home);
+        for (int i = 0; i < 40; ++i) {
+            AppendFormat(report, "[Info] log line number {}\n", i);
+        }
+        report += "[Info] GET /room?token=s3cret&seat=1\n[Info] the last";  // cut short, as a crash may leave it
+        const Path channel = _save / TelemetrySpool::kFolderName;
+        const String stream(32, 'a');
+        WriteFile(channel / StringView(Format("000000000001-{}-{:010}.crash", stream, 0)), report);
+        WriteFile(channel / StringView(Format("000000000002-{}-{:010}.crash", stream, 0)), "not a report");
+
+        Telemetry telemetry;
+        telemetry.Open(MakeTelemetryOptions(_clock, kSmallPieces, _save));
+        ASSERT_EQ(telemetry.GetSealedPieces().size(), 1u);
+        const String& bytes = telemetry.GetSealedPieces()[0].bytes;
+        EXPECT_LE(bytes.size(), kSmallPieces.pieceBytes);
+        EXPECT_TRUE(Holds(bytes, "token=***&seat=1\",\"[Info] the last\"]")) << bytes.c_str();
+        EXPECT_FALSE(Holds(bytes, "log line number 0\"")) << bytes.c_str();
+        EXPECT_TRUE(Holds(bytes, "\"stack\":[\"0 ~/game 0x1\"]")) << bytes.c_str();
+        EXPECT_EQ(telemetry.GetDroppedCount(), 0u);
+        EXPECT_TRUE(Reports().empty()) << "the text that is no report goes too";
     }
 
 #if !defined(SDL_PLATFORM_WINDOWS)

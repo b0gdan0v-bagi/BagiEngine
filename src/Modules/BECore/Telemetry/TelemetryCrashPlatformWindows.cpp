@@ -24,7 +24,7 @@ namespace BECore::Detail {
         constexpr uint32_t kHex = 16;
 
         // Process state: the exception filter gets no context of its own
-        wchar_t g_path[kMaxPathUnits];
+        wchar_t g_paths[kTelemetryCrashReports][kMaxPathUnits];
         LPTOP_LEVEL_EXCEPTION_FILTER g_previous = nullptr;
         std::atomic<bool> g_reporting{false};
 
@@ -33,14 +33,14 @@ namespace BECore::Detail {
                 TelemetryCrashText<kMaxReasonBytes> reason;
                 reason.Append("exception 0x");
                 reason.AppendNumber(info->ExceptionRecord->ExceptionCode, kHex, 8);
-                WriteCrashReport("exception", reason.View());
+                WriteCrashReport(0, "exception", reason.View());
             }
             return g_previous != nullptr ? g_previous(info) : EXCEPTION_CONTINUE_SEARCH;
         }
 
     }  // namespace
 
-    CrashFile::CrashFile() : _handle(reinterpret_cast<intptr_t>(::CreateFileW(g_path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr))) {}
+    CrashFile::CrashFile(size_t slot) : _handle(reinterpret_cast<intptr_t>(::CreateFileW(g_paths[slot], GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr))) {}
 
     CrashFile::~CrashFile() {
         if (IsOpen()) {
@@ -75,12 +75,12 @@ namespace BECore::Detail {
         }
     }
 
-    bool PrepareCrashPath(StringView path) {
-        const int units = ::MultiByteToWideChar(CP_UTF8, 0, path.data(), static_cast<int>(path.size()), g_path, static_cast<int>(kMaxPathUnits) - 1);
+    bool PrepareCrashPath(size_t slot, StringView path) {
+        const int units = ::MultiByteToWideChar(CP_UTF8, 0, path.data(), static_cast<int>(path.size()), g_paths[slot], static_cast<int>(kMaxPathUnits) - 1);
         if (units <= 0) {
             return false;
         }
-        g_path[units] = L'\0';
+        g_paths[slot][units] = L'\0';
         return true;
     }
 
