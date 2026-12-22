@@ -27,6 +27,8 @@ namespace BECore {
 
     void UIComponent::OnClick(UIElement& /*owner*/) {}
 
+    void UIComponent::OnRecycled(UIElement& /*owner*/) {}
+
     void UIComponent::ApplyTheme(UIThemes& /*themes*/) {}
 
     bool UIComponent::MakesInteractive() const {

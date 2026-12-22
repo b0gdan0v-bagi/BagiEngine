@@ -16,7 +16,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; what a scroll view doe
 </element>
 ```
 
-The items come from a `UIListSource` (C++): `SetSource(source)`, and `Invalidate()` on a live canvas.
+The items come from a `UIListSource` (C++) given with `SetSource(source)`; a live canvas needs no `Invalidate()` for it or for new data.
 
 ## The template and the items
 
@@ -38,3 +38,16 @@ The items come from a `UIListSource` (C++): `SetSource(source)`, and `Invalidate
 ## The source
 
 `UIListSource` (`UIListSource.h`) answers `GetCount()`, `GetVersion()` and `BindItem(index, item)`. `BindItem` adds and removes no element or component and **writes every field it ever writes, for any index**: an element shows one index after another. A source holds no pointer to the canvas or the list.
+
+## Refresh and recycle
+
+An element of the pool serves one index after another, so two things are kept apart:
+
+- **Refresh: same index, other data** (`GetVersion()` moved, or an `Invalidate()`). The item is bound again in place and keeps its hover, press, focus, blends and what its components keep. A bind that shows or hides an element makes the draw list again, with no layout of the canvas.
+- **Recycle: another index** (the list scrolled, or the source is another). Before the bind, every element of the item forgets what belonged to the other one (`UIElement::Recycle`): hover, press, the state blend, an open popup, the scroll offset of a view, and what each component drops in `UIComponent::OnRecycled` (a counter, a tint blend, a slider's last value, a text field's edit). `selected` and `groupDisabled` are written by their components at every draw.
+
+**A component that keeps state about what its owner shows overrides `OnRecycled`** (no allocation there: it runs while a list scrolls). **Who holds an element across frames to finish a gesture** keeps `UIElement::recycleStamp` with it and lets go when it moved, also for an item that is shown no more: the canvas's press (a held slider or a click of a recycled item ends), its tooltip, the views of a scroll gesture.
+
+Another count, or another source, lays the canvas out again; a new index alone does not. So does a variant run, hence the editor's other device shapes can recycle the items of the live list.
+
+A scroll binds, lays out and hides only the items that got another index; the rest move to where their index is. Past what the source and the elements themselves allocate, it allocates nothing.

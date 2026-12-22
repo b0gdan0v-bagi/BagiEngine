@@ -207,6 +207,26 @@ namespace BECore {
         return std::any_of(_pages.begin(), _pages.end(), [](const PagesChoice& choice) { return choice.pages->FindNamedPage() != choice.named; });
     }
 
+    bool UICanvasLayout::PollLists() {
+        bool changed = false;
+        for (const auto& view : _scrollViews) {
+            if (UIListView* list = view->AsListView()) {
+                changed = list->Poll() || changed;
+            }
+        }
+        return changed;
+    }
+
+    uint64_t UICanvasLayout::GetListRevision() const {
+        uint64_t revision = 0;
+        for (const auto& view : _scrollViews) {
+            if (const UIListView* list = view->AsListView()) {
+                revision += list->GetVisibilityRevision();
+            }
+        }
+        return revision;
+    }
+
     void UICanvasLayout::FollowVariants(UIElement& element) {
         if (UIPages* pages = element.AsPages()) {
             _pages.push_back({IntrusivePtr<UIPages>(pages), pages->HideOtherPages()});
@@ -222,7 +242,7 @@ namespace BECore {
     bool UICanvasLayout::Update(const UILayoutContext& context) {
         BE_PROFILE_SCOPE("UICanvasLayout::Update");
         BE_MEM_TAG(UI);
-        if (HavePagesMoved()) {
+        if (HavePagesMoved() || (_valid && PollLists())) {
             _valid = false;
         }
         if (_valid && _hasContext && context == _context && params == _params && regions == _regions) {

@@ -164,6 +164,11 @@ namespace BECore {
         InputEvents::ActionEvent::Emit(action, _lastEmitted);
     }
 
+    void UISliderComponent::OnRecycled(UIElement& /*owner*/) {
+        _hasLastValue = false;
+        _lastEmitted = {};
+    }
+
     void UISliderComponent::OnPress(UIElement& owner, float x, float /*y*/) {
         _lastEmitted = PoolString{};  // a new gesture always emits, whatever the last one ended on
         _hasLastValue = false;

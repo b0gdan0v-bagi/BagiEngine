@@ -60,6 +60,10 @@ namespace BECore {
         _painter.Draw(renderer, MakeParams(owner.active.fontSize, ShownText(owner, text)), owner.GetComponentArea(), stateColor, textColor);
     }
 
+    void UITextComponent::OnRecycled(UIElement& /*owner*/) {
+        _colorBlend.Reset();
+    }
+
     UIContentFit UITextComponent::CheckContent(const UIElement& owner, float width, float height, float scale) const {
         return _painter.Check(MakeParams(owner.active.fontSize, ShownText(owner, text)), width, height, scale);
     }

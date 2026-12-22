@@ -50,6 +50,10 @@ namespace BECore {
         /// The component uses a drag of this direction that begins on its owner, so a scroll view around it leaves such a gesture to it. @p horizontal: the direction the pointer went first
         [[nodiscard]] virtual bool ClaimsDrag(const UIElement& owner, bool horizontal) const;
 
+        /// The owner shows another item of a list now (`UIElement::Recycle`): a component forgets what it keeps about the one before, such as a blend, a gesture or an edit. Called while the list
+        /// scrolls, so it allocates nothing
+        virtual void OnRecycled(UIElement& owner);
+
         /// Writes the current theme's colours into the colour fields of this component that are tokens (`UIColor::token`); called by `UIElement::ApplyTheme` when the theme version moved.
         /// A component with no colour keeps the empty default
         virtual void ApplyTheme(UIThemes& themes);

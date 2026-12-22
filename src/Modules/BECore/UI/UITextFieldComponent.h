@@ -93,6 +93,8 @@ namespace BECore {
         /// A field that is typed into takes a sideways drag: it selects
         [[nodiscard]] bool ClaimsDrag(const UIElement& owner, bool horizontal) const override;
         void ApplyTheme(UIThemes& themes) override;
+        /// Ends the edit and empties the line
+        void OnRecycled(UIElement& owner) override;
 
     private:
         /// Where the caret can stand: before the byte `offset` of the shown line, `x` output pixels from its start

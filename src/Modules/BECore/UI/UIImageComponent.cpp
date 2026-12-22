@@ -18,6 +18,10 @@ namespace BECore {
         themes.Resolve(disabledTint);
     }
 
+    void UIImageComponent::OnRecycled(UIElement& /*owner*/) {
+        _tintBlend.Reset();
+    }
+
     void UIImageComponent::DrawSelf(IRenderer& renderer, UIElement& owner) {
         if (owner.rect.IsEmpty() || tint.a == 0) {
             return;

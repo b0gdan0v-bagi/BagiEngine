@@ -121,6 +121,9 @@ namespace BECore {
         void Wheel(float notches);
         bool Advance(float seconds);
 
+        /// Back to the start of the content with no motion and no bar: what the view shows is another thing now (`UIElement::Recycle`)
+        void ResetScroll();
+
         /// Ends a drag (also of the thumb) and what one left moving; a glide of the wheel or of `ScrollTo` goes on
         void StopUserMotion();
 
@@ -157,6 +160,12 @@ namespace BECore {
 
         /// The one writer of what the content and the view measure and of the snap points; @p visibleChildren is for the two hooks below
         void Measure(Span<UIElement* const> visibleChildren);
+
+        /// Moves the laid-out content @p delta units along the axis, after the offset changed
+        virtual void MoveContent(float delta);
+
+        /// Moves every laid-out rect of the subtree; a rect the layout cleared (a hidden element, a closed popup) stays cleared
+        static void ShiftSubtree(UIElement& element, float deltaX, float deltaY);
 
         /// How far the content reaches from the start of the view: the farthest child, plus the trailing padding of a stack
         [[nodiscard]] virtual float MeasureContentExtent(Span<UIElement* const> visibleChildren) const;

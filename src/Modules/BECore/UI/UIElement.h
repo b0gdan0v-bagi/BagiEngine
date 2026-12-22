@@ -91,8 +91,11 @@ namespace BECore {
         bool pressed = false;
         bool selected = false;       ///< runtime, set by whoever owns the choice: drawn as the chosen one (a bar, a brighter fill)
         bool groupDisabled = false;  ///< runtime: the group this element is in is disabled
-        bool inputLocked = false;    ///< runtime, set by the layout pass of the transitions: the element or an ancestor is showing / hiding with `inputDuringTransition` off; the canvas consumes what
-                                     ///< lands on it and delivers nothing (`UITransitionComponent`)
+        /// Runtime: moves when an element of a list's item takes another index (`Recycle`) or is shown no more. Whoever holds an element across frames to finish a gesture on it (the canvas's press,
+        /// a scroll gesture) keeps the number with it and lets the element go when it moved
+        uint32_t recycleStamp = 0;
+        bool inputLocked = false;  ///< runtime, set by the layout pass of the transitions: the element or an ancestor is showing / hiding with `inputDuringTransition` off; the canvas consumes what
+                                   ///< lands on it and delivers nothing (`UITransitionComponent`)
 
         /// This element when it is a scroll view (UIScrollView), else null: what the tree layout asks to place its content
         [[nodiscard]] virtual UIScrollView* AsScrollView() {
@@ -155,6 +158,10 @@ namespace BECore {
         void ResetTheme() {
             _themeVersion = 0;
         }
+
+        /// The element shows something else from now on (a list gave it another index): forgets what belonged to what it showed before (the pointer, the state blend, an open popup, the scroll
+        /// offset of a view, what the components keep) and moves `recycleStamp`. This element alone, not its children
+        void Recycle();
 
         /// A press and its release both landed on this element: the canvas calls it. A button emits its action here; the base forwards to the components
         virtual void OnClick();

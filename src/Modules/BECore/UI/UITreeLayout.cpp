@@ -11,11 +11,18 @@ namespace BECore {
 
         void LayoutChildren(UIElement& parent, const Rect& contentBounds, const Rect& fullBounds, const UIRegionSet& regions, bool parentIsRoot);
 
+        void ClearRects(UIElement& element) {
+            element.rect = {};
+            for (const auto& child : element.GetShownChildren()) {
+                ClearRects(*child);
+            }
+        }
+
         // The children of a popup element are out of flow: closed they have no rect, open the element places them
         void LayoutPopupChildren(UIElement& parent, const Rect& contentBounds, const Rect& fullBounds, const UIRegionSet& regions) {
             if (!parent.IsPopupOpen()) {
                 for (const auto& child : parent.GetShownChildren()) {
-                    UITreeLayout::ClearSubtree(*child);
+                    ClearRects(*child);
                 }
                 return;
             }
@@ -24,7 +31,7 @@ namespace BECore {
                 if (child->active.visible) {
                     LayoutChildren(*child, contentBounds, fullBounds, regions, false);
                 } else {
-                    UITreeLayout::ClearSubtree(*child);
+                    ClearRects(*child);
                 }
             }
         }
@@ -37,7 +44,7 @@ namespace BECore {
             if (UIListView* list = parent.AsListView()) {
                 // The template, and whatever else was authored, is never on the screen
                 for (const auto& child : list->children) {
-                    UITreeLayout::ClearSubtree(*child);
+                    ClearRects(*child);
                 }
                 list->LayoutItems(contentBounds, fullBounds);
                 return;
@@ -55,7 +62,7 @@ namespace BECore {
                     visible.push_back(child.Get());
                     specs.push_back(child->active.rect);
                 } else {
-                    UITreeLayout::ClearSubtree(*child);
+                    ClearRects(*child);
                 }
             }
 
@@ -89,19 +96,12 @@ namespace BECore {
 
     }  // namespace
 
-    void UITreeLayout::ClearSubtree(UIElement& element) {
-        element.rect = {};
-        for (const auto& child : element.GetShownChildren()) {
-            ClearSubtree(*child);
-        }
-    }
-
     void UITreeLayout::LayoutSubtree(UIElement& element, const Rect& contentBounds, const Rect& fullBounds) {
         if (element.active.visible) {
             static const UIRegionSet noRegions;
             LayoutChildren(element, contentBounds, fullBounds, noRegions, false);
         } else {
-            ClearSubtree(element);
+            ClearRects(element);
         }
     }
 

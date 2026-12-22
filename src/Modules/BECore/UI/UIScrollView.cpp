@@ -12,16 +12,6 @@ namespace BECore {
         /// Content that sticks out by less than this is float noise of percent sizes, not something to scroll to
         constexpr float kFitTolerance = 0.01f;
 
-        /// Moves every laid-out rect of the subtree; a rect the layout cleared (a hidden element, a closed popup) stays cleared
-        void Shift(UIElement& element, float deltaX, float deltaY) {
-            if (element.rect != Rect{}) {
-                element.rect = UIBounds::Bound(Rect{element.rect.x + deltaX, element.rect.y + deltaY, element.rect.w, element.rect.h});
-            }
-            for (const auto& child : element.GetShownChildren()) {
-                Shift(*child, deltaX, deltaY);
-            }
-        }
-
     }  // namespace
 
     float UIScrollView::GetMaxOffset() const {
@@ -244,9 +234,31 @@ namespace BECore {
             return;
         }
         _stirred = true;
+        MoveContent(delta);
+    }
+
+    void UIScrollView::MoveContent(float delta) {
         for (const auto& child : GetShownChildren()) {
-            Shift(*child, IsVertical() ? 0.0f : delta, IsVertical() ? delta : 0.0f);
+            ShiftSubtree(*child, IsVertical() ? 0.0f : delta, IsVertical() ? delta : 0.0f);
         }
+    }
+
+    void UIScrollView::ShiftSubtree(UIElement& element, float deltaX, float deltaY) {
+        if (element.rect != Rect{}) {
+            element.rect = UIBounds::Bound(Rect{element.rect.x + deltaX, element.rect.y + deltaY, element.rect.w, element.rect.h});
+        }
+        for (const auto& child : element.GetShownChildren()) {
+            ShiftSubtree(*child, deltaX, deltaY);
+        }
+    }
+
+    void UIScrollView::ResetScroll() {
+        _thumbHeld = false;
+        _model.Jump(0.0f);
+        Present();
+        _stirred = false;
+        _stirredAt.reset();
+        _barOpacity = 0.0f;
     }
 
 }  // namespace BECore

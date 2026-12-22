@@ -8,6 +8,7 @@
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISettings.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
@@ -92,6 +93,22 @@ namespace BECore {
                     break;
                 }
             }
+        }
+    }
+
+    void UIElement::Recycle() {
+        ++recycleStamp;
+        hovered = false;
+        pressed = false;
+        _lookBlend.Reset();
+        if (HasPopupChildren()) {
+            ClosePopup();
+        }
+        if (UIScrollView* view = AsScrollView()) {
+            view->ResetScroll();
+        }
+        for (const auto& component : components) {
+            component->OnRecycled(*this);
         }
     }
 

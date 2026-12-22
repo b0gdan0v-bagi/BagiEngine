@@ -57,6 +57,11 @@ namespace BECore {
         }
     }
 
+    void UICounterComponent::OnRecycled(UIElement& /*owner*/) {
+        _blend.Reset();
+        _readBind = {};  // read again, also with no change of the variables
+    }
+
     const String* UICounterComponent::GetTextOverride(const UIElement& owner) {
         if (bind.Empty()) {
             return nullptr;

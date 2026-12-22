@@ -3,6 +3,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIListView.h>
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UITooltip.h>
 #include <Common/FrameLoopHarness.h>
@@ -40,6 +41,9 @@ namespace BECore::Tests {
         <element type="UIScrollView" name="List" x="600" y="10" width="100" height="100">
           <children><element type="UIElement" x="0" y="0" width="100" height="5000" color="60,60,60,255"/></children>
         </element>
+        <element type="UIListView" name="Items" x="600" y="200" width="100" height="100">
+          <children><element type="UIElement" height="20" color="70,70,70,255"/></children>
+        </element>
       </elements>
     </component>
   </components></node>
@@ -57,6 +61,22 @@ namespace BECore::Tests {
         constexpr Rect kButtonRect{10.0f, 10.0f, 200.0f, 60.0f};
         constexpr Rect kFaderRect{10.0f, 100.0f, 100.0f, 40.0f};
         constexpr Rect kBoxRect{500.0f, 300.0f, 100.0f, 100.0f};
+
+        class CountSource : public UIListSource {
+        public:
+            uint32_t count = 1000;
+            uint32_t binds = 0;
+
+            [[nodiscard]] uint32_t GetCount() const override {
+                return count;
+            }
+            [[nodiscard]] uint64_t GetVersion() const override {
+                return 0;
+            }
+            void BindItem(uint32_t /*index*/, UIElement& /*item*/) override {
+                ++binds;
+            }
+        };
 
         /// The in-game UI asks the loop for the frames of what moves by time alone (`BECore/Time/CLAUDE.md`, "A UI that moves by time")
         class UIFrameDemandTest : public ::testing::Test {
@@ -298,6 +318,27 @@ namespace BECore::Tests {
 
         EXPECT_EQ(list.GetOffset(), kTarget);
         EXPECT_EQ(loop.Run(kLongSeconds), 0);
+    }
+
+    TEST_F(UIFrameDemandTest, AListAtRestAsksForNothingAndANewSourceIsShownByItself) {
+        FrameLoopHarness loop(kScene);
+        ASSERT_NO_FATAL_FAILURE(Start(loop));
+        const auto canvas = Canvas("Hud"_intern);
+        ASSERT_TRUE(canvas);
+        auto& list = Require(canvas->GetRoot().FindByName("Items"_intern)->AsListView());
+        ASSERT_EQ(loop.Run(kLongSeconds), 0);
+
+        auto source = New<CountSource>();
+        list.SetSource(source);
+        EXPECT_GT(FramesToRest(loop), 0);
+        EXPECT_GT(source->binds, 0u);
+        EXPECT_EQ(loop.Run(kLongSeconds), 0);
+
+        // A count that moved with no word about it is seen by the next frame there is, and that is the last
+        source->count = 2;
+        ASSERT_NO_FATAL_FAILURE(InAFrame(loop, [] {}));
+        EXPECT_EQ(list.GetShownChildren().size(), 2u);
+        EXPECT_LE(FramesToRest(loop), kFrameSlack);
     }
 
     TEST_F(UIFrameDemandTest, TheTrackerNamesTheMomentItChangesByItself) {

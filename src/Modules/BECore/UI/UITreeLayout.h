@@ -27,9 +27,6 @@ namespace BECore {
 
         /// Lays out what is below @p element, which has its rect already (an item of a list); a hidden element loses the rect and so does everything under it. No region holds any of it
         static void LayoutSubtree(UIElement& element, const Rect& contentBounds, const Rect& fullBounds);
-
-        /// Empties the rect of @p element and of everything under it
-        static void ClearSubtree(UIElement& element);
     };
 
 }  // namespace BECore

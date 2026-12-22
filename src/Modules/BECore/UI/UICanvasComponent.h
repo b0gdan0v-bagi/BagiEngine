@@ -232,6 +232,9 @@ namespace BECore {
         /// Feeds the rule again with the same pointer at the time now (every draw, so a delay runs out with no event)
         void RefreshTooltip();
 
+        /// Lets the press go when its element took another item of a list since (`UIElement::recycleStamp`): neither a drag nor a click is for that one
+        void DropRecycledPress();
+
         /// The open popups changed since the last look (opened, closed, a second one opened): keeps the newest, closes the others, invalidates the layout. @return true on a change
         bool SyncPopups();
         void CloseAllPopups();
@@ -253,6 +256,7 @@ namespace BECore {
         UIDrawList _drawList;                      // what OnDraw draws; made again when `_layout` ran since (a layout run is the key of every edit that matters)
         const UIElement* _drawListRoot = nullptr;  // the root it was made for: the list holds it, so it stays alive and the address is not reused
         uint32_t _drawListLayoutRuns = 0;
+        uint64_t _drawListListRevision = 0;  // of UICanvasLayout::GetListRevision(), when the list was made
         uint32_t _drawListBuilds = 0;
         UIWindowView _windowView;     // the metrics of the context the layout was last made for; runtime, not saved
         uint64_t _windowVersion = 0;  // bumped with _windowView
@@ -262,6 +266,7 @@ namespace BECore {
         double _scrollTime = 0.0;                  // game time of the last AdvanceScrolls()
         IntrusivePtr<UIElement> _hovered;          // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
         IntrusivePtr<UIElement> _pressed;          // the interactive element the left button went down on and is not up yet
+        uint32_t _pressedStamp = 0;                // `recycleStamp` of `_pressed` at the press
         IntrusivePtr<UIElement> _popup;            // the open popup the last SyncPopups() saw
         bool _extendWarned = false;                // the ignored `extendToOutput` of a Screen or World canvas was reported
         bool _authoredAdopted = false;             // Initialize() has handed `_elements` and `_variants` to the layout
@@ -272,6 +277,7 @@ namespace BECore {
         UITooltip::Tracker _tooltip;
         IntrusivePtr<UIElement> _pointerOver;   // what the last pointer event was over, for the tooltip (a hover the game's drag does not count)
         bool _pointerTouch = false;             // that event came from a finger
+        uint32_t _pointerStamp = 0;             // `recycleStamp` of `_pointerOver` at that event
         IntrusivePtr<UIElement> _tooltipPlate;  // an element with a text component that draws the plate's text; made at the first tooltip, not in the tree
     };
 

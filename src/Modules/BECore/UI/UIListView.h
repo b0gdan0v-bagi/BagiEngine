@@ -31,7 +31,7 @@ namespace BECore {
             return {_items.data(), _shownCount};
         }
 
-        /// Where the items come from; null for none. Runtime: not saved. A live canvas shows it after `Invalidate()`
+        /// Where the items come from; null for none. Runtime: not saved. A live canvas shows it at its next draw, with no `Invalidate()`
         void SetSource(IntrusivePtr<UIListSource> source);
 
         /// The items of the last layout, shown or not
@@ -50,6 +50,18 @@ namespace BECore {
         /// Computes the place from the index, so it needs no element of the item. Nothing for an index past the count
         void ScrollToItem(size_t index, bool animated = false) override;
 
+        /**
+         * @brief The canvas asks at every look at its layout, once the list was laid out: binds the shown items again when the version of the source moved (their state stays).
+         *
+         * @return true when the count or the source is another than at the last layout, so the view has to be laid out again. A hidden view asks for nothing
+         */
+        [[nodiscard]] bool Poll();
+
+        /// Moves when a bind shows or hides an element of an item, which a draw list made before does not know
+        [[nodiscard]] uint64_t GetVisibilityRevision() const {
+            return _visibilityRevision;
+        }
+
         /// The variants of the canvas ran: the template may differ from the one the items were made of
         void MarkTemplateStale() {
             _templateStale = true;
@@ -60,6 +72,8 @@ namespace BECore {
 
     protected:
         [[nodiscard]] float MeasureContentExtent(Span<UIElement* const> visibleChildren) const override;
+        /// The offset changed: the items that stay move with it, those that leave at one end come back at the other with their next index
+        void MoveContent(float delta) override;
         /// One point per row
         void AppendSnapPoints(Span<UIElement* const> visibleChildren, Vector<float>& points) const override;
 
@@ -103,8 +117,14 @@ namespace BECore {
         /// Drops the items when the template no longer serializes to the bytes they were made from
         void TakeTemplate();
         [[nodiscard]] IntrusivePtr<UIElement> MakeItem() const;
-        /// Grows the pool to the window, turns it with the window and gives each shown element its index, rect and layout
-        void PlaceWindow();
+        /// The source or its count is not what the last layout measured
+        [[nodiscard]] bool HasOtherItems() const;
+        /**
+         * @brief Grows the pool to the window, turns it with the window, gives each shown element its index and binds what needs it.
+         *
+         * An element that is bound is laid out; with @p layoutAll every shown one is, else the rest only move to where their index is
+         */
+        void PlaceWindow(bool layoutAll);
         void BindItem(UIElement& item, uint32_t index);
 
         IntrusivePtr<UIListSource> _source;
@@ -115,10 +135,12 @@ namespace BECore {
         Rect _contentBounds;
         Rect _fullBounds;
         uint64_t _version = 0;  ///< of the source when the shown items were last all bound
+        uint64_t _visibilityRevision = 0;
         uint32_t _count = 0;
         uint32_t _first = 0;
         uint32_t _shownCount = 0;
         bool _templateStale = true;
+        bool _sourceChanged = false;  ///< `SetSource` since the last layout
         bool _warnedChildren = false;
         bool _warnedSize = false;
     };

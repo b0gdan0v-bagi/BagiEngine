@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
+#include <BECore/Time/FrameWake.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIScreenContent.h>
@@ -39,13 +40,34 @@ namespace BECore {
             }
         }
 
+        /// @return true when an open popup was closed on the way, which a draw list made before still holds
+        bool RecycleSubtree(UIElement& element) {
+            bool closed = element.IsPopupOpen();
+            element.Recycle();
+            for (const auto& child : element.GetShownChildren()) {
+                closed = RecycleSubtree(*child) || closed;
+            }
+            return closed;
+        }
+
+        /// An item that is shown no more: who holds an element of it lets it go, and nothing takes the rect it had for a place on the screen
+        void RemoveSubtree(UIElement& element) {
+            ++element.recycleStamp;
+            element.rect = {};
+            for (const auto& child : element.GetShownChildren()) {
+                RemoveSubtree(*child);
+            }
+        }
+
     }  // namespace
 
     void UIListView::SetSource(IntrusivePtr<UIListSource> source) {
         _source = std::move(source);
+        _sourceChanged = true;
         for (Slot& slot : _slots) {
             slot.index = kNoIndex;  // the same index of another source is another item
         }
+        WakeMainLoop();  // no event asked for the frame that shows it
     }
 
     void UIListView::LayoutItems(const Rect& contentBounds, const Rect& fullBounds) {
@@ -60,6 +82,7 @@ namespace BECore {
         if (rebind) {
             TakeTemplate();
         }
+        _sourceChanged = false;
         _count = _source ? std::min(_source->GetCount(), kMaxItemCount) : 0;
         if (_source && _source->GetVersion() != _version) {
             rebind = true;
@@ -73,7 +96,41 @@ namespace BECore {
 
         _metrics = MeasureItems();
         Measure({});
-        PlaceWindow();
+        PlaceWindow(true);
+    }
+
+    bool UIListView::HasOtherItems() const {
+        return _sourceChanged || (_source && std::min(_source->GetCount(), kMaxItemCount) != _count);
+    }
+
+    bool UIListView::Poll() {
+        if (rect.IsEmpty()) {
+            return false;  // it is laid out when it is shown, which takes an `Invalidate()` anyway
+        }
+        if (HasOtherItems()) {
+            return true;
+        }
+        if (_source && _source->GetVersion() != _version) {
+            _version = _source->GetVersion();
+            for (Slot& slot : _slots) {
+                slot.stale = true;
+            }
+            PlaceWindow(false);
+        }
+        return false;
+    }
+
+    void UIListView::MoveContent(float delta) {
+        if (rect.IsEmpty() || _metrics.columns == 0) {
+            return;
+        }
+        if (HasOtherItems()) {
+            // No index may be bound that the source does not have any more: the next layout makes the window
+            UIScrollView::MoveContent(delta);
+            WakeMainLoop();
+            return;
+        }
+        PlaceWindow(false);
     }
 
     UIListView::Metrics UIListView::MeasureItems() {
@@ -187,6 +244,9 @@ namespace BECore {
             return;
         }
         _templateBytes = writer.GetData();
+        for (uint32_t i = 0; i < _shownCount; ++i) {
+            RemoveSubtree(*_items[i]);  // a press or a focus may still hold one of them
+        }
         _items.clear();
         _slots.clear();
         _first = 0;
@@ -205,7 +265,7 @@ namespace BECore {
         return content.elements.empty() ? IntrusivePtr<UIElement>{} : content.elements.front();
     }
 
-    void UIListView::PlaceWindow() {
+    void UIListView::PlaceWindow(bool layoutAll) {
         const Window window = FindWindow();
         while (_items.size() < window.count) {
             IntrusivePtr<UIElement> item = MakeItem();
@@ -224,9 +284,8 @@ namespace BECore {
             eastl::rotate(_items.begin(), _items.begin() + turn, _items.begin() + shown);
             eastl::rotate(_slots.begin(), _slots.begin() + turn, _slots.begin() + shown);
         }
-        // What is shown no more keeps nothing a holder of it could take for a place on screen
         for (uint32_t i = shown; i < _shownCount; ++i) {
-            UITreeLayout::ClearSubtree(*_items[i]);
+            RemoveSubtree(*_items[i]);
         }
         _first = window.first;
         _shownCount = shown;
@@ -236,14 +295,24 @@ namespace BECore {
             Slot& slot = _slots[i];
             const uint32_t index = window.first + i;
             if (slot.index != index) {
+                if (RecycleSubtree(item)) {
+                    ++_visibilityRevision;
+                }
                 slot = {index, true};
             }
-            if (std::exchange(slot.stale, false)) {
+            const bool bound = std::exchange(slot.stale, false);
+            if (bound) {
                 BindItem(item, index);
             }
-            item.rect = GetItemRect(index);
-            UITreeLayout::LayoutSubtree(item, _contentBounds, _fullBounds);
-            LockSubtree(item, inputLocked);
+            const Rect target = GetItemRect(index);
+            if (layoutAll || bound) {
+                item.rect = target;
+                UITreeLayout::LayoutSubtree(item, _contentBounds, _fullBounds);
+                LockSubtree(item, inputLocked);
+            } else if (item.rect != Rect{}) {
+                // From where its index is, so no error adds up however far a list scrolls
+                ShiftSubtree(item, target.x - item.rect.x, target.y - item.rect.y);
+            }
         }
     }
 
@@ -251,8 +320,9 @@ namespace BECore {
         if (_source) {
             _source->BindItem(index, item);
         }
-        if (const UIElement* itemTemplate = GetTemplate()) {
-            ApplyTemplate(*itemTemplate, item);
+        const UIElement* itemTemplate = GetTemplate();
+        if (itemTemplate && ApplyTemplate(*itemTemplate, item)) {
+            ++_visibilityRevision;
         }
     }
 

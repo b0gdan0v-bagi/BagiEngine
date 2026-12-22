@@ -36,6 +36,8 @@ namespace BECore {
         [[nodiscard]] const String* GetTextOverride(const UIElement& owner) override;
         /// Draws nothing: it keeps the number going when no text component asks for it first, and the loop awake while it rolls
         void DrawSelf(IRenderer& renderer, UIElement& owner) override;
+        /// The next number is shown at once
+        void OnRecycled(UIElement& owner) override;
 
     private:
         void Refresh();

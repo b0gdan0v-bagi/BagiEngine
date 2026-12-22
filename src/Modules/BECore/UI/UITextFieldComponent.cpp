@@ -191,6 +191,12 @@ namespace BECore {
         _scroll = 0.0f;
     }
 
+    void UITextFieldComponent::OnRecycled(UIElement& /*owner*/) {
+        EndEdit();
+        _edit.SetText({});  // the line of a field with no variable is of the item it was typed in
+        _seenBind = {};     // and that of a bound one is read again
+    }
+
     void UITextFieldComponent::MeasureLine(Font& measured, int pixelSize) {
         if (_stopsFont.Get() == &measured && _stopsPixelSize == pixelSize && _stopsVersion == _edit.GetVersion()) {
             return;

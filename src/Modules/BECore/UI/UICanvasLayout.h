@@ -27,6 +27,9 @@ namespace BECore {
      * region. It does nothing when neither the context, the params, the `regions` nor the tree changed. A change of `regions` lays the tree out again and
      * does not choose the variants again: they depend on the bounds only.
      *
+     * **Lists.** Update() asks each `UIListView` of the last layout whether its items are others now (`UIListView::Poll`): another count or source lays the canvas out again, another
+     * version binds the shown items in place.
+     *
      * **Pages.** Right after the variants each `UIPages` hides every child but the one it shows. Update() looks at the variables they are bound to and, when another page
      * is to be shown, chooses the variants and lays out again as after Invalidate(): that is what gives the page that comes back its authored `active`.
      *
@@ -122,6 +125,9 @@ namespace BECore {
             return _layoutRuns;
         }
 
+        /// Moves when a list bound an item with other elements shown than before (`UIListView::GetVisibilityRevision`): with `GetLayoutRuns()` the key of a list of what is visible
+        [[nodiscard]] uint64_t GetListRevision() const;
+
         /// A point in render output pixels as a point of the canvas, using the layout of the last Update()
         [[nodiscard]] Pair<float, float> OutputToCanvas(float outputX, float outputY) const;
 
@@ -174,6 +180,9 @@ namespace BECore {
 
         /// Back to the state of a canvas that no Update() ran on
         void ForgetLayout();
+
+        /// Asks the lists of the last layout for new data. @return true when one needs a layout
+        [[nodiscard]] bool PollLists();
 
         /// Whether a variable names another page of one of `_pages` than at the last choice. Costs one comparison while no variable changes
         [[nodiscard]] bool HavePagesMoved();

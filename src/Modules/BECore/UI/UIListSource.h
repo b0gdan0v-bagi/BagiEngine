@@ -17,7 +17,7 @@ namespace BECore {
         /// How many items there are; a list shows at most `UIListView::kMaxItemCount` of them
         [[nodiscard]] virtual uint32_t GetCount() const = 0;
 
-        /// Moves when what some item shows changes: the list then binds its shown items again
+        /// Moves when what some item shows changes: at its next draw the list binds its shown items again in place, with no `Invalidate()`, and what the pointer or the keyboard did with them stays
         [[nodiscard]] virtual uint64_t GetVersion() const = 0;
 
         /**

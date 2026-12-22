@@ -62,8 +62,11 @@ namespace BECore {
         void FindViews(const UICanvasLayout& layout, const UIElement& hit, Vector<IntrusivePtr<UIScrollView>>& views);
         /// Lets go of the held views and forgets the pointer
         void LetGo();
+        /// Drops the held views that are in an item a list gave another index since the press; the dragged one ends the gesture
+        void DropRecycled();
 
         Vector<IntrusivePtr<UIScrollView>> _chain;  ///< of the tracked press; empty: no press is tracked
+        Vector<uint32_t> _stamps;                   ///< `recycleStamp` of each view of `_chain` at the press
         Vector<IntrusivePtr<UIScrollView>> _wheelChain;
         Vector<IntrusivePtr<UIElement>> _path;  ///< scratch of FindViews
         IntrusivePtr<UIScrollView> _dragged;
