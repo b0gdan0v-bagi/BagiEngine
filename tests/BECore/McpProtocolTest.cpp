@@ -953,10 +953,18 @@ namespace BECore::Tests {
             StringView recipe;
         };
         const Golden cases[] = {
-            {"move a node under another", "tools", "scene_move_node"},      {"undo", "tools", "undo"},
-            {"set a field of a component", "tools", "scene_set"},           {"press a button of a panel", "panels", "setting-a-field-and-pressing-a-button"},
-            {"play the game and take a screenshot", "commands", "playing"}, {"write a luau script", "tools", "script_write"},
-            {"error code not_found", "errors", "codes-of-addresses"},       {"bind a button to a scene", "bindings", "what-can-be-called"},
+            {"move a node under another", "tools", "scene_move_node"},
+            {"undo", "tools", "undo"},
+            {"set a field of a component", "tools", "scene_set"},
+            {"press a button of a panel", "panels", "setting-a-field-and-pressing-a-button"},
+            {"play the game and take a screenshot", "commands", "playing"},
+            {"write a luau script", "tools", "script_write"},
+            {"error code not_found", "errors", "codes-of-addresses"},
+            {"bind a button to a scene", "bindings", "what-can-be-called"},
+            {"3d camera axes", "scene3d", "3d-axes-units-and-the-camera"},
+            {"light and shadow 3d", "scene3d", "3d-light-and-shadow"},
+            {"turn the camera from a script", "scene3d", "turn-a-3d-camera-from-a-script"},
+            {"collision sound", "content", "physics-hits-and-moving-a-body"},
         };
         ASSERT_FALSE(_table->GetRecipes().empty());
         for (const Golden& golden : cases) {

@@ -7,7 +7,7 @@ Menus, toolbar, palette and hotkeys run one table of rows. `editor_commands()` l
 
 `editor_command(id, argument)` runs a row as a click does and answers after the frame. `ran` means it was sent, not that anything changed: read the effect with `editor_state`, `scene_tree` or `status`. The argument is a string, or a number for a number row; a row with a fixed set of texts lists them as `values`.
 
-`editor_commands(id=...)` also lists the `inputs` of the row's panel: set them first, with `editor_panel_set` (topic `panels`). A button of a panel works only while the panel is open: a closed one is `panel_closed`. Run the `view.*` row the message names first; the editor never opens a panel for you, since that changes the layout the person sees. `enabled` does not know a button its panel disabled itself.
+`editor_commands(id=...)` also lists the `inputs` of the row's panel: set them first, with `editor_panel_set` (topic `panels`). A button works only while its panel is open, else `panel_closed`: run the `view.*` row the message names first; the editor opens no panel for you. `enabled` does not know a button its panel disabled itself.
 
 ## Long rows
 <!-- keywords: long row, export, started, job, job_status, job_cancel, artgen, progress -->
@@ -19,9 +19,9 @@ Follow the job with `job_status(id, wait=30)`, never without `wait`; `job_cancel
 ## Where the context is
 <!-- keywords: context, selection, viewport, recent errors, editor state, what the person means -->
 
-Ask only for what you need. The selection: `editor_selection`. The Viewport's picture: `viewport_screenshot`. Recent errors: `log_since(mark=0, level="error")`, or a mark of `log_mark` taken before a run. The editor's state: `editor_state` (unsaved changes), `editor_panels()` (the open panels) and `status`.
+The selection: `editor_selection`. The Viewport's picture: `viewport_screenshot`. Recent errors: `log_since(mark=0, level="error")`, or a mark of `log_mark` taken before a run. `editor_state` (unsaved changes), `editor_panels()` (open panels), `status`.
 
 ## Playing
-<!-- keywords: play, step, status, screenshot, ui_tree, log, stop, run the app -->
+<!-- keywords: play, step, status, screenshot, speed up, log, stop, run the app -->
 
-`play()` starts the app from the edited scenes. A data project runs the open scene (`scene.open` the start one), a C++ app its own. It runs between calls: `editor_command("play.pause")` (a toggle) holds it, and `step(frames=30)` runs exactly its frames (a few hundred). Press with `ui_click(name)`, `click_at(x, y, space="scene")` (a scene object), `scene_click(node)` (3D), `drag_at`, `key_down`, `input_action`; type with `ui_type(name, text)`. Look: `status()`, `ui_tree()` (layout `issues`), `screenshot()` (the window; `viewport_screenshot()` the app alone, `scene_pick` a point of it), `audio_state()` (sounds), `log_since(mark)` after a `log_mark()`. `stop()` restores the scenes. If `status` already says `Play`, the person is playing: leave it.
+`play()` starts the app from the edited scenes. A data project runs the open scene (`scene.open` the start one), a C++ app its own. It runs between calls: `editor_command("play.pause")` (a toggle) holds it, and `step(frames=30)` runs exactly its frames (at most 1800 a call: a client gives up after about 60 s). A longer run: `editor_command("play.timeScale", argument=4)` while it plays (0.05 to 8; `stop` sets 1). Press with `ui_click(name)`, `click_at(x, y, space="scene")`, `scene_click(node)` (3D), `drag_at`, `key_down`, `input_action`; type with `ui_type(name, text)`. Look: `status()`, `ui_tree()` (layout `issues`), `screenshot()` (the window; `viewport_screenshot()` the app alone, `scene_pick` a point of it), `audio_state()` (sounds), `log_since(mark)` after a `log_mark()`. `stop()` restores the scenes. If `status` already says `Play`, the person is playing: leave it.

@@ -69,6 +69,22 @@ With scene_set the members of an element are `elements[0].anchor`, `elements[0].
 - One node of the scene holds `PhysicsWorld2DComponent` (2D) or `PhysicsWorld3DComponent` (3D).
 - A body is `TransformComponent` (the position), `RigidBodyComponent` (`bodyType`: `Static`, `Kinematic` or `Dynamic`) and a collider. `BoxColliderComponent` takes the size of the node's `RectComponent` unless its `size` is set; list_types(base="ColliderComponent") lists the others.
 - A 2D body is seen only with something that draws it, such as `QuadRendererComponent` (`color`).
+- Units by default: a 2D world has +Y down, `gravity` (0, 9.81) and `unitsPerMeter` 100 (scene units to a metre); a 3D world has +Y up, `gravity` (0, -9.81) and `unitsPerMeter` 1. `gravity` is in metres per second squared; sizes and velocities are in scene units.
+
+## Physics hits and moving a body
+<!-- keywords: hitAction, collision sound, playAction, move a body, velocity, teleport, stop a body -->
+
+- A collider's `hitAction` names an action (`ActionEvent`) sent when its shape is hit at `hitActionMinSpeed` or faster; the world's `hitSpeedThreshold` is the floor under it. `enterAction` and `exitAction` are sent when a touch begins and ends.
+- A sound on a hit: an `AudioSourceComponent` with a `clip` and `playAction` set to the same name.
+- A script moves a body by writing its transform: that teleports it and **keeps its velocity**. To stop it there, zero the velocities too:
+
+```lua
+local place = self:find("Ball", "TransformComponent")
+local body = self:find("Ball", "RigidBodyComponent")
+place.x, place.y = 300, 100
+body.linearVelocity = vector.create(0, 0, 0)
+body.angularVelocity = vector.create(0, 0, 0)
+```
 
 ## Other documents
 <!-- keywords: doc_open, node file, screen, material, config, add an element to a screen, add a component to a node, other documents -->

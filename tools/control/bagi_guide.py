@@ -73,6 +73,7 @@ TOPICS = {
     "animation": Topic("a clip on a node: tracks and keys that move, fade or turn a field over time"),
     "particles": Topic("a burst of particles on a click, and the look of the effect"),
     "audio": Topic("a sound that plays on an action"),
+    "scene3d": Topic("3D: axes, camera, light and shadow, shapes, clicks, turning the camera from a script"),
     "commands": Topic("the editor's command rows (find, run, panels) and playing the app: play, step, status, screenshot, log, stop", NATIVE),
     "scenes": Topic("the scenes of the app: list them, open one, make a new one, and the question about unsaved edits", NATIVE),
     "nodefiles": Topic("a node file from a node of the scene, placing one, and what is refused", NATIVE),

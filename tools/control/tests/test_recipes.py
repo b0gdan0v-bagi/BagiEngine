@@ -219,6 +219,10 @@ GOLDEN_QUERIES = (
     ("write a luau script", "tools", "script_write"),
     ("error code not_found", "errors", "codes-of-addresses"),
     ("bind a button to a scene", "bindings", "what-can-be-called"),
+    ("3d camera axes", "scene3d", "3d-axes-units-and-the-camera"),
+    ("light and shadow 3d", "scene3d", "3d-light-and-shadow"),
+    ("turn the camera from a script", "scene3d", "turn-a-3d-camera-from-a-script"),
+    ("collision sound", "content", "physics-hits-and-moving-a-body"),
 )
 
 

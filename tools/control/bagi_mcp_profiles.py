@@ -432,7 +432,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
         """Runs frames (1 to 36000) of dt seconds (0 to 0.25) and answers the clock after them.
 
-        The editor runs on its real clock, also between calls, unless editor_command("play.pause") (a toggle) holds the app: then exactly these frames run. The call waits until they are drawn and ignores dt. Keep frames to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+        The editor runs on its real clock, also between calls, unless editor_command("play.pause") (a toggle) holds the app: then exactly these frames run. The call waits until they are drawn and ignores dt. A client gives up after about 60 seconds while the frames still run, so keep a call to 1800 frames; for a longer run speed the app up with editor_command("play.timeScale", argument=4) (0.05 to 8, stop sets 1).
         """
         params: dict[str, Any] = {"frames": frames}
         if dt is not None:
