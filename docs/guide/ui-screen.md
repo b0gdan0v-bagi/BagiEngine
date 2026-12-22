@@ -25,7 +25,7 @@ cp -r docs/guide/examples/ui-screen/config docs/guide/examples/ui-screen/assets 
 build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-ui-screen
 ```
 
-The folder holds a scene (`SceneConfig.xml` in `config/`), the screen (`settings.ui.html` and `settings.css`, in `assets`), the words (`UIStrings.xml`) and the colours (`UIThemes.xml`, both in `config/`). Run the third line again after each change below.
+The folder holds a scene (`SceneConfig.xml` in `config/`), the screen (`settings.ui.html` and `settings.css`, in `assets`), the words (`UIStrings.xml`) and the colours (`UIThemes.xml`, both in `config/`). A saved `settings.ui.html` or `settings.css` shows at once in the app that runs, in the editor and in a development build. After a change of another file, run the third line again.
 
 ![The example screen in a 1280 by 720 window: a dark plate with the title Settings, a Sound switch, a Music volume slider, the language buttons English and Russian, and a green OK button](img/ui-screen.png)
 

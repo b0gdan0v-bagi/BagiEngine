@@ -61,7 +61,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 
 - **Stays:** `UIVars`, regions, the inline elements and variants, the root elements code added, a button the canvas holds (its release still does not reach the app).
 - **Lost:** whatever code set on elements of the file and the elements it added inside them; popups and pointer state are dropped. A held element pointer is stale: a component watches the file or looks the element up by name.
-- A file with any error (stricter than a first load) keeps the old screen with one warning, and a removed file keeps it too. The same content rebuilds nothing.
+- A file with any error (stricter than a first load; what the `.ui.html` compiler reports is none) keeps the old screen with one warning, and a removed file keeps it too. The same content rebuilds nothing.
 - When the rebuilt canvas's scene is the one of `SceneEditHistory`, the steps are dropped: they address elements by path.
 - `Reload(path)` is for a caller that cannot wait for the watch.
 

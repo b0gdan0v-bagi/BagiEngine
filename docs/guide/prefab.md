@@ -260,6 +260,8 @@ Leave the editor open. In your copy open `$HOME/bagi-prefab/config/nodes/Badge.x
 
 The editor built `BadgeOne` and `BadgeTwo` again from the new file and put on each what it overrides. `BadgeThree` is left as it is: the new file with its override gives exactly what it already holds. This does not mark the scene unsaved, since your scene file did not change, and what was unsaved before stays unsaved. But the editor forgets the undo steps of the scene: an old step could point at a place in a list that holds something else now.
 
+You can also save the file while the app plays: the badges follow, and after Stop the scene is as it was before Play, with the new file in it. A node file that does not load is reported in the log, and its instances keep what they have.
+
 An instance that cannot take a change, because something it overrides has no place in the new file, keeps all it has. Delete the `<component type="QuadRendererComponent">` element from `Badge.xml`, all three of its lines, and save the file. `One` and `Two` lose their bars. `Three` overrides the colour of a quad that the file no longer has, so it keeps its orange bar, and the log says why:
 
 <!-- illustration: the warning the engine writes for an instance that cannot take the change; the time of day is whenever you do it -->
