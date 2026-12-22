@@ -34,6 +34,7 @@ namespace BECore {
         void* GetNativeHandle() const override {
             return static_cast<void*>(_descriptorSet);
         }
+        bool TakeContent(ITexture& fresh) override;
 
         VkImageView GetImageView() const {
             return _imageView;

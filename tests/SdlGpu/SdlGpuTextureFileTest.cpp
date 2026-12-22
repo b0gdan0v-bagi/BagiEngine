@@ -8,6 +8,7 @@
 #include <Common/TempPath.h>
 #include <Common/Wait.h>
 #include <CoreSDL/SDLScreenshot.h>
+#include <CoreSdlGpu/SdlGpuTextureLoader.h>
 #include <SdlGpu/SdlGpuTestSupport.h>
 
 namespace BECore::Tests {
@@ -20,6 +21,9 @@ namespace BECore::Tests {
         constexpr uint32_t kLevels = 4;
         const Color kBackground{10, 20, 30, 255};
         const Color kRed{255, 0, 0, 255};
+        const Color kGreen{0, 255, 0, 255};
+        constexpr uint32_t kNewSide = 4;
+        constexpr uint32_t kNewLevels = 3;
 
         class SdlGpuTextureFileTest : public ::testing::Test {
         protected:
@@ -41,12 +45,12 @@ namespace BECore::Tests {
             ActiveRenderer& operator=(const ActiveRenderer&) = delete;
         };
 
-        String WritePng(const TestTempFolder& folder, const char* name) {
+        String WritePng(const TestTempFolder& folder, const char* name, const Color& color = kRed, uint32_t width = kTextureWidth, uint32_t height = kTextureHeight) {
             PixelBuffer image;
-            image.width = kTextureWidth;
-            image.height = kTextureHeight;
-            for (uint32_t pixel = 0; pixel < kTextureWidth * kTextureHeight; ++pixel) {
-                image.rgba.insert(image.rgba.end(), {kRed.r, kRed.g, kRed.b, kRed.a});
+            image.width = width;
+            image.height = height;
+            for (uint32_t pixel = 0; pixel < width * height; ++pixel) {
+                image.rgba.insert(image.rgba.end(), {color.r, color.g, color.b, color.a});
             }
             const std::expected<PngImage, String> png = EncodePng(image, 0);
             if (!png) {
@@ -160,6 +164,36 @@ namespace BECore::Tests {
                 static_cast<void>(DrawAndRead(backend, *texture));
             }
             resources.Evict(path.c_str());
+        });
+    }
+
+    TEST_F(SdlGpuTextureFileTest, AReloadedFileIsDrawnByTheSameHandle) {
+        ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
+            const ActiveRenderer active(backend);
+            const TestTempFolder folder("sdl_gpu_reloaded_texture");
+            const String path = WritePng(folder, "picture.png");
+            const String broken = folder.Write("broken.png", "not a picture");
+            // A manager of its own: its textures go before the backend does
+            ResourceManager resources;
+            resources.RegisterLoader(New<SdlGpuTextureLoader>());
+            const ResourceHandle<ITexture> texture = resources.Load<ITexture>(path.c_str());
+            const ResourceHandle<ITexture> failed = resources.Load<ITexture>(broken.c_str());
+            ASSERT_TRUE(texture);
+            ASSERT_TRUE(failed);
+            ASSERT_EQ(failed->GetState(), ResourceState::Failed);
+            ExpectPixel(DrawAndRead(backend, *texture), kSide / 2, kSide / 2, kRed);
+
+            WritePng(folder, "picture.png", kGreen, kNewSide, kNewSide);
+            WritePng(folder, "broken.png", kGreen, kNewSide, kNewSide);
+            ASSERT_TRUE(resources.ReloadTexture(PoolString::Intern(path)).value_or(false));
+            ASSERT_TRUE(resources.ReloadTexture(PoolString::Intern(broken)).value_or(false));
+            resources.Update();
+
+            EXPECT_FLOAT_EQ(texture->GetWidth(), static_cast<float>(kNewSide));
+            EXPECT_EQ(texture->GetMipLevelCount(), kNewLevels);
+            ExpectPixel(DrawAndRead(backend, *texture), kSide / 2, kSide / 2, kGreen);
+            EXPECT_EQ(failed->GetState(), ResourceState::Loaded);
+            ExpectPixel(DrawAndRead(backend, *failed), kSide / 2, kSide / 2, kGreen);
         });
     }
 

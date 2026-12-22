@@ -51,6 +51,37 @@ namespace BECore {
         return _height;
     }
 
+    bool VulkanTexture::TakeContent(ITexture& fresh) {
+        auto* other = dynamic_cast<VulkanTexture*>(&fresh);
+        if (!other || other->_state != ResourceState::Loaded) {
+            return false;
+        }
+        // A pipeline knows its textures by address, and a failed texture is known to none: the record follows the Vulkan objects
+        if (_pipeline != other->_pipeline) {
+            if (_pipeline) {
+                _pipeline->Forget(*this);
+                _pipeline->Adopt(*other);
+            }
+            if (other->_pipeline) {
+                other->_pipeline->Forget(*other);
+                other->_pipeline->Adopt(*this);
+            }
+        }
+        std::swap(_pipeline, other->_pipeline);
+        std::swap(_device, other->_device);
+        std::swap(_descriptorPool, other->_descriptorPool);
+        std::swap(_image, other->_image);
+        std::swap(_memory, other->_memory);
+        std::swap(_imageView, other->_imageView);
+        std::swap(_descriptorSet, other->_descriptorSet);
+        std::swap(_state, other->_state);
+        std::swap(_width, other->_width);
+        std::swap(_height, other->_height);
+        std::swap(_mipLevels, other->_mipLevels);
+        std::swap(_memoryUsage, other->_memoryUsage);
+        return true;
+    }
+
     void VulkanTexture::SetLoaded(PoolString path, VulkanTexturePipeline& pipeline, VkDevice device, VkDescriptorPool descriptorPool, VkImage image, VkDeviceMemory memory, VkImageView imageView,
                                   VkDescriptorSet descriptorSet, uint32_t width, uint32_t height, uint32_t mipLevels, uint64_t memoryUsage) {
         pipeline.Adopt(*this);
