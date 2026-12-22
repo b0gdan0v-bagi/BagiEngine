@@ -772,13 +772,15 @@ def doc_list(kind: str | None = None, scope: str | None = None) -> dict[str, Any
 
 @server.tool()
 @reports_errors
-def doc_open(path: str) -> dict[str, Any]:
-    """Opens an existing content file by its virtual path (the `path` of a doc_list row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
+def doc_open(path: str, create: str | None = None) -> dict[str, Any]:
+    """Opens a content file by its virtual path (the `path` of a doc_list row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc_* tools.
 
-    A file that does not exist is not made by this method. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable,
-    unsupported_kind, invalid_params.
+    Without `create` a file that does not exist is not made. `create` makes one, in the content overlay when there is one, and opens it: "bindings"
+    (`config/<Name>.xml`, a context with the level `ui` and no rules), "screen" (`assets/.../<name>.ui.xml` with no elements) or "config"
+    (`config/<Name>.xml` of a type the program knows by that name, at its defaults). It refuses a path or a config name that is taken, and writes nothing
+    then. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable, unsupported_kind, invalid_params, save_failed.
     """
-    return session.call("doc_open", {"path": path})
+    return session.call("doc_open", {"path": path, **given(create=create)})
 
 
 @server.tool()

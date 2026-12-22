@@ -65,7 +65,7 @@ TEXTS: dict[str, Text] = {
         {"path": "x, color, elements[0].width"},
         next="Several fields or a whole element: edit scene_snapshot's JSON and give it to scene_put.",
     ),
-    "scene_set_node": Text("Sets a node's draw layer; a higher one is drawn above."),
+    "scene_set_node": Text("Sets a node's draw layer; higher draws above."),
     "scene_add_node": Text(
         "Adds an empty node; without `parent`, below the scene root.",
         {"index": CHILD_INDEX},
@@ -94,11 +94,11 @@ TEXTS: dict[str, Text] = {
         {"at": "position from 0"},
     ),
     "scene_snapshot": Text(
-        "Reads a node and all below it as exact JSON, to edit and give to scene_put.",
+        "Reads a node and all below it as exact JSON, for scene_put.",
         {"node": "path or id; none: the scene root", "depth": "0: the node alone; none: all"},
     ),
     "scene_put": Text(
-        "Makes a node match an edited snapshot, all or nothing. A child without `id` is new; what a given children or components list omits is removed.",
+        "Makes a node match a snapshot, all or nothing. A child without `id` is new; what a given children or components list omits is removed.",
         {"node": "path or id; null is the scene root", "snapshot": "from scene_snapshot"},
     ),
     "undo": Text("Undoes steps of the scene's history, or of a document's."),
@@ -114,7 +114,8 @@ TEXTS: dict[str, Text] = {
         {"kind": "scene, nodeFile, config, library, uiDocument, material or appDocument", "scope": "app (default), editor or all"},
     ),
     "doc_open": Text(
-        "Opens a content file; the answered `id` is the `document` of the doc tools.",
+        "Opens a content file; its `id` is the `document` of the doc tools.",
+        {"create": "new file: bindings, screen or config"},
         next="The row's id is the `document` of doc_get and doc_set.",
     ),
     "doc_get": Text("Reads one value of a document.", {"node": DOC_NODE}),
@@ -195,11 +196,11 @@ TEXTS: dict[str, Text] = {
     ),
     "stop": Text("Stops the app; scenes are as at play."),
     "step": Text(
-        "Runs frames. The app runs between calls unless editor_command play.pause holds it; play.timeScale speeds it.",
+        "Runs frames. The app runs between calls unless editor_command play.pause holds it.",
         {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
     ),
     "status": Text("The editor's clock, playState, runMode, window and log counts."),
-    "screenshot": Text("Picture of the whole editor window.", {"max_size": "longer side in pixels, default 1024"}),
+    "screenshot": Text("Picture of the whole editor window.", {"max_size": "longer side, default 1024"}),
     "audio_state": Text("What the app played: recent sounds, music, levels."),
     "ui_tree": Text("The app UI of the active scene, as last drawn."),
     "ui_click": Text("Presses a button, toggle or slider of the playing app.", {"canvas": "when the name repeats", "at": "0 to 1 across the width; sets a slider"}),

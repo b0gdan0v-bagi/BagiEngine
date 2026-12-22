@@ -7,6 +7,7 @@
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <cstddef>
 #include <expected>
@@ -22,6 +23,23 @@ namespace BECore {
         inline constexpr StringView kUnsupportedKind = "unsupported_kind";
         inline constexpr StringView kSaveFailed = "save_failed";
     }  // namespace ContentDocumentErrors
+
+    /// What `doc_open {create}` makes
+    CORE_ENUM(NewDocumentKind, uint8_t, Bindings, Screen, Config)
+
+    /// The word of @p kind in `create`
+    [[nodiscard]] StringView NewDocumentKindName(NewDocumentKind kind);
+
+    /**
+     * @brief The `invalid_params` of a path at which no document of @p kind is made: `config/<name>.xml` for a config and bindings, `.ui.xml` below
+     * `assets/` for a screen
+     *
+     * Every name below the mount is a plain one, so a path that passes is spelled as the file system lists it.
+     */
+    [[nodiscard]] std::expected<void, ControlError> CheckNewDocumentPath(NewDocumentKind kind, StringView path);
+
+    /// The refusal of `create` for a path or a name that is in use
+    [[nodiscard]] std::unexpected<ControlError> RefuseTakenPath(StringView path);
 
     /// What a client names inside a document; which members a kind takes is its own rule. Client text: compared, never interned
     struct ContentAddress {
@@ -125,6 +143,14 @@ namespace BECore {
         [[nodiscard]] virtual ContentDocument* Find(StringView id) = 0;
 
         /**
+         * @brief Writes the file @p path, which CheckNewDocumentPath() took, as an empty document of @p kind and opens it
+         *
+         * The file goes into the top writable layer. A path a layer holds and a name the source can make no document of are refused with nothing
+         * written. Null when the source makes none of @p kind, which is the default.
+         */
+        [[nodiscard]] virtual std::expected<ContentDocument*, ControlError> Create(NewDocumentKind kind, StringView path);
+
+        /**
          * @brief Closes the open document of the id @p id when it has no unsaved edits; true when it did
          *
          * For a caller that opened a document itself to read it. A pointer to the document, and its history, is dead afterwards: a window that
@@ -184,6 +210,9 @@ namespace BECore {
 
         /// `ContentDocumentSource::Open` of the sources in the order they were added, until one knows the file; null when none does
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path);
+
+        /// `ContentDocumentSource::Create` of the sources in order, until one makes @p kind; null when none does
+        [[nodiscard]] std::expected<ContentDocument*, ControlError> Create(NewDocumentKind kind, StringView path);
 
         /// The open document of the id @p id, of the earliest source that has it; null when none does
         [[nodiscard]] ContentDocument* Find(StringView id);

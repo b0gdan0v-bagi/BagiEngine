@@ -206,12 +206,13 @@ Lists the content documents the editor can edit: `{documents: [{dirty, file, id,
 - Errors: `not_editor`, `invalid_params`.
 
 ## doc_open
-<!-- keywords: doc_open, open document, open file, node file, ui.xml -->
+<!-- keywords: doc_open, open document, open file, node file, ui.xml, new file, new screen, new bindings -->
 
-Opens an existing content file by its virtual path (the `path` of a `doc_list` row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc tools.
+Opens a content file by its virtual path (the `path` of a `doc_list` row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc tools. Opening an open document keeps its edits.
 
-- A file that does not exist is not made by this tool. Opening an open document keeps its edits.
-- Errors: `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`, `invalid_params`.
+- `create` makes a file that does not exist, in the content overlay when there is one, and opens it: `bindings` (`config/<Name>.xml`: a `context` with the level `ui`, no rules), `screen` (`assets/[<folder>/]<name>.ui.xml` with no elements) or `config` (`config/<Name>.xml` of a name the program has a type for, such as `AppParticlePresets`, at its defaults). Names are `A-Z a-z 0-9 _ -`. A path or a config name that is taken, and a name with no type, are refused with nothing written. There is no undo of the file.
+- Without `create` a file that does not exist is not made.
+- Errors: `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`, `invalid_params`, `save_failed`.
 
 ## doc_get
 <!-- keywords: doc_get, read document, document value, config value -->

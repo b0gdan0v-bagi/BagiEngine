@@ -13,6 +13,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIDocument.h>
+#include <BECore/UI/UIFileDocument.h>
 #include <BECore/UI/UIFileDocumentSource.h>
 #include <BECore/UI/UIScreenContent.h>
 #include <BECore/Widgets/ContentDocuments.h>
@@ -344,6 +345,36 @@ namespace BECore::Tests {
 
         EXPECT_EQ(ListedScreens(), (Vector<String>{"uiDocument:assets/ui/doc_control_screen.ui.xml true false"}));
         EXPECT_EQ(IntOf(Call("undo", kDocument).Result(), "applied"), Optional<int64_t>(0));
+    }
+
+    TEST_F(DocumentControlUIFileTest, ANewScreenIsMadeInTheOverlayAndTakesElements) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        const ControlReply made = Call("doc_open", R"({"path":"assets/ui/made/fresh.ui.xml","create":"screen"})");
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        ASSERT_TRUE(Call("doc_list_insert", R"({"document":"uiDocument:assets/ui/made/fresh.ui.xml","path":"elements","type":"UIElement","value":{"name":"Hud"}})").IsOk());
+        ASSERT_TRUE(Call("doc_save", R"({"document":"uiDocument:assets/ui/made/fresh.ui.xml"})").IsOk());
+
+        UIScreenContent content;
+        const Path file = _base / "overlay" / "assets" / "ui" / "made" / "fresh.ui.xml";
+        EXPECT_TRUE(ReadScreenText(ReadFile(file), content).empty());
+        ASSERT_EQ(content.elements.size(), 1u);
+        EXPECT_FALSE(IsFile(_base / "root" / "assets" / "ui" / "made" / "fresh.ui.xml"));
+    }
+
+    TEST_F(DocumentControlUIFileTest, ARefusedCreateWritesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const String before = ReadFile(ScreenFile());
+        for (const StringView params : {
+                 StringView(R"({"path":"assets/ui/doc_control_screen.ui.xml","create":"screen"})"),  // a layer holds it
+                 StringView(R"({"path":"assets/ui/new.xml","create":"screen"})"),
+                 StringView(R"({"path":"config/new.ui.xml","create":"screen"})"),
+                 StringView(R"({"path":"assets/ui/../new.ui.xml","create":"screen"})"),
+                 StringView(R"({"path":"assets/ui/new.ui.xml","create":"scene"})"),
+             }) {
+            EXPECT_EQ(Call("doc_open", params).ErrorCode(), ControlErrors::kInvalidParams) << String(params).c_str();
+        }
+        EXPECT_EQ(ReadFile(ScreenFile()), before);
+        EXPECT_FALSE(IsFile(_base / "root" / "assets" / "ui" / "new.ui.xml"));
     }
 
     TEST_F(DocumentControlUIFileTest, ACleanOpenScreenIsClosedAndOneWithUnsavedEditsIsNot) {

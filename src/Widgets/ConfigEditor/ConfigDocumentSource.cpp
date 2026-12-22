@@ -1,19 +1,42 @@
 #include "ConfigDocumentSource.h"
 
+#include <BECore/Bindings/BindingData.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/File/Path.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/XmlShape.h>
 #include <Widgets/ConfigEditor/ConfigDocumentAccess.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
+#include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
 
 namespace BECore {
 
     namespace {
+
+        // An empty file of a type is that type at its defaults
+        constexpr StringView kNewConfigText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<root/>\n";
+        constexpr StringView kNewBindingsText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Bindings>\n  <context ui=\"BindingUi\"/>\n  <bindings/>\n  <machines/>\n</Bindings>\n";
+
+        /// Why @p text would not open as a document of @p kind under the stem @p stem; nothing is read from a file
+        std::expected<void, String> CheckNewConfig(NewDocumentKind kind, StringView stem, StringView text) {
+            XmlDocument document;
+            [[maybe_unused]] const bool parsed = document.LoadFromString(String(text));
+            ASSERT(parsed);
+            const auto opened = ReflectedConfigDocument::Open(stem, document.GetRoot().GetPugiNode());
+            if (!opened) {
+                return std::unexpected(opened.error());
+            }
+            if (kind == NewDocumentKind::Bindings && (opened->GetRoot() == nullptr || opened->GetRoot()->type->Name() != BindingsDocument::GetStaticTypeName())) {
+                return std::unexpected(String("that name is a config of another type"));
+            }
+            return {};
+        }
 
         /// Whether the config @p name, of the document element @p root, is a file of this source: the sprite library, the content files and the files
         /// that have a shape (`XmlShapeDocumentSource`: one id is one row) are others'
@@ -177,6 +200,26 @@ namespace BECore {
             return &DocumentOf(name);
         }
         return nullptr;
+    }
+
+    std::expected<ContentDocument*, ControlError> ConfigDocumentSource::Create(NewDocumentKind kind, StringView path) {
+        if (kind == NewDocumentKind::Screen) {
+            return nullptr;
+        }
+        ConfigManager& manager = _store.GetConfigManager();
+        const StringView stem = PathStem(path);
+        // A config is found by its file name, whichever folder and layer holds it
+        if (manager.HasConfig(stem) || manager.GetFileSystem().Exists(path)) {
+            return RefuseTakenPath(path);
+        }
+        const StringView text = kind == NewDocumentKind::Bindings ? kNewBindingsText : kNewConfigText;
+        if (const auto openable = CheckNewConfig(kind, stem, text); !openable) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' cannot be made a {}: {}", path, NewDocumentKindName(kind), openable.error())));
+        }
+        if (!manager.CreateConfig(PoolString::Intern(stem), text)) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("'{}' cannot be written: the log says why", path)));
+        }
+        return Open(path);
     }
 
     ContentDocument* ConfigDocumentSource::Find(StringView id) {
