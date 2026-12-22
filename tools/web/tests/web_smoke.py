@@ -1729,10 +1729,10 @@ class BrowserMissing(Exception):
 CHANNEL_MISSING_PATTERN = r"is not found at|Executable doesn't exist|distribution '[^']*' is not found"
 
 
-def launch_browser(playwright, options: Options):
-    """Starts the browser the options name. Raises BrowserMissing when that browser is absent; a browser that is there and does not
-    start is an ordinary exception."""
-    args = [*DEFAULT_CHROMIUM_ARGS, *options.chromium_args]
+def launch_browser(playwright, options: Options, base_args: tuple[str, ...] = DEFAULT_CHROMIUM_ARGS):
+    """Starts the browser the options name, with `base_args` before their own. Raises BrowserMissing when that browser is absent; a
+    browser that is there and does not start is an ordinary exception."""
+    args = [*base_args, *options.chromium_args]
     if options.executable_path is not None:
         if not options.executable_path.is_file():
             raise BrowserMissing(f"no browser at '{options.executable_path}'")

@@ -14,9 +14,9 @@ import web_gl_tests
 from web_smoke import ConsoleEntry
 
 PASSED_RUN = ["[ RUN      ] Suite.Case", "[       OK ] Suite.Case (3 ms)", "[==========] 1 test from 1 test suite ran. (3 ms total)",
-              "[  PASSED  ] 1 test.", "BagiWebGlTests: exit 0"]
+              "[  PASSED  ] 1 test.", "BagiWebTests: exit 0"]
 FAILED_RUN = ["[ RUN      ] Suite.Case", "[  FAILED  ] Suite.Case (3 ms)", "[==========] 2 tests from 1 test suite ran. (3 ms total)",
-              "[  PASSED  ] 1 test.", "[  FAILED  ] 1 test, listed below:", "[  FAILED  ] Suite.Case", "BagiWebGlTests: exit 1"]
+              "[  PASSED  ] 1 test.", "[  FAILED  ] 1 test, listed below:", "[  FAILED  ] Suite.Case", "BagiWebTests: exit 1"]
 
 
 def log(lines: list[str]) -> list[ConsoleEntry]:
@@ -35,12 +35,12 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(web_gl_tests.judge(log(PASSED_RUN[:1]), []), ["gtest printed no summary", "the program did not end"])
 
     def test_a_run_of_no_case_is_not_a_pass(self):
-        console = log(["[==========] 0 tests from 0 test suites ran. (0 ms total)", "[  PASSED  ] 0 tests.", "BagiWebGlTests: exit 0"])
+        console = log(["[==========] 0 tests from 0 test suites ran. (0 ms total)", "[  PASSED  ] 0 tests.", "BagiWebTests: exit 0"])
         self.assertEqual(web_gl_tests.judge(console, []), ["no test ran"])
 
     def test_a_page_error_and_an_abort_fail_a_run(self):
-        problems = web_gl_tests.judge(log(PASSED_RUN + ["BagiWebGlTests: abort out of memory"]), ["TypeError: x"])
-        self.assertEqual(problems, ["page error: TypeError: x", "BagiWebGlTests: abort out of memory"])
+        problems = web_gl_tests.judge(log(PASSED_RUN + ["BagiWebTests: abort out of memory"]), ["TypeError: x"])
+        self.assertEqual(problems, ["page error: TypeError: x", "BagiWebTests: abort out of memory"])
 
     def test_a_call_gl_refused_fails_a_run_in_both_spellings(self):
         for text in ("WebGL: INVALID_ENUM: enable: invalid capability",
@@ -53,12 +53,57 @@ class JudgeTest(unittest.TestCase):
         console.append(ConsoleEntry("warning", "[.WebGL-0x1]GL Driver Message (OpenGL, Performance, High): GPU stall due to ReadPixels"))
         self.assertEqual(web_gl_tests.judge(console, []), [])
 
+    def test_an_error_of_the_webgpu_device_fails_a_run_whose_cases_passed(self):
+        console = log(PASSED_RUN)
+        console.append(ConsoleEntry("warning", "webgpu: [Invalid Buffer] is invalid."))
+        console.append(ConsoleEntry("warning", "webgpu: [Invalid CommandBuffer] is invalid."))
+        self.assertEqual(web_gl_tests.judge(console, []),
+                         ["the WebGPU device reported errors, the first: webgpu: [Invalid Buffer] is invalid."])
+
 
 class PageTest(unittest.TestCase):
     def test_the_address_carries_the_arguments_of_the_program(self):
-        self.assertEqual(web_gl_tests.page_address("http://127.0.0.1:1/", None),
+        page = web_gl_tests.PAGES["webgl"]
+        self.assertEqual(web_gl_tests.page_address("http://127.0.0.1:1/", page, None),
                          "http://127.0.0.1:1/BagiWebGlTests.html?arg=--gtest_color%3Dno")
-        self.assertTrue(web_gl_tests.page_address("http://127.0.0.1:1/", "A.*").endswith("&arg=--gtest_filter%3DA.%2A"))
+        self.assertTrue(web_gl_tests.page_address("http://127.0.0.1:1/", page, "A.*").endswith("&arg=--gtest_filter%3DA.%2A"))
+
+    def test_a_folder_with_both_pages_needs_the_api_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for page in web_gl_tests.PAGES.values():
+                (Path(folder) / page.name).write_text("", encoding="utf-8")
+            self.assertIsNone(web_gl_tests.find_page(Path(folder), None)[0])
+            self.assertEqual(web_gl_tests.find_page(Path(folder), "webgpu")[0], web_gl_tests.PAGES["webgpu"])
+
+
+class FakePlaywright:
+    """A browser whose WebGPU gives no adapter; keeps what it was launched with."""
+
+    def __init__(self):
+        self.launched = {}
+        self.chromium = self
+
+    def sync_playwright(self):
+        return contextlib.nullcontext(self)
+
+    def launch(self, **kwargs):
+        self.launched = kwargs
+        return self
+
+    def new_page(self):
+        return self
+
+    def on(self, event, handler):
+        pass
+
+    def goto(self, url, timeout):
+        pass
+
+    def evaluate(self, script):
+        return False
+
+    def close(self):
+        pass
 
 
 class ExitCodeTest(unittest.TestCase):
@@ -66,13 +111,21 @@ class ExitCodeTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             return web_gl_tests.main(["--build", str(build)], load=load)
 
+    def test_a_browser_without_a_webgpu_adapter_skips_the_webgpu_page(self):
+        fake = FakePlaywright()
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / web_gl_tests.PAGES["webgpu"].name).write_text("", encoding="utf-8")
+            self.assertEqual(self.run_main(Path(folder), lambda: fake), 77)
+        # The SwiftShader flags of the smoke would take the machine's adapter away
+        self.assertEqual(fake.launched["args"], [])
+
     def test_a_folder_without_the_page_fails_before_playwright_is_asked_for(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(self.run_main(Path(folder), lambda: self.fail("Playwright was loaded")), 1)
 
     def test_without_playwright_the_run_is_skipped(self):
         with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / web_gl_tests.PAGE_NAME).write_text("", encoding="utf-8")
+            (Path(folder) / web_gl_tests.PAGES["webgl"].name).write_text("", encoding="utf-8")
             self.assertEqual(self.run_main(Path(folder), lambda: None), 77)
 
 

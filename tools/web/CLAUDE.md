@@ -16,7 +16,7 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 | `web_frames.py` | CPU and GPU time per frame of a packaged release page on the real GPU: `python3 tools/web/web_frames.py --dist dist` opens it at 1920 x 1080, ratio 1, in Playwright's Chromium (new headless; `--headed`, `--browser-channel chrome` where that has no GPU), has the page print its `FrameReport` (`?frame-report=N`) and prints one JSON object with p50 and p95 of `cpuMs`, `gpuMs`, `frameMs` and draw calls, the renderer string and the machine's load. `frameMs` follows the display unless `--uncapped`, which also keeps the GPU at one clock and puts the wait for it into `cpuMs`. Exit 77 without Playwright, a browser or a GPU |
 | `wasm_size/` | What takes the size of a `.wasm` by section, namespace, class and function: `wasm_size/wasm_size.py tree`, `report`, `compare`, `size`. Own `CLAUDE.md`; its tests are pytest |
 | `Dockerfile` | `python:3.12-slim` with `serve.py` and `dist/`, no isolation switch (the default decides), user `nobody`. Railway settings are not here (`DEPLOY.md`) |
-| `tests/web_smoke.py`, `tests/web_gl_tests.py` | The browser smoke and the WebGL renderer's gtest page in a headless browser (`tests/CLAUDE.md`) |
+| `tests/web_smoke.py`, `tests/web_gl_tests.py` | The browser smoke, and the gtest pages of the WebGL 2 and WebGPU renderers, in a headless browser (`tests/CLAUDE.md`) |
 
 ## The package
 

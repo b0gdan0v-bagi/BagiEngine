@@ -21,6 +21,8 @@ namespace BECore::Tests {
         draw();
         renderer.RequestCapture([&taken](CaptureResult result) { taken = std::move(result); });
         renderer.Present();
+        // A backend that answers frames later (WebGPU in the test page) answers while it waits for its GPU
+        renderer.WaitIdle();
         if (!taken) {
             ADD_FAILURE() << "Present() did not serve the capture";
             renderer.RequestCapture({});  // the callback must not outlive `taken`: a newer request answers it now

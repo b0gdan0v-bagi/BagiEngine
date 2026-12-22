@@ -11,6 +11,7 @@
 #   ENGINE_WITH_WEBGPU          ON   Web only (forced OFF elsewhere). WebGpuModule: the renderer on WebGPU, over the port emdawnwebgpu that emcc
 #                                    downloads at the first build, and web/webgpu_device.js, which asks the browser for the device.
 #   ENGINE_WEB_GL_TESTS         OFF  Web only: GoogleTest and BagiWebGlTests (tests/WebGl/), the cases a browser runs. Needs ENGINE_WITH_WEBGL.
+#   ENGINE_WEB_GPU_TESTS        OFF  Web only: the same for WebGPU, BagiWebGpuTests (tests/WebGpu/). Needs ENGINE_WITH_WEBGPU.
 #   ENGINE_WITH_REMOTE_CONTROL  ON   The sockets of the engine: RemoteControlModule (the WebSocket server of the control API and the WebSocket
 #                                    client) with its start in Application, RoomServer, and the desktop transport of RoomClient. RoomClient
 #                                    itself is built without it (the browser transport is its web half). Forced OFF on the web.
@@ -58,6 +59,7 @@ option(ENGINE_WITH_SDL_GPU "Build the SDL3 GPU renderer (SdlGpuModule; needs sla
 option(ENGINE_WITH_WEBGL "Build the WebGL 2 / GLES 3.0 renderer (WebGlModule; web and Android only, needs slangc and spirv-cross)" ${ENGINE_TARGET_WEB})
 option(ENGINE_WITH_WEBGPU "Build the WebGPU renderer (WebGpuModule; web only, needs slangc and the port emdawnwebgpu)" ${ENGINE_TARGET_WEB})
 option(ENGINE_WEB_GL_TESTS "Build BagiWebGlTests, the gtest cases of the WebGL 2 renderer that a browser runs (web only)" OFF)
+option(ENGINE_WEB_GPU_TESTS "Build BagiWebGpuTests, the gtest cases of the WebGPU renderer that a browser runs (web only)" OFF)
 option(ENGINE_WITH_REMOTE_CONTROL "Build the sockets of the engine: RemoteControlModule (the control API server, the WebSocket client) and RoomServer" ON)
 option(ENGINE_WITH_POSTGRES "Build the Postgres backend of the room server's store (RoomStore; needs libpq)" OFF)
 option(ENGINE_STATIC_SDL "Build SDL3 and SDL3_image as static libraries" OFF)
@@ -151,6 +153,9 @@ else()
 endif()
 if(ENGINE_WEB_GL_TESTS AND NOT ENGINE_WITH_WEBGL)
     message(FATAL_ERROR "ENGINE_WEB_GL_TESTS needs a web build with ENGINE_WITH_WEBGL=ON")
+endif()
+if(ENGINE_WEB_GPU_TESTS AND NOT ENGINE_WITH_WEBGPU)
+    message(FATAL_ERROR "ENGINE_WEB_GPU_TESTS needs a web build with ENGINE_WITH_WEBGPU=ON")
 endif()
 
 if(ENGINE_WITH_REMOTE_CONTROL)

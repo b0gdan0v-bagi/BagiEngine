@@ -25,3 +25,7 @@ The back buffer is `RGBA8UnormSrgb` of the window's size in pixels (blending in 
 ## Capture
 
 The pixels of the back buffer are copied into a buffer in the frame that takes the request and mapped by the browser frames later, so the callback comes after `Present()` (`GetMaxCaptureDelayFrames()`). `WebGpuReadback` owns the buffer and the callback and names no renderer: `Destroy()` takes the callbacks away and answers them, and a late answer of the browser finds none. A window's picture is made opaque. `WaitIdle()` blocks only in a page linked with Asyncify; the browser cannot be waited for otherwise.
+
+## Tests
+
+`BagiWebGpuTests` (`.claude/rules/tests-module.md`, "GPU tests"): a browser runs it, no ctest preset does.

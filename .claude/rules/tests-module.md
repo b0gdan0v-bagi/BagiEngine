@@ -79,7 +79,7 @@ ctest --preset macos-debug -j1                                   # one at a time
 - **A case leaves no state for the next one in the same process**: every shard runs many cases in one process, in any order a filter or `--gtest_shuffle` makes. State shared across the process (`PoolString` table, `EventBase<T>` dispatchers, `AbstractFactory<T>`, resource cache, the services of `EngineEnvironment`) is not reset between tests. Tests must clean up after themselves (unsubscribe, clear the cache, give back what they installed in `TearDown`). A case that pins the first `Intern` of a text, or that a refused text was never interned, takes a `FreshText(stem)` (`tests/Common/FreshText.h`); what can happen only once per process (a `StaticPoolString` registration, a queue type's first `Enqueue`) skips itself when it runs again. A leak between cases shows as a case that fails in its shard and passes alone; `bin/<Exe> --gtest_shuffle --gtest_repeat=3` finds one before a shard does.
 - Do not wait with a fixed `sleep`; poll a condition with `WaitUntil` (`tests/Common/Wait.h`), never a poll loop of the file's own.
 
-## GPU tests (`tests/Vulkan/`, `tests/SdlGpu/`, `tests/WebGl/`)
+## GPU tests (`tests/Vulkan/`, `tests/SdlGpu/`, `tests/WebGl/`, `tests/WebGpu/`)
 
 `BagiVulkanTests` holds what needs a Vulkan driver, over `VulkanModule` without a window. It is an executable of its own (added by the root `CMakeLists.txt` with `ENGINE_WITH_VULKAN`), so that `BagiEngineTests` needs no Vulkan loader; building `BagiEngineTests` builds it too, and it is one `ctest` entry, `BagiVulkanTests.Shard0`.
 
@@ -105,6 +105,18 @@ python tools/web/tests/web_gl_tests.py --build build/web-gl-tests/bin
 
 - The page preloads the engine's `config/` and `assets/`, and all cases share one program and one canvas, so one WebGL context object serves them all: a case destroys what it starts (`WithWebGlBackend()` of `WebGlTestSupport.h`).
 - The runner also fails on a WebGL warning about an `INVALID_*` call, which a case does not see unless it asks `glGetError()`.
+
+`BagiWebGpuTests` (`tests/WebGpu/`, over `WebGpuModule`) is the same page for WebGPU, run by the same script and by no ctest preset: run it after a change of that module or of `web/webgpu_device.js`.
+
+```bash
+cmake --preset web-release-single-thread -B build/web-gpu-tests -DENGINE_WEB_GPU_TESTS=ON -DENGINE_WEB_SHADER_DIR=$PWD/build/macos-debug/cooked/BagiDemo
+cmake --build build/web-gpu-tests --target BagiWebGpuTests
+python tools/web/tests/web_gl_tests.py --build build/web-gpu-tests/bin
+```
+
+- It draws on the machine's GPU; a machine whose browser gives no adapter gets exit 77 and nothing is checked.
+- The browser answers a read-back from its own loop, so the page is linked with Asyncify and `WaitIdle()` sleeps until the answer; `CaptureFrame()` calls it. A release page cannot wait, and there a capture comes frames later.
+- A case runs inside `WithWebGpuBackend()` (`WebGpuTestSupport.h`), which fails it on an error of the device; the runner fails on the page's warning of one too.
 
 ## Runtime tests (`ITest`)
 

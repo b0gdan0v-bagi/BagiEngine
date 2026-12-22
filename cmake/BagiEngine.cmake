@@ -243,7 +243,7 @@ if(NOT ENGINE_TEST_SHARDS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "ENGINE_TEST_SHARDS must be a positive integer, not '${ENGINE_TEST_SHARDS}'")
 endif()
 
-if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS)
+if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS OR ENGINE_WEB_GPU_TESTS)
     if(NOT EXISTS "${BAGI_ENGINE_DIR}/external/googletest/CMakeLists.txt")
         message(FATAL_ERROR "GoogleTest submodule is missing. Run: git submodule update --init external/googletest "
                             "(or configure with -DENGINE_BUILD_TESTS=OFF to skip the tests).")
@@ -1077,7 +1077,7 @@ endfunction()
 # Game tests
 # =============================================================================
 # BagiEngineTestSupport: main(), the engine environment and the assert bridge shared by every gtest executable
-if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS)
+if(ENGINE_BUILD_TESTS OR ENGINE_WEB_GL_TESTS OR ENGINE_WEB_GPU_TESTS)
     add_subdirectory(${BAGI_ENGINE_DIR}/tests/Common)
 endif()
 
