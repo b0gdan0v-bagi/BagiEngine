@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- Replaces the engine's InputActions.xml whole, so this overlay has no Jump, MoveX or MoveY. -->
+<root>
+  <actions>
+    <item action="Pop" key="Space" />
+    <item action="Pop" button="a" />
+  </actions>
+</root>
