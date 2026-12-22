@@ -168,6 +168,11 @@ class ArgumentsTest(unittest.TestCase):
         self.assertFalse(self.parse("--dist", "d", "--no-saves-check").saves_check)
         self.assertFalse(self.parse("--selftest").saves_check)
 
+    def test_the_fallback_check_is_on_for_a_dist_and_off_for_no_fallback_check_and_for_the_selftest_page(self):
+        self.assertTrue(self.parse("--dist", "d").fallback_check)
+        self.assertFalse(self.parse("--dist", "d", "--no-fallback-check").fallback_check)
+        self.assertFalse(self.parse("--selftest").fallback_check)
+
     def test_the_browser_and_input_options_are_read(self):
         options = self.parse("--selftest", "--browser-channel", "msedge", "--device-scale-factor", "2", "--touch")
         self.assertEqual(options.browser_channel, "msedge")
@@ -860,6 +865,7 @@ class FakeSavesPage:
         self.reloads = 0
         self.urls = []
         self.asks_left = None
+        self.closed = False
 
     def _load(self):
         self.asks_left = self.world.get("asks_before_run", 0)
@@ -870,6 +876,9 @@ class FakeSavesPage:
 
     def on(self, name, handler):
         pass
+
+    def close(self):
+        self.closed = True
 
     def goto(self, url, wait_until, timeout):
         self.urls.append(url)
@@ -2087,6 +2096,94 @@ class StatsRunTest(unittest.TestCase):
         self.assertEqual(len(launched), 2)
 
 
+class FallbackCheckTest(unittest.TestCase):
+    """check_fallback and summarize_fallback on the data of the runs, and run_smoke against a fake browser."""
+
+    FALLBACK_LINE = web_smoke.ConsoleEntry("warning", "ApplicationConfig: renderer 'A' cannot start on this machine, drawing with the fallback 'B'")
+
+    def runs(self, **changes):
+        values = dict(started=True, console=[self.FALLBACK_LINE])
+        values.update(changes)
+        return [web_smoke.FallbackRun(mode, **values) for mode in web_smoke.FALLBACK_SCRIPTS]
+
+    def test_pages_that_drew_without_an_error_pass_with_or_without_the_engine_saying_it_fell_back(self):
+        self.assertEqual(web_smoke.check_fallback(self.runs()), [])
+        self.assertEqual(web_smoke.check_fallback(self.runs(console=[])), [])
+        self.assertEqual(web_smoke.summarize_fallback(self.runs()), "no-webgpu: the fallback line seen, device-refused: the fallback line seen")
+        self.assertIn("no-webgpu: the fallback line not seen", web_smoke.summarize_fallback(self.runs(console=[])))
+
+    def test_a_page_that_did_not_draw_is_a_reason_that_names_how_it_was_left_without_a_device(self):
+        problems = web_smoke.check_fallback(self.runs(started=False))
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("(12, no-webgpu)", problems[0])
+        self.assertIn("(12, device-refused)", problems[1])
+
+    def test_a_console_error_and_a_page_error_fail_and_an_allowed_message_does_not(self):
+        error = web_smoke.ConsoleEntry("error", "no renderer")
+        problems = web_smoke.check_fallback(self.runs(console=[error], page_errors=["boom"]))
+        self.assertEqual(len(problems), 4, problems)
+        self.assertIn("no renderer", " ".join(problems))
+        self.assertEqual(web_smoke.check_fallback(self.runs(console=[error]), ["no renderer"]), [])
+
+    def test_run_smoke_runs_check_12_in_two_fresh_contexts_with_their_init_scripts_and_prints_its_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dist = package_fake_dist(Path(folder))
+            browser = FakeSavesBrowser({})
+            fake = FakePlaywright(FakePage(FakeCanvas([STRIPES], after_click=[OTHER_STRIPES])))
+            launched = []  # the first browser is the one of the checks 1 to 7, the next one is that of check 12
+
+            def launch(headless, args, **kwargs):
+                launched.append(1)
+                return fake._launch(headless, args, **kwargs) if len(launched) == 1 else browser
+
+            fake.chromium.launch = launch
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), mock.patch.object(web_smoke, "CLICK_TIMEOUT_SECONDS", 0.05):
+                code = web_smoke.run_smoke(options(selftest=False, dist=dist, upload_check=False, fallback_check=True),
+                                           SimpleNamespace(sync_playwright=fake.sync_playwright))
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("ok: (12)", out.getvalue())
+        self.assertEqual([context.scripts for context in browser.contexts], [[script] for script in web_smoke.FALLBACK_SCRIPTS.values()])
+        self.assertTrue(all(page.closed for page in browser.pages))
+        self.assertTrue(browser.closed)
+
+
+class FallbackScriptTest(unittest.TestCase):
+    """The init scripts of check 12 under node, before web/webgpu_device.js, in a browser whose own WebGPU would give a device."""
+
+    HARNESS = """
+const answers = {features: new Set(), requestDevice: async () => ({})};
+const nav = {gpu: {requestAdapter: async () => answers}};
+Object.defineProperty(globalThis, "navigator", {configurable: true, value: nav});
+%s
+(async () => {
+    if (!navigator.gpu) {
+        return console.log("no navigator.gpu");
+    }
+    const adapter = await navigator.gpu.requestAdapter();
+    try {
+        await adapter.requestDevice();
+        console.log("a device");
+    } catch (error) {
+        console.log("refused: " + adapter.features.has("timestamp-query"));
+    }
+})();
+"""
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_each_script_leaves_the_page_without_a_device_in_its_own_way(self):
+        expected = {"no-webgpu": "no navigator.gpu", "device-refused": "refused: false"}
+        self.assertEqual(set(expected), set(web_smoke.FALLBACK_SCRIPTS))
+        with tempfile.TemporaryDirectory() as scratch:
+            for mode, script in web_smoke.FALLBACK_SCRIPTS.items():
+                with self.subTest(mode):
+                    path = Path(scratch) / f"{mode}.js"
+                    path.write_text(self.HARNESS % script, encoding="utf-8")
+                    result = subprocess.run([NODE, str(path)], capture_output=True, text=True, check=False)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), expected[mode])
+
+
 def on_demand_run(**changes) -> web_smoke.OnDemandRun:
     """A run of check 10 that passes, with `changes`."""
     step = web_smoke.OnDemandStep
@@ -2170,7 +2267,10 @@ const seen = [];
 class WebGL { clear() {} drawArrays(a) { return a + 1; } drawElements() {} createShader() {} }
 class WebGL2 extends Object { drawArraysInstanced() {} drawElementsInstanced() {} drawRangeElements() {} clear() {} }
 class Canvas2d { fillRect() {} strokeRect() {} }
-global.window = {WebGLRenderingContext: WebGL, WebGL2RenderingContext: WebGL2, CanvasRenderingContext2D: Canvas2d};
+class GpuPass { draw() {} drawIndexed() {} drawIndirect() {} drawIndexedIndirect() {} setPipeline() {} }
+class GpuEncoder { beginRenderPass() { return new GpuPass(); } finish() {} }
+global.window = {WebGLRenderingContext: WebGL, WebGL2RenderingContext: WebGL2, CanvasRenderingContext2D: Canvas2d,
+    GPURenderPassEncoder: GpuPass, GPUCommandEncoder: GpuEncoder};
 global.document = {dispatchEvent(event) { seen.push([event.type, this.hidden, this.visibilityState]); }};
 %s
 const gl = new window.WebGLRenderingContext();
@@ -2180,6 +2280,9 @@ const gl2 = new window.WebGL2RenderingContext();
 gl2.drawArraysInstanced(); gl2.drawElementsInstanced(); gl2.drawRangeElements(); gl2.clear();
 const flat = new window.CanvasRenderingContext2D();
 flat.fillRect(); flat.strokeRect();
+const encoder = new window.GPUCommandEncoder();
+const pass = encoder.beginRenderPass();
+pass.draw(); pass.drawIndexed(); pass.drawIndirect(); pass.drawIndexedIndirect(); pass.setPipeline(); encoder.finish();
 const calls = window.bagiDrawCalls;
 const before = [document.hidden, document.visibilityState];
 window.bagiSetHidden(true);
@@ -2196,7 +2299,7 @@ console.log(JSON.stringify({result, calls, before, seen}));
         self.assertEqual(result.returncode, 0, result.stderr)
         seen = json.loads(result.stdout.strip().splitlines()[-1])
         self.assertEqual(seen["result"], 42)  # the counted call still answers
-        self.assertEqual(seen["calls"], 8)
+        self.assertEqual(seen["calls"], 13)
         self.assertEqual(seen["before"], [False, "visible"])
         self.assertEqual(seen["seen"], [["visibilitychange", True, "hidden"], ["visibilitychange", False, "visible"]])
 
