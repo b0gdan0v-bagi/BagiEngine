@@ -329,17 +329,11 @@ namespace BECore {
                 ConvertFingerEvent(sdlEvent.tfinger, static_cast<SDL_EventType>(sdlEvent.type));
                 break;
 
-            // Back is the app's (AppLifecycle), whatever has the keyboard and whether the game is paused: a phone has no other way out.
-            // A focused text field takes it first, as the keyboard of a phone is closed before the screen is left
+            // Back is the app's (AppLifecycle), whatever has the keyboard and whether the game is paused: a phone has no other way out
             case SDL_EVENT_KEY_DOWN:
                 NoteDeviceInput();
                 if (IsBackKey(sdlEvent.key)) {
-                    if (sdlEvent.key.repeat) {
-                        break;
-                    }
-                    if (TextInput().HasFocus()) {
-                        TextInput().Blur();
-                    } else {
+                    if (!sdlEvent.key.repeat) {
                         CoreManager::GetLifecycle().HandleBack();
                     }
                     break;

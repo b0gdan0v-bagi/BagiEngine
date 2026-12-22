@@ -48,7 +48,7 @@ class Text:
 
 TEXTS: dict[str, Text] = {
     "scene_tree": Text(
-        "Lists the active scene's nodes depth first: path, id, layer, name, components.",
+        "Lists the active scene's nodes: path, id, layer, name, components.",
         {"limit": TREE_LIMIT},
     ),
     "scene_find": Text(
@@ -94,7 +94,7 @@ TEXTS: dict[str, Text] = {
         {"at": "position from 0"},
     ),
     "scene_snapshot": Text(
-        "Reads a node and all below it as exact JSON, to edit and give to scene_put.",
+        "Reads a node and all below it as JSON, to edit and give to scene_put.",
         {"node": "path or id; none: the scene root", "depth": "0: the node alone; none: all"},
     ),
     "scene_put": Text(
@@ -134,9 +134,9 @@ TEXTS: dict[str, Text] = {
     "doc_snapshot": Text("Reads a document, or what an address names, as JSON."),
     "doc_save": Text("Writes a document's unsaved edits to its file."),
     "list_types": Text(
-        "Lists type names in tiers: groups with no argument, rows with `base` or `query`.",
+        "Lists type names: groups with no argument, rows with `base` or `query`.",
         {
-            "base": "only types derived from this one",
+            "base": "only types derived from it",
             "query": "substring of a type, field or help text",
             "limit": "rows, 1 to 200",
             "fields": "extra: parent, purpose, icon, abstract, creatable, fields, methods",
@@ -169,7 +169,7 @@ TEXTS: dict[str, Text] = {
     ),
     "model_check": Text("Checks a .glb with the engine's import; imports nothing.", {"source": "absolute path, or assets/..."}),
     "editor_commands": Text(
-        "Lists editor commands (menus, toolbar, palette): groups, rows, or one row.",
+        "Lists editor commands: groups, rows, or one row.",
         {"query": "words of a row's label", "id": "one row, read in full"},
     ),
     "editor_command": Text(
@@ -202,13 +202,14 @@ TEXTS: dict[str, Text] = {
     "screenshot": Text("Picture of the whole editor window.", {"max_size": "longer side in pixels, default 1024"}),
     "audio_state": Text("What the app played: recent sounds, music, levels."),
     "ui_tree": Text("The app UI of the active scene, as last drawn."),
-    "ui_click": Text("Presses a button, toggle or slider of the playing app.", {"canvas": "when the name repeats", "at": "0 to 1 across the width; sets a slider"}),
-    "ui_type": Text("Types into a text field of the playing app: clicks `name`, else the focused one.", {"keys": "Enter, Backspace, SelectAll, ..."}),
+    "ui_click": Text("Presses a button, toggle or slider of the app.", {"canvas": "when the name repeats", "at": "0 to 1 across the width; sets a slider"}),
+    "ui_back": Text("Presses Back in the app."),
+    "ui_type": Text("Types into a text field of the app: clicks `name`, else the focused one.", {"keys": "Enter, Backspace, SelectAll, ..."}),
     "click_at": Text(
-        "Clicks a point of the playing app.",
+        "Clicks a point of the app.",
         {"space": "output (default, as outputRect) or scene units", "button": "left (default), right or middle"},
     ),
-    "drag_at": Text("Drags from x, y to to_x, to_y in the playing app, as click_at's points."),
+    "drag_at": Text("Drags from x, y to to_x, to_y in the app, as click_at's points."),
     "scene_click": Text("Clicks a 3D node of the playing app by name."),
     "scene_pick": Text("Names the node under a point of viewport_screenshot: x, y from 0 to 1, from its top left."),
     "key_down": Text("Holds a key of the playing app until key_up.", {"key": "Space, Left, A"}),
@@ -224,7 +225,7 @@ TEXTS: dict[str, Text] = {
         "How to use these tools; read it first.",
         {"topic": "content, tools, commands, ...", "recipe": "a section, by the name howto gives"},
     ),
-    "howto": Text("Searches the recipes, editor commands and types for what to do."),
+    "howto": Text("Searches recipes, editor commands and types for what to do."),
 }
 
 

@@ -73,6 +73,7 @@ namespace BECore {
     class UIStrings;
     class UIThemes;
     class UIVars;
+    class UIWindows;
     class WidgetManager;
 
     namespace Tests {
@@ -297,6 +298,11 @@ namespace BECore {
             return *GetInstance()._uiVars;
         }
 
+        /// The window stack and the pop-up queue of the app (`UIWindowLayer` shows them)
+        static UIWindows& GetUIWindows() {
+            return *GetInstance()._uiWindows;
+        }
+
         /// The string table of the UI (`text="{#menu.start}"`), loaded from `config/UIStrings.xml` when the game ships one
         static UIStrings& GetUIStrings() {
             return *GetInstance()._uiStrings;
@@ -379,6 +385,7 @@ namespace BECore {
             uint64_t strings = 0;
             uint64_t themes = 0;
             uint64_t vars = 0;
+            uint64_t windows = 0;
             const Scene* scene = nullptr;
 
             bool operator==(const ShownState&) const = default;
@@ -418,6 +425,7 @@ namespace BECore {
         UniquePtr<UIInput> _uiInput;
         UniquePtr<UIEnvironment> _uiEnvironment;
         UniquePtr<UIVars> _uiVars;
+        UniquePtr<UIWindows> _uiWindows;
         UniquePtr<UIStrings> _uiStrings;
         UniquePtr<UIThemes> _uiThemes;
         UniquePtr<TutorialHub> _tutorials;

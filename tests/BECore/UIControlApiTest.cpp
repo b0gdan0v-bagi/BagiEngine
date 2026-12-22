@@ -6,22 +6,27 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputControl.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Input/UITextInput.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Time/Time.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIControl.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISegmented.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindows.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -29,6 +34,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/UIInputEvents.h>
+#include <Events/ApplicationEvents.h>
 #include <Events/InputEvents.h>
 #include <Events/SDLEvents.h>
 #include <gtest/gtest.h>
@@ -588,7 +594,128 @@ namespace BECore::Tests {
       </component>
     </components></node>
   </nodes></scene>
+  <scene type="Scene" name="Scroll"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIScrollView" name="Page" x="100" y="100" width="300" height="200" layout="Stack" direction="Vertical">
+            <children>
+              <element type="UIElement" name="First" width="300" height="60" color="40,90,60,255"><components><component type="UIInputClicker" action="UIControlApiFirst"/></components></element>
+              <element type="UIElement" width="300" height="120"/>
+              <element type="UIElement" name="Half" width="300" height="60" color="40,90,60,255"><components><component type="UIInputClicker" action="UIControlApiHalf"/></components></element>
+              <element type="UIElement" name="Far" width="300" height="60" color="40,90,60,255"><components><component type="UIInputClicker" action="UIControlApiFar"/></components></element>
+              <element type="UIScrollView" name="Deck" width="300" height="60" scrollAxis="Horizontal" layout="Stack" direction="Horizontal">
+                <children>
+                  <element type="UIElement" width="300" height="60"/>
+                  <element type="UIElement" name="Card" width="100" height="60" color="40,90,60,255"><components><component type="UIInputClicker" action="UIControlApiCard"/></components></element>
+                </children>
+              </element>
+              <element type="UIElement" width="300" height="300"/>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
   <scene type="Scene" name="Empty"><nodes/></scene>
+)"
+                                           R"(  <scene type="Scene" name="Tabs"><nodes>
+    <node name="Meta"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="NavHeroes" x="10" y="10" width="100" height="56">
+            <components><component type="UIInputClicker" action="UIControlApiNav"/><component type="UIBadgeComponent" bind="uiApiBadge.heroes" kind="Count"/></components>
+          </element>
+          <element type="UISegmented" name="Bar" bind="uiApiTab" x="10" y="100" width="300" height="56" direction="Horizontal">
+            <children>
+              <element type="UIElement" name="TabHeroes" flex="1" height="56">
+                <components><component type="UIInputClicker" action="UIControlApiTab" value="heroes"/><component type="UIBadgeComponent" bind="uiApiBadge.heroes"/></components>
+              </element>
+              <element type="UIElement" name="TabShop" flex="1" height="56">
+                <components><component type="UIInputClicker" action="UIControlApiTab" value="shop"/></components>
+              </element>
+            </children>
+          </element>
+          <element type="UIPages" name="Pages" bind="uiApiTab" x="10" y="200" width="400" height="300">
+            <children>
+              <element type="UIElement" name="heroes" x="0" y="0" width="400" height="300">
+                <children>
+                  <element type="UIElement" name="Item" x="10" y="10" width="100" height="56">
+                    <components><component type="UIBadgeComponent" bind="uiApiBadge.heroes.mage" kind="Count"/></components>
+                  </element>
+                </children>
+              </element>
+              <element type="UIElement" name="shop" x="0" y="0" width="400" height="300">
+                <children>
+                  <element type="UIElement" name="Gold" x="10" y="10" width="200" height="40">
+                    <components><component type="UITextComponent" text="0"/><component type="UICounterComponent" bind="uiApiGold" duration="1"/></components>
+                  </element>
+                  <element type="UIElement" name="Buy" x="10" y="100" width="200" height="56">
+                    <components><component type="UIInputClicker" action="UIControlApiBuy"/></components>
+                    <children>
+                      <element type="UIElement" name="Price" x="0" y="0" width="200" height="56">
+                        <components><component type="UITextComponent" text="0"/><component type="UICounterComponent" bind="uiApiPrice"/></components>
+                      </element>
+                    </children>
+                  </element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+)"
+                                           R"(  <scene type="Scene" name="List"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIListView" name="Heroes" bind="uiApiHeroes" x="100" y="100" width="200" height="300">
+            <children>
+              <element type="UIElement" name="Hero" height="100" color="40,40,70,255">
+                <components><component type="UIInputClicker" action="UIControlApiHero" value="$index"/></components>
+                <children>
+                  <element type="UIElement" name="Buy" x="100" y="0" width="80" height="40" color="40,90,60,255">
+                    <components><component type="UIInputClicker" action="UIControlApiHeroBuy" value="$index"/></components>
+                  </element>
+                  <element type="UIElement" name="Nick" x="0" y="55" width="150" height="40">
+                    <components><component type="UITextFieldComponent" bind=".nick"/></components>
+                  </element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+  <scene type="Scene" name="Windows"><nodes>
+    <node name="Hud"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="Under" x="10" y="10" width="100" height="40">
+            <components><component type="UIInputClicker" action="Under"/></components>
+          </element>
+          <element type="UIElement" name="OpenShop" x="10" y="60" width="100" height="40">
+            <components><component type="UIWindowButtonComponent" open="shop"/></components>
+          </element>
+          <element type="UIWindowLayer" name="Layer" anchor="Stretch">
+            <children>
+              <element type="UIPanel" name="shop" anchor="Center" width="200" height="100">
+                <children>
+                  <element type="UIElement" name="ShopNext" width="100" height="40">
+                    <components><component type="UIWindowButtonComponent" close="shop" open="reward"/></components>
+                  </element>
+                </children>
+              </element>
+              <element type="UIPanel" name="reward" anchor="Center" width="200" height="100"/>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
 </scenes></SceneManager>)";
 
         /// Counts the actions the buttons emit and the mouse events that reach game code
@@ -628,6 +755,21 @@ namespace BECore::Tests {
 
             Vector<PoolString> _actions;
             Vector<PoolString> _values;
+        };
+
+        /// An app's side of a tab bar: it sets the variable the segment's action names
+        class TabApp : public SubscriptionHolder {
+        public:
+            TabApp() {
+                Subscribe<InputEvents::ActionEvent, &TabApp::OnAction>(this);
+            }
+
+        private:
+            void OnAction(const InputEvents::ActionEvent& event) {
+                if (event.action == "UIControlApiTab"_intern) {
+                    CoreManager::GetUIVars().Set("uiApiTab"_intern, event.value.ToStringView());
+                }
+            }
         };
 
         /// The text of a number as the writer makes it (`1.0` stays a double, which `Format` would make `1`)
@@ -692,6 +834,7 @@ namespace BECore::Tests {
             CoreManager::GetPlaySession().Reset();
             CoreManager::GetUIVars().Clear();
             CoreManager::GetUIStrings().Clear();
+            CoreManager::GetUIWindows().Clear();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
@@ -1430,6 +1573,95 @@ namespace BECore::Tests {
         session.Stop();
     }
 
+    TEST_F(UIControlApiTest, TheTreeHasTheWindowStackAndItsDimAndUiBackClosesTheTopWindow) {
+        UIWindows& windows = CoreManager::GetUIWindows();
+        Show("Windows");
+        windows.Open("shop"_intern);
+        windows.Enqueue("reward"_intern, "gold"_intern);
+        windows.Enqueue("reward"_intern, "gems"_intern);
+        Show("Windows");
+
+        const ControlReply tree = Call("ui_tree");
+        ASSERT_TRUE(tree.IsOk()) << tree.ErrorMessage();
+        const JsonView stack = Member(Member(tree.Result(), "windows"), "stack");
+        ASSERT_EQ(stack.Size(), 2u);
+        EXPECT_TRUE(ItemAt(stack, 0).TextEquals("shop"));
+        EXPECT_TRUE(ItemAt(stack, 1).TextEquals("reward")) << "the top one is last";
+        const JsonView queue = Member(Member(tree.Result(), "windows"), "queue");
+        ASSERT_EQ(queue.Size(), 1u);
+        EXPECT_EQ(StringMember(ItemAt(queue, 0), "window"), "reward");
+        EXPECT_EQ(StringMember(ItemAt(queue, 0), "value"), "gems");
+        const JsonView layer = Member(FindElement(FindCanvas(tree.Result(), "Hud"), "Layer"), "children");
+        ASSERT_EQ(layer.Size(), 3u);
+        EXPECT_EQ(StringMember(ItemAt(layer, 0), "name"), "shop");
+        EXPECT_EQ(StringMember(ItemAt(layer, 1), "name"), "WindowDim");
+        EXPECT_EQ(StringMember(ItemAt(layer, 2), "name"), "reward");
+
+        const ControlReply covered = Call("ui_click", Click("Under"));
+        EXPECT_EQ(covered.ErrorCode(), "not_clickable");
+        EXPECT_NE(covered.ErrorMessage().find("WindowDim"), String::npos) << covered.ErrorMessage().c_str();
+
+        const ControlReply back = Call("ui_back");
+        ASSERT_TRUE(back.IsOk()) << back.ErrorMessage();
+        EXPECT_TRUE(BoolMember(back.Result(), "taken"));
+        ASSERT_EQ(windows.GetStack().size(), 2u) << "the next pop-up of the queue came";
+        EXPECT_TRUE(windows.GetQueue().empty());
+    }
+
+    TEST_F(UIControlApiTest, WindowButtonsOpenAndCloseByUiClickAndTheTreeSaysWhatEachDoes) {
+        const UIWindows& windows = CoreManager::GetUIWindows();
+        Show("Windows");
+        const ControlReply before = Call("ui_tree");
+        ASSERT_TRUE(before.IsOk()) << before.ErrorMessage();
+        const JsonView button = Member(FindElement(FindCanvas(before.Result(), "Hud"), "OpenShop"), "window");
+        EXPECT_EQ(StringMember(button, "open"), "shop");
+        EXPECT_EQ(StringMember(button, "close"), "");
+
+        const ControlReply opened = Call("ui_click", Click("OpenShop"));
+        ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage();
+        EXPECT_TRUE(BoolMember(opened.Result(), "consumed"));
+        ASSERT_EQ(windows.GetStack().size(), 1u);
+        EXPECT_EQ(windows.GetStack().back().window, "shop"_intern);
+
+        Show("Windows");
+        const ControlReply next = Call("ui_click", Click("ShopNext"));
+        ASSERT_TRUE(next.IsOk()) << next.ErrorMessage();
+        ASSERT_EQ(windows.GetStack().size(), 1u) << "closed, then opened";
+        EXPECT_EQ(windows.GetStack().back().window, "reward"_intern);
+
+        Show("Windows");
+        const ControlReply after = Call("ui_tree");
+        const JsonView stack = Member(Member(after.Result(), "windows"), "stack");
+        ASSERT_EQ(stack.Size(), 1u);
+        EXPECT_TRUE(ItemAt(stack, 0).TextEquals("reward"));
+    }
+
+    TEST_F(UIControlApiTest, UiBackAsksTheHandlersOfTheAppAndNeverQuitsIt) {
+        Show("Windows");
+        uint32_t quits = 0;
+        struct QuitCounter : SubscriptionHolder {
+            explicit QuitCounter(uint32_t& quits) : quits(quits) {
+                Subscribe<ApplicationEvents::QuitEvent, &QuitCounter::OnQuit>(this);
+            }
+            void OnQuit() {
+                ++quits;
+            }
+            uint32_t& quits;
+        } counter(quits);
+
+        const ControlReply nothing = Call("ui_back");
+        ASSERT_TRUE(nothing.IsOk()) << nothing.ErrorMessage();
+        EXPECT_FALSE(BoolMember(nothing.Result(), "taken"));
+        EXPECT_EQ(quits, 0u);
+
+        const uint32_t handler = CoreManager::GetLifecycle().AddBackHandler([] { return true; });
+        EXPECT_TRUE(BoolMember(Call("ui_back").Result(), "taken"));
+        CoreManager::GetLifecycle().RemoveBackHandler(handler);
+
+        CoreManager::GetPlaySession().BeginEditing();
+        EXPECT_EQ(Call("ui_back").ErrorCode(), "no_active_app");
+    }
+
     TEST_F(UIControlApiTest, AButtonAboveASceneTargetTakesTheClickAndTheTargetGetsNothing) {
         Show("Targets");
         Recorder recorder;
@@ -1521,6 +1753,89 @@ namespace BECore::Tests {
         ASSERT_TRUE(panel.IsValid());
         EXPECT_FALSE(BoolMember(FindElement(panel, "Left"), "selected"));
         EXPECT_TRUE(BoolMember(FindElement(panel, "Right"), "selected"));
+    }
+
+    TEST_F(UIControlApiTest, AClickOnATabShowsOnlyItsPageOnceTheAppSetTheVariable) {
+        CoreManager::GetUIVars().Set("uiApiTab"_intern, "heroes");
+        Show("Tabs");
+        const TabApp app;
+        const auto visible = [](const ControlReply& tree, StringView name) { return BoolMember(FindElement(FindCanvas(tree.Result(), "Meta"), name), "visible"); };
+        const ControlReply before = Call("ui_tree");
+        ASSERT_TRUE(before.IsOk()) << before.ErrorMessage();
+        const JsonView pages = FindElement(FindCanvas(before.Result(), "Meta"), "Pages");
+        EXPECT_EQ(StringMember(pages, "bind"), "uiApiTab");
+        EXPECT_EQ(StringMember(pages, "selectedValue"), "heroes");
+        EXPECT_TRUE(visible(before, "heroes"));
+        EXPECT_FALSE(visible(before, "shop"));
+
+        ASSERT_TRUE(Call("ui_click", Click("TabShop")).IsOk());
+        Show("Tabs");  // the "step"
+
+        const ControlReply after = Call("ui_tree");
+        ASSERT_TRUE(after.IsOk()) << after.ErrorMessage();
+        EXPECT_EQ(StringMember(FindElement(FindCanvas(after.Result(), "Meta"), "Pages"), "selectedValue"), "shop");
+        EXPECT_FALSE(visible(after, "heroes"));
+        EXPECT_FALSE(visible(after, "Item"));
+        EXPECT_TRUE(visible(after, "shop"));
+        EXPECT_TRUE(visible(after, "Gold"));
+    }
+
+    TEST_F(UIControlApiTest, ABadgeSetDeepIsCountedOnTheNavButtonTheTabAndTheItem) {
+        CoreManager::GetUIVars().Set("uiApiTab"_intern, "heroes");
+        Show("Tabs");
+        const auto badges = [this](double count) {
+            const ControlReply tree = Call("ui_tree");
+            ASSERT_TRUE(tree.IsOk()) << tree.ErrorMessage();
+            for (const char* name : {"NavHeroes", "TabHeroes", "Item"}) {
+                const JsonView badge = Member(FindElement(FindCanvas(tree.Result(), "Meta"), name), "badge");
+                ASSERT_TRUE(badge.IsValid()) << name;
+                EXPECT_EQ(NumberMember(badge, "count"), count) << name;
+            }
+            const JsonView item = Member(FindElement(FindCanvas(tree.Result(), "Meta"), "Item"), "badge");
+            EXPECT_EQ(StringMember(item, "bind"), "uiApiBadge.heroes.mage");
+            EXPECT_EQ(StringMember(item, "kind"), "Count");
+            EXPECT_FALSE(Member(FindElement(FindCanvas(tree.Result(), "Meta"), "TabShop"), "badge").IsValid());
+        };
+
+        CoreManager::GetUIVars().Set("uiApiBadge.heroes.mage.upgrade"_intern, 1);
+        badges(1.0);
+        CoreManager::GetUIVars().Remove("uiApiBadge.heroes.mage.upgrade"_intern);
+        badges(0.0);
+    }
+
+    TEST_F(UIControlApiTest, ACounterTellsTheNumberItShowsAndWhetherItStillRolls) {
+        CoreManager::GetTime().Reset();
+        CoreManager::GetUIVars().Set("uiApiTab"_intern, "shop");
+        CoreManager::GetUIVars().Set("uiApiGold"_intern, "100");
+        CoreManager::GetUIVars().Set("uiApiPrice"_intern, "5");
+        Show("Tabs");
+        const auto element = [](const ControlReply& tree, StringView name) { return FindElement(FindCanvas(tree.Result(), "Meta"), name); };
+        const auto frames = [this](int count) {
+            for (int i = 0; i < count; ++i) {
+                CoreManager::GetTime().Advance(0.25f);
+                Show("Tabs");
+            }
+        };
+
+        CoreManager::GetUIVars().Set("uiApiGold"_intern, "200");
+        frames(3);
+        const ControlReply rolling = Call("ui_tree");
+        ASSERT_TRUE(rolling.IsOk()) << rolling.ErrorMessage();
+        const JsonView counter = Member(element(rolling, "Gold"), "counter");
+        EXPECT_EQ(StringMember(counter, "bind"), "uiApiGold");
+        EXPECT_EQ(StringMember(counter, "target"), "200");
+        EXPECT_TRUE(BoolMember(counter, "rolling"));
+        const String shown = StringMember(element(rolling, "Gold"), "text");
+        EXPECT_NE(shown, "100");
+        EXPECT_NE(shown, "200");
+        EXPECT_EQ(StringMember(element(rolling, "Buy"), "text"), "5") << "the caption of a button is shown as its counter has it";
+
+        frames(4);
+        const ControlReply done = Call("ui_tree");
+        ASSERT_TRUE(done.IsOk()) << done.ErrorMessage();
+        EXPECT_FALSE(BoolMember(Member(element(done, "Gold"), "counter"), "rolling"));
+        EXPECT_EQ(StringMember(element(done, "Gold"), "text"), "200");
+        CoreManager::GetTime().Reset();
     }
 
     TEST_F(UIControlApiTest, ADisabledGroupTakesTheClickAndEmitsNothing) {
@@ -2912,6 +3227,23 @@ namespace BECore::Tests {
         ControlReply _tree;
     };
 
+    TEST_F(UIControlApiFieldTest, UiBackLeavesAFocusedFieldBeforeItAsksTheApp) {
+        uint32_t asked = 0;
+        const uint32_t handler = CoreManager::GetLifecycle().AddBackHandler([&asked] {
+            ++asked;
+            return true;
+        });
+        ASSERT_EQ(Type(R"({"name":"Name","text":"cd"})"), "abcd");
+
+        EXPECT_TRUE(BoolMember(Call("ui_back").Result(), "taken"));
+        EXPECT_EQ(asked, 0u);
+        EXPECT_FALSE(BoolMember(Field("Name"), "focused"));
+
+        EXPECT_TRUE(BoolMember(Call("ui_back").Result(), "taken"));
+        EXPECT_EQ(asked, 1u);
+        CoreManager::GetLifecycle().RemoveBackHandler(handler);
+    }
+
     TEST_F(UIControlApiFieldTest, ATreeSaysWhatAFieldHoldsAndWhereItsCaretIs) {
         CoreManager::GetUIVars().Set("uiApiName"_intern, "Зоя");
         CoreManager::GetUIVars().Set("uiApiHint"_intern, "here");
@@ -3042,6 +3374,187 @@ namespace BECore::Tests {
         _service.Drain();
         ASSERT_EQ(_service.Touches().Size(), 1u);
         EXPECT_EQ(_service.Touches().At(0).nodeId, Require(Canvas("Fields", "Form").Get()).GetNode().GetRuntimeId());
+    }
+
+    // ---- scroll views -----------------------------------------------------------------------------------------------------
+
+    TEST_F(UIControlApiTest, ATreeSaysTheStateOfAScrollViewAndWhatItCutsAway) {
+        Show("Scroll");
+
+        const ControlReply response = Call("ui_tree");
+        ASSERT_TRUE(response.IsOk()) << response.ErrorMessage();
+        const JsonView canvas = FindCanvas(response.Result(), "Hud");
+
+        const JsonView page = Member(FindElement(canvas, "Page"), "scroll");
+        ASSERT_TRUE(page.IsValid());
+        EXPECT_EQ(StringMember(page, "axis"), "Vertical");
+        EXPECT_EQ(StringMember(page, "snap"), "None");
+        EXPECT_DOUBLE_EQ(NumberMember(page, "offset"), 0.0);
+        EXPECT_DOUBLE_EQ(NumberMember(page, "viewExtent"), 200.0);
+        EXPECT_DOUBLE_EQ(NumberMember(page, "contentExtent"), 660.0);
+        EXPECT_DOUBLE_EQ(NumberMember(page, "maxOffset"), 460.0);
+        EXPECT_FALSE(BoolMember(page, "moving"));
+        EXPECT_EQ(StringMember(Member(FindElement(canvas, "Deck"), "scroll"), "axis"), "Horizontal");
+        EXPECT_FALSE(Member(FindElement(canvas, "First"), "scroll").IsValid());
+
+        EXPECT_FALSE(Member(FindElement(canvas, "First"), "clipped").IsValid());
+        EXPECT_FALSE(Member(FindElement(canvas, "Half"), "clipped").IsValid()) << "a part of it shows";
+        EXPECT_TRUE(BoolMember(FindElement(canvas, "Far"), "clipped"));
+        EXPECT_TRUE(BoolMember(FindElement(canvas, "Far"), "visible"));
+        EXPECT_TRUE(BoolMember(FindElement(canvas, "Card"), "clipped"));
+    }
+
+    TEST_F(UIControlApiTest, AClickPressesThePartOfAnElementThatItsViewShows) {
+        Recorder recorder;
+        Show("Scroll");
+
+        const ControlReply response = Call("ui_click", Click("Half"));
+
+        ASSERT_TRUE(response.IsOk()) << response.ErrorMessage();
+        EXPECT_NEAR(NumberMember(response.Result(), "y"), 290.0, kTolerance) << "the middle of the 20 units that show";
+        EXPECT_EQ(recorder.Count("UIControlApiHalf"), 1);
+    }
+
+    TEST_F(UIControlApiTest, AClickOfAnElementScrolledOutNamesTheViewToTurn) {
+        Recorder recorder;
+        Show("Scroll");
+
+        const ControlReply far = Call("ui_click", Click("Far"));
+        EXPECT_EQ(far.ErrorCode(), "not_clickable");
+        EXPECT_NE(far.ErrorMessage().find("scroll view 'Page'"), String::npos) << far.ErrorMessage().c_str();
+        const ControlReply card = Call("ui_click", Click("Card"));
+        EXPECT_NE(card.ErrorMessage().find("scroll view 'Page'"), String::npos) << "its own view is not seen either";
+
+        Canvas("Scroll", "Hud")->GetRoot().FindByName("Page"_intern)->AsScrollView()->ScrollTo(300.0f);
+        const ControlReply shown = Call("ui_click", Click("Card"));
+        EXPECT_EQ(shown.ErrorCode(), "not_clickable");
+        EXPECT_NE(shown.ErrorMessage().find("scroll view 'Deck'"), String::npos) << shown.ErrorMessage().c_str();
+        EXPECT_EQ(recorder.Total(), 0u);
+    }
+
+    TEST_F(UIControlApiTest, AWheelBringsAnElementIntoViewForAClick) {
+        RegisterInputControl(_service);
+        Recorder recorder;
+        Show("Scroll");
+
+        ASSERT_TRUE(Call("wheel_at", R"({"x":250,"y":200,"dy":-3})").IsOk());
+        for (int frame = 0; frame < 120; ++frame) {
+            CoreManager::GetTime().Advance(1.0 / 60.0);
+            _manager->DrawAll();
+        }
+        const ControlReply tree = Call("ui_tree");
+        const JsonView canvas = FindCanvas(tree.Result(), "Hud");
+        EXPECT_GT(NumberMember(Member(FindElement(canvas, "Page"), "scroll"), "offset"), 100.0);
+        EXPECT_FALSE(Member(FindElement(canvas, "Far"), "clipped").IsValid());
+
+        const ControlReply click = Call("ui_click", Click("Far"));
+        ASSERT_TRUE(click.IsOk()) << click.ErrorMessage();
+        EXPECT_EQ(recorder.Count("UIControlApiFar"), 1);
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UIControlApiTest, AClickOnTheShownBarOfAViewIsRefused) {
+        Recorder recorder;
+        Show("Scroll");
+        Canvas("Scroll", "Hud")->GetRoot().FindByName("Page"_intern)->AsScrollView()->scrollBar = UIScrollBarMode::Always;
+
+        const ControlReply edge = Call("ui_click", Click("First", R"("at":1)"));
+        EXPECT_EQ(edge.ErrorCode(), "not_clickable");
+        EXPECT_NE(edge.ErrorMessage().find("bar of the scroll view 'Page'"), String::npos) << edge.ErrorMessage().c_str();
+        EXPECT_TRUE(Call("ui_click", Click("First")).IsOk()) << "the middle is clear of the bar";
+        EXPECT_EQ(recorder.Count("UIControlApiFirst"), 1);
+    }
+
+    // ---- lists ------------------------------------------------------------------------------------------------------------
+
+    TEST_F(UIControlApiTest, ATreeShowsAListAndItsShownItemsWithTheirIndex) {
+        CoreManager::GetUIVars().Set("uiApiHeroes"_intern, 50);
+        Show("List");
+
+        const ControlReply response = Call("ui_tree");
+        const JsonView heroes = FindElement(FindCanvas(response.Result(), "Hud"), "Heroes");
+        const JsonView list = Member(heroes, "list");
+        EXPECT_EQ(StringMember(list, "bind"), "uiApiHeroes");
+        EXPECT_EQ(NumberMember(list, "count"), 50.0);
+        EXPECT_EQ(NumberMember(list, "first"), 0.0);
+        EXPECT_EQ(NumberMember(list, "columns"), 1.0);
+        const double shown = NumberMember(list, "shown");
+        ASSERT_GE(shown, 3.0);
+        ASSERT_EQ(Member(heroes, "children").Size(), static_cast<size_t>(shown)) << "the items, not the template beside them";
+        double expected = 0.0;
+        for (const JsonView item : Member(heroes, "children").Items()) {
+            EXPECT_EQ(NumberMember(item, "index"), expected);
+            EXPECT_EQ(StringMember(item, "value"), Format("{}", static_cast<int>(expected)));
+            EXPECT_FALSE(Member(item, "list").IsValid());
+            EXPECT_FALSE(Member(FindElement(item, "Buy"), "index").IsValid()) << "only the root of an item";
+            expected += 1.0;
+        }
+        EXPECT_FALSE(Member(heroes, "index").IsValid());
+    }
+
+    TEST_F(UIControlApiTest, AClickByIndexPressesInsideThatItemAndWithoutItTheFirstThatCan) {
+        CoreManager::GetUIVars().Set("uiApiHeroes"_intern, 50);
+        Show("List");
+
+        const ControlReply byIndex = Call("ui_click", Click("Buy", R"("index":2)"));
+        EXPECT_EQ(StringMember(byIndex.Result(), "action"), "UIControlApiHeroBuy");
+        EXPECT_EQ(StringMember(byIndex.Result(), "value"), "2");
+
+        const ControlReply item = Call("ui_click", Click("Hero", R"("index":1,"at":0.1)"));
+        EXPECT_EQ(StringMember(item.Result(), "action"), "UIControlApiHero");
+        EXPECT_EQ(StringMember(item.Result(), "value"), "1");
+
+        // Item 0 is scrolled out whole, so the first item that can be pressed is the next one
+        Canvas("List", "Hud")->GetLayout().root->FindByName("Heroes"_intern)->AsScrollView()->ScrollTo(100.0f);
+        Show("List");
+        const ControlReply first = Call("ui_click", Click("Buy"));
+        EXPECT_EQ(StringMember(first.Result(), "value"), "1");
+    }
+
+    TEST_F(UIControlApiTest, AnItemThatIsNotShownIsClickedOnceTheWheelBroughtIt) {
+        CoreManager::GetUIVars().Set("uiApiHeroes"_intern, 50);
+        Show("List");
+
+        const ControlReply belowTheView = Call("ui_click", Click("Buy", R"("index":3)"));
+        EXPECT_EQ(belowTheView.ErrorCode(), "not_clickable");
+        EXPECT_NE(belowTheView.ErrorMessage().find("wheel_at"), String::npos) << belowTheView.ErrorMessage().c_str();
+
+        const ControlReply notShown = Call("ui_click", Click("Buy", R"("index":20)"));
+        EXPECT_EQ(notShown.ErrorCode(), "not_clickable");
+        for (const char* said : {"'Heroes'", "items 0 to 3", "wheel_at"}) {
+            EXPECT_NE(notShown.ErrorMessage().find(said), String::npos) << said << " in " << notShown.ErrorMessage().c_str();
+        }
+
+        constexpr int kTurns = 200;
+        ControlReply clicked = Call("ui_click", Click("Buy", R"("index":20)"));
+        for (int turn = 0; turn < kTurns && !clicked.ErrorCode().empty(); ++turn) {
+            CoreManager::GetUIInput().DispatchMouseWheel(WheelTurn(150.0f, 200.0f, 0.0f, -1.0f));
+            CoreManager::GetTime().Advance(0.25);
+            Show("List");
+            clicked = Call("ui_click", Click("Buy", R"("index":20)"));
+        }
+        EXPECT_EQ(StringMember(clicked.Result(), "value"), "20") << clicked.ErrorMessage().c_str();
+    }
+
+    TEST_F(UIControlApiTest, AnIndexThatNoListHasIsNotFoundAndABadOneIsRefused) {
+        CoreManager::GetUIVars().Set("uiApiHeroes"_intern, 5);
+        Show("List");
+
+        EXPECT_EQ(Call("ui_click", Click("Buy", R"("index":5)")).ErrorCode(), "not_found");
+        EXPECT_EQ(Call("ui_click", Click("Heroes", R"("index":0)")).ErrorCode(), "not_found") << "the list is not inside its items";
+        for (const char* bad : {R"("index":-1)", R"("index":1.5)", R"("index":"1")", R"("index":4294967296)"}) {
+            EXPECT_EQ(Call("ui_click", Click("Buy", bad)).ErrorCode(), "invalid_params") << bad;
+        }
+        EXPECT_EQ(Call("ui_type", R"({"index":1,"text":"a"})").ErrorCode(), "invalid_params");
+    }
+
+    TEST_F(UIControlApiTest, TypingByIndexWritesTheVariableOfThatItem) {
+        CoreManager::GetUIVars().Set("uiApiHeroes"_intern, 5);
+        Show("List");
+
+        const ControlReply typed = Call("ui_type", R"({"name":"Nick","index":1,"text":"Bo"})");
+        EXPECT_EQ(StringMember(typed.Result(), "text"), "Bo") << typed.ErrorMessage().c_str();
+        EXPECT_EQ(CoreManager::GetUIVars().Get("uiApiHeroes.1.nick"_intern), "Bo");
     }
 
 }  // namespace BECore::Tests

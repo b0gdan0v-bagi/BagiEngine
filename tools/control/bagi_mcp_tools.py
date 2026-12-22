@@ -112,6 +112,7 @@ EDITOR_RUN_TOOLS = (
     "audio_state",
     "ui_tree",
     "ui_click",
+    "ui_back",
     "ui_type",
     "click_at",
     "drag_at",

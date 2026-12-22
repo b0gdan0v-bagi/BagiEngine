@@ -234,6 +234,10 @@ namespace BECore {
         if (CoreManager::GetUIInput().GetTextInput().DispatchKeyDown(key, mod, repeat)) {
             return;
         }
+        // Escape is the desktop's Back for what the UI shows: it never reaches the app's Back handlers, which may quit
+        if (key == SDLK_ESCAPE && !repeat && CoreManager::GetUIInput().DispatchBack()) {
+            return;
+        }
         // Not for a repeat: after a ReleaseAll() the key still down would press its actions again
         if (!repeat) {
             SetKey(scancode, true, source);

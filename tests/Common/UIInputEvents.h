@@ -34,6 +34,17 @@ namespace BECore::Tests {
         return event;
     }
 
+    /// A wheel turned by (@p dx, @p dy) with the pointer at (@p x, @p y)
+    [[nodiscard]] inline SDL_MouseWheelEvent WheelTurn(float x, float y, float dx, float dy) {
+        SDL_MouseWheelEvent event{};
+        event.type = SDL_EVENT_MOUSE_WHEEL;
+        event.mouse_x = x;
+        event.mouse_y = y;
+        event.x = dx;
+        event.y = dy;
+        return event;
+    }
+
     /// A left press at (@p x, @p y) delivered the way the window does: through UIInput, of which a clickable is a target
     inline void PressLeftAt(float x, float y) {
         CoreManager::GetUIInput().DispatchMouseButtonDown(Button(x, y, true));

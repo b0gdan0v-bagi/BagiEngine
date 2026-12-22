@@ -14,6 +14,7 @@
 #include <BECore/UI/UIDocument.h>
 #include <BECore/UI/UIDrawList.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIScrollGesture.h>
 #include <BECore/UI/UITooltip.h>
 #include <BECore/UI/UITransition.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -40,12 +41,17 @@ namespace BECore {
      * last draw, and follows a press that it consumed to the release. The press of an element that `IsInteractive()` and the motion while it is held reach the element
      * through `UIElement::OnPress` / `OnDrag` (a slider acts on them); the click on the release is still `OnClick`.
      *
+     * **Scrolling.** The press, the motion and the wheel go through a UIScrollGesture to the scroll views under the pointer: a press that becomes a drag of a view is taken from its element (no
+     * click). The draw moves the views by the game time of the frame and asks the loop for the next one while one moves.
+     *
      * **Popups** (`UIElement::HasPopupChildren`, a dropdown's list). The children of an open popup are drawn after the whole tree and hit-tested before it. A click that ends inside an
      * open popup goes to `UIElement::OnPopupChoice` of the popup instead of the child's `OnClick`. The canvas invalidates its layout when the set of open popups changed (the layout
      * cache does not see element edits), at the latest on the next draw.
      *
      * **Tooltips.** The rules are `UITooltip::Tracker`, the time is `CoreManager::GetTime()`. The plate is drawn last, over the popups, by a text element the canvas owns: it is no element of
      * the tree, so it takes no input, is never hit, and the layout, `ui_tree` and the validator do not see it.
+     *
+     * **Windows.** What a `UIWindowLayer` covers with its dim loses its press, hover, popup, text focus and scroll gesture at the next draw (`DropCovered`).
      *
      * **Text.** A click on a field (`UITextFieldComponent`) gives it the keyboard through UICanvasTextFocus.
      *
@@ -66,7 +72,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _maxScale = 8.0f;
         BE_REFLECT_FIELD bool _useSafeArea = false;
         BE_REFLECT_FIELD bool _extendToOutput = false;  ///< SceneView only: bounds are the whole output in scene units, so the canvas also reaches the bars around the view (UICanvasScaler)
-        BE_REFLECT_FIELD bool _modal = false;           ///< while shown, no mouse event gets past this canvas
+        BE_REFLECT_FIELD bool _modal = false;           ///< while shown, no mouse event and no Back gets past this canvas
         BE_REFLECT_FIELD bool _visible = true;          ///< drawn and, with `inputEnabled`, takes input
         BE_REFLECT_FIELD bool _inputEnabled = true;
         BE_REFLECT_FIELD float _opacity = 1.0f;  ///< paint only: the tree and the popups are drawn at this alpha factor, 0..1; the tooltip plate is not faded
@@ -102,6 +108,9 @@ namespace BECore {
         bool OnMouseButtonUp(const SDL_MouseButtonEvent& event) override;
         bool OnMouseMotion(const SDL_MouseMotionEvent& event) override;
         bool OnMouseWheel(const SDL_MouseWheelEvent& event) override;
+        /// Closes the topmost window that this canvas shows, while it takes input; during its show transition the Back is consumed and closes nothing
+        bool OnBack() override;
+        [[nodiscard]] bool BlocksBack() const override;
         void OnPointerLeave(uint32_t which) override;
 
         /// The layout: the tree (`root`), the variants and the result of the last draw. After editing the tree or the variants call Invalidate()
@@ -245,6 +254,13 @@ namespace BECore {
         /// Feeds the rule again with the same pointer at the time now (every draw, so a delay runs out with no event)
         void RefreshTooltip();
 
+        /// After a layout run with window layers: lets go of the press, hover, tooltip, scroll gesture and open popup of what is covered now or in a window that was closed (the text field gives
+        /// itself up, `UICanvasTextFocus`). @return true when a popup was closed, so the canvas is to be laid out again
+        [[nodiscard]] bool DropCovered();
+
+        /// Lets the press go when its element took another item of a list since (`UIElement::recycleStamp`): neither a drag nor a click is for that one
+        void DropRecycledPress();
+
         /// The open popups changed since the last look (opened, closed, a second one opened): keeps the newest, closes the others, invalidates the layout. @return true on a change
         bool SyncPopups();
         void CloseAllPopups();
@@ -252,6 +268,12 @@ namespace BECore {
         [[nodiscard]] UIElement* FindPopupOf(const UIElement& element, UIElement*& child) const;
         /// @p element is an open popup or lies inside one
         [[nodiscard]] bool IsInOpenPopup(const UIElement* element) const;
+        /// Lets the pointer state go that a view that starts to move would leave wrong: hover, tooltip and a popup the view is not inside
+        void ForgetPointerForScroll(const UIScrollView& view);
+        /// The drag became the view's: the element that was pressed is let go with no click
+        void YieldPressToScroll(const UIScrollView& view);
+        /// Moves the scroll views by the frame time, or stops what the pointer left moving on a canvas that takes no input; asks for the next frame while one moves
+        void AdvanceScrolls(double now);
         /// Ends the press of the left button: the element it began on when the release is on it too, else null
         [[nodiscard]] IntrusivePtr<UIElement> TakeClick(const SDL_MouseButtonEvent& event);
         [[nodiscard]] bool ConsumeButtonUp(const SDL_MouseButtonEvent& event);
@@ -260,13 +282,18 @@ namespace BECore {
         UIDrawList _drawList;                      // what OnDraw draws; made again when `_layout` ran since (a layout run is the key of every edit that matters)
         const UIElement* _drawListRoot = nullptr;  // the root it was made for: the list holds it, so it stays alive and the address is not reused
         uint32_t _drawListLayoutRuns = 0;
+        uint64_t _drawListListRevision = 0;  // of UICanvasLayout::GetListRevision(), when the list was made
         uint32_t _drawListBuilds = 0;
-        UIWindowView _windowView;     // the metrics of the context the layout was last made for; runtime, not saved
-        uint64_t _windowVersion = 0;  // bumped with _windowView
+        uint32_t _coveredLayoutRuns = 0;  // the layout run DropCovered() last looked at
+        UIWindowView _windowView;         // the metrics of the context the layout was last made for; runtime, not saved
+        uint64_t _windowVersion = 0;      // bumped with _windowView
         UICanvasInput _input;
         UICanvasTextFocus _textFocus{*this};
+        UIScrollGesture _scroll;
+        double _scrollTime = 0.0;                        // game time of the last AdvanceScrolls()
         IntrusivePtr<UIElement> _hovered;                // the element under the pointer; kept alive here so that a tree edit cannot leave a dangling flag
         IntrusivePtr<UIElement> _pressed;                // the interactive element the left button went down on and is not up yet
+        uint32_t _pressedStamp = 0;                      // `recycleStamp` of `_pressed` at the press
         IntrusivePtr<UIElement> _popup;                  // the open popup the last SyncPopups() saw
         bool _extendWarned = false;                      // the ignored `extendToOutput` of a Screen or World canvas was reported
         bool _authoredAdopted = false;                   // Initialize() has handed `_elements` and `_variants` to the layout
@@ -279,6 +306,7 @@ namespace BECore {
         UITooltip::Tracker _tooltip;
         IntrusivePtr<UIElement> _pointerOver;   // what the last pointer event was over, for the tooltip (a hover the game's drag does not count)
         bool _pointerTouch = false;             // that event came from a finger
+        uint32_t _pointerStamp = 0;             // `recycleStamp` of `_pointerOver` at that event
         IntrusivePtr<UIElement> _tooltipPlate;  // an element with a text component that draws the plate's text; made at the first tooltip, not in the tree
     };
 

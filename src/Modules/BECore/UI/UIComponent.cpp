@@ -7,6 +7,16 @@ namespace BECore {
 
     void UIComponent::DrawSelf(IRenderer& /*renderer*/, UIElement& /*owner*/) {}
 
+    const String* UIComponent::GetTextOverride(const UIElement& /*owner*/) {
+        return nullptr;
+    }
+
+    bool UIComponent::DrawsOverSubtree() const {
+        return false;
+    }
+
+    void UIComponent::DrawOverSubtree(IRenderer& /*renderer*/, UIElement& /*owner*/) {}
+
     UIContentFit UIComponent::CheckContent(const UIElement& /*owner*/, float /*width*/, float /*height*/, float /*scale*/) const {
         return {};
     }
@@ -17,9 +27,17 @@ namespace BECore {
 
     void UIComponent::OnClick(UIElement& /*owner*/) {}
 
+    void UIComponent::OnRecycled(UIElement& /*owner*/) {}
+
+    void UIComponent::BindItemTokens(const UIComponent& /*from*/, const UIListItemScope& /*scope*/) {}
+
     void UIComponent::ApplyTheme(UIThemes& /*themes*/) {}
 
     bool UIComponent::MakesInteractive() const {
+        return false;
+    }
+
+    bool UIComponent::ClaimsDrag(const UIElement& /*owner*/, bool /*horizontal*/) const {
         return false;
     }
 

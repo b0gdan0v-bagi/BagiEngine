@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIThemes.h>
 #include <Generated/UIImageComponent.gen.hpp>
 
@@ -16,6 +17,10 @@ namespace BECore {
         themes.Resolve(hoverTint);
         themes.Resolve(pressedTint);
         themes.Resolve(disabledTint);
+    }
+
+    void UIImageComponent::OnRecycled(UIElement& /*owner*/) {
+        _tintBlend.Reset();
     }
 
     void UIImageComponent::DrawSelf(IRenderer& renderer, UIElement& owner) {
@@ -36,6 +41,12 @@ namespace BECore {
         material.Load();
         const ScopedDrawMaterial drawMaterial(renderer, material.GetResource(), material.GetValues());
         renderer.DrawTexture(*texture, &source, target.x, target.y, target.w, target.h, stateTint);
+    }
+
+    void UIImageComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UIImageComponent>()) {
+            scope.BindData(part->sprite, sprite);
+        }
     }
 
 }  // namespace BECore

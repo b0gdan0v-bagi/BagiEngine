@@ -17,21 +17,6 @@ namespace BECore {
             return CoreManager::GetUIInput().GetTextInput();
         }
 
-        /// Appends the elements from @p node down to @p searched to @p path; nothing and false when it is not under @p node
-        bool FindPath(UIElement& node, const UIElement& searched, Vector<IntrusivePtr<UIElement>>& path) {
-            path.push_back(IntrusivePtr<UIElement>(&node));
-            if (&node == &searched) {
-                return true;
-            }
-            for (const auto& child : node.children) {
-                if (FindPath(*child, searched, path)) {
-                    return true;
-                }
-            }
-            path.pop_back();
-            return false;
-        }
-
     }  // namespace
 
     UICanvasTextFocus::UICanvasTextFocus(const UICanvasComponent& canvas) : _canvas(canvas) {}
@@ -64,7 +49,7 @@ namespace BECore {
     }
 
     void UICanvasTextFocus::OnClick(UIElement& element, float canvasX) {
-        if (&element == GetFocused()) {
+        if (&element == GetFocused() && EditedField()) {
             return;  // the press placed the caret
         }
         UITextFieldComponent* field = UsableField(element);
@@ -91,13 +76,13 @@ namespace BECore {
 
     UITextFieldComponent* UICanvasTextFocus::UsableField(UIElement& element) const {
         UITextFieldComponent* field = element.GetComponent<UITextFieldComponent>();
-        if (!field || !_canvas.TakesInput() || element.rect.IsEmpty() || element.inputLocked) {
+        const UICanvasLayout& layout = _canvas.GetLayout();
+        if (!field || !_canvas.TakesInput() || element.rect.IsEmpty() || element.inputLocked || layout.IsCovered(element)) {
             return nullptr;
         }
-        const UICanvasLayout& layout = _canvas.GetLayout();
         if (_path.empty() || _path.back().Get() != &element || _pathRuns != layout.GetLayoutRuns() || !layout.IsValid()) {
             _path.clear();
-            FindPath(*layout.root, element, _path);
+            layout.root->FindPathTo(element, _path);
             _pathRuns = layout.GetLayoutRuns();
         }
         // Asked every time: `disabled` changes with no Invalidate()

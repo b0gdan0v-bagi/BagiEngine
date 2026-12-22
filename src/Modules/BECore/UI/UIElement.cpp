@@ -8,6 +8,7 @@
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISettings.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
@@ -57,11 +58,25 @@ namespace BECore {
         if (this == &searched) {
             return true;
         }
-        for (const auto& child : children) {
+        for (const auto& child : GetShownChildren()) {
             if (child->HasInSubtree(searched)) {
                 return true;
             }
         }
+        return false;
+    }
+
+    bool UIElement::FindPathTo(const UIElement& searched, Vector<IntrusivePtr<UIElement>>& path) {
+        path.push_back(IntrusivePtr<UIElement>(this));
+        if (this == &searched) {
+            return true;
+        }
+        for (const auto& child : GetShownChildren()) {
+            if (child->FindPathTo(searched, path)) {
+                return true;
+            }
+        }
+        path.pop_back();
         return false;
     }
 
@@ -81,11 +96,38 @@ namespace BECore {
         }
     }
 
+    void UIElement::Recycle() {
+        ++recycleStamp;
+        hovered = false;
+        pressed = false;
+        _lookBlend.Reset();
+        if (HasPopupChildren()) {
+            ClosePopup();
+        }
+        if (UIScrollView* view = AsScrollView()) {
+            view->ResetScroll();
+        }
+        for (const auto& component : components) {
+            component->OnRecycled(*this);
+        }
+    }
+
+    void UIElement::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {
+        const size_t count = std::min(components.size(), from.components.size());
+        for (size_t i = 0; i < count; ++i) {
+            components[i]->BindItemTokens(*from.components[i], scope);
+        }
+    }
+
     bool UIElement::IsInteractive() const {
         if (interactive) {
             return true;
         }
         return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->MakesInteractive(); });
+    }
+
+    bool UIElement::ClaimsDrag(bool horizontal) const {
+        return std::any_of(components.begin(), components.end(), [this, horizontal](const auto& component) { return component->ClaimsDrag(*this, horizontal); });
     }
 
     bool UIElement::OwnsState() const {
@@ -142,6 +184,15 @@ namespace BECore {
         return clicker && clicker->disabled;
     }
 
+    const String* UIElement::GetTextOverride() const {
+        for (const auto& component : components) {
+            if (const String* text = component->GetTextOverride(*this)) {
+                return text;
+            }
+        }
+        return nullptr;
+    }
+
     const String& UIElement::GetTooltipText() const {
         static const String none;
         const UITooltipComponent* tooltip = GetComponent<UITooltipComponent>();
@@ -187,6 +238,19 @@ namespace BECore {
         for (size_t i = 0; i < components.size(); ++i) {
             const IntrusivePtr<UIComponent> component = components[i];
             component->DrawSelf(renderer, *this);
+        }
+    }
+
+    bool UIElement::DrawsOverSubtree() const {
+        return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->DrawsOverSubtree(); });
+    }
+
+    void UIElement::DrawComponentsOverSubtree(IRenderer& renderer) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            if (component->DrawsOverSubtree()) {
+                component->DrawOverSubtree(renderer, *this);
+            }
         }
     }
 

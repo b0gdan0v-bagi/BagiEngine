@@ -15,7 +15,7 @@ namespace BECore {
      * - a @p duration of 0 or less (or NaN) snaps, and the value is the target itself, untouched;
      * - at `now >= start + duration` the value is exactly the target.
      *
-     * Made for `T` = `Color` (a tint, a text colour) and `T` = `UIStateLook::Look` (a box); other types do not link.
+     * Made for `T` = `Color` (a tint, a text colour), `T` = `UIStateLook::Look` (a box) and `T` = `double` (a counter); other types do not link.
      */
     template <typename T>
     class UIBlend {
@@ -56,5 +56,6 @@ namespace BECore {
 
     extern template class UIBlend<Color>;
     extern template class UIBlend<UIStateLook::Look>;
+    extern template class UIBlend<double>;
 
 }  // namespace BECore

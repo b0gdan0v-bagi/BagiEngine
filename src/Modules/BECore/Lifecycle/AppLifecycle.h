@@ -41,9 +41,14 @@ namespace BECore {
         /// Removes the handler of @p id; a handler may remove itself or another one while Back is handled
         void RemoveBackHandler(uint32_t id);
 
-        /// Asks the handlers, newest first, until one takes the press. @return true when one did; when none did, QuitEvent is emitted (the
-        /// system's own answer to Back on a first screen) and the result is false. A call from inside a handler does nothing and is false
+        /// The Back of a phone: OfferBack(), and when nobody takes it QuitEvent is emitted (the system's own answer to Back on a first screen).
+        /// @return true when it was taken. A call from inside a handler does nothing and is false
         bool HandleBack();
+
+        /// Back without the quit: a focused text field takes it and loses the focus; else the UI first (`UIInput::DispatchBack`, a window that a canvas shows),
+        /// then the handlers, newest first, until one takes it.
+        /// @return true when it was taken; false also for a call from inside a handler
+        bool OfferBack();
 
         [[nodiscard]] size_t GetBackHandlerCount() const;
 
@@ -56,7 +61,7 @@ namespace BECore {
             BackHandler call;
         };
 
-        Vector<Handler> _backHandlers;  ///< oldest first; an entry removed while HandleBack() runs keeps its place with id 0 until it ends
+        Vector<Handler> _backHandlers;  ///< oldest first; an entry removed while OfferBack() runs keeps its place with id 0 until it ends
         uint32_t _nextId = 1;
         bool _inBackground = false;
         bool _handlingBack = false;

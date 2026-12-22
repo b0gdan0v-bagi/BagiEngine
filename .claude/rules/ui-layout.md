@@ -40,7 +40,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`.
 
 ## Validator and the size matrix
 
-Issues: `OutsideCanvas`, `OutsideSafeArea`, `SiblingsOverlap` (in a stack), `TouchTargetTooSmall` (`min(w, h) * scale / pixelDensity` < `minTouchSize`), `TextDoesNotFit` (only content that cannot shrink), `OverlapsSceneView` (below), `MissingRegion`, `OutsideRegion`, `RegionIgnored` ("Named regions" below; `UILayoutIssue::other` holds the region name).
+Issues: `OutsideCanvas`, `OutsideSafeArea`, `SiblingsOverlap` (in a stack), `TouchTargetTooSmall` (`min(w, h) * scale / pixelDensity` < `minTouchSize`), `TextDoesNotFit` (only content that cannot shrink), `OverlapsSceneView` (below), `MissingRegion`, `OutsideRegion`, `RegionIgnored` ("Named regions" below; `UILayoutIssue::other` holds the region name), `OutsideScrollView` (below a scroll view the canvas checks give way to it, `ui-scroll.md`, "Clipping").
 
 `tests/Common/UILayoutMatrix.h` runs a canvas over the matrix of aspects, insets, scale modes and user scales. A canvas from a scene needs one draw first (its parameters come from the component). One line: `EXPECT_TRUE(ValidateOnMatrix(canvas).empty()) << DescribeMatrixFailures(failures)`.
 

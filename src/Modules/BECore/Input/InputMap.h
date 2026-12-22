@@ -46,8 +46,8 @@ namespace BECore {
         /// Takes @p bindings instead of the config's, until the next Reload()
         void SetBindings(const InputActions& bindings);
 
-        /// The door of a key that goes down, for the window and the control API: the text focus is asked first, and a key it does not take reaches the map
-        /// and then `SDLEvents::KeyDownEvent`, whose handlers see the new state. A repeat presses nothing
+        /// The door of a key that goes down, for the window and the control API: the text focus is asked first, then an Escape closes the top window of
+        /// the UI; a key nobody took reaches the map and then `SDLEvents::KeyDownEvent`, whose handlers see the new state. A repeat presses nothing
         void DispatchKeyDown(SDL_Scancode scancode, SDL_Keycode key, SDL_Keymod mod, bool repeat, InputSource source = InputSource::Device);
         /// Releases the key, then emits `SDLEvents::KeyUpEvent`; the text focus takes no key up
         void DispatchKeyUp(SDL_Scancode scancode, SDL_Keycode key, SDL_Keymod mod, InputSource source = InputSource::Device);

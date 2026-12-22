@@ -10,6 +10,7 @@
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIPages.h>
 #include <BECore/UI/UIPanel.h>
 #include <BECore/UI/UIProgressBar.h>
 #include <BECore/UI/UISegmented.h>
@@ -22,6 +23,7 @@
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/UI/UIWindowLayer.h>
 #include <BECore/UIComponentTest.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
@@ -408,6 +410,12 @@ namespace BECore::Tests {
                 panel->sprite = "PanelSprite"_intern;
                 panel->sliceBorder = {1.0f, 2.0f, 3.0f, 4.0f};
                 panel->spriteTint = Paint(tokens, Color{5, 6, 7, 8});
+            } else if (auto* layer = element.Cast<UIWindowLayer>()) {
+                layer->dimColor = Paint(tokens, Color{67, 68, 69, 70});
+                layer->dimFade = 0.375f;
+                layer->preview = "busyWindow"_intern;
+            } else if (auto* pages = element.Cast<UIPages>()) {
+                pages->bind = "busyTab"_intern;
             } else if (auto* group = element.Cast<UISegmented>()) {
                 group->bind = "busyChoice"_intern;
                 group->disabled = true;
@@ -434,7 +442,7 @@ namespace BECore::Tests {
         }
 
         void ExpectEveryPropertySurvivesARoundTrip(bool tokens) {
-            for (const char* type : {"UIElement", "UIPanel", "UIStack", "UISegmented", "UIDropdown", "UIProgressBar"}) {
+            for (const char* type : {"UIElement", "UIPanel", "UIStack", "UISegmented", "UIPages", "UIDropdown", "UIProgressBar", "UIWindowLayer"}) {
                 auto original = AbstractFactory<UIElement>::GetInstance().Create(type);
                 ASSERT_TRUE(original) << type;
                 SetEveryStyleProperty(original->style);

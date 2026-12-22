@@ -27,13 +27,13 @@ namespace BECore {
         for (PopupSection& section : _sections) {
             UIElement& owner = *_entries[section.owner].element;
             section.begin = static_cast<uint32_t>(_entries.size());
-            for (const auto& child : owner.children) {
+            for (const auto& child : owner.GetShownChildren()) {
                 Append(*child, -1, 1, true);
             }
             section.end = static_cast<uint32_t>(_entries.size());
         }
         _scopes.clear();
-        _scopes.reserve(_maxDepth);
+        _scopes.reserve(size_t{3} * _maxDepth);  // per element: its opacity and transition, what draws over its subtree, its clip
         _owners.resize(_ownerCount);
     }
 
@@ -59,10 +59,17 @@ namespace BECore {
     void UIDrawList::CloseScopes(IRenderer& renderer, uint32_t reached) {
         while (!_scopes.empty() && _scopes.back().end <= reached) {
             const Scope& scope = _scopes.back();
-            if (scope.viewChanged) {
-                renderer.SetViewTransform(scope.view);
+            if (scope.clipping) {
+                renderer.PopClipRect();
+                scope.clipping->DrawOverlay(renderer);
+            } else if (scope.covered) {
+                scope.covered->DrawComponentsOverSubtree(renderer);
+            } else {
+                if (scope.viewChanged) {
+                    renderer.SetViewTransform(scope.view);
+                }
+                renderer.SetOpacity(scope.opacity);
             }
-            renderer.SetOpacity(scope.opacity);
             _scopes.pop_back();
         }
     }
@@ -106,6 +113,18 @@ namespace BECore {
             }
             element.DrawSelf(renderer);
             element.DrawComponents(renderer);
+            // Before the clip: scopes close in reverse order, so this one is drawn over the clip's content and outside the clip
+            if (entry.drawsOverSubtree) {
+                Scope& scope = _scopes.emplace_back();
+                scope.end = entry.subtreeEnd;
+                scope.covered = &element;
+            }
+            if (element.ClipsChildren()) {
+                Scope& scope = _scopes.emplace_back();
+                scope.end = entry.subtreeEnd;
+                scope.clipping = &element;
+                renderer.PushClipRect(renderer.GetViewTransform().ToOutput(element.rect.x, element.rect.y, element.rect.w, element.rect.h));
+            }
         }
         CloseScopes(renderer, end);
     }
@@ -121,6 +140,7 @@ namespace BECore {
             entry.element = IntrusivePtr<UIElement>(&element);
             entry.transition = IntrusivePtr<UITransitionComponent>(element.GetComponent<UITransitionComponent>());
             entry.inheritSlot = inheritSlot;
+            entry.drawsOverSubtree = element.DrawsOverSubtree();
             if (element.OwnsState()) {
                 entry.ownSlot = static_cast<int32_t>(_ownerCount++);
             }
@@ -135,7 +155,7 @@ namespace BECore {
             }
         } else {
             const int32_t childSlot = ownSlot >= 0 ? ownSlot : inheritSlot;
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 Append(*child, childSlot, depth + 1, inSection);
             }
         }

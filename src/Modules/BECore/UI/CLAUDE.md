@@ -19,13 +19,17 @@ Each file below loads by itself when a file of its area is read; read it by path
 | Opacity, show / hide transitions, the smooth hover and press | `.claude/rules/ui-transitions.md` |
 | Rounded boxes, borders, gradients, shadows | `.claude/rules/ui-shapes.md` |
 | A text field | `.claude/rules/ui-text-field.md` |
+| A scroll view (`UIScrollView`) | `.claude/rules/ui-scroll.md` |
+| A list or a grid of many items (`UIListView`) | `.claude/rules/ui-virtual-list.md` |
+| Tabs with pages (`UIPages`), badges, counters | `.claude/rules/ui-tabs-badges.md` |
+| Windows over windows and pop-ups (`UIWindows`, `UIWindowLayer`) | `.claude/rules/ui-windows.md` |
 
 ## Rules
 
 - **UI code reads the context, never the window.** `UICanvasLayout`, `UILayout`, `UICanvasScaler`, `UIVariants` and the validator stay pure (no scene, window or renderer).
 - **A behaviour or a picture is a `UIComponent`, not a class** (`ui-controls.md`, "Components"); a class stays only for what no component can hold. A component holds no pointer to its element: every virtual takes the owner.
 - **Edit the tree or an element's `components`, then `Invalidate()`** (`_elements` itself: `OnPropertyWritten("elements")`). The cache notices context and canvas-setting changes itself, not element edits. Until the call a stale draw list still draws a removed element (it holds it alive) and ignores a new clicker or transition. A reflected field changed in the inspector, `opacity` and a theme change are noticed on the next draw.
-- **The draw list** (`UIDrawList`, the visible elements flat) is made again only when the layout ran (`GetLayoutRuns()`); what is read at draw time (opacity, transition progress, state, theme stamp) is no key of it.
+- **The draw list** (`UIDrawList`, the visible elements flat) is made again only when the layout ran (`GetLayoutRuns()`) or a list changed what is visible or turned its pool (`GetListRevision()`); what is read at draw time (opacity, transition progress, state, theme stamp) is no key of it.
 - **Elements and `UITextComponent` are made and freed on the main thread only** (single-thread pools, `Memory/CLAUDE.md`, "Pools").
 - **Opacity is paint only.** `UIElement::opacity` and `UICanvasComponent::_opacity` fade a subtree (the tooltip plate is outside the canvas's); an element at 0 is still laid out, hit and in `ui_tree`. The children of an open popup get the canvas opacity, not their ancestors'.
 - **Draw only in `OnDraw()`**, input only through `UIInput`; `OnDraw()` adds or removes no nodes or components.
@@ -48,10 +52,10 @@ Each file below loads by itself when a file of its area is read; read it by path
 - **`extendToOutput`** (`SceneView` only; ignored with a warning on the others): `bounds` are the whole output in scene units, with a negative origin where the fitted view leaves bars; `viewBounds` is the view inside them; `transform` stays the scene's fit, so scene points do not move. Everything that lays out (anchors, `x` / `y`, `contentBounds`, `OutsideCanvas`, the variants) uses `bounds`.
 - **Regions** are named rects the app publishes with `SetRegion` (`ui-layout.md`, "Named regions"); not saved, no `Invalidate()`.
 - **Draw order** is the scene's (layer, then scene order); **input order** is the same, topmost asked first, so a canvas interleaves with the scene's pointer targets by what is drawn on top (`Input/CLAUDE.md`). `OnPointerLeave` clears hover, tooltip and pointer-over, not a held press.
-- **Input:** a canvas consumes a mouse event on a hit-testable element (`blocksInput`, or `IsInteractive()`: the `interactive` field or a `UIInputClicker`) by the last draw's layout; hover over one is consumed except a drag that began elsewhere; a press it took is followed to its release; a `modal` canvas consumes everything while shown; hidden, `inputEnabled` off and inactive-scene canvases consume nothing, nor does a disabled one, which also forgets its pointer state and popups and is off screen to `ui_tree` and the editor (pick, outline, drag, overlays). Hit testing: child before parent, later sibling first; children are not clipped. The editor's `UICanvasLayout::PickElement` walks the same way but also finds an element that only draws, never the root.
+- **Input:** a canvas consumes a mouse event on a hit-testable element (`blocksInput`, or `IsInteractive()`: the `interactive` field or a `UIInputClicker`) by the last draw's layout; hover over one is consumed except a drag that began elsewhere; a press it took is followed to its release; a `modal` canvas consumes everything while shown; hidden, `inputEnabled` off and inactive-scene canvases consume nothing, nor does a disabled one, which also forgets its pointer state and popups and is off screen to `ui_tree` and the editor (pick, outline, drag, overlays). Hit testing: child before parent, later sibling first; only a scroll view clips its children (draw and hit). The editor's `UICanvasLayout::PickElement` walks the same way but also finds an element that only draws, never the root.
 - **Popups** (a dropdown's list): out of the flow, with no rect while closed; open, drawn after the whole tree and hit-tested before it. A left press anywhere else closes the popup and is **consumed** with its release. One popup per canvas (the newest wins).
 - **Tooltips:** a hover shows it after a delay; a touch has no hover, so a long press shows it, and that press is **no click**. The plate is drawn last, over the popups, by a text element the canvas owns: it is no child, so hit testing, `ui_tree` and the validator never see it and it takes no input.
-- **Pointer hooks:** `OnClick` on release over the same element; `OnPress` / `OnDrag` of an `IsInteractive()` element, in canvas units.
+- **Pointer hooks:** `OnClick` on release over the same element; `OnPress` / `OnDrag` of an `IsInteractive()` element, in canvas units. A drag that a scroll view takes ends the press with no click (`ui-scroll.md`).
 - **Show / hide:** `SetVisibleByName` for the canvas; `SetElementVisible` / `SetElementVisibleByName` for one element (sets `style.visible`; a variant still wins). Transitions, of the canvas too, and who gets input during one: `ui-transitions.md`, all off by default. The tooltip is hidden while the canvas transitions.
 - RmlUi (`RmlUiHost`) is a separate front-end with its own DOM, which the editor, the validator and `ui_tree` do not see into. `UICanvasSeam` is what its component shares with a canvas (scaler params, layout context, `extendToOutput`, input).
 
@@ -93,4 +97,4 @@ The pure parts of these tools (`UIRectEdit`, `UIAnchorPresets`, `UIPreview*`, `U
 
 ## Not done
 
-Fonts and shape values as theme tokens: a numeric token needs a new grammar in every length field. Regions in the HTML + CSS front-end. A round hit test for round buttons, a tooltip style per app (`UITooltip`'s constants), a hover command in the control API. Button sounds, keyboard / gamepad navigation, scrolling, clipping, a vertical or range slider, OS language detection, plural forms.
+Fonts and shape values as theme tokens: a numeric token needs a new grammar in every length field. Regions in the HTML + CSS front-end. A round hit test for round buttons, a tooltip style per app (`UITooltip`'s constants), a hover command in the control API. Button sounds, keyboard / gamepad navigation, a vertical or range slider, OS language detection, plural forms.

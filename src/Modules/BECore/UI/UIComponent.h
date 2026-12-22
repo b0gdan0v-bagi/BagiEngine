@@ -7,6 +7,7 @@ namespace BECore {
 
     class IRenderer;
     class UIElement;
+    class UIListItemScope;
     class UIThemes;
     struct UIContentFit;
 
@@ -17,8 +18,8 @@ namespace BECore {
      * AbstractFactory<UIComponent>. An element holds **one component of each type** (a second of a type in a file is logged and dropped).
      *
      * A component keeps no pointer to its element: every virtual takes the owner, so there is no cycle and nothing dangles. The owner's order is the box, then the components
-     * in list order (DrawSelf), then the children; the pointer hooks run in list order after the element's own. All the virtuals have empty defaults, so a component
-     * overrides what it uses. The pure rules a component applies (the state looks) are not here: they live next to the element (UIStateLook).
+     * in list order (DrawSelf), then the children, then what draws over them (DrawOverSubtree); the pointer hooks run in list order after the element's own. All the virtuals have empty defaults, so a
+     * component overrides what it uses. The pure rules a component applies (the state looks) are not here: they live next to the element (UIStateLook).
      */
     class UIComponent : public RefCounted {
         BE_CLASS(UIComponent, FACTORY_BASE, ELEMENT = component)
@@ -29,6 +30,16 @@ namespace BECore {
         /// Draws in the rect of @p owner, after the owner's own box and before its children, with the view transform of the canvas in effect (canvas units)
         virtual void DrawSelf(IRenderer& renderer, UIElement& owner);
 
+        /// The text a `UITextComponent` of the owner shows instead of its own `text`, null for none; the first component that answers wins (`UIElement::GetTextOverride`). Asked on every
+        /// draw and check of that text, so it must not allocate in a steady frame. Not const: a component may bring its text up to the present when asked (`UICounterComponent`)
+        [[nodiscard]] virtual const String* GetTextOverride(const UIElement& owner);
+
+        /// The component draws over its owner and the whole subtree of it. Asked when the draw list is made, so an answer that changes needs an `Invalidate()`
+        [[nodiscard]] virtual bool DrawsOverSubtree() const;
+
+        /// Draws once the owner and its descendants are drawn, their clip gone and the owner's opacity and transition still in effect. Called only when `DrawsOverSubtree()`
+        virtual void DrawOverSubtree(IRenderer& renderer, UIElement& owner);
+
         /// What the component says about its content in a rect of @p width x @p height canvas units at @p scale output pixels per unit; the validator combines it with the owner's
         [[nodiscard]] virtual UIContentFit CheckContent(const UIElement& owner, float width, float height, float scale) const;
 
@@ -36,6 +47,17 @@ namespace BECore {
         virtual void OnPress(UIElement& owner, float x, float y);
         virtual void OnDrag(UIElement& owner, float x, float y);
         virtual void OnClick(UIElement& owner);
+
+        /// The component uses a drag of this direction that begins on its owner, so a scroll view around it leaves such a gesture to it. @p horizontal: the direction the pointer went first
+        [[nodiscard]] virtual bool ClaimsDrag(const UIElement& owner, bool horizontal) const;
+
+        /// The owner shows another item of a list now (`UIElement::Recycle`): a component forgets what it keeps about the one before, such as a blend, a gesture or an edit. Called while the list
+        /// scrolls, so it allocates nothing
+        virtual void OnRecycled(UIElement& owner);
+
+        /// The owner is an element of a list's item: writes the fields that hold an item token (`UIListItemScope`), from the same fields of @p from, the component of the list's template. Called
+        /// at every bind of the item, so while the list scrolls
+        virtual void BindItemTokens(const UIComponent& from, const UIListItemScope& scope);
 
         /// Writes the current theme's colours into the colour fields of this component that are tokens (`UIColor::token`); called by `UIElement::ApplyTheme` when the theme version moved.
         /// A component with no colour keeps the empty default

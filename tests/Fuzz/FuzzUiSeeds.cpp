@@ -373,6 +373,14 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             const RoundCase screen = ScreenRound();
             seeds.push_back({kUiGeometryFolder, "screen.bin", WriteRounds({screen})});
 
+            // A virtual list in the place of the first child, then a horizontal grid of the same template
+            RoundCase list = screen;
+            list.canvas.stackBits = 0x10;
+            RoundCase grid = list;
+            grid.canvas.stackBits = 0x18;
+            grid.canvas.stack.wrap = 1;
+            seeds.push_back({kUiGeometryFolder, "list.bin", WriteRounds({list, grid})});
+
             RoundCase small = screen;
             small.box.rect = {0.0f, 0.0f, 6.0f, 4.0f};
             small.box.corners = UICorners::Uniform(40.0f);
@@ -396,6 +404,16 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             percent.canvas.space = 2;
             percent.canvas.stackBits = 0x03;
             seeds.push_back({kUiGeometryFolder, "percent-wrap-stretch.bin", WriteRounds({percent})});
+
+            // A list and a row that reach past their view, scrolled
+            RoundCase scrolled = screen;
+            scrolled.canvas.stackBits = 0x05;
+            scrolled.canvas.grandChildren[2] = PinnedSpec(UIAnchor::TopLeft, 0.0f, 600.0f, 50.0f, 50.0f);
+            scrolled.canvas.pointY = 120.0f;
+            RoundCase sideways = scrolled;
+            sideways.canvas.stackBits = 0x0C;
+            sideways.canvas.grandChildren[2] = PinnedSpec(UIAnchor::TopLeft, 900.0f, 0.0f, 50.0f, 50.0f);
+            seeds.push_back({kUiGeometryFolder, "scroll-view.bin", WriteRounds({scrolled, sideways})});
 
             // The extremes, one kind for every number of a round, and all of them in turn
             constexpr float kInfinity = std::numeric_limits<float>::infinity();

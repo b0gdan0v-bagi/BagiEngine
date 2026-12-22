@@ -2,6 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIVars.h>
 #include <Events/InputEvents.h>
 #include <Generated/UIToggleComponent.gen.hpp>
@@ -42,6 +43,13 @@ namespace BECore {
 
     bool UIToggleComponent::IsChecked(const UIElement& /*owner*/) const {
         return IsOn();
+    }
+
+    void UIToggleComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UIToggleComponent>()) {
+            scope.BindName(part->bind, bind);
+            scope.BindIndex(part->action, action);
+        }
     }
 
 }  // namespace BECore

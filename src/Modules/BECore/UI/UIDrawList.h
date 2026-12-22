@@ -21,13 +21,17 @@ namespace BECore {
      * a PopupSection, whose entries (its children's subtrees, in tree order) follow the main section, so the open ones are drawn after the whole tree.
      *
      * What is kept in the list is what only an edit of the tree or of an element's `components` can change (**edit, then `UICanvasComponent::Invalidate()`**): who is visible, the transition
-     * component, who owns the pointer state and whose state a descendant is drawn in. An entry holds its element by `IntrusivePtr`, so an edit without `Invalidate()` leaves a stale list
-     * that draws a removed element once more, never a dangling one.
+     * component, who owns the pointer state, whose state a descendant is drawn in and which elements have a component that draws over their subtree. An entry holds its element by `IntrusivePtr`, so
+     * an edit without `Invalidate()` leaves a stale list that draws a removed element once more, never a dangling one.
      *
      * Draw() is what the recursive walk did, element by element in list order: the `opacity` of the element multiplies into the renderer's (the product of the nesting, as `ScopedOpacity`),
      * a running transition composes the view transform and multiplies the opacity again, the theme is resolved when its version moved, an element is drawn in the pointer state of the nearest
      * owner above it, then `DrawSelf` and `DrawComponents`. What changes every frame is read at that time and is no key: `opacity`, the progress of a transition, hover and press. The
      * scopes of an element are closed by index when the list reaches the end of its subtree, in reverse order of opening, so the result equals the nested scopes. Draw() allocates nothing.
+     *
+     * An element that `ClipsChildren()` draws itself, then pushes its rect, as the view transform in effect shows it, as a clip around its descendants; after the clip is popped it draws what
+     * goes over them (`DrawOverlay`), still inside its own opacity and transition. After that, in the same opacity and transition, come the components that draw over the subtree (a badge).
+     * A popup section starts with no clip: the list of a popup is not cut by what its owner is in.
      */
     class UIDrawList {
     public:
@@ -37,6 +41,7 @@ namespace BECore {
             IntrusivePtr<UITransitionComponent> transition;  ///< null for none
             int32_t ownSlot = -1;                            ///< this element `OwnsState()`: its place among the owners, else -1
             int32_t inheritSlot = -1;                        ///< the slot of the nearest ancestor that owns the state, -1 for none; a child of a popup element starts again at -1
+            bool drawsOverSubtree = false;                   ///< `UIElement::DrawsOverSubtree()`: a component draws once the list reaches `subtreeEnd`
         };
 
         /// The children of one popup element: `owner` is its entry in the main section, `[begin, end)` the entries of their subtrees
@@ -81,8 +86,10 @@ namespace BECore {
         /// What an element that changed the renderer gives back when the list reaches @p end; an element that changed nothing opens none
         struct Scope {
             uint32_t end = 0;
-            float opacity = 1.0f;  ///< the renderer's before the element, put back as it was and never divided out
-            ViewTransform view;    ///< the renderer's before a transition; only put back when `viewChanged`
+            UIElement* clipping = nullptr;  ///< set: a clip to pop and this element's `DrawOverlay` to call, and nothing else to give back. Its entry keeps it alive
+            UIElement* covered = nullptr;   ///< set: this element's `DrawComponentsOverSubtree` to call, and nothing else. Its entry keeps it alive
+            float opacity = 1.0f;           ///< the renderer's before the element, put back as it was and never divided out
+            ViewTransform view;             ///< the renderer's before a transition; only put back when `viewChanged`
             bool viewChanged = false;
         };
 
@@ -102,7 +109,7 @@ namespace BECore {
         uint32_t _mainEnd = 0;
         uint32_t _maxDepth = 0;
         uint32_t _ownerCount = 0;
-        Vector<Scope> _scopes;       ///< the open scopes of Draw(); the capacity is `_maxDepth`, set by Rebuild()
+        Vector<Scope> _scopes;       ///< the open scopes of Draw(); Rebuild() reserves the most one section can open
         Vector<OwnerState> _owners;  ///< one per owner slot
     };
 

@@ -1,5 +1,7 @@
 #include "UIVars.h"
 
+#include <BECore/UI/UIValueText.h>
+
 namespace BECore {
 
     void UIVars::Set(PoolString name, StringView value) {
@@ -23,6 +25,26 @@ namespace BECore {
 
     bool UIVars::Has(PoolString name) const {
         return _values.find(name) != _values.end();
+    }
+
+    uint32_t UIVars::CountUnder(PoolString name) const {
+        if (name.Empty()) {
+            return 0;
+        }
+        constexpr uint64_t kMaxCount = std::numeric_limits<uint32_t>::max();
+        const StringView prefix = name.ToStringView();
+        uint64_t sum = 0;
+        for (const auto& [variable, value] : _values) {
+            const StringView full = variable.ToStringView();
+            if (!full.starts_with(prefix) || (full.size() > prefix.size() && full[prefix.size()] != '.')) {
+                continue;
+            }
+            const Optional<double> number = UIText::ParseFiniteDouble(value);
+            if (number && *number >= 1.0) {
+                sum = std::min(sum + static_cast<uint64_t>(std::min(*number, static_cast<double>(kMaxCount))), kMaxCount);
+            }
+        }
+        return static_cast<uint32_t>(sum);
     }
 
     bool UIVars::Remove(PoolString name) {

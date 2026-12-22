@@ -58,6 +58,8 @@ def echo_handler(method: str, params: dict | None):
         if (params or {}).get("name") == "Nothing":
             raise FakeError("not_found", "no element named 'Nothing'")
         return {"clicked": (params or {}).get("name"), "params": params}
+    if method == "ui_back":
+        return {"taken": True}
     if method == "ui_type":
         if (params or {}).get("name") == "Nothing":
             raise FakeError("not_text_field", "'Nothing' is not a text field")
@@ -379,7 +381,7 @@ def test_set_window_without_a_game_is_refused(session):
 
 
 EXPECTED_TOOLS = {
-    "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_type", "click_at", "key_down", "key_up", "input_action", "input_state", "scene_click", "app_log", "quit",
+    "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "key_down", "key_up", "input_action", "input_state", "scene_click", "app_log", "quit",
     "frame_stats", "profiler_dump", "zone_allocs", "memory_stats", "record_start", "record_stop", "image_diff",
     "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window",
     "imgui_find", "imgui_click", "imgui_type", "imgui_key", "editor_state", "pool_strings",
@@ -456,6 +458,9 @@ def test_the_mcp_server_serves_the_tools_over_stdio(server):
 
             missing = await client.call_tool("ui_click", {"name": "Nothing"})
             assert missing.is_error and "not_found" in missing.content[0].text
+
+            back = await client.call_tool("ui_back", {})
+            assert not back.is_error and answered(back)["taken"] is True
 
             typed = await client.call_tool("ui_type", {"name": "Name", "text": "Ann", "keys": ["Enter"], "clear": True, "canvas": "Debug"})
             assert not typed.is_error

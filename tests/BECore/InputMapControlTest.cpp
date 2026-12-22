@@ -5,6 +5,7 @@
 #include <BECore/Input/InputActions.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Input/InputMapControl.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Time/PlayPause.h>
 #include <Common/ControlTestSupport.h>
@@ -22,6 +23,7 @@ namespace BECore::Tests {
         constexpr StringView kBindings = R"(<root>
   <actions>
     <item action="ControlJump" key="Space"/>
+    <item action="ControlJump" key="Escape"/>
   </actions>
   <axes>
     <item axis="ControlMove" negativeKey="Left" positiveKey="Right"/>
@@ -54,6 +56,24 @@ namespace BECore::Tests {
             void OnKeyUp(const SDLEvents::KeyUpEvent& event) {
                 ups.push_back(event.key);
             }
+        };
+
+        /// Takes every Back, like a canvas with an open window
+        class BackTaker : public IUIInputHandler {
+        public:
+            BackTaker() {
+                CoreManager::GetUIInput().Register(*this, 0);
+            }
+            ~BackTaker() override {
+                CoreManager::GetUIInput().Unregister(*this);
+            }
+
+            bool OnBack() override {
+                ++backs;
+                return true;
+            }
+
+            int backs = 0;
         };
 
     }  // namespace
@@ -121,6 +141,20 @@ namespace BECore::Tests {
         EXPECT_EQ(Down(Call("key_up", R"({"key":"Space"})")), false);
         EXPECT_EQ(_recorder.ups, (Vector<SDL_Keycode>{SDLK_SPACE}));
         EXPECT_EQ(_recorder.actions.size(), 1u) << "a release emits nothing";
+    }
+
+    TEST_F(InputMapControlTest, AnEscapeThatClosesAWindowPressesNoAction) {
+        {
+            const BackTaker window;
+            EXPECT_EQ(Down(Call("key_down", R"({"key":"Escape"})")), false);
+            EXPECT_EQ(window.backs, 1);
+            EXPECT_TRUE(_recorder.actions.empty());
+            EXPECT_TRUE(_recorder.downs.empty());
+            Call("key_up", R"({"key":"Escape"})");
+        }
+
+        EXPECT_EQ(Down(Call("key_down", R"({"key":"Escape"})")), true) << "with no window it is a key like any other";
+        EXPECT_EQ(_recorder.downs, (Vector<SDL_Keycode>{SDLK_ESCAPE}));
     }
 
     TEST_F(InputMapControlTest, AKeyOfAnAxisMovesIt) {

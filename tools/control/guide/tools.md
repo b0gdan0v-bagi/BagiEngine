@@ -515,7 +515,7 @@ What the app played, the way to check a sound you cannot hear: `{backend?, voice
 ## ui_tree
 <!-- keywords: ui_tree, ui tree, canvas, elements, buttons, text -->
 
-The in-app UI of the active scene: `{scene, canvases}` with the elements, as of the last drawn frame.
+The in-app UI of the active scene: `{scene, canvases, windows}` with the elements and the window stack, as of the last drawn frame.
 
 - An element has `rect`, `outputRect`, `text`, `action` and `disabled`; the layout `issues` come in the answer.
 
@@ -528,6 +528,14 @@ Presses the visible button, toggle or slider called `name` of the playing app, a
 - `canvas`: the node of the canvas, when the name repeats. `at`: 0 to 1 across the element's width (default the middle); 0 and 1 ask a slider for its minimum and maximum.
 - `takenBy` is `element`, `target` (something drawn above took it; `action` and `value` are then empty) or `none`. A toggle or slider changes only when the app sets its variable: `step()`, then `ui_tree()`.
 - Errors: `invalid_params`, `no_active_app`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
+
+## ui_back
+<!-- keywords: ui_back, back, escape, close window, close pop-up, dismiss -->
+
+Presses Back in the playing app, as a phone does, and answers `{taken}`.
+
+- A focused text field takes it first and loses the focus, then the top window closes, else the app's Back handlers are asked. A Back nobody takes quits nothing.
+- While the scenes are edited it is refused with `no_active_app`.
 
 ## ui_type
 <!-- keywords: ui_type, type text, text field, enter a name, submit, keyboard input -->

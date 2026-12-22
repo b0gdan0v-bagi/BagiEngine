@@ -2,8 +2,8 @@
 
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/LifecycleEvents.h>
-#include <BECore/Logger/Logger.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/FrameDemand.h>
@@ -58,7 +58,7 @@ namespace BECore {
                 continue;
             }
             if (_handlingBack) {
-                _backHandlers[index].id = 0;  // the call may be the one running: it is destroyed when HandleBack() ends
+                _backHandlers[index].id = 0;  // the call may be the one running: it is destroyed when OfferBack() ends
             } else {
                 _backHandlers.erase(_backHandlers.begin() + static_cast<ptrdiff_t>(index));
             }
@@ -70,8 +70,27 @@ namespace BECore {
         if (_handlingBack) {
             return false;  // a handler that presses Back again would quit the app under the press it handles
         }
+        const bool taken = OfferBack();
+        if (!taken) {
+            LOG_INFO("Lifecycle: Back with no handler that takes it, quitting");
+            ApplicationEvents::QuitEvent::Emit();
+        }
+        return taken;
+    }
+
+    bool AppLifecycle::OfferBack() {
+        if (_handlingBack) {
+            return false;
+        }
         _handlingBack = true;
-        bool taken = false;
+        UITextInput& textInput = CoreManager::GetUIInput().GetTextInput();
+        // The keyboard of a phone is closed before the screen is left
+        bool taken = textInput.HasFocus();
+        if (taken) {
+            textInput.Blur();
+        } else {
+            taken = CoreManager::GetUIInput().DispatchBack();
+        }
         // By index from the top as it was at the press: a handler added meanwhile is above it and waits for the next press
         for (size_t index = _backHandlers.size(); index > 0 && !taken; --index) {
             Handler& handler = _backHandlers[index - 1];
@@ -81,10 +100,6 @@ namespace BECore {
         }
         _handlingBack = false;
         eastl::erase_if(_backHandlers, [](const Handler& handler) { return handler.id == 0; });
-        if (!taken) {
-            LOG_INFO("Lifecycle: Back with no handler that takes it, quitting");
-            ApplicationEvents::QuitEvent::Emit();
-        }
         return taken;
     }
 

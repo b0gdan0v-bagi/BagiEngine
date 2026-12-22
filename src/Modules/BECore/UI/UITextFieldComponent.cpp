@@ -8,6 +8,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <Generated/UITextFieldComponent.gen.hpp>
@@ -191,6 +192,12 @@ namespace BECore {
         _scroll = 0.0f;
     }
 
+    void UITextFieldComponent::OnRecycled(UIElement& /*owner*/) {
+        EndEdit();
+        _edit.SetText({});  // the line of a field with no variable is of the item it was typed in
+        _seenBind = {};     // and that of a bound one is read again
+    }
+
     void UITextFieldComponent::MeasureLine(Font& measured, int pixelSize) {
         if (_stopsFont.Get() == &measured && _stopsPixelSize == pixelSize && _stopsVersion == _edit.GetVersion()) {
             return;
@@ -356,12 +363,24 @@ namespace BECore {
         return true;
     }
 
+    bool UITextFieldComponent::ClaimsDrag(const UIElement& /*owner*/, bool horizontal) const {
+        return horizontal && _edited;
+    }
+
     void UITextFieldComponent::ApplyTheme(UIThemes& themes) {
         themes.Resolve(textColor);
         themes.Resolve(placeholderColor);
         themes.Resolve(selectionColor);
         themes.Resolve(caretColor);
         themes.Resolve(focusColor);
+    }
+
+    void UITextFieldComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UITextFieldComponent>()) {
+            scope.BindName(part->bind, bind);
+            scope.BindIndex(part->action, action);
+            scope.BindText(part->placeholder, placeholder);
+        }
     }
 
 }  // namespace BECore

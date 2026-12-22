@@ -1,6 +1,7 @@
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/FakeAudioBackend.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Lifecycle/LifecycleEvents.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -42,6 +43,26 @@ namespace BECore::Tests {
             void OnQuit() {
                 ++quits;
             }
+        };
+
+        /// Answers Back as `takes` says, like a canvas with or without an open window
+        class BackHandlingUI : public IUIInputHandler {
+        public:
+            BackHandlingUI() {
+                CoreManager::GetUIInput().Register(*this, 0);
+            }
+            ~BackHandlingUI() override {
+                CoreManager::GetUIInput().Unregister(*this);
+            }
+
+            BackHandlingUI(const BackHandlingUI&) = delete;
+            BackHandlingUI& operator=(const BackHandlingUI&) = delete;
+
+            bool OnBack() override {
+                return takes;
+            }
+
+            bool takes = true;
         };
 
     }  // namespace
@@ -177,6 +198,27 @@ namespace BECore::Tests {
         EXPECT_EQ(resources.GetCache().GetCount(), 1u);
         EXPECT_TRUE(resources.GetCache().Holds(PoolString::Intern(keptPath), kept.Get()));
         resources.ClearCache();
+    }
+
+    TEST_F(AppLifecycleTest, TheUIHasBackBeforeTheHandlersAndOfferingItNeverQuits) {
+        BackHandlingUI ui;
+        LifecycleListener listener;
+        int asked = 0;
+        lifecycle.AddBackHandler([&asked] {
+            ++asked;
+            return false;
+        });
+
+        EXPECT_TRUE(lifecycle.HandleBack());
+        EXPECT_EQ(asked, 0);
+
+        ui.takes = false;
+        EXPECT_FALSE(lifecycle.OfferBack());
+        EXPECT_EQ(asked, 1);
+        EXPECT_EQ(listener.quits, 0);
+
+        EXPECT_FALSE(lifecycle.HandleBack());
+        EXPECT_EQ(listener.quits, 1);
     }
 
 }  // namespace BECore::Tests
