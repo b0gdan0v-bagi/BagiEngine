@@ -313,4 +313,31 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(At(renderer->calls, 0).rect.x, std::round(At(renderer->calls, 0).rect.x));
     }
 
+    TEST_F(TextRendererTest, ALayoutForAnotherScaleIsStretchedToTheViewsFromASnappedOrigin) {
+        constexpr float kViewScale = 2.0f;
+        constexpr float kLayoutScale = 2.5f;
+        constexpr float kStretch = kViewScale / kLayoutScale;
+        renderer->SetViewTransform({kViewScale, 40.0f, 0.0f});
+        const TextLayoutResult layout = Layout("Hi");
+        auto atlas = Atlas();
+        TextEffects effects;
+        effects.shadowColor = kShadowColor;
+        effects.shadowOffsetX = 5.0f;
+
+        TextRenderer::Draw(*renderer, *atlas, nullptr, layout, 10.3f, 0.0f, kFill, effects, kLayoutScale);
+
+        ASSERT_EQ(renderer->calls.size(), 4u);
+        for (size_t i = 0; i < 2; ++i) {
+            const AtlasGlyph& glyph = Require(atlas->Find(layout.glyphs[i].glyph));
+            const DrawCall& shadow = At(renderer->calls, i);
+            const DrawCall& fill = At(renderer->calls, 2 + i);
+            // The origin is at output x = 10.3 * 2 + 40 = 60.6, and the shadow's 5 layout pixels are 4 output ones
+            EXPECT_NEAR(fill.rect.x, 61.0f + (layout.glyphs[i].x + glyph.offsetX) * kStretch, 1e-3f);
+            EXPECT_NEAR(fill.rect.y, (layout.glyphs[i].y + glyph.offsetY) * kStretch, 1e-3f);
+            EXPECT_NEAR(fill.rect.w, glyph.source.w * kStretch, 1e-3f);
+            EXPECT_NEAR(fill.rect.h, glyph.source.h * kStretch, 1e-3f);
+            EXPECT_NEAR(shadow.rect.x, 65.0f + (layout.glyphs[i].x + glyph.offsetX) * kStretch, 1e-3f);
+        }
+    }
+
 }  // namespace BECore::Tests

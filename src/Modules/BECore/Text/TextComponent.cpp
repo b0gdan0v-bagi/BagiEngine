@@ -58,8 +58,8 @@ namespace BECore {
         }
         const Rect box = nodeBox ? nodeBox->GetUprightRect() : Rect{};
 
-        // The text is laid out and rasterized in output pixels, so that a glyph lands on the pixels it was drawn for
-        const float scale = renderer->GetViewTransform().scale;
+        // The text is laid out and rasterized in pixels of the raster scale, so that a glyph lands on the pixels it was drawn for (nearly so under a camera zoom)
+        const float scale = renderer->GetViewTransform().RasterScale();
         if (scale <= 0.0f) {
             return;
         }
@@ -100,7 +100,7 @@ namespace BECore {
         if (clip) {
             renderer->PushClipRect(renderer->GetViewTransform().ToOutput(box.x, box.y, box.w, box.h));
         }
-        TextRenderer::Draw(*renderer, *atlas, outlineAtlas.Get(), layout, box.x, box.y, _color, effects);
+        TextRenderer::Draw(*renderer, *atlas, outlineAtlas.Get(), layout, box.x, box.y, _color, effects, scale);
         if (clip) {
             renderer->PopClipRect();
         }

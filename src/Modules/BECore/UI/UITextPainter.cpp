@@ -113,7 +113,8 @@ namespace BECore {
             return;
         }
         Font* resolved = ResolveFont(params);
-        const float scale = renderer.GetViewTransform().scale;
+        const ViewTransform& view = renderer.GetViewTransform();
+        const float scale = params.literal || _measured ? view.scale : view.RasterScale();
         if (!resolved || scale <= 0.0f) {
             return;
         }
@@ -149,13 +150,14 @@ namespace BECore {
         if (clip) {
             renderer.PushClipRect(renderer.GetViewTransform().ToOutput(area.x, area.y, area.w, area.h));
         }
-        TextRenderer::Draw(renderer, *atlas, outlineAtlas.Get(), layout, area.x, area.y + offset / scale, color, effects);
+        TextRenderer::Draw(renderer, *atlas, outlineAtlas.Get(), layout, area.x, area.y + offset / scale, color, effects, scale);
         if (clip) {
             renderer.PopClipRect();
         }
     }
 
     Vec2 UITextPainter::Measure(const UITextParams& params, float maxWidth, float scale) {
+        _measured = true;
         const StringView shown = ShownText(params);
         Font* resolved = shown.empty() ? nullptr : ResolveFont(params);
         if (!resolved || maxWidth <= 0.0f || scale <= 0.0f) {

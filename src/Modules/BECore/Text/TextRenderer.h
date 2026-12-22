@@ -11,9 +11,10 @@ namespace BECore {
     /**
      * @brief Draws a TextLayoutResult through IRenderer::DrawTexture(), one quad per glyph.
      *
-     * The layout is in output pixels: made with the effective pixel size (font size times the scale of
-     * IRenderer::GetViewTransform()) and the atlas of that size, so a glyph is drawn 1:1, snapped to a whole output
-     * pixel. @p originX and @p originY are the top-left corner of the text box in the units of the view transform.
+     * The layout is in pixels: made with the effective pixel size (font size times the pixels per unit) and the atlas of
+     * that size. At the scale of IRenderer::GetViewTransform() a glyph is drawn 1:1, snapped to a whole output pixel. A
+     * layout made for another scale (ViewTransform::RasterScale()) is stretched to the view's, and then only the origin
+     * of the text is snapped. @p originX and @p originY are the top-left corner of the text box in the units of the view transform.
      * The glyphs are white, so the tint is the text color.
      *
      * With TextEffects the whole layout is drawn in up to three passes, so neighbouring glyphs never paint over each
@@ -27,9 +28,10 @@ namespace BECore {
 
         /// The same with effects. @p outlineAtlas is the atlas of the same font and size with the outline pixels of the
         /// effects (null: no outline pass, whatever the effects say). Prepares the glyphs of both atlases.
-        /// Clipping is the caller's. Returns the number of quads drawn in all the passes.
+        /// Clipping is the caller's. Returns the number of quads drawn in all the passes. @p layoutScale is the pixels per unit
+        /// that the layout, the atlases and the effects were made for; empty: the scale of the view.
         static size_t Draw(IRenderer& renderer, FontAtlas& fillAtlas, FontAtlas* outlineAtlas, const TextLayoutResult& layout, float originX, float originY, const Color& tint,
-                           const TextEffects& effects);
+                           const TextEffects& effects, Optional<float> layoutScale = {});
     };
 
 }  // namespace BECore

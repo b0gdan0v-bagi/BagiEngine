@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Rect.h>
+#include <cmath>
 
 namespace BECore {
 
@@ -15,6 +16,9 @@ namespace BECore {
         float offsetX = 0.0f;
         float offsetY = 0.0f;
         float zoom = 1.0f;  ///< the camera's share of `scale`, so that a reader can tell it from the share of the fit
+
+        /// The sizes a text is rasterized at under a zooming camera, per doubling of the zoom: more steps stretch a glyph less and make more atlases
+        static constexpr float kRasterStepsPerDoubling = 4.0f;
 
         /**
          * @brief Scale a view of viewWidth x viewHeight units uniformly to the largest size that fits the output, and
@@ -41,6 +45,25 @@ namespace BECore {
         /// The map that applies @p inner first and this one to its result
         [[nodiscard]] constexpr ViewTransform Compose(const ViewTransform& inner) const {
             return {scale * inner.scale, offsetX + inner.offsetX * scale, offsetY + inner.offsetY * scale, zoom * inner.zoom};
+        }
+
+        /**
+         * @brief The pixels per unit a text is laid out and rasterized at: `scale` itself without a zoom, else the share of the fit times
+         *        the zoom rounded up to the next step, so that a smoothly zooming camera asks for few sizes and a glyph is only ever shrunk.
+         */
+        [[nodiscard]] float RasterScale() const {
+            if (zoom == 1.0f || zoom <= 0.0f) {
+                return scale;
+            }
+            // A zoom that is a step but for rounding stays on it
+            constexpr float kStepSlack = 1e-3f;
+            const float step = std::ceil(std::log2(zoom) * kRasterStepsPerDoubling - kStepSlack);
+            // The division gives back the fit only up to its last bits, which would lay a text out again for every zoom value
+            constexpr float kFitPrecision = 65536.0f;
+            int exponent = 0;
+            const float mantissa = std::frexp(scale / zoom, &exponent);
+            const float fit = std::ldexp(std::round(mantissa * kFitPrecision) / kFitPrecision, exponent);
+            return fit * std::exp2(step / kRasterStepsPerDoubling);
         }
 
         [[nodiscard]] constexpr Rect ToOutput(float x, float y, float w, float h) const {

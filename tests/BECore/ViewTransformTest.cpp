@@ -39,6 +39,25 @@ namespace BECore::Tests {
         EXPECT_NEAR(both.ToViewY(composed.y), 140.0f, 1e-3f);
     }
 
+    TEST(ViewTransformTest, TheRasterScaleStepsUpWithTheZoomAndHoldsInsideAStep) {
+        const ViewTransform fit{1080.0f / 700.0f};  // no float holds it exactly, so scale / zoom is not the fit to the last bit
+        const auto zoomed = [&fit](float zoom) { return fit.Compose(ViewTransform::Camera(0.0f, 0.0f, zoom, 0.0f, 0.0f)); };
+
+        EXPECT_EQ(fit.RasterScale(), fit.scale) << "no camera";
+        EXPECT_EQ(zoomed(1.0f).RasterScale(), fit.scale);
+
+        const float step = zoomed(1.1f).RasterScale();
+        EXPECT_NEAR(step, fit.scale * std::exp2(0.25f), 1e-3f);
+        for (int i = 0; i <= 100; ++i) {
+            EXPECT_EQ(zoomed(1.001f + 0.00188f * static_cast<float>(i)).RasterScale(), step);  // up to 1.189, the end of the first step
+        }
+        EXPECT_NEAR(zoomed(2.0f).RasterScale(), fit.scale * 2.0f, 1e-3f) << "a zoom on a step stays on it";
+        for (const float zoom : {0.3f, 0.5f, 0.9f, 1.3f, 40.0f}) {
+            EXPECT_GE(zoomed(zoom).RasterScale(), zoomed(zoom).scale * 0.999f) << "a glyph is never stretched up, zoom " << zoom;
+            EXPECT_LE(zoomed(zoom).RasterScale(), zoomed(zoom).scale * std::exp2(0.25f) * 1.001f) << zoom;
+        }
+    }
+
     TEST(ViewTransformTest, DefaultIsTheIdentity) {
         const ViewTransform identity;
         const Rect rect = identity.ToOutput(10.0f, 20.0f, 30.0f, 40.0f);
