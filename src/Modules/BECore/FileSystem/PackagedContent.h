@@ -9,7 +9,7 @@ namespace BECore {
     struct PackageLayout {
         static constexpr StringView kMarkerFile = "bagi-package.txt";  // beside the executable
         static constexpr StringView kEditorLine = "editor";            // the marker's second line in a package of the editor
-        static constexpr StringView kBundleLine = "app";               // the marker's second line in an app's bundle
+        static constexpr StringView kBundleLine = "app";               // the marker's second line in a package whose program has a per-user folder of its own
         static constexpr StringView kContentFolder = "content";
         static constexpr StringView kEngineFolder = "engine";  // below the content folder, as is the app's
         static constexpr StringView kAppFolder = "app";
@@ -20,10 +20,10 @@ namespace BECore {
     struct PackagedContentRoots {
         Path engine;
         Path app;
-        Path platform;        // empty when the package has no platform folder (a desktop export of a product)
-        String program;       // the executable's name, the marker's first line
-        bool editor = false;  // a package of the editor: the program keeps its writes out of it (main.cpp)
-        bool bundle = false;  // an app's bundle, sealed by its signature: the writes stay out of it as well
+        Path platform;              // empty when the package has no platform folder (a desktop export of a product)
+        String program;             // the executable's name, the marker's first line
+        bool editor = false;        // a package of the editor: the program keeps its writes out of it (main.cpp)
+        bool perAppWrites = false;  // a release package of an app: the writes go to the user folder named after the program
     };
 
     /// The content roots of the package in @p folder; none when the folder has no marker file, and for an empty @p folder
@@ -31,6 +31,10 @@ namespace BECore {
 
     /// The folder of the running executable as `SDL_GetBasePath` says it; empty when the system cannot say
     [[nodiscard]] Path ExecutableDirectory();
+
+    /// The name a package's program has its per-user folder under: @p program, the marker's first line, without a trailing `.exe` of any letter
+    /// case, so a Windows package and a macOS app of the same app share the name. A name that is only `.exe` stays as it is
+    [[nodiscard]] String PackageApplicationName(StringView program);
 
     /// The variable that names a package's per-user folder instead of the system's, so a test run leaves the person's folder alone
     inline constexpr const char* kPackageUserDirectoryVariable = "BAGI_PACKAGE_USER_DIR";

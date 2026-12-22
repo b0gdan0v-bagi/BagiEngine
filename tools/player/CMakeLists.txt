@@ -10,6 +10,7 @@ be_add_module(Player LINK
 be_add_app_reflection(PlayerModule)
 
 be_add_app_executable(BagiPlayer
+    CONTROL_SERVER
     APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR}
     MODULES PlayerModule
 )

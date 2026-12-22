@@ -48,6 +48,9 @@ The engine's skills and agents are linked into the app's `.claude/`, not copied:
 ## Release
 
 - **Content.** The sources stay XML; build the release preset, run `<Name>Cook` ([Cook/CLAUDE.md](src/Modules/BECore/Cook/CLAUDE.md)) and ship `cooked/<Name>/layer*/config` in place of `config/`.
+- **The control API** of a release build is the app's choice: `be_add_app_executable(... CONTROL_SERVER)`. Without it a release build refuses `--control` and `--mcp` (Debug and editor builds keep them), which is right for an app that ships to players; an app that `/perf`, `/qa` or a scenario replay runs in a release build declares it.
+- **Version and icon:** `be_add_app_executable(... VERSION x.y.z)` (default the engine's) goes into the export manifest, the Windows version resource and the macOS app; the Windows icon is `windows/AppIcon.ico` of the app's root, else the engine's (`engine/tools/export/CLAUDE.md`).
+- **A package for players:** `python3 engine/tools/export/export.py build --project . --target Bagi<Name> --config release --app --play` (macOS: the app; Windows: `Bagi<Name>/` and `Bagi<Name>-windows-x64.zip`; unsigned, no installer). A release package keeps saves and `engine.log` in the user's folder.
 - **Third-party notices.** When the app takes libraries, fonts or assets of others, it keeps its own `THIRD_PARTY_NOTICES.md` in the tables of the engine's; the release build adds its rows to the engine's.
 - **In a browser:** [docs/guide/web-build.md](docs/guide/web-build.md). Deploying a page: `engine/tools/web/DEPLOY.md`.
 - **Android:** `engine/tools/mobile/CLAUDE.md`, "Build targets".

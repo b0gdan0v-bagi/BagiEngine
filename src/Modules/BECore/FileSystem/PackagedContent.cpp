@@ -3,6 +3,7 @@
 #include <BECore/File/File.h>
 #include <BECore/File/TextReader.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
@@ -24,7 +25,7 @@ namespace BECore {
             roots.program = String(lines.ReadLine().value_or(StringView()));
             const Optional<StringView> kind = lines.ReadLine();
             roots.editor = kind == PackageLayout::kEditorLine;
-            roots.bundle = kind == PackageLayout::kBundleLine;
+            roots.perAppWrites = kind == PackageLayout::kBundleLine;
         }
 
     }  // namespace
@@ -47,6 +48,14 @@ namespace BECore {
         }
         ReadMarker(markerFile, roots);
         return roots;
+    }
+
+    String PackageApplicationName(StringView program) {
+        constexpr StringView kExecutableSuffix = ".exe";
+        if (program.size() > kExecutableSuffix.size() && AsciiText::EqualsIgnoreCase(program.substr(program.size() - kExecutableSuffix.size()), kExecutableSuffix)) {
+            program.remove_suffix(kExecutableSuffix.size());
+        }
+        return String(program);
     }
 
     Path ExecutableDirectory() {

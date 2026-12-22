@@ -1,5 +1,6 @@
 #include <Application/Application.h>
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Application/RunMode.h>
 #include <BECore/Cook/CookCommand.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/PackagedContent.h>
@@ -30,7 +31,6 @@
 #include <BECore/File/File.h>
 #include <emscripten/emscripten.h>
 #if BE_WITH_EDITOR
-#include <BECore/Application/RunMode.h>
 #include <BECore/FileSystem/EditLayer.h>
 #endif
 #endif
@@ -41,16 +41,21 @@ namespace BagiContentRoots {
     extern const char* const kEngine;
     extern const char* const kApp;
 }  // namespace BagiContentRoots
+
+// Defined by the same generated source: what the app declared in CMake (be_add_app_executable)
+namespace BagiAppTraits {
+    extern const bool kControlServer;
+}  // namespace BagiAppTraits
 #endif
 
 #if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
 namespace {
 
-    /// A package of the editor and a game's app bundle take no writes: a bundle is sealed by its signature, and an update replaces the
-    /// whole package. A failure is logged and the program goes on
+    /// A package of the editor and a release package of an app take no writes: a bundle is sealed by its signature, and an update replaces
+    /// the whole package. A failure is logged and the program goes on
     void KeepWritesOutOfThePackage(const BECore::PackagedContentRoots& package, BECore::FileSystem& fileSystem, const BECore::CommandLine& commandLine) {
-        // A game's folder is its own, so that two games share no files
-        const BECore::Path userFolder = package.bundle ? BECore::PackageUserDirectory(package.program.c_str()) : BECore::PackageUserDirectory();
+        // An app's folder is its own, so that two apps share no files
+        const BECore::Path userFolder = package.perAppWrites ? BECore::PackageUserDirectory(BECore::PackageApplicationName(package.program).c_str()) : BECore::PackageUserDirectory();
         if (userFolder.Empty()) {
             LOG_ERROR("Package: the system gives no per-user folder");
             return;
@@ -202,9 +207,14 @@ int RunApplication(int argc, const char* const* argv) {
     }
 
     // After the cook, which must not read an extra layer, and before the loggers open their files
-    if (packaged && (packaged->editor || packaged->bundle)) {
+    if (packaged && (packaged->editor || packaged->perAppWrites)) {
         KeepWritesOutOfThePackage(*packaged, BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
     }
+#endif
+
+#if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
+    // A release build of an app that did not declare the control server refuses it; an editor build always serves it
+    BECore::Application::GetInstance().SetControlServerAllowed(BECore::kEditorBuilt || BagiAppTraits::kControlServer);
 #endif
 
     if (!BECore::Application::GetInstance().Initialize()) {

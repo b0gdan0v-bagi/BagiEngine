@@ -92,7 +92,7 @@ keep = ["build/", ".venv/"]
 # Not `python -m venv .venv`: the worktree is shared with demo.web, whose web_target.py links the main checkout's .venv here,
 # and venv refuses a link ("Unable to create directory"); setup_venv.sh keeps a .venv that is there and makes one that is not
 # The certificate "BagiEngine Mac" is in the keychain of the CI's Macs: a Mac without it fails the job instead of signing ad hoc
-# (tools/export/CLAUDE.md, "Signing")
+# (tools/export/macos/CLAUDE.md, "Signing")
 steps = [
     "bash CI/setup_venv.sh --no-login",
     "${python} tools/export/export.py build --project . --target BagiDemo --config release --app --chat --require-identity --release-url https://engine.bagiz.dev/api/v1/apps/demo-macos/latest --zip-name BagiEngine-macos-arm64.zip --out dist/BagiDemo-macos",
@@ -136,7 +136,7 @@ keep = ["build/", ".venv/"]
 # Not `python -m venv .venv`: the worktree is shared with demo.web, whose web_target.py links the main checkout's .venv here,
 # and venv refuses a link ("Unable to create directory"); setup_venv.sh keeps a .venv that is there and makes one that is not
 # The certificate "BagiEngine Mac" is in the keychain of the CI's Macs: a Mac without it fails the job instead of signing ad hoc
-# (tools/export/CLAUDE.md, "Signing")
+# (tools/export/macos/CLAUDE.md, "Signing")
 steps = [
     "bash CI/setup_venv.sh --no-login",
     "${python} tools/export/export.py build --project . --target BagiPlayer --config release --app --require-identity --release-url https://engine.bagiz.dev/api/v1/apps/editor-macos/latest --zip-name BagiEngine-macos-arm64.zip --out dist/BagiPlayer-macos",

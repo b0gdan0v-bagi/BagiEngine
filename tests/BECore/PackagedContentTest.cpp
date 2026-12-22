@@ -113,18 +113,31 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(read("Game\neditor\n").editor);
         EXPECT_TRUE(read("Game.exe\r\neditor\r\n").editor);
-        EXPECT_FALSE(read("Game\neditor\n").bundle);
+        EXPECT_FALSE(read("Game\neditor\n").perAppWrites);
 
         const PackagedContentRoots bundle = read("Game\r\napp\r\n");
-        EXPECT_TRUE(bundle.bundle);
+        EXPECT_TRUE(bundle.perAppWrites);
         EXPECT_FALSE(bundle.editor);
         EXPECT_EQ(bundle.program, "Game");
+
+        const PackagedContentRoots windows = read("Game.exe\napp\n");
+        EXPECT_TRUE(windows.perAppWrites);
+        EXPECT_EQ(windows.program, "Game.exe");
 
         for (const StringView flat : {"Game\n", "editor\n", "app\n"}) {
             const PackagedContentRoots roots = read(flat);
             EXPECT_FALSE(roots.editor) << String(flat).c_str();
-            EXPECT_FALSE(roots.bundle) << String(flat).c_str();
+            EXPECT_FALSE(roots.perAppWrites) << String(flat).c_str();
         }
+    }
+
+    TEST(PackagedContentTest, TheUserFolderIsNamedAfterTheProgramWithoutItsExtension) {
+        EXPECT_EQ(PackageApplicationName("Game.exe"), "Game");
+        EXPECT_EQ(PackageApplicationName("Game.EXE"), "Game");
+        EXPECT_EQ(PackageApplicationName("Game"), "Game");
+        EXPECT_EQ(PackageApplicationName("Game.exe.exe"), "Game.exe");
+        EXPECT_EQ(PackageApplicationName(".exe"), ".exe");
+        EXPECT_EQ(PackageApplicationName(""), "");
     }
 
     TEST(PackagedContentTest, TheRootAndTheFoldersOfThePackageAreNoWorkingFolder) {

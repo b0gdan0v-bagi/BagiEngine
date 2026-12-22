@@ -19,9 +19,9 @@ def write(path: Path, text: str = "") -> Path:
 
 
 class FakeGame:
-    """A project whose game root and engine root hold content, and a build folder with the manifest of `Game`."""
+    """A project whose game root and engine root hold content, and a build folder with the manifest of `Game` (with `version` when given)."""
 
-    def __init__(self, root: Path, preset: str = "preset"):
+    def __init__(self, root: Path, preset: str = "preset", version: str | None = None):
         self.project = root / "project"
         self.engine_root = self.project / "engine"
         self.app_root = self.project / "game"
@@ -33,8 +33,11 @@ class FakeGame:
         for content in (self.engine_root, self.app_root):
             write(content / "config" / "App.xml", f"<{content.name}/>")
             write(content / "assets" / "art" / f"{content.name}.png")
+        # A manifest of a build from before the key has no version
+        versioned = {"version": version} if version else {}
         self.manifest = write(self.build / "export" / f"{TARGET}.json", json.dumps({
             "target": TARGET,
+            **versioned,
             "executable": str(self.executable),
             "engineRoot": str(self.engine_root),
             "appRoot": str(self.app_root),

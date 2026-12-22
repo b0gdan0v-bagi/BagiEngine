@@ -25,8 +25,8 @@ CHECKOUT_RPATH = "/Users/builder/checkout/build/lib"
 class MacGame(FakeGame):
     """A FakeGame with the engine's version header and the game's templates."""
 
-    def __init__(self, root: Path, preset: str = "preset"):
-        super().__init__(root, preset)
+    def __init__(self, root: Path, preset: str = "preset", version: str | None = None):
+        super().__init__(root, preset, version)
         header = "".join(f"#define BE_ENGINE_VERSION_{name} {number}\n" for name, number in zip(("MAJOR", "MINOR", "PATCH"), (1, 2, 3)))
         write(self.engine_root / "src/Modules/BECore/Utils/EngineVersion.h", header)
         write(self.app_root / "templates" / "empty" / "project.xml")
@@ -478,8 +478,8 @@ APPLICATION_CONFIG = """<?xml version="1.0"?>
 APP = f"{TARGET}.app"
 
 
-def make_game(root: Path, preset: str = "preset") -> MacGame:
-    game = MacGame(root, preset)
+def make_game(root: Path, preset: str = "preset", version: str | None = None) -> MacGame:
+    game = MacGame(root, preset, version)
     write(game.app_root / "config" / "ApplicationConfig.xml", APPLICATION_CONFIG)
     write(game.engine_root / "config" / "ApplicationConfig.xml", '<root renderer="EngineOnly" path="config/Engine.xml"/>')
     return game
@@ -516,6 +516,15 @@ def test_a_game_app_is_named_after_its_target(tmp_path):
     assert plist["CFBundleVersion"] == "7"
     assert roots == [game.app_root]
     assert "NSDocumentsFolderUsageDescription" not in plist
+
+
+def test_a_game_app_carries_the_version_of_its_manifest_and_the_editor_the_engines(tmp_path):
+    game = make_game(tmp_path, version="4.5.6")
+    play = plistlib.loads((make(game, tmp_path / "play", play=True) / APP / "Contents" / "Info.plist").read_bytes())
+    editor = plistlib.loads((make(game, tmp_path / "editor") / "BagiEngine.app" / "Contents" / "Info.plist").read_bytes())
+
+    assert play["CFBundleShortVersionString"] == "4.5.6"
+    assert editor["CFBundleShortVersionString"] == VERSION
 
 
 @pytest.mark.parametrize("target, slug", [("BagiDemo", "demo"), ("Chess", "chess"), ("Bagi", "bagi"), ("2048", "game2048")])
@@ -612,10 +621,9 @@ def test_a_dry_run_shows_the_plain_build_of_a_game_app(tmp_path, capsys, config,
     assert str(Path("dist") / f"{TARGET}-app" / APP) in output
 
 
-@pytest.mark.parametrize("system", ["Windows", "Linux"])
-def test_a_game_app_is_made_on_macos_only(tmp_path, capsys, system):
+def test_a_game_app_is_made_on_macos_and_windows_only(tmp_path, capsys):
     code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--play", "--dry-run"],
-                       system=system)
+                       system="Linux")
 
     assert code == 1
     assert last_line(capsys).startswith("== export failed: ")
