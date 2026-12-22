@@ -56,6 +56,8 @@ namespace BECore {
         void DrawSelf(IRenderer& renderer, UIElement& owner) override;
         /// Resolves the colour fields of this component: `textColor`, the four state text colours and the effects
         void ApplyTheme(UIThemes& themes) override;
+        void OnRecycled(UIElement& owner) override;
+        void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
         [[nodiscard]] UIContentFit CheckContent(const UIElement& owner, float width, float height, float scale) const override;
 
         /// The colour the text is drawn in for @p state: the state's own colour when it is set, else `textColor`

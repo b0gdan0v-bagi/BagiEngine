@@ -28,6 +28,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool stateLook = true;  ///< false: the box of the element is drawn plain, as for an element with no clicker (a slider's plate); hover and press still reach the children
 
         void OnClick(UIElement& owner) override;
+        void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
         [[nodiscard]] bool MakesInteractive() const override;
         [[nodiscard]] bool GivesStateLook() const override;
     };

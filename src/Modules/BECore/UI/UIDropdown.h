@@ -101,6 +101,7 @@ namespace BECore {
 
         /// The box, then the arrow. The header text is the `UITextComponent`, which the canvas draws right after this, in the area left of the arrow (the two never overlap)
         void DrawSelf(IRenderer& renderer) override;
+        void BindItemTokens(const UIElement& from, const UIListItemScope& scope) override;
         void OnClick() override;
 
         /// `disabled` or the group's: the header answers for itself, whatever it sits in

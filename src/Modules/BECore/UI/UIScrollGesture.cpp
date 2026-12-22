@@ -35,7 +35,9 @@ namespace BECore {
         _onThumb = false;
         _thumbMoved = false;
         bool stopped = false;
+        _stamps.clear();
         for (const auto& view : _chain) {
+            _stamps.push_back(view->recycleStamp);
             if (view->GetMotion().IsMoving()) {
                 stopped = stopped || view->GetMotion().IsCoasting();
                 view->BeginDrag();
@@ -54,7 +56,22 @@ namespace BECore {
         return stopped;
     }
 
+    void UIScrollGesture::DropRecycled() {
+        for (size_t i = _chain.size(); i-- > 0;) {
+            if (_chain[i]->recycleStamp == _stamps[i]) {
+                continue;
+            }
+            if (_chain[i] == _dragged) {
+                Cancel();
+                return;
+            }
+            _chain.erase(_chain.begin() + i);
+            _stamps.erase(_stamps.begin() + i);
+        }
+    }
+
     UIScrollMove UIScrollGesture::Move(const UICanvasLayout& layout, uint32_t which, Vec2 output, const UIElement* pressed) {
+        DropRecycled();
         if (_chain.empty() || which != _which) {
             return UIScrollMove::None;
         }

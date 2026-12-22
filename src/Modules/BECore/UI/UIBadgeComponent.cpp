@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UIGeometryBounds.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <Generated/UIBadgeComponent.gen.hpp>
@@ -70,6 +71,12 @@ namespace BECore {
     void UIBadgeComponent::ApplyTheme(UIThemes& themes) {
         themes.Resolve(color);
         themes.Resolve(textColor);
+    }
+
+    void UIBadgeComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UIBadgeComponent>()) {
+            scope.BindName(part->bind, bind);
+        }
     }
 
 }  // namespace BECore

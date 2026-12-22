@@ -27,7 +27,7 @@ namespace BECore {
         for (PopupSection& section : _sections) {
             UIElement& owner = *_entries[section.owner].element;
             section.begin = static_cast<uint32_t>(_entries.size());
-            for (const auto& child : owner.children) {
+            for (const auto& child : owner.GetShownChildren()) {
                 Append(*child, -1, 1, true);
             }
             section.end = static_cast<uint32_t>(_entries.size());
@@ -155,7 +155,7 @@ namespace BECore {
             }
         } else {
             const int32_t childSlot = ownSlot >= 0 ? ownSlot : inheritSlot;
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 Append(*child, childSlot, depth + 1, inSection);
             }
         }

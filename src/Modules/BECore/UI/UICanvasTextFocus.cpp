@@ -49,7 +49,7 @@ namespace BECore {
     }
 
     void UICanvasTextFocus::OnClick(UIElement& element, float canvasX) {
-        if (&element == GetFocused()) {
+        if (&element == GetFocused() && EditedField()) {
             return;  // the press placed the caret
         }
         UITextFieldComponent* field = UsableField(element);

@@ -1,6 +1,7 @@
 #include "UITextComponent.h"
 
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIThemes.h>
 #include <Generated/UITextComponent.gen.hpp>
 
@@ -60,6 +61,10 @@ namespace BECore {
         _painter.Draw(renderer, MakeParams(owner.active.fontSize, ShownText(owner, text)), owner.GetComponentArea(), stateColor, textColor);
     }
 
+    void UITextComponent::OnRecycled(UIElement& /*owner*/) {
+        _colorBlend.Reset();
+    }
+
     UIContentFit UITextComponent::CheckContent(const UIElement& owner, float width, float height, float scale) const {
         return _painter.Check(MakeParams(owner.active.fontSize, ShownText(owner, text)), width, height, scale);
     }
@@ -79,6 +84,12 @@ namespace BECore {
 
     PoolString UITextComponent::GetResolvedFontPath() const {
         return _painter.GetResolvedFontPath(MakeParams(0.0f, text));
+    }
+
+    void UITextComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UITextComponent>()) {
+            scope.BindText(part->text, text);
+        }
     }
 
 }  // namespace BECore

@@ -7,7 +7,9 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UICounterComponent.h>
 #include <BECore/UI/UIDropdown.h>
+#include <BECore/UI/UIListView.h>
 #include <BECore/UI/UIScrollView.h>
+#include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UITooltip.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/RecordingRenderer.h>
@@ -214,6 +216,78 @@ namespace BECore::Tests {
         constexpr double kScrollFrame = 1.0 / 64.0;  // a binary fraction
         constexpr int kScrollSteps = 4;
         constexpr double kFrameStep = 0.125;  // a binary fraction; kHoverDelay passes in a few frames
+
+    }  // namespace
+
+    namespace {
+
+        constexpr const char* kListSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIListView" name="Items" x="10" y="10" width="200" height="300" spacing="4" padding="4" scrollBar="Auto">
+            <children>
+              <element type="UIElement" height="40" color="40,40,70,255" hoverColor="60,60,90,255" stateDuration="0.1">
+                <components><component type="UIInputClicker" action="SteadyItem"/></components>
+                <children>
+                  <element type="UIElement" x="0" y="0" width="120" height="40"><components><component type="UITextComponent" text="0" wrap="false"/></components></element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        constexpr const char* kVariableListSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIListView" name="Items" bind="crowd" x="10" y="10" width="200" height="300">
+            <children>
+              <element type="UIElement" height="40" color="40,40,70,255">
+                <components>
+                  <component type="UIInputClicker" action="SteadyRow-$index" value="$index"/>
+                  <component type="UIBadgeComponent" bind=".news" kind="Count"/>
+                </components>
+                <children>
+                  <element type="UIElement" x="0" y="0" width="120" height="30"><components><component type="UITextComponent" text="{.name} {$index}" wrap="false"/></components></element>
+                  <element type="UIProgressBar" bind=".health" maxValue="100" x="0" y="30" width="100" height="10"/>
+                  <element type="UIElement" x="120" y="0" width="60" height="30">
+                    <components><component type="UITextComponent" text="0"/><component type="UICounterComponent" bind=".gold"/></components>
+                  </element>
+                  <element type="UIElement" x="180" y="0" width="20" height="20"><components><component type="UIImageComponent" sprite="{.icon}"/></components></element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        /// Writes the index, at a fixed width, into the string the element already has
+        class NumberSource : public UIListSource {
+        public:
+            [[nodiscard]] uint32_t GetCount() const override {
+                return 1000;
+            }
+            [[nodiscard]] uint64_t GetVersion() const override {
+                return 0;
+            }
+            void BindItem(uint32_t index, UIElement& item) override {
+                String& text = item.children.front()->GetComponent<UITextComponent>()->text;
+                text.clear();
+                FormatTo(eastl::back_inserter(text), "{:04}", index);
+            }
+        };
 
     }  // namespace
 
@@ -426,6 +500,88 @@ namespace BECore::Tests {
         EXPECT_GT(wheeled, 0.0f);
         EXPECT_GT(dragged, wheeled);
         EXPECT_GT(list.GetOffset(), 0.0f);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, DragFlingAndWheelFramesOfAListOfAThousandItemsAllocateNothing) {
+        CoreManager::GetTime().Reset();
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kListSceneXml));
+        ASSERT_TRUE(_canvas);
+        UIListView& list = Get<UIListView>("Items");
+        list.SetSource(New<NumberSource>());
+        Draw();
+        UIInput& input = CoreManager::GetUIInput();
+
+        const auto frames = [this](int count) {
+            for (int i = 0; i < count; ++i) {
+                CoreManager::GetTime().Advance(kScrollFrame);
+                Draw();
+                FrameArena::Advance();
+            }
+        };
+        float flung = 0.0f;
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+            list.ScrollTo(0.0f);
+            input.DispatchMouseButtonDown(Button(100.0f, 250.0f, true));
+            for (int i = 1; i <= kScrollSteps; ++i) {
+                input.DispatchMouseMotion(Motion(100.0f, 250.0f - 30.0f * static_cast<float>(i), SDL_BUTTON_LMASK));
+                frames(1);
+            }
+            input.DispatchMouseButtonUp(Button(100.0f, 250.0f - 30.0f * static_cast<float>(kScrollSteps), false));
+            frames(kScrollSteps);
+            flung = list.GetOffset();
+            SDL_MouseWheelEvent wheel{};
+            wheel.type = SDL_EVENT_MOUSE_WHEEL;
+            wheel.mouse_x = 100.0f;
+            wheel.mouse_y = 100.0f;
+            wheel.y = -3.0f;
+            input.DispatchMouseWheel(wheel);
+            frames(kScrollSteps);
+            list.ScrollTo(20000.0f);
+            frames(2);
+        });
+
+        EXPECT_GT(flung, 0.0f);
+        EXPECT_GT(list.GetFirstShown(), 100u);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, ScrollingAListOfAThousandItemsOfVariablesAllocatesNothing) {
+        CoreManager::GetTime().Reset();
+        UIVars& variables = CoreManager::GetUIVars();
+        variables.Set("crowd"_intern, 1000);
+        for (int i = 0; i < 1000; ++i) {
+            const auto set = [&](StringView field, int value) {
+                const String name = Format("crowd.{}.{}", i, field);
+                variables.Set(PoolString::Intern(StringView(name)), value);
+            };
+            set("name", i);
+            set("health", i % 100);
+            set("gold", i);
+            set("news", 1 + i % 3);
+        }
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kVariableListSceneXml));
+        ASSERT_TRUE(_canvas);
+        UIListView& list = Get<UIListView>("Items");
+        Draw();
+
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+            // Short steps turn the pool, long ones recycle every element of it
+            for (const float offset : {0.0f, 40.0f, 120.0f, 80.0f, 20000.0f, 39700.0f, 500.0f}) {
+                list.ScrollTo(offset);
+                CoreManager::GetTime().Advance(kScrollFrame);
+                Draw();
+                FrameArena::Advance();
+            }
+        });
+
+        EXPECT_EQ(list.GetFirstShown(), 12u);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
         }

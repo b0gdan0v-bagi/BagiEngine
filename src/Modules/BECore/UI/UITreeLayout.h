@@ -21,8 +21,12 @@ namespace BECore {
          * `region` is ignored; the stack itself or the popup element, like any element, may name one.
          *
          * The direct children of a `UIScrollView` are laid out against its rect and then shifted by its offset. The `region` of anything below a view is ignored: it moves with the content.
+         * A `UIListView` places its items itself; its authored children get no rect.
          */
         static void Run(UIElement& root, const Rect& contentBounds, const Rect& fullBounds, const UIRegionSet& regions = {});
+
+        /// Lays out what is below @p element, which has its rect already (an item of a list); a hidden element loses the rect and so does everything under it. No region holds any of it
+        static void LayoutSubtree(UIElement& element, const Rect& contentBounds, const Rect& fullBounds);
     };
 
 }  // namespace BECore

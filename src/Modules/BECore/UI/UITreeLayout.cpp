@@ -2,31 +2,32 @@
 
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/UI/UILayout.h>
+#include <BECore/UI/UIListView.h>
 #include <BECore/UI/UIScrollView.h>
 
 namespace BECore {
 
     namespace {
 
+        void LayoutChildren(UIElement& parent, const Rect& contentBounds, const Rect& fullBounds, const UIRegionSet& regions, bool parentIsRoot);
+
         void ClearRects(UIElement& element) {
             element.rect = {};
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 ClearRects(*child);
             }
         }
 
-        void LayoutChildren(UIElement& parent, const Rect& contentBounds, const Rect& fullBounds, const UIRegionSet& regions, bool parentIsRoot);
-
         // The children of a popup element are out of flow: closed they have no rect, open the element places them
         void LayoutPopupChildren(UIElement& parent, const Rect& contentBounds, const Rect& fullBounds, const UIRegionSet& regions) {
             if (!parent.IsPopupOpen()) {
-                for (const auto& child : parent.children) {
+                for (const auto& child : parent.GetShownChildren()) {
                     ClearRects(*child);
                 }
                 return;
             }
             parent.LayoutPopup(contentBounds);
-            for (const auto& child : parent.children) {
+            for (const auto& child : parent.GetShownChildren()) {
                 if (child->active.visible) {
                     LayoutChildren(*child, contentBounds, fullBounds, regions, false);
                 } else {
@@ -40,14 +41,23 @@ namespace BECore {
                 LayoutPopupChildren(parent, contentBounds, fullBounds, regions);
                 return;
             }
+            if (UIListView* list = parent.AsListView()) {
+                // The template, and whatever else was authored, is never on the screen
+                for (const auto& child : list->children) {
+                    ClearRects(*child);
+                }
+                list->LayoutItems(contentBounds, fullBounds);
+                return;
+            }
 
             // The lists die with this call, and the recursion below nests, so they take the scratch arena and a scope of this call
             const ScratchScope scratch;
             ArenaVector<UIElement*> visible;
             ArenaVector<UIRectSpec> specs;
-            visible.reserve(parent.children.size());
-            specs.reserve(parent.children.size());
-            for (const auto& child : parent.children) {
+            const Span<const IntrusivePtr<UIElement>> children = parent.GetShownChildren();
+            visible.reserve(children.size());
+            specs.reserve(children.size());
+            for (const auto& child : children) {
                 if (child->active.visible) {
                     visible.push_back(child.Get());
                     specs.push_back(child->active.rect);
@@ -85,6 +95,15 @@ namespace BECore {
         }
 
     }  // namespace
+
+    void UITreeLayout::LayoutSubtree(UIElement& element, const Rect& contentBounds, const Rect& fullBounds) {
+        if (element.active.visible) {
+            static const UIRegionSet noRegions;
+            LayoutChildren(element, contentBounds, fullBounds, noRegions, false);
+        } else {
+            ClearRects(element);
+        }
+    }
 
     void UITreeLayout::Run(UIElement& root, const Rect& contentBounds, const Rect& fullBounds, const UIRegionSet& regions) {
         root.rect = contentBounds;

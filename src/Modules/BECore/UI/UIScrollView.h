@@ -84,7 +84,7 @@ namespace BECore {
         /// The content past the view at the last layout; 0 when it fits
         [[nodiscard]] float GetMaxOffset() const;
 
-        /// The offsets `snap` comes to rest at, as the last layout found them: one per visible direct child, in their order and not cut to the range; empty with no snapping
+        /// The offsets `snap` comes to rest at, as the last layout found them: one per visible direct child (a list: per row), in their order and not cut to the range; empty with no snapping
         [[nodiscard]] Span<const float> GetSnapPoints() const {
             return {_snapPoints.data(), _snapPoints.size()};
         }
@@ -106,8 +106,11 @@ namespace BECore {
         /// the next frames of the canvas instead of at once
         void ScrollTo(float offset, bool animated = false);
 
-        /// Brings `children[index]` to the start of the view (behind the leading padding of a stack), cut as by `ScrollTo`. Nothing for an index past the end, a hidden child or a view with no rect
-        void ScrollToItem(size_t index, bool animated = false);
+        /// Brings item `index` to the start of the view (behind the leading padding of a stack), cut as by `ScrollTo`; an item of a plain view is `children[index]`. Nothing for an index
+        /// past the end, a hidden child or a view with no rect
+        void ScrollToItem(size_t index, bool animated = false) {
+            BringItemToStart(index, animated);
+        }
 
         /// Whether a pointer or the wheel can move it and its motion goes on: it is shown, enabled and not locked by a transition
         [[nodiscard]] bool TakesScroll() const {
@@ -120,6 +123,9 @@ namespace BECore {
         void EndDrag();
         void Wheel(float notches);
         bool Advance(float seconds);
+
+        /// Back to the start of the content with no motion and no bar: what the view shows is another thing now (`UIElement::Recycle`)
+        void ResetScroll();
 
         /// Ends a drag (also of the thumb) and what one left moving; a glide of the wheel or of `ScrollTo` goes on
         void StopUserMotion();
@@ -146,19 +152,39 @@ namespace BECore {
         /// `thumbColor` as well (UIElement::ApplyTheme)
         void ApplyTheme(UIThemes& themes) override;
 
-    private:
         [[nodiscard]] bool IsVertical() const {
             return scrollAxis == UIScrollAxis::Vertical;
         }
 
+        /// The offset the rects of the content are placed at
+        [[nodiscard]] float GetShownOffset() const {
+            return _shownOffset;
+        }
+
+        /// The one writer of what the content and the view measure and of the snap points; @p visibleChildren is for the two hooks below
+        void Measure(Span<UIElement* const> visibleChildren);
+
+        /// Moves the laid-out content @p delta units along the axis, after the offset changed
+        virtual void MoveContent(float delta);
+
+        /// What `ScrollToItem` does for this kind of view
+        virtual void BringItemToStart(size_t index, bool animated);
+
+        /// Moves every laid-out rect of the subtree; a rect the layout cleared (a hidden element, a closed popup) stays cleared
+        static void ShiftSubtree(UIElement& element, float deltaX, float deltaY);
+
+        /// How far the content reaches from the start of the view: the farthest child, plus the trailing padding of a stack
+        [[nodiscard]] virtual float MeasureContentExtent(Span<UIElement* const> visibleChildren) const;
+
+        /// Appends the offsets `snap` comes to rest at, once the extents are measured; not called with no snapping
+        virtual void AppendSnapPoints(Span<UIElement* const> visibleChildren, Vector<float>& points) const;
+
+    private:
         /// How far the first child of a view starts behind the view: the leading padding of a stack
         [[nodiscard]] float GetLeadingPadding() const;
 
         /// The length of the track the thumb runs along and of the thumb on it; both 0 for a view with no bar
         [[nodiscard]] Pair<float, float> MeasureThumb() const;
-
-        /// The one writer of what the content and the view measure and of the snap points
-        void Measure(Span<UIElement* const> visibleChildren);
 
         /// The one writer of the rects for the offset: moves the content that is laid out to where the model says it is shown. After every call that moves the model
         void Present();

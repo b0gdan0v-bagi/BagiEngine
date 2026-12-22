@@ -30,6 +30,7 @@ namespace BECore {
         }
 
         void DrawSelf(IRenderer& renderer) override;
+        void BindItemTokens(const UIElement& from, const UIListItemScope& scope) override;
 
     protected:
         /// Resolves the colour fields of this control (UIElement::ApplyTheme): `spriteTint`

@@ -11,6 +11,8 @@
 namespace BECore {
 
     class IRenderer;
+    class UIListItemScope;
+    class UIListView;
     class UIPages;
     class UIScrollView;
     class UIThemes;
@@ -26,8 +28,8 @@ namespace BECore {
     };
 
     /**
-     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, pages, dropdown, progress bar, scroll view) derive
-     * from it; a text, a picture, a button, a toggle and a slider are an element with components.
+     * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, pages, dropdown, progress bar, scroll view, virtual
+     * list) derive from it; a text, a picture, a button, a toggle and a slider are an element with components.
      *
      * `style` is what was authored. `active` is what is in effect after the variants of the canvas matched (UIVariants::Apply): layout reads
      * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
@@ -90,8 +92,11 @@ namespace BECore {
         bool pressed = false;
         bool selected = false;       ///< runtime, set by whoever owns the choice: drawn as the chosen one (a bar, a brighter fill)
         bool groupDisabled = false;  ///< runtime: the group this element is in is disabled
-        bool inputLocked = false;    ///< runtime, set by the layout pass of the transitions: the element or an ancestor is showing / hiding with `inputDuringTransition` off; the canvas consumes what
-                                     ///< lands on it and delivers nothing (`UITransitionComponent`)
+        /// Runtime: moves when an element of a list's item takes another index (`Recycle`) or is shown no more. Whoever holds an element across frames to finish a gesture on it (the canvas's press,
+        /// a scroll gesture) keeps the number with it and lets the element go when it moved
+        uint32_t recycleStamp = 0;
+        bool inputLocked = false;  ///< runtime, set by the layout pass of the transitions: the element or an ancestor is showing / hiding with `inputDuringTransition` off; the canvas consumes what
+                                   ///< lands on it and delivers nothing (`UITransitionComponent`)
 
         /// This element when it is a scroll view (UIScrollView), else null: what the tree layout asks to place its content
         [[nodiscard]] virtual UIScrollView* AsScrollView() {
@@ -99,6 +104,19 @@ namespace BECore {
         }
         [[nodiscard]] virtual const UIScrollView* AsScrollView() const {
             return nullptr;
+        }
+
+        /// This element when it is a virtual list (UIListView), else null
+        [[nodiscard]] virtual UIListView* AsListView() {
+            return nullptr;
+        }
+
+        /**
+         * @brief The children of the live tree, those that are laid out, drawn, hit and looked for on the screen: `children`, but for a list (UIListView) its items, which are no part of the
+         * authored tree. **A walk of the screen reads this. A walk of what was authored** (save, variants, `FindByName`, prefab overrides, file documents, editor tools) **reads `children`.**
+         */
+        [[nodiscard]] virtual Span<const IntrusivePtr<UIElement>> GetShownChildren() const {
+            return {children.data(), children.size()};
         }
 
         /// This element when it is tab pages (UIPages), else null: what the layout asks to choose the page it shows
@@ -142,6 +160,14 @@ namespace BECore {
             _themeVersion = 0;
         }
 
+        /// The element shows something else from now on (a list gave it another index): forgets what belonged to what it showed before (the pointer, the state blend, an open popup, the scroll
+        /// offset of a view, what the components keep) and moves `recycleStamp`. This element alone, not its children
+        void Recycle();
+
+        /// This element is in a list's item: writes the fields that hold an item token, its own and its components', from those of @p from, the element of the list's template it copies. This
+        /// element alone, not its children. A control with such a field overrides it and calls the base
+        virtual void BindItemTokens(const UIElement& from, const UIListItemScope& scope);
+
         /// A press and its release both landed on this element: the canvas calls it. A button emits its action here; the base forwards to the components
         virtual void OnClick();
 
@@ -184,10 +210,10 @@ namespace BECore {
         /// The first element named @p searched, this one included, depth first; null when there is none
         [[nodiscard]] UIElement* FindByName(PoolString searched);
 
-        /// Whether @p searched is this element or lies below it
+        /// Whether @p searched is this element or lies below it, on the screen (`GetShownChildren`)
         [[nodiscard]] bool HasInSubtree(const UIElement& searched) const;
 
-        /// Appends the elements from this one down to @p searched to @p path; nothing and false when it is not this element or below it
+        /// Appends the elements from this one down to @p searched to @p path, through the children of the screen (`GetShownChildren`); nothing and false when it is not this element or below it
         bool FindPathTo(const UIElement& searched, Vector<IntrusivePtr<UIElement>>& path);
 
         /// A component uses a drag of this direction that begins here (`UIComponent::ClaimsDrag`)

@@ -108,6 +108,17 @@ namespace BECore {
         BE_REFLECT_FIELD TextView target;
     };
 
+    /// A list (`UIListView`) as the last layout left it: of its `count` items the `shown` ones from item `first` on exist, `columns` of them side by side
+    struct UIListAnswer {
+        BE_CLASS(UIListAnswer)
+
+        BE_REFLECT_FIELD PoolString bind;
+        BE_REFLECT_FIELD uint32_t columns = 0;
+        BE_REFLECT_FIELD uint32_t count = 0;
+        BE_REFLECT_FIELD uint32_t first = 0;
+        BE_REFLECT_FIELD uint32_t shown = 0;
+    };
+
     /**
      * @brief An element of `ui_tree` with its children.
      *
@@ -136,7 +147,11 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<double> fraction;
         BE_REFLECT_FIELD bool hovered = false;
         BE_REFLECT_FIELD Optional<PoolString> icon;
+        /// Of the root element of a list's item: which item it shows
+        BE_REFLECT_FIELD Optional<uint32_t> index;
         BE_REFLECT_FIELD bool interactive = false;
+        /// Of a list alone; its `children` are the shown items
+        BE_REFLECT_FIELD Optional<UIListAnswer> list;
         BE_REFLECT_FIELD Optional<uint32_t> maxLength;
         BE_REFLECT_FIELD Optional<double> maxValue;
         BE_REFLECT_FIELD Optional<double> minValue;

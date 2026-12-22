@@ -2,10 +2,12 @@
 #include <BECore/UI/UICanvasLayout.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UILayout.h>
+#include <BECore/UI/UIListView.h>
 #include <BECore/UI/UINineSlice.h>
 #include <BECore/UI/UIScrollView.h>
 #include <Fuzz/FuzzTargets.h>
 #include <Fuzz/FuzzUiGeometryInput.h>
+#include <bit>
 #include <cmath>
 
 namespace BECore::Fuzz {
@@ -22,6 +24,7 @@ namespace BECore::Fuzz {
         //   UICanvasScaler   Resolve (the settings of a canvas and the context of a window)
         //   UICanvasLayout   Update over a tree of elements (anchor and stack layout, variants of an empty list), HitTest, PickElement, Validate
         //   UIScrollView     the content of a view that is one of those elements, ScrollTo and ScrollToItem
+        //   UIListView       a list or a grid in the place of that view: any count, any size of the item template
         // Out of reach (they need a service): the text layout and the fit of a text (fonts), the sizes of a picture (a texture), the draw of the elements (a renderer), UIDropdown
         // popups (LayoutPopup of a control), the numbers of UIProgressBar and UISlider (a variable of UIVars).
         // =============================================================================
@@ -183,9 +186,39 @@ namespace BECore::Fuzz {
 
         void CheckTree(const UIElement& element) {
             CheckLaidOutRect(element.rect);
-            for (const auto& child : element.children) {
+            for (const auto& child : element.GetShownChildren()) {
                 CheckTree(*child);
             }
+        }
+
+        class FuzzListSource : public UIListSource {
+        public:
+            explicit FuzzListSource(uint32_t count) : _count(count) {}
+
+            [[nodiscard]] uint32_t GetCount() const override {
+                return _count;
+            }
+            [[nodiscard]] uint64_t GetVersion() const override {
+                return 0;
+            }
+            void BindItem(uint32_t index, UIElement& /*item*/) override {
+                FUZZ_CHECK(index < _count && index < UIListView::kMaxItemCount);
+            }
+
+        private:
+            uint32_t _count;
+        };
+
+        IntrusivePtr<UIListView> MakeList(const CanvasCase& canvasCase) {
+            auto list = New<UIListView>();
+            list->scrollAxis = (canvasCase.stackBits & 0x08) != 0 ? UIScrollAxis::Horizontal : UIScrollAxis::Vertical;
+            list->snap = PickEnum<UIScrollSnap>(canvasCase.stack.align);
+            list->style.stack.wrap = (canvasCase.stack.wrap & 1) != 0;
+            list->style.stack.spacing = canvasCase.stack.spacing;
+            list->style.stack.padding = canvasCase.stack.padding;
+            list->AddChild("Item"_intern)->style.rect = canvasCase.grandChildren[0].ToSpec();
+            list->SetSource(New<FuzzListSource>(std::bit_cast<uint32_t>(canvasCase.referenceHeight) % (2 * UIListView::kMaxItemCount)));
+            return list;
         }
 
         /// The offsets are the raw floats of the point; a second layout places the content at the offset that was left
@@ -233,7 +266,11 @@ namespace BECore::Fuzz {
             IntrusivePtr<UIScrollView> scrollView;
             for (size_t i = 0; i < children; ++i) {
                 IntrusivePtr<UIElement> child;
-                if (i == 0 && (canvasCase.stackBits & 0x04) != 0) {
+                if (i == 0 && (canvasCase.stackBits & 0x10) != 0) {
+                    child = MakeList(canvasCase);
+                    scrollView = IntrusivePtr<UIScrollView>(child->AsScrollView());
+                    canvas.root->children.push_back(child);
+                } else if (i == 0 && (canvasCase.stackBits & 0x04) != 0) {
                     scrollView = New<UIScrollView>();
                     scrollView->scrollAxis = (canvasCase.stackBits & 0x08) != 0 ? UIScrollAxis::Horizontal : UIScrollAxis::Vertical;
                     canvas.root->children.push_back(scrollView);
@@ -248,7 +285,7 @@ namespace BECore::Fuzz {
                     child->style.stack.spacing = canvasCase.stack.spacing;
                     child->style.stack.padding = canvasCase.stack.padding;
                 }
-                if (i == 0) {
+                if (i == 0 && !child->AsListView()) {
                     for (size_t g = 0; g < canvasCase.grandChildCount % (kMaxGrandChildren + 1); ++g) {
                         const auto grandChild = child->AddChild("Grandchild"_intern);
                         grandChild->style.rect = canvasCase.grandChildren[g].ToSpec();
@@ -259,6 +296,9 @@ namespace BECore::Fuzz {
             canvas.Update(canvasCase.context);
             CheckResolved(canvas.GetResolved());
             CheckTree(*canvas.root);
+            if (scrollView) {
+                FUZZ_CHECK(scrollView->GetShownChildren().size() <= (scrollView->AsListView() ? UIListView::kMaxPoolItems : kMaxGrandChildren));
+            }
 
             if (scrollView) {
                 RunScroll(canvas, *scrollView, canvasCase);

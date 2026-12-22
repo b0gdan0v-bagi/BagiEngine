@@ -27,6 +27,7 @@ namespace BECore::Tests {
 <node name="Hud"><components>
   <component type="UICanvasComponent" source="assets/ui/ok.ui.xml"><elements>
     <element type="UIElement" name="Icon"><components><component type="UIImageComponent" sprite="ok"/></components></element>
+    <element type="UIListView" name="Rows" bind="rows"><children><element type="UIElement" height="40"><components><component type="UIImageComponent" sprite="{.icon}"/></components></element></children></element>
   </elements></component>
 </components></node>
 <node ref="nodes/Box"/>

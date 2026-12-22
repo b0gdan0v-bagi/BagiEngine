@@ -49,6 +49,7 @@ namespace BECore {
         [[nodiscard]] bool IsOn() const;
 
         void OnClick(UIElement& owner) override;
+        void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
         [[nodiscard]] bool MakesInteractive() const override;
         /// Whether the toggle is on: the row's state `checked`, which its switch reads
         [[nodiscard]] bool IsChecked(const UIElement& owner) const override;

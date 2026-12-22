@@ -394,6 +394,8 @@ def ui_tree() -> dict[str, Any]:
     placeholder and maxLength when set.
     A scroll view (type UIScrollView) has scroll: {axis, offset, maxOffset, contentExtent, viewExtent, moving, snap}; an element cut away whole by it
     has clipped: true. ui_click refuses such an element: turn wheel_at over the view, step and ask again.
+    A list (type UIListView) is a scroll view and has list: {bind, count, first, shown, columns}. Only the items near the view exist: its children are
+    those, each with index (which item it shows); wheel_at over the list, step and ui_tree shows others.
     Tab pages (type UIPages) have bind and selectedValue; the pages are its children, visible says which one shows. An element with a badge has badge:
     {bind, count, kind}. One with a rolling counter has counter: {bind, rolling, target}, and its text is the number shown now.
     Not shown: the documents of RmlUi screens.
@@ -403,10 +405,12 @@ def ui_tree() -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> dict[str, Any]:
+def ui_click(name: str, canvas: str | None = None, at: float | None = None, index: int | None = None) -> dict[str, Any]:
     """Presses the left mouse button on the middle of the visible button, toggle or slider called `name`, like a user, and answers where it clicked.
 
     canvas: the scene node of the canvas, when several canvases have an element of that name.
+    index: the item of a list (see ui_tree) to look for `name` in; the name may be the item's own. An item the list does not show is not_clickable (turn
+    wheel_at over the list, step, ask again), an index past the count not_found. Without it the first clickable element of the name is pressed.
     at: a number from 0 to 1, where along the element's width to press (default 0.5, the middle; anything else is invalid_params and nothing is pressed). This is
     how to set a slider: 0 asks for its minimum, 1 for its maximum, in between a value on its step grid; the answer's `value` is the text that came out.
     An element that cannot be pressed is an error:
@@ -423,18 +427,21 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> d
         params["canvas"] = canvas
     if at is not None:
         params["at"] = at
+    if index is not None:
+        params["index"] = index
     return session.call("ui_click", params)
 
 
 @server.tool()
 @reports_errors
-def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | None = None, clear: bool = False, canvas: str | None = None) -> dict[str, Any]:
+def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | None = None, clear: bool = False, canvas: str | None = None, index: int | None = None) -> dict[str, Any]:
     """Types into a text field like a person, and answers {canvas, element, focused, text}: the field after the last key.
 
     name: the field to click first (the caret then goes to its end); without it the field that has the focus is typed into.
     clear: empties the field first. text: typed at the caret. keys: pressed after the text, in order: Backspace, Delete, Left, Right, Home, End, Enter
     (submits: the field's action is emitted), Escape, SelectAll, Shift+Left, Shift+Right, Shift+Home, Shift+End. What follows the loss of the focus is
     ignored. The field's filter and length limit apply, so read `text` in the answer. canvas: the scene node of the canvas, when the name is not unique.
+    index: with name, the item of a list to look for the field in (as for ui_click).
     Errors: no_scene, not_found, not_clickable (hidden, covered, disabled...; the message says which), not_text_field, no_focus, invalid_params.
     """
     params: dict[str, Any] = {}
@@ -442,6 +449,8 @@ def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | 
         params["name"] = name
     if canvas is not None:
         params["canvas"] = canvas
+    if index is not None:
+        params["index"] = index
     if clear:
         params["clear"] = True
     if text is not None:

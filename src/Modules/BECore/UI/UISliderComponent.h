@@ -91,6 +91,8 @@ namespace BECore {
         void DrawSelf(IRenderer& renderer, UIElement& owner) override;
         void OnPress(UIElement& owner, float x, float y) override;
         void OnDrag(UIElement& owner, float x, float y) override;
+        void OnRecycled(UIElement& owner) override;
+        void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
         [[nodiscard]] bool MakesInteractive() const override;
         [[nodiscard]] bool ClaimsDrag(const UIElement& owner, bool horizontal) const override;
         /// Resolves the colour fields of this component: `trackColor`, `fillColor`, `thumbColor`

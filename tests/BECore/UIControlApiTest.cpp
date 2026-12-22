@@ -663,6 +663,30 @@ namespace BECore::Tests {
       </component>
     </components></node>
   </nodes></scene>
+)"
+                                           R"(  <scene type="Scene" name="List"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIListView" name="Heroes" bind="uiApiHeroes" x="100" y="100" width="200" height="300">
+            <children>
+              <element type="UIElement" name="Hero" height="100" color="40,40,70,255">
+                <components><component type="UIInputClicker" action="UIControlApiHero" value="$index"/></components>
+                <children>
+                  <element type="UIElement" name="Buy" x="100" y="0" width="80" height="40" color="40,90,60,255">
+                    <components><component type="UIInputClicker" action="UIControlApiHeroBuy" value="$index"/></components>
+                  </element>
+                  <element type="UIElement" name="Nick" x="0" y="55" width="150" height="40">
+                    <components><component type="UITextFieldComponent" bind=".nick"/></components>
+                  </element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
 </scenes></SceneManager>)";
 
         /// Counts the actions the buttons emit and the mouse events that reach game code
@@ -3303,6 +3327,98 @@ namespace BECore::Tests {
         EXPECT_NE(edge.ErrorMessage().find("bar of the scroll view 'Page'"), String::npos) << edge.ErrorMessage().c_str();
         EXPECT_TRUE(Call("ui_click", Click("First")).IsOk()) << "the middle is clear of the bar";
         EXPECT_EQ(recorder.Count("UIControlApiFirst"), 1);
+    }
+
+    // ---- lists ------------------------------------------------------------------------------------------------------------
+
+    TEST_F(UIControlApiTest, ATreeShowsAListAndItsShownItemsWithTheirIndex) {
+        CoreManager::GetUIVars().Set("uiApiHeroes"_intern, 50);
+        Show("List");
+
+        const ControlReply response = Call("ui_tree");
+        const JsonView heroes = FindElement(FindCanvas(response.Result(), "Hud"), "Heroes");
+        const JsonView list = Member(heroes, "list");
+        EXPECT_EQ(StringMember(list, "bind"), "uiApiHeroes");
+        EXPECT_EQ(NumberMember(list, "count"), 50.0);
+        EXPECT_EQ(NumberMember(list, "first"), 0.0);
+        EXPECT_EQ(NumberMember(list, "columns"), 1.0);
+        const double shown = NumberMember(list, "shown");
+        ASSERT_GE(shown, 3.0);
+        ASSERT_EQ(Member(heroes, "children").Size(), static_cast<size_t>(shown)) << "the items, not the template beside them";
+        double expected = 0.0;
+        for (const JsonView item : Member(heroes, "children").Items()) {
+            EXPECT_EQ(NumberMember(item, "index"), expected);
+            EXPECT_EQ(StringMember(item, "value"), Format("{}", static_cast<int>(expected)));
+            EXPECT_FALSE(Member(item, "list").IsValid());
+            EXPECT_FALSE(Member(FindElement(item, "Buy"), "index").IsValid()) << "only the root of an item";
+            expected += 1.0;
+        }
+        EXPECT_FALSE(Member(heroes, "index").IsValid());
+    }
+
+    TEST_F(UIControlApiTest, AClickByIndexPressesInsideThatItemAndWithoutItTheFirstThatCan) {
+        CoreManager::GetUIVars().Set("uiApiHeroes"_intern, 50);
+        Show("List");
+
+        const ControlReply byIndex = Call("ui_click", Click("Buy", R"("index":2)"));
+        EXPECT_EQ(StringMember(byIndex.Result(), "action"), "UIControlApiHeroBuy");
+        EXPECT_EQ(StringMember(byIndex.Result(), "value"), "2");
+
+        const ControlReply item = Call("ui_click", Click("Hero", R"("index":1,"at":0.1)"));
+        EXPECT_EQ(StringMember(item.Result(), "action"), "UIControlApiHero");
+        EXPECT_EQ(StringMember(item.Result(), "value"), "1");
+
+        // Item 0 is scrolled out whole, so the first item that can be pressed is the next one
+        Canvas("List", "Hud")->GetLayout().root->FindByName("Heroes"_intern)->AsScrollView()->ScrollTo(100.0f);
+        Show("List");
+        const ControlReply first = Call("ui_click", Click("Buy"));
+        EXPECT_EQ(StringMember(first.Result(), "value"), "1");
+    }
+
+    TEST_F(UIControlApiTest, AnItemThatIsNotShownIsClickedOnceTheWheelBroughtIt) {
+        CoreManager::GetUIVars().Set("uiApiHeroes"_intern, 50);
+        Show("List");
+
+        const ControlReply belowTheView = Call("ui_click", Click("Buy", R"("index":3)"));
+        EXPECT_EQ(belowTheView.ErrorCode(), "not_clickable");
+        EXPECT_NE(belowTheView.ErrorMessage().find("wheel_at"), String::npos) << belowTheView.ErrorMessage().c_str();
+
+        const ControlReply notShown = Call("ui_click", Click("Buy", R"("index":20)"));
+        EXPECT_EQ(notShown.ErrorCode(), "not_clickable");
+        for (const char* said : {"'Heroes'", "items 0 to 3", "wheel_at"}) {
+            EXPECT_NE(notShown.ErrorMessage().find(said), String::npos) << said << " in " << notShown.ErrorMessage().c_str();
+        }
+
+        constexpr int kTurns = 200;
+        ControlReply clicked = Call("ui_click", Click("Buy", R"("index":20)"));
+        for (int turn = 0; turn < kTurns && !clicked.ErrorCode().empty(); ++turn) {
+            CoreManager::GetUIInput().DispatchMouseWheel(WheelTurn(150.0f, 200.0f, 0.0f, -1.0f));
+            CoreManager::GetTime().Advance(0.25);
+            Show("List");
+            clicked = Call("ui_click", Click("Buy", R"("index":20)"));
+        }
+        EXPECT_EQ(StringMember(clicked.Result(), "value"), "20") << clicked.ErrorMessage().c_str();
+    }
+
+    TEST_F(UIControlApiTest, AnIndexThatNoListHasIsNotFoundAndABadOneIsRefused) {
+        CoreManager::GetUIVars().Set("uiApiHeroes"_intern, 5);
+        Show("List");
+
+        EXPECT_EQ(Call("ui_click", Click("Buy", R"("index":5)")).ErrorCode(), "not_found");
+        EXPECT_EQ(Call("ui_click", Click("Heroes", R"("index":0)")).ErrorCode(), "not_found") << "the list is not inside its items";
+        for (const char* bad : {R"("index":-1)", R"("index":1.5)", R"("index":"1")", R"("index":4294967296)"}) {
+            EXPECT_EQ(Call("ui_click", Click("Buy", bad)).ErrorCode(), "invalid_params") << bad;
+        }
+        EXPECT_EQ(Call("ui_type", R"({"index":1,"text":"a"})").ErrorCode(), "invalid_params");
+    }
+
+    TEST_F(UIControlApiTest, TypingByIndexWritesTheVariableOfThatItem) {
+        CoreManager::GetUIVars().Set("uiApiHeroes"_intern, 5);
+        Show("List");
+
+        const ControlReply typed = Call("ui_type", R"({"name":"Nick","index":1,"text":"Bo"})");
+        EXPECT_EQ(StringMember(typed.Result(), "text"), "Bo") << typed.ErrorMessage().c_str();
+        EXPECT_EQ(CoreManager::GetUIVars().Get("uiApiHeroes.1.nick"_intern), "Bo");
     }
 
 }  // namespace BECore::Tests

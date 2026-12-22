@@ -8,6 +8,7 @@
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISettings.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
@@ -57,7 +58,7 @@ namespace BECore {
         if (this == &searched) {
             return true;
         }
-        for (const auto& child : children) {
+        for (const auto& child : GetShownChildren()) {
             if (child->HasInSubtree(searched)) {
                 return true;
             }
@@ -70,7 +71,7 @@ namespace BECore {
         if (this == &searched) {
             return true;
         }
-        for (const auto& child : children) {
+        for (const auto& child : GetShownChildren()) {
             if (child->FindPathTo(searched, path)) {
                 return true;
             }
@@ -92,6 +93,29 @@ namespace BECore {
                     break;
                 }
             }
+        }
+    }
+
+    void UIElement::Recycle() {
+        ++recycleStamp;
+        hovered = false;
+        pressed = false;
+        _lookBlend.Reset();
+        if (HasPopupChildren()) {
+            ClosePopup();
+        }
+        if (UIScrollView* view = AsScrollView()) {
+            view->ResetScroll();
+        }
+        for (const auto& component : components) {
+            component->OnRecycled(*this);
+        }
+    }
+
+    void UIElement::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {
+        const size_t count = std::min(components.size(), from.components.size());
+        for (size_t i = 0; i < count; ++i) {
+            components[i]->BindItemTokens(*from.components[i], scope);
         }
     }
 

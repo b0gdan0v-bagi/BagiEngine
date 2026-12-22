@@ -4,6 +4,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIListItemScope.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIVars.h>
 #include <Generated/UICounterComponent.gen.hpp>
@@ -57,6 +58,11 @@ namespace BECore {
         }
     }
 
+    void UICounterComponent::OnRecycled(UIElement& /*owner*/) {
+        _blend.Reset();
+        _readBind = {};  // read again, also with no change of the variables
+    }
+
     const String* UICounterComponent::GetTextOverride(const UIElement& owner) {
         if (bind.Empty()) {
             return nullptr;
@@ -78,6 +84,12 @@ namespace BECore {
         Refresh();
         if (_blend.IsRunning()) {
             CoreManager::GetFrameDemand().WakeAtGameTime(CoreManager::GetTime().GetTotalTime());  // the next frame in which game time moves
+        }
+    }
+
+    void UICounterComponent::BindItemTokens(const UIComponent& from, const UIListItemScope& scope) {
+        if (const auto* part = from.Cast<UICounterComponent>()) {
+            scope.BindName(part->bind, bind);
         }
     }
 
