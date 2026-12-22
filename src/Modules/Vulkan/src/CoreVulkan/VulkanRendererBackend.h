@@ -308,6 +308,9 @@ namespace BECore {
         VkImageLayout _backBufferLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         // A 2D draw came inside a pass of the GPU device and was said so
         bool _loggedDrawInGpuPass = false;
+        // The same for SetRenderTarget() and UnsetRenderTarget() inside such a pass
+        bool _loggedSetTargetInGpuPass = false;
+        bool _loggedUnsetTargetInGpuPass = false;
         // The device is lost, or the sync objects of a slot could not be made again: AcquireFrame() skips every frame
         // (sleeping, so the loop does not spin) and only Destroy() is left to do
         bool _deviceLost = false;

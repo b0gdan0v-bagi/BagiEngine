@@ -184,6 +184,9 @@ namespace BECore {
     /// @p value between @p least and @p most, @p fallback for one that is not a number
     [[nodiscard]] float CheckPhysicsValue(float value, float least, float most, float fallback, StringView field, ComponentProblems& problems);
 
+    /// The scale CheckWorldValues() takes for @p written, with no message and no allocation, so it may be asked every frame
+    [[nodiscard]] float TakenUnitsPerMeter(float written, float fallback);
+
     [[nodiscard]] PhysicsWorldValues CheckWorldValues(const PhysicsWorld2DComponent& component, ComponentProblems& problems);
     [[nodiscard]] PhysicsWorld3DValues CheckWorld3DValues(const PhysicsWorld3DComponent& component, ComponentProblems& problems);
     [[nodiscard]] PhysicsBodyValues CheckBodyValues(const RigidBodySettings& settings, float unitsPerMeter, ComponentProblems& problems);

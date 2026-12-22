@@ -25,6 +25,11 @@ namespace BECore {
 
     namespace {
 
+        /// @p value between @p least and @p most, @p fallback for one that is not a number
+        float TakenPhysicsValue(float value, float least, float most, float fallback) {
+            return !std::isfinite(value) ? fallback : eastl::clamp(value, least, most);
+        }
+
         /// Each axis of @p velocity, the field @p field, within @p most either way
         Vec3 CheckVelocity3D(const Vec3& velocity, float most, StringView field, ComponentProblems& problems) {
             const float x = CheckPhysicsValue(velocity.x, -most, most, 0.0f, field, problems);
@@ -63,11 +68,15 @@ namespace BECore {
     }  // namespace
 
     float CheckPhysicsValue(float value, float least, float most, float fallback, StringView field, ComponentProblems& problems) {
-        const float taken = !std::isfinite(value) ? fallback : eastl::clamp(value, least, most);
+        const float taken = TakenPhysicsValue(value, least, most, fallback);
         if (!(taken == value)) {
             problems.Add(ContentSeverity::Error, field, Format("'{}' is {}, outside what the physics world takes ({} to {}): it is taken as {}", field, value, least, most, taken));
         }
         return taken;
+    }
+
+    float TakenUnitsPerMeter(float written, float fallback) {
+        return written > 0.0f ? TakenPhysicsValue(written, PhysicsLimits::kMinUnitsPerMeter, PhysicsLimits::kMaxUnitsPerMeter, fallback) : fallback;
     }
 
     PhysicsWorldValues CheckWorldValues(const PhysicsWorld2DComponent& component, ComponentProblems& problems) {

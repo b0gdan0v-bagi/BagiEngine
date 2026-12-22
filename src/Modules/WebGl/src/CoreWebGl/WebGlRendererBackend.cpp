@@ -277,6 +277,7 @@ void main() {
             _gpuDevice = {};
         }
         _boundTarget = {};
+        _capture.target = {};
         if (_context) {
             _objects.Destroy();
             glDeleteProgram(_presentProgram);
@@ -310,7 +311,7 @@ void main() {
         _presentedFrames = 0;
 
         // Last: the callback may call the renderer
-        AnswerCapture(std::unexpected(String("the renderer was destroyed before the capture was taken")));
+        _capture.Answer(std::unexpected(String("the renderer was destroyed before the capture was taken")));
     }
 
     void WebGlRendererBackend::BeginFrame(const Color& clearColor) {
@@ -380,7 +381,7 @@ void main() {
             ClearWebGlColor(_backBufferFramebuffer, _frameClearColor);
         }
         Optional<CaptureResult> captured;
-        if (_captureCallback) {
+        if (_capture.callback) {
             captured = ReadCapture();
         }
         if (_window) {
@@ -392,7 +393,7 @@ void main() {
         }
         // Last: the callback may call the renderer
         if (captured) {
-            AnswerCapture(std::move(*captured));
+            _capture.Answer(std::move(*captured));
         }
     }
 
@@ -544,12 +545,26 @@ void main() {
             }
             return;
         }
-        // The new request is in place before the old callback runs, which may ask again
-        CaptureCallback superseded = std::move(_captureCallback);
-        _captureCallback = std::move(callback);
-        if (superseded) {
-            superseded(std::unexpected(String("the capture was replaced by a newer request")));
+        _capture.Replace(std::move(callback), {});
+    }
+
+    void WebGlRendererBackend::RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback) {
+        const auto* webGlTarget = dynamic_cast<const WebGlRenderTarget*>(target.Get());
+        // IsOwnedBy() also refuses a target of an earlier start, whose GL objects are gone
+        if (!_context || !webGlTarget || !webGlTarget->IsOwnedBy(_objects)) {
+            if (callback) {
+                callback(std::unexpected(String("the capture needs a live render target of this renderer")));
+            }
+            return;
         }
+        if (webGlTarget->GetColorFormat() != ColorFormat::Output) {
+            // The read-back is of four bytes a pixel
+            if (callback) {
+                callback(std::unexpected(String("the capture reads a target of CreateRenderTarget(), not one of another colour format")));
+            }
+            return;
+        }
+        _capture.Replace(std::move(callback), std::move(target));
     }
 
     CaptureResult WebGlRendererBackend::ReadCapture() const {
@@ -562,26 +577,25 @@ void main() {
             return std::unexpected(String("the WebGL context is lost"));
         }
 #endif
+        const auto* target = static_cast<const WebGlRenderTarget*>(_capture.target.Get());
+        // A context made anew after the request has emptied the target, or has refused it and left it without GL objects
+        if (target && (!target->IsOwnedBy(_objects) || !target->IsWritten())) {
+            return std::unexpected(String("nothing has drawn into the render target"));
+        }
         PixelBuffer image;
-        image.width = _width;
-        image.height = _height;
-        image.rgba.resize(static_cast<size_t>(_width) * _height * kBytesPerPixel);
-        glBindFramebuffer(GL_FRAMEBUFFER, _backBufferFramebuffer);
+        image.width = target ? target->GetWidth() : _width;
+        image.height = target ? target->GetHeight() : _height;
+        image.rgba.resize(static_cast<size_t>(image.width) * image.height * kBytesPerPixel);
+        glBindFramebuffer(GL_FRAMEBUFFER, target ? target->GetGlFramebuffer() : _backBufferFramebuffer);
         // The stored sRGB bytes, the top row of the picture first
-        glReadPixels(0, 0, static_cast<GLsizei>(_width), static_cast<GLsizei>(_height), GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
-        // What the alpha of a window's picture holds is not on the screen: the canvas is opaque
-        if (_window) {
+        glReadPixels(0, 0, static_cast<GLsizei>(image.width), static_cast<GLsizei>(image.height), GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
+        // What the alpha of a window's picture holds is not on the screen: the canvas is opaque. A target keeps its own
+        if (!target && _window) {
             for (size_t alpha = kBytesPerPixel - 1; alpha < image.rgba.size(); alpha += kBytesPerPixel) {
                 image.rgba[alpha] = kOpaqueAlpha;
             }
         }
         return image;
-    }
-
-    void WebGlRendererBackend::AnswerCapture(CaptureResult result) {
-        if (CaptureCallback callback = std::move(_captureCallback)) {
-            callback(std::move(result));
-        }
     }
 
     std::expected<PixelBuffer, String> WebGlRendererBackend::DecodeImage(Span<const uint8_t> encoded, uint32_t maxSide) {

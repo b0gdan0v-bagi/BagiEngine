@@ -39,6 +39,22 @@ namespace BECore {
         return true;
     }
 
+    bool ResourceCache::IsUnused(PoolString path) const {
+        SharedLock lock(_mutex);
+        const auto it = _cache.Find(path);
+        return it != _cache.end() && it->second.resource && it->second.resource->GetRefCount() == 1;
+    }
+
+    bool ResourceCache::HasUnused() const {
+        SharedLock lock(_mutex);
+        for (const auto& [path, entry] : _cache) {
+            if (entry.resource && entry.resource->GetRefCount() == 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool ResourceCache::RemoveIfUnused(PoolString path) {
         UniqueLock lock(_mutex);
         const auto it = _cache.find(path);

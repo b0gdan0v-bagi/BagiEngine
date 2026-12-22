@@ -156,6 +156,9 @@ namespace BECore {
         /** @brief Loaders are asked in registration order; a null loader is refused. */
         void RegisterLoader(IntrusivePtr<IResourceLoader> loader);
 
+        // ClearCache(), TrimCache(), Evict() and Replace() call IRenderer::WaitIdle() before they destroy a resource, because a frame in
+        // flight may still draw from it, and not when a handle keeps everything they drop. Main thread only.
+
         /// Releases every cached resource; a load still pending answers its handles without filling the cache
         void ClearCache();
 
@@ -175,7 +178,7 @@ namespace BECore {
         /**
          * @brief Evict() and put @p resource under @p path, for a caller that has read the new file itself
          *
-         * As with Evict(), a handle already given out keeps the old resource. Main thread only.
+         * As with Evict(), a handle already given out keeps the old resource.
          */
         void Replace(PoolString path, IntrusivePtr<IResource> resource);
 

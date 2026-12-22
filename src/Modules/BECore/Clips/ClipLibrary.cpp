@@ -16,9 +16,16 @@ namespace BECore {
             constexpr char kReplacement = '?';
             constexpr unsigned char kLastControl = 0x1F;
             constexpr unsigned char kDelete = 0x7F;
+            constexpr unsigned char kContinuationMask = 0xC0;
+            constexpr unsigned char kContinuationBits = 0x80;
             for (String& message : problems) {
                 if (message.size() > ClipLimits::kMaxProblemBytes) {
-                    message.resize(ClipLimits::kMaxProblemBytes);
+                    size_t length = ClipLimits::kMaxProblemBytes;
+                    // message[length] is the first byte left out: while it continues a character, the cut goes back
+                    while (length > 0 && (static_cast<unsigned char>(message[length]) & kContinuationMask) == kContinuationBits) {
+                        --length;
+                    }
+                    message.resize(length);
                 }
                 for (char& letter : message) {
                     const auto byte = static_cast<unsigned char>(letter);

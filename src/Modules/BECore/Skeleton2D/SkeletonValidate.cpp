@@ -482,7 +482,7 @@ namespace BECore {
             return total;
         }
 
-        /// The events of each clip, counted with the keys: the animator reserves a pass of them per track
+        /// The events of each clip, bounded apart from the keys: the animator reserves a pass of them per track
         Check CheckEventCounts(const SkeletonData& data) {
             for (size_t i = 0; i < data.clips.size(); ++i) {
                 if (data.clips[i].events.size() > SkeletonLimits::kMaxEvents) {

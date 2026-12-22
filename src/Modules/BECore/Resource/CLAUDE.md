@@ -70,6 +70,8 @@ One asset file holds the data of several consumers, so a headless run does not l
 | `ClearCache()` | releases every cached resource |
 | `Replace(path, resource)` | `Evict` and store a resource the caller made from the new file |
 
+`ClearCache`, `TrimCache`, `Evict` and `Replace` wait for the GPU before they destroy a resource (main thread only).
+
 ```cpp
 Task<void> LoadAssets() {
     auto& rm = CoreManager::GetResourceManager();

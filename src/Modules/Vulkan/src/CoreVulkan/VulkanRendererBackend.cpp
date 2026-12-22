@@ -1059,7 +1059,10 @@ namespace BECore {
             return;
         }
         if (IsGpuPassOpen()) {
-            LOG_ERROR("VulkanRendererBackend: SetRenderTarget() inside a pass of the GPU device does nothing (end the pass first)");
+            if (!_loggedSetTargetInGpuPass) {
+                _loggedSetTargetInGpuPass = true;
+                LOG_ERROR("VulkanRendererBackend: SetRenderTarget() inside a pass of the GPU device does nothing (end the pass first)");
+            }
             return;
         }
         ASSERT(!_boundTarget && !_inSwapchainPass);
@@ -1114,7 +1117,8 @@ namespace BECore {
         if (!_boundTarget) {
             return;
         }
-        if (IsGpuPassOpen()) {
+        if (IsGpuPassOpen() && !_loggedUnsetTargetInGpuPass) {
+            _loggedUnsetTargetInGpuPass = true;
             LOG_ERROR("VulkanRendererBackend: UnsetRenderTarget() inside a pass of the GPU device (end the pass first); the target is unbound");
         }
         if (_inOffscreenPass) {

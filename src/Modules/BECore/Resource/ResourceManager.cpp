@@ -174,22 +174,34 @@ namespace BECore {
     void ResourceManager::ClearCache() {
         LOG_INFO("Clearing resource cache ({} resources)", _cache.GetCount());
         _loads.DetachAll();
+        if (_cache.HasUnused()) {
+            WaitForGpu();
+        }
         _cache.Clear();
     }
 
     size_t ResourceManager::TrimCache() {
+        if (_cache.HasUnused()) {
+            WaitForGpu();
+        }
         return _cache.RemoveUnused();
     }
 
     bool ResourceManager::Evict(StringView path) {
         const PoolString key = PoolString::Intern(path);
         _loads.Detach(key);
+        if (_cache.IsUnused(key)) {
+            WaitForGpu();
+        }
         return _cache.Remove(key);
     }
 
     void ResourceManager::Replace(PoolString path, IntrusivePtr<IResource> resource) {
         ASSERT(TaskManager::GetInstance().IsMainThread(), "ResourceManager::Replace is main-thread only");
         _loads.Detach(path);
+        if (_cache.IsUnused(path)) {
+            WaitForGpu();
+        }
         _cache.Put(path, std::move(resource));
     }
 

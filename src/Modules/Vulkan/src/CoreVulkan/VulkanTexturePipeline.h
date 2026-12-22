@@ -26,7 +26,7 @@ namespace BECore {
             VkDescriptorPool pool = VK_NULL_HANDLE;
         };
 
-        /// How many sets one pool holds; a full pool is followed by another one (AllocateDescriptorSet).
+        /// How many sets one pool holds; another pool is made only when none has room (AllocateDescriptorSet).
         static constexpr uint32_t kSetsPerPool = 512;
 
         bool Initialize(VkDevice device);
@@ -42,7 +42,8 @@ namespace BECore {
 
         /// Allocates and writes a set that samples @p imageView with the shared sampler. The pools have
         /// VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT so the owner frees the set alone (VulkanTexture destructor).
-        /// A full pool makes a new one; an empty result (set is null) means the allocation failed and is logged.
+        /// Room that sets freed from any pool left is used before a pool is made; an empty result (set is null) means the allocation
+        /// failed and is logged.
         DescriptorAllocation AllocateDescriptorSet(VkDevice device, VkImageView imageView);
 
         /// The same with what @p image says: a sampler of the caller's, alive as long as the set, and the layout the image is sampled in
@@ -52,11 +53,16 @@ namespace BECore {
             return _descriptorSetLayout;
         }
 
+        [[nodiscard]] size_t GetPoolCount() const {
+            return _descriptorPools.size();
+        }
+
     private:
         VkDescriptorPool CreateDescriptorPool(VkDevice device);
 
         VkDescriptorSetLayout _descriptorSetLayout = VK_NULL_HANDLE;
-        // The last one is the pool that is allocated from; earlier ones are full but still hold the sets they gave out
+        // The last one is allocated from first. The owners free their sets straight to a pool, so which of the others has room is
+        // only found by asking it
         Vector<VkDescriptorPool> _descriptorPools;
         Vector<VulkanTexture*> _textures;
         // Linear, clamp to edge: the only mode of the textures, so one sampler serves every set of a texture

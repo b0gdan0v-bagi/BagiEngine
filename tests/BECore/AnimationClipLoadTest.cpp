@@ -10,6 +10,7 @@
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Text/Utf8.h>
 #include <Common/ContentBinaryFiles.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
@@ -536,6 +537,22 @@ namespace BECore::Tests {
         ASSERT_FALSE(longLines.empty());
         for (const String& line : longLines) {
             EXPECT_LE(line.size(), ClipLimits::kMaxProblemBytes);
+        }
+
+        // Each shift puts the cut at another byte of a character of three
+        for (size_t shift = 0; shift < 3; ++shift) {
+            String path(shift, 'p');
+            while (path.size() < ClipLimits::kMaxProblemBytes) {
+                path += "\xE2\x82\xAC";
+            }
+            const Vector<String> cut = RefusalOf(Format(R"(<Clip><tracks><track path="{}" kind="Float"/></tracks></Clip>)", path));
+            ASSERT_FALSE(cut.empty());
+            for (const String& line : cut) {
+                size_t pos = 0;
+                while (pos < line.size()) {
+                    ASSERT_NE(Utf8::DecodeNext(line, pos), Utf8::kReplacement) << "shift " << shift;
+                }
+            }
         }
     }
 

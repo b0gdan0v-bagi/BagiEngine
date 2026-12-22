@@ -520,6 +520,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(GeometryOf(Draw()).empty());
     }
 
+    TEST_F(SkeletonComponentTest, AWriteOfAFileThatDoesNotLoadLeavesNoState) {
+        ASSERT_NO_FATAL_FAILURE(Load(Hero("Hero", SlideAttributes().c_str())));
+        Step();
+        SkeletonComponent& hero = Skeleton("Hero");
+        ASSERT_EQ(hero._state.size(), 1u);
+
+        hero._skeleton = PoolString::Intern(Format("{}/missing.skeleton.xml", kMount));
+        hero.OnPropertyWritten("skeleton");
+        Step();
+
+        EXPECT_TRUE(hero._state.empty());
+    }
+
     TEST_F(SkeletonComponentTest, ANodeWithoutATransformIsOneWarningAndNothingIsDrawn) {
         LogRecorder log;
         ASSERT_NO_FATAL_FAILURE(Load(Format(R"(<node name="Bare"><components><component type="SkeletonComponent" {}/></components></node>)", SlideAttributes())));

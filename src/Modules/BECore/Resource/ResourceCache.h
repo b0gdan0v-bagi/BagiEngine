@@ -73,6 +73,12 @@ namespace BECore {
         /// Calls @p visit for every cached resource under the shared lock: @p visit must not call into the cache
         void ForEach(FunctionRef<void(PoolString path, IResource& resource)> visit) const;
 
+        /// Whether only the cache holds the resource of @p path, so that dropping the entry destroys it
+        [[nodiscard]] bool IsUnused(PoolString path) const;
+
+        /// Whether IsUnused() is true of any path
+        [[nodiscard]] bool HasUnused() const;
+
         /// Remove() of a path whose resource only the cache holds
         bool RemoveIfUnused(PoolString path);
 

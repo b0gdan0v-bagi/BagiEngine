@@ -253,6 +253,9 @@ namespace BECore {
         /// Frames pulled from the decoder and converted at a time
         constexpr size_t kOggChunkFrames = 4096;
 
+        /// The most frames the samples of a clip are reserved for ahead of the decode
+        constexpr size_t kMaxReservedClipFrames = kMaxFlacClipFrames;
+
         /// The decoder opened on @p arena memory; when the clip needs more, on the heap (the routed malloc). nullptr when the bytes are no Ogg Vorbis file
         stb_vorbis* OpenOggOnScratch(Span<const uint8_t> bytes, LinearArena& arena, size_t scratchBytes) {
             const stb_vorbis_alloc alloc{static_cast<char*>(arena.Allocate(scratchBytes)), static_cast<int>(scratchBytes)};
@@ -285,8 +288,8 @@ namespace BECore {
         DecodedAudio decoded;
         decoded.format = AudioFormat{info.sample_rate, static_cast<uint8_t>(channels)};
         // stb_vorbis trusts the length of the file, so the hint is capped; the loop below ends on the decoder's own 0
-        const size_t hintSamples = eastl::min<size_t>(size_t{stb_vorbis_stream_length_in_samples(decoder)} * static_cast<size_t>(channels), kMaxFlacClipFrames);
-        decoded.samples.reserve(hintSamples);
+        const size_t hintFrames = eastl::min<size_t>(stb_vorbis_stream_length_in_samples(decoder), kMaxReservedClipFrames);
+        decoded.samples.reserve(hintFrames * static_cast<size_t>(channels));
 
         // The short pull and `/ kScale16` are what stb_vorbis_decode_memory did: every sample stays the same bit for bit (the float pull rounds differently)
         short* chunk = scratch.Allocate<short>(kOggChunkFrames * static_cast<size_t>(channels));

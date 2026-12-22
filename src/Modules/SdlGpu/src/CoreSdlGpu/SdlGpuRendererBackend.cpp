@@ -330,6 +330,8 @@ namespace BECore {
         _currentFrame = 0;
         _backBufferWritten = false;
         _loggedDrawInGpuPass = false;
+        _loggedSetTargetInGpuPass = false;
+        _loggedUnsetTargetInGpuPass = false;
         _loggedAcquireFailure = false;
         _targetClearColor.reset();
         _loggedBoundAtPresent = false;
@@ -761,7 +763,10 @@ namespace BECore {
             return;
         }
         if (_gpuDevice && _gpuDevice->IsPassOpen()) {
-            LOG_ERROR("SdlGpuRendererBackend: SetRenderTarget() inside a pass of the GPU device does nothing (end the pass first)");
+            if (!_loggedSetTargetInGpuPass) {
+                _loggedSetTargetInGpuPass = true;
+                LOG_ERROR("SdlGpuRendererBackend: SetRenderTarget() inside a pass of the GPU device does nothing (end the pass first)");
+            }
             return;
         }
         auto* sdlTarget = dynamic_cast<SdlGpuRenderTarget*>(target);
@@ -783,7 +788,8 @@ namespace BECore {
 
     void SdlGpuRendererBackend::UnsetRenderTarget() {
         Flush();
-        if (_boundTarget && _gpuDevice && _gpuDevice->IsPassOpen()) {
+        if (_boundTarget && _gpuDevice && _gpuDevice->IsPassOpen() && !_loggedUnsetTargetInGpuPass) {
+            _loggedUnsetTargetInGpuPass = true;
             LOG_ERROR("SdlGpuRendererBackend: UnsetRenderTarget() inside a pass of the GPU device (end the pass first); the target is unbound");
         }
         EndDrawPass();

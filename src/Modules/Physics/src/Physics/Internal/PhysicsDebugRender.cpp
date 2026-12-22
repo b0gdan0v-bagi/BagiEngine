@@ -87,8 +87,9 @@ namespace BECore {
 
         /// The outlines of the colliders where a build would put their shapes. Reads the components alone: nothing of the world changes or is logged
         void CollectColliders(PhysicsWorld2DState& state, const IRenderer& renderer) {
-            ComponentProblems ignored;  // content_validate and the step tell of them
-            const float unitsPerMeter = state.worlds.empty() ? PhysicsLimits::kDefaultUnitsPerMeter : CheckWorldValues(*state.worlds.front(), ignored).unitsPerMeter;
+            // Refusals are left to content_validate and the step: a message here would be made anew on every frame
+            const float unitsPerMeter =
+                state.worlds.empty() ? PhysicsLimits::kDefaultUnitsPerMeter : TakenUnitsPerMeter(state.worlds.front()->GetUnitsPerMeter(), PhysicsLimits::kDefaultUnitsPerMeter);
             state.debugGeometry.Begin(unitsPerMeter, renderer.GetViewTransform().scale);
             for (const PhysicsColliderRecord& record : state.colliders.GetAll()) {
                 const ColliderComponent* const collider = record.component;
@@ -107,12 +108,11 @@ namespace BECore {
                     continue;
                 }
                 Optional<ColliderPlacement> placement = PlaceCollider(*bodyNode, placed->above, collider->GetNode(), collider->GetOffset(), unitsPerMeter);
-                ComponentProblems problems;
-                if (!placement || !CheckOffset(collider->GetOffset(), problems)) {
+                if (!placement || !IsUsableOffset(collider->GetOffset())) {
                     continue;
                 }
                 placement->onDynamicBody = body.GetBodyType() == RigidBodyType::Dynamic;
-                ColliderShapeBuilder builder(*placement, problems);
+                ColliderShapeBuilder builder(*placement);
                 builder.SwapChainStorage(state.debugChain);
                 collider->BuildShape(builder);
                 AddShape(state.debugGeometry, builder.GetGeometry(), placed->pose, body.GetBodyType(), collider->IsSensor());
