@@ -725,6 +725,10 @@ namespace BECore {
         return true;
     }
 
+    bool UICanvasComponent::BlocksBack() const {
+        return _modal && TakesInput();
+    }
+
     bool UICanvasComponent::SetVisibleByName(Scene& scene, PoolString nodeName, bool visible) {
         return SetVisibleIn(scene.GetRootNode(), nodeName, visible);
     }

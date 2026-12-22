@@ -50,7 +50,7 @@ NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start 
 _APP_CLASSES = """\
 Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
 Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_insert, doc_list_remove, script_write; save (scene_save, doc_save) only when asked.
-Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, click_at.
+Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_back, click_at.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never loop without wait. An answer may carry `next`: the call that likely follows.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
 Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the app's files.
@@ -428,7 +428,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
     @reports_refusals
     def ui_tree() -> dict[str, Any]:
-        """The in-app UI of the active scene: {scene, canvases} with the elements, their rects and layout issues, as of the last drawn frame. The guide names the fields."""
+        """The in-app UI of the active scene: {scene, canvases, windows} with the elements, their rects and layout issues, as of the last drawn frame. The guide names the fields."""
         return call("ui_tree", {})
 
     @reports_refusals
@@ -438,6 +438,14 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         canvas: the node of the canvas, when the name repeats. at: 0 to 1 across the element's width, how a slider is set.
         """
         return call("ui_click", bagi_mcp.given(name=name, canvas=canvas, at=at))
+
+    @reports_refusals
+    def ui_back() -> dict[str, Any]:
+        """Presses Back in the running app, as a phone does, and answers {taken}. Refused while the scenes are edited.
+
+        It leaves a focused text field, else closes the top window, else asks the app's Back handlers; a Back nobody takes quits nothing.
+        """
+        return call("ui_back", {})
 
     @reports_refusals
     def click_at(x: float, y: float, space: str | None = None, button: str | None = None) -> dict[str, Any]:
@@ -460,7 +468,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    return {tool.__name__: tool for tool in (play, stop, step, status, screenshot, ui_tree, ui_click, click_at, log_mark, log_since)}
+    return {tool.__name__: tool for tool in (play, stop, step, status, screenshot, ui_tree, ui_click, ui_back, click_at, log_mark, log_since)}
 
 
 def make_guide_tool(profile: str) -> Callable[..., str]:

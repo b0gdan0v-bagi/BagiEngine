@@ -83,7 +83,14 @@ namespace BECore {
             return false;
         }
         _handlingBack = true;
-        bool taken = CoreManager::GetUIInput().DispatchBack();
+        UITextInput& textInput = CoreManager::GetUIInput().GetTextInput();
+        // The keyboard of a phone is closed before the screen is left
+        bool taken = textInput.HasFocus();
+        if (taken) {
+            textInput.Blur();
+        } else {
+            taken = CoreManager::GetUIInput().DispatchBack();
+        }
         // By index from the top as it was at the press: a handler added meanwhile is above it and waits for the next press
         for (size_t index = _backHandlers.size(); index > 0 && !taken; --index) {
             Handler& handler = _backHandlers[index - 1];

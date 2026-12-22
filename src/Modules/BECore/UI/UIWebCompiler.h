@@ -28,10 +28,12 @@ namespace BECore {
      * | any element with `data-widget="progress"` | `UIProgressBar` (`data-bind`, `data-min`, `data-max`) |
      * | any element with `data-widget="pages"` | `UIPages` (`data-bind`; each child is a page and its `id` is the value that shows it) |
      * | any element with `data-widget="list"` | `UIListView` (`ui-virtual-list.md`): `data-bind`; its one element child is the item template |
-     * | any element with `data-widget="windows"` | `UIWindowLayer` (`ui-windows.md`), stretched unless placed: each child is a window and its `id` opens it; `-be-dim-color`, `data-dim-time`,
-     * `data-preview` | | `data-open`, `data-close` on a `button` or a plain element | a `UIWindowButtonComponent` | | `data-badge` on any element | a `UIBadgeComponent`
-     * (`data-badge-kind="dot\|count"`, `-be-badge-color`) | | `data-counter` on an element with a text, also an empty one | a `UICounterComponent` beside the `UITextComponent` (`data-counter-time` in
-     * seconds is its `duration`) | | a container with `overflow: auto` or `scroll` | `UIScrollView` (`ui-scroll.md`); `-be-scroll-snap` is `snap`, `-be-scroll-bar` is `scrollBar` | | `id` | `name` |
+     * | any element with `data-widget="windows"` | `UIWindowLayer` (`ui-windows.md`), stretched unless placed: each child is a window, by its `id`; `-be-dim-color`, `data-dim-time`, `data-preview` |
+     * | `data-open`, `data-close` on a `button` or a plain element | a `UIWindowButtonComponent` |
+     * | `data-badge` on any element | a `UIBadgeComponent` (`data-badge-kind="dot\|count"`, `-be-badge-color`) |
+     * | `data-counter` on an element with a text, also an empty one | a `UICounterComponent` beside the `UITextComponent` (`data-counter-time` in seconds is its `duration`) |
+     * | a container with `overflow: auto` or `scroll` | `UIScrollView` (`ui-scroll.md`); `-be-scroll-snap` is `snap`, `-be-scroll-bar` is `scrollBar` |
+     * | `id` | `name` |
      *
      * Styles come from `<style>`, `<link rel="stylesheet" href>` (read through the loader function) and `style=""`, in the order of the document, and the cascade is the CSS one: specificity (ids,
      * classes, tags), then source order,

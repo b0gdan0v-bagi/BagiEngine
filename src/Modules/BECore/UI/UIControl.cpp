@@ -1059,7 +1059,7 @@ namespace BECore {
                                              {"canvas", "string", false, "The scene node of the canvas, when the name is not unique"},
                                              {"index", "integer", false, "Looks for the name inside this item of a list"},
                                              {"at", "number", false, "The horizontal position inside the element, 0 to 1; sets a slider"}}});
-        service.DescribeMethod("ui_back", {"Presses Back as a phone does: closes the top window, else asks the app's Back handlers; never quits"});
+        service.DescribeMethod("ui_back", {"Presses Back as a phone does: leaves a text field, else closes the top window, else asks the app's Back handlers; never quits"});
         service.DescribeMethod("ui_type", {"Types into a text field as a person would: clicks the named one, else the one that has the focus",
                                            {{"name", "string", false, "The name of the field to click first"},
                                             {"canvas", "string", false, "The scene node of the canvas, when the name is not unique"},

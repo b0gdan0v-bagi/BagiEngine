@@ -18,7 +18,7 @@
 
 ## Back
 
-`DispatchBack()` has no position: it asks every handler's `OnBack()`, topmost first, until one answers `true` (default `false`). A canvas answers for the windows it shows (`.claude/rules/ui-windows.md`, "Back"). Its callers are `AppLifecycle::OfferBack()` and, for Escape, `SDLEventsProvider`; nothing raw is emitted when nobody takes it.
+`DispatchBack()` has no position: it asks every handler's `OnBack()`, topmost first, until one answers `true` (default `false`) or `BlocksBack()` (a modal canvas). A canvas answers for the windows it shows (`.claude/rules/ui-windows.md`, "Back"). Its callers are `AppLifecycle::OfferBack()` and, for Escape, `SDLEventsProvider`; nothing raw is emitted when nobody takes it.
 
 ## Capture and hover
 

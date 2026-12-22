@@ -14,7 +14,7 @@ When the person asks for one of these, say so and say what they do themselves. D
 ## The running app
 <!-- keywords: click, type, press, play, cannot type, app input, hear, sound -->
 
-- You can play(), step(), ui_click(), click_at(), ui_tree(), screenshot() and log_since(): you click the running app, see it and read its log. You cannot type into it or press a key: say what the person should type, and read the effect after they did.
+- You can play(), step(), ui_click(), ui_back(), click_at(), ui_tree(), screenshot() and log_since(): you click the running app, see it and read its log. You cannot type into it or press a key: say what the person should type, and read the effect after they did.
 - You cannot hear a sound: say which clip, bus and action you set and ask the person to listen.
 
 ## Making and changing things

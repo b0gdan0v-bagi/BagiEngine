@@ -474,4 +474,26 @@ namespace BECore::Tests {
         EXPECT_TRUE(Windows().Find("secret"_intern));
     }
 
+    TEST_F(UIWindowLayerTest, AModalCanvasWithNoWindowKeepsBackFromTheWindowsBelow) {
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kTwoCanvasesXml));
+        ASSERT_NO_FATAL_FAILURE(UseCanvas("Upper"_intern));
+        _canvas->_modal = true;
+        Windows().Open(kShop);
+        Draw();
+
+        EXPECT_FALSE(CoreManager::GetUIInput().DispatchBack());
+        EXPECT_TRUE(Windows().Find(kShop));
+
+        // Its own window still closes, and a hidden modal blocks nothing
+        Windows().Open(kAlert);
+        Draw();
+        EXPECT_TRUE(CoreManager::GetUIInput().DispatchBack());
+        EXPECT_FALSE(Windows().Find(kAlert));
+
+        _canvas->_visible = false;
+        Draw();
+        EXPECT_TRUE(CoreManager::GetUIInput().DispatchBack());
+        EXPECT_FALSE(Windows().Find(kShop));
+    }
+
 }  // namespace BECore::Tests

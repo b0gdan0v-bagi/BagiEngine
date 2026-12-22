@@ -45,7 +45,8 @@ namespace BECore {
         /// @return true when it was taken. A call from inside a handler does nothing and is false
         bool HandleBack();
 
-        /// Back without the quit: the UI first (`UIInput::DispatchBack`, a window that a canvas shows), then the handlers, newest first, until one takes it.
+        /// Back without the quit: a focused text field takes it and loses the focus; else the UI first (`UIInput::DispatchBack`, a window that a canvas shows),
+        /// then the handlers, newest first, until one takes it.
         /// @return true when it was taken; false also for a call from inside a handler
         bool OfferBack();
 

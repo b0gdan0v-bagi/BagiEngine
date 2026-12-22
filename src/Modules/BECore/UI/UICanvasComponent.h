@@ -69,7 +69,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _maxScale = 8.0f;
         BE_REFLECT_FIELD bool _useSafeArea = false;
         BE_REFLECT_FIELD bool _extendToOutput = false;  ///< SceneView only: bounds are the whole output in scene units, so the canvas also reaches the bars around the view (UICanvasScaler)
-        BE_REFLECT_FIELD bool _modal = false;           ///< while shown, no mouse event gets past this canvas
+        BE_REFLECT_FIELD bool _modal = false;           ///< while shown, no mouse event and no Back gets past this canvas
         BE_REFLECT_FIELD bool _visible = true;          ///< drawn and, with `inputEnabled`, takes input
         BE_REFLECT_FIELD bool _inputEnabled = true;
         BE_REFLECT_FIELD float _opacity = 1.0f;  ///< paint only: the tree and the popups are drawn at this alpha factor, 0..1; the tooltip plate is not faded
@@ -107,6 +107,7 @@ namespace BECore {
         bool OnMouseWheel(const SDL_MouseWheelEvent& event) override;
         /// Closes the topmost window that this canvas shows, while it takes input; during its show transition the Back is consumed and closes nothing
         bool OnBack() override;
+        [[nodiscard]] bool BlocksBack() const override;
         void OnPointerLeave(uint32_t which) override;
 
         /// The layout: the tree (`root`), the variants and the result of the last draw. After editing the tree or the variants call Invalidate()

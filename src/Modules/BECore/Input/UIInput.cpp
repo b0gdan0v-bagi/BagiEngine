@@ -193,7 +193,15 @@ namespace BECore {
         bool taken = false;
         for (size_t i = 0; i < _entries.size() && !taken; ++i) {
             IUIInputHandler* handler = _entries[i].handler;
-            taken = handler != nullptr && handler->OnBack();
+            if (handler == nullptr) {
+                continue;
+            }
+            // Asked before OnBack(), which may destroy the handler
+            const bool blocks = handler->BlocksBack();
+            taken = handler->OnBack();
+            if (blocks) {
+                break;
+            }
         }
         EndDispatch();
         return taken;

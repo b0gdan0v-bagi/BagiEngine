@@ -52,6 +52,11 @@ namespace BECore {
         virtual bool OnBack() {
             return false;
         }
+
+        /// True keeps a Back that this handler did not take from the handlers below, as a modal screen keeps the pointer from what it covers
+        [[nodiscard]] virtual bool BlocksBack() const {
+            return false;
+        }
     };
 
     /**
@@ -124,7 +129,8 @@ namespace BECore {
         bool DispatchMouseMotion(const SDL_MouseMotionEvent& event);
         bool DispatchMouseWheel(const SDL_MouseWheelEvent& event);
 
-        /// Asks the handlers for a Back, topmost first, wherever the pointer is; no event of SDLEvents follows one nobody took
+        /// Asks the handlers for a Back, topmost first, wherever the pointer is, down to the first that takes it or blocks it (`IUIInputHandler::BlocksBack`);
+        /// no event of SDLEvents follows one nobody took
         /// @return true when a handler took it
         bool DispatchBack();
 

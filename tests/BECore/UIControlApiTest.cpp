@@ -3227,6 +3227,23 @@ namespace BECore::Tests {
         ControlReply _tree;
     };
 
+    TEST_F(UIControlApiFieldTest, UiBackLeavesAFocusedFieldBeforeItAsksTheApp) {
+        uint32_t asked = 0;
+        const uint32_t handler = CoreManager::GetLifecycle().AddBackHandler([&asked] {
+            ++asked;
+            return true;
+        });
+        ASSERT_EQ(Type(R"({"name":"Name","text":"cd"})"), "abcd");
+
+        EXPECT_TRUE(BoolMember(Call("ui_back").Result(), "taken"));
+        EXPECT_EQ(asked, 0u);
+        EXPECT_FALSE(BoolMember(Field("Name"), "focused"));
+
+        EXPECT_TRUE(BoolMember(Call("ui_back").Result(), "taken"));
+        EXPECT_EQ(asked, 1u);
+        CoreManager::GetLifecycle().RemoveBackHandler(handler);
+    }
+
     TEST_F(UIControlApiFieldTest, ATreeSaysWhatAFieldHoldsAndWhereItsCaretIs) {
         CoreManager::GetUIVars().Set("uiApiName"_intern, "Зоя");
         CoreManager::GetUIVars().Set("uiApiHint"_intern, "here");

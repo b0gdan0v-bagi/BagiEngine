@@ -31,9 +31,9 @@ A window is an id. `Open(id)` puts it on top (an open one is raised), `Close(id)
 
 ## Back
 
-Android Back, Escape and `ui_back` close the top window: `UIInput::DispatchBack()` asks the handlers, topmost first, and a canvas that takes input closes the open window drawn over the others it shows (`UICanvasLayout::FindTopWindow`). So a window that no canvas shows never takes a Back and keeps its queued value, and a `modal` canvas with no window lets Back through to one below. While a canvas shows with its transition the Back is consumed and closes nothing.
+Android Back, Escape and `ui_back` close the top window: `UIInput::DispatchBack()` asks the handlers, topmost first, and a canvas that takes input closes the open window drawn over the others it shows (`UICanvasLayout::FindTopWindow`). So a window that no canvas shows never takes a Back and keeps its queued value. A shown `modal` canvas with no window to close stops the walk: the Back closes nothing below it and goes to the app's handlers. While a canvas shows with its transition the Back is consumed and closes nothing.
 
-- `AppLifecycle::OfferBack()` asks the UI before the app's Back handlers; `HandleBack()` also quits when nobody takes it, `ui_back` never does.
+- `AppLifecycle::OfferBack()` gives a focused text field the Back first (it loses the focus), then asks the UI before the app's Back handlers; `HandleBack()` also quits when nobody takes it, `ui_back` never does.
 - Escape asks the UI only, after a focused text field had it; one that closed a window is no `KeyDownEvent`.
 
 ## The layer
@@ -51,6 +51,6 @@ Android Back, Escape and `ui_back` close the top window: `UIInput::DispatchBack(
 - Each direct child is a window, its id the `name`; a closed one is hidden like the other pages of a `UIPages`, and an authored `visible="false"` (or a variant) still hides an open one. **The layer needs `anchor="Stretch"`**: the windows are laid out in its rect.
 - A window shows and hides with its own `UITransitionComponent`; while it hides it keeps its place in the draw order and takes no input.
 - **The dim** (`WindowDim`) is one element the layer owns, under the top shown window: it covers the canvas bounds, past the safe area, and takes the input of what is drawn before the layer and of the windows below. What is drawn after the layer stays live, so a HUD that must work over a window comes after it. `dimColor` may be a theme token; with no alpha it still takes the input.
-- What gets covered (`UICanvasLayout::IsCovered`) loses its held press, hover, tooltip, scroll gesture, open dropdown and text focus at the next draw.
+- What gets covered (`UICanvasLayout::IsCovered`) loses its held press, hover, tooltip, scroll gesture, open dropdown and text focus at the next draw. Only the windows of its own canvas cover it: a field focused on a lower canvas keeps the keyboard when a window opens on an upper one.
 - `preview` names a window that is shown while the scenes are edited and none of the layer is open: a closed window has no rect to see or to drag.
 - The layer is arranged with the variants of the canvas, so it does not work inside an item of a list.
