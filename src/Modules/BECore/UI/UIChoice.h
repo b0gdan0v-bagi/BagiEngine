@@ -21,7 +21,10 @@ namespace BECore {
         /// The value the option goes out with: the `value` of the clicker; empty for a non-option
         [[nodiscard]] PoolString GetValue(const UIElement& element);
 
-        /// The `UITextComponent` of the element or of its first descendant that has one (depth first, never into a descendant that has a clicker of its own); null when there is none
+        /// The element or its first descendant that has a `UITextComponent` (depth first, never into a descendant that has a clicker of its own); null when there is none
+        [[nodiscard]] const UIElement* FindCaptionElement(const UIElement& element);
+
+        /// The `UITextComponent` of FindCaptionElement(); null when there is none
         [[nodiscard]] const UITextComponent* FindCaption(const UIElement& element);
 
         /// The caption of the option: the `text` of FindCaption(); empty when there is none. The reference stays valid as long as the element and its tree do

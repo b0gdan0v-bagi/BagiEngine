@@ -394,6 +394,8 @@ def ui_tree() -> dict[str, Any]:
     placeholder and maxLength when set.
     A scroll view (type UIScrollView) has scroll: {axis, offset, maxOffset, contentExtent, viewExtent, moving, snap}; an element cut away whole by it
     has clipped: true. ui_click refuses such an element: turn wheel_at over the view, step and ask again.
+    Tab pages (type UIPages) have bind and selectedValue; the pages are its children, visible says which one shows. An element with a badge has badge:
+    {bind, count, kind}. One with a rolling counter has counter: {bind, rolling, target}, and its text is the number shown now.
     Not shown: the documents of RmlUi screens.
     """
     return session.call("ui_tree")

@@ -5,9 +5,11 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UICounterComponent.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UITooltip.h>
+#include <BECore/UI/UIVars.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
@@ -166,6 +168,41 @@ namespace BECore::Tests {
                 </children>
               </element>
               <element type="UIElement" name="Tail" width="240" height="400" color="70,100,70,255"/>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        // A tab bar with its pages, a badge of each kind and a counter on the shown page
+        constexpr const char* kMetaXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UISegmented" name="Bar" bind="steadyTab" x="20" y="20" width="300" height="56" direction="Horizontal">
+            <children>
+              <element type="UIElement" name="TabHeroes" flex="1" height="56" color="70,70,100,255">
+                <components><component type="UIInputClicker" action="SteadyTab" value="heroes"/><component type="UIBadgeComponent" bind="steadyBadge"/></components>
+              </element>
+              <element type="UIElement" name="TabShop" flex="1" height="56" color="70,70,100,255">
+                <components><component type="UIInputClicker" action="SteadyTab" value="shop"/><component type="UIBadgeComponent" bind="steadyBadge.shop" kind="Count"/></components>
+              </element>
+            </children>
+          </element>
+          <element type="UIPages" name="Pages" bind="steadyTab" x="20" y="100" width="400" height="200">
+            <children>
+              <element type="UIElement" name="heroes" x="0" y="0" width="400" height="200"/>
+              <element type="UIElement" name="shop" x="0" y="0" width="400" height="200">
+                <children>
+                  <element type="UIElement" name="Gold" x="10" y="10" width="300" height="40">
+                    <components><component type="UITextComponent" text="0"/><component type="UICounterComponent" bind="steadyGold" duration="60"/></components>
+                  </element>
+                </children>
+              </element>
             </children>
           </element>
         </elements>
@@ -391,6 +428,34 @@ namespace BECore::Tests {
         EXPECT_GT(list.GetOffset(), 0.0f);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, TabPagesBadgesAndACounterAllocateNothingInASteadyFrameAtRestOrRolling) {
+        CoreManager::GetTime().Reset();
+        UIVars& vars = CoreManager::GetUIVars();
+        vars.Set("steadyTab"_intern, "shop");
+        vars.Set("steadyBadge.shop.sword"_intern, 7);
+        vars.Set("steadyGold"_intern, 1000000);
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kMetaXml));
+        ASSERT_TRUE(_canvas);
+        const auto frame = [&](int) {
+            CoreManager::GetTime().Advance(kScrollFrame);
+            _manager->UpdateAll();
+            Draw();
+            FrameArena::Advance();  // a badge is a box mesh on the frame arena
+        };
+
+        const uint64_t resting = CountSteadyFrameAllocations(frame);
+        vars.Set("steadyGold"_intern, 2000000);  // as many digits all the way, so no text buffer grows
+        const uint64_t rolling = CountSteadyFrameAllocations(frame);
+
+        EXPECT_TRUE(El("heroes").rect.IsEmpty()) << "the shown page is the shop";
+        EXPECT_TRUE(ComponentOf<UICounterComponent>("Gold").IsRolling());
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(resting, 0u);
+            EXPECT_EQ(rolling, 0u);
         }
         CoreManager::GetTime().Reset();
     }
