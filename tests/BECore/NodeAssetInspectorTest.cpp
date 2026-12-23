@@ -990,6 +990,22 @@ namespace BECore::Tests {
         EXPECT_EQ(Inspector(kBoxFile).GetView().GetRoot()->GetLayer(), 2);
     }
 
+    TEST_F(NodeAssetInspectorTest, TheLayerTakesNoInputWhileTheFileDoesNotLoad) {
+        ASSERT_NO_FATAL_FAILURE(StartWindow());
+        Open(kBoxFile);
+        Enlarge(kBoxFile);
+        WriteFile(NodePath("Box"), "<node");
+        Run(EditorCommandIds::kAssetBrowserRescan);
+        ASSERT_FALSE(Inspector(kBoxFile).TakesSteps());
+        const uint64_t before = Inspector(kBoxFile).GetView().GetGeneration();
+
+        Click(kBoxFile, "+");
+
+        // A field that took the input would have its write refused, and the trees made again to take it off the screen
+        EXPECT_EQ(Inspector(kBoxFile).GetView().GetGeneration(), before);
+        EXPECT_EQ(Inspector(kBoxFile).GetView().GetRoot()->GetLayer(), 1);
+    }
+
     TEST_F(NodeAssetInspectorTest, ATransformShownInThreeDimensionsIsEditedAsTheSceneEditorEditsItAndSaves) {
         ASSERT_NO_FATAL_FAILURE(StartWindow());
         WriteFile(NodePath("Crate"), Replaced(Format(kNode, kContentVersion), R"(x="10" y="20")", R"(x="10" y="20" z="5")"));

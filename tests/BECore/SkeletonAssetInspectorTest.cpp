@@ -4,6 +4,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Skeleton2D/SkeletonResource.h>
 #include <BECore/SkeletonTest/SkeletonHeroData.h>
+#include <Common/AllocCheck.h>
 #include <Common/EvictProbe.h>
 #include <Common/Printers.h>
 #include <Widgets/AssetInspector/SkeletonAssetInspector.h>
@@ -186,6 +187,24 @@ namespace BECore::Tests {
         EXPECT_TRUE(Shows(kHand));
         EXPECT_EQ(_targets.alive, 1);
         EXPECT_GT(DrawnInAFrame().vertices, 0u);
+    }
+
+    TEST_F(SkeletonAssetInspectorTest, ASettledFrameWithAMissingSpriteAllocatesNothing) {
+        CoreManager::GetTextureLibrary().Remove(PoolString::Intern(kHand));
+        Open(kListed);
+        // The recording renderer allocates per call; the sprites stay bound without it
+        CoreManager::GetRendererManager().SetRenderer({});
+        Settle();
+        ASSERT_TRUE(Shows(kHand));
+        // The index keeps a record per item and is not what is measured
+        _index.Disarm();
+        Settle();
+
+        ExpectNoAllocations([&] {
+            for (int frame = 0; frame < kSteadyFrames; ++frame) {
+                Frame();
+            }
+        });
     }
 
     TEST_F(SkeletonAssetInspectorTest, ASkeletonThatDidNotLoadSaysSoAndShowsNoPicture) {

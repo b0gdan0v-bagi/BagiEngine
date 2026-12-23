@@ -140,10 +140,12 @@ namespace BECore {
         }
         bool changed = false;
         int32_t layer = node->GetLayer();
+        ImGui::BeginDisabled(!TakesSteps());
         if (ImGui::InputInt("Layer", &layer)) {
             node->SetLayer(layer);
             changed = true;
         }
+        ImGui::EndDisabled();
         ImGui::Separator();
         NodeComponentList list(*node, _labels, !TakesSteps(), changed);
         // Nothing is removable, so no removal is asked for
