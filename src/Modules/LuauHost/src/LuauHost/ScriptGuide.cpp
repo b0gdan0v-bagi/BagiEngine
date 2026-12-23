@@ -47,6 +47,22 @@ function input:axis(axis) end
             "`elements[0].children[0].name`. Call script_guide with `type` UIElement for the fields every element has.\n\n";
         constexpr StringView kElementComponentsHead = "\nComponents of an element (`components[i]`), with their fields:\n\n";
         constexpr StringView kComponentsHead = "\n### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n\n";
+        constexpr StringView kVarsHead = "\n### `bagi.vars`: the UI variables, which a `{name}` in a text and the `bind` of a control read\n\n";
+        /// The annotations of `bagi.vars`, the same bytes `tools/schema/schema_to_luals.py` writes
+        constexpr StringView kVarsLibrary = R"(---@class varslib
+bagi.vars = {}
+
+---The variable's text, else the default.
+---@param name string
+---@param default? any
+---@return any
+function bagi.vars.get(name, default) end
+
+---Writes the variable; nil removes it.
+---@param name string
+---@param value string|number|boolean|nil
+function bagi.vars.set(name, value) end
+)";
         /// A root has a type only while it resolves to an object, which the game's does not while the scene is edited
         constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IApp names the apps)";
         constexpr StringView kNoFields = "(no fields)";
@@ -360,6 +376,8 @@ function input:axis(axis) end
             Append(text, kInputHead);
             Append(text, kInputLibrary);
             text += "\nActions: {}\nAxes: {}\n"_format(NameList(actions), NameList(axes));
+            Append(text, kVarsHead);
+            Append(text, kVarsLibrary);
             if (types.contains(kCanvasType)) {
                 AppendElements(text, schema, types);
             }

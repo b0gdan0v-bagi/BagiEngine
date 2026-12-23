@@ -172,5 +172,32 @@
     <item component="UICanvasComponent" field="useSafeArea" text="Lays the content out inside the safe area of the display (Screen and SceneView only)." />
     <item component="UICanvasComponent" field="variants" text="Responsive variants: overrides of elements that apply while their condition holds for the size of the canvas." />
     <item component="UICanvasComponent" field="visible" text="Whether the canvas is drawn and, with input enabled, takes input. A change starts the transition." />
+    <item component="UISliderComponent" field="action" text="The ActionEvent a press and a drag emit, its value the number under the pointer as text, sent at each change of it while pressed. Empty: the slider does nothing." />
+    <item component="UISliderComponent" field="bind" text="The UI variable that holds the number the thumb stands at. The slider never writes it: a binding (ui.SetVar) or a script (bagi.vars.set) does, usually in answer to the action." />
+    <item component="UISliderComponent" field="fillColor" text="The colour of the track before the thumb; transparent is a green." />
+    <item component="UISliderComponent" field="maxValue" text="The number at the right end of the track." />
+    <item component="UISliderComponent" field="minValue" text="The number at the left end of the track, also what an unset or malformed variable stands for." />
+    <item component="UISliderComponent" field="partShape" text="Round makes the track a pill and the thumb a circle; Square draws plain rectangles." />
+    <item component="UISliderComponent" field="step" text="The grid a value is snapped to, counted from Min Value; 0 is continuous." />
+    <item component="UISliderComponent" field="thumbColor" text="The colour of the thumb; transparent is a near white." />
+    <item component="UISliderComponent" field="trackColor" text="The colour of the whole track; transparent is a translucent white." />
+    <item component="UITextFieldComponent" field="action" text="The ActionEvent sent when the person presses Enter, with an empty value: read the variable of Bind for the text." />
+    <item component="UITextFieldComponent" field="allowed" text="Not empty: only these characters can be typed, on top of Filter." />
+    <item component="UITextFieldComponent" field="bind" text="The UI variable that holds the text. The field writes it itself at every edit, so a text shows it as {name} and a script reads it with bagi.vars.get. Empty: the field keeps the text itself." />
+    <item component="UITextFieldComponent" field="caretColor" text="The colour of the caret; transparent is Text Color." />
+    <item component="UITextFieldComponent" field="filter" text="Which characters can be typed: Any, Digits, Latin (Latin letters) or LatinDigits (both)." />
+    <item component="UITextFieldComponent" field="focusColor" text="The frame of the edited field; transparent is a fainter caret colour." />
+    <item component="UITextFieldComponent" field="font" text="A font file; empty takes the face of Font Family and Font Weight." />
+    <item component="UITextFieldComponent" field="fontFamily" text="A family of the families table of TextConfig.xml; empty is its default family." />
+    <item component="UITextFieldComponent" field="fontWeight" text="The weight of the face: 400 is regular, 700 bold." />
+    <item component="UITextFieldComponent" field="maxLength" text="The most characters an edit makes the text; 0 leaves only the limit of the engine." />
+    <item component="UITextFieldComponent" field="placeholder" text="Shown while the text is empty; may hold {#key} and {var}." />
+    <item component="UITextFieldComponent" field="placeholderColor" text="The colour of the placeholder; transparent is a fainter Text Color." />
+    <item component="UITextFieldComponent" field="selectionColor" text="The colour behind the selected text; transparent is a translucent blue." />
+    <item component="UITextFieldComponent" field="textColor" text="The colour of the text; its size is the Font Size of the element's style." />
+    <item component="UIToggleComponent" field="action" text="The ActionEvent a click emits, its value the state the click asks for: On Value or Off Value. Empty: a click does nothing." />
+    <item component="UIToggleComponent" field="bind" text="The UI variable that says whether the toggle is on (it equals On Value). The toggle never writes it: a binding (ui.SetVar) or a script (bagi.vars.set) does, usually in answer to the action." />
+    <item component="UIToggleComponent" field="offValue" text="The value a click on an on toggle asks for." />
+    <item component="UIToggleComponent" field="onValue" text="The value of the variable that means on." />
   </entries>
 </root>

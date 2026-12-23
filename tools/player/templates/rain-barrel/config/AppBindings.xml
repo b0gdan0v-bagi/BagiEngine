@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Bindings>
-  <context app="ProjectGame"/>
+  <context ui="BindingUi" app="ProjectGame"/>
 </Bindings>

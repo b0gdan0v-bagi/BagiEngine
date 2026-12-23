@@ -3,13 +3,14 @@
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
 sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never
 into the checkout, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script included, with
-the script guide of that program), an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused file
+the script guide of that program), the settings screen recipe of the topic `scripts` on a new project, an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused file
 deleted), a new project of every game template played and one made through the editor's "New app" dialog. No session leaves
 a Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import argparse
 import ast
+import json
 import os
 import re
 import shutil
@@ -40,6 +41,7 @@ RECIPE_BINDINGS = ENGINE_DIR / "tools" / "control" / "guide" / "project-bindings
 EDITED_WIDTH = 1000  # a referenceWidth that neither scene file holds
 SPRITE_LIBRARY = Path("config") / "TextureLibrary.xml"
 PICTURE = ENGINE_DIR / "tools" / "demo" / "assets" / "textures" / "demo_grade_lut.png"  # any picture outside the new project
+SETTINGS_SCRIPT = "assets/scripts/settings.luau"
 PUSH_SCRIPT = "assets/scripts/push.luau"
 PUSH_SOURCE = """local Push = {}
 
@@ -312,6 +314,62 @@ def check_recipe(client: BagiControlClient, project: Path, calls: list[tuple[str
     check_script_guide(client)
 
 
+def recipe_block(recipe: str, language: str) -> str:
+    """The code block of a recipe of the guide topic `scripts`, so what runs here is the text an agent reads."""
+    block = re.search(rf"^```{language}\n(.*?)^```", bagi_guide.read("scripts", bagi_guide.LOCAL, recipe), re.DOTALL | re.MULTILINE)
+    check(block is not None, f"the recipe {recipe} has no {language} block")
+    return block[1]
+
+
+def shown(client: BagiControlClient, element: str) -> dict:
+    client.call("step", {"frames": 2})
+    tree = client.call("ui_tree")
+    found = find_ui_element(tree, element)
+    check(found is not None, f"ui_tree does not show {element}: {tree}")
+    return found
+
+
+def check_settings(client: BagiControlClient, project: Path) -> None:
+    """The two settings screen recipes of the topic `scripts` on a new project, and a rule that calls `ui`."""
+    before = checkout_files()
+    canvas = {"node": "Screen", "component": "UICanvasComponent", "path": "elements"}
+    for entry in json.loads(recipe_block("a-settings-screen-the-controls", "json")):
+        client.call("scene_list_insert", {**canvas, "value": entry})
+    written = client.call("script_write", {"path": SETTINGS_SCRIPT, "text": recipe_block("a-settings-screen-the-script", "luau")})
+    check("error" not in written, f"script_write answered {written}")
+    client.call("scene_add_component", {"node": "Screen", "type": "ScriptComponent"})
+    client.call("scene_set", {"node": "Screen", "component": "ScriptComponent", "path": "script", "value": SETTINGS_SCRIPT})
+    checked = client.call("content_validate")
+    check(not checked["errors"] and not checked["warnings"], f"content_validate of the settings screen: {checked}")
+    client.call("scene_save")
+
+    client.call("doc_open", {"path": BINDINGS_FILE})
+    rule = {"id": "OnName", "on": "ActionEvent", "when": "event.action == 'SaveName'", "call": "ui.SetVar", "args": "'saved', 'yes'"}
+    client.call("doc_list_insert", {"document": f"config:{Path(BINDINGS_FILE).stem}", "path": "bindings", "value": rule})
+    client.call("doc_save", {"document": f"config:{Path(BINDINGS_FILE).stem}"})
+
+    client.call("play")
+    check(shown(client, "Sound")["checked"] is True, "the script did not turn the sound on")
+    for expected in (False, True):
+        client.call("ui_click", {"name": "Sound"})
+        sound = shown(client, "Sound")
+        check(sound["checked"] is expected, f"a click did not flip the toggle to {expected}: {sound}")
+
+    check(abs(shown(client, "Volume")["fraction"] - 0.7) < 0.01, "the script did not set the volume")
+    client.call("ui_click", {"name": "Volume", "at": 0.2})
+    moved = shown(client, "Volume")["fraction"]
+    check(moved < 0.5 and shown(client, "Volume")["fraction"] == moved, f"the slider did not move and stay: {moved}")
+
+    client.call("ui_type", {"name": "NameField", "text": "Ada", "keys": ["Enter"]})
+    greeting = shown(client, "Greeting")
+    check(greeting["text"] == "Hello, Ada!", f"the label does not greet: {greeting}")
+    error = node_value(client, "Screen", "ScriptComponent", "error")
+    check(error == "", f"the settings script failed: {error}")
+    client.call("stop")
+    check_checkout_unchanged(before, "the settings screen")
+    check_clean_log(client)
+
+
 def check_new_project(client: BagiControlClient, project: Path) -> None:
     """What an agent does to make a 2D game in a project that has nothing yet, with no file written by hand."""
     before = checkout_files()
@@ -520,6 +578,9 @@ def main() -> int:
         fresh = work / "new-2d"
         create_project(fresh, "New 2D")
 
+        settings = work / "settings"
+        create_project(settings, "Settings")
+
         editor = ["--manual-clock", "--editor"]
         games = [template for template in template_ids() if template != "empty"]
         if set(games) != set(TEMPLATE_GAMES):
@@ -537,6 +598,7 @@ def main() -> int:
             ("save", [*editor, f"--project={saved}"], lambda client, headless: check_save(client, saved, "Screen")),
             ("first save", [*editor, f"--project={bare}"], lambda client, headless: check_save(client, bare, "Message")),
             ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),
+            ("settings recipe", [*editor, f"--project={settings}"], lambda client, headless: check_settings(client, settings)),
             ("new 2D project", [*editor, f"--project={fresh}"], lambda client, headless: check_new_project(client, fresh)),
             ("older project", [*editor, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals)),
             ("new app dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_app(client, work / "from-dialog")),

@@ -1,7 +1,9 @@
 #pragma once
 
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Scripting/IScriptHost.h>
+#include <BECore/Scripting/ScriptHost.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
@@ -18,6 +20,8 @@ namespace BECore {
      * Every Lua function of it is `Shell` around a member that returns the number of its results, or `kRaise` with the message
      * pushed. The VM is built with `LUA_USE_LONGJMP`, so `lua_error` jumps over destructors: only the shell, which holds nothing,
      * raises.
+     *
+     * The table `bagi.vars` is over `CoreManager::GetUIVars()`.
      */
     class LuauBinding {
     public:
@@ -89,6 +93,11 @@ namespace BECore {
         /// Pushes what the instance host answers, `nil` for none
         int PushComponent(lua_State* state, Optional<StringView> path, StringView type);
 
+        /// `bagi.vars.get(name, default)`
+        int VarsGet(lua_State* state);
+        /// `bagi.vars.set(name, value)`
+        int VarsSet(lua_State* state);
+
         /// The result of a function that returns @p value
         int Push(lua_State* state, const ScriptValue& value);
         TypeMembers& MembersOf(lua_State* state, const TypeInfo& type);
@@ -104,6 +113,8 @@ namespace BECore {
         Vector<uint32_t> _generations;
         int _objects = 0;
         int _metatable = 0;
+        /// The names `bagi.vars.set` may still add to the pool, which never frees
+        InternBudget _varNames{ScriptHost::kMaxInternedBytes};
     };
 
 }  // namespace BECore

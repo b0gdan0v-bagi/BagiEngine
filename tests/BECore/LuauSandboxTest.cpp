@@ -25,7 +25,7 @@ namespace BECore::Tests {
                 _G = "", _VERSION = "", assert = "", error = "", gcinfo = "", getfenv = "", getmetatable = "", ipairs = "", newproxy = "",
                 next = "", pairs = "", pcall = "", print = "", rawequal = "", rawget = "", rawlen = "", rawset = "", select = "", setfenv = "",
                 setmetatable = "", tonumber = "", tostring = "", type = "", typeof = "", unpack = "", xpcall = "",
-                bagi = "get root set",
+                bagi = "get root set vars",
                 input = "axis down",
                 bit32 = "arshift band bnot bor btest bxor byteswap countlz countrz extract lrotate lshift replace rrotate rshift",
                 buffer = "copy create fill fromstring len readbits readf32 readf64 readi16 readi32 readi8 readstring readu16 readu32 readu8 tostring writebits writef32 writef64 writei16 writei32 writei8 writestring writeu16 writeu32 writeu8",
@@ -94,6 +94,8 @@ namespace BECore::Tests {
             refused(function() string.find = nil end)
             refused(function() math.pi = 3 end)
             refused(function() bagi.root = nil end)
+            refused(function() bagi.vars.set = nil end)
+            refused(function() bagi.vars.mine = 1 end)
             refused(function() input.down = nil end)
             refused(function() rawset(table, "mine", 1) end)
             refused(function() setmetatable(string, {}) end)

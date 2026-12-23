@@ -49,6 +49,18 @@ A button sends `ActionEvent`, and `event.action` is the action name the button w
 
 A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe.
 
+## UI variables
+<!-- keywords: bagi.vars, variables, text field, toggle, slider, bind -->
+
+A text on the screen shows `{name}` and a control holds `bind="name"`: both read a UI variable, which a script reads and writes.
+
+```lua
+local name = bagi.vars.get("name", "")     -- the default when nobody set it, else nil
+bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil removes
+```
+
+A value is a text: `get` gives `"true"` or `"7.5"`, so compare with a text or use `tonumber`. A text field writes its variable itself; a toggle and a slider only show it, so answer their `ActionEvent` with `bagi.vars.set(..., event.value)`. A variable lasts until Play stops.
+
 ## Keyboard input
 <!-- keywords: keyboard, key, gamepad, stick, input:down, input:axis, InputActions, move with arrows -->
 
@@ -99,6 +111,20 @@ An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/
 ```
 
 A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is skipped with an error in the log.
+
+## A settings screen: the controls
+<!-- keywords: settings screen, toggle, slider, text field, name field, options menu -->
+
+A name field, a sound toggle, a volume slider and a greeting, as elements of the canvas on the node `Screen`. Add each entry of the list with `scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", value=...)`. Where that tool takes no `value`, add the entries to `elements` of the canvas in the snapshot of `scene_snapshot(node="Screen")` and give it to `scene_put`. The script of the next recipe stores what the toggle and the slider ask for.
+
+<!-- include: tools/control/guide/settings-screen.json -->
+
+## A settings screen: the script
+<!-- keywords: settings script, SetSound, SetVolume, SaveName, default values -->
+
+Write it with `script_write(path="assets/scripts/settings.luau", text=...)`, add a `ScriptComponent` to the node `Screen` and set its `script` to that path. A toggle and a slider send the value the person asks for and keep none; the text field writes `name` itself. The values last until Play stops.
+
+<!-- include: tools/control/guide/settings-screen.luau -->
 
 ## A worked mechanic
 <!-- keywords: worked example, mechanic, write a luau script, clicker, score -->

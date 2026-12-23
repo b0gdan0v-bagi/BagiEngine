@@ -157,11 +157,11 @@ def _compose(topic: str, profile: str) -> str:
     served = topics(profile)
     if topic not in served:
         raise GuideError(f"there is no guide topic '{topic}'; the topics are: {', '.join(served)}")
-    parts = [_load(GUIDE_DIR / f"{topic}.md")]
+    parts = [load(GUIDE_DIR / f"{topic}.md")]
     endings = [path for path in (GUIDE_DIR / f"{topic}.{ending}.md" for ending in _ENDINGS[profile]) if path.is_file()]
     if profile in _FIRST_ENDING_ONLY:
         endings = endings[:1]
-    parts.extend(_load(path) for path in endings)
+    parts.extend(load(path) for path in endings)
     if topic == "errors":
         parts.append(_hint_list(profile))
     if topic == "start":
@@ -240,7 +240,8 @@ def built_apps(root: Path) -> dict[str, list[str]]:
     return {preset: sorted(names) for preset, names in sorted(found.items())}
 
 
-def _load(path: Path) -> str:
+def load(path: Path) -> str:
+    """The text of one file of the guide, its includes resolved and its keyword lines kept."""
     return _INCLUDE.sub(_include, path.read_text(encoding="utf-8")).strip()
 
 

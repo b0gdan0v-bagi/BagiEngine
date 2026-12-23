@@ -101,6 +101,21 @@ function input:down(action) end
 function input:axis(axis) end
 """
 
+VARS_LIBRARY = """---@class varslib
+bagi.vars = {}
+
+---The variable's text, else the default.
+---@param name string
+---@param default? any
+---@return any
+function bagi.vars.get(name, default) end
+
+---Writes the variable; nil removes it.
+---@param name string
+---@param value string|number|boolean|nil
+function bagi.vars.set(name, value) end
+"""
+
 BAGI_ROOT_DOC = "---The object of a root of the control API; it follows the root (a restarted app is the new app).\n"
 
 BAGI_ACCESS = """---A field, or a path with indexes and keys such as "items[2].name".
@@ -255,6 +270,7 @@ def build_stubs(schema: dict[str, Any]) -> str:
     blocks = [HEADER, VECTOR_LIBRARY, INPUT_LIBRARY, math_classes(), SCRIPT_SELF]
     blocks += [class_block(types[name], types) for name in sorted(types)]
     blocks.append(bagi_library(schema.get("roots", []), types))
+    blocks.append(VARS_LIBRARY)
     return "\n".join(blocks)
 
 
