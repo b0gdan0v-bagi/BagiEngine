@@ -16,8 +16,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kParentParam = "parent";
-
         /// What the handlers of one registration share
         struct StructureSource : RefCounted {
             StructureSource(SceneProvider provider, SceneAuthoringProvider authoringProvider, SceneEditHistory& edits)
@@ -60,38 +58,6 @@ namespace BECore {
             return static_cast<size_t>(*index);
         }
 
-        /// The member `parent`: no ref for the scene root, which `null` names, and an absent member too unless it is @p required
-        std::expected<Optional<SceneNodeRef>, ControlError> ReadParent(JsonView params, bool required) {
-            const Optional<JsonView> member = FindParam(params, kParentParam);
-            if (!member && required) {
-                return BadParams(Format("'{}' has to name a node, or be null for the scene root", kParentParam));
-            }
-            if (!member || member->IsNull()) {
-                return Optional<SceneNodeRef>{};
-            }
-            auto ref = RequireParamNode(params, kParentParam);
-            if (!ref) {
-                return std::unexpected(std::move(ref.error()));
-            }
-            return Optional<SceneNodeRef>{std::move(*ref)};
-        }
-
-        std::expected<NamedSceneNode, ControlError> RequireParent(Scene& scene, Optional<SceneNodeRef> ref) {
-            if (!ref) {
-                return NamedSceneNode{&scene.GetRootNode(), scene.GetRootNode().GetRuntimeId(), {}};
-            }
-            return RequireSceneNode(scene, std::move(*ref), kParentParam);
-        }
-
-        /// The segments of the path of @p node: 0 for the root
-        size_t DepthOf(const SceneNode& node) {
-            size_t depth = 0;
-            for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
-                ++depth;
-            }
-            return depth;
-        }
-
         /// The levels of the subtree of @p node: 1 for a leaf
         size_t HeightOf(const SceneNode& node) {
             size_t below = 0;
@@ -99,14 +65,6 @@ namespace BECore {
                 below = eastl::max(below, HeightOf(*child));
             }
             return below + 1;
-        }
-
-        /// A tree deeper than a path names is out of reach of the requests, and the walks of a tree recurse once per level
-        std::expected<void, ControlError> RequireDepth(const SceneNode& parent, size_t height) {
-            if (DepthOf(parent) + height > SceneNodePathLimits::kMaxSegments) {
-                return BadParams(Format("the tree would be deeper than the {} levels a path names", SceneNodePathLimits::kMaxSegments));
-            }
-            return {};
         }
 
         void ReplyNode(ControlCall& call, uint64_t id, StringView path) {
@@ -130,7 +88,7 @@ namespace BECore {
                 call.Fail(name.error());
                 return;
             }
-            auto parentRef = ReadParent(call.Params(), /*required=*/false);
+            auto parentRef = ReadParamParent(call.Params());
             if (!parentRef) {
                 call.Fail(parentRef.error());
                 return;
@@ -145,7 +103,7 @@ namespace BECore {
                 call.Fail(scene.error());
                 return;
             }
-            const auto parent = RequireParent(**scene, std::move(*parentRef));
+            const auto parent = RequireParentNode(**scene, std::move(*parentRef));
             if (!parent) {
                 call.Fail(parent.error());
                 return;
@@ -209,7 +167,7 @@ namespace BECore {
                 return;
             }
             // An omitted parent must not send a node to the top level
-            auto parentRef = ReadParent(call.Params(), /*required=*/true);
+            auto parentRef = ReadParamParent(call.Params(), /*required=*/true);
             if (!parentRef) {
                 call.Fail(parentRef.error());
                 return;
@@ -229,7 +187,7 @@ namespace BECore {
                 call.Fail(named.error());
                 return;
             }
-            const auto parent = RequireParent(**scene, std::move(*parentRef));
+            const auto parent = RequireParentNode(**scene, std::move(*parentRef));
             if (!parent) {
                 call.Fail(parent.error());
                 return;

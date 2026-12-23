@@ -60,6 +60,7 @@
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlFind.h>
 #include <BECore/Scene/SceneControlGroup.h>
+#include <BECore/Scene/SceneControlImport.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -258,6 +259,7 @@ namespace BECore {
         RegisterSceneStructureControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
         RegisterSceneComponentsControl(*_controlService, activeScene, *_sceneEditHistory);
         RegisterSceneListsControl(*_controlService, activeScene, *_sceneEditHistory, authoring);
+        RegisterSceneImportControl(*_controlService, activeScene, authoring, *_sceneEditHistory, *_fileSystem);
         const auto editorRuns = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
         RegisterSceneUndoControl(*_controlService, activeScene, *_sceneEditHistory, {_contentDocuments.get(), _editorDocuments.get(), editorRuns});
         RegisterSceneGroupControl(*_controlService, activeScene, *_sceneEditHistory);

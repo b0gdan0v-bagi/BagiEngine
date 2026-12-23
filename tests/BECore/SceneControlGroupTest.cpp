@@ -14,6 +14,7 @@
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlGroup.h>
+#include <BECore/Scene/SceneControlImport.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -88,6 +89,7 @@ namespace BECore::Tests {
                 RegisterSceneStructureControl(_service, provider, [] { return false; }, _history);
                 RegisterSceneComponentsControl(_service, provider, _history);
                 RegisterSceneListsControl(_service, provider, _history);
+                RegisterSceneImportControl(_service, provider, [] { return false; }, _history, CoreManager::GetFileSystem());
                 RegisterSceneUndoControl(_service, provider, _history, {&_documents, &_panels, [] { return true; }});
                 RegisterSceneGroupControl(_service, provider, _history);
                 _configHandle = _documents.Add(_configs);
@@ -341,9 +343,24 @@ namespace BECore::Tests {
 
     TEST_F(SceneControlGroupTest, AnotherClientsWriteIsRefusedWhateverTheMethodAndChangesNothingWhileTheOwnersGoIn) {
         // Every name of the gate's list must be a registered method, or the call below is unknown_method
-        const StringView writes[] = {
-            "scene_set",         "scene_set_node", "scene_add_node", "scene_remove_node", "scene_move_node", "scene_rename_node", "scene_add_component", "scene_remove_component", "scene_list_insert",
-            "scene_list_remove", "scene_put",      "doc_set",        "doc_put",           "doc_list_insert", "doc_list_remove",   "artgen_accept",       "scene_duplicate_node"};
+        const StringView writes[] = {"scene_set",
+                                     "scene_set_node",
+                                     "scene_add_node",
+                                     "scene_remove_node",
+                                     "scene_move_node",
+                                     "scene_rename_node",
+                                     "scene_add_component",
+                                     "scene_remove_component",
+                                     "scene_list_insert",
+                                     "scene_list_remove",
+                                     "scene_put",
+                                     "doc_set",
+                                     "doc_put",
+                                     "doc_list_insert",
+                                     "doc_list_remove",
+                                     "artgen_accept",
+                                     "scene_duplicate_node",
+                                     "scene_import_layout"};
         _history.MarkSaved();
         ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
         ExpectOk(_alpha, "scene_set_node", R"({"node":"Thing","layer":3})");
