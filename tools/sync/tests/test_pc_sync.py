@@ -264,14 +264,13 @@ def test_advance_refuses_a_main_with_commits_the_pc_branch_lacks(rig, capsys):
     assert code == 2 and "merge main into" in rows[APP]["problem"]
 
 
-def test_advance_tags_mains_version_on_the_commit_that_set_it(rig, capsys):
+def test_advance_tags_mains_version_on_the_tip_of_main(rig, capsys):
     rig.adopt(capsys)
-    bumped = bump(rig.engine, 2)
-    commit(rig.engine, "after-the-bump")
-    bump(rig.engine, 2, "a comment of the header, same version")
+    bump(rig.engine, 2)
+    tip = commit(rig.engine, "after-the-bump")
     code, rows = rig.rows(capsys, "advance")
     assert code == 0 and rows["engine"]["tag"] == "v0.2.0" and rows["engine"]["tag_made"]
-    assert git(rig.engine, "rev-parse", "v0.2.0^{commit}") == bumped
+    assert git(rig.engine, "rev-parse", "v0.2.0^{commit}") == tip == git(rig.engine, "rev-parse", "main")
     assert git(rig.engine, "cat-file", "-t", "v0.2.0") == "tag"  # annotated
     commit(rig.engine, "no-version-change")
     code, rows = rig.rows(capsys, "advance")
@@ -283,6 +282,44 @@ def test_advance_tags_mains_version_on_the_commit_that_set_it(rig, capsys):
     rig.rows(capsys, "advance")
     assert pc_sync.tags(rig.engine) == ["v1.0.0", "v0.10.0", "v0.2.0"]
     assert git(rig.engine, "rev-parse", "v1.0.0^{commit}") == released
+
+
+def test_a_new_tag_holds_a_branch_merged_after_the_bump(rig, capsys):
+    rig.adopt(capsys)
+    git(rig.engine, "switch", "-q", "-c", "app-work")
+    work = commit(rig.engine, "app-work")
+    git(rig.engine, "switch", "-q", PC)
+    bump(rig.engine, 2)
+    git(rig.engine, "merge", "-q", "--no-ff", "-m", "Merge the app branch", "app-work")
+    code, _ = rig.rows(capsys, "advance")
+    assert code == 0 and pc_sync.is_ancestor(rig.engine, work, "v0.2.0")
+
+
+def test_advance_does_not_make_a_tag_origin_has(rig, capsys):
+    rig.adopt(capsys)
+    bump(rig.engine_seed, 2)
+    git(rig.engine_seed, "push", "-q", "origin", "main")
+    rig.rows(capsys, "fetch")
+    git(rig.engine_seed, "tag", "-a", "v0.2.0", "-m", "v0.2.0")
+    git(rig.engine_seed, "push", "-q", "origin", "v0.2.0")  # after its commit was fetched: the next fetch still brings it
+    rig.rows(capsys, "fetch")
+    git(rig.engine, "merge", "-q", "origin/main")
+    commit(rig.engine, "pc-work")
+    code, rows = rig.rows(capsys, "advance")
+    assert code == 0 and rows["engine"]["moved"] and rows["engine"]["tag"] == "v0.2.0" and not rows["engine"]["tag_made"]
+    assert git(rig.engine, "rev-parse", "v0.2.0") == git(rig.engine_seed, "rev-parse", "v0.2.0")
+
+
+def test_a_version_of_origins_main_without_a_tag_is_tagged_there(rig, capsys):
+    rig.adopt(capsys)
+    bump(rig.engine_seed, 2)
+    released = commit(rig.engine_seed, "released-by-another-pc")
+    git(rig.engine_seed, "push", "-q", "origin", "main")
+    rig.rows(capsys, "fetch")
+    git(rig.engine, "merge", "-q", "origin/main")
+    commit(rig.engine, "pc-work")
+    code, rows = rig.rows(capsys, "advance")
+    assert code == 0 and rows["engine"]["tag_made"] and git(rig.engine, "rev-parse", "v0.2.0^{commit}") == released
 
 
 def test_pushes_names_main_its_tags_and_the_pc_branch_ahead_of_origin(rig, capsys):
