@@ -10,6 +10,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIChartComponent.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UICounterComponent.h>
 #include <BECore/UI/UIImageComponent.h>
@@ -817,6 +818,44 @@ namespace BECore::Tests {
         const auto toggle = New<UIToggleComponent>();
         EXPECT_TRUE(toggle->MakesInteractive());
         EXPECT_FALSE(New<UISwitchComponent>()->MakesInteractive());
+    }
+
+    TEST_F(UIComponentTest, TheChartComponentWithItsSeriesComesFromAFileAndSavesBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="Census"><components><component type="UIChartComponent" yMin="0" xMax="12.5" grid="false" axisColor="@line" gridColor="1,2,3,255"><series><item data="foxes" label="Foxes" color="4,5,6,255" mode="Both" width="3"/><item data="rabbits"/></series></component></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UIChartComponent* chart = loaded->GetComponent<UIChartComponent>();
+        ASSERT_NE(chart, nullptr);
+        ASSERT_EQ(chart->series.size(), 2u);
+        EXPECT_EQ(chart->series[0].data, "foxes"_intern);
+        EXPECT_EQ(chart->series[0].label, "Foxes");
+        EXPECT_EQ(chart->series[0].mode, UIChartMode::Both);
+        EXPECT_EQ(chart->series[0].width, 3.0f);
+        EXPECT_EQ(chart->series[1].mode, UIChartMode::Line);
+        EXPECT_EQ(chart->yMin, Optional<double>(0.0));
+        EXPECT_EQ(chart->xMax, Optional<double>(12.5));
+        EXPECT_FALSE(chart->xMin.has_value());
+        EXPECT_FALSE(chart->grid);
+        EXPECT_EQ(chart->axisColor.token, "line"_intern);
+
+        const String saved = ElementToXml(*loaded);
+        EXPECT_EQ(saved.find("xMin"), String::npos) << saved.c_str();
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+        EXPECT_TRUE(reloaded->GetComponent<UIChartComponent>()->series == chart->series);
     }
 
     TEST_F(UIComponentTest, TheBadgeComponentComesFromAFileAndSavesBack) {
