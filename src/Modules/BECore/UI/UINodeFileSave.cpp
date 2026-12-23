@@ -13,12 +13,16 @@ namespace BECore {
 
         constexpr StringView kCanvasTypeName = "UICanvasComponent";
 
+        const UICanvasComponent* AsCanvas(const IComponent& component) {
+            return component.GetTypeMeta().typeName == kCanvasTypeName ? static_cast<const UICanvasComponent*>(&component) : nullptr;
+        }
+
         /// The canvases of @p node in the order of the node's components: their position here is the ordinal of the `<component>` in the node file
         Vector<const UICanvasComponent*> CanvasesOf(const SceneNode& node) {
             Vector<const UICanvasComponent*> canvases;
             for (const auto& component : node.GetComponents()) {
-                if (component->GetTypeMeta().typeName == kCanvasTypeName) {
-                    canvases.push_back(static_cast<const UICanvasComponent*>(component.Get()));
+                if (const UICanvasComponent* const canvas = AsCanvas(*component)) {
+                    canvases.push_back(canvas);
                 }
             }
             return canvases;
@@ -37,18 +41,8 @@ namespace BECore {
             return Format("UI '{}/{}'", node.GetName().ToStringView(), element.name.ToStringView());
         }
 
-        size_t CountEdited(const SceneNode& node, Span<const IntrusivePtr<UIElement>> edited) {
-            size_t count = 0;
-            for (const UICanvasComponent* canvas : CanvasesOf(node)) {
-                for (const auto& element : edited) {
-                    count += TreeHolds(*canvas->GetLayout().root, *element) ? 1 : 0;
-                }
-            }
-            return count;
-        }
-
         bool HoldsEditedElement(const SceneNode& node, Span<const IntrusivePtr<UIElement>> edited) {
-            return CountEdited(node, edited) > 0;
+            return CountEditedElements(node, edited) > 0;
         }
 
         void CollectNodes(SceneNode& node, Vector<SceneNode*>& out) {
@@ -58,10 +52,10 @@ namespace BECore {
             }
         }
 
-        size_t CountWithSourceRef(const Vector<SceneNode*>& nodes, PoolString ref) {
+        size_t CountInstancesBelow(const SceneNode& node, PoolString ref) {
             size_t count = 0;
-            for (const SceneNode* node : nodes) {
-                count += node->GetSourceRef() == ref ? 1 : 0;
+            for (const auto& child : node.GetChildren()) {
+                count += (child->GetSourceRef() == ref ? 1 : 0) + CountInstancesBelow(*child, ref);
             }
             return count;
         }
@@ -123,14 +117,24 @@ namespace BECore {
         return patched != fileText;
     }
 
+    // The inspector asks both counts in every drawn frame, so neither collects a list
+
     size_t CountEditedElements(const SceneNode& node, Span<const IntrusivePtr<UIElement>> edited) {
-        return CountEdited(node, edited);
+        size_t count = 0;
+        for (const auto& component : node.GetComponents()) {
+            const UICanvasComponent* const canvas = AsCanvas(*component);
+            if (canvas == nullptr) {
+                continue;
+            }
+            for (const auto& element : edited) {
+                count += TreeHolds(*canvas->GetLayout().root, *element) ? 1 : 0;
+            }
+        }
+        return count;
     }
 
     size_t CountNodeInstances(Scene& scene, PoolString ref) {
-        Vector<SceneNode*> nodes;
-        CollectNodes(scene.GetRootNode(), nodes);
-        return CountWithSourceRef(nodes, ref);
+        return CountInstancesBelow(scene.GetRootNode(), ref);
     }
 
     bool IsInsideNodeInstance(const SceneNode& node) {
@@ -151,7 +155,7 @@ namespace BECore {
             if (ref.Empty() || !HoldsEditedElement(*node, edited) || eastl::find(refs.begin(), refs.end(), ref) != refs.end()) {
                 continue;
             }
-            if (!IsInsideNodeInstance(*node) && CountWithSourceRef(nodes, ref) == 1 && IsValidNodeRef(ref.ToStringView())) {
+            if (!IsInsideNodeInstance(*node) && CountNodeInstances(scene, ref) == 1 && IsValidNodeRef(ref.ToStringView())) {
                 refs.push_back(ref);
             }
         }
@@ -178,7 +182,7 @@ namespace BECore {
                 ++report.overridesKept;
                 continue;
             }
-            const size_t instances = CountWithSourceRef(nodes, ref);
+            const size_t instances = CountNodeInstances(scene, ref);
             if (instances > 1) {
                 report.notes.push_back(
                     Format("UI '{}': not written to {}: the file has {} instances in the scene, so the edit stays an override in the scene file", node->GetName().ToStringView(), refText, instances));
