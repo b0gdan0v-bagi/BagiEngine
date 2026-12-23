@@ -88,3 +88,99 @@ build/macos-debug/bin/BagiDemo --catalog --telemetry=/tmp/bagi-telemetry
 ```
 
 The panel's `Feedback` button opens the form and `Privacy` opens the privacy screen. The files appear in `/tmp/bagi-telemetry/telemetry/`.
+
+## Your own events
+
+The engine records how long a run lasts and whether it crashed. What happens in your app is yours to say: declare a record for it and send it.
+
+A record is a struct with `BE_EVENT`. Its `BE_REFLECT_FIELD` members are what is sent, under the name of the struct:
+
+<!-- source: tests/BECore/GuideTelemetryExample.h -->
+```cpp
+/// A level the player finished: how it went, and nothing about who played it
+struct LevelFinished {
+    BE_EVENT(LevelFinished)
+
+    BE_REFLECT_FIELD int32_t level = 0;
+    BE_REFLECT_FIELD int32_t moves = 0;
+    BE_REFLECT_FIELD float seconds = 0.0f;
+};
+
+/// The player asked for a hint
+struct HintUsed {
+    BE_EVENT(HintUsed)
+
+    BE_REFLECT_FIELD int32_t level = 0;
+    BE_REFLECT_FIELD PoolString hint;  // a name from the game's content, never a text a person typed
+};
+```
+
+Send it where the thing happens:
+
+<!-- source: tests/BECore/GuideTelemetryExample.h -->
+```cpp
+inline void ReportLevelFinished(int32_t level, int32_t moves, float seconds) {
+    CoreManager::GetTelemetry().Send(LevelFinished{.level = level, .moves = moves, .seconds = seconds});
+}
+```
+
+One `.cpp` of the app includes `<Generated/YourHeader.gen.hpp>` for the header that declares your records. After adding a record, configure again (`cmake --preset`), as for any [reflected type](config-and-reflection.md).
+
+`Send` needs no check of your own. While the channel is closed or the player has not said yes, nothing is recorded.
+
+Rules for what goes into a record:
+
+- **Nothing personal.** No name, address, file path or text a person typed. A record leaves the device.
+- **Keep it small.** A record too long for one file is dropped, and only counted.
+- **Keep the question true.** `consent.text` is what the player agrees to. When you record something new that it does not cover, change it.
+
+Something large, such as every move of a level, goes as an attachment: a file of bytes of its own. A record names it, so you can find it later:
+
+<!-- source: tests/BECore/GuideTelemetryExample.h -->
+```cpp
+inline void ReportReplay(int32_t level, Span<const uint8_t> moves) {
+    Telemetry& telemetry = CoreManager::GetTelemetry();
+    if (const Optional<uint32_t> attachment = telemetry.Attach(moves)) {
+        telemetry.Send(LevelReplay{.level = level, .attachment = *attachment});
+    }
+}
+```
+
+## Reading what arrived
+
+You read with a second secret, the collect token of your server. It reads and deletes, so it stays on your machine and goes into no build. Put it and the address into the `.env` file of the folder you run the tool from, which git must not track:
+
+<!-- illustration: the address and the token are the reader's own -->
+```bash
+BAGI_TELEMETRY_READ_URL=https://example.com/telemetry/myapp
+BAGI_TELEMETRY_COLLECT_TOKEN=your-collect-token
+```
+
+Then fetch what the server holds and make a report of it:
+
+<!-- command -->
+```bash
+python3 tools/telemetry/telemetry.py pull
+```
+
+The tool prints where the report is: `report/report.md` in a folder under `~/.bagi/telemetry/mirror/`. It holds numbers per build, the crashes grouped by where they happened, how often each of your events was sent, and the feedback with its files. **This is players' data**: keep it out of git, and do not copy it around. What the server removes, the next `pull` removes from your copy too.
+
+The report only counts your events. Their fields are in the files the tool fetched, one JSON line a record:
+
+<!-- illustration: the folder is named after the reader's own server -->
+```bash
+grep -h '"event":"LevelFinished"' ~/.bagi/telemetry/mirror/*/streams/*/*.jsonl
+```
+
+An attachment is the file `streams/<run>/<number>.bin` next to the lines, where `<run>` is the folder of the record that names it and `<number>` is its `attachment` field.
+
+If you keep your work in the engine's todo store, one command files an entry for each new kind of crash. Ask first what it would file:
+
+<!-- command -->
+```bash
+python3 tools/telemetry/telemetry.py file-crashes --area myapp --dry-run
+```
+
+A crash is readable only with the symbols of the build it came from. A build that sends telemetry keeps them by itself on the machine that built it, in `~/.bagi/telemetry/symbols`, so read the reports there. For a web page they are kept when you package it with `--commit`. Folders you no longer need are deleted by hand.
+
+The commands above are run from the engine's folder. From an app, the tool is `engine/tools/telemetry/telemetry.py`. Every option is in [the tool's notes](../../tools/telemetry/CLAUDE.md).

@@ -80,3 +80,8 @@ One group is one `TelemetryCrash` key, the part that stays from build to build:
 The `SIGTRAP` or breakpoint exception a failed assertion ends in is counted with that assertion. **A group whose frames of the app have no names is reported with what is missing and never filed:** bare addresses differ in every build and would give an entry each.
 
 `file-crashes` files `crash-<app>-<10 hex of the key>` through `tools/todo/todo.py --actor telemetry`. A group counts as filed while an entry of its id exists, whatever its status, so a crash that returns after its fix shows in the report alone. The entry is **`deferred`**: its text comes from whoever holds a build's write key, so no loop takes it before the owner has looked. It holds the kind, reason, stack, builds, counts and dates in a block marked as a client's data, and never log lines, feedback text, install or stream ids.
+
+## An app that already keeps match logs
+
+For an app that posts match logs to its own store (`/matches/`, `tools/web/CLAUDE.md`, "Match logs"; Mahjong does): what a hand, a level and a hint say become declared events (`docs/guide/telemetry.md`, "Your own events"), and a whole match log that has to stay goes as an attachment that a record names. That puts it under the consent and the retention of the channel, and it reaches a desktop and a phone too. The match store can stay until the app has moved.
+
