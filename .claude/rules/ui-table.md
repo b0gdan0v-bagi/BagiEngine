@@ -1,0 +1,45 @@
+---
+paths:
+  - "src/Modules/BECore/UI/UITable*"
+  - "tests/BECore/UITable*"
+---
+
+# The table
+
+The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; the rows are a virtual list (`ui-virtual-list.md`), the table itself a scroll view (`ui-scroll.md`).
+
+`UITable` is a header row over virtual rows, the cells of both standing in the same columns. It is a class: it lays out what no `layout` can.
+
+```xml
+<element type="UITable" name="Scores" bind="scores" height="100%" spacing="4">
+  <children>
+    <element type="UIElement" name="Header" height="48" spacing="1">
+      <children>
+        <element type="UIElement" name="name" flex="1" minWidth="160"><components><component type="UITextComponent" text="Name"/></components></element>
+        <element type="UIElement" name="score" width="120"><components><component type="UITextComponent" text="Score"/></components></element>
+      </children>
+    </element>
+    <element type="UIElement" height="48">
+      <children>
+        <element type="UIElement" name="Name"><components><component type="UITextComponent" text="{.name}"/></components></element>
+        <element type="UIElement" name="Score"><components><component type="UITextComponent" text="{.score}"/></components></element>
+      </children>
+    </element>
+  </children>
+</element>
+```
+
+## The parts
+
+- **`children[0]` is the header row** (one child per column), **`children[1]` the row template** (one child per column too). Both are authored, saved and edited like any element; further children are ignored. Any element goes into a cell.
+- **`GetShownChildren()` is the header row and a body the table makes**, so a walk of the screen (`ui-virtual-list.md`) sees those two and a walk of what was authored sees header and template. The body is a `UIListView` whose item template is `children[1]`: rows are its items. It is never saved, and the editor's pick stays out of it.
+- The rows come as a list's do: a `UIListSource` given to the table (`SetSource`), or the variables of `bind` and their tokens.
+- A table with fewer than two children, or a row template with another number of cells than the header, is reported once and shows what it can.
+
+## Columns
+
+- **Column `k` is header cell `k`.** Its id is the cell's `name`; its width the cell's `width` (units or a percent of the table), `flex`, `minWidth` and `maxWidth`, laid out as a horizontal stack over the table's width (`ui-layout.md`, "Layout"). A cell with neither `width` nor `flex` is a fill column (`flex` 1), and no column is narrower than its `minWidth`, else `UITable::kMinColumnWidth`.
+- **A column whose header cell is not visible** (a variant, `SetElementVisible`) takes no room, and its cells in the rows are not visible either.
+- The gap between columns is the header row's `spacing`; the gap between rows, the header included, the table's `spacing`.
+- **The table places the direct children of the header row and of each row**, whatever their `layout`: a cell gets its column's place and width and the row's height. Inside a cell layout works as everywhere. `padding` of the table, the header row and the row template moves no column.
+- The header row's height is its own `height`, a row's that of the template; the width of both is the table's, or that of the columns where they are wider.

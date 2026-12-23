@@ -4,6 +4,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/UI/UIListView.h>
+#include <BECore/UI/UITable.h>
 #include <BECore/UI/UITreeLayout.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindows.h>
@@ -27,8 +28,10 @@ namespace BECore {
             if (!element.HasPopupChildren() && (entersLists || !element.AsListView())) {
                 // A walk that stays out of the lists picks for the editor, which has nothing to edit in the dim of a window layer either
                 const UIWindowLayer* layer = entersLists ? nullptr : element.AsWindowLayer();
+                // Of a table only the header row is authored
+                const UITable* table = entersLists ? nullptr : element.AsTable();
                 for (auto it = element.GetShownChildren().rbegin(); it != element.GetShownChildren().rend(); ++it) {
-                    if (layer && it->Get() == layer->GetDim()) {
+                    if ((layer && it->Get() == layer->GetDim()) || (table && it->Get() != table->GetHeader())) {
                         continue;
                     }
                     if (UIElement* hit = FindIn(**it, x, y, accept, entersLists)) {
@@ -312,6 +315,9 @@ namespace BECore {
         }
         if (UIListView* list = element.AsListView()) {
             list->MarkTemplateStale();
+        }
+        if (UITable* table = element.AsTable()) {
+            table->SyncParts();  // before the walk below, and the later ones, read its shown children
         }
         for (const auto& child : element.GetShownChildren()) {
             FollowVariants(*child);

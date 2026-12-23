@@ -164,6 +164,7 @@ namespace BECore {
          *
          * The same walk and order as HitTest(), but an element counts when it is hit-testable **or draws something** (a `color` that is not transparent, or a non-empty `components`),
          * so a plain label or a colored panel is found although it takes no input. HitTest() and the game's input are not changed by it.
+         * It stays out of what is no part of the authored tree: the items of a list and the body of a table.
          */
         [[nodiscard]] UIElement* PickElement(float canvasX, float canvasY) const;
 
@@ -210,7 +211,7 @@ namespace BECore {
         [[nodiscard]] bool HaveWindowsMoved() const;
 
         /// What follows a choice of the variants in the subtree of @p element: hides the pages that are not shown and lists its `UIPages` in `_pages`, arranges the window layers and lists them in
-        /// `_windowLayers`, and tells each list to look at its template again
+        /// `_windowLayers`, tells each list to look at its template again and each table to bring its shown children up to date
         void FollowVariants(UIElement& element);
 
         UICanvasScaleParams _params;
