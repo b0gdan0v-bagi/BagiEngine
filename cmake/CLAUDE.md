@@ -38,7 +38,7 @@ The Windows presets take `toolchains/windows.cmake`: it names the MSVC libraries
 
 ## The telemetry receiver
 
-Every app executable has the cache variables `BAGI_TELEMETRY_URL_<App>` and `BAGI_TELEMETRY_KEY_<App>`, empty by default, taken from the environment variable of the same name by the configure that first makes them (later: `-D`). `be_link_telemetry_receiver` writes them into a generated source (`BagiTelemetry::kUrl` / `kKey`, read by `src/main.cpp`), so a build without them sends nothing. A web build gets no key. A value with a quote, a backslash, a blank or a character that is not printable ASCII stops the configure. Neither value belongs in a committed preset. What the engine does with them: `src/Modules/BECore/Telemetry/CLAUDE.md`, "Transports".
+Every app executable has the cache variables `BAGI_TELEMETRY_URL_<App>` and `BAGI_TELEMETRY_KEY_<App>`, empty by default, taken from the environment variable of the same name by the configure that first makes them (later: `-D`). `be_link_telemetry_receiver` writes them into a generated source (`BagiTelemetry::kUrl` / `kKey`, read by `src/main.cpp`), so a build without them sends nothing. A desktop build with an address keeps its symbols after every link (`BagiTelemetrySymbols.cmake`; `tools/telemetry/CLAUDE.md`, "Symbols"), and under MSVC links with a `.pdb` for that. A web build gets no key. A value with a quote, a backslash, a blank or a character that is not printable ASCII stops the configure. Neither value belongs in a committed preset. What the engine does with them: `src/Modules/BECore/Telemetry/CLAUDE.md`, "Transports".
 
 ## The version and the icon of an app
 

@@ -925,7 +925,8 @@ endfunction()
 # Where the app sends its telemetry and the write-only key it posts with, from the cache variables BAGI_TELEMETRY_URL_<target> and
 # BAGI_TELEMETRY_KEY_<target> (each taken from the environment variable of its name by the configure that first makes it), in a
 # generated source of its own that defines BagiTelemetry::kUrl / kKey for src/main.cpp. A web build never gets the key: anyone can
-# read a page's files. No message prints a value.
+# read a page's files. No message prints a value. A desktop build with an address also keeps its symbols on this machine
+# (cmake/BagiTelemetrySymbols.cmake); a page's are kept when it is packaged (tools/web/package.py).
 function(be_link_telemetry_receiver TARGET_NAME)
     set(BAGI_TELEMETRY_URL_${TARGET_NAME} "$ENV{BAGI_TELEMETRY_URL_${TARGET_NAME}}" CACHE STRING "Where ${TARGET_NAME} sends its telemetry; empty: nowhere")
     set(BAGI_TELEMETRY_KEY_${TARGET_NAME} "$ENV{BAGI_TELEMETRY_KEY_${TARGET_NAME}}" CACHE STRING "The write-only key of the telemetry receiver of ${TARGET_NAME}")
@@ -955,6 +956,18 @@ const char* const kKey = \"@KEY@\";
     add_library(${RECEIVER_TARGET} STATIC "${RECEIVER_SOURCE}")
     set_target_properties(${RECEIVER_TARGET} PROPERTIES FOLDER "Generated")
     target_link_libraries(${TARGET_NAME} PRIVATE ${RECEIVER_TARGET})
+
+    if(URL STREQUAL "" OR ENGINE_TARGET_WEB OR ENGINE_TARGET_ANDROID)
+        return()
+    endif()
+    # A Windows stack is bare addresses, read by the .pdb alone; /OPT: keeps what /DEBUG would turn off
+    if(MSVC)
+        target_link_options(${TARGET_NAME} PRIVATE /DEBUG /OPT:REF /OPT:ICF)
+    endif()
+    add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} "-DPYTHON=${Python3_EXECUTABLE}" "-DTOOL=${BAGI_ENGINE_DIR}/tools/telemetry/telemetry.py"
+                "-DBINARY=$<TARGET_FILE:${TARGET_NAME}>" "-DTARGET_NAME=${TARGET_NAME}" -P "${BAGI_ENGINE_DIR}/cmake/BagiTelemetrySymbols.cmake"
+        VERBATIM)
 endfunction()
 
 # be_target_serves_control(<target> <var>)

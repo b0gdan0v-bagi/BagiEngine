@@ -2,8 +2,9 @@
 """Reads what the Telemetry of apps sent to their receiver (`tools/telemetry/CLAUDE.md`). Standard library only, Python 3.10+.
 
     python3 <engine>/tools/telemetry/telemetry.py download|report|pull [--url U] [--mirror DIR]
+    python3 <engine>/tools/telemetry/telemetry.py keep-symbols BINARY --target NAME
 
-Exit 0: done. 1: the receiver could not be read whole. 2: a setting is missing or unusable.
+Exit 0: done. 1: the receiver could not be read whole, or a binary gave no symbols to keep. 2: a setting is missing or unusable.
 """
 
 import argparse
@@ -17,7 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
 import site_upload  # noqa: E402
 import telemetry_receiver  # noqa: E402
 import telemetry_report  # noqa: E402
+import telemetry_symbols  # noqa: E402
 from telemetry_receiver import Mirror, ReceiverError, SettingsError  # noqa: E402
+from telemetry_symbols import SymbolsError  # noqa: E402
 
 URL_VARIABLE = "BAGI_TELEMETRY_READ_URL"
 TOKEN_VARIABLE = "BAGI_TELEMETRY_COLLECT_TOKEN"
@@ -86,6 +89,13 @@ def _pull(arguments: argparse.Namespace, environ: Mapping[str, str], cwd: Path) 
     return downloaded or reported
 
 
+def _keep_symbols(arguments: argparse.Namespace, environ: Mapping[str, str], cwd: Path) -> int:
+    store = telemetry_symbols.store_folder(environ)
+    for entry in telemetry_symbols.keep_binary(cwd / arguments.binary, arguments.target, store):
+        print(f"symbols: {entry}")
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] = os.environ, cwd: Path | None = None) -> int:
     parser = argparse.ArgumentParser(prog="telemetry.py", description="Reads what the Telemetry of apps sent.", allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -96,13 +106,17 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] = os.envi
         command.add_argument("--url", help=f"the receiver's address (else {URL_VARIABLE})")
         command.add_argument("--mirror", help="the mirror folder, outside any repository (default under ~/.bagi/telemetry/mirror)")
         command.set_defaults(run=run)
+    keep = commands.add_parser("keep-symbols", help="keep what a binary's crash stacks are read by", allow_abbrev=False)
+    keep.add_argument("binary", help="the executable that was built")
+    keep.add_argument("--target", required=True, help="the app's executable target")
+    keep.set_defaults(run=_keep_symbols)
     arguments = parser.parse_args(argv)
     try:
         return arguments.run(arguments, environ, cwd or Path.cwd())
     except SettingsError as error:
         print(f"telemetry: {error}", file=sys.stderr)
         return EXIT_SETTINGS
-    except ReceiverError as error:
+    except (ReceiverError, SymbolsError) as error:
         print(f"telemetry: {error}", file=sys.stderr)
         return EXIT_FAILED
     except OSError as error:

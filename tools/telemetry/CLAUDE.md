@@ -7,8 +7,9 @@ Reads what the `Telemetry` of apps sent to their receiver (the three reading cal
 | `telemetry.py download [--url U] [--mirror DIR]` | makes the mirror hold what the receiver lists |
 | `telemetry.py report [--url U] [--mirror DIR]` | writes `<mirror>/report/` from the mirror; no token, no request |
 | `telemetry.py pull [--url U] [--mirror DIR]` | both |
+| `telemetry.py keep-symbols BINARY --target NAME` | puts what the binary's stacks are read by into the store ("Symbols") |
 
-Exit 0: done. 1: the receiver could not be read whole (`pull` still reports what it has). 2: a setting is missing or unusable.
+Exit 0: done. 1: the receiver could not be read whole (`pull` still reports what it has), or a binary gave no symbols to keep. 2: a setting is missing or unusable.
 
 ## Settings
 
@@ -51,3 +52,14 @@ A **build** is `app`, `appVersion`, `engine`, `platform` of a piece's start line
 | lost records | the sum over the runs of the largest `dropped` of their start lines |
 
 **App events** are all other records, counted by name per build. **A feedback's files** are found by the stream and the index its record gives, and only `screenshot.png` and `state.json` are taken.
+
+## Symbols
+
+A build that sends telemetry leaves what its crash stacks are read by on **the machine that built it**: `BAGI_TELEMETRY_SYMBOLS`, else `~/.bagi/telemetry/symbols`. Nothing is committed or uploaded, no tool removes an entry (delete the folders by hand), and a crash of a build made on another PC reads only there.
+
+| Entry | Holds | Made by |
+|-------|-------|---------|
+| `<build id>/`, as the record's `image` writes it | the executable, its `.dSYM` or `.pdb` when one lies beside it, `build.json` | the `POST_BUILD` step of a desktop target with a receiver's address |
+| `web-<App>-engine-<sha>[-game-<sha>]/` | `<App>.html.symbols`, `build.json` with the full commits | `tools/web/package.py --commit` |
+
+A desktop entry is kept once; a page's is replaced by the next package of the same commits, which is the one that gets served.

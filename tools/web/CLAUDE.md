@@ -25,6 +25,7 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 - **`-O2` stays the default** (`BE_WEB_OPTIMIZATION`): `-Oz` saves a little download and costs run time.
 - **The page needs WebAssembly SIMD** (Chrome 91, Firefox 89, Safari 16.4): Box2D's solver is SIMD in every page.
 - A Debug `.wasm` is tens of MB; brotli 11 takes minutes on it, so package it with a Python without `brotli`.
+- A page that sends telemetry, packaged with `--commit`, has `<App>.html.symbols` kept on this machine and never packaged (`tools/telemetry/CLAUDE.md`, "Symbols").
 
 ## The headers of `serve.py`, and why
 
