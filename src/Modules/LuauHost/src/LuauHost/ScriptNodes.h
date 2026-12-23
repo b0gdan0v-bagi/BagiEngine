@@ -10,6 +10,9 @@
 
 namespace BECore {
 
+    /// A node as a script names it in a call: a node value, or a path from the scene root ("" the root)
+    using ScriptNodeRef = Variant<uint64_t, StringView>;
+
     /// What answers `self:node` and the node values of a VM, which name a node by SceneNode::GetRuntimeId()
     class ILuauNodeHost {
     public:
@@ -27,6 +30,12 @@ namespace BECore {
 
         /// `node:remove()`: takes the node out of its scene at the next safe point of Scene::Update()
         [[nodiscard]] virtual std::expected<void, ScriptError> RemoveNode(uint64_t node) = 0;
+
+        /// `self:spawn`: a node made of the node file @p file as the last child of @p parent, called @p name when one is given
+        [[nodiscard]] virtual std::expected<uint64_t, ScriptError> SpawnNode(uint32_t instance, StringView file, const ScriptNodeRef& parent, Optional<StringView> name) = 0;
+
+        /// `self:clone`: the same of a copy of the node @p source
+        [[nodiscard]] virtual std::expected<uint64_t, ScriptError> CloneNode(uint32_t instance, const ScriptNodeRef& source, const ScriptNodeRef& parent, Optional<StringView> name) = 0;
 
     protected:
         ~ILuauNodeHost() = default;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Control/ControlRoots.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Scripting/IScriptHost.h>
 #include <BECore/Types/Types.h>
@@ -51,6 +52,9 @@ namespace BECore {
         std::expected<void, ScriptError> Set(ScriptHandle handle, StringView path, const ScriptValue& value) override;
         std::expected<ScriptValue, ScriptError> Call(ScriptHandle handle, StringView method, Span<const ScriptValue> arguments) override;
         std::expected<void, ScriptError> Subscribe(ScriptHandle handle, StringView event, EventSubscriptions& subscriptions, EventSubscriptions::Handler handler) override;
+
+        /// @p text, a name a script gave, as a `PoolString` under the budget of the texts its writes intern: `limit_exceeded` past it, nothing interned
+        [[nodiscard]] std::expected<PoolString, ScriptError> InternName(StringView text);
 
     private:
         struct Slot {

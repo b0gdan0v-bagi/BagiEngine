@@ -623,7 +623,7 @@ namespace BECore {
         /// A detached copy of @p node read from its inline XML: without its generated descendants, its instances still instances
         IntrusivePtr<SceneNode> ReadNodeCopy(const SceneNode& node, PoolString scene) {
             pugi::xml_document document;
-            AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .keepSourceRefs = true});
+            AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .skipPendingRemoval = true, .keepSourceRefs = true});
             return DeserializeNode(document.document_element(), Format("{} copy of {}", scene.CStr(), node.GetName().CStr()));
         }
 

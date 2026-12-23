@@ -11,6 +11,7 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <LuauHost/LuauLimits.h>
 #include <LuauHost/ScriptComponent.h>
@@ -320,6 +321,7 @@ namespace BECore {
 
     void ScriptRuntime::ReleaseHandles() {
         _nodes.Clear();
+        _spawner.Clear();
         // Taken out first: a component that dies here finds no entry of its own
         const auto followed = std::exchange(_followed, {});
         for (const auto& [component, entry] : followed) {
@@ -375,7 +377,7 @@ namespace BECore {
         return path ? FindBelow(scene->GetRootNode(), *path) : FindBelow(*node, {});
     }
 
-    std::expected<Optional<uint64_t>, ScriptError> ScriptRuntime::FindBelow(SceneNode& from, StringView path) {
+    std::expected<SceneNode*, ScriptError> ScriptRuntime::NodeAt(SceneNode& from, StringView path) {
         SceneNode* node = &from;
         if (!path.empty()) {
             const auto at = FindSceneNodeByPath(from, path, _segment);
@@ -384,10 +386,18 @@ namespace BECore {
             }
             node = *at;
         }
-        if (node == nullptr || node->IsPendingRemoval()) {
+        return node != nullptr && !node->IsPendingRemoval() ? node : nullptr;
+    }
+
+    std::expected<Optional<uint64_t>, ScriptError> ScriptRuntime::FindBelow(SceneNode& from, StringView path) {
+        const auto node = NodeAt(from, path);
+        if (!node) {
+            return std::unexpected(node.error());
+        }
+        if (*node == nullptr) {
             return Optional<uint64_t>{};
         }
-        return Optional<uint64_t>(_nodes.HandOut(*node));
+        return Optional<uint64_t>(_nodes.HandOut(**node));
     }
 
     SceneNode* ScriptRuntime::ResolveNode(uint64_t node) {
@@ -418,6 +428,121 @@ namespace BECore {
         }
         scene.RemoveNodeLater(*target);
         return {};
+    }
+
+    std::expected<Scene*, ScriptError> ScriptRuntime::BeginSpawn(uint32_t instance, Optional<StringView> name) {
+        if (auto may = CheckMayEditTree(); !may) {
+            return std::unexpected(std::move(may.error()));
+        }
+        const auto found = _instances.find(instance);
+        if (found == _instances.end()) {
+            return InstanceGone();
+        }
+        const SceneNode* const node = found->second->GetOwner().TryGetNode();
+        Scene* const scene = node != nullptr ? node->TryGetScene() : nullptr;
+        if (scene == nullptr) {
+            return std::unexpected(ScriptError{ScriptStatus::stale_handle, String("the script is in no scene")});
+        }
+        if (name && (name->empty() || name->size() > SceneNode::kMaxNameBytes || name->find('\0') != StringView::npos)) {
+            return std::unexpected(ScriptError{ScriptStatus::bad_arguments, Format("the name of a node is a text of 1 to {} bytes without a zero byte", SceneNode::kMaxNameBytes)});
+        }
+        const uint32_t calls = _vm.GetLimits().frameSpawns;
+        if (!_spawner.TakeCall(calls)) {
+            return std::unexpected(ScriptError{ScriptStatus::limit_exceeded, Format("at most {} spawn and clone calls in one frame", calls)});
+        }
+        return scene;
+    }
+
+    std::expected<SceneNode*, ScriptError> ScriptRuntime::NodeNamed(Scene& scene, const ScriptNodeRef& node, StringView what) {
+        if (const uint64_t* id = std::get_if<uint64_t>(&node)) {
+            SceneNode* const named = _nodes.Resolve(*id);
+            if (named == nullptr || named->TryGetScene() != &scene) {
+                return std::unexpected(ScriptError{ScriptStatus::stale_handle, Format("the {} node has been removed", what)});
+            }
+            return named;
+        }
+        const StringView path = std::get<StringView>(node);
+        auto named = NodeAt(scene.GetRootNode(), path);
+        if (named && *named == nullptr) {
+            return std::unexpected(ScriptError{ScriptStatus::not_found, Format("there is no {} node at '{}'", what, ShownName(path))});
+        }
+        return named;
+    }
+
+    std::expected<void, ScriptError> ScriptRuntime::CheckRoom(size_t nodes) {
+        const size_t limit = _vm.GetLimits().spawnedNodes;
+        if (!_spawner.HasRoom(nodes, limit)) {
+            return std::unexpected(ScriptError{ScriptStatus::limit_exceeded, Format("at most {} spawned nodes are in a scene at once: remove some first, or reuse hidden ones", limit)});
+        }
+        return {};
+    }
+
+    std::expected<uint64_t, ScriptError> ScriptRuntime::SpawnNode(uint32_t instance, StringView file, const ScriptNodeRef& parent, Optional<StringView> name) {
+        const auto scene = BeginSpawn(instance, name);
+        if (!scene) {
+            return std::unexpected(scene.error());
+        }
+        const auto target = NodeNamed(**scene, parent, "parent");
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (!IsValidNodeRef(file)) {
+            return std::unexpected(ScriptError{ScriptStatus::bad_arguments, Format("'{}' is not the reference of a node file, such as nodes/Bullet", ShownName(file))});
+        }
+        auto node = _spawner.Read(file, (*scene)->GetName());
+        if (!node) {
+            return std::unexpected(ScriptError{ScriptStatus::not_found, Format("cannot spawn '{}': {}", file, node.error())});
+        }
+        if (auto room = CheckRoom(ScriptSpawner::CountNodes(**node)); !room) {
+            return std::unexpected(std::move(room.error()));
+        }
+        if (name) {
+            const auto interned = _host.InternName(*name);
+            if (!interned) {
+                return std::unexpected(interned.error());
+            }
+            (*node)->SetName(*interned);
+        }
+        if (!(*scene)->InsertNode(*node, *target)) {
+            return std::unexpected(ScriptError{ScriptStatus::bad_arguments, Format("'{}' cannot be put there", file)});
+        }
+        _spawner.Count(**node);
+        return _nodes.HandOut(**node);
+    }
+
+    std::expected<uint64_t, ScriptError> ScriptRuntime::CloneNode(uint32_t instance, const ScriptNodeRef& source, const ScriptNodeRef& parent, Optional<StringView> name) {
+        const auto scene = BeginSpawn(instance, name);
+        if (!scene) {
+            return std::unexpected(scene.error());
+        }
+        const auto original = NodeNamed(**scene, source, "source");
+        if (!original) {
+            return std::unexpected(original.error());
+        }
+        if (*original == &(*scene)->GetRootNode()) {
+            return std::unexpected(ScriptError{ScriptStatus::bad_arguments, String("the root of the scene cannot be cloned")});
+        }
+        const auto target = NodeNamed(**scene, parent, "parent");
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (auto room = CheckRoom(ScriptSpawner::CountCopied(**original)); !room) {
+            return std::unexpected(std::move(room.error()));
+        }
+        PoolString given;
+        if (name) {
+            const auto interned = _host.InternName(*name);
+            if (!interned) {
+                return std::unexpected(interned.error());
+            }
+            given = *interned;
+        }
+        const IntrusivePtr<SceneNode> copy = (*scene)->CopyNode(**original, **target, Scene::kAppend, given);
+        if (!copy) {
+            return std::unexpected(ScriptError{ScriptStatus::bad_arguments, String("the node cannot be cloned there")});
+        }
+        _spawner.Count(*copy);
+        return _nodes.HandOut(*copy);
     }
 
     std::expected<void, ScriptError> ScriptRuntime::Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) {

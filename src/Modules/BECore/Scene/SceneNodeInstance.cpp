@@ -409,7 +409,7 @@ namespace BECore {
 
             pugi::xml_node childrenEl;
             for (const auto& child : node.GetChildren()) {
-                if (options.skipGenerated && child->IsGenerated()) {
+                if ((options.skipGenerated && child->IsGenerated()) || (options.skipPendingRemoval && child->IsPendingRemoval())) {
                     continue;
                 }
                 if (!childrenEl) {

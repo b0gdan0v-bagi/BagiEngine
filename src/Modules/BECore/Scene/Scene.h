@@ -315,7 +315,7 @@ namespace BECore {
          * @brief Makes a run time copy of @p source under @p parent at @p index (clamped, kAppend is the last)
          *
          * Read and wired as a DuplicateNode() copy, with ids that are free in the scope of @p parent, but generated (not saved) and called @p name, or as
-         * the source when @p name is empty: no text is made per copy, so siblings may share it.
+         * the source when @p name is empty: no text is made per copy, so siblings may share it. Descendants being removed are left out too.
          *
          * @return The copy, empty for the root as @p source and for a source or a parent that is not a live node of this scene (nothing changed)
          */

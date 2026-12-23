@@ -53,6 +53,9 @@ namespace BECore {
         /// Writes the fields a component does not save too: for an element that stands for what was read and not for a file to write, such as a cooked node file
         bool keepUnsavedFields = false;
 
+        /// Leaves out every descendant that is on its way out (SceneNode::IsPendingRemoval()), for a copy of a node
+        bool skipPendingRemoval = false;
+
         /// Writes the node file of every instance as `sourceRef`, so that what is read back are instances: for such an element too, a content file never holds one
         bool keepSourceRefs = false;
     };

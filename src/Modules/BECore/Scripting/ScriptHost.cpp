@@ -683,4 +683,12 @@ namespace BECore {
         return {};
     }
 
+    std::expected<PoolString, ScriptError> ScriptHost::InternName(StringView text) {
+        if (!_internBudget.Take(text)) {
+            _internBudget.refused = false;
+            return Refuse(ScriptStatus::limit_exceeded, Format("the new names and texts of the scripts are spent: '{}' is not made", ShownName(text)));
+        }
+        return PoolString::Intern(text);
+    }
+
 }  // namespace BECore

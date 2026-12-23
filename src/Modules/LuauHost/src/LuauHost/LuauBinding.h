@@ -105,6 +105,12 @@ namespace BECore {
         void InstallNodes(lua_State* state);
         /// `self:node(path)`
         int SelfNode(lua_State* state);
+        /// `self:spawn(file, parent, name)`
+        int Spawn(lua_State* state);
+        /// `self:clone(source, parent, name)`
+        int Clone(lua_State* state);
+        /// The node a new one came to, or the error of @p made raised
+        int PushNewNode(lua_State* state, const std::expected<uint64_t, ScriptError>& made);
         int NodeIndex(lua_State* state);
         int NodeNewIndex(lua_State* state);
         /// `node:component(type)`

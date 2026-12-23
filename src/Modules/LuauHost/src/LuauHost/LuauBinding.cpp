@@ -81,6 +81,26 @@ namespace BECore {
             return static_cast<const uint64_t*>(lua_touserdatatagged(state, index, kLuauNodeTag));
         }
 
+        /// The node value or the path in the slot; empty for anything else
+        Optional<ScriptNodeRef> ToNodeRef(lua_State* state, int index) {
+            if (const uint64_t* node = ToNode(state, index)) {
+                return ScriptNodeRef(std::in_place_type<uint64_t>, *node);
+            }
+            if (const Optional<StringView> path = ToText(state, index)) {
+                return ScriptNodeRef(std::in_place_type<StringView>, *path);
+            }
+            return std::nullopt;
+        }
+
+        /// The optional name in the slot; false when there is something else there
+        bool ReadNewName(lua_State* state, int index, Optional<StringView>& name) {
+            if (lua_isnoneornil(state, index)) {
+                return true;
+            }
+            name = ToText(state, index);
+            return name.has_value();
+        }
+
         int PushStaleNode(lua_State* state, int raise) {
             return PushError(state, raise, ScriptStatus::stale_handle, "the node has been removed; only `exists` may be asked of it");
         }
@@ -242,7 +262,9 @@ namespace BECore {
             return 6;
         }
         push("node", &Shell<&LuauBinding::SelfNode>);
-        return 8;
+        push("spawn", &Shell<&LuauBinding::Spawn>);
+        push("clone", &Shell<&LuauBinding::Clone>);
+        return 12;
     }
 
     int LuauBinding::Component(lua_State* state) {
@@ -584,6 +606,36 @@ namespace BECore {
         }
         const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
         return PushFoundNode(state, _instances->GetNodeHost()->FindNode(instance, path));
+    }
+
+    int LuauBinding::PushNewNode(lua_State* state, const std::expected<uint64_t, ScriptError>& made) {
+        if (!made) {
+            return PushError(state, kRaise, made.error().code, made.error().message);
+        }
+        PushNode(state, *made);
+        return 1;
+    }
+
+    int LuauBinding::Spawn(lua_State* state) {
+        const Optional<StringView> file = ToText(state, 2);
+        const Optional<ScriptNodeRef> parent = ToNodeRef(state, 3);
+        Optional<StringView> name;
+        if (!lua_istable(state, 1) || !file || !parent || !ReadNewName(state, 4, name)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:spawn takes a node file, a parent (a node or its path) and an optional name");
+        }
+        const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
+        return PushNewNode(state, _instances->GetNodeHost()->SpawnNode(instance, *file, *parent, name));
+    }
+
+    int LuauBinding::Clone(lua_State* state) {
+        const Optional<ScriptNodeRef> source = ToNodeRef(state, 2);
+        const Optional<ScriptNodeRef> parent = ToNodeRef(state, 3);
+        Optional<StringView> name;
+        if (!lua_istable(state, 1) || !source || !parent || !ReadNewName(state, 4, name)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:clone takes a node or its path, a parent (a node or its path) and an optional name");
+        }
+        const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
+        return PushNewNode(state, _instances->GetNodeHost()->CloneNode(instance, *source, *parent, name));
     }
 
     int LuauBinding::NodeIndex(lua_State* state) {
