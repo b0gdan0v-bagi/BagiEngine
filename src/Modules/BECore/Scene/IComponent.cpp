@@ -37,6 +37,9 @@ namespace BECore {
         OnEnabledChanged();
     }
 
+    // Not in the header: a body needs the whole pugi::xml_node, which the header only declares
+    void IComponent::DropNestedDefaults(pugi::xml_node /*fields*/) const {}
+
     void IComponent::RegisterSceneUpdate(SceneUpdateKind kind, SceneUpdateInvoker invoke) {
         GetScene().AddUpdater(kind, *this, invoke, {});
     }

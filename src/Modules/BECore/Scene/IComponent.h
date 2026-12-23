@@ -92,7 +92,7 @@ namespace BECore {
          *
          * The component's own fields that are defaults are left out before the call; one that holds objects of a factory overrides it.
          */
-        virtual void DropNestedDefaults(pugi::xml_node /*fields*/) const {}
+        virtual void DropNestedDefaults(pugi::xml_node fields) const;
 
         /**
          * @brief Draw this component. Called once per frame while its scene is the active one, in the draw order of Scene::Draw().
