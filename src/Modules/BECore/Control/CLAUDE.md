@@ -113,6 +113,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Widgets/EditorLayout/EditorCommandControl` | `editor_commands`, `editor_command`; `control-editor-api.md` |
 | `Widgets/PanelAssets/PanelRootControl` | `editor_panels`, `editor_panel_set`: a panel's model by its asset, no root; `control-editor-api.md` |
 | `Apps/AppControl` | `list_apps`, `switch_app`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay`; `Apps/CLAUDE.md`, `run_until`: `control-qa-api.md`. The params of `perform_action` and `set_state` are the app's |
+| `Apps/StateDumpControl` | `state_dump`, `state_load`; `Dump/CLAUDE.md`, "Control methods" |
 
 ## Adding a method
 

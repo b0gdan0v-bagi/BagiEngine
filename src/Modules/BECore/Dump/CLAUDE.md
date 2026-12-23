@@ -12,7 +12,22 @@ A dump is a file of one moment of a running app, for a person or an agent to ret
 | `RunDump.{h,cpp}` | the `<clock>`, `<uiVars>` and `<uiWindows>` parts, the same way (`RunDump`) |
 | `AppDump.{h,cpp}` | `CaptureStateDump()` and `LoadStateDump()`: all parts together and the rows of what is not saved |
 
-Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
+Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`, `tests/BECore/StateDumpControlTest.{h,cpp}`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
+
+## Control methods
+
+`state_dump {path}` to `{app, path, unsaved: [{what, why}]}` and `state_load {path}` to `{app, unsaved}` (`Apps/StateDumpControl.h`, the module above this one that knows the active app). After a load the app goes on from the dumped moment. The path is any path of the host, as for `record_start` (`.claude/rules/apps-replay.md`): the API is a loopback tool of the person at the machine.
+
+| Code | When |
+|------|------|
+| `invalid_params` | no `path`, or one that names no dump file; `state_load` while a recording runs, whose entries follow from each other |
+| `not_playing` | the scenes are edited: a dump is of a running app |
+| `no_active_app` | no app is active |
+| `dump_version` | `VersionMismatch` ("One build reads it") |
+| `dump_invalid` | any other file the reader or the load refuses; the app is untouched |
+| `dump_failed` | the disk: the file cannot be read or written |
+
+On the real clock a request is served inside a frame, after the clock has moved and before the scenes have, so `state_dump` answers when that frame has ended and the two agree. On the manual clock no frame is in progress and the answer is immediate.
 
 ## The file
 

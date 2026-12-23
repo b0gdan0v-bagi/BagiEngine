@@ -40,6 +40,10 @@ Writing the adapter of an app (the interface contract is in the header):
 
 A recording is JSON lines of the accepted `reset`, `perform_action` and `set_state` calls; an app opts in with `IsReplayable()` and `WriteReplayStart()`, and is replayable only when all its randomness comes from the seed and its delayed tasks follow game time. The file format, the methods, the mismatch kinds and the adoption steps: `.claude/rules/apps-replay.md`.
 
+## State dumps
+
+`state_dump` and `state_load` (`Apps/StateDumpControl.h`, registered by `AppManager::Initialize()`) write the moment of the running app to a file and load it back over it (`BECore/Dump/CLAUDE.md`). An app does nothing to take part, and what it holds outside its nodes, the UI variables and the windows does not come back. A load is a restart of the run: an app that keeps pointers into a scene drops them at `ScenesWillRestoreEvent` and looks them up again at `ScenesRestoredEvent`.
+
 ## Seats (`ISeatedGame`)
 
 For a turn-based game with several people and hidden information, which a server runs for clients in rooms (`src/Modules/Rooms/CLAUDE.md`). No scene and no `BE_CLASS`: the server owns the game object, every client is a seat. `Apps/ISeatedGame.h` is the contract.
