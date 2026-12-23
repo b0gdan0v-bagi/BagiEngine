@@ -327,6 +327,22 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             return canvas;
         }
 
+        /// A series in the plot of a panel, with a fixed bottom that some of its values lie under
+        ChartCase PanelChart() {
+            ChartCase chart;
+            chart.plot = {40.0f, 8.0f, 300.0f, 160.0f};
+            chart.pixelsPerUnit = 2.0f;
+            chart.tickSpacing = 40.0f;
+            chart.fixedMin = 0.0f;
+            chart.fixedMax = 100.0f;
+            chart.fixedBits = 0x01;
+            chart.pointCount = static_cast<uint8_t>(kMaxChartPoints);
+            for (size_t i = 0; i < kMaxChartPoints; ++i) {
+                chart.points[i] = {static_cast<float>(i) * 0.5f, i % 5 == 0 ? -20.0f : static_cast<float>(i * i)};
+            }
+            return chart;
+        }
+
         RoundCase ScreenRound() {
             RoundCase round;
             round.box = ButtonBox();
@@ -335,6 +351,7 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             round.spec = StretchedSpec();
             round.stack = RowsStack();
             round.canvas = HudCanvas();
+            round.chart = PanelChart();
             return round;
         }
 

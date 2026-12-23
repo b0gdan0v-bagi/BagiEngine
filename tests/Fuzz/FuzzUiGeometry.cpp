@@ -1,5 +1,6 @@
 #include <BECore/UI/UIBoxMesh.h>
 #include <BECore/UI/UICanvasLayout.h>
+#include <BECore/UI/UIChartMath.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIListView.h>
@@ -25,6 +26,7 @@ namespace BECore::Fuzz {
         //   UICanvasLayout   Update over a tree of elements (anchor and stack layout, variants of an empty list), HitTest, PickElement, Validate
         //   UIScrollView     the content of a view that is one of those elements, ScrollTo and ScrollToItem
         //   UIListView       a list or a grid in the place of that view: any count, any size of the item template
+        //   UIChartMath      ranges, ticks and labels, the mapping, the reduced and clipped lines and the marks of a series of any floats
         // Out of reach (they need a service): the text layout and the fit of a text (fonts), the sizes of a picture (a texture), the draw of the elements (a renderer), UIDropdown
         // popups (LayoutPopup of a control), the numbers of UIProgressBar and UISlider (a variable of UIVars).
         // =============================================================================
@@ -312,8 +314,75 @@ namespace BECore::Fuzz {
 
     }  // namespace
 
+    namespace {
+
+        // =============================================================================
+        // UIChartMath
+        // =============================================================================
+
+        bool Inside(const Rect& plot, const Vec2& at) {
+            return at.x >= plot.x && at.x <= plot.x + plot.w && at.y >= plot.y && at.y <= plot.y + plot.h;
+        }
+
+        void CheckTicks(const UIChartMath::Range& range, float axis, float spacing) {
+            const UIChartMath::Ticks ticks = UIChartMath::MakeTicks(range, axis, spacing);
+            FUZZ_CHECK(ticks.count <= UIChartMath::kMaxTickIntervals + 1);
+            String label;
+            for (uint32_t i = 0; i < ticks.count; ++i) {
+                FUZZ_CHECK(std::isfinite(ticks.Value(i)));
+                UIChartMath::FormatTick(ticks, i, label);
+                FUZZ_CHECK(!label.empty() && label != "-0");
+            }
+        }
+
+        void RunChart(const ChartCase& chart) {
+            Vector<UIChartPoint> points;
+            const size_t count = chart.pointCount % (kMaxChartPoints + 1);
+            for (size_t i = 0; i < count; ++i) {
+                points.push_back({chart.points[i].x, chart.points[i].y});
+            }
+            // As a ring that wrapped reads
+            const size_t split = count / 2;
+            const UIChartPoints view{.older = {points.data(), split}, .newer = {points.data() + split, count - split}};
+
+            const Optional<double> fixedMin = (chart.fixedBits & 0x01) != 0 ? Optional<double>(chart.fixedMin) : Optional<double>();
+            const Optional<double> fixedMax = (chart.fixedBits & 0x02) != 0 ? Optional<double>(chart.fixedMax) : Optional<double>();
+            UIChartMath::Extent extent;
+            extent.Add(view);
+            UIChartMath::Mapping map;
+            map.plot = chart.plot;
+            map.x = UIChartMath::ResolveRange(extent.x, {}, {});
+            map.y = UIChartMath::ResolveRange(extent.y, fixedMin, fixedMax);
+            FUZZ_CHECK(UIChartMath::IsUsable(map.x));
+            FUZZ_CHECK(UIChartMath::IsUsable(map.y));
+            CheckTicks(map.x, chart.plot.w, chart.tickSpacing);
+            CheckTicks(map.y, chart.plot.h, chart.tickSpacing);
+
+            const Rect plot = UIBounds::Bound(chart.plot);
+            Vector<Vec2> line;
+            UIChartMath::ReduceLine(view, map, chart.pixelsPerUnit, line);
+            FUZZ_CHECK(line.size() <= count);
+            for (const Vec2& corner : line) {
+                FUZZ_CHECK(std::isfinite(corner.x) && std::isfinite(corner.y));
+            }
+            Vector<UIChartMath::Segment> segments;
+            UIChartMath::ClipLine({line.data(), line.size()}, chart.plot, segments);
+            for (const UIChartMath::Segment& segment : segments) {
+                FUZZ_CHECK(Inside(plot, segment.a));
+                FUZZ_CHECK(Inside(plot, segment.b));
+            }
+            UIChartMath::Cells cells;
+            UIChartMath::ReducePoints(view, map, chart.pixelsPerUnit, cells, line);
+            FUZZ_CHECK(line.size() <= count);
+            for (const Vec2& mark : line) {
+                FUZZ_CHECK(Inside(plot, mark));
+            }
+        }
+
+    }  // namespace
+
     /**
-     * The input is a stream of rounds (`FuzzUiGeometryInput.h`): the numbers of a box, of a nine-slice, of a rect spec, of a stack and of a canvas, as the raw bits of floats, so NaN,
+     * The input is a stream of rounds (`FuzzUiGeometryInput.h`): the numbers of a box, of a nine-slice, of a rect spec, of a stack, of a canvas and of a chart, as the raw bits of floats, so NaN,
      * infinity, denormals and the largest floats all appear. Every round runs every builder of the list above with them; the properties are the `FUZZ_CHECK`s below, and the
      * sanitizers carry the rest (a float to integer conversion that overflows, a division by zero, an overflow of an index).
      */
@@ -327,6 +396,7 @@ namespace BECore::Fuzz {
             RunRect(input.parent, input.spec);
             RunStack(input.stack);
             RunCanvas(input.canvas);
+            RunChart(input.chart);
         }
     }
 

@@ -18,6 +18,7 @@ namespace BECore::Fuzz::UiGeometryInput {
     inline constexpr size_t kMaxStackChildren = 6;
     inline constexpr size_t kMaxCanvasChildren = 4;
     inline constexpr size_t kMaxGrandChildren = 3;
+    inline constexpr size_t kMaxChartPoints = 12;
 
     /// Reads fields from the bytes of an input
     class Reader {
@@ -148,6 +149,17 @@ namespace BECore::Fuzz::UiGeometryInput {
         Rect destination;
     };
 
+    struct ChartCase {
+        Rect plot;
+        float pixelsPerUnit = 1.0f;
+        float tickSpacing = 0.0f;
+        float fixedMin = 0.0f;
+        float fixedMax = 0.0f;
+        uint8_t fixedBits = 0;  ///< bits: fixedMin, fixedMax
+        uint8_t pointCount = 0;
+        Vec2 points[kMaxChartPoints];
+    };
+
     struct RoundCase {
         BoxCase box;
         NineSliceCase slice;
@@ -155,6 +167,7 @@ namespace BECore::Fuzz::UiGeometryInput {
         SpecCase spec;
         StackCase stack;
         CanvasCase canvas;
+        ChartCase chart;
     };
 
     // =============================================================================
@@ -289,6 +302,20 @@ namespace BECore::Fuzz::UiGeometryInput {
     }
 
     template <typename TStream>
+    void Transfer(TStream& s, ChartCase& chart) {
+        Transfer(s, chart.plot);
+        s.Float(chart.pixelsPerUnit);
+        s.Float(chart.tickSpacing);
+        s.Float(chart.fixedMin);
+        s.Float(chart.fixedMax);
+        s.Byte(chart.fixedBits);
+        s.Byte(chart.pointCount);
+        for (Vec2& point : chart.points) {
+            Transfer(s, point);
+        }
+    }
+
+    template <typename TStream>
     void Transfer(TStream& s, RoundCase& round) {
         Transfer(s, round.box);
         Transfer(s, round.slice);
@@ -296,6 +323,7 @@ namespace BECore::Fuzz::UiGeometryInput {
         Transfer(s, round.spec);
         Transfer(s, round.stack);
         Transfer(s, round.canvas);
+        Transfer(s, round.chart);
     }
 
     /// The `index`-th value of an enum, modulo their count: every byte is a valid value
