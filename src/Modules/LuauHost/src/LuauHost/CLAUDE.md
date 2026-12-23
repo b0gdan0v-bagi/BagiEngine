@@ -1,4 +1,4 @@
-# LuauHost: hot reload, profiling and node values
+# LuauHost: hot reload, profiling, node values and the app calls
 
 The rest of the module is in `../../CLAUDE.md`, whose section names the text below refers to.
 
@@ -49,3 +49,21 @@ local c = self:clone("Board/Template", door)   -- a copy of a node of the scene 
 - The nodes handed out are the runtime's (`ScriptNodes`), which answers as the `ILuauNodeHost` of its VM; a VM whose instance host has none gives its instances no `node`.
 
 Tests: `tests/BECore/ScriptNodeTest.cpp`, `ScriptSpawnTest.cpp`.
+
+## The app calls
+
+`bagi.audio` and `bagi.theme` reach services of the app that are no control root (`LuauAppCalls.cpp`):
+
+```lua
+bagi.audio.volume("music")                 -- the slider position 0 to 1 of "master", "sfx", "music" or "ui"
+bagi.audio.setVolume("music", 0.5)         -- clamped to 0 to 1
+bagi.audio.muted("sfx")                    -- also setMuted("sfx", true); a muted level keeps its position
+bagi.theme.get()                           -- the current UI theme, "" in an app with no themes
+bagi.theme.set("dark")                     -- a theme of config/UIThemes.xml
+```
+
+- A level means what it does in `audio_set` (`BECore/Audio/CLAUDE.md`). A finite number past 0 to 1 is clamped, not refused as `audio_set` refuses it: a step up from a script must not fail at the end of the slider.
+- An unknown level or theme is `not_found`, so a typo is not silent; a wrong kind or a number that is not finite is `bad_arguments`. No name is interned.
+- Nothing is saved by a call: a script keeps the player's choice in `bagi.store`. A level or a theme set while the editor plays stays after Stop, as after `audio_set`.
+
+Tests: `tests/BECore/LuauAppCallsTest.cpp`.

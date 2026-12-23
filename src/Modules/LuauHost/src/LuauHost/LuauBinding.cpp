@@ -9,7 +9,7 @@
 #include <BECore/Save/ScriptStore.h>
 #include <BECore/UI/UITextEdit.h>
 #include <BECore/UI/UIVars.h>
-#include <BECore/Utils/Overload.h>
+#include <LuauHost/LuauCall.h>
 #include <LuauHost/LuauLimits.h>
 #include <LuauHost/LuauValues.h>
 #include <LuauHost/LuauVm.h>
@@ -22,6 +22,9 @@ namespace BECore {
 
     namespace {
 
+        using LuauCall::PushError;
+        using LuauCall::ToText;
+
         /// Arguments of a method call that need no heap
         constexpr size_t kInlineArguments = 8;
 
@@ -30,25 +33,6 @@ namespace BECore {
 
         ScriptStatus StatusOf(PropertyErrorCode code) {
             return EnumUtils<ScriptStatus>::FromString(EnumUtils<PropertyErrorCode>::ToString(code));
-        }
-
-        /// Pushes `chunk:line: code: message`, the line being the script's that called, and returns what makes the shell raise it
-        int PushError(lua_State* state, int raise, ScriptStatus code, StringView message) {
-            luaL_where(state, 1);
-            const String text = Format("{}: {}", EnumUtils<ScriptStatus>::ToString(code), message);
-            lua_pushlstring(state, text.data(), text.size());
-            lua_concat(state, 2);
-            return raise;
-        }
-
-        /// The text in the slot when it is a string; a number is not taken for one
-        Optional<StringView> ToText(lua_State* state, int index) {
-            if (lua_type(state, index) != LUA_TSTRING) {
-                return std::nullopt;
-            }
-            size_t size = 0;
-            const char* text = lua_tolstring(state, index, &size);
-            return StringView(text, size);
         }
 
         /// The key in the slot as a message shows it
@@ -182,6 +166,26 @@ namespace BECore {
         // The sandbox freezes only the tables that are globals
         lua_setreadonly(state, -1, true);
         lua_setfield(state, -2, "vars");
+
+        lua_createtable(state, 0, 4);
+        lua_pushcfunction(state, &Shell<&LuauBinding::AudioVolume>, "bagi.audio.volume");
+        lua_setfield(state, -2, "volume");
+        lua_pushcfunction(state, &Shell<&LuauBinding::AudioSetVolume>, "bagi.audio.setVolume");
+        lua_setfield(state, -2, "setVolume");
+        lua_pushcfunction(state, &Shell<&LuauBinding::AudioMuted>, "bagi.audio.muted");
+        lua_setfield(state, -2, "muted");
+        lua_pushcfunction(state, &Shell<&LuauBinding::AudioSetMuted>, "bagi.audio.setMuted");
+        lua_setfield(state, -2, "setMuted");
+        lua_setreadonly(state, -1, true);
+        lua_setfield(state, -2, "audio");
+
+        lua_createtable(state, 0, 2);
+        lua_pushcfunction(state, &Shell<&LuauBinding::ThemeGet>, "bagi.theme.get");
+        lua_setfield(state, -2, "get");
+        lua_pushcfunction(state, &Shell<&LuauBinding::ThemeSet>, "bagi.theme.set");
+        lua_setfield(state, -2, "set");
+        lua_setreadonly(state, -1, true);
+        lua_setfield(state, -2, "theme");
         lua_pop(state, 1);
 
         InstallNodes(state);

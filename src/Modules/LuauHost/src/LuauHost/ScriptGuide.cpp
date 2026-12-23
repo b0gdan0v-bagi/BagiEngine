@@ -128,6 +128,40 @@ function bagi.vars.get(name, default) end
 ---@param value string|number|boolean|nil
 function bagi.vars.set(name, value) end
 )";
+        constexpr StringView kAppHead = "\n### `bagi.audio` and `bagi.theme`: the sound levels and the UI theme\n\n";
+        /// The annotations of the app's calls, the same bytes `tools/schema/schema_to_luals.py` writes
+        constexpr StringView kAppLibrary = R"(---@class audiolib
+bagi.audio = {}
+
+---The slider position, 0 to 1, of the level "master", "sfx", "music" or "ui".
+---@param bus string
+---@return number
+function bagi.audio.volume(bus) end
+
+---Sets the slider position of the level; a number past 0 to 1 is clamped.
+---@param bus string
+---@param level number
+function bagi.audio.setVolume(bus, level) end
+
+---@param bus string
+---@return boolean
+function bagi.audio.muted(bus) end
+
+---@param bus string
+---@param muted boolean
+function bagi.audio.setMuted(bus, muted) end
+
+---@class themelib
+bagi.theme = {}
+
+---The current UI theme; "" in an app with no themes.
+---@return string
+function bagi.theme.get() end
+
+---Switches the UI theme, one of config/UIThemes.xml.
+---@param name string
+function bagi.theme.set(name) end
+)";
         /// A root has a type only while it resolves to an object, which the game's does not while the scene is edited
         constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IApp names the apps)";
         constexpr StringView kNoFields = "(no fields)";
@@ -445,6 +479,8 @@ function bagi.vars.set(name, value) end
             text += "\nActions: {}\nAxes: {}\n"_format(NameList(actions), NameList(axes));
             Append(text, kVarsHead);
             Append(text, kVarsLibrary);
+            Append(text, kAppHead);
+            Append(text, kAppLibrary);
             Append(text, kNodesHead);
             Append(text, kNodeLibrary);
             if (types.contains(kCanvasType)) {

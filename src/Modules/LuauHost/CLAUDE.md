@@ -25,7 +25,7 @@ The one code that includes a header of the vendored Luau (`src/Modules/Luau`). I
 
 The library is Luau's own, which has no file, network or process access and no way to load code, so nothing is removed from it. `bagi`, `input` ("Script API") and the methods of an instance ("The component") are all a script reaches of the engine; `LuauSandboxTest` lists every name, and a Luau update that adds one fails there until someone judges it.
 
-- **Frozen:** the globals, each library table and the string metatable. The globals a chunk writes go to a table that reads the frozen one, **shared by all the chunks of the VM** (scripts of a scene are not isolated from each other); `_G` is the frozen table, so `_G.name = v` is an error. The sandbox freezes only the library tables that are globals, so the binding makes `bagi.store` read-only itself. The environment is not a `safeenv`: a chunk would keep the value a global had when it loaded.
+- **Frozen:** the globals, each library table and the string metatable. The globals a chunk writes go to a table that reads the frozen one, **shared by all the chunks of the VM** (scripts of a scene are not isolated from each other); `_G` is the frozen table, so `_G.name = v` is an error. The sandbox freezes only the library tables that are globals, so the binding makes the tables inside `bagi` read-only itself. The environment is not a `safeenv`: a chunk would keep the value a global had when it loaded.
 - **`setfenv` refuses level 0:** it would replace the globals that every chunk loaded later takes, other scripts and hot reloads too.
 - **Work with no safepoint is refused or cut**, since neither budget sees it (`LuauSandbox.cpp`): a search whose text length times needle or pattern length is over `kMaxSearchWork` (`string.find`, `match`, `gmatch`, `gsub`, `split`), a `table.sort` without comparator over long strings, and a library function given to `table.sort`, `foreach` or `foreachi`. Other library work is linear in what the memory cap lets a script hold. A library function set as a metamethod that native code calls is not covered.
 - **`print`** writes so many lines a frame (one warning then, the rest dropped) and cuts each at what a log line takes.
@@ -67,7 +67,7 @@ self:component("TransformComponent")               -- of its node; nil when ther
 self:find("Board/Door", "AudioSourceComponent")    -- of another node of the scene, the path from its root
 ```
 
-Nodes (`self:node`, `spawn`, `remove`): `src/LuauHost/CLAUDE.md`.
+Nodes (`self:node`, `spawn`, `remove`): `src/LuauHost/CLAUDE.md`, as are the app's sound levels and UI theme (`bagi.audio`, `bagi.theme`).
 
 Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `app` root stays as registered.
 
@@ -125,7 +125,7 @@ bagi.vars.get("name", "")                  -- the text; the default for one nobo
 bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil removes
 ```
 
-A read finds the name and never interns it. An empty name or another value type is `bad_arguments`; a text no text field could hold, a new name a content file could not load, and new names past the binding's budget are `limit_exceeded`, nothing written. The table is made read-only by the binding, since the sandbox freezes only global tables.
+A read finds the name and never interns it. An empty name or another value type is `bad_arguments`; a text no text field could hold, a new name a content file could not load, and new names past the binding's budget are `limit_exceeded`, nothing written.
 
 The global `input` is what is held of the action map (`BECore/Input/CLAUDE.md`, "Input actions"), for polling; a press is the event `ActionEvent` ("Events"):
 
