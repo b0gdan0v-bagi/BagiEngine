@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "schema"))
 
 from bagi_control_client import BagiControlClient, ControlError  # noqa: E402
 from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
-from schema_to_luals import INPUT_LIBRARY, VARS_LIBRARY, class_block  # noqa: E402
+from schema_to_luals import INPUT_LIBRARY, STORE_LIBRARY, VARS_LIBRARY, class_block  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 ENGINE_ROOT = Path(__file__).resolve().parents[3]
@@ -134,6 +134,7 @@ def check_annotations(client: BagiControlClient) -> None:
     check(compared > 0, "script_guide gave no annotation to compare")
     index = client.call("script_guide", {})["text"]
     check(INPUT_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `input`:\n{index}")
+    check(STORE_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.store`:\n{index}")
     check(VARS_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.vars`:\n{index}")
 
 

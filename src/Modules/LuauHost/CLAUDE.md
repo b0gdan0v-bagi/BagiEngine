@@ -25,7 +25,7 @@ The one code that includes a header of the vendored Luau (`src/Modules/Luau`). I
 
 The library is Luau's own, which has no file, network or process access and no way to load code, so nothing is removed from it. `bagi` and `input` ("Script API") are all a script reaches of the engine; `LuauSandboxTest` lists every name, and a Luau update that adds one fails there until someone judges it.
 
-- **Frozen:** the globals, each library table and the string metatable. The globals a chunk writes go to a table that reads the frozen one, **shared by all the chunks of the VM** (scripts of a scene are not isolated from each other); `_G` is the frozen table, so `_G.name = v` is an error. The environment is not a `safeenv`: a chunk would keep the value a global had when it loaded.
+- **Frozen:** the globals, each library table and the string metatable. The globals a chunk writes go to a table that reads the frozen one, **shared by all the chunks of the VM** (scripts of a scene are not isolated from each other); `_G` is the frozen table, so `_G.name = v` is an error. The sandbox freezes only the library tables that are globals, so the binding makes `bagi.store` read-only itself. The environment is not a `safeenv`: a chunk would keep the value a global had when it loaded.
 - **`setfenv` refuses level 0:** it would replace the globals that every chunk loaded later takes, other scripts and hot reloads too.
 - **Work with no safepoint is refused or cut**, since neither budget sees it (`LuauSandbox.cpp`): a search whose text length times needle or pattern length is over `kMaxSearchWork` (`string.find`, `match`, `gmatch`, `gsub`, `split`), a `table.sort` without comparator over long strings, and a library function given to `table.sort`, `foreach` or `foreachi`. Other library work is linear in what the memory cap lets a script hold. A library function set as a metamethod that native code calls is not covered.
 - **`print`** writes so many lines a frame (one warning then, the rest dropped) and cuts each at what a log line takes.
@@ -133,6 +133,14 @@ input:axis("MoveX")                        -- -1 to 1
 ```
 
 A name the map does not have is `not_found`, not `false`: a typo must not be silent. The name is found, never interned.
+
+`bagi.store` keeps booleans, numbers and texts between launches, one store for every VM (`BECore/Save/CLAUDE.md`, "The script store"); a bad name or value is `bad_arguments`, over a limit `limit_exceeded`:
+
+```lua
+bagi.store.get("best", 0)                  -- the default for an unknown name, else nil
+bagi.store.set("best", 12)                 -- nil removes
+bagi.store.clear()
+```
 
 An error is the string `<chunk>:<line>: <ScriptStatus name>: <message>`, caught by `pcall`. A run error that reaches C++ is `<chunk>:<line>: message` followed by the stack trace; an error value with no position, or that is no string, gets the line that raised it.
 

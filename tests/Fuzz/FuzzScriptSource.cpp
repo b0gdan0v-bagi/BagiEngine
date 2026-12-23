@@ -1,5 +1,6 @@
 #include <BECore/Control/ControlRoots.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Scripting/ScriptHost.h>
 #include <BECore/UI/UIVars.h>
 #include <Fuzz/FuzzChecks.h>
@@ -113,6 +114,7 @@ namespace BECore::Fuzz {
         FUZZ_CHECK(vm.GetMemoryStats().liveBytes <= kLimits.memoryBytes + kHeldOverCap);
         instances.Release();
         CoreManager::GetUIVars().Clear();
+        CoreManager::GetScriptStore().Clear();  // it is the process's: the next input starts with an empty one
     }
 
 }  // namespace BECore::Fuzz

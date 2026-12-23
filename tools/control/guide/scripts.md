@@ -19,7 +19,7 @@ All are optional.
 - `start()`: at the first update of a playing scene. Nothing runs when a script is attached, so editing runs no script.
 - `fixedUpdate(dt)`, then `update(dt)`: every frame after that, `dt` in seconds. Not while the component is disabled or its scene inactive. Which of the two the class has is asked once, after `start`.
 - `stop()`: when a started instance leaves (the component is detached, `script` is written). It must not add, remove or move nodes. Quitting calls no `stop`.
-- `save()` and `restore(state)`: keep state when the file is changed while it runs. The old instance's `save` gives a table, the new one gets it in `restore` after its `start`. Without both, or when `save` gives `nil`, the new code just starts.
+- `save()` and `restore(state)`: keep state when the file is changed while it runs. The old instance's `save` gives a table, the new one gets it in `restore` after its `start`. Without both, or when `save` gives `nil`, the new code just starts. They serve a reload only: what must outlive the program goes into `bagi.store` (recipe "Save a best score and settings").
 
 ## Its own node and others
 <!-- keywords: script node, self, self:find, other node, component field -->
@@ -163,6 +163,37 @@ end
 return Slider
 ```
 
+## Save a best score and settings
+<!-- keywords: save, settings, best score, persist, bagi.store, player name, restart, launches -->
+
+`bagi.store` keeps booleans, numbers and texts under names between launches. Read with a default, and write when something happens (a new best, a switch pressed), not every frame:
+
+```lua
+local Best = { points = 0 }
+
+function Best:start()
+    self.best = bagi.store.get("best", 0)
+    self:on("ActionEvent", self.onAction)
+end
+
+function Best:onAction(event)
+    if event.action == "Jump" then
+        self.points += 1
+        if self.points > self.best then
+            self.best = self.points
+            bagi.store.set("best", self.best)
+        end
+    end
+end
+
+return Best
+```
+
+- `bagi.store.set(name, nil)` removes one value, `bagi.store.clear()` all of them.
+- The values are in the person's folder, one set per project (per program where there is none), never in the project's files. A recorded or replayed session keeps them in memory only.
+- At most 256 values, a name of 64 bytes, a text of 1024 bytes: past a limit the error is `limit_exceeded`. A table is not a value: one name for each.
+- To test a first start: `stop`, run the editor command `play.clearSaves` (App > Clear Saved Data; the tool `editor_command` where there is one), then `play`.
+
 ## Values
 <!-- keywords: values, numbers, vector, Vec2, Vec3d, double, Color, enum -->
 
@@ -194,7 +225,7 @@ The block shows the form only: the roots and their fields differ from app to app
 ## Limits
 <!-- keywords: limits, script limit, memory, too long, read-only, _G -->
 
-- A script reaches no file, network or process. The builtins, their tables and `_G` are read-only: `_G.x = v` is an error, a plain `x = v` or a field of `self` is the way to keep a value.
+- A script reaches no file, network or process; what must outlive the program goes into `bagi.store`. The builtins, their tables and `_G` are read-only: `_G.x = v` is an error, a plain `x = v` or a field of `self` is the way to keep a value.
 - A call that runs too long, and scripts that hold too much memory, end in the error `path:line: script limit: ...`, which `pcall` does not stop. It stops the instance as any error does; after a memory error its `self` is dropped too. Never wait in a loop: do a little each `update`.
 - The scripts of one frame share a budget. Once it is spent, the other `update`s and handlers of that frame are not called, and their events are lost.
 - Refused: a search (`string.find`, `match`, `gsub`, `split`, ...) of a long pattern in a long text, `table.sort` of long strings without a comparator, a library function given to `table.sort`.

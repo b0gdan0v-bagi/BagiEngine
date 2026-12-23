@@ -1,11 +1,12 @@
 """Control smoke test of BagiPlayer (the ctest entry BagiPlayerControlSmoke, `be_add_app_control_tests`).
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
-sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never
-into the checkout, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script included, with
-the script guide of that program), the settings screen recipe of the topic `scripts` on a new project, an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused file
-deleted), a new project of every game template played and one made through the editor's "New app" dialog. No session leaves
-a Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
+sample in the headless editor, its script and the hot reload of it, what its scripts store over a restart of the process and the clearing of it, the
+saves of the editor and the script writes, which go into the project and never into the checkout, the migration of an older copy on open, the recipe
+of the MCP guide topic `project` on a new project (its script included, with the script guide of that program), the settings screen recipe of the
+topic `scripts` on a new project, an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused
+file deleted), a new project of every game template played and one made through the editor's "New app" dialog. No session leaves a Warning or Error
+in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
 import argparse
@@ -53,6 +54,16 @@ return Push
 """
 SCRIPT = "assets/scripts/level.luau"
 SCRIPT_STARTED = "level.luau: started"  # what its `start` prints
+COUNTING_SOURCE = """local Counter = {}
+
+function Counter:start()
+    local starts = bagi.store.get("starts", 0) + 1
+    bagi.store.set("starts", starts)
+    print("starts: " .. starts)
+end
+
+return Counter
+"""
 FLAG_STEP = 60  # the script's `step`: how far a press of Score lifts the flag
 WRITTEN_STEP = 100  # what `script_write` changes it to
 OUTSIDE_STEP = 30  # and what an edit of the file from outside changes it to
@@ -248,6 +259,29 @@ def check_script(client: BagiControlClient, project: Path) -> None:
     client.call("stop")
     check_checkout_unchanged(before, "a script write")
     check_clean_log(client)
+
+
+def check_counted(client: BagiControlClient, starts: int, what: str) -> None:
+    """A Play up to the level of the sample, whose script counts its starts in `bagi.store`."""
+    mark = client.call("script_log")["next"]
+    client.call("play")
+    check_shown(client, "Menu", "Play")
+    click(client, "Play", "SamplePlay")
+    check_shown(client, "Level", "Score")
+    lines = script_lines(client, mark)
+    check(f"starts: {starts}" in lines, f"{what}: the script printed {lines}, not the start number {starts}")
+    client.call("stop")
+    check_clean_log(client)
+
+
+def check_store_kept(client: BagiControlClient, project: Path, user_folder: Path) -> None:
+    """A process after the one that counted the first start reads its count; the file is in the person's folder, and `play.clearSaves` removes it."""
+    check_counted(client, 2, "the second process")
+    check(len(list(user_folder.rglob("*.save"))) == 1, f"{user_folder} does not hold the one save file of the project")
+    check(not list(project.rglob("*.save")), f"a save file was written into {project}")
+    client.call("editor_command", {"id": "play.clearSaves"})
+    check(not list(user_folder.rglob("*.save")), "play.clearSaves left the save file")
+    check_counted(client, 1, "after play.clearSaves")
 
 
 def check_save(client: BagiControlClient, project: Path, node: str) -> None:
@@ -551,6 +585,9 @@ def main() -> int:
     exe = executable_argument()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
         work = Path(temp_dir).resolve()  # the player answers with resolved paths, and /tmp of macOS is a link
+        # The player keeps what scripts store in the person's folder: no run of the smoke may touch the real one
+        user_folder = work / "user"
+        os.environ["BAGI_PACKAGE_USER_DIR"] = str(user_folder)
         if exe is not None and exe.is_file():
             try:
                 check_cook(exe.resolve(), work)
@@ -562,6 +599,8 @@ def main() -> int:
         played = copy_sample(work / "played")
         saved = copy_sample(work / "saved")
         scripted = copy_sample(work / "scripted")
+        counted = copy_sample(work / "counted")
+        (counted / SCRIPT).write_text(COUNTING_SOURCE, encoding="utf-8")
         # A project that has no scenes of its own yet: the player's file shows, and the first save makes the project's
         bare = copy_sample(work / "bare")
         (bare / SCENE_CONFIG).unlink()
@@ -595,6 +634,8 @@ def main() -> int:
         return run_smoke(__doc__, [
             ("play", [*editor, f"--project={played}"], check_play),
             ("script", [*editor, f"--project={scripted}"], lambda client, headless: check_script(client, scripted)),
+            ("store", [*editor, f"--project={counted}"], lambda client, headless: check_counted(client, 1, "the first process")),
+            ("store after a restart", [*editor, f"--project={counted}"], lambda client, headless: check_store_kept(client, counted, user_folder)),
             ("save", [*editor, f"--project={saved}"], lambda client, headless: check_save(client, saved, "Screen")),
             ("first save", [*editor, f"--project={bare}"], lambda client, headless: check_save(client, bare, "Message")),
             ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),

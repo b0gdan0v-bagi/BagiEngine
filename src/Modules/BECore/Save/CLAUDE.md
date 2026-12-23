@@ -16,8 +16,9 @@ Two layers in one class:
 | `SaveGame.h` | `SaveGameService`, `SaveSchema {game, version, minVersion}`, `SaveInfo {game, version}`, `SaveErrorKind` (`CORE_ENUM`), `SaveError {kind, detail}`, the constants `kSaveMountPoint`, `SaveMount::point` (the `PoolString` the service mounts), `kSaveExtension`, `kSaveTempExtension`, `kMaxSlotNameLength`; the thin templates `Save(slot, schema, const State&)` and `Load(slot, schema, State&)` |
 | `SaveStorage.{h,cpp}` | `kWebSaveDirectory`, `SaveStorageState` (`CORE_ENUM`), `PersistentSaveDirectory()`, `GetSaveStorageState()`, `NotifySaveChanged()`, `SetSaveChangedHandler()` (test seam): the browser's side of the folder, see "In the browser" |
 | `SaveGame.cpp` | the implementation (the non-template `Save` / `Load` / `Peek` take `FunctionRef` callbacks, so the binary serializer stays out of the header) |
+| `ScriptStore.{h,cpp}` | `ScriptStore`, `ScriptStoreLimits`, `ScriptStoreRefusal` (`CORE_ENUM`), `ScriptStoreValue`, `ScriptStoreLocation`, `ResolveScriptStoreLocation()`: the values scripts keep, see "The script store" |
 
-Tests: `tests/BECore/Save/SaveStorageTest.cpp` (the notifications, with a fake handler), `tests/BECore/Save/SaveGameFilesTest.cpp` (slot files; a local `FileSystem` on a `TestTempDirectory`, no global services) and `tests/BECore/Save/SaveGameTest.{h,cpp}` (the envelope; `SaveGameTest.h` holds the reflected test states, its `.gen.hpp` is included in the `.cpp` only).
+Tests: `tests/BECore/Save/SaveStorageTest.cpp` (the notifications, with a fake handler), `tests/BECore/Save/SaveGameFilesTest.cpp` (slot files; a local `FileSystem` on a `TestTempDirectory`, no global services) and `tests/BECore/Save/SaveGameTest.{h,cpp}` (the envelope; `SaveGameTest.h` holds the reflected test states, its `.gen.hpp` is included in the `.cpp` only). The script store: `tests/BECore/ScriptStoreTest.cpp`.
 
 ## Slot files
 
@@ -71,6 +72,24 @@ The file is input nobody trusts: a player edits it, a disk damages it, an update
 - **The app starts clean** (a new game, the menu) when there is nothing usable to load.
 - **The damaged file is left alone** until the player chooses to save again, so a mistaken refusal (a save of a newer build, a rule too strict) loses nothing. A consumer does not delete or rewrite a file it refused.
 - **A secret never reaches a message or a log**: a `detail` names the slot and the reason, not the contents. The engine caps the text it quotes from a file, in a reader error and in the app id of `WrongGame` (`ReaderLimits`).
+
+## The script store
+
+`ScriptStore` (`CoreManager::GetScriptStore()`) is what Luau's `bagi.store` keeps between launches: a bool, a finite number or a text under a name, within `ScriptStoreLimits`. A refused `Set` changes nothing. Main thread.
+
+- **Its own `FileSystem`.** The `SaveGameService` inside takes the mount point `saves` of the file system it is given, so it never gets the global one: that would take away the folder of an app's own saves.
+- **Where** is asked at the first use (`ResolveScriptStoreLocation`). `Application` sets the resolver, since `--record` and `--replay` are not for `BECore` to know. With no resolver the store lives in memory, so the gtest executable writes nothing into the home folder.
+
+  | Run | Folder of the file |
+  |-----|--------------------|
+  | `--record`, `--replay` | none, memory only: a replay starts as its record did |
+  | browser | `PersistentSaveDirectory()` |
+  | `--content-overlay=<dir>` | `<dir>/saves`, so a test run leaves the person's values alone |
+  | else | `saves` in the person's folder (`PackageUserDirectory`): the player's when a project is open, so the editor and the player share it, else the program's |
+
+  A project has a slot of its own, named by a hash of its canonical folder: two projects of one name share nothing, and a moved or renamed one starts empty. Nothing is written into the project.
+- **When.** The file is read once, at the first use. `CoreManager` writes a change at the end of its frame or idle cycle without a disk sync (`Flushed`) and syncs once at quit. A failed write is not tried again before the next change. `Clear()` deletes the file at once.
+- **A damaged file** is one warning and an empty store, and stays on disk until the next change; an entry over a limit is dropped. The file is the envelope with the game `BagiScriptStore`.
 
 ## How an app uses it
 

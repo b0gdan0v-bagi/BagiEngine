@@ -1,6 +1,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
@@ -137,6 +138,18 @@ namespace BECore::Tests {
             Run(EditorCommandIds::kPlayTimeScale, argument);
             EXPECT_DOUBLE_EQ(CoreManager::GetTime().GetTimeScale(), kHalfSpeed) << "'" << String(argument).c_str() << "'";
         }
+    }
+
+    TEST_F(EditorPlayCommandsTest, ClearSavesEmptiesTheScriptStoreWhileEditingAndWhilePlaying) {
+        ScriptStore& store = CoreManager::GetScriptStore();
+        ASSERT_TRUE(store.Set("best", 1.0));
+        Run(EditorCommandIds::kPlayClearSaves);
+        EXPECT_EQ(store.Get("best"), nullptr);
+
+        StartPlay();
+        ASSERT_TRUE(store.Set("best", 2.0));
+        Run(EditorCommandIds::kPlayClearSaves);
+        EXPECT_EQ(store.Get("best"), nullptr);
     }
 
     TEST_F(EditorPlayCommandsTest, AnotherCommandIsNotOneOfThese) {

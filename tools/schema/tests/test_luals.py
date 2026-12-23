@@ -99,6 +99,14 @@ def test_the_input_library_is_declared(stubs):
         assert line in lines_of(stubs)
 
 
+def test_the_store_is_declared_after_the_table_it_is_in(stubs):
+    # The names a script calls (LuauBinding.cpp); the bytes are held to ScriptGuide.cpp's by the MCP smoke
+    lines = lines_of(stubs)
+    for line in ("function bagi.store.get(name, default) end", "function bagi.store.set(name, value) end", "function bagi.store.clear() end"):
+        assert line in lines
+    assert lines.index("bagi = {}") < lines.index("bagi.store = {}")
+
+
 def test_the_vars_library_is_declared_after_the_table_it_is_in(stubs):
     # The names a script calls (LuauBinding.cpp)
     lines = lines_of(stubs)

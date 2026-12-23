@@ -57,7 +57,7 @@ A control client shows a scene with `call_method {root: "app", method: "ShowScen
 
 ## Scripts
 
-A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/`, with no build step. A script switches scenes by `bagi.root("app"):ShowSceneNamed(name)`; `ShowScene` refuses it with `interning`. The lifecycle, hot reload and the `script_*` methods are those of `src/Modules/LuauHost/CLAUDE.md`, and a `script_write` goes into the project.
+A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/`, with no build step. A script switches scenes by `bagi.root("app"):ShowSceneNamed(name)`; `ShowScene` refuses it with `interning`. The lifecycle, hot reload and the `script_*` methods are those of `src/Modules/LuauHost/CLAUDE.md`, and a `script_write` goes into the project. What a script keeps in `bagi.store` is in the person's folder, one store per project, so the player and the editor share it (`src/Modules/BECore/Save/CLAUDE.md`, "The script store").
 
 ## Cook
 

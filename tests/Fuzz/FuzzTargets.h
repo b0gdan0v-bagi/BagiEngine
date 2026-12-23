@@ -152,4 +152,7 @@ namespace BECore::Fuzz {
     /// A save file as the seeds make it: the bytes SaveGameService::Save writes for the probe state under the given game id and schema version
     Vector<uint8_t> MakeSaveFileBytes(StringView game, uint32_t version);
 
+    /// A file as ScriptStore writes it, with one value of each type
+    Vector<uint8_t> MakeScriptStoreFileBytes();
+
 }  // namespace BECore::Fuzz

@@ -14,7 +14,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `BinaryContent` | `LoadContentBytes`, the one loader that trusts a file's hashes, and `LoadFromContent` |
 | `XmlDeserializer` | `XmlDeserializer`, lenient and strict |
 | `JsonDeserializer` | `JsonTape`, `JsonDeserializer`, the JSON writers, `CallMethod` |
-| `SaveEnvelope` | `SaveGameService::Peek` / `Load` |
+| `SaveEnvelope` | `SaveGameService::Peek` / `Load`, the reader of `ScriptStore` |
 | `SceneNode` | node references and component deserialization |
 | `WebSocketFrame` | `WebSocketFrameParser`, both peers |
 | `Handshake` | the WebSocket opening handshake and URL |
