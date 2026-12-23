@@ -119,8 +119,9 @@ def _publish(scene):
             raise blender_publish.PublishError(f"the linked collection '{collection}' is not in this file: link the model again")
         with tempfile.TemporaryDirectory() as temporary:
             exported = Path(temporary) / "export.glb"
-            with _object_mode():
-                _export(exported, settings, collection)
+            with object_mode():
+                # A linked collection is exported whole, its hidden objects too
+                export_glb(exported, settings, **({"collection": collection} if collection else {"use_visible": True}))
                 meshes = _exported_meshes(collection)
             result = blender_publish.publish(exported, folder, target)
     except (blender_publish.PublishError, blender_clean.CleanError) as error:
@@ -133,7 +134,7 @@ def _publish(scene):
 
 
 @contextmanager
-def _object_mode():
+def object_mode():
     """The exporter reads the mesh data, which edit mode writes only on leaving it, and moves the frame."""
     scene = bpy.context.scene
     active = bpy.context.view_layer.objects.active
@@ -151,16 +152,15 @@ def _object_mode():
             bpy.ops.object.mode_set(mode=mode)
 
 
-def _export(path, settings, collection):
+def export_glb(path, settings, **overrides):
+    """Exports the scene in context with `gltf` of the settings and the influences of the cleanup, `overrides` last. A setting that the
+    exporter of this Blender lacks is left out; an override it lacks is an error, since it says what is exported. Raises
+    blender_publish.PublishError."""
     operator = bpy.ops.export_scene.gltf
     known = operator.get_rna_type().properties.keys()
     arguments = {key: value for key, value in settings["gltf"].items() if key in known}
     arguments |= {"export_influence_nb": settings["influencesPerVertex"], "export_all_influences": False, "use_active_scene": True}
-    # A linked collection is exported whole, its hidden objects too
-    if collection:
-        arguments["collection"] = collection
-    else:
-        arguments["use_visible"] = True
+    arguments |= overrides
     if "FINISHED" not in operator(filepath=str(path), **arguments):
         raise blender_publish.PublishError("Blender could not export the model")
 

@@ -61,6 +61,15 @@ The other direction from a generator: a person edits a model of an app in their 
 
 **The panel** ("Bagi" in the sidebar of the 3D view) links through a file browser (a file under an app's `assets/`; the name may be new), unlinks, exports and shows the last result. **Export on save** is the scene's `bagi_live`, off until the person turns it on and kept in the `.blend`; it publishes the scene on screen after each save. The save itself is never stopped: a refusal is in the panel and a popup.
 
+## Level layout
+
+A level laid out in Blender from repeating pieces becomes a model per piece, `assets/models/<piece>.glb`, and a layout of their places, `assets/layouts/<name>.glb`, which `scene_import_layout` reads. `blender_level.py` runs inside Blender (`export_level(app_root, name=None, update_models=False)` for a Blender MCP session; its command line is in its docstring, with one `BAGI_LEVEL {json}` line). `level_layout.py` (no `bpy`) strips the layout.
+
+- **Pieces and places:** a piece is an instanced collection, else the mesh data of a placed object; only visible objects are places. A piece that cannot be a file (an unsafe name, or two of one name) is reported and its places name `<name> (not exported)`, so that no lookup gives them another piece's model.
+- **A model** is exported from a temporary scene, so the collection's instance offset is taken out, with `export_apply` over `export_settings.json`: modifiers are the shape of a piece. Places of one mesh with different modifiers are reported, and the first by name is exported. A model file that exists is left alone without `--update-models`: it may have been published by hand.
+- **The layout** is exported with instancing turned off for that export: the exporter would write the instanced objects as children and move the empty by the offset. `extras.model` is added by name afterwards, so nothing of the person's data is written. No extension is required, because the model import, which every `.glb` of the content passes, refuses a required `KHR_lights_punctual`. Lighting is the unitless mode: the engine takes an intensity as is.
+- **Both go through `blender_publish.publish`,** so the engine judges every file (`engineProgram`); a layout needs no triangle. Nothing saves the `.blend`.
+
 ## Pictures of a model
 
 A `.glb` has no picture to pick it by; this makes one, with no engine program:
