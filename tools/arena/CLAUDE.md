@@ -34,7 +34,7 @@ The exit codes are those above; the reason of a 1 or a 2 is on standard error.
 
 `list --json` answers `{"contract": 1, "tasks": [...], "runs": [...]}`; every key below is there.
 
-A **task** (they are listed by name): `name`, what `start` takes; `title` and `description`, strings (the title is the name when the file gives none); `estimateSeconds`, the whole task at the speed the game's latest run measured, null before one has; `problem`, why it cannot start now (all `check` says, in one string), or null.
+A **task** (they are listed by name): `name`, what `start` takes; `title` and `description`, strings (the title is the name when the file gives none); `estimateSeconds`, the whole task at the speed the game's latest run of seeds measured, null before one has and for a task with cases (a run of cases measures its `speed` in `cases/s`, which stays its own); `problem`, why it cannot start now (all `check` says, in one string), or null.
 
 | A run, the newest first | |
 |-------------------------|-|
@@ -102,7 +102,7 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`, executed by **on
 
 **After it is made a run reads nothing of the checkout**, so no branch switch, rebuild or edit reaches it, and seeds the game adds to its list afterwards do not hold against it. It works on copies, the runner's own included (with `tools/alltests/alltests_host.py`). A copy that changed or went fails the run, so a program writes nothing into its own files.
 
-**The result pack** (`arena_pack.py`): nothing reads its seed ranges back; the game's file in git stays the only seed list the PCs share.
+**The result pack** (`arena_pack.py`): nothing reads its seed ranges back; the game's file in git stays the only seed list the PCs share. A run of cases takes no seed, so the ranges of its pack are empty.
 
 **The journal** answers a portion it holds: of seeds, or of a case (its name and params). Bytes after the last line end are a line that was being written when the run ended: they are cut off and that portion is played again. A broken whole line is an error, never skipped.
 
@@ -115,6 +115,8 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`, executed by **on
 ## The worker
 
 `start` makes a run and its worker, a detached process of its own. The other commands talk to it through files only and need the rules block, not the adapter. **One run of the whole PC plays at a time**, whatever its game. **Runners of other checkouts and versions share the home: a field may be added, never renamed.**
+
+A run of cases pauses between cases, so a pause waits for the one in flight. Its ETA takes the cases still to play to cost what the latest ones did, and is rough when they differ.
 
 States: `queued`, `running`, `paused` (the live ones), `stopped`, `done`, `failed`. A live one whose worker's lock is free reads as `stopped`, "the process is gone" (a launched run no worker has taken yet gets some minutes first). Of the queued runs told to run, the smallest `ticket` plays next.
 

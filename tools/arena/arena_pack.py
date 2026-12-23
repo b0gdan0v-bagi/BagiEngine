@@ -74,7 +74,7 @@ def _gzipped(path: Path) -> Iterator[gzip.GzipFile]:
 
 
 def _pack_journal(journal: Path, packed: Path) -> set[tuple[int, int]]:
-    """Packs the whole lines of the journal and returns the first seed and the seeds of their portions. Not through
+    """Packs the whole lines of the journal and returns the first seed and the seeds of their portions of seeds. Not through
     `arena_run.Journal`, which cuts a half-written line off: a worker may be writing it."""
     portions = set()
     try:
@@ -87,7 +87,8 @@ def _pack_journal(journal: Path, packed: Path) -> set[tuple[int, int]]:
                 break
             try:
                 portion = arena_schema.parse(line.decode("utf-8"))["portion"]
-                portions.add((int(portion["first"]), int(portion["seeds"])))
+                if "case" not in portion:
+                    portions.add((int(portion["first"]), int(portion["seeds"])))
             except (ValueError, KeyError, TypeError) as error:
                 raise ArenaError(f"{journal}:{number}: a broken line of the journal: {type(error).__name__}: {error}") from error
             target.write(line)

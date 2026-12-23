@@ -175,3 +175,10 @@ def played(monkeypatch) -> list:
 @pytest.fixture
 def game(tmp_path) -> InventedGame:
     return InventedGame(tmp_path / "game")
+
+
+@pytest.fixture
+def sweeping(game) -> InventedGame:
+    """The game with the engine's kind `sweep` turned on."""
+    game.extend_adapter("Arena.sweeps = True")
+    return game

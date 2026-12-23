@@ -12,12 +12,6 @@ from conftest import results_of, sweep_task
 from test_run import StopsBefore
 
 
-@pytest.fixture
-def sweeping(game):
-    game.extend_adapter("Arena.sweeps = True")
-    return game
-
-
 def test_a_grid_is_the_product_of_its_axes_with_the_last_one_fastest(sweeping):
     grid = {"step": [0.5, "fine"], "size": {"from": 16, "to": 64, "count": 4}, "fast": [True],
             "bias": {"from": 0, "to": 0.3, "count": 4}}

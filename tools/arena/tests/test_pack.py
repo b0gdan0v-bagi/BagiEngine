@@ -14,7 +14,7 @@ import arena_pack
 import arena_run
 import arena_seeds
 from arena_api import ArenaError
-from conftest import ARENA_DIR, compare_task, finals_task
+from conftest import ARENA_DIR, compare_task, finals_task, sweep_task
 from test_run import StopsBefore
 
 PLAIN = ["report.md", "run.json", "seed_ranges.json", "task.json"]
@@ -107,6 +107,14 @@ def test_the_ranges_are_the_seeds_played_with_judged_and_unjudged_ones_joined_ap
     assert ranges_of(pack) == [(1000, 40, True), (1040, 100, False), (5000, 20, False)]
     notes = {entry["what"] for entry in json.loads((pack / "seed_ranges.json").read_bytes())["ranges"]}
     assert notes == {f"the task 'task', the run {folder.name}"}
+
+
+def test_the_pack_of_a_run_of_cases_holds_its_journal_and_takes_no_seed(sweeping):
+    folder = played_run(sweeping, sweep_task())
+    pack = arena_pack.pack(folder)
+    assert sorted(contents(pack)) == FULL
+    assert unpacked(pack, "journal.jsonl") == (folder / "journal.jsonl").read_bytes()
+    assert json.loads((pack / "seed_ranges.json").read_bytes()) == {"ranges": []}
 
 
 def test_the_ranges_of_a_kind_of_the_games_own(game):
