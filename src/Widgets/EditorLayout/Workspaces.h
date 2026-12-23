@@ -4,58 +4,9 @@
 #include <BECore/File/Path.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
-#include <BECore/Utils/EnumUtils.h>
-#include <cstddef>
-#include <cstdint>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
 
 namespace BECore {
-
-    /// The editor's workspaces; the names are the keys of `workspaces.json`
-    CORE_ENUM(EditorWorkspace, uint8_t, Scene, UI, Animation, Profiling, Agents, Chat)
-
-    /// Where a ready layout docks a window: the middle of the dock space or a column beside it, each with a part below it
-    CORE_ENUM(WorkspaceSlot, uint8_t, Left, LeftBottom, Center, CenterBottom, Right, RightBottom)
-
-    /// An engine panel that a ready layout opens or closes
-    struct WorkspacePanel {
-        PoolString id;      // as registered in EditorPanelRegistry
-        StringView window;  // the ImGui name its window is docked by
-    };
-
-    /// A panel a ready layout opens, and where
-    struct WorkspaceDock {
-        PoolString panel;
-        WorkspaceSlot slot = WorkspaceSlot::Center;
-    };
-
-    /// The ready definition of a workspace. A column and a lower part exist only when a window is docked in them
-    struct ReadyWorkspace {
-        float rightWidth = 0.0f;          // of the dock space
-        float leftWidth = 0.0f;           // of what the right column leaves (of the dock space without one)
-        float leftBottomHeight = 0.0f;    // of the left column
-        float centerBottomHeight = 0.0f;  // of the middle
-        float rightBottomHeight = 0.0f;   // of the right column
-        Span<const WorkspaceDock> docks;  // every engine panel it opens; the others are closed
-        /// Where the chat windows dock, when any exist. They are no engine panels (no row in `docks`): TerminalChatsWidget makes and closes them
-        Optional<WorkspaceSlot> chatSlot;
-    };
-
-    /// Which panels are open, by id
-    using WorkspacePanelStates = HashMap<PoolString, bool>;
-
-    /// What a workspace puts on screen
-    struct WorkspaceState {
-        String layout;              // ImGui's ini text; empty stands for the ready layout
-        WorkspacePanelStates open;  // a panel it does not list stays as it is
-    };
-
-    /// Every engine panel a ready layout controls
-    [[nodiscard]] Span<const WorkspacePanel> GetWorkspacePanels();
-
-    [[nodiscard]] const ReadyWorkspace& GetReadyWorkspace(EditorWorkspace workspace);
-
-    /// The ready definition as a state: no layout text, every engine panel listed
-    [[nodiscard]] WorkspaceState MakeReadyState(EditorWorkspace workspace);
 
     /// Name of the user file in the editor folder (EditorUserDirectory())
     inline constexpr StringView kWorkspacesFileName = "workspaces.json";
@@ -74,15 +25,19 @@ namespace BECore {
      */
     class Workspaces {
     public:
-        explicit Workspaces(Path userDirectory);
+        explicit Workspaces(Path userDirectory, WorkspaceCatalog catalog = {});
 
-        /// Reads the file; a missing one, or one with no `active`, gives @p firstStart with nothing stored
-        void Load(EditorWorkspace firstStart = EditorWorkspace::Scene);
+        [[nodiscard]] const WorkspaceCatalog& GetCatalog() const {
+            return _catalog;
+        }
+
+        /// Reads the file; a missing one, or one with no `active`, gives @p firstStart with nothing stored. A workspace the catalog lacks is Scene
+        void Load(WorkspaceId firstStart = EditorWorkspace::Scene);
 
         /// False when nothing was written: no folder, or a failed write (logged)
         bool Save();
 
-        [[nodiscard]] EditorWorkspace GetActive() const {
+        [[nodiscard]] WorkspaceId GetActive() const {
             return _active;
         }
 
@@ -91,15 +46,15 @@ namespace BECore {
         }
 
         /// What the user left in @p workspace, or null
-        [[nodiscard]] const WorkspaceState* FindStored(EditorWorkspace workspace) const;
+        [[nodiscard]] const WorkspaceState* FindStored(WorkspaceId workspace) const;
 
         /**
          * @brief Makes @p target active and answers what to put on screen: its stored state, else the ready one
          *
          * @p shown, what is on screen now, is stored into the workspace left unless it is null or the model is pending (then only the target changes).
-         * Nothing for the active workspace. A stored layout with no dock tree is a warning and the ready state.
+         * Nothing for the active workspace or one the catalog lacks. A stored layout with no dock tree is a warning and the ready state.
          */
-        [[nodiscard]] Optional<WorkspaceState> SwitchTo(EditorWorkspace target, const WorkspaceState* shown);
+        [[nodiscard]] Optional<WorkspaceState> SwitchTo(WorkspaceId target, const WorkspaceState* shown);
 
         /// Forgets what is stored of the active workspace and answers its ready state
         [[nodiscard]] WorkspaceState Reset();
@@ -131,21 +86,18 @@ namespace BECore {
             JsonMemberMap extra;  // members of the workspace's object that this build does not read
         };
 
-        [[nodiscard]] Record& RecordOf(EditorWorkspace workspace) {
-            return _records[static_cast<size_t>(workspace)];
-        }
-        [[nodiscard]] const Record& RecordOf(EditorWorkspace workspace) const {
-            return _records[static_cast<size_t>(workspace)];
-        }
+        /// The record of the active workspace, which is always one of the catalog
+        [[nodiscard]] Record& ActiveRecord();
         /// The stored state of the active workspace, made empty when there is none
         [[nodiscard]] WorkspaceState& ActiveState();
-        [[nodiscard]] WorkspaceState Answer(EditorWorkspace workspace) const;
+        [[nodiscard]] WorkspaceState Answer(WorkspaceId workspace) const;
 
         Path _directory;
-        Array<Record, EnumUtils<EditorWorkspace>::Count()> _records;
+        WorkspaceCatalog _catalog;
+        Vector<Record> _records;         // one per workspace of the catalog, in its order
         JsonMemberMap _extra;            // unknown members of the root
         JsonMemberMap _extraWorkspaces;  // workspaces this build does not know
-        EditorWorkspace _active = EditorWorkspace::Scene;
+        WorkspaceId _active = EditorWorkspace::Scene;
         bool _pending = false;
         bool _unreadable = false;
         bool _copyDue = true;  // no Save has changed the file yet, so what is there is what this instance found

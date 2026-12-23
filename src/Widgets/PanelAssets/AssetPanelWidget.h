@@ -89,11 +89,17 @@ namespace BECore {
         /// Names the config to read, as the `asset` attribute does; call before `Initialize`
         void SetAsset(StringView name);
 
-        /// Makes this a panel another widget hosts: no workspace keeps it, and @p onFocus hears the focus arriving at its window. Call before `Connect`
+        /// Makes this a panel another widget hosts: no workspace keeps it (SetKeptByWorkspaces apart), and @p onFocus hears the focus arriving at its window.
+        /// Call before `Connect`
         void SetHosted(MoveOnlyFunction<void()> onFocus);
 
+        /// Has the workspaces keep a hosted panel after all, because one of them names it
+        void SetKeptByWorkspaces() {
+            _keptByWorkspaces = true;
+        }
+
         [[nodiscard]] bool IsKeptByWorkspaces() const override {
-            return !_onHostedFocus;
+            return _keptByWorkspaces || !_onHostedFocus;
         }
 
         [[nodiscard]] bool IsOpen() const override {
@@ -192,6 +198,7 @@ namespace BECore {
 
         BE_REFLECT_FIELD String _asset;
         MoveOnlyFunction<void()> _onHostedFocus;  // empty while nobody hosts it
+        bool _keptByWorkspaces = false;           // set for a hosted panel only
         PanelAssetHolder _holder;
         PanelInterpreter _interpreter;
         PanelDataSources _sources;

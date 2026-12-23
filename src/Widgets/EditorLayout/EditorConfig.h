@@ -2,7 +2,7 @@
 
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
-#include <Widgets/EditorLayout/Workspaces.h>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
 
 namespace BECore {
 
@@ -14,11 +14,14 @@ namespace BECore {
         BE_REFLECT_FIELD EditorLayoutChoice layout = EditorLayoutChoice::Auto;
 
         /// The workspace a first start shows, when the user has no `workspaces.json` yet (or one with no `active`); a stored choice wins. `Agents` and `Chat` are not offered in a browser,
-        /// which starts in Scene then
-        BE_REFLECT_FIELD EditorWorkspace workspace = EditorWorkspace::Scene;
+        /// which starts in Scene then. It may name a workspace of the app's `EditorWorkspaces.xml`
+        BE_REFLECT_FIELD PoolString workspace = EnumUtils<EditorWorkspace>::ToPoolString(EditorWorkspace::Scene);
     };
 
     /// The product's `EditorConfig.xml` through the config layers; the defaults when the file is missing. The one reader, the layout widget
     [[nodiscard]] EditorConfig ReadEditorConfig();
+
+    /// The workspace of @p catalog that @p config names; Scene, with a warning, for a name it lacks
+    [[nodiscard]] WorkspaceId FindConfiguredWorkspace(const EditorConfig& config, const WorkspaceCatalog& catalog);
 
 }  // namespace BECore

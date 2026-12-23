@@ -129,7 +129,7 @@ namespace BECore::Tests {
             ASSERT_NE(widget->GetSettings(), nullptr);
             // Nothing of the seed was read
             EXPECT_EQ(widget->GetSettings()->GetPreferences(), EditorPreferences{});
-            EXPECT_EQ(widget->GetActiveWorkspace(), Optional<EditorWorkspace>(EditorWorkspace::Scene));
+            EXPECT_EQ(widget->GetActiveWorkspace(), Optional<WorkspaceId>(EditorWorkspace::Scene));
             ConsoleCommandSubmittedEvent::Emit(String("help"));
             ViewportPreviewChangedEvent::Emit(PreviewSettings{});
             EditorCommandEvent::Emit(EditorCommandIds::kWorkspaceUI);

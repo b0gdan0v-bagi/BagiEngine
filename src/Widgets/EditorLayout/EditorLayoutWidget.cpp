@@ -17,6 +17,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
+#include <Widgets/AppDocuments/AppDocumentPanelsWidget.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorConfig.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -61,8 +62,11 @@ namespace BECore {
         }
 
         /// The workspace a `workspace.*` command shows; nothing for another command
-        Optional<EditorWorkspace> WorkspaceOfCommand(PoolString id) {
+        Optional<WorkspaceId> WorkspaceOfCommand(PoolString id, const WorkspaceCatalog& catalog) {
             using namespace EditorCommandIds;
+            if (const StringView text = id.ToStringView(); text.starts_with(kAppWorkspaceCommandPrefix)) {
+                return catalog.Find(text.substr(kAppWorkspaceCommandPrefix.size()));
+            }
             if (id == kWorkspaceScene) {
                 return EditorWorkspace::Scene;
             }
@@ -85,7 +89,7 @@ namespace BECore {
         }
 
         /// The workspace of a first start: what the product asks for, unless this host does not offer it (Agents and Chat in a browser)
-        EditorWorkspace FirstStartWorkspace(EditorWorkspace wanted) {
+        WorkspaceId FirstStartWorkspace(WorkspaceId wanted) {
             const auto offered = [](const auto command) { return IsEditorCommandAvailable(PoolString(command).ToStringView()); };
             if (wanted == EditorWorkspace::Agents && !offered(EditorCommandIds::kWorkspaceAgents)) {
                 return EditorWorkspace::Scene;
@@ -149,7 +153,18 @@ namespace BECore {
             _layouts.emplace(userDirectory);
         }
         const EditorConfig config = ReadEditorConfig();
-        _workspaces.emplace(userDirectory, FirstStartWorkspace(config.workspace));
+        WorkspaceCatalog catalog = ReadWorkspaceCatalog();
+        // Only a declared workspace places a document's panel, so without one no kind is made here
+        if (catalog.HasDeclared()) {
+            const Vector<PoolString> documentPanels = FindDocumentPanelIds(CoreManager::GetConfigManager());
+            catalog.SetDocumentPanels({documentPanels.data(), documentPanels.size()});
+        }
+        const WorkspaceId firstStart = FirstStartWorkspace(FindConfiguredWorkspace(config, catalog));
+        _workspaces.emplace(userDirectory, firstStart, std::move(catalog));
+        _appWorkspacesSlot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
+        _gameCommands.SetWorkspaces(_workspaces->GetCatalog().GetDeclared());
+        // Before the first Update: an agent may list the commands between the two
+        _gameCommands.Sync(ActiveAppTools());
         _settings.emplace(userDirectory);
         _settings->Load();
         // The Chat layout of an older build is now a workspace; shown once, as the preferences are saved with `auto` at once
@@ -161,7 +176,7 @@ namespace BECore {
         ApplyPreferences(_settings->GetPreferences());
         ApplyLayout();
         LOG_INFO("Editor layout: {}", EnumUtils<EditorLayoutKind>::ToString(GetActiveEditorLayout()));
-        LOG_INFO("Editor workspace: {}", EnumUtils<EditorWorkspace>::ToString(_workspaces->GetActive()));
+        LOG_INFO("Editor workspace: {}", _workspaces->GetActive().name.ToStringView());
         _statusBar.SetBranch(ReadGitBranch(EngineRepositoryStart()));
         _statusBar.StartHardwareMonitor();
         if (GetEditorHost() == EditorHostKind::Browser) {
@@ -274,7 +289,7 @@ namespace BECore {
             _workspaces->Reset();
         } else if (const Optional<EditorLayoutChoice> choice = LayoutChoiceOfCommand(event.commandId)) {
             ChooseLayout(*choice);
-        } else if (const Optional<EditorWorkspace> workspace = WorkspaceOfCommand(event.commandId)) {
+        } else if (const Optional<WorkspaceId> workspace = WorkspaceOfCommand(event.commandId, _workspaces->GetCatalog())) {
             _workspaces->SwitchTo(*workspace);
         } else if (event.commandId == kViewCommandPalette) {
             _palette.Open();
@@ -412,8 +427,11 @@ namespace BECore {
         _appPanels.Draw(gameTools);
         _toasts.Draw(paged ? 0.0f : StatusBar::GetHeight());
 
-        // The panels' Initialize ran before the first Update, so they hear the stored preferences now
+        // The panels' Initialize ran before the first Update, so they are all registered and hear the stored preferences now
         bool preferencesChanged = !_preferencesAnnounced;
+        if (!_preferencesAnnounced) {
+            _workspaces->WarnOfUnknownPanels();
+        }
         _preferencesAnnounced = true;
         if (_preferencesNotified) {
             _preferencesNotified = false;
@@ -439,8 +457,16 @@ namespace BECore {
         return &_playModel;
     }
 
-    Optional<EditorWorkspace> EditorLayoutWidget::GetActiveWorkspace() const {
-        return _workspaces ? Optional<EditorWorkspace>(_workspaces->GetActive()) : std::nullopt;
+    Optional<WorkspaceId> EditorLayoutWidget::GetActiveWorkspace() const {
+        return _workspaces ? Optional<WorkspaceId>(_workspaces->GetActive()) : std::nullopt;
+    }
+
+    Span<const WorkspaceId> EditorLayoutWidget::GetAppWorkspaces() const {
+        return _workspaces ? _workspaces->GetCatalog().GetDeclared() : Span<const WorkspaceId>();
+    }
+
+    Optional<bool> EditorLayoutWidget::FindPlacedPanelOpen(PoolString panel) const {
+        return _workspaces ? _workspaces->FindPlacedPanelOpen(panel) : std::nullopt;
     }
 
     PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {

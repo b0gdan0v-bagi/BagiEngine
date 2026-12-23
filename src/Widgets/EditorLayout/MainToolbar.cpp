@@ -1,7 +1,10 @@
 #include "MainToolbar.h"
 
+#include <Widgets/AppPanel/AppEditorCommands.h>
+#include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelBars.h>
+#include <Widgets/PanelAssets/PanelDrawSupport.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -25,6 +28,26 @@ namespace BECore {
             PanelBarsRegistry::Draw(kBarAsset);
         }
         ImGui::EndChild();
+    }
+
+    void MainToolbar::DrawAppWorkspaces() {
+        const IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get();
+        if (host == nullptr) {
+            return;
+        }
+        const Optional<WorkspaceId> active = host->GetActiveWorkspace();
+        bool first = true;
+        for (const WorkspaceId& workspace : host->GetAppWorkspaces()) {
+            if (!first) {
+                ImGui::SameLine();
+            }
+            first = false;
+            const PanelDraw::ScopedButtonFill fill(PanelButtonFill::Muted, active == workspace);
+            if (BlendedButton(workspace.name.CStr())) {
+                EditorCommandEvent::Emit(MakeAppWorkspaceCommandId(workspace.name));
+            }
+            ImGui::SetItemTooltip("The %s workspace: its own layout and panels", workspace.name.CStr());
+        }
     }
 
 }  // namespace BECore

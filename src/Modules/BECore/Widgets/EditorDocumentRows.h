@@ -11,7 +11,7 @@ namespace BECore {
     class FileSystem;
 
     /// Whether @p state is a file of the editor itself and no content of an app: below `config/panels/`, or one of the editor's own configs
-    /// (`EditorConfig`, `WidgetsConfig`, `FieldHelpConfig`, `PlayWidgetsConfig`). A function of `path` alone, so an app's file of the same name is
+    /// (`EditorConfig`, `EditorWorkspaces`, `WidgetsConfig`, `FieldHelpConfig`, `PlayWidgetsConfig`). A function of `path` alone, so an app's file of the same name is
     /// the editor's too
     [[nodiscard]] bool IsEditorOwnedDocument(const EditorDocumentState& state);
 

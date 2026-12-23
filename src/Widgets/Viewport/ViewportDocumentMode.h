@@ -29,7 +29,7 @@ namespace BECore {
     /**
      * @brief The Viewport while it belongs to an app's document: one with a tool is open and the effective input mode is Edit
      *
-     * The tool then gets the pointer and draws in the pass, and the Viewport's focus makes the document the undo target.
+     * The tool then gets the pointer, is offered the wheel and draws in the pass, and the Viewport's focus makes the document the undo target.
      */
     class ViewportDocumentMode {
     public:
@@ -42,6 +42,9 @@ namespace BECore {
 
         /// One frame of the pointer of ImGui over the image; `Esc` cancels a press, and a new press makes the document the undo target
         void Step(const ViewportDocumentPointer& pointer);
+
+        /// This frame's wheel turn, offered to the tool while @p pointer is over the image and `allowPress` holds; true when the tool took it
+        [[nodiscard]] bool OfferWheel(const ViewportDocumentPointer& pointer);
 
         /// The Viewport drops its local input: the press is cancelled and the mode is out of force until the next Refresh
         void Cancel();

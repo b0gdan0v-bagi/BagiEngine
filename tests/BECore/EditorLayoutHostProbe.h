@@ -29,8 +29,12 @@ namespace BECore::Tests {
             return hasPlayModel ? &playModel : nullptr;
         }
 
-        [[nodiscard]] Optional<EditorWorkspace> GetActiveWorkspace() const override {
+        [[nodiscard]] Optional<WorkspaceId> GetActiveWorkspace() const override {
             return workspace;
+        }
+
+        [[nodiscard]] Span<const WorkspaceId> GetAppWorkspaces() const override {
+            return {appWorkspaces.data(), appWorkspaces.size()};
         }
 
         [[nodiscard]] PhoneLayoutModel* GetPhonePages() override {
@@ -61,7 +65,9 @@ namespace BECore::Tests {
         EditorPlayModel playModel;
         bool hasPlayModel = true;
         /// The active workspace the toolbar reads; none plays a host without workspaces
-        Optional<EditorWorkspace> workspace = EditorWorkspace::Scene;
+        Optional<WorkspaceId> workspace = WorkspaceId(EditorWorkspace::Scene);
+        /// The workspaces of the app the toolbar draws a button for
+        Vector<WorkspaceId> appWorkspaces;
         /// The pages the Phone bar lists and changes
         PhoneLayoutModel phonePages;
         /// The names `LoadLayout` was asked for, in order
