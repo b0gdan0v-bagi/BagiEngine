@@ -112,14 +112,18 @@ namespace BECore {
                 return;
             }
             const PoolString name = app->GetName();
-            const auto dump = ReadStateDump(*path, name.ToStringView());
+            auto dump = ReadStateDump(*path, name.ToStringView());
             if (!dump) {
                 Refuse(call, dump.error());
                 return;
             }
-            if (const auto loaded = LoadStateDump(*dump, CoreManager::GetPlaySession()); !loaded) {
-                Refuse(call, loaded.error());
+            auto lost = LoadStateDump(*dump, CoreManager::GetPlaySession());
+            if (!lost) {
+                Refuse(call, lost.error());
                 return;
+            }
+            for (StateDumpUnsaved& row : *lost) {
+                dump->unsaved.push_back(eastl::move(row));
             }
             Reply(call, name, {}, *dump);
         }

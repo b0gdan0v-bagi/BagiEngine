@@ -1357,7 +1357,7 @@ def state_dump(path: str) -> dict[str, Any]:
     """Saves the moment of the running app to a file, so that state_load returns to it: {app, path, unsaved: [{what, why}]}.
 
     The file holds the scenes with the nodes made while playing, the clock, the UI variables and the windows; `unsaved` says what it does not
-    hold, which does not come back. path: a file on the app's machine ending in .state.xml, in a folder that exists; an existing one is replaced.
+    hold, which does not come back. path: a file on the app's machine ending in .state.xml; an existing one is replaced.
     """
     return session.call("state_dump", {"path": path})
 

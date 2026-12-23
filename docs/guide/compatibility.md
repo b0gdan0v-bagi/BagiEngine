@@ -58,6 +58,7 @@ The folders of `src/Modules/BECore/`:
 | `Control/` | stable |
 | `Cook/` | experimental |
 | `Device/` | stable |
+| `Dump/` | experimental |
 | `Edit/` | experimental |
 | `File/` | stable |
 | `FileSystem/` | stable |

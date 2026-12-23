@@ -25,7 +25,7 @@ HINTS: dict[str, str] = {
     "not_playing": f"The scenes are edited and no app runs: start it with the tool play ({PLAYING_ONLY}), then repeat the call.",
     "dump_version": f"Another build or app wrote the dump and nothing converts it: take a new one of this program with state_dump ({PLAYING_ONLY}).",
     "dump_invalid": f"The app is as it was: the message says what is wrong with the file. Take a new dump with state_dump ({PLAYING_ONLY}) rather than edit this one.",
-    "dump_failed": "The dump file could not be read or written, and the message says why: check the path and that its folder exists.",
+    "dump_failed": "The dump file could not be read or written, and the message says why: check the path.",
     "not_screen_view": f"Only a running app outside the editor can be picked this way: start one with launch_app without editor ({LOCAL_ONLY}).",
     "viewport_not_shown": "Ask the person to open the Viewport panel of the editor.",
     "capture_failed": "The renderer could not give the picture; the message says why. Try again after a frame.",

@@ -447,7 +447,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def state_dump(path: str) -> dict[str, Any]:
         """Saves the moment of the running app to a file for state_load: {app, path, unsaved: [{what, why}]}; `unsaved` does not come back.
 
-        path: a file ending in .state.xml, in a folder that exists; an existing one is replaced. Refused while the scenes are edited.
+        path: a file ending in .state.xml; an existing one is replaced. Refused while the scenes are edited.
         """
         return call("state_dump", {"path": path})
 

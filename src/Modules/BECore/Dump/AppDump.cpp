@@ -66,7 +66,7 @@ namespace BECore {
         return dump;
     }
 
-    std::expected<void, StateDumpError> LoadStateDump(const StateDump& dump, PlaySession& session) {
+    std::expected<Vector<StateDumpUnsaved>, StateDumpError> LoadStateDump(const StateDump& dump, PlaySession& session) {
         const auto scenes = SceneDump::Read(dump.body);
         if (!scenes) {
             return std::unexpected(scenes.error());
@@ -79,23 +79,29 @@ namespace BECore {
         if (loaded == nullptr) {
             return RefuseStateDump("no scenes are loaded to take the dump");
         }
-        if (auto checked = scenes->CheckLoaded(*loaded); !checked) {
-            return checked;
+        if (const auto checked = scenes->CheckLoaded(*loaded); !checked) {
+            return std::unexpected(checked.error());
         }
 
         // A restart releases the pause; the whole of it, so that steps asked for stay asked for
         PlayPause& pause = CoreManager::GetPause();
         const PlayPause before = pause;
+        bool complete = true;
         const bool restarted = session.RestartRunWith([&](SceneManager& live) {
             run->ApplyClock();
-            return scenes->Apply(live);
+            complete = scenes->Apply(live);
+            return complete;
         });
         if (!restarted) {
             return RefuseStateDump("nothing is playing to take the dump");
         }
         run->ApplyUi();
         pause = before;
-        return {};
+        Vector<StateDumpUnsaved> lost;
+        if (!complete) {
+            Add(lost, "nodes", "some nodes of the dump could not be made and are not there; the log names them");
+        }
+        return lost;
     }
 
 }  // namespace BECore

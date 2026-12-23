@@ -30,6 +30,7 @@ namespace BECore {
         constexpr const char* kVisibleAttribute = "run-visible";
         constexpr const char* kDrawKeyAttribute = "run-drawKey";
         constexpr const char* kEditorFlagsAttribute = "run-editorFlags";
+        constexpr const char* kRunAttributes[] = {kGeneratedAttribute, kVisibleAttribute, kDrawKeyAttribute, kEditorFlagsAttribute};
 
         constexpr StringView kEnabledField = "enabled";
         constexpr StringView kContext = "state dump";
@@ -88,6 +89,9 @@ namespace BECore {
             const pugi::xml_node first = node.child(list.data());
             if (first.next_sibling(list.data())) {
                 return RefuseStateDump(Format("a <node> of the dump has more than one <{}>", list));
+            }
+            if (first.first_attribute()) {
+                return RefuseStateDump(Format("<{}> of the dump has an attribute", list));
             }
             for (const pugi::xml_node child : first.children()) {
                 if (child.type() != pugi::node_element || child.name() != entry) {
@@ -228,7 +232,14 @@ namespace BECore {
         XmlDeserializer reader;
         reader.SetStrictValues(true);
         reader.SetStrictLayout(true);
-        if (!reader.LoadFromXmlNode(XmlNode{AppendWithoutChildren(alone, element)})) {
+        // What no field of the node or of a component takes is a fault; a value outside `range` is one the live app held, and comes back
+        reader.SetDiagnostics(DiagnosticsMode::Error);
+        reader.SetAttributeChecks(false);
+        pugi::xml_node copy = AppendWithoutChildren(alone, element);
+        for (const char* const attribute : kRunAttributes) {
+            copy.remove_attribute(attribute);
+        }
+        if (!reader.LoadFromXmlNode(XmlNode{copy})) {
             return RefuseStateDump(Format("the node '{}' of the dump cannot be read", name));
         }
         Node node{element, DeserializeNode(reader, kContext), {}};
@@ -261,6 +272,7 @@ namespace BECore {
         }
 
         SceneDump dump;
+        HashSet<PoolString> names;
         const StringView active = scenesEl.attribute(kActiveAttribute).value();
         for (const pugi::xml_node sceneEl : scenesEl.children()) {
             if (sceneEl.type() != pugi::node_element || StringView{sceneEl.name()} != kSceneName) {
@@ -275,7 +287,7 @@ namespace BECore {
                 return RefuseStateDump(Format("the scene '{}' of the dump is not a name and one <node>", QuoteStateDumpText(name)));
             }
             const PoolString sceneName = PoolString::Intern(name);
-            if (eastl::any_of(dump._scenes.begin(), dump._scenes.end(), [sceneName](const KeptScene& kept) { return kept.name == sceneName; })) {
+            if (!names.insert(sceneName).second) {
                 return RefuseStateDump(Format("the dump has the scene '{}' twice", QuoteStateDumpText(name)));
             }
             auto node = ReadNode(root);

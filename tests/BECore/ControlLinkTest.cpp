@@ -466,7 +466,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ControlLinkTest, RefusesTheMethodsThatUseFilesOfTheHost) {
-        const Array<StringView, 3> methods = {"record_start", "replay", "profiler_dump"};
+        const Array<StringView, 5> methods = {"record_start", "replay", "profiler_dump", "state_dump", "state_load"};
         for (const StringView method : methods) {
             _service.RegisterHandler(method, [this](ControlCall& call) { call.Reply([this](JsonWriter& writer) { writer.Value(++_handled); }); });
         }
@@ -483,7 +483,7 @@ namespace BECore::Tests {
         for (size_t i = 1; i <= methods.size(); ++i) {
             EXPECT_NE(sent[i].find(R"("code":"unsupported")"), String::npos) << sent[i].c_str();
         }
-        EXPECT_EQ(sent.back(), R"(1 {"id":2,"ok":true,"result":1})");  // no handler of the three ran
+        EXPECT_EQ(sent.back(), R"(1 {"id":2,"ok":true,"result":1})");  // no handler of those ran
     }
 
 }  // namespace BECore::Tests

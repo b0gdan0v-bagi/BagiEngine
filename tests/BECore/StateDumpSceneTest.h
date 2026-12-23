@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
@@ -18,6 +19,10 @@ namespace BECore::Tests {
         BE_REFLECT_FIELD int32_t count = 0;
         /// Kept out of a scene file, as a field a component computes
         BE_REFLECT_FIELD int32_t hits = 0;
+        /// OnAttached takes the top-level node of this name out of the scene, which then takes no child
+        BE_REFLECT_FIELD PoolString removes;
+        /// Code may hold it outside its range, as it may any field
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float share = 0.0f;
 
         Vector<IntrusivePtr<SceneNode>> parts;
         Vector<String> written;

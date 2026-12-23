@@ -16,7 +16,7 @@ Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h
 
 ## Control methods
 
-`state_dump {path}` to `{app, path, unsaved: [{what, why}]}` and `state_load {path}` to `{app, unsaved}` (`Apps/StateDumpControl.h`, the module above this one that knows the active app). After a load the app goes on from the dumped moment. The path is any path of the host, as for `record_start` (`.claude/rules/apps-replay.md`): the API is a loopback tool of the person at the machine.
+`state_dump {path}` to `{app, path, unsaved: [{what, why}]}` and `state_load {path}` to `{app, unsaved}` (`Apps/StateDumpControl.h`, the module above this one that knows the active app). After a load the app goes on from the dumped moment. The answer of `state_load` adds a row to the file's when a node could not be made. A linked browser page answers both `unsupported` (`.claude/rules/control-web-link.md`). The path is any path of the host, as for `record_start` (`.claude/rules/apps-replay.md`): the API is a loopback tool of the person at the machine.
 
 | Code | When |
 |------|------|
@@ -45,7 +45,7 @@ Nothing: the file may be edited or damaged. The size is checked before the file 
 
 Every loaded scene from its root node down, generated nodes included and those pending removal left out: each node in the form of a scene file, with every component field (the ones a file does not keep too) and, as `run-*` attributes, what no file holds (generated, visible, draw key, editor flags).
 
-**A load** reads every part first, every node detached, and refuses the whole dump, the live app untouched, on any reader error, an unknown type or a scene that is not loaded. A bare `IComponent` is not an unknown type: it is what a content load makes of one, so it is in the dumps of a running app. Then it is a restart of the run (`Edit/CLAUDE.md`, "Play session"):
+**A load** reads every part first, every node detached, and refuses the whole dump, the live app untouched, on any reader error (an attribute or element nothing reads is one; a value outside a field's `range` is not, since a live app may hold it), an unknown type or a scene that is not loaded. A bare `IComponent` is not an unknown type: it is what a content load makes of one, so it is in the dumps of a running app. Then it is a restart of the run (`Edit/CLAUDE.md`, "Play session"):
 
 - The top-level nodes of the dumped scenes go and the authored ones come from the dump, so components are attached and make their own nodes as at a start.
 - A generated node is **matched**, among the children of one parent, by name, class and ordinal: the node a component has just made takes the dumped values in place, so the pointer its maker holds stays good. One with no match is removed, a dumped one with no match is inserted, and siblings end in the order of the dump.

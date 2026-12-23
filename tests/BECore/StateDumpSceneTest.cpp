@@ -8,11 +8,13 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/StateDumpSceneTest.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/EngineEnvironment.h>
@@ -33,6 +35,10 @@ namespace BECore::Tests {
             part->AddComponent(New<TransformComponent>());
             part->AddComponent(New<DumpMakerTestComponent>());
             parts.push_back(part);
+        }
+        if (!removes.Empty()) {
+            SceneNode& root = Require(GetNode().TryGetScene()).GetRootNode();
+            root.RemoveChild(FindNodeBelow(root, removes.CStr()));
         }
     }
 
@@ -105,7 +111,7 @@ namespace BECore::Tests {
             return text.value_or(String{});
         }
 
-        std::expected<void, StateDumpError> TryLoad(const String& text) {
+        std::expected<Vector<StateDumpUnsaved>, StateDumpError> TryLoad(const String& text) {
             const auto dump = ParseStateDump({reinterpret_cast<const uint8_t*>(text.data()), text.size()}, "TestApp");
             if (!dump) {
                 return std::unexpected(dump.error());
@@ -290,6 +296,10 @@ namespace BECore::Tests {
         refused(spoiled("name=\"Foreign\"", "name=\"Foreign\" run-drawKey=\"first\""), "run value");
         refused(spoiled("name=\"Foreign\"", "name=\"Foreign\" type=\"NoSuchNode\""), "Foreign");
         refused(spoiled("<components>", "<components><other/>"), "something but <component>");
+        refused(spoiled("<components>", "<components at=\"1\">"), "has an attribute");
+        refused(spoiled("<components>", "<component2/><components>"), "component2");
+        refused(spoiled("x=\"9\"", "x=\"9\" xPos=\"55\""), "xPos");
+        refused(spoiled("name=\"Foreign\"", "name=\"Foreign\" run-visble=\"false\""), "run-visble");
         refused(spoiled("<scene name=\"Other\"", "<scene name=\"Absent\""), "'Absent' of the dump is not loaded");
         refused(spoiled("</scene>", "</scene><scene name=\"Main\"><node name=\"Root\"/></scene>"), "twice");
         refused(Replaced(dumped, "active=\"Main\"", "active=\"None\""), "active scene");
@@ -298,6 +308,54 @@ namespace BECore::Tests {
         EXPECT_EQ(listener.restores, 0);
         EXPECT_EQ(kept.Get(), &Node("A"));
         EXPECT_FLOAT_EQ(X("A"), 70.0f);
+    }
+
+    TEST_F(StateDumpSceneTest, AValueOutsideItsRangeComesBack) {
+        Maker().share = 2.0f;
+        const String dumped = Dump();
+        Maker().share = 0.5f;
+
+        Load(dumped);
+
+        EXPECT_FLOAT_EQ(Maker().share, 2.0f);
+    }
+
+    TEST_F(StateDumpSceneTest, ANodeThatCannotBeMadeIsNamedByTheLoad) {
+        const IntrusivePtr<SceneNode> late = Node("A").AddChild("Late"_intern);
+        late->AddComponent(New<DumpMakerTestComponent>());
+        (void)Node("B").AddChild("Later"_intern);
+        // `Late` is made again before `Later`, and its component then takes `B` out: `Later` has nowhere to go
+        const String whole = Dump();
+        const size_t at = whole.find("name=\"Late\"");
+        ASSERT_NE(at, String::npos);
+        const String dumped = whole.substr(0, at) + Replaced(whole.substr(at), "removes=\"\"", "removes=\"B\"");
+        MoveToX(Transform("A"), 70.0f);
+
+        const auto lost = TryLoad(dumped);
+
+        ASSERT_TRUE(lost.has_value()) << lost.error().detail.c_str();
+        ASSERT_EQ(lost->size(), 1u);
+        EXPECT_EQ((*lost)[0].what, String("nodes"));
+        EXPECT_FLOAT_EQ(X("A"), 1.0f);
+    }
+
+    // The reader refuses what nothing reads, so what a component writes and does not read back would make every dump of it unloadable
+    TEST_F(StateDumpSceneTest, TheDumpOfEveryComponentTypeReads) {
+        AbstractFactory<IComponent>& factory = AbstractFactory<IComponent>::GetInstance();
+        for (const ClassMeta& meta : factory.GetRegisteredTypes()) {
+            const IntrusivePtr<IComponent> component = factory.Create(meta);
+            ASSERT_TRUE(component) << meta.typeName.data();
+            pugi::xml_document body;
+            pugi::xml_node scenes = body.append_child(kStateDumpScenesPart);
+            scenes.append_attribute("active").set_value("");
+            pugi::xml_node scene = scenes.append_child("scene");
+            scene.append_attribute("name").set_value("Main");
+            AppendComponentElement(scene.append_child("node").append_child("components"), *component, NodeWriteOptions{.keepUnsavedFields = true});
+
+            const auto read = SceneDump::Read(body);
+
+            EXPECT_TRUE(read.has_value()) << meta.typeName.data() << ": " << read.error().detail.c_str();
+        }
     }
 
     TEST_F(StateDumpSceneTest, AStopAfterALoadReturnsTheAuthoredScenes) {
