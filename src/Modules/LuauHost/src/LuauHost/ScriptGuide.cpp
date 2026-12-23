@@ -108,7 +108,9 @@ function ScriptSelf:clone(source, parent, name) end
         constexpr StringView kElementsHead =
             "\n### Elements of a canvas (`UICanvasComponent.elements`, no nodes)\n\n"
             "Read and write one by a path on the canvas component: `elements[0].style.width.value` (`x`, `y`, `width` and `height` of `style` are lengths, each a `value` and a `unit`), "
-            "`elements[0].style.fontSize`, `elements[0].color.r` (a colour is `r`, `g`, `b`, `a`, never a text), `elements[0].components[0].textColor.r`, "
+            "`elements[0].style.fontSize`, `elements[0].color` (read as a table `r`, `g`, `b`, `a`, plus `token` when it names one; written as such a table or as a text `\"#RRGGBB\"` or "
+            "`\"@token\"`; "
+            "`elements[0].color.r` is one channel), `elements[0].components[0].textColor.r`, "
             "`elements[0].children[0].name`. Call script_guide with `type` UIElement for the fields every element has.\n\n";
         constexpr StringView kElementComponentsHead = "\nComponents of an element (`components[i]`), with their fields:\n\n";
         constexpr StringView kComponentsHead = "\n### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n\n";
