@@ -126,6 +126,17 @@ namespace BECore {
         /// The panel ids that belong to document kinds
         void SetDocumentPanels(Span<const PoolString> ids);
 
+        [[nodiscard]] bool IsDocumentPanel(PoolString id) const;
+
+        /// The panels the declared workspaces dock that are no engine panels
+        [[nodiscard]] Span<const PoolString> GetNamedPanels() const {
+            return {_namedPanels.data(), _namedPanels.size()};
+        }
+
+        [[nodiscard]] bool HasDeclared() const {
+            return !_declared.empty();
+        }
+
         /// The engine's first, then the declared ones in their order
         [[nodiscard]] Span<const WorkspaceId> GetIds() const {
             return {_ids.data(), _ids.size()};

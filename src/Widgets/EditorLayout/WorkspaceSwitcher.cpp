@@ -209,14 +209,16 @@ namespace BECore {
     void WorkspaceSwitcher::Start(ImGuiID dockspaceId, ImVec2 size) {
         _started = true;
         const WorkspaceState* const stored = _model.FindStored(_model.GetActive());
+        const bool hasTree = ImGui::DockBuilderGetNode(dockspaceId) != nullptr;
         if (stored != nullptr) {
             ApplyOpenFlags(stored->open);
-        } else if (_model.GetActive() != EditorWorkspace::Scene) {
-            // A first start in another workspace (EditorConfig::workspace): the panel assets open as the Scene workspace has them, not as this one needs
+        } else if (_model.GetActive() != EditorWorkspace::Scene || (!hasTree && GetCatalog().HasDeclared())) {
+            // A first start in another workspace (EditorConfig::workspace): the panel assets open as the Scene workspace has them, not as this one needs. With
+            // workspaces of an app, a panel of its own that opens by itself would float over the ready layout of Scene too
             ApplyOpenFlags(GetCatalog().MakeReadyState(_model.GetActive()).open);
         }
         // A change asked before the first frame comes at the next; else the tree of imgui.ini is what the last session showed
-        if (_pending || ImGui::DockBuilderGetNode(dockspaceId) != nullptr) {
+        if (_pending || hasTree) {
             return;
         }
         if (stored != nullptr) {
@@ -237,6 +239,15 @@ namespace BECore {
         }
         if (changed) {
             _model.Save();
+        }
+    }
+
+    void WorkspaceSwitcher::WarnOfUnknownPanels() const {
+        const WorkspaceCatalog& catalog = GetCatalog();
+        for (const PoolString panel : catalog.GetNamedPanels()) {
+            if (!catalog.IsDocumentPanel(panel) && EditorPanelRegistry::GetInstance().Find(panel) == nullptr) {
+                LOG_WARNING("EditorWorkspaces: '{}' is no docked panel of this editor; the workspaces that name it leave its place empty", panel.ToStringView());
+            }
         }
     }
 

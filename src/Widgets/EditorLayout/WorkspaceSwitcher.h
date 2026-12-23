@@ -35,6 +35,9 @@ namespace BECore {
         /// Back to the ready layout and panels of the active workspace
         void Reset();
 
+        /// One warning per panel a declared workspace names that is neither a docked panel nor a document's. Call once, after every panel has registered
+        void WarnOfUnknownPanels() const;
+
         /// Shows the layout text @p text, which has a dock tree, and keeps it as the active workspace's
         void LoadLayout(String text);
 

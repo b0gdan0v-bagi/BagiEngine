@@ -176,6 +176,10 @@ namespace BECore {
         _documentPanels.assign(ids.begin(), ids.end());
     }
 
+    bool WorkspaceCatalog::IsDocumentPanel(PoolString id) const {
+        return eastl::find(_documentPanels.begin(), _documentPanels.end(), id) != _documentPanels.end();
+    }
+
     Optional<size_t> WorkspaceCatalog::FindIndex(WorkspaceId id) const {
         const auto found = eastl::find(_ids.begin(), _ids.end(), id);
         return found != _ids.end() ? Optional<size_t>(static_cast<size_t>(found - _ids.begin())) : std::nullopt;
@@ -209,7 +213,7 @@ namespace BECore {
             state.open[panel.id] = false;
         }
         for (const PoolString panel : _namedPanels) {
-            if (declared || eastl::find(_documentPanels.begin(), _documentPanels.end(), panel) == _documentPanels.end()) {
+            if (declared || !IsDocumentPanel(panel)) {
                 state.open[panel] = false;
             }
         }

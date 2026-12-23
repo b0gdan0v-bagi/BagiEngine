@@ -149,7 +149,7 @@ namespace BECore {
             _layouts.emplace(userDirectory);
         }
         const EditorConfig config = ReadEditorConfig();
-        WorkspaceCatalog catalog;
+        WorkspaceCatalog catalog = ReadWorkspaceCatalog();
         const WorkspaceId firstStart = FirstStartWorkspace(FindConfiguredWorkspace(config, catalog));
         _workspaces.emplace(userDirectory, firstStart, std::move(catalog));
         _settings.emplace(userDirectory);
@@ -414,8 +414,11 @@ namespace BECore {
         _appPanels.Draw(gameTools);
         _toasts.Draw(paged ? 0.0f : StatusBar::GetHeight());
 
-        // The panels' Initialize ran before the first Update, so they hear the stored preferences now
+        // The panels' Initialize ran before the first Update, so they are all registered and hear the stored preferences now
         bool preferencesChanged = !_preferencesAnnounced;
+        if (!_preferencesAnnounced) {
+            _workspaces->WarnOfUnknownPanels();
+        }
         _preferencesAnnounced = true;
         if (_preferencesNotified) {
             _preferencesNotified = false;

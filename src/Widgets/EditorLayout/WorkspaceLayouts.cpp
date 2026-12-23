@@ -20,14 +20,15 @@ namespace BECore {
             return false;
         }
 
-        /// The name the window of @p panel is docked by, null for a panel the table lacks
-        const char* WindowOf(PoolString panel) {
+        /// The name the window of @p panel is docked by. A panel the table lacks is an app's panel asset, drawn as `<title>###<id>`: ImGui hashes only what
+        /// follows `###`, so the entry is found before the window exists
+        String DockNameOf(PoolString panel) {
             for (const WorkspacePanel& entry : GetWorkspacePanels()) {
                 if (entry.id == panel) {
-                    return entry.window.data();
+                    return String(entry.window);
                 }
             }
-            return nullptr;
+            return Format("###{}", panel.ToStringView());
         }
 
     }  // namespace
@@ -67,9 +68,7 @@ namespace BECore {
         }
 
         for (const WorkspaceDock& dock : ready.docks) {
-            if (const char* window = WindowOf(dock.panel)) {
-                ImGui::DockBuilderDockWindow(window, node(dock.slot));
-            }
+            ImGui::DockBuilderDockWindow(DockNameOf(dock.panel).c_str(), node(dock.slot));
         }
         if (chats) {
             // ImGui hashes only what follows `###`, so the later `Title###chat<id>` window finds this entry
