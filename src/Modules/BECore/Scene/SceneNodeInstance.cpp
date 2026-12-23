@@ -409,7 +409,7 @@ namespace BECore {
 
             pugi::xml_node childrenEl;
             for (const auto& child : node.GetChildren()) {
-                if ((options.skipGenerated && child->IsGenerated()) || (options.skipPendingRemoval && child->IsPendingRemoval())) {
+                if (IsLeftOut(*child, options)) {
                     continue;
                 }
                 if (!childrenEl) {
@@ -494,6 +494,10 @@ namespace BECore {
     void AppendComponentElement(pugi::xml_node parent, const IComponent& component, const NodeWriteOptions& options) {
         DefaultFieldsCache defaults;
         AppendComponentElementWith(parent, component, options, defaults);
+    }
+
+    bool IsLeftOut(const SceneNode& descendant, const NodeWriteOptions& options) {
+        return (options.skipGenerated && descendant.IsGenerated()) || (options.skipPendingRemoval && descendant.IsPendingRemoval());
     }
 
     void AppendNodeElement(pugi::xml_node parent, const SceneNode& node, const NodeWriteOptions& options) {

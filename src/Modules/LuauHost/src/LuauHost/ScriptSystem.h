@@ -179,6 +179,10 @@ namespace BECore {
             return _vm;
         }
 
+        [[nodiscard]] ScriptHost& GetHost() {
+            return _host;
+        }
+
         /// Whether the running frame has no script budget left; the first such ask of a frame warns
         [[nodiscard]] bool IsFrameSpent();
 

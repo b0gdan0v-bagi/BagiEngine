@@ -60,6 +60,12 @@ namespace BECore {
         bool keepSourceRefs = false;
     };
 
+    /// What a copy of a node is read from (Scene::DuplicateNode, Scene::CopyNode); whatever pairs a copy with its original asks IsLeftOut() with it
+    inline constexpr NodeWriteOptions kNodeCopyOptions{.skipGenerated = true, .skipPendingRemoval = true, .keepSourceRefs = true};
+
+    /// Whether AppendNodeElement() writes nothing of @p descendant and of what is below it
+    [[nodiscard]] bool IsLeftOut(const SceneNode& descendant, const NodeWriteOptions& options);
+
     /**
      * @brief Appends to @p parent the `<component type="..">` element of @p component with its serialized fields: the form it has in a scene file
      *

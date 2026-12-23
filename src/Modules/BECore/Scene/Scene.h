@@ -315,11 +315,13 @@ namespace BECore {
          * @brief Makes a run time copy of @p source under @p parent at @p index (clamped, kAppend is the last)
          *
          * Read and wired as a DuplicateNode() copy, with ids that are free in the scope of @p parent, but generated (not saved) and called @p name, or as
-         * the source when @p name is empty: no text is made per copy, so siblings may share it. Descendants being removed are left out too.
+         * the source when @p name is empty: no name is made per copy, so siblings may share it. The ids are numbered as CopiedIdBase::Unnumbered, and
+         * @p intern makes each id and reference text of the copy. Descendants being removed are left out too.
          *
-         * @return The copy, empty for the root as @p source and for a source or a parent that is not a live node of this scene (nothing changed)
+         * @return The copy, empty for the root as @p source, for a source or a parent that is not a live node of this scene and for a text that
+         * @p intern refused (nothing changed)
          */
-        IntrusivePtr<SceneNode> CopyNode(const SceneNode& source, SceneNode& parent, size_t index = kAppend, PoolString name = {});
+        IntrusivePtr<SceneNode> CopyNode(const SceneNode& source, SceneNode& parent, size_t index = kAppend, PoolString name = {}, CopiedTextIntern intern = &InternCopiedText);
 
         /**
          * @brief Takes @p node and what is below it out of the scene at the next safe point of Update(), so it may be asked from under any walk or pass

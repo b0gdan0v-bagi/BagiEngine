@@ -537,7 +537,20 @@ namespace BECore {
             }
             given = *interned;
         }
-        const IntrusivePtr<SceneNode> copy = (*scene)->CopyNode(**original, **target, Scene::kAppend, given);
+        // The ids and references of the copy are texts a script makes the pool hold, so they are under the budget of its names
+        Optional<ScriptError> refused;
+        const auto intern = [this, &refused](StringView text) -> Optional<PoolString> {
+            auto interned = _host.InternName(text);
+            if (!interned) {
+                refused = std::move(interned.error());
+                return {};
+            }
+            return *interned;
+        };
+        const IntrusivePtr<SceneNode> copy = (*scene)->CopyNode(**original, **target, Scene::kAppend, given, intern);
+        if (refused) {
+            return std::unexpected(std::move(*refused));
+        }
         if (!copy) {
             return std::unexpected(ScriptError{ScriptStatus::bad_arguments, String("the node cannot be cloned there")});
         }

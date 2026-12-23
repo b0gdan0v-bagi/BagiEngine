@@ -7,6 +7,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <EASTL/sort.h>
 #include <random>
@@ -318,46 +319,68 @@ namespace BECore {
         void ForEachCopiedChild(const SceneNode& original, SceneNode& copy, FunctionRef<void(const SceneNode&, SceneNode&)> visit) {
             size_t place = 0;
             for (const auto& child : original.GetChildren()) {
-                if (!child->IsGenerated() && place < copy.GetChildren().size()) {
+                if (!IsLeftOut(*child, kNodeCopyOptions) && place < copy.GetChildren().size()) {
                     visit(*child, *copy.GetChildren()[place++]);
                 }
             }
         }
 
+        /// @p id without a `-<n>` that MakeDerivedId() can have put at its end
+        StringView WithoutNumber(StringView id) {
+            const size_t dash = id.rfind('-');
+            if (dash == StringView::npos || dash == 0) {
+                return id;
+            }
+            const StringView number = id.substr(dash + 1);
+            const bool isDerived = !number.empty() && number.front() != '0' && number != "1" && eastl::all_of(number.begin(), number.end(), [](char c) { return c >= '0' && c <= '9'; });
+            return isDerived ? id.substr(0, dash) : id;
+        }
+
         /// `<id>-<n>` with the first @p n from 2 that neither @p scope nor @p renames has
-        PoolString MakeDerivedId(const SceneNode& from, const SceneNode& scope, PoolString id, const Vector<IdRename>& renames) {
+        Optional<PoolString> MakeDerivedId(const SceneNode& from, const SceneNode& scope, StringView id, const Vector<IdRename>& renames, CopiedTextIntern intern) {
             String derived;
             for (uint32_t number = 2;; ++number) {
-                derived = Format("{}-{}", id.ToStringView(), number);
+                derived = Format("{}-{}", id, number);
                 const StringView text(derived.data(), derived.size());
                 const bool renamed = eastl::any_of(renames.begin(), renames.end(), [text](const IdRename& rename) { return rename.id.ToStringView() == text; });
                 if (!renamed && FindInScope(from, scope, text) == nullptr) {
-                    return PoolString::Intern(text);
+                    return intern(text);
                 }
             }
         }
 
-        void RenameIds(const SceneNode& original, SceneNode& copy, const SceneNode& scope, Vector<IdRename>& renames) {
+        bool RenameIds(const SceneNode& original, SceneNode& copy, const SceneNode& scope, CopiedIdBase base, CopiedTextIntern intern, Vector<IdRename>& renames) {
             const bool isInstance = !original.GetSourceRef().Empty();
             if (const PoolString id = OuterId(original); !id.Empty()) {
-                const PoolString derived = MakeDerivedId(original, scope, id, renames);
-                if (isInstance) {
-                    copy.SetInstanceId(derived);
-                } else {
-                    copy.SetRefId(derived);
+                const StringView text = base == CopiedIdBase::Unnumbered ? WithoutNumber(id.ToStringView()) : id.ToStringView();
+                const Optional<PoolString> derived = MakeDerivedId(original, scope, text, renames, intern);
+                if (!derived) {
+                    return false;
                 }
-                renames.push_back({&original, derived});
+                if (isInstance) {
+                    copy.SetInstanceId(*derived);
+                } else {
+                    copy.SetRefId(*derived);
+                }
+                renames.push_back({&original, *derived});
             }
             // What is below an instance is in the instance's own scope, and its copy is a scope of its own
+            bool isRenamed = true;
             if (!isInstance) {
-                ForEachCopiedChild(original, copy, [&](const SceneNode& child, SceneNode& childCopy) { RenameIds(child, childCopy, scope, renames); });
+                ForEachCopiedChild(original, copy, [&](const SceneNode& child, SceneNode& childCopy) { isRenamed = isRenamed && RenameIds(child, childCopy, scope, base, intern, renames); });
             }
+            return isRenamed;
         }
 
         /// Points the references of a copy that name a renamed node of the original at the copy of that node
         class ReferenceRepointVisitor final : public NodeReferenceVisitor {
         public:
-            explicit ReferenceRepointVisitor(const Vector<IdRename>& renames) : _renames(renames) {}
+            ReferenceRepointVisitor(const Vector<IdRename>& renames, CopiedTextIntern intern) : _renames(renames), _intern(intern) {}
+
+            /// Whether a text of the walk was refused
+            [[nodiscard]] bool IsRefused() const {
+                return _isRefused;
+            }
 
             void Walk(const SceneNode& original, SceneNode& copy) {
                 _owner = &original;
@@ -390,10 +413,16 @@ namespace BECore {
                     previous = node;
                     begin = end + 1;
                 }
-                if (changed) {
-                    text = PoolString::Intern(StringView(repointed.data(), repointed.size()));
+                if (!changed) {
+                    return false;
                 }
-                return changed;
+                const Optional<PoolString> interned = _intern(StringView(repointed.data(), repointed.size()));
+                if (!interned) {
+                    _isRefused = true;
+                    return false;
+                }
+                text = *interned;
+                return true;
             }
 
         private:
@@ -406,7 +435,9 @@ namespace BECore {
             }
 
             const Vector<IdRename>& _renames;
+            CopiedTextIntern _intern;  // the visitor lives within the call that was given it
             const SceneNode* _owner = nullptr;
+            bool _isRefused = false;
         };
 
         void AddDuplicateIds(SceneNode& subtree, Vector<ReferenceProblem>& problems) {
@@ -567,13 +598,22 @@ namespace BECore {
         }
     }
 
-    void RenameCopiedIds(const SceneNode& original, SceneNode& copy, const SceneNode* parent) {
+    Optional<PoolString> InternCopiedText(StringView text) {
+        return PoolString::Intern(text);
+    }
+
+    bool RenameCopiedIds(const SceneNode& original, SceneNode& copy, const SceneNode* parent, CopiedIdBase base, CopiedTextIntern intern) {
         ASSERT(original.GetParent() != nullptr);
         Vector<IdRename> renames;
-        RenameIds(original, copy, ScopeOf(parent != nullptr ? *parent : *original.GetParent()), renames);
-        if (!renames.empty()) {
-            ReferenceRepointVisitor(renames).Walk(original, copy);
+        if (!RenameIds(original, copy, ScopeOf(parent != nullptr ? *parent : *original.GetParent()), base, intern, renames)) {
+            return false;
         }
+        if (renames.empty()) {
+            return true;
+        }
+        ReferenceRepointVisitor repoint(renames, intern);
+        repoint.Walk(original, copy);
+        return !repoint.IsRefused();
     }
 
     Optional<PoolString> MakeReferenceText(const SceneNode& from, SceneNode& target, Vector<GivenNodeId>* given) {

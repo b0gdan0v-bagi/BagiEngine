@@ -8,6 +8,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/SceneReferencesTest.h>
 #include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -55,7 +56,10 @@ namespace BECore::Tests {
         constexpr double kStep = 1.0 / 64.0;
 
         constexpr StringView kNodes = R"(<node name="Board"/>
-<node name="Template" refId="bullet"><components><component type="TransformComponent" x="3" y="4"/></components></node>)";
+<node name="Template" refId="bullet"><components><component type="TransformComponent" x="3" y="4"/></components></node>
+<node name="Group"><children><node name="First" refId="first"/>
+<node name="Second" refId="second"><components><component type="SrLinkComponent" target="third"/></components></node>
+<node name="Third" refId="third"/><node name="Plain"/></children></node>)";
 
         /// The passes of one frame in the order they run
         constexpr SceneUpdateKind kPasses[] = {SceneUpdateKind::Fixed, SceneUpdateKind::Simulation, SceneUpdateKind::Frame};
@@ -284,6 +288,32 @@ namespace BECore::Tests {
         ASSERT_TRUE(snapshot.Restore(*_manager));
         EXPECT_TRUE(Node("Board").GetChildren().empty());
         EXPECT_NE(FindNodeBelow(Main().GetRootNode(), "Template"), nullptr);
+    }
+
+    TEST_F(SceneDeferredRemoveTest, ACopyWithoutAChildBeingRemovedNamesEveryOtherChildAfterItsOwn) {
+        SceneNode& group = Node("Group");
+        Main().RemoveNodeLater(Node("First"));
+
+        const IntrusivePtr<SceneNode> copy = Main().CopyNode(group, Node("Board"));
+
+        ASSERT_TRUE(copy);
+        ASSERT_EQ(copy->GetChildren().size(), 3u);
+        const SceneNode& second = *copy->GetChildren()[0];
+        EXPECT_EQ(second.GetRefId(), "second-2"_intern);
+        EXPECT_EQ(copy->GetChildren()[1]->GetRefId(), "third-2"_intern);
+        EXPECT_TRUE(copy->GetChildren()[2]->GetRefId().Empty());
+        EXPECT_EQ(Require(second.GetComponent<SrLinkComponent>()).target.GetText(), "third-2"_intern);
+    }
+
+    TEST_F(SceneDeferredRemoveTest, ACopyOfACopyIsNumberedFromTheIdOfTheFirstOriginal) {
+        SceneNode& board = Node("Board");
+        const IntrusivePtr<SceneNode> copy = Main().CopyNode(Node("Template"), board);
+        ASSERT_TRUE(copy);
+
+        const IntrusivePtr<SceneNode> again = Main().CopyNode(*copy, board);
+
+        ASSERT_TRUE(again);
+        EXPECT_EQ(again->GetRefId(), "bullet-3"_intern);
     }
 
     TEST_F(SceneDeferredRemoveTest, ACopyOfTheRootOrFromOrIntoATakenOutNodeIsRefused) {

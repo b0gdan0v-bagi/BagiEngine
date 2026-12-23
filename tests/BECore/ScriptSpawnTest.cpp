@@ -271,6 +271,43 @@ end)");
         EXPECT_EQ(TakeNotes(), "ok");
     }
 
+    TEST_F(ScriptSpawnTest, ClonesOfTheLastCloneKeepTheirIdsShort) {
+        WriteSpawnScript("chain.luau", R"(
+function S:start() self.last = self:node("Marked") end
+function S:update()
+    for _ = 1, 50 do
+        local copy = self:clone(self.last, "")
+        self.last:remove()
+        self.last = copy
+    end
+end)");
+        Load(Format(R"({}<node name="Marked" refId="spawnChain"/>)", ScriptNode("Actor", "chain.luau")));
+
+        for (int i = 0; i < 8; ++i) {
+            Frame();
+        }
+
+        EXPECT_EQ(Script("Actor")._error, "");
+        // A number is free again once its node has left, so the highest is what one frame holds
+        EXPECT_LE(Node("Marked").GetRefId().ToStringView().size(), StringView("spawnChain-52").size());
+    }
+
+    TEST_F(ScriptSpawnTest, ACloneWhoseIdsDoNotFitTheInternBudgetIsRefused) {
+        WriteSpawnScript("spent.luau", R"(
+function S:start()
+    self:note(code(function() self:clone("Marked", "") end))
+end)");
+        Load(Format(R"({}<node name="Marked" refId="spawnSpent"/>)", ScriptNode("Actor", "spent.luau")));
+        Runtime().GetHost().SetInternBytes(0);
+        const size_t before = Root().GetChildren().size();
+
+        Frame();
+
+        EXPECT_EQ(Script("Actor")._error, "");
+        EXPECT_EQ(TakeNotes(), "limit_exceeded");
+        EXPECT_EQ(Root().GetChildren().size(), before);
+    }
+
     TEST_F(ScriptSpawnTest, AStopCannotSpawnOrClone) {
         WriteSpawnScript("last.luau", R"(
 function S:stop()

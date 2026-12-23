@@ -25,7 +25,7 @@ namespace BECore {
     size_t ScriptSpawner::CountCopied(const SceneNode& node) {
         size_t count = 1;
         for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
-            if (!child->IsGenerated() && !child->IsPendingRemoval()) {
+            if (!IsLeftOut(*child, kNodeCopyOptions)) {
                 count += CountCopied(*child);
             }
         }

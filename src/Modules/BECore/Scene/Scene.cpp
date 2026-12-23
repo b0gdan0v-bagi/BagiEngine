@@ -626,10 +626,10 @@ namespace BECore {
             return name;
         }
 
-        /// A detached copy of @p node read from its inline XML: without its generated descendants, its instances still instances
+        /// A detached copy of @p node read from its inline XML: without what kNodeCopyOptions leaves out, its instances still instances
         IntrusivePtr<SceneNode> ReadNodeCopy(const SceneNode& node, PoolString scene) {
             pugi::xml_document document;
-            AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .skipPendingRemoval = true, .keepSourceRefs = true});
+            AppendNodeElement(document, node, kNodeCopyOptions);
             return DeserializeNode(document.document_element(), Format("{} copy of {}", scene.CStr(), node.GetName().CStr()));
         }
 
@@ -647,14 +647,14 @@ namespace BECore {
 
         auto copy = ReadNodeCopy(node, _name);
         copy->SetName(FreeSiblingName(*parent, Format("{} (copy", node.GetName().CStr()), ")"));
-        RenameCopiedIds(node, *copy);
+        (void)RenameCopiedIds(node, *copy);
 
         const auto at = eastl::find_if(parent->_children.begin(), parent->_children.end(), [&node](const IntrusivePtr<SceneNode>& child) { return child.Get() == &node; });
         AttachChild(copy, *parent, at == parent->_children.end() ? kAppend : static_cast<size_t>(at - parent->_children.begin()) + 1);
         return copy;
     }
 
-    IntrusivePtr<SceneNode> Scene::CopyNode(const SceneNode& source, SceneNode& parent, size_t index, PoolString name) {
+    IntrusivePtr<SceneNode> Scene::CopyNode(const SceneNode& source, SceneNode& parent, size_t index, PoolString name, CopiedTextIntern intern) {
         if (!_rootNode || &source == _rootNode.Get() || !IsLiveNode(source) || !IsLiveNode(parent)) {
             return {};
         }
@@ -664,7 +664,9 @@ namespace BECore {
         if (!name.Empty()) {
             copy->SetName(name);
         }
-        RenameCopiedIds(source, *copy, &parent);
+        if (!RenameCopiedIds(source, *copy, &parent, CopiedIdBase::Unnumbered, intern)) {
+            return {};
+        }
         AttachChild(copy, parent, index);
         return copy;
     }
