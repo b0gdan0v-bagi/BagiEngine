@@ -36,7 +36,8 @@ namespace BECore {
         }
 
         /// The backend AudioConfig names (empty: SDL's); one that is not registered or does not open leaves the game silent, never stopped
-        void CreateAudio(bool headless) {
+        /// @p silent: a run nobody sees plays to SDL's dummy driver, so the person at the machine hears nothing out of nowhere
+        void CreateAudio(bool silent) {
             AudioManager& audio = CoreManager::GetAudio();
             const String& configured = audio.GetSettings()._backend;
             const StringView name = configured.empty() ? kSdlAudioName : StringView(configured);
@@ -44,7 +45,7 @@ namespace BECore {
             if (!backend) {
                 LOG_ERROR("AudioConfig: backend '{}' is not available in this build", name);
             } else if (auto* sdl = dynamic_cast<SDLAudioBackend*>(backend.Get())) {
-                sdl->SetHeadless(headless);
+                sdl->SetHeadless(silent);
             }
             audio.SetBackend(std::move(backend));
             if (!audio.GetBackend()) {
@@ -122,7 +123,7 @@ namespace BECore {
         }
         CoreManager::GetRendererManager().SetRenderer(std::move(renderer));
         RegisterScreenshotControl(CoreManager::GetControlService());
-        CreateAudio(options.headless);  // after the window: its clean-up handler runs before the window quits SDL
+        CreateAudio(options.IsUnseen());  // after the window: its clean-up handler runs before the window quits SDL
 
         auto sdlEventsProvider = BECore::New<SDLEventsProvider>();
         if (!sdlEventsProvider->Initialize()) {
