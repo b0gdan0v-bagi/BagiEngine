@@ -136,7 +136,7 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
 def app_command(exe: Path, port: int, args: argparse.Namespace) -> list[str]:
     """The software renderer is the headless run; a GPU backend needs a window, hidden so that nothing shows on the screen."""
     if args.backend == DEFAULT_BACKEND:
-        return build_app_command(exe, port, extra=stress_flags(args))
+        return build_app_command(exe, port, extra=["--draw-steps", *stress_flags(args)])
     return build_app_command(exe, port, headless=False, extra=["--hidden-window", f"--backend={args.backend}", *stress_flags(args)])
 
 

@@ -34,6 +34,7 @@ namespace BECore {
         inline constexpr StringView kIdleExit = "--idle-exit";
         inline constexpr StringView kMcp = "--mcp";
         inline constexpr StringView kMcpPort = "--mcp-port";
+        inline constexpr StringView kDrawSteps = "--draw-steps";
     }  // namespace ControlArguments
 
     struct ApplicationConfigLoad;  // Application/ApplicationConfig.h, which includes this file
@@ -53,6 +54,7 @@ namespace BECore {
         uint32_t idleExitSeconds = 0;                             // --idle-exit=SECONDS: quit after this long with no control client (ControlIdleExit); 0 is never
         bool mcp = false;                                         // --mcp: the editor serves MCP to the person's agent; needs no control API
         Optional<uint16_t> mcpPort;                               // --mcp-port=N, 0 for a free one; none is the default port, or a free one when that is taken
+        bool drawSteps = false;                                   // --draw-steps: a headless run on the manual clock draws its stepped frames too
         /// Findings of the command line that are no error: an argument that looks like a mistyped flag of these settings
         /// (`--contol-port`). The caller logs them; they never stop a start-up
         Vector<DeserializeError> warnings;

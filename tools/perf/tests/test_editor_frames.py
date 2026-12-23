@@ -171,7 +171,7 @@ def test_a_good_run_prints_one_json_line_and_restores_the_editor_folder(monkeypa
     line = capsys.readouterr().out.strip().splitlines()
     assert len(line) == 1 and line[0].startswith("{") and '"workMsP50"' in line[0]
     assert seen["editor"] is True and seen["window"] == "1920x1080"
-    assert seen["extra"] == ["--stress-scene=sprites", "--stress-count=500", f"--trace={(tmp_path / 't.json').resolve()}"]
+    assert seen["extra"] == ["--draw-steps", "--stress-scene=sprites", "--stress-count=500", f"--trace={(tmp_path / 't.json').resolve()}"]
     assert seen["folder"] and not Path(seen["folder"]).exists()  # a temporary folder, gone at the end
     assert editor_frames.EDITOR_DIR_VARIABLE not in editor_frames.os.environ
 
@@ -192,9 +192,9 @@ def test_no_node_means_no_component_either(moves):
 
 def test_a_game_gets_no_stress_flags_but_its_own():
     game = args_of(reset={"seed": 1}, count=None, app_flag=["--lang=en"])
-    assert editor_frames.app_flags(game) == ["--lang=en"]
+    assert editor_frames.app_flags(game) == ["--draw-steps", "--lang=en"]
     stress = args_of(app_flag=["--lang=en"])
-    assert editor_frames.app_flags(stress) == ["--stress-scene=sprites", "--stress-count=500", "--lang=en"]
+    assert editor_frames.app_flags(stress) == ["--draw-steps", "--stress-scene=sprites", "--stress-count=500", "--lang=en"]
 
 
 @pytest.mark.parametrize("given", [["--reset", "[1]"], ["--reset", "{}", "--count", "5"], ["--reset", "not json"]])

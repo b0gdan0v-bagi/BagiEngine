@@ -95,10 +95,11 @@ def test_the_software_backend_is_the_headless_run_and_a_gpu_backend_a_hidden_win
     exe = Path("BagiStress")
     software = stress_frames.app_command(exe, 7000, make_args())
     assert "--headless" in software and "--hidden-window" not in software and not any(arg.startswith("--backend") for arg in software)
+    assert "--draw-steps" in software, "a headless run draws no stepped frame by itself, and the frame is what is measured"
     for backend in ("sdl-gpu", "sdl-gpu-api", "vulkan"):
         command = stress_frames.app_command(exe, 7000, make_args(f"--backend={backend}"))
         assert "--hidden-window" in command and f"--backend={backend}" in command and "--headless" not in command
-        assert "--control" in command and "--manual-clock" in command
+        assert "--control" in command and "--manual-clock" in command and "--draw-steps" not in command
 
 
 def test_a_trace_is_an_absolute_flag_of_the_game(tmp_path):

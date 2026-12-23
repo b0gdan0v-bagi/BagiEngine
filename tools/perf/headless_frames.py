@@ -74,7 +74,7 @@ def summarize_frames(frames: list[dict]) -> dict:
 def app_command(exe: Path, port: int, backend: str, extra: Sequence[str]) -> list[str]:
     """The software renderer is the headless run; a GPU backend needs a window, hidden so that nothing shows on the screen."""
     if backend == DEFAULT_BACKEND:
-        return build_app_command(exe, port, extra=extra)
+        return build_app_command(exe, port, extra=["--draw-steps", *extra])
     return build_app_command(exe, port, headless=False, extra=["--hidden-window", f"--backend={backend}", *extra])
 
 
