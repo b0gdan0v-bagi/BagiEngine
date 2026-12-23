@@ -223,7 +223,7 @@ class Arena(abc.ABC):
     """The base of the class `Arena` a game's adapter defines.
 
     `portion_cells` is the number of participant x seed pairs of one portion, sized by the game for about 5 seconds;
-    `unit` is the unit of the speed of a run. No path here is derived from the adapter's `__file__`: a run works on a copy
+    `unit` is the unit of the speed of a run on seeds. No path here is derived from the adapter's `__file__`: a run works on a copy
     of the adapter and of the game's files.
     """
 

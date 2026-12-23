@@ -1,6 +1,6 @@
 # tools/arena
 
-The runner of a game's bot arena: a program of the game plays participants on seeds; what is around those calls is here. Standard library only, Python 3.10+.
+The runner of a game's bot arena: a program of the game plays participants on seeds, or on deterministic cases; what is around those calls is here. Standard library only, Python 3.10+.
 
 **The boundary.** The folder knows no game (no game's word in any file of it, and its tests play an invented one): to the runner a participant is a string and a metric is a name with numbers; what they mean, which program plays and how its answer reads is the game's **adapter**.
 
@@ -62,6 +62,8 @@ The module defines `class Arena(arena_api.Arena)`, made without arguments; `task
 
 The contract of each member and type is its docstring in `arena_api.py`. Beyond them: a `program()` ending `.py` is started with the runner's interpreter, and `portion_cells` sets how long a pause waits.
 
+**Cases.** A kind that returns any from `cases(task)` has no seed ranges and plays each with `context.play_case`: one case is one portion, whatever `portion_cells` says. For such a call (`Call.case`) `command` passes the params to the program and `read` answers with `case_cells`: a case is deterministic, so there are values and nothing to pool or pair.
+
 ## Task files
 
 A task is `<tasks>/<name>.json`; its name is the stem (`[A-Za-z0-9._-]+`). A repeated key, an unknown key and `NaN` / `Infinity` are refused; `title` and `kind` (`compare` or one of the adapter's) are required. A game's and a kind's fields are added to the common ones and may not redefine them or each other; only a range's `others` may be redefined, to narrow or require it.
@@ -76,7 +78,7 @@ A task **cannot start** when its schema or a later check fails (`arena_tasks.py`
 
 ## Seeds
 
-A player tuned or picked on seeds would pass a verdict on them by its luck there, so the register keeps judged seeds fresh. Two ranges of different owners conflict when they overlap and **either is judged**; seeds that no verdict rests on may be looked at any number of times.
+A player tuned or picked on seeds would pass a verdict on them by its luck there, so the register keeps judged seeds fresh. It is for seed tasks only: a case claims nothing, and a task of cases does not wait for the lists to be readable. Two ranges of different owners conflict when they overlap and **either is judged**; seeds that no verdict rests on may be looked at any number of times.
 
 - The game's `seedRanges` file, `{"ranges": [{"first", "seeds", "judged" (default true), "what"}]}`, has no owner: it holds against every task.
 - The ranges the other task files declare are owned by their file (a task that fails its own checks declares nothing).
@@ -92,13 +94,13 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`, executed by **on
 
 **The result pack** (`arena_pack.py`): nothing reads its seed ranges back; the game's file in git stays the only seed list the PCs share.
 
-**The journal** answers a portion it holds. Bytes after the last line end are a line that was being written when the run ended: they are cut off and that portion is played again. A broken whole line is an error, never skipped.
+**The journal** answers a portion it holds: of seeds, or of a case (its name and params). Bytes after the last line end are a line that was being written when the run ended: they are cut off and that portion is played again. A broken whole line is an error, never skipped.
 
 **A kind in its run.** A resumed run calls `Kind.run` again and gets the journal's answers, so a kind is a deterministic function of the task and the answers: no clock, no unseeded random, no file besides what the `context` gives (`arena_run.py`). A failed portion (a non-zero exit, an unreadable answer, a refused claim, an error of the adapter) ends the run past any `except Exception` of the kind.
 
 **A report is a function of the task, the scale and the cells:** no time, duration, thread count, run id or path, so an interrupted run ends with the bytes of an uninterrupted one.
 
-**Scale** `0 < s <= 1`. Below 1 the run is a rehearsal on fewer seeds, `scaleShift` above the declared ones: nothing is checked against the register or written to it, and a portion below `scaleShift` fails the run.
+**Scale** `0 < s <= 1`. Below 1 the run is a rehearsal on fewer seeds, `scaleShift` above the declared ones: nothing is checked against the register or written to it, and a portion below `scaleShift` fails the run. A rehearsal of cases plays fewer of them, spread evenly over the task's order.
 
 ## The worker
 

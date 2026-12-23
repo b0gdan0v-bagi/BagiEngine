@@ -96,16 +96,10 @@ def test_a_stopped_run_of_cases_goes_on_to_the_same_end(game, stepped):
 
 @pytest.mark.parametrize("scale, played", [(0.5, STEPS[::2]), (0.01, STEPS[:1])])
 def test_a_rehearsal_plays_cases_spread_over_the_task(game, stepped, scale, played):
-    folder = game.new_run(steps_task(steps=STEPS), scale=scale)
-    shares = []
-
-    class Watches(arena_run.Control):
-        def played(self, context, pairs, seconds):
-            shares.append(context.progress)
-
-    arena_run.execute(folder, Watches())
+    context = arena_run.execute(game.new_run(steps_task(steps=STEPS), scale=scale))
     assert stepped == played
-    assert shares[-1] == 1.0
+    # Not `progress`, which a finished run reports as whole whatever it counted.
+    assert context.remaining == 0
 
 
 @pytest.mark.parametrize("changes, said", [
