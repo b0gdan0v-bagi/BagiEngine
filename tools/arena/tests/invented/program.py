@@ -1,6 +1,6 @@
 """The program of the invented game: what a participant gets on a seed is a function of (participant, seed, others) and of its
-strength in the profile, so equal arguments give equal output. `--sleep` and `--fail-from` make a slow or a failing portion,
-`--gate` one that lasts until a test lets it end."""
+strength in the profile, so equal arguments give equal output. `--case` plays one case of parameters instead of seeds.
+`--sleep` and `--fail-from` make a slow or a failing portion, `--gate` one that lasts until a test lets it end."""
 
 import argparse
 import hashlib
@@ -33,25 +33,36 @@ def interval(values: list) -> dict:
     return {"mean": mean, "half": 1.96 * math.sqrt(variance / count)}
 
 
-def wait_at(gate: Path, first: int, threads: int) -> bool:
-    """Says in `<first>.started` which process plays the portion from `first` on how many threads, and waits for the file
-    `open` or `<first>.open`; false when none came."""
-    note = gate / f"{first}.tmp"
+def wait_at(gate: Path, mark: str, threads: int) -> bool:
+    """Says in `<mark>.started` which process plays the portion on how many threads, and waits for the file `open` or
+    `<mark>.open`; false when none came. The mark is the portion's first seed, or a case's parameters."""
+    note = gate / f"{mark}.tmp"
     note.write_text(json.dumps({"pid": os.getpid(), "threads": threads}), encoding="utf-8")
-    os.replace(note, gate / f"{first}.started")
+    os.replace(note, gate / f"{mark}.started")
     deadline = time.monotonic() + GATE_SECONDS
-    while not (gate / "open").exists() and not (gate / f"{first}.open").exists():
+    while not (gate / "open").exists() and not (gate / f"{mark}.open").exists():
         if time.monotonic() > deadline:
             return False
         time.sleep(0.02)
     return True
 
 
+def solve(name: str, case: dict, strength: dict) -> dict:
+    """What a participant gets on a case: an `error` that shrinks with `step`, smaller for a stronger participant, and the
+    `work` the step costs. The participant a case names in `diverges` has no error."""
+    step = case.get("step", 1.0)
+    own = {"work": 1.0 / step}
+    if case.get("diverges") != name:
+        own["error"] = step * step * (1.0 - strength.get(name, 0.0))
+    return own
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--participants", required=True)
-    parser.add_argument("--first", type=int, required=True)
-    parser.add_argument("--seeds", type=int, required=True)
+    parser.add_argument("--first", type=int)
+    parser.add_argument("--seeds", type=int)
+    parser.add_argument("--case", type=json.loads)
     parser.add_argument("--profile", required=True)
     parser.add_argument("--others", default="calm")
     parser.add_argument("--threads", type=int, default=1)
@@ -60,16 +71,22 @@ def main() -> int:
     parser.add_argument("--fail-from", type=int)
     parser.add_argument("--gate", type=Path)
     options = parser.parse_args()
+    if options.case is None and (options.first is None or options.seeds is None):
+        parser.error("give --first and --seeds, or --case")
+    mark = options.first if options.case is None else "_".join(f"{key}={value}" for key, value in options.case.items())
     time.sleep(options.sleep)
-    if options.gate and not wait_at(options.gate, options.first, options.threads):
+    if options.gate and not wait_at(options.gate, mark, options.threads):
         print("invented: nobody opened the gate", file=sys.stderr)
         return 4
-    if options.fail_from is not None and options.first + options.seeds > options.fail_from:
+    if options.case is None and options.fail_from is not None and options.first + options.seeds > options.fail_from:
         print(f"invented: the seeds from {options.fail_from} on cannot be played", file=sys.stderr)
         return 3
     with open(options.profile, encoding="utf-8") as file:
         strength = json.load(file)
     names = options.participants.split(",")
+    if options.case is not None:
+        print(json.dumps({"participants": [{"name": name, "own": solve(name, options.case, strength)} for name in names]}))
+        return 0
     seeds = range(options.first, options.first + options.seeds)
     results = []
     for name in names:

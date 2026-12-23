@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,7 +15,7 @@ import arena_host
 import arena_project
 import arena_schema
 import arena_seeds
-from arena_api import ArenaError, Kind, Range, Refused
+from arena_api import ArenaError, Case, Kind, Range, Refused
 
 TASK_NAME_RE = re.compile(r"[A-Za-z0-9._-]+")
 # A change of these leaves a task the same task: its seeds stay its own.
@@ -60,6 +61,7 @@ class Task:
     ranges: tuple[Range, ...]
     fingerprint: str
     source: Source | None = None
+    cases: tuple[Case, ...] = ()
 
 
 def kinds_of(adapter: arena_api.Arena) -> dict[str, Kind]:
@@ -107,6 +109,22 @@ def _range_problems(project: arena_project.Project, ranges: tuple[Range, ...]) -
     return problems
 
 
+def _case_problems(cases: tuple[Case, ...], ranges: tuple[Range, ...]) -> list[str]:
+    problems = ["a task plays seed ranges or cases, not both"] if cases and ranges else []
+    names = set()
+    for case in cases:
+        if not isinstance(case.name, str) or not case.name:
+            problems.append(f"a case needs a name, not {case.name!r}")
+        elif case.name in names:
+            problems.append(f"two cases are named '{case.name}'")
+        else:
+            names.add(case.name)
+        for key, value in case.params.items():
+            if not isinstance(value, (str, int, float)) or (isinstance(value, float) and not math.isfinite(value)):
+                problems.append(f"case '{case.name}': '{key}' must be a string, a finite number or a boolean, not {value!r}")
+    return problems
+
+
 def load_task_data(catalog: Catalog, name: str, path: Path, source: Source) -> Task:
     """The task file `path` as the task `name`, checked on its own: the register and the program are not asked."""
     try:
@@ -126,11 +144,14 @@ def load_task_data(catalog: Catalog, name: str, path: Path, source: Source) -> T
     try:
         ranges = tuple(kind.ranges(data))
         problems = _range_problems(catalog.project, ranges) + list(kind.check(data))
+        # Asked only of a task that passed the rest: a kind builds its cases from values its `check` has looked at.
+        cases = () if problems else tuple(kind.cases(data))
+        problems = problems or _case_problems(cases, ranges)
     except Exception as error:  # a game's kind may trip over a task its schema let through
         raise InvalidTask([f"the kind '{kind_name}' fails on this task: {type(error).__name__}: {error}"], name) from error
     if problems:
         raise InvalidTask(problems, name)
-    return Task(name, data, kind, ranges, fingerprint(data), source)
+    return Task(name, data, kind, ranges, fingerprint(data), source, cases)
 
 
 def _check_name(name: str) -> None:
@@ -185,6 +206,8 @@ def _loaded(catalog: Catalog, name: str) -> Task | InvalidTask:
 
 
 def _seed_problems(catalog: Catalog, task: Task, others: dict[str, Task | InvalidTask]) -> list[str]:
+    if not task.ranges:  # a task of cases must not wait for a list of seeds to be readable
+        return []
     # A task that cannot be played declares nothing, and shows its own problems.
     declared = {name: list(other.ranges) for name, other in others.items() if name != task.name and isinstance(other, Task)}
     try:
