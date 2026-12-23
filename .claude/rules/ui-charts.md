@@ -38,6 +38,8 @@ Every colour may be a theme token. Titles and labels may hold `{#key}` and `{var
 - **No room, no text.** The plot keeps a least size; the height goes to the numbers, then to the legend, then to the titles, and a number or a name that would lie on its neighbour is left out. A test reads what was placed with `ForEachText`.
 - A field written by code or in the inspector shows at the next draw with no `Invalidate()`. A token written into a live colour needs `ResetTheme()` of the element, as everywhere.
 
+`ui_tree` answers `chart` for the element (`ui-control-api.md`): the data and the ranges of the moment, not what was last drawn.
+
 ## Reduction and cost
 
 `UIChartMath` is pure. A line keeps of the consecutive points in one pixel column the first, lowest, highest and last, so peaks survive and a series whose x goes forward costs at most four corners a column whatever its length; a series whose x goes back and forth is not reduced that way. Marks are one per occupied pixel cell. A line is cut to the plot rect; its ink reaches half a width beyond it.

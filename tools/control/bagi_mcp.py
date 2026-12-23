@@ -402,6 +402,8 @@ def ui_tree() -> dict[str, Any]:
     A table (type UITable) has table: {columns: [{name, width, resizable, sortKey?, sort?: asc|desc}]}; its children are the header row and a list of
     the rows. A header cell and a row cell have column (the column's name). ui_click with index presses inside that row, without it a header cell;
     drag_at from just inside the right edge of a header cell resizes its column.
+    A chart (an element with a UIChartComponent) has chart: {series: [{data, label, count, last?: {x, y}}], x: {min, max}, y: {min, max}}: the points of each
+    series, its newest one and the ranges of the axes, as the data is at the call.
     Tab pages (type UIPages) have bind and selectedValue; the pages are its children, visible says which one shows. An element with a badge has badge:
     {bind, count, kind}. One with a rolling counter has counter: {bind, rolling, target}, and its text is the number shown now.
     windows at the top is the window stack of the app: {stack: [ids, the top last], queue: [{window, value}]}, as it is now. A layer of windows

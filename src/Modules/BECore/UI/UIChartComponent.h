@@ -76,6 +76,9 @@ namespace BECore {
         /// The ranges the axes show now: the data of the series in the store and the fixed ends. Needs no draw
         [[nodiscard]] Ranges ResolveRanges() const;
 
+        /// What the legend calls the series at @p index of `series`, as it reads now. Needs no draw. The view ends at the next call for that series and at the next draw
+        [[nodiscard]] StringView GetSeriesName(size_t index);
+
         /// The plot and the ranges of the last draw
         [[nodiscard]] const UIChartMath::Mapping& GetMapping() const {
             return _mapping;

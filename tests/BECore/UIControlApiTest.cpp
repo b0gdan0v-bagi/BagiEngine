@@ -18,6 +18,8 @@
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIChartComponent.h>
+#include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIControl.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIInputClicker.h>
@@ -902,6 +904,7 @@ namespace BECore::Tests {
         void TearDown() override {
             CoreManager::GetPlaySession().Reset();
             CoreManager::GetUIVars().Clear();
+            CoreManager::GetUIChartData().Clear();
             CoreManager::GetUIStrings().Clear();
             CoreManager::GetUIWindows().Clear();
             EngineEnvironment::UseSceneManager({});
@@ -1464,6 +1467,43 @@ namespace BECore::Tests {
         }
 
     }  // namespace
+
+    TEST_F(UIControlApiTest, AChartAnswersItsSeriesAndRangesFromTheStoreWithNoDraw) {
+        auto canvas = Canvas("Main", "Hud");
+        auto& chart = canvas->GetLayout().root->AddChild("Population"_intern)->AddComponent<UIChartComponent>();
+        chart.series.resize(2);
+        chart.series[0].data = "foxes"_intern;
+        chart.series[0].label = "Foxes of {place}";
+        chart.series[1].data = "rabbits"_intern;
+        chart.yMin = -5.0;
+        CoreManager::GetUIVars().Set("place"_intern, "Dale");
+        UIChartData& data = CoreManager::GetUIChartData();
+        ASSERT_EQ(data.Add("foxes"_intern, 1.0, 10.0), UIChartResult::Ok);
+        ASSERT_EQ(data.Add("foxes"_intern, 3.0, 20.0), UIChartResult::Ok);
+
+        const ControlReply response = Call("ui_tree");
+
+        ASSERT_TRUE(response.IsOk()) << response.ErrorMessage();
+        const JsonView answer = Member(FindElement(FindCanvas(response.Result(), "Hud"), "Population"), "chart");
+        ASSERT_TRUE(answer.IsValid());
+        Vector<JsonView> series;
+        for (const JsonView entry : Member(answer, "series").Items()) {
+            series.push_back(entry);
+        }
+        ASSERT_EQ(series.size(), 2u);
+        EXPECT_EQ(StringMember(series[0], "data"), "foxes");
+        EXPECT_EQ(StringMember(series[0], "label"), "Foxes of Dale");
+        EXPECT_EQ(NumberMember(series[0], "count"), 2.0);
+        EXPECT_EQ(NumberMember(Member(series[0], "last"), "x"), 3.0);
+        EXPECT_EQ(NumberMember(Member(series[0], "last"), "y"), 20.0);
+        EXPECT_EQ(StringMember(series[1], "label"), "rabbits") << "no label: the name of the data";
+        EXPECT_EQ(NumberMember(series[1], "count"), 0.0);
+        EXPECT_FALSE(Member(series[1], "last").IsValid());
+        EXPECT_EQ(NumberMember(Member(answer, "x"), "min"), 1.0);
+        EXPECT_EQ(NumberMember(Member(answer, "x"), "max"), 3.0);
+        EXPECT_EQ(NumberMember(Member(answer, "y"), "min"), -5.0) << "the fixed end";
+        EXPECT_EQ(NumberMember(Member(answer, "y"), "max"), 20.0);
+    }
 
     TEST_F(UIControlApiTest, ARepeatedTreeAllocatesNothingPerElement) {
         if constexpr (!AllocTracker::kEnabled) {

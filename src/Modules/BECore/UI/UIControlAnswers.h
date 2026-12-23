@@ -155,6 +155,39 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<PoolString> renaming;
     };
 
+    struct UIChartPointAnswer {
+        BE_CLASS(UIChartPointAnswer)
+
+        BE_REFLECT_FIELD double x = 0.0;
+        BE_REFLECT_FIELD double y = 0.0;
+    };
+
+    struct UIChartRangeAnswer {
+        BE_CLASS(UIChartRangeAnswer)
+
+        BE_REFLECT_FIELD double max = 0.0;
+        BE_REFLECT_FIELD double min = 0.0;
+    };
+
+    /// A series a chart draws, as the store holds it: `label` is what the legend calls it, `last` its newest point, absent without one
+    struct UIChartSeriesAnswer {
+        BE_CLASS(UIChartSeriesAnswer)
+
+        BE_REFLECT_FIELD uint32_t count = 0;
+        BE_REFLECT_FIELD PoolString data;
+        BE_REFLECT_FIELD ArenaString label;
+        BE_REFLECT_FIELD Optional<UIChartPointAnswer> last;
+    };
+
+    /// A chart (`UIChartComponent`): its series and the ranges `x` and `y` the axes show for the data of this moment, drawn or not
+    struct UIChartAnswer {
+        BE_CLASS(UIChartAnswer)
+
+        BE_REFLECT_FIELD ArenaVector<UIChartSeriesAnswer> series;
+        BE_REFLECT_FIELD UIChartRangeAnswer x;
+        BE_REFLECT_FIELD UIChartRangeAnswer y;
+    };
+
     /**
      * @brief An element of `ui_tree` with its children.
      *
@@ -171,6 +204,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool blocksInput = false;
         BE_REFLECT_FIELD Optional<UIBoxAnswer> box;
         BE_REFLECT_FIELD Optional<uint32_t> caret;
+        BE_REFLECT_FIELD Optional<UIChartAnswer> chart;
         BE_REFLECT_FIELD Optional<bool> checked;
         /// The element has a rect and all of it is cut away by a scroll view above it
         BE_REFLECT_FIELD Optional<bool> clipped;

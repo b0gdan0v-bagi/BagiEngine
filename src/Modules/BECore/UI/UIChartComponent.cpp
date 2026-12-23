@@ -93,6 +93,12 @@ namespace BECore {
         return {UIChartMath::ResolveRange(extent.x, xMin, xMax), UIChartMath::ResolveRange(extent.y, yMin, yMax)};
     }
 
+    StringView UIChartComponent::GetSeriesName(size_t index) {
+        const UIChartSeries& entry = series[index];
+        // The name of the data is shown as it is, braces included
+        return entry.label.empty() ? entry.data.ToStringView() : LabelAt(kFirstLegendLabel + index).painter.GetDisplayText(StringView(entry.label));
+    }
+
     void UIChartComponent::ApplyTheme(UIThemes& themes) {
         themes.Resolve(axisColor);
         themes.Resolve(gridColor);
@@ -149,9 +155,7 @@ namespace BECore {
         bool changed = expand(0, xTitle);
         changed |= expand(1, yTitle);
         for (size_t i = 0; i < ShownSeries(); ++i) {
-            const UIChartSeries& entry = series[i];
-            // The name of the data is shown as it is, braces included
-            changed |= entry.label.empty() ? Show(LabelAt(kFirstLegendLabel + i), entry.data.ToStringView()) : expand(kFirstLegendLabel + i, entry.label);
+            changed |= Show(LabelAt(kFirstLegendLabel + i), GetSeriesName(i));
         }
         return changed;
     }
