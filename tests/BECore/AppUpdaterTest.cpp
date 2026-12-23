@@ -291,21 +291,16 @@ namespace BECore::Tests {
         if (!kHasMacTools) {
             GTEST_SKIP() << "runs macOS tools";
         }
-        const TestTempFolder folder{"app_process"};
-        const String copy = folder.PathOf("sleeper");
-        const StringView copying[] = {"/bin/cp", "/bin/sleep", copy};
-        const StringView signing[] = {"/usr/bin/codesign", "--force", "--sign", "-", copy};
-        ASSERT_TRUE(RunSystemTool(copying).has_value());
-        ASSERT_TRUE(RunSystemTool(signing).has_value());
-        const auto resolved = CanonicalPath(copy);
-        ASSERT_TRUE(resolved.has_value());
-        EXPECT_FALSE(IsRunByAnotherProcess(*resolved));
+        // A program of the system, never a copy made here: macOS checks each new executable when it starts, and one removed
+        // during that check can hang the checks of the whole machine
+        constexpr StringView kProgram = "/bin/sleep";
+        EXPECT_FALSE(IsRunByAnotherProcess("/bin/no-such-program"));
 
         ChildProcessOptions options;
-        options.arguments = {copy, "30"};
+        options.arguments = {String(kProgram), "30"};
         const auto child = ChildProcess::Start(std::move(options));
         ASSERT_TRUE(child.has_value()) << child.error().c_str();
-        EXPECT_TRUE(IsRunByAnotherProcess(*resolved));
+        EXPECT_TRUE(IsRunByAnotherProcess(kProgram));
     }
 
 }  // namespace BECore::Tests
