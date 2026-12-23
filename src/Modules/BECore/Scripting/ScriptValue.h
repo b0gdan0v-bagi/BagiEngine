@@ -22,13 +22,21 @@ namespace BECore {
         }
     };
 
+    /// A UI colour (`UIColor`) as it crosses whole
+    struct ScriptColor {
+        /// Of a token: the current theme's on a read, ignored on a write
+        Color color;
+        /// The name of the theme token without the `@`; empty: a literal colour
+        StringView token;
+    };
+
     /**
      * @brief A value that crosses the boundary of a script host; `monostate` is no value
      *
      * A `StringView` that a host gives views the object's own text or a buffer of the host: it is valid until the next call of the host.
      * A new alternative goes at the end: the script fuzz seeds hold the index of each.
      */
-    using ScriptValue = Variant<std::monostate, bool, int64_t, uint64_t, double, StringView, Vec2, Vec3, Vec4, IVec2, Quat, Rect, Color, ScriptHandle, Vec2d, Vec3d, Vec4d, Quatd>;
+    using ScriptValue = Variant<std::monostate, bool, int64_t, uint64_t, double, StringView, Vec2, Vec3, Vec4, IVec2, Quat, Rect, Color, ScriptHandle, Vec2d, Vec3d, Vec4d, Quatd, ScriptColor>;
 
     /// Why a script host refused: the names of `PropertyErrorCode` and `CallStatus` as they are, then the host's own
     CORE_ENUM(ScriptStatus, uint8_t, invalid_path, too_long, not_found, not_a_value, type_mismatch, out_of_range, read_only, hidden, interning, no_visitor, not_fixed, not_a_list, unknown_type,

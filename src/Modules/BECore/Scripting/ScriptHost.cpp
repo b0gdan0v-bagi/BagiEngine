@@ -1,11 +1,13 @@
 #include "ScriptHost.h"
 
 #include <BECore/Control/ReflectionControl.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/LeafConvert.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scripting/ScriptArgumentReader.h>
 #include <BECore/Scripting/ScriptResultWriter.h>
+#include <BECore/UI/UIThemes.h>
 #include <cmath>
 
 namespace BECore {
@@ -74,6 +76,16 @@ namespace BECore {
                     return *static_cast<const Quatd*>(address);
             }
             return {};
+        }
+
+        bool IsUIColor(const TypeDesc& type) {
+            return SameType(DescribeType<UIColor>(), type);
+        }
+
+        /// A token's channels are asked of the theme, not taken from the field: an element not drawn since the theme changed, or ever, still holds old ones
+        ScriptValue ReadColor(UIColor color) {
+            CoreManager::GetUIThemes().Resolve(color);
+            return ScriptColor{color, color.token.ToStringView()};
         }
 
         /// Takes the components a math value writes of itself and keeps the first that a field of these attributes refuses
@@ -300,7 +312,7 @@ namespace BECore {
             return GetValue(handle, *target, *property);
         }
         // No fixed part: a bad path, or a member of a math value, which the read by name reaches
-        return FromRead(GetProperty(target->object, path));
+        return FromRead(target->object, path, GetProperty(target->object, path));
     }
 
     std::expected<void, ScriptError> ScriptHost::Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) {
@@ -334,6 +346,9 @@ namespace BECore {
         if (target->readOnly) {
             return RefusePath(ScriptStatus::read_only, path, "the field is read-only");
         }
+        if (std::holds_alternative<ScriptColor>(value)) {
+            return WriteColorAt(*target, target->object, path, value);
+        }
         if (MathTypeOfValue(value)) {
             return RefuseMath(target->object, path);
         }
@@ -342,6 +357,10 @@ namespace BECore {
             return RefuseValue(path);
         }
         if (auto written = SetProperty(target->object, path, *converted, SetOptions{target->allowInterning, &_internBudget}); !written) {
+            // A leaf write is refused so at a struct, and a UI colour is one that is written whole
+            if (written.error().code == PropertyErrorCode::not_a_value) {
+                return WriteColorAt(*target, target->object, path, value);
+            }
             return RefuseWrite(std::move(written.error()), _internBudget);
         }
         NotifyWritten(*target, path);
@@ -406,6 +425,9 @@ namespace BECore {
         if (compiled.IsFixed()) {
             const TypeDesc& type = *compiled.type;
             const char* address = static_cast<const char*>(base->ConstAddress()) + compiled.offset;
+            if (IsUIColor(type)) {
+                return ReadColor(*reinterpret_cast<const UIColor*>(address));
+            }
             if (const Optional<MathType> math = MathTypeOf(type)) {
                 return ReadMath(*math, address);
             }
@@ -436,7 +458,7 @@ namespace BECore {
                     break;
             }
         }
-        return FromRead(ReadCompiled(compiled, *base, _registry));
+        return FromRead(*base, property.path, ReadCompiled(compiled, *base, _registry));
     }
 
     std::expected<void, ScriptError> ScriptHost::SetValue(const Target& target, const CachedProperty& property, const ScriptValue& value) {
@@ -455,6 +477,18 @@ namespace BECore {
         }
         if (target.readOnly || compiled.readOnly) {
             return RefusePath(ScriptStatus::read_only, property.path, "the field is read-only");
+        }
+
+        if (compiled.IsFixed() && IsUIColor(*compiled.type)) {
+            UIColor& color = *reinterpret_cast<UIColor*>(static_cast<char*>(base->object) + compiled.offset);
+            auto written = WriteColor(target.allowInterning, property.path, color, value);
+            if (written) {
+                NotifyWritten(target, property.path);
+            }
+            return written;
+        }
+        if (std::holds_alternative<ScriptColor>(value)) {
+            return WriteColorAt(target, *base, property.path, value);
         }
 
         const Optional<MathType> math = MathTypeOfValue(value);
@@ -488,10 +522,77 @@ namespace BECore {
             return RefuseValue(property.path);
         }
         if (auto written = WriteCompiled(compiled, *base, *converted, SetOptions{target.allowInterning, &_internBudget}, _registry); !written) {
+            if (written.error().code == PropertyErrorCode::not_a_value) {
+                return WriteColorAt(target, *base, property.path, value);
+            }
             return RefuseWrite(std::move(written.error()), _internBudget);
         }
         NotifyWritten(target, property.path);
         return {};
+    }
+
+    std::expected<void, ScriptError> ScriptHost::WriteColor(bool allowInterning, StringView path, UIColor& color, const ScriptValue& value) {
+        Optional<ScriptError> refusal;
+        // The pool never frees: a name it does not hold yet goes in only where interning is allowed, under the budget
+        const auto tokenName = [this, allowInterning, path, &refusal](StringView name) -> Optional<PoolString> {
+            if (!allowInterning && !PoolString::Find(name)) {
+                refusal = RefusePath(ScriptStatus::interning, path, "a new token name would be interned, and the pool never frees").error();
+                return std::nullopt;
+            }
+            auto made = InternName(name);
+            if (!made) {
+                refusal = std::move(made.error());
+                return std::nullopt;
+            }
+            return *made;
+        };
+
+        UIColor written;
+        if (const StringView* text = std::get_if<StringView>(&value)) {
+            const auto parsed = UIText::ParseColorRef(*text, tokenName);
+            if (!parsed) {
+                if (refusal) {
+                    return std::unexpected(std::move(*refusal));
+                }
+                return RefusePath(ScriptStatus::out_of_range, path, Format("'{}' is no colour: write \"#RRGGBB[AA]\", \"r,g,b,a\" or \"@token\"", ShownName(*text)));
+            }
+            written = parsed->token.Empty() ? UIColor(parsed->color) : UIColor::FromToken(parsed->token);
+        } else if (const ScriptColor* whole = std::get_if<ScriptColor>(&value)) {
+            if (whole->token.empty()) {
+                written = UIColor(whole->color);
+            } else {
+                if (!UIThemes::IsValidToken(whole->token)) {
+                    return RefusePath(ScriptStatus::out_of_range, path, Format("'{}' is no token name", ShownName(whole->token)));
+                }
+                const Optional<PoolString> name = tokenName(whole->token);
+                if (!name) {
+                    return std::unexpected(std::move(*refusal));
+                }
+                written = UIColor::FromToken(*name);
+            }
+        } else if (std::holds_alternative<std::monostate>(value) || std::holds_alternative<ScriptHandle>(value)) {
+            return RefuseValue(path);
+        } else {
+            return RefusePath(ScriptStatus::type_mismatch, path, "a colour takes a text or a table of channels or of a token");
+        }
+
+        // At once: an element that has resolved at the current theme would keep the transparent channels of a new token
+        CoreManager::GetUIThemes().Resolve(written);
+        color = written;
+        return {};
+    }
+
+    std::expected<void, ScriptError> ScriptHost::WriteColorAt(const Target& target, TypedRef object, StringView path, const ScriptValue& value) {
+        std::expected<void, ScriptError> written;
+        const auto write = [&](void* color) { written = WriteColor(target.allowInterning, path, *static_cast<UIColor*>(color), value); };
+        if (auto reached = AccessValue(object, path, FieldTypeId::Of<UIColor>(), true, write); !reached) {
+            return Refuse(std::move(reached.error()));
+        }
+        // After the walk: the owner that is told may change what the walk went through
+        if (written) {
+            NotifyWritten(target, path);
+        }
+        return written;
     }
 
     void ScriptHost::NotifyWritten(const Target& target, StringView path) {
@@ -504,8 +605,15 @@ namespace BECore {
         target.followed->OnWritten(StringView(field.data(), field.size()));
     }
 
-    std::expected<ScriptValue, ScriptError> ScriptHost::FromRead(std::expected<PropertyValue, PropertyError> read) {
+    std::expected<ScriptValue, ScriptError> ScriptHost::FromRead(TypedRef object, StringView path, std::expected<PropertyValue, PropertyError> read) {
         if (!read) {
+            if (read.error().code == PropertyErrorCode::not_a_value) {
+                ScriptValue color;
+                const auto take = [&color](void* value) { color = ReadColor(*static_cast<const UIColor*>(value)); };
+                if (AccessValue(object, path, FieldTypeId::Of<UIColor>(), false, take)) {
+                    return color;
+                }
+            }
             return Refuse(std::move(read.error()));
         }
         return std::visit(

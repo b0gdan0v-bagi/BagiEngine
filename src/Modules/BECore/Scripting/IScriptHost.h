@@ -67,7 +67,7 @@ namespace BECore {
         /**
          * @brief Reads a property; an object held by value is its `Child` handle
          *
-         * A number, a bool, a math value and a text are their value, an enum its name. A list, a map or a pointer is `not_a_value`.
+         * A number, a bool, a math value and a text are their value, an enum its name, a UI colour a `ScriptColor`. A list, a map or a pointer is `not_a_value`.
          */
         [[nodiscard]] virtual std::expected<ScriptValue, ScriptError> Get(ScriptHandle handle, ScriptPropertyId property) = 0;
         [[nodiscard]] virtual std::expected<ScriptValue, ScriptError> Get(ScriptHandle handle, StringView path) = 0;
@@ -75,7 +75,7 @@ namespace BECore {
         /**
          * @brief Writes a property with the rules of `SetProperty`; a refused write changes nothing
          *
-         * A math value is written whole, to a field held by value only. A handle and `monostate` are `unsupported_type`. A new text
+         * A math value is written whole, to a field held by value only; a UI colour takes a colour text or a `ScriptColor` at any path. A handle and `monostate` are `unsupported_type`. A new text
          * for a `PoolString` past what the host may intern is `limit_exceeded`, as such an argument of `Call` is.
          */
         [[nodiscard]] virtual std::expected<void, ScriptError> Set(ScriptHandle handle, ScriptPropertyId property, const ScriptValue& value) = 0;

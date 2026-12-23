@@ -6,6 +6,8 @@
 
 `ScriptValue`: bool, `int64_t`, `uint64_t`, `double`, `StringView`, the math types of `Reflection/MathTypes.h`, `ScriptHandle`, or `monostate` (no value). A field of a type that `MathTypeOf` answers for (`PhysicsVec3` too) is one of those math values. The double twins (`Vec2d`, `Vec3d`, `Vec4d`, `Quatd`) are math values of their own, never converted to or from the float ones; `Mat4d` is none, as `Mat4` is none. A `StringView` result views the object's field or a `String` the host reuses, so **it is valid until the next call of the host**: a binding copies it at once. An enum is its name.
 
+A UI colour (`UIColor`) is no math value, since it holds a theme token too: it crosses whole as `ScriptColor`, at any path, an element of a list included. A read gives a token's channels in the current theme, whatever was last drawn. A write takes a `ScriptColor` (a token wins over the channels) or any text of a colour attribute (`UIText::ParseColorRef`) and resolves a token at once; a token name the pool does not hold yet is interned only where interning is allowed, under the budget of "Reads and writes". A plain `Color` is a math value and takes neither.
+
 ## Handles and lifetimes
 
 A `ScriptHandle` is a slot and a generation; no address leaves the host, and a released slot moves its generation on, so an old handle is `stale_handle` and never another object.

@@ -162,6 +162,7 @@ python3 tools/schema/schema_to_luals.py build/schema.json --out build/luals/bagi
 | text, enum by name | `string`; a number is not taken for a text |
 | `Vec2`, `Vec3`, `IVec2` | `vector`; `Vec2` and `IVec2` need `z` 0 |
 | `Vec4`, `Quat`, `Rect`, `Color`, `Vec2d`, `Vec3d`, `Vec4d`, `Quatd` | a table with every field of the type by name |
+| `UIColor` | read: a table `r`, `g`, `b`, `a`, and `token` (no `@`) when it has one. Written as a colour text (`"#RRGGBB"`, `"@primary"`) or such a table, `token` winning |
 | object | userdata |
 | empty `Optional`, `void` | `nil`; a `nil` argument leaves an `Optional` out, and writing `nil` is `unsupported_type` |
 
@@ -175,4 +176,4 @@ The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_chec
 
 **Where the zero-allocation line is:** the script tier allocates in the VM and collects garbage; the engine side of a hook call allocates nothing in a steady frame; a scene with no script pays nothing. After the first use, reading, writing and calling scalars and `vector` values through cached objects, `self:component`, `self:find`, `input:down`, `input:axis` and calling a method of an instance allocate nothing in the engine or in the VM. A table of a math value, a text and the table of an event allocate in the VM; a refusal allocates in both.
 
-Tests: `tests/BECore/LuauHostTest.cpp` (the binding), `LuauScriptTest.cpp` (classes and calls), `LuauLimitsTest.cpp`, `LuauSandboxTest.cpp`, `ScriptLimitsTest.cpp`, `ScriptComponentTest.cpp`, `ScriptInputTest.cpp`, `ScriptReloadTest.cpp`, `ScriptControlTest.cpp`, `ScriptGuideTest.cpp` and `ScriptProfileTest.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not. Fuzzed: script files by `FuzzScriptSource`, the host by `FuzzScriptCall` (`tests/Fuzz/CLAUDE.md`).
+Tests: `tests/BECore/Luau*Test.cpp` and `Script*Test.cpp`; the engine's allocation counts need `macos-profile`, the VM's do not. Fuzzed: script files by `FuzzScriptSource`, the host by `FuzzScriptCall` (`tests/Fuzz/CLAUDE.md`).

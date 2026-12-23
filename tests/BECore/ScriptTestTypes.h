@@ -16,6 +16,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeTraits.h>
 #include <BECore/Types/Types.h>
+#include <BECore/UI/UIColor.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
 
@@ -298,6 +299,22 @@ namespace BECore::ScriptTestData {
 
         BE_REFLECT_FIELD String title;
         BE_REFLECT_FIELD ScriptNode node;
+    };
+
+    struct ScriptSwatch {
+        BE_CLASS(ScriptSwatch)
+
+        BE_REFLECT_FIELD UIColor color;
+    };
+
+    /// UI colours held by value and behind a list, with a plain `Color` beside them
+    struct ScriptPalette {
+        BE_CLASS(ScriptPalette)
+
+        BE_REFLECT_FIELD UIColor fill{10, 20, 30, 40};
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) UIColor sealed;
+        BE_REFLECT_FIELD Color plain;
+        BE_REFLECT_FIELD Vector<ScriptSwatch> swatches;
     };
 
 }  // namespace BECore::ScriptTestData

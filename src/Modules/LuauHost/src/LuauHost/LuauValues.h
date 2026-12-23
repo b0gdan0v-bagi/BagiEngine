@@ -22,6 +22,9 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<ScriptValue, LeafRefusal> ReadLuauValue(lua_State* state, int index, Optional<MathType> target);
 
+    /// The value a write of a field or a path takes: as ReadLuauValue(), but a table where no math value is wanted is a UI colour, one with `token` or with the four channels
+    [[nodiscard]] std::expected<ScriptValue, LeafRefusal> ReadLuauWriteValue(lua_State* state, int index, Optional<MathType> target);
+
     /// Pushes @p value, which is no handle. A number that a script cannot hold exactly is refused and nothing is pushed
     [[nodiscard]] Optional<LeafRefusal> PushLuauValue(lua_State* state, const ScriptValue& value);
 

@@ -462,7 +462,7 @@ namespace BECore {
         if (lua_istable(state, 3) || lua_isvector(state, 3)) {
             math = _host.MathTypeAt(**type, *path);
         }
-        const auto value = ReadLuauValue(state, 3, math);
+        const auto value = ReadLuauWriteValue(state, 3, math);
         if (!value) {
             return PushError(state, kRaise, StatusOf(value.error().code), Format("path '{}': {}", ShownName(*path), value.error().reason));
         }
@@ -521,7 +521,7 @@ namespace BECore {
             return PushError(state, kRaise, ScriptStatus::not_found, Format("type '{}' has no member '{}'", (*type)->Name(), ShownKey(state, 2)));
         }
         Field& field = members.fields[static_cast<size_t>(lua_tointeger(state, -1)) - 1];
-        const auto value = ReadLuauValue(state, 3, MathTypeOf(*field.desc->type));
+        const auto value = ReadLuauWriteValue(state, 3, MathTypeOf(*field.desc->type));
         if (!value) {
             return PushError(state, kRaise, StatusOf(value.error().code), Format("path '{}': {}", field.desc->name, value.error().reason));
         }
