@@ -37,6 +37,9 @@ namespace BECore {
         /// Where the nodes come from; null for the variables of `bind`. Runtime: not saved
         void SetTreeSource(IntrusivePtr<UITreeSource> source);
 
+        /// A tree has no items of a list
+        void SetSource(IntrusivePtr<UIListSource> /*source*/) override {}
+
         /// Shown at once, with no `Invalidate()`; a node below a collapsed one keeps the flag until it is shown
         void SetExpanded(PoolString node, bool expanded);
 
@@ -44,7 +47,8 @@ namespace BECore {
             return _rows.IsExpanded(node);
         }
 
-        /// Expands the ancestors of @p node and scrolls its row into view, where it is laid out when this returns. @return false when the node has no row
+        /// Expands the ancestors of @p node and scrolls its row into view, where it is laid out when this returns; a tree that is not laid out only expands. @return false when the node has no
+        /// row
         bool Reveal(PoolString node);
 
         /// The visible nodes; row `i` is item `i` of the list

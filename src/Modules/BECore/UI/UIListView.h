@@ -39,7 +39,7 @@ namespace BECore {
         }
 
         /// Where the items come from; null for the variables of `bind`. Runtime: not saved. A live canvas shows it at its next draw, with no `Invalidate()`
-        void SetSource(IntrusivePtr<UIListSource> source);
+        virtual void SetSource(IntrusivePtr<UIListSource> source);
 
         /// The items of the last layout, shown or not
         [[nodiscard]] uint32_t GetItemCount() const {

@@ -29,7 +29,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. A tree is a list of it
 ## Nodes and rows
 
 - **A node is its key**, a `PoolString`; the empty key is the root, which has no row. The rows are the root's children and, depth first, the children of every expanded node.
-- **What is expanded** is runtime state of the view, like a scroll offset: not saved, and kept by key while the data or the source changes. From C++: `SetExpanded`, `IsExpanded` and `Reveal(node)`, which expands the ancestors and scrolls the row into view. All show with no `Invalidate()` and no layout of the canvas; the pool can grow then, outside a layout.
+- **What is expanded** is runtime state of the view, like a scroll offset: not saved, and kept by key while the data or the source changes. From C++: `SetExpanded`, `IsExpanded` and `Reveal(node)`, which expands the ancestors and scrolls the row into view (a tree that is not laid out only expands). All show with no `Invalidate()` and no layout of the canvas; the pool can grow then, outside a layout.
 - **Children are asked when a node is first shown expanded** and kept; a collapse keeps them and what was expanded below. A version that moved asks the levels on the screen again, and the rows are made again only when one differs.
 - **A source is not trusted:** the rows end at `UITreeRows::kMaxRows` and `kMaxDepth`, and an empty key or one that has a row already is left out, with one warning.
 - A row is recycled when it shows another node, so a row above an expanded one keeps its pointer state.

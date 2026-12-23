@@ -22,11 +22,12 @@ namespace BECore::Tests {
         constexpr uint32_t kGroups = 100;
         constexpr uint32_t kLeaves = 3;
 
-        /// `g0` ... `g99` with the leaves `g<i>.0` ... `g<i>.2`; a row's label says the node it was bound to
+        /// `g0` ... `g99` with the leaves `g<i>.0` ... `g<i>.2`, more levels of the same with a higher `levels`; a row's label says the node it was bound to
         class GroupSource : public UITreeSource {
         public:
             uint32_t groups = kGroups;
             uint32_t leaves = kLeaves;
+            uint32_t levels = 2;
             uint64_t version = 0;
 
             [[nodiscard]] uint32_t GetChildCount(PoolString node) const override {
@@ -40,11 +41,12 @@ namespace BECore::Tests {
                 return PoolString::Intern(StringView(key));
             }
             [[nodiscard]] bool HasChildren(PoolString node) const override {
-                return node.ToStringView().find('.') == StringView::npos;
+                const StringView key = node.ToStringView();
+                return std::count(key.begin(), key.end(), '.') + 1 < levels;
             }
             [[nodiscard]] PoolString GetParent(PoolString node) const override {
                 const StringView key = node.ToStringView();
-                const size_t dot = key.find('.');
+                const size_t dot = key.rfind('.');
                 return dot == StringView::npos ? PoolString{} : PoolString::Intern(key.substr(0, dot));
             }
             [[nodiscard]] uint64_t GetVersion() const override {
@@ -251,6 +253,14 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(first->rect.y, kViewY);
 
         EXPECT_FALSE(screen.tree->Reveal("nothing"_intern));
+
+        screen.source->levels = 4;
+        ++screen.source->version;
+        EXPECT_TRUE(screen.tree->Reveal("g7.1.0.2"_intern));
+        const UIElement* deep = screen.FindShown("g7.1.0.2");
+        ASSERT_NE(deep, nullptr);
+        EXPECT_TRUE(RectInside(deep->rect, view));
+        ExpectRect(deep->children.front()->rect, kViewX + 4.0f * kIndent, deep->rect.y, kLabelWidth, kRow);
     }
 
     TEST_F(UITreeViewTest, ATriangleInTheGutterPointsRightOrDownAndIsCutToTheView) {

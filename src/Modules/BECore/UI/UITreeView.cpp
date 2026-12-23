@@ -40,7 +40,7 @@ namespace BECore {
             if (top < 0.0f) {
                 ScrollToItem(*row);
             } else if (below > 0.0f) {
-                ScrollTo(GetOffset() + std::min(below, top));  // the top of a row taller than the view stays
+                ScrollTo(GetShownOffset() + std::min(below, top));  // the top of a row taller than the view stays
             }
         }
         return true;

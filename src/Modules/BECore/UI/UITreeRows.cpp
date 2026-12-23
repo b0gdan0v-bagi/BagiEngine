@@ -1,6 +1,5 @@
 #include "UITreeRows.h"
 
-
 namespace BECore {
 
     void UITreeRows::SetSource(IntrusivePtr<UITreeSource> source) {

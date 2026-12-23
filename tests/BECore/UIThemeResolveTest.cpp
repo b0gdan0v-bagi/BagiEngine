@@ -19,6 +19,7 @@
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIThemes.h>
+#include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindowLayer.h>
 #include <Common/EngineEnvironment.h>
@@ -524,6 +525,7 @@ namespace BECore::Tests {
                 {"UIPanel", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIPanel>("spriteTint", &UIPanel::spriteTint)})},
                 {"UIProgressBar", nullptr,
                  Join(ElementColors(), Vector<ColorField>{Field<UIProgressBar>("trackColor", &UIProgressBar::trackColor), Field<UIProgressBar>("fillColor", &UIProgressBar::fillColor)})},
+                {"UITreeView", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UITreeView>("thumbColor", &UITreeView::thumbColor), Field<UITreeView>("arrowColor", &UITreeView::arrowColor)})},
                 // The header text is a UITextComponent (the rows below)
                 {"UIDropdown", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIDropdown>("arrowColor", &UIDropdown::arrowColor)})},
                 {"UIWindowLayer", nullptr, Join(ElementColors(), Vector<ColorField>{Field<UIWindowLayer>("dimColor", &UIWindowLayer::dimColor)})},
