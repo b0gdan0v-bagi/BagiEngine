@@ -26,6 +26,7 @@ _MACHO_MAGICS = {b"\xcf\xfa\xed\xfe": ("<", 32), b"\xce\xfa\xed\xfe": ("<", 28)}
 _FAT_MAGIC = b"\xca\xfe\xba\xbe"
 _FAT_MAGIC_64 = b"\xca\xfe\xba\xbf"
 _LC_UUID = 0x1B
+_LC_SEGMENT_64 = 0x19
 _CPU_NAMES = {0x01000007: "x86_64", 0x0100000C: "arm64"}
 _ELF_MAGIC = b"\x7fELF"
 _PT_NOTE = 4
@@ -41,6 +42,7 @@ class Image:
     platform: str  # macos, linux, windows
     identifier: str
     arch: str = ""  # of a slice of a universal binary
+    text_address: int = 0  # Mach-O: the address __TEXT is linked at, which the load address of an image stands for
 
 
 def store_folder(environ: Mapping[str, str] = os.environ) -> Path:
@@ -65,7 +67,7 @@ def _macho_slice(file: BinaryIO, start: int, arch: str) -> Image:
     order, header_size = _MACHO_MAGICS[magic]
     command_count, commands_size = struct.unpack(f"{order}II", _read(file, start + 16, 8))
     commands = _read(file, start + header_size, commands_size)
-    position = 0
+    position, identifier, text_address = 0, "", 0
     for _ in range(command_count):
         if position + 8 > len(commands):
             break
@@ -73,9 +75,14 @@ def _macho_slice(file: BinaryIO, start: int, arch: str) -> Image:
         if size < 8:
             break
         if command == _LC_UUID and position + 24 <= len(commands):
-            return Image("macos", commands[position + 8:position + 24].hex(), arch)
+            identifier = commands[position + 8:position + 24].hex()
+        elif (command == _LC_SEGMENT_64 and position + 32 <= len(commands)
+              and commands[position + 8:position + 24].rstrip(b"\0") == b"__TEXT"):
+            text_address = struct.unpack_from(f"{order}Q", commands, position + 24)[0]
         position += size
-    raise SymbolsError("the binary has no LC_UUID")
+    if not identifier:
+        raise SymbolsError("the binary has no LC_UUID")
+    return Image("macos", identifier, arch, text_address)
 
 
 def _universal(file: BinaryIO, magic: bytes) -> list[Image]:

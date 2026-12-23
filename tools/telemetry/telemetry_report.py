@@ -10,6 +10,7 @@ import re
 import shutil
 import statistics
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -304,14 +305,16 @@ def _feedback_section(mirror: Mirror, contents: Contents) -> list[str]:
     return lines
 
 
-def write_report(mirror: Mirror) -> Path:
-    """Rebuilds `report/` of the mirror whole and returns the path of `report.md`."""
+def write_report(mirror: Mirror, crash_section: Callable[[Contents], list[str]]) -> Path:
+    """Rebuilds `report/` of the mirror whole and returns the path of `report.md`; `crash_section` gives the lines of the
+    crash groups (`telemetry_crashes.py`)."""
     contents = read_mirror(mirror)
     mirror.remove_report()
     mirror.report.mkdir()
     lines = ["# Telemetry report", "",
              f"Event pieces read: {contents.pieces}. Left out as damaged: {contents.damaged_pieces} pieces, {contents.damaged_lines} lines.",
-             "", *_builds_section(contents), "", *_events_section(contents), "", *_feedback_section(mirror, contents)]
+             "", *_builds_section(contents), "", *crash_section(contents), "", *_events_section(contents), "",
+             *_feedback_section(mirror, contents)]
     path = mirror.report / "report.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path

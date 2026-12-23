@@ -7,9 +7,10 @@ Reads what the `Telemetry` of apps sent to their receiver (the three reading cal
 | `telemetry.py download [--url U] [--mirror DIR]` | makes the mirror hold what the receiver lists |
 | `telemetry.py report [--url U] [--mirror DIR]` | writes `<mirror>/report/` from the mirror; no token, no request |
 | `telemetry.py pull [--url U] [--mirror DIR]` | both |
+| `telemetry.py file-crashes --area A [--dry-run] [--limit N] [--url U] [--mirror DIR]` | files a todo entry for each new crash group of the mirror ("Crash groups") |
 | `telemetry.py keep-symbols BINARY --target NAME` | puts what the binary's stacks are read by into the store ("Symbols") |
 
-Exit 0: done. 1: the receiver could not be read whole (`pull` still reports what it has), or a binary gave no symbols to keep. 2: a setting is missing or unusable.
+Exit 0: done. 1: the receiver could not be read whole (`pull` still reports what it has), a binary gave no symbols to keep, or the todo store refused. 2: a setting is missing or unusable.
 
 ## Settings
 
@@ -63,3 +64,19 @@ A build that sends telemetry leaves what its crash stacks are read by on **the m
 | `web-<App>-engine-<sha>[-game-<sha>]/` | `<App>.html.symbols`, `build.json` with the full commits | `tools/web/package.py --commit` |
 
 A desktop entry is kept once; a page's is replaced by the next package of the same commits, which is the one that gets served.
+
+**Reading:** `report` and `file-crashes` name the frames from this store: a page's by its symbol map (two targets of the same commits: `--symbols-app`), a desktop's bare or unnamed addresses of the app's image by `llvm-symbolizer` (`LLVM_SYMBOLIZER`, `PATH`, the usual LLVM folders). `c++filt`, when there, only shows names demangled.
+
+## Crash groups
+
+One group is one `TelemetryCrash` key, the part that stays from build to build:
+
+| Crash | Key, after the app and the kind |
+|-------|--------------------------------|
+| `signal`, `exception`, a page's `error`, `rejection`, `abort` | the signal or code (a page's: the name of the error) and the first five named frames after the handler's, the raise's and the abort's own: names alone, no address, offset or line. A page's wasm frames alone where it has any: its script is minified |
+| `assert`, `fatal` | the source file and the expression (without one, the message with numbers replaced), not the line |
+| no stack (Android) | the reason with numbers replaced, and the platform |
+
+The `SIGTRAP` or breakpoint exception a failed assertion ends in is counted with that assertion. **A group whose frames of the app have no names is reported with what is missing and never filed:** bare addresses differ in every build and would give an entry each.
+
+`file-crashes` files `crash-<app>-<10 hex of the key>` through `tools/todo/todo.py --actor telemetry`. A group counts as filed while an entry of its id exists, whatever its status, so a crash that returns after its fix shows in the report alone. The entry is **`deferred`**: its text comes from whoever holds a build's write key, so no loop takes it before the owner has looked. It holds the kind, reason, stack, builds, counts and dates in a block marked as a client's data, and never log lines, feedback text, install or stream ids.
