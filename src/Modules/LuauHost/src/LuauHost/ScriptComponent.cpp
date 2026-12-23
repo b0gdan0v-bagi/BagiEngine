@@ -81,7 +81,7 @@ namespace BECore {
     }
 
     void ScriptComponent::Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event) {
-        if (!IsEnabled() || !IsSceneActive() || instance.IsFrameSpent()) {
+        if (!IsEnabled() || !IsSceneActive() || GetNode().IsPendingRemoval() || instance.IsFrameSpent()) {
             return;
         }
         // The handler may remove this component or change its script: both live until it returns
@@ -95,6 +95,10 @@ namespace BECore {
     void ScriptComponent::Tick(ScriptHook hook, bool ScriptInstance::* has, float deltaTime) {
         // A hook may remove this component or change its script: both live until the call returns
         const IntrusivePtr<ScriptComponent> keep(this);
+        // A node that is being removed runs no more: its `stop` comes when it leaves
+        if (GetNode().IsPendingRemoval()) {
+            return;
+        }
         const bool replaced = _class && _class->GetVersion() != _version;
         // Nothing to call, or a frame with no script budget left: what there is to do waits for the next one
         if ((!replaced && (_failed || _script.empty())) || GetScene().GetOrMakeSystem<ScriptSystem>().GetRuntime().IsFrameSpent()) {
@@ -114,8 +118,8 @@ namespace BECore {
             Start({});
         }
         const IntrusivePtr<ScriptInstance> instance = _instance;
-        // `start` may have spent the frame's budget
-        if (_failed || !instance || !((*instance).*has) || instance->IsFrameSpent()) {
+        // `start` may have spent the frame's budget or removed the node
+        if (_failed || !instance || GetNode().IsPendingRemoval() || !((*instance).*has) || instance->IsFrameSpent()) {
             return;
         }
         if (const auto called = instance->Call(hook, deltaTime); !called) {
@@ -124,7 +128,8 @@ namespace BECore {
     }
 
     void ScriptComponent::Start(const LuauRef& state) {
-        if (_script.empty()) {
+        // `save` of a reload may have removed the node
+        if (_script.empty() || GetNode().IsPendingRemoval()) {
             return;
         }
         _startedPath = _script;

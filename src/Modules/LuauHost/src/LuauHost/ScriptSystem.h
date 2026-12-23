@@ -10,6 +10,7 @@
 #include <Events/EventsByName.h>
 #include <LuauHost/LuauRef.h>
 #include <LuauHost/LuauVm.h>
+#include <LuauHost/ScriptNodes.h>
 #include <LuauHost/ScriptProfiler.h>
 #include <cstddef>
 #include <cstdint>
@@ -138,6 +139,8 @@ namespace BECore {
         bool hasFixedUpdate = false;
 
     private:
+        friend class ScriptRuntime;
+
         // First, so destroyed last: the references below are released into its VM
         IntrusivePtr<ScriptRuntime> _runtime;
         IntrusivePtr<ScriptClass> _class;
@@ -150,7 +153,7 @@ namespace BECore {
     };
 
     /// The VM of one scene's scripts with the host they reach objects through, their classes and the components they asked for
-    class ScriptRuntime final : public RefCountedNonAtomic, public ILuauInstanceHost {
+    class ScriptRuntime final : public RefCountedNonAtomic, public ILuauInstanceHost, public ILuauNodeHost {
     public:
         ScriptRuntime();
         ~ScriptRuntime() override;
@@ -184,7 +187,18 @@ namespace BECore {
         std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type) override;
         std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) override;
 
+        ILuauNodeHost* GetNodeHost() override {
+            return this;
+        }
+
+        std::expected<Optional<uint64_t>, ScriptError> FindNode(uint32_t instance, Optional<StringView> path) override;
+        std::expected<Optional<uint64_t>, ScriptError> FindBelow(SceneNode& from, StringView path) override;
+        SceneNode* ResolveNode(uint64_t node) override;
+        std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) override;
+        std::expected<void, ScriptError> RemoveNode(uint64_t node) override;
+
     private:
+        friend class ScriptCallScope;
         friend class ScriptClass;
         friend class ScriptInstance;
 
@@ -201,6 +215,8 @@ namespace BECore {
         /// The one handle of @p component
         [[nodiscard]] std::expected<ScriptHandle, ScriptError> HandleOf(IComponent& component);
         void PruneHandles();
+        /// `not_callable` while a `stop` hook runs, which is inside a removal, and for the code of an instance that has ended
+        [[nodiscard]] std::expected<void, ScriptError> CheckMayEditTree() const;
 
         ScriptHost _host;
         LuauVm _vm;
@@ -210,6 +226,11 @@ namespace BECore {
         HashMap<uint32_t, ScriptInstance*> _instances;
         HashMap<const IComponent*, Followed> _followed;
         size_t _pruneAt = kMinPruneSize;
+        ScriptNodes _nodes;
+        /// The instance whose hook or handler runs, the innermost one; null between calls
+        const ScriptInstance* _current = nullptr;
+        /// The `stop` hooks on the stack
+        uint32_t _stopping = 0;
         uint32_t _lastInstance = 0;
         /// The frame whose spent budget was last warned of
         uint64_t _warnedFrame = 0;

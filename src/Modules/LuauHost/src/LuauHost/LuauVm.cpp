@@ -23,8 +23,8 @@ namespace BECore {
 
         constexpr size_t kBytesPerKilobyte = 1024;
 
-        /// The stack slots an entry of the VM pushes: the handler, the function, its arguments and results
-        constexpr int kEntrySlots = 12;
+        /// The stack slots an entry of the VM pushes: the handler, the function, its arguments (an instance with every built-in method) and results
+        constexpr int kEntrySlots = 20;
 
         // The functions below are plain `lua_CFunction`s with no C++ object that a longjmp could skip (CLAUDE.md)
 

@@ -4,6 +4,7 @@
 #include <BECore/Scripting/IScriptHost.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
+#include <expected>
 
 struct lua_State;
 
@@ -34,6 +35,9 @@ namespace BECore {
 
         /// Pushes the object value of @p handle, one and the same for one handle
         void PushObject(lua_State* state, ScriptHandle handle);
+
+        /// Pushes the node value of @p node, one and the same for one node as long as a script holds it
+        void PushNode(lua_State* state, uint64_t node);
 
         [[nodiscard]] IScriptHost& Host() {
             return _host;
@@ -97,6 +101,23 @@ namespace BECore {
         /// Pushes what the instance host answers, `nil` for none
         int PushComponent(lua_State* state, Optional<StringView> path, StringView type);
 
+        /// The metatable, the members and the weak cache of the node values
+        void InstallNodes(lua_State* state);
+        /// `self:node(path)`
+        int SelfNode(lua_State* state);
+        int NodeIndex(lua_State* state);
+        int NodeNewIndex(lua_State* state);
+        /// `node:component(type)`
+        int NodeComponent(lua_State* state);
+        /// `node:node(path)`
+        int NodeChild(lua_State* state);
+        /// `node:remove()`
+        int NodeRemove(lua_State* state);
+        /// `node:exists()`
+        int NodeExists(lua_State* state);
+        /// `nil` for none, the error of @p found raised
+        int PushFoundNode(lua_State* state, const std::expected<Optional<uint64_t>, ScriptError>& found);
+
         /// The result of a function that returns @p value
         int Push(lua_State* state, const ScriptValue& value);
         TypeMembers& MembersOf(lua_State* state, const TypeInfo& type);
@@ -112,6 +133,10 @@ namespace BECore {
         Vector<uint32_t> _generations;
         int _objects = 0;
         int _metatable = 0;
+        int _nodeMetatable = 0;
+        int _nodeMembers = 0;
+        /// Node values by the number of their node, held weakly
+        int _nodeValues = 0;
     };
 
 }  // namespace BECore
