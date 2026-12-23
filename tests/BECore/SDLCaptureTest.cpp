@@ -2039,4 +2039,125 @@ namespace BECore::Tests {
         RemoveDirectory(file.Parent());
     }
 
+    namespace {
+
+        /// Frames whose picture the caller says nobody will look at (IRenderer::SetPictureSkipped())
+        class SDLSkippedPictureTest : public SDLCaptureTest {
+        protected:
+            void BeginSkippedFrame() {
+                renderer->SetPictureSkipped(true);
+                renderer->BeginFrame(kBackground);
+            }
+
+            void AskForCapture() {
+                renderer->RequestCapture([this](CaptureResult result) { captured = std::move(result); });
+            }
+
+            void DrawRedAt(float x) {
+                renderer->DrawFilledRect(x, 50.0f, 100.0f, 100.0f, kRed);
+            }
+
+            /// The captured pixel at (@p x, 80): inside the rect of DrawRedAt() or on the background beside it
+            Pixel CapturedPixel(uint32_t x) const {
+                if (!captured || !captured->has_value()) {
+                    ADD_FAILURE() << "nothing was captured";
+                    return {};
+                }
+                return PixelAt(**captured, x, 80);
+            }
+
+            Optional<CaptureResult> captured;
+        };
+
+    }  // namespace
+
+    TEST_F(SDLSkippedPictureTest, ACaptureAskedBeforeTheFirstDrawGetsThatFrame) {
+        renderer->BeginFrame(kWhite);  // what a capture of the untouched back buffer would show
+        renderer->Present();
+
+        BeginSkippedFrame();
+        AskForCapture();
+        DrawRedAt(100.0f);
+        renderer->Present();
+
+        EXPECT_EQ(CapturedPixel(150), AsPixel(kRed));
+        EXPECT_EQ(CapturedPixel(50), AsPixel(kBackground));
+    }
+
+    TEST_F(SDLSkippedPictureTest, ACaptureAskedAfterADrawWaitsForTheNextFrame) {
+        BeginSkippedFrame();
+        DrawRedAt(100.0f);
+        renderer->EndFrame();  // a gathered rect is not lost until it is submitted
+        AskForCapture();
+        renderer->Present();
+        EXPECT_FALSE(captured.has_value()) << "the picture of this frame has a hole";
+
+        BeginSkippedFrame();  // as the loop asks for every stepped frame: a pending capture wins
+        DrawRedAt(300.0f);
+        renderer->Present();
+
+        EXPECT_EQ(CapturedPixel(350), AsPixel(kRed));
+        EXPECT_EQ(CapturedPixel(150), AsPixel(kBackground));
+    }
+
+    TEST_F(SDLSkippedPictureTest, ARenderTargetIsStillDrawn) {
+        const IntrusivePtr<IRenderTarget> target = renderer->CreateRenderTarget(32, 32);
+        ASSERT_TRUE(target);
+
+        BeginSkippedFrame();
+        renderer->RequestTargetCapture(target, [this](CaptureResult result) { captured = std::move(result); });
+        renderer->SetRenderTarget(target.Get());
+        renderer->DrawFilledRect(0.0f, 0.0f, 32.0f, 32.0f, kRed);
+        renderer->UnsetRenderTarget();
+        renderer->Present();
+
+        ASSERT_TRUE(captured.has_value());
+        ASSERT_TRUE(captured->has_value()) << captured->error().c_str();
+        EXPECT_EQ(PixelAt(**captured, 16, 16), AsPixel(kRed));
+    }
+
+    TEST_F(SDLSkippedPictureTest, TheDrawCountersAreThoseOfADrawnFrame) {
+        const IntrusivePtr<ITexture> texture = MakeSolidTexture(8, 8, kRed);
+        ASSERT_TRUE(texture);
+        const GeometryQuad quad = Quad(400.0f, 50.0f, 440.0f, 90.0f, kRed);
+        const auto frame = [&](bool skipped) {
+            renderer->SetPictureSkipped(skipped);
+            renderer->BeginFrame(kBackground);
+            DrawRedAt(100.0f);
+            renderer->DrawFilledRect(220.5f, 50.0f, 20.0f, 20.0f, kRed);
+            renderer->DrawTexture(*texture, nullptr, 250.0f, 50.0f, 32.0f, 32.0f);
+            renderer->DrawTransformedTexture(*texture, nullptr, 300.0f, 50.0f, 32.0f, 32.0f, kWhite, DrawTransform{45.0f, 316.0f, 66.0f});
+            renderer->PushClipRect({390.0f, 40.0f, 40.0f, 40.0f});
+            renderer->DrawGeometry(nullptr, quad.vertices, quad.indices, 0.0f, 0.0f);
+            renderer->PopClipRect();
+            renderer->Present();
+            return renderer->TakeRenderCounters();
+        };
+        frame(false);  // the first texture switch of a renderer is counted against no texture at all
+        const RenderCounters drawn = frame(false);
+        const RenderCounters skipped = frame(true);
+
+        EXPECT_GT(drawn.drawCalls, 0u);
+        EXPECT_EQ(skipped.drawCalls, drawn.drawCalls);
+        EXPECT_EQ(skipped.primitives, drawn.primitives);
+        EXPECT_EQ(skipped.triangles, drawn.triangles);
+        EXPECT_EQ(skipped.textureSwitches, drawn.textureSwitches);
+        EXPECT_EQ(skipped.batchBreaks, drawn.batchBreaks);
+        EXPECT_EQ(skipped.geometryUploadBytes, drawn.geometryUploadBytes);
+    }
+
+    TEST_F(SDLSkippedPictureTest, TheSkippingEndsWithTheFrame) {
+        BeginSkippedFrame();
+        renderer->Present();
+
+        renderer->BeginFrame(kBackground);
+        DrawRedAt(100.0f);
+        renderer->EndFrame();
+        AskForCapture();
+        renderer->Present();
+
+        EXPECT_EQ(CapturedPixel(150), AsPixel(kRed));
+        EXPECT_EQ(CapturedPixel(50), AsPixel(kBackground));
+    }
+
 }  // namespace BECore::Tests
