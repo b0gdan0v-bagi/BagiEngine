@@ -36,15 +36,6 @@ namespace BECore {
             return changed;
         }
 
-        /// The tokens of the template's subtree, into the item made from it
-        void BindTokens(const UIElement& from, UIElement& item, const UIListItemScope& scope) {
-            item.BindItemTokens(from, scope);
-            const size_t count = std::min(from.children.size(), item.children.size());
-            for (size_t i = 0; i < count; ++i) {
-                BindTokens(*from.children[i], *item.children[i], scope);
-            }
-        }
-
         void LockSubtree(UIElement& element, bool locked) {
             element.inputLocked = locked;
             for (const auto& child : element.GetShownChildren()) {
@@ -76,9 +67,7 @@ namespace BECore {
     void UIListView::SetSource(IntrusivePtr<UIListSource> source) {
         _source = std::move(source);
         _sourceChanged = true;
-        for (Slot& slot : _slots) {
-            slot.index = kNoIndex;  // the same index of another source is another item
-        }
+        ForgetItems();   // the same index of another source is another item
         WakeMainLoop();  // no event asked for the frame that shows it
     }
 
@@ -90,6 +79,7 @@ namespace BECore {
             LOG_WARNING("UIListView '{}': the first child is the item template, the other {} are ignored", name.ToStringView(), children.size() - 1);
         }
 
+        PrepareItems();
         bool rebind = std::exchange(_templateStale, false);
         if (rebind) {
             TakeTemplate();
@@ -151,6 +141,28 @@ namespace BECore {
             PlaceWindow(false);
         }
         return false;
+    }
+
+    void UIListView::PlaceItems() {
+        if (rect.IsEmpty()) {
+            return;  // the layout that shows the view places them
+        }
+        _sourceChanged = false;
+        _count = ReadCount();
+        _version = ReadVersion();
+        for (Slot& slot : _slots) {
+            slot.stale = true;
+        }
+        Measure({});
+        PlaceWindow(true);
+        ++_drawListRevision;  // another number of items, or one that shows or hides an element
+        WakeMainLoop();
+    }
+
+    void UIListView::ForgetItems() {
+        for (Slot& slot : _slots) {
+            slot.item = kNoItem;
+        }
     }
 
     void UIListView::MoveContent(float delta) {
@@ -307,6 +319,7 @@ namespace BECore {
             if (!item) {
                 break;
             }
+            OnItemMade(*item);
             _items.push_back(std::move(item));
             _slots.emplace_back();
         }
@@ -330,11 +343,11 @@ namespace BECore {
             UIElement& item = *_items[i];
             Slot& slot = _slots[i];
             const uint32_t index = window.first + i;
-            if (slot.index != index) {
+            if (const uint64_t identity = GetItemIdentity(index); slot.item != identity) {
                 if (RecycleSubtree(item)) {
                     ++_drawListRevision;
                 }
-                slot = {index, true};
+                slot = {identity, true};
             }
             const bool bound = std::exchange(slot.stale, false);
             if (bound) {
@@ -342,8 +355,12 @@ namespace BECore {
             }
             const Rect target = GetItemRect(index);
             if (layoutAll || bound) {
-                item.rect = target;
+                const Rect area = GetItemContentArea(index, target);
+                item.rect = area;
                 LayoutItemContent(item, _contentBounds, _fullBounds);
+                if (area != target && item.active.visible) {
+                    item.rect = target;  // the children alone keep to the area
+                }
                 LockSubtree(item, inputLocked);
             } else if (item.rect != Rect{}) {
                 // From where its index is, so no error adds up however far a list scrolls
@@ -352,14 +369,26 @@ namespace BECore {
         }
     }
 
-    void UIListView::BindItem(UIElement& item, uint32_t index) {
-        const UIElement* itemTemplate = GetTemplate();
-        if (itemTemplate) {
-            BindTokens(*itemTemplate, item, UIListItemScope(bind, index, _count, _internedNames));
+    void UIListView::BindTemplateTokens(const UIElement& from, UIElement& item, const UIListItemScope& scope) {
+        item.BindItemTokens(from, scope);
+        const size_t count = std::min(from.children.size(), item.children.size());
+        for (size_t i = 0; i < count; ++i) {
+            BindTemplateTokens(*from.children[i], *item.children[i], scope);
+        }
+    }
+
+    void UIListView::FillItem(uint32_t index, UIElement& item) {
+        if (const UIElement* itemTemplate = GetTemplate()) {
+            BindTemplateTokens(*itemTemplate, item, UIListItemScope(bind, index, _count, _internedNames));
         }
         if (_source) {
             _source->BindItem(index, item);
         }
+    }
+
+    void UIListView::BindItem(UIElement& item, uint32_t index) {
+        FillItem(index, item);
+        const UIElement* itemTemplate = GetTemplate();
         if (itemTemplate && ApplyTemplate(*itemTemplate, item, true, [this](size_t child) { return ShowsItemPart(child); })) {
             ++_drawListRevision;
         }

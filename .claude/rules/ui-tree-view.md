@@ -1,0 +1,51 @@
+---
+paths:
+  - "src/Modules/BECore/UI/UITreeView*"
+  - "src/Modules/BECore/UI/UITreeRows*"
+  - "src/Modules/BECore/UI/UITreeSource*"
+  - "src/Modules/BECore/UI/UITreeVariables*"
+  - "tests/BECore/UITreeView*"
+  - "tests/BECore/UITreeRows*"
+---
+
+# The tree view
+
+The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. A tree is a list of its visible rows, so the template, the pool, refresh and recycle of `ui-virtual-list.md` hold for it; `UITreeRows` is the pure model of those rows.
+
+```xml
+<element type="UITreeView" name="Assets" bind="assets" indent="20" height="100%">
+  <children>
+    <element type="UIElement" height="32" layout="Stack" direction="Horizontal">   <!-- the row template -->
+      <children>
+        <element type="UIElement" width="24" height="24"><components><component type="UIImageComponent" sprite="{.icon}"/></components></element>
+        <element type="UIElement" flex="1" height="100%"><components><component type="UITextComponent" text="{.name}"/></components></element>
+        <element type="UIElement" width="40" height="100%"><components><component type="UITextComponent" text="{.badge}"/></components></element>
+      </children>
+    </element>
+  </children>
+</element>
+```
+
+## Nodes and rows
+
+- **A node is its key**, a `PoolString`; the empty key is the root, which has no row. The rows are the root's children and, depth first, the children of every expanded node.
+- **What is expanded** is runtime state of the view, like a scroll offset: not saved, and kept by key while the data or the source changes. From C++: `SetExpanded`, `IsExpanded` and `Reveal(node)`, which expands the ancestors and scrolls the row into view. All show with no `Invalidate()` and no layout of the canvas; the pool can grow then, outside a layout.
+- **Children are asked when a node is first shown expanded** and kept; a collapse keeps them and what was expanded below. A version that moved asks the levels on the screen again, and the rows are made again only when one differs.
+- **A source is not trusted:** the rows end at `UITreeRows::kMaxRows` and `kMaxDepth`, and an empty key or one that has a row already is left out, with one warning.
+- A row is recycled when it shows another node, so a row above an expanded one keeps its pointer state.
+
+## The source
+
+A `UITreeSource` (C++) is given with `SetTreeSource(source)`; `UIListView::SetSource` does nothing to a tree. `HasChildren` answers for every node of a listed level without listing it, `GetParent` is what `Reveal` walks, and `BindItem(node, row)` has the contract of a list's. It holds no pointer to the canvas or the view.
+
+## From variables
+
+With no source the tree is data in `UIVars` alone: `bind` holds the number of root nodes, the key of a node is its index path (`2`, `2.0`), `<bind>.<key>` holds its number of children (read like `bind`, so anything but a finite whole number of 1 or more is none) and `<bind>.<key>.<field>` what it shows. In the row template `{.x}` and `.x` name `<bind>.<key>.x`, and `$index` is the key (the token table of `ui-virtual-list.md`). With a source, an empty `bind` leaves `{.x}` and `.x` as written.
+
+The variables have one version for all, so a change of any of them asks every level on the screen again, which is work per shown row and not per row in view.
+
+## The row
+
+- The box of a row spans the view, whatever its depth. Its **children** are laid out right of `indent * (depth + 1)` units; a component on the template's own element is not indented, so what a row shows goes into children.
+- The triangle of a node with children stands in the last `indent` units of that space, right when collapsed and down when expanded, in `arrowColor` (a grey when transparent), cut to the view.
+- All rows have the template's size. A tree is one vertical column: `scrollAxis` and `wrapChildren` are not read. `spacing`, `padding`, `scrollBar` and `thumbColor` are the list's.

@@ -1,6 +1,5 @@
 #include "UITreeRows.h"
 
-#include <BECore/Logger/Logger.h>
 
 namespace BECore {
 

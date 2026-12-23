@@ -60,7 +60,7 @@ namespace BECore {
          *
          * @return true when the count or the source is another than at the last layout, so the view has to be laid out again. A hidden view asks for nothing
          */
-        [[nodiscard]] bool Poll();
+        [[nodiscard]] virtual bool Poll();
 
         /// Moves when a draw list made before no longer fits: a bind showed or hid an element of an item, or the pool turned, so the items are drawn in another order
         [[nodiscard]] uint64_t GetDrawListRevision() const {
@@ -92,8 +92,48 @@ namespace BECore {
         /// Lays out what is below @p item, which has its rect: its children by its own `layout`
         virtual void LayoutItemContent(UIElement& item, const Rect& contentBounds, const Rect& fullBounds);
 
+        /// The versions of what the items are bound from
+        struct DataVersion {
+            uint64_t source = 0;
+            uint64_t variables = 0;
+            bool operator==(const DataVersion&) const = default;
+        };
+
+        /// How many items there are now
+        [[nodiscard]] virtual uint32_t ReadCount() const;
+        /// Moves when what some item shows may have changed
+        [[nodiscard]] virtual DataVersion ReadVersion() const;
+        /// A layout begins: what the items are read from is brought up to date
+        virtual void PrepareItems() {}
+        /// What the item at @p index is. An element of the pool is recycled when the answer for its place changes
+        [[nodiscard]] virtual uint64_t GetItemIdentity(uint32_t index) const {
+            return index;
+        }
+        /// Writes into @p item, a copy of the template, what item @p index shows
+        virtual void FillItem(uint32_t index, UIElement& item);
+        /// The area of the rect @p itemRect of item @p index that its children are laid out in
+        [[nodiscard]] virtual Rect GetItemContentArea(uint32_t /*index*/, const Rect& itemRect) const {
+            return itemRect;
+        }
+        /// The pool got another element
+        virtual void OnItemMade(UIElement& /*item*/) {}
+
+        /// The tokens of the subtree of @p from, the element of the template, into @p item, its copy
+        static void BindTemplateTokens(const UIElement& from, UIElement& item, const UIListItemScope& scope);
+
+        /// The items are others than the view shows: measures and places them at once, with no layout of the canvas. Nothing for a view that has no rect
+        void PlaceItems();
+        /// Every element of the pool is taken for another item from now on
+        void ForgetItems();
+
+        [[nodiscard]] const UIElement* GetTemplate() const {
+            return children.empty() ? nullptr : children.front().Get();
+        }
+        /// Where item @p index is at the shown offset; only while `GetColumns()` is above 0
+        [[nodiscard]] Rect GetItemRect(uint32_t index) const;
+
     private:
-        static constexpr uint32_t kNoIndex = ~uint32_t{0};
+        static constexpr uint64_t kNoItem = ~uint64_t{0};
 
         /// What the items of the last layout measure, in canvas units
         struct Metrics {
@@ -109,8 +149,8 @@ namespace BECore {
 
         /// What a pool element holds
         struct Slot {
-            uint32_t index = kNoIndex;
-            bool stale = true;  ///< it is to be bound again before it is shown
+            uint64_t item = kNoItem;  ///< `GetItemIdentity`
+            bool stale = true;        ///< it is to be bound again before it is shown
         };
 
         /// The items the view shows at its offset
@@ -119,25 +159,11 @@ namespace BECore {
             uint32_t count = 0;
         };
 
-        [[nodiscard]] const UIElement* GetTemplate() const {
-            return children.empty() ? nullptr : children.front().Get();
-        }
         [[nodiscard]] Metrics MeasureItems();
         [[nodiscard]] Window FindWindow() const;
-        [[nodiscard]] Rect GetItemRect(uint32_t index) const;
         [[nodiscard]] uint32_t GetRows() const {
             return _metrics.columns == 0 ? 0 : (_count + _metrics.columns - 1) / _metrics.columns;
         }
-
-        /// The versions of what the items are bound from
-        struct DataVersion {
-            uint64_t source = 0;
-            uint64_t variables = 0;
-            bool operator==(const DataVersion&) const = default;
-        };
-
-        [[nodiscard]] uint32_t ReadCount() const;
-        [[nodiscard]] DataVersion ReadVersion() const;
 
         /// Drops the items when the template no longer serializes to the bytes they were made from, or `bind` is another
         void TakeTemplate();

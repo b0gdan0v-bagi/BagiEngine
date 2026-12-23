@@ -84,6 +84,7 @@ Each derives from `UIElement`, draws itself in `DrawSelf` in canvas units; `colo
 | `UIScrollView` | `scrollAxis`, `snap`, `scrollBar`, `thumbColor` | content larger than the box, shown shifted along one axis (`ui-scroll.md`); `blocksInput` by default |
 | `UIListView` | `bind`, and those of `UIScrollView` | a list or a grid of many items, only those in view alive, made from its first child, the item template (`ui-virtual-list.md`) |
 | `UITable` | `bind`, and those of `UIScrollView` | a header row (first child) over virtual rows made from the row template (second child), the cells in the header's columns (`ui-table.md`) |
+| `UITreeView` | `bind`, `indent`, `arrowColor`, and those of `UIScrollView` | a tree of expandable rows, only those in view alive, made from its first child, the row template (`ui-tree-view.md`) |
 
 - **A tooltip** is the text of a `UITooltipComponent`, shown by its canvas (`UITooltip`, not an element of the tree): a mouse resting on the button `kHoverDelay`, or a finger held on it `kLongPress`, which is then no click; it may hold `{#key}` and `{var}`. Give an icon-only button one so it says what it does.
 - **A choice panel**: one `UISegmented` per choice in a modal canvas started hidden (`visible="false" modal="true"`): a dim, a plate, a row per choice, an OK button; a HUD button opens it with `SetVisibleByName`. Its groups read the variables on the first draw after it is shown. Five values and up, or long words: a `UIDropdown`.
