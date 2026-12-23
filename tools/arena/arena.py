@@ -143,7 +143,7 @@ def parser() -> argparse.ArgumentParser:
     schema.set_defaults(run=command_schema)
     start = commands.add_parser("start", help="start a run of a task in the background, or queue it; prints the run's id")
     add_task_source(start)
-    start.add_argument("--scale", type=float, default=1.0, help="below 1: a rehearsal on fewer seeds, far from the real ones")
+    start.add_argument("--scale", type=float, default=1.0, help="below 1: a rehearsal on fewer seeds, far from the real ones, or on fewer cases")
     start.set_defaults(run=command_start)
     for name, act, text in (("pause", arena_worker.pause, "pause a run after the portion in flight"),
                             ("resume", arena_worker.resume, "go on with a paused, stopped or failed run"),

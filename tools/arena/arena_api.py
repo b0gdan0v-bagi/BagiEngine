@@ -224,11 +224,13 @@ class Arena(abc.ABC):
 
     `portion_cells` is the number of participant x seed pairs of one portion, sized by the game for about 5 seconds;
     `unit` is the unit of the speed of a run on seeds. No path here is derived from the adapter's `__file__`: a run works on a copy
-    of the adapter and of the game's files.
+    of the adapter and of the game's files. `sweeps` turns on the engine's kind `sweep`, for an adapter whose `command` and
+    `read` handle a case call.
     """
 
     portion_cells: int
     unit: str = "plays/s"
+    sweeps: bool = False
 
     @abc.abstractmethod
     def program(self) -> Path:

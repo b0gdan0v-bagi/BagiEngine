@@ -95,7 +95,7 @@ def _table(title: str, players: tuple[str, ...], cells: Cells) -> Table:
     return Table(title, columns, rows)
 
 
-def _markdown(table: Table) -> list[str]:
+def markdown(table: Table) -> list[str]:
     def line(cells: list) -> str:
         return "| " + " | ".join(" ".join(str(cell).replace("|", "\\|").splitlines()) for cell in cells) + " |"
 
@@ -125,7 +125,7 @@ def _report(task: dict, scale: float, ranges: list[Range], done: dict[str, int],
             about.append("judged")
         lines += [f"## {held.name}: {done[held.name]} of {held.seeds} seeds", "", f"{', '.join(about)}.", ""]
         if held.name in tables:
-            lines += [*_markdown(tables[held.name]), ""]
+            lines += [*markdown(tables[held.name]), ""]
     if verdict is not None:
         lines += ["## Verdict", "", f"**{'passed' if verdict.passed else 'not passed'}**", "", *(f"- {line}" for line in verdict.lines), ""]
     return "\n".join(lines)

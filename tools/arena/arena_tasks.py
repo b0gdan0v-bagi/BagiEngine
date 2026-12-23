@@ -15,6 +15,7 @@ import arena_host
 import arena_project
 import arena_schema
 import arena_seeds
+import arena_sweep
 from arena_api import ArenaError, Case, Kind, Range, Refused
 
 TASK_NAME_RE = re.compile(r"[A-Za-z0-9._-]+")
@@ -66,7 +67,10 @@ class Task:
 
 def kinds_of(adapter: arena_api.Arena) -> dict[str, Kind]:
     """Every kind of run of a game by name: the engine's and the adapter's own."""
-    return {"compare": arena_compare.Compare(arena_schema.range_object(adapter.range_fields())), **adapter.kinds()}
+    engine = {"compare": arena_compare.Compare(arena_schema.range_object(adapter.range_fields()))}
+    if adapter.sweeps:
+        engine[arena_project.SWEEP_KIND] = arena_sweep.Sweep()
+    return {**engine, **adapter.kinds()}
 
 
 def open_catalog(project: arena_project.Project) -> Catalog:

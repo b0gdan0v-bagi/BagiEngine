@@ -64,11 +64,21 @@ The contract of each member and type is its docstring in `arena_api.py`. Beyond 
 
 **Cases.** A kind that returns any from `cases(task)` has no seed ranges and plays each with `context.play_case`: one case is one portion, whatever `portion_cells` says. For such a call (`Call.case`) `command` passes the params to the program and `read` answers with `case_cells`: a case is deterministic, so there are values and nothing to pool or pair.
 
+**`sweeps`.** An adapter that handles such a call sets `sweeps = True` and gets the engine's kind `sweep`; without it a game keeps the same kinds and schema, and may have a `sweep` of its own. A game that turns it on writes its schema file again (`schema`).
+
 ## Task files
 
-A task is `<tasks>/<name>.json`; its name is the stem (`[A-Za-z0-9._-]+`). A repeated key, an unknown key and `NaN` / `Infinity` are refused; `title` and `kind` (`compare` or one of the adapter's) are required. A game's and a kind's fields are added to the common ones and may not redefine them or each other; only a range's `others` may be redefined, to narrow or require it.
+A task is `<tasks>/<name>.json`; its name is the stem (`[A-Za-z0-9._-]+`). A repeated key, an unknown key and `NaN` / `Infinity` are refused; `title` and `kind` (`compare`, `sweep` or one of the adapter's) are required. A game's and a kind's fields are added to the common ones and may not redefine them or each other; only a range's `others` may be redefined, to narrow or require it.
 
 **`compare`** compares `players` with the first of them over `ranges`; its optional `verdict` rests on judged ranges only.
+
+**`sweep`** plays `players` on deterministic cases; it is a kind only of an adapter with `sweeps = True`. The cases are exactly one of `cases`, objects with a `name` whose other keys are params, and `grid`, a param to its values: the product of the axes in the order written, the last fastest. An axis is a list, or `{"from", "to", "count"}` with `count` values evenly spaced, both ends included; other steps are written as a list. The report has a row per case and player and no pooling, interval or verdict; with a `reference`, one of the players, also each value minus the reference's on the same case.
+
+```json
+{"title": "Convergence", "kind": "sweep", "players": ["exact", "euler"], "reference": "exact",
+ "grid": {"dt": [0.1, 0.05], "cells": {"from": 16, "to": 64, "count": 4}}}
+{"title": "Setups", "kind": "sweep", "players": ["rk4"], "cases": [{"name": "stiff", "k": 1000, "dt": 0.001}]}
+```
 
 **The validator** is the runner's own, a part of draft-07 (`arena_schema.py`): any other keyword or form in a game's fields is refused, so that nobody believes a constraint is checked when it is not.
 
