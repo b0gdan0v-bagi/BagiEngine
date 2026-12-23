@@ -2,14 +2,12 @@
 
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
-#include <BECore/Model/GlbContainer.h>
 #include <BECore/Model/GltfAccessor.h>
 #include <BECore/Model/GltfAnimations.h>
 #include <BECore/Model/GltfJson.h>
 #include <BECore/Model/GltfLods.h>
 #include <BECore/Model/GltfMeshes.h>
 #include <BECore/Model/GltfSkeleton.h>
-#include <BECore/UI/UITidyMessage.h>
 
 namespace BECore {
 
@@ -284,41 +282,16 @@ namespace BECore {
             size_t _imageBytesLeft;
         };
 
-        std::expected<void, String> CheckExtensions(JsonView document) {
-            const Optional<JsonView> required = document.Find("extensionsRequired");
-            if (!required) {
-                return {};
-            }
-            if (!required->IsArray()) {
-                return std::unexpected(String("'extensionsRequired' is not an array"));
-            }
-            for (const JsonView item : required->Items()) {
-                if (!item.TextEquals(kGltfLodExtension)) {
-                    String name;
-                    item.ReadText(name);
-                    // The name is the file's and the caller logs the refusal
-                    return std::unexpected(Format("the file requires the extension '{}', which is not supported", UIText::Excerpt(name)));
-                }
-            }
-            return {};
-        }
-
     }  // namespace
 
     std::expected<ModelData, String> ImportGlb(Span<const uint8_t> bytes) {
-        const auto chunks = SplitGlb(bytes);
+        JsonTape tape;
+        const auto chunks = GltfJson::ParseDocument(bytes, tape);
         if (!chunks) {
             return std::unexpected(chunks.error());
         }
-        JsonTape tape;
-        if (const auto parsed = tape.Parse(chunks->json); !parsed) {
-            return std::unexpected(Format("the JSON chunk: {} at byte {}", parsed.error().message, parsed.error().offset));
-        }
         const JsonView document(tape, 0);
-        if (!document.IsObject()) {
-            return std::unexpected(String("the JSON chunk is not an object"));
-        }
-        if (const auto checked = CheckExtensions(document); !checked) {
+        if (const auto checked = GltfJson::CheckRequiredExtensions(document, kGltfLodExtension); !checked) {
             return std::unexpected(checked.error());
         }
         const auto buffers = GltfBuffers::Create(document, chunks->binary);

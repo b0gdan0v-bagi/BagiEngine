@@ -154,6 +154,17 @@ Makes a node and what is below it match a snapshot entry (read with `scene_snaps
 - Answers `{added, changed, id, node, removed: [{id, path, components}], removedComponents: [{id, path, type}], scene}`, with the paths as before the put; `changed` false is no step.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `read_only`, `hidden`, `unknown_type`, `component_exists`, `bad_snapshot`, `invalid_params`.
 
+## scene_import_layout
+<!-- keywords: scene_import_layout, import layout, blender level, level layout, import again -->
+
+Makes the nodes of a layout `.glb` (a level laid out in Blender whose pieces are models of their own) in the active scene, or updates them by name when imported again. Answers `{added, changed, id, kept, node, skipped: [{name, reason}], updated}`.
+
+- `file` is a virtual path under `assets/` ending `.glb`, never a path of this machine. `parent` is a path or id (none: the scene root); `name` is the node below it that holds the layout (none: the file's name).
+- A piece takes the model under `assets/models/` that the file names; its camera and lights become nodes too. Read `skipped`: a model that is not found is one, and its node is made all the same.
+- Importing again moves and re-writes the nodes of the same names, over the editor's changes of a transform, model, camera or light too. Nothing is removed: `kept` lists the nodes below the root that no node of the file is.
+- One step of the scene edit history; an unchanged file records none (`changed` false). Call `content_validate` after it.
+- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `bad_layout`, `invalid_params`.
+
 ## undo
 <!-- keywords: undo, undo, take back, revert, last change -->
 

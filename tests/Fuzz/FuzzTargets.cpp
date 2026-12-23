@@ -38,6 +38,7 @@ namespace BECore::Fuzz {
             {"CookedTexture", &FuzzCookedTexture, "cooked_texture", 2},
             {"EnvironmentFile", &FuzzEnvironmentFile, "environment_file", 1},
             {"RadianceImage", &FuzzRadianceImage, "radiance_image", 1},
+            {"GltfLayout", &FuzzGltfLayout, "gltf_layout", 1},
         };
         return targets;
     }

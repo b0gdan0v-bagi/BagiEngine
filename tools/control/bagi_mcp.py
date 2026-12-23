@@ -724,6 +724,19 @@ def scene_put(node: OptionalNodeRef, snapshot: dict[str, Any]) -> dict[str, Any]
 
 @server.tool()
 @reports_errors
+def scene_import_layout(file: str, parent: OptionalNodeRef = None, name: str | None = None) -> dict[str, Any]:
+    """Makes the nodes of a layout .glb (a level laid out in Blender) in the active scene, or updates them by name when imported again.
+
+    file: a virtual path under assets/ ending .glb, never a path of this machine. parent: a path or id (none: the scene root). name: the node below `parent` that
+    holds the layout (none: the file's name). Answers {added, changed, id, kept, node, skipped: [{name, reason}], updated}: read `skipped`; `kept` are nodes no
+    node of the file is, left alone. No node or component is removed. One step of the scene edit history; an unchanged file records none (changed false).
+    content_validate is yours to call. Errors: no_scene, node_not_found, generated_node, interning, bad_layout, invalid_params.
+    """
+    return session.call("scene_import_layout", given(file=file, parent=parent, name=name))
+
+
+@server.tool()
+@reports_errors
 def undo(steps: int | None = None, document: str | None = None) -> dict[str, Any]:
     """Takes back `steps` (default 1) steps of the scene's edit history, or of the document with that id (doc_list). Nothing to apply is applied: 0, no error.
 

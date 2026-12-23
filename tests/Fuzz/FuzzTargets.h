@@ -113,6 +113,10 @@ namespace BECore::Fuzz {
     /// agree) and its clips sample; a refusal is a line for the log; the same bytes give the same answer
     void FuzzGlb(const uint8_t* data, size_t size);
 
+    /// ReadGlbLayout (BECore/Model): an accepted layout has its parents first, names that are unique, finite numbers within their ranges; a refusal
+    /// is a line for the log; the same bytes give the same answer
+    void FuzzGltfLayout(const uint8_t* data, size_t size);
+
     /// ReadJpegSides (BECore/Renderer): sides of 16 bits or a refusal that is a line for the log; the walk ends at the first end marker, so
     /// what follows an accepted file and an accepted start of a file change nothing
     void FuzzJpegSides(const uint8_t* data, size_t size);

@@ -70,6 +70,7 @@ HINTS: dict[str, str] = {
     "generated_node": "The program makes this node while it runs and never saves it: edit what makes it, or another node.",
     "bad_snapshot": "The message starts with the place in the snapshot: keep the JSON type every member has in scene_snapshot.",
     "snapshot_too_large": "Pass depth, or a node lower in the tree.",
+    "bad_layout": "The message says what is wrong with the file: give the virtual path of a layout .glb that is under assets/, or export the file again.",
     # Edit groups and documents
     "edit_open": f"An edit group is open: end it with edit_commit or edit_rollback ({LOCAL_ONLY}), or wait until its owner does.",
     "no_edit": f"No edit group is open: open one with edit_begin ({LOCAL_ONLY}).",
@@ -142,7 +143,7 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "the panels of the editor": ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"),
     "addresses": ("no_scene", "node_not_found", "component_not_found", "invalid_path", "not_found", "not_a_value", "not_a_list"),
     "types and values": ("unknown_type", "type_mismatch", "out_of_range", "read_only", "hidden", "component_exists"),
-    "writes to a scene": ("interning", "generated_node", "bad_snapshot", "snapshot_too_large"),
+    "writes to a scene": ("interning", "generated_node", "bad_snapshot", "snapshot_too_large", "bad_layout"),
     "files of this machine": ("source_not_found", "unsupported_asset", "asset_exists", "sprite_exists", "import_failed"),
     "deleting a file": ("asset_not_found", "asset_protected", "unsaved_changes", "asset_in_use", "check_incomplete", "delete_failed"),
     "edit groups and documents": ("edit_open", "no_edit", "unknown_document", "not_editable", "unsupported_kind", "save_failed"),

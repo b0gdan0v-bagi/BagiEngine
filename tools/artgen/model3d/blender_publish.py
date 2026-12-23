@@ -115,9 +115,10 @@ def _replace(source, destination):
         part.unlink(missing_ok=True)
 
 
-def publish(exported, folder, target):
+def publish(exported, folder, target, triangles_required=True):
     """Replaces the app's file with `exported` when the engine reads it: {"ok": True, "path", "metrics", "warnings"}, else
-    {"ok": False, "error": "<one sentence>"} with the app's file as it was. Without a verdict nothing is published."""
+    {"ok": False, "error": "<one sentence>"} with the app's file as it was. Without a verdict nothing is published. `triangles_required`
+    is false for a file that is not there to be drawn, such as a layout."""
     try:
         destination = resolve_target(folder, target)
         program = _engine_program(folder)
@@ -129,7 +130,7 @@ def publish(exported, folder, target):
         if verdict["passed"] is not True:
             raise PublishError(verdict["error"])
         # An export of nothing (every object hidden, an empty collection) is a file the engine reads
-        if verdict["metrics"].get("triangles") == 0:
+        if triangles_required and verdict["metrics"].get("triangles") == 0:
             raise PublishError("the export holds no triangle")
         _replace(exported, destination)
     except PublishError as error:

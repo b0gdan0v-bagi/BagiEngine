@@ -1,9 +1,43 @@
 #include "GltfJson.h"
 
 #include <BECore/Reflection/ReaderLimits.h>
+#include <BECore/UI/UITidyMessage.h>
 #include <cmath>
 
 namespace BECore::GltfJson {
+
+    std::expected<GlbChunks, String> ParseDocument(Span<const uint8_t> bytes, JsonTape& tape) {
+        auto chunks = SplitGlb(bytes);
+        if (!chunks) {
+            return chunks;
+        }
+        if (const auto parsed = tape.Parse(chunks->json); !parsed) {
+            return std::unexpected(Format("the JSON chunk: {} at byte {}", parsed.error().message, parsed.error().offset));
+        }
+        if (!JsonView(tape, 0).IsObject()) {
+            return std::unexpected(String("the JSON chunk is not an object"));
+        }
+        return chunks;
+    }
+
+    std::expected<void, String> CheckRequiredExtensions(JsonView document, StringView supported) {
+        const Optional<JsonView> required = document.Find("extensionsRequired");
+        if (!required) {
+            return {};
+        }
+        if (!required->IsArray()) {
+            return std::unexpected(String("'extensionsRequired' is not an array"));
+        }
+        for (const JsonView item : required->Items()) {
+            if (!item.TextEquals(supported)) {
+                String name;
+                item.ReadText(name);
+                // The name is the file's and the caller logs the refusal
+                return std::unexpected(Format("the file requires the extension '{}', which is not supported", UIText::Excerpt(name)));
+            }
+        }
+        return {};
+    }
 
     std::expected<Optional<uint32_t>, String> FindUint(JsonView object, StringView key) {
         const Optional<JsonView> member = object.Find(key);

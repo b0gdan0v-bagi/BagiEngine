@@ -53,12 +53,12 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_find": Text(
         "Finds nodes by name, component or a field's value.",
-        {"name": "text the node's name contains", "field": "a path in `component`; needs `value`", "limit": TREE_LIMIT},
+        {"name": "a part of the name", "field": "a path in `component`; needs `value`", "limit": TREE_LIMIT},
         next="scene_get reads a found node's component.",
     ),
     "scene_get": Text(
         "Reads a component of a node, or one field of it.",
-        {"node": "path or id", "path": "x, color.r; none: every saved field"},
+        {"path": "x, color.r; none: every saved field"},
     ),
     "scene_set": Text(
         "Writes one field of a component; the scene stays unsaved.",
@@ -72,7 +72,7 @@ TEXTS: dict[str, Text] = {
         next="scene_add_component gives the new node its components.",
     ),
     "scene_remove_node": Text("Removes a node and what is below it."),
-    "scene_move_node": Text("Moves a node below another.", {"parent": "path or id; null is the scene root", "index": CHILD_INDEX}),
+    "scene_move_node": Text("Moves a node below another.", {"parent": "null is the scene root", "index": CHILD_INDEX}),
     "scene_rename_node": Text("Renames a node; its path changes."),
     "scene_duplicate_node": Text(
         "Copies a node with all below it and answers the copy.",
@@ -95,26 +95,29 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_snapshot": Text(
         "Reads a node and all below it as exact JSON, for scene_put.",
-        {"node": "path or id; none: the scene root", "depth": "0: the node alone; none: all"},
+        {"node": "none: the scene root", "depth": "0: the node alone; none: all"},
     ),
     "scene_put": Text(
         "Makes a node match a snapshot, all or nothing. A child without `id` is new; what a given children or components list omits is removed.",
-        {"node": "path or id; null is the scene root", "snapshot": "from scene_snapshot"},
+        {"node": "null is the scene root", "snapshot": "from scene_snapshot"},
+    ),
+    "scene_import_layout": Text(
+        "Imports a layout .glb, again by name.",
     ),
     "undo": Text("Undoes steps of the scene's history, or of a document's."),
     "redo": Text("Redoes what undo undid."),
     "history": Text("Lists the newest steps of undo's history."),
-    "scene_save": Text("Writes the active scene to its file."),
+    "scene_save": Text("Saves the scene to its file."),
     "content_validate": Text(
         "Checks the scene, a document or the whole project; writes nothing.",
         {"cook": "also cook; use before a save"},
     ),
     "doc_list": Text(
-        "Lists the content documents: id, kind, path, whether unsaved.",
+        "Lists the content documents.",
         {"kind": "scene, nodeFile, config, library, uiDocument, material or appDocument", "scope": "app (default), editor or all"},
     ),
     "doc_open": Text(
-        "Opens a content file; its `id` is the `document` of the doc tools.",
+        "Opens a content file as a document.",
         {"create": "new file: bindings, screen or config"},
         next="The row's id is the `document` of doc_get and doc_set.",
     ),
@@ -158,7 +161,7 @@ TEXTS: dict[str, Text] = {
     "viewport_screenshot": Text("Picture of the Viewport: the app without gizmos or panels."),
     "asset_list": Text(
         "Lists the app's content files by path.",
-        {"kind": "Texture, Font, Sound, Model, UiDocument, Node, Config, ...", "limit": "1 to 500, default 200"},
+        {"kind": "Texture, Model, Node, ...", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
         "Copies a picture, sound, font or model into assets/; never replaces a file.",
@@ -183,9 +186,9 @@ TEXTS: dict[str, Text] = {
         "Lists the panels, or reads one's controls and values.",
         {"id": "a panel id; none: the list", "since": "a `version` read before: waits for a change"},
     ),
-    "editor_panel_set": Text("Sets one field of an open panel, as typing does."),
+    "editor_panel_set": Text("Sets one field of an open panel."),
     "job_status": Text(
-        "Reads a job of editor_command: state, progress, lines, result.",
+        "Reads a job of editor_command.",
         {"wait": "seconds to wait for the end"},
     ),
     "job_cancel": Text("Asks a job to cancel."),
@@ -199,8 +202,8 @@ TEXTS: dict[str, Text] = {
         "Runs frames. The app runs between calls unless editor_command play.pause holds it.",
         {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
     ),
-    "status": Text("The editor's clock, playState, runMode, window and log counts."),
-    "screenshot": Text("Picture of the whole editor window.", {"max_size": "longer side, default 1024"}),
+    "status": Text("Clock, playState, runMode, window and log counts."),
+    "screenshot": Text("Picture of the editor window.", {"max_size": "longer side, default 1024"}),
     "audio_state": Text("Recent sounds, music and levels of the app."),
     "ui_tree": Text("The app UI of the active scene, as last drawn."),
     "ui_click": Text(

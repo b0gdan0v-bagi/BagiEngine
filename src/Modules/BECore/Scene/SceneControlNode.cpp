@@ -10,6 +10,17 @@ namespace BECore {
 
     namespace {
 
+        constexpr StringView kParentParam = "parent";
+
+        /// The segments of the path of @p node: 0 for the root
+        size_t DepthOf(const SceneNode& node) {
+            size_t depth = 0;
+            for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
+                ++depth;
+            }
+            return depth;
+        }
+
         SceneNode* FindBelow(SceneNode& root, uint64_t id) {
             for (const auto& child : root.GetChildren()) {
                 if (SceneNode* const found = FindNodeByRuntimeId(*child, id)) {
@@ -73,6 +84,35 @@ namespace BECore {
                 return std::unexpected(MakeControlError(SceneControlErrors::kGeneratedNode,
                                                         Format("node '{}' is made at run time, or is below such a node: a save would leave the edit out", ShownClientText(named.path))));
             }
+        }
+        return {};
+    }
+
+    std::expected<Optional<SceneNodeRef>, ControlError> ReadParamParent(JsonView params, bool required) {
+        const Optional<JsonView> member = FindParam(params, kParentParam);
+        if (!member && required) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to name a node, or be null for the scene root", kParentParam)));
+        }
+        if (!member || member->IsNull()) {
+            return Optional<SceneNodeRef>{};
+        }
+        auto ref = RequireParamNode(params, kParentParam);
+        if (!ref) {
+            return std::unexpected(std::move(ref.error()));
+        }
+        return Optional<SceneNodeRef>{std::move(*ref)};
+    }
+
+    std::expected<NamedSceneNode, ControlError> RequireParentNode(Scene& scene, Optional<SceneNodeRef> ref) {
+        if (!ref) {
+            return NamedSceneNode{&scene.GetRootNode(), scene.GetRootNode().GetRuntimeId(), {}};
+        }
+        return RequireSceneNode(scene, std::move(*ref), kParentParam);
+    }
+
+    std::expected<void, ControlError> RequireDepth(const SceneNode& parent, size_t height) {
+        if (DepthOf(parent) + height > SceneNodePathLimits::kMaxSegments) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("the tree would be deeper than the {} levels a path names", SceneNodePathLimits::kMaxSegments)));
         }
         return {};
     }

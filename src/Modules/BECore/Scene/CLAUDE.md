@@ -39,6 +39,10 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 `NodeFileDocument` is a node file edited as data for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`; the two headers hold the methods. Nested instances are expanded for a request and kept as `<node ref>` when saved. A save patches the file as "Saving" does; a change on disk of it or of a file it nests is read, the unsaved fields moved onto it, and it reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
 
+## Layout import
+
+`scene_import_layout` (`SceneControlImport.h`, the writes in `SceneLayoutApply.h`) turns a layout `.glb` (`Model/CLAUDE.md`, "Layouts") into authored nodes with model, camera and light components below one layout root, as one history step; an import of the same file again matches by name and removes nothing. The method's rules: `.claude/rules/control-scene-api.md`.
+
 ## Component lifecycle
 
 1. Deserialization creates the component and calls `Initialize()` (the reflection hook: runs even when there is no node yet).

@@ -60,6 +60,15 @@ ROWS = [
     ("scene_put", {"node": "Board", "snapshot": {"components": [], "name": "Board"}}, "scene_put", {"node": "Board", "snapshot": {"components": [], "name": "Board"}}),
     # null is the scene root, as for scene_move_node's parent
     ("scene_put", {"node": None, "snapshot": {"children": []}}, "scene_put", {"node": None, "snapshot": {"children": []}}),
+    ("scene_import_layout", {"file": "assets/layouts/Hall.glb"}, "scene_import_layout", {"file": "assets/layouts/Hall.glb"}),
+    # null and an absent parent are both the scene root, so a null is not sent
+    ("scene_import_layout", {"file": "assets/layouts/Hall.glb", "parent": None}, "scene_import_layout", {"file": "assets/layouts/Hall.glb"}),
+    (
+        "scene_import_layout",
+        {"file": "assets/layouts/Hall.glb", "parent": 4, "name": "Level"},
+        "scene_import_layout",
+        {"file": "assets/layouts/Hall.glb", "parent": 4, "name": "Level"},
+    ),
     ("undo", {}, "undo", {}),
     ("undo", {"steps": 3, "document": "config:Foo"}, "undo", {"steps": 3, "document": "config:Foo"}),
     ("redo", {}, "redo", {}),

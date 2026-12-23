@@ -57,6 +57,9 @@ namespace BECore::Fuzz {
     /// The seeds of script_call (FuzzScriptSeeds.cpp); those of script_source are script files of their own
     void AddScriptSeeds(Vector<FuzzSeedFile>& seeds);
 
+    /// The seeds of gltf_layout (FuzzLayoutSeeds.cpp): a tree of pieces, and a file with a camera, the lights and what is skipped
+    void AddLayoutSeeds(Vector<FuzzSeedFile>& seeds);
+
     /// Writes every generated seed under @p corpusRoot (<corpusRoot>/<folder>/<name>); returns false if a file cannot be written
     bool WriteGeneratedSeeds(const Path& corpusRoot);
 
