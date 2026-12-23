@@ -209,6 +209,38 @@ A save does not make the model smaller. More triangles or a larger image than th
 
 The `.blend` remembers the app by the name of its folder, not by a path. On another computer, link it once more. A copy of the `.blend` keeps the link, so press **Unlink** in a copy you only experiment with.
 
+**Keep track of the source.** A `.glb` does not say which `.blend` made it. So keep your `.blend` files in one folder, for example one that a cloud drive copies to your other computers, and say once on each computer where it is. From the engine's folder:
+
+<!-- command -->
+```bash
+mkdir -p $HOME/bagi-blend
+python3 tools/artgen/artgen.py source --root $HOME/bagi-blend
+```
+
+Save the `.blend` in that folder or below it. Every export now writes a small file beside the model, `figure.blendsource.json` for `figure.glb`. Commit it with the model. It names the `.blend` by its path inside your folder, so it means the same on every computer. A `.blend` from elsewhere still reaches the app, but Blender warns that nothing was recorded.
+
+Before you change a model, ask where it came from. Give one `.glb` or a folder of them:
+
+<!-- command -->
+```bash
+python3 tools/artgen/artgen.py source $HOME/bagi-model/assets/models
+```
+
+<!-- illustration: the command's answer, with the paths of one machine -->
+```text
+/Users/you/bagi-model/assets/models/figure.glb: figure.blend: the .blend is here and unchanged: /Users/you/bagi-blend/figure.blend
+```
+
+What the other answers mean:
+
+- **has changed since that export:** the file was saved again, or your drive holds another version of it. Look at it before you export.
+- **is not in the folder:** let your drive finish, or check which folder you gave.
+- **this machine has no folder:** run the command with `--root`.
+- **no record of a source:** no export has written one yet. Export from the `.blend` once.
+- **cannot be understood:** the record file is broken. Export again.
+- **the model was replaced after that export:** the `.glb` is not the one your `.blend` made. An export would write over it.
+- **exported with unsaved changes:** the saved `.blend` may differ from what the app got. Save and export again.
+
 ## What you did
 
 You looked into a `.glb`, put it into a 3D scene with a camera and a light, played a clip, laid a second one over the upper body, named two moments of the walk and made the figure take a click, all in one XML file. The C++ then stopped and started the walk.

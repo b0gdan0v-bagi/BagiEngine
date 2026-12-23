@@ -28,8 +28,9 @@
 #       are harmless (the packager keeps one file per path), which is how the export names its staged XML copies as COOKED_DIR.
 #   be_web_exclude_args(OUT <var>)
 #       The "--exclude-file <pattern>" entries of the content package: the Slang sources (*.slang, *.slangh) of config/shaders, which a
-#       page cannot compile and must not carry (the .shader descriptor stays, so the library names a shader it cannot make). emcc passes
-#       them to the file packager, which matches the full path with fnmatch, so one pattern covers every folder of the package.
+#       page cannot compile and must not carry (the .shader descriptor stays, so the library names a shader it cannot make), and the
+#       tools' records beside an asset (*.artgen.json, *.blendsource.json), which no app reads and a public page must not show. emcc
+#       passes them to the file packager, which matches the full path with fnmatch, so one pattern covers every folder of the package.
 #   be_web_parse_preload_spec(SPEC <spec> FOLDER <var> VIRTUAL <var>)
 #       The inverse of one entry of be_web_preload_args ("<source>@<virtual>", without "--preload-file "): the source folder as it is on
 #       disk ("@@" back to "@") and the virtual path. The virtual paths are ours and have no "@", so the last "@" splits.
@@ -172,7 +173,7 @@ function(be_web_exclude_args)
         message(FATAL_ERROR "be_web_exclude_args: OUT is required")
     endif()
     set(_args "")
-    foreach(_pattern IN ITEMS "*.slang" "*.slangh")
+    foreach(_pattern IN ITEMS "*.slang" "*.slangh" "*.artgen.json" "*.blendsource.json")
         list(APPEND _args "--exclude-file ${_pattern}")
     endforeach()
     set(${ARG_OUT} "${_args}" PARENT_SCOPE)

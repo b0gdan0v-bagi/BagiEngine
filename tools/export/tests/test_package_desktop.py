@@ -49,7 +49,7 @@ def test_the_manifest_has_the_version_of_the_app_when_the_build_wrote_one(tmp_pa
 
 def test_the_package_holds_the_program_its_libraries_and_the_content(tmp_path):
     game = FakeGame(tmp_path)
-    for skipped in ("config/imgui.ini", "config/.hidden", "assets/.cache/a.png", "assets/art/a.artgen.json"):
+    for skipped in ("config/imgui.ini", "config/.hidden", "assets/.cache/a.png", "assets/art/a.artgen.json", "assets/art/a.blendsource.json"):
         write(game.app_root / skipped)
     write(game.app_root / "source.cpp")
 

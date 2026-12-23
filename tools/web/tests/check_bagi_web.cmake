@@ -179,9 +179,10 @@ be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" COOKED_DIR "${
 check_equal("preload, cooked only" "${preload}"
     "--preload-file ${CHECK_DIR}/cooked/layer0/config@/bagi/engine/config;--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets")
 
-# --- be_web_exclude_args: the Slang sources stay out of the package
+# --- be_web_exclude_args: the Slang sources and the tools' records stay out of the package
 be_web_exclude_args(OUT excludes)
-check_equal("excluded sources" "${excludes}" "--exclude-file *.slang;--exclude-file *.slangh")
+check_equal("excluded files" "${excludes}"
+    "--exclude-file *.slang;--exclude-file *.slangh;--exclude-file *.artgen.json;--exclude-file *.blendsource.json")
 
 # A game's web/ without config/, or no web/ at all, adds nothing
 file(MAKE_DIRECTORY "${CHECK_DIR}/gameweb-bare/icons")
