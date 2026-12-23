@@ -3,7 +3,7 @@
 
     schema_to_luals.py schema.json [--out bagi.d.lua]
 
-One `---@class` per type, with the fields a script names and a stub per method a script can call; the math values; the `vector` and `input` libraries;
+One `---@class` per type, with the fields a script names and a stub per method a script can call; the math values; the `vector` and `input` libraries; the methods of a script's instance and the class of a node;
 the `bagi` library with an overload of `bagi.root` per root of the schema. The file is read by the language server only and never run. Without `--out`
 the text goes to stdout. Exit 0, 2 a file that cannot be read or written or a schema of another version. Standard library only.
 """
@@ -84,6 +84,52 @@ function ScriptSelf:find(path, type) end
 ---@param event string
 ---@param handler fun(self: any, event: table)
 function ScriptSelf:on(event, handler) end
+"""
+
+# The node value and the calls of an instance that give one: ScriptGuide.cpp writes the same annotations
+NODE_LIBRARY = """---A node of the scene, from `self:node`, `self:spawn` or `self:clone`. Once it is removed, only `exists` answers.
+---@class ScriptNode
+---@field name string # read-only
+---@field layer integer
+---@field visible boolean
+local ScriptNode = {}
+
+---The component of that type of the node, nil when there is none.
+---@generic T
+---@param type `T`
+---@return T|nil
+function ScriptNode:component(type) end
+
+---The node at the path below this one, this one for "", nil when there is none.
+---@param path string
+---@return ScriptNode|nil
+function ScriptNode:node(path) end
+
+---False once the node is removed, never an error.
+---@return boolean
+function ScriptNode:exists() end
+
+---Removes the node and what is below it: gone for scripts at once.
+function ScriptNode:remove() end
+
+---Its own node, or the one at the path from the scene's root ("" the root), nil when there is none.
+---@param path? string
+---@return ScriptNode|nil
+function ScriptSelf:node(path) end
+
+---A new node of a node file such as "nodes/Bullet", the last child of the parent; it is never saved.
+---@param file string
+---@param parent string|ScriptNode
+---@param name? string
+---@return ScriptNode
+function ScriptSelf:spawn(file, parent, name) end
+
+---The same of a copy of a node of the scene.
+---@param source string|ScriptNode
+---@param parent string|ScriptNode
+---@param name? string
+---@return ScriptNode
+function ScriptSelf:clone(source, parent, name) end
 """
 
 # The global `input`: ScriptGuide.cpp writes the same annotations
@@ -270,7 +316,7 @@ def build_stubs(schema: dict[str, Any]) -> str:
     """The text of the stubs file; the same schema gives the same text, whatever the order of its types and roots."""
     check_version(schema)
     types = {entry["name"]: entry for entry in schema.get("types", [])}
-    blocks = [HEADER, VECTOR_LIBRARY, INPUT_LIBRARY, math_classes(), SCRIPT_SELF]
+    blocks = [HEADER, VECTOR_LIBRARY, INPUT_LIBRARY, math_classes(), SCRIPT_SELF, NODE_LIBRARY]
     blocks += [class_block(types[name], types) for name in sorted(types)]
     blocks.append(bagi_library(schema.get("roots", []), types))
     return "\n".join(blocks)

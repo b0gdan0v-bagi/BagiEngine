@@ -18,7 +18,7 @@ All are optional.
 
 - `start()`: at the first update of a playing scene. Nothing runs when a script is attached, so editing runs no script.
 - `fixedUpdate(dt)`, then `update(dt)`: every frame after that, `dt` in seconds. Not while the component is disabled or its scene inactive. Which of the two the class has is asked once, after `start`.
-- `stop()`: when a started instance leaves (the component is detached, `script` is written). It must not add, remove or move nodes. Quitting calls no `stop`.
+- `stop()`: when a started instance leaves (the component is detached, `script` is written). It must not add, remove or move nodes: `spawn`, `clone` and `remove` are refused in it (`not_callable`). Quitting calls no `stop`.
 - `save()` and `restore(state)`: keep state when the file is changed while it runs. The old instance's `save` gives a table, the new one gets it in `restore` after its `start`. Without both, or when `save` gives `nil`, the new code just starts. They serve a reload only: what must outlive the program goes into `bagi.store` (recipe "Save a best score and settings").
 
 ## Its own node and others
@@ -38,7 +38,75 @@ end
 return Look
 ```
 
-A component is an object: read and write its fields, call its methods with `:`. Keep it in `self` in `start` rather than asking every frame.
+A component is an object: read and write its fields, call its methods with `:`. Keep it in `self` in `start` rather than asking every frame. Nodes themselves, new ones too: the recipe "Spawn and remove nodes".
+
+## Spawn and remove nodes
+<!-- keywords: spawn, remove, node, bullet, enemy, self:spawn, self:node -->
+
+A bullet at each press of `Jump`, moved up and removed past the top:
+
+```lua
+local Gun = { speed = 600 }
+
+function Gun:start()
+    self.place = self:component("TransformComponent")
+    self.bullets = {}
+    self:on("ActionEvent", self.onAction)
+end
+
+function Gun:onAction(event)
+    if event.action == "Jump" then
+        local bullet = self:spawn("nodes/Bullet", "")   -- "": under the root
+        local place = bullet:component("TransformComponent")
+        place.x, place.y = self.place.x, self.place.y
+        self.bullets[bullet] = place
+    end
+end
+
+function Gun:update(dt)
+    for bullet, place in self.bullets do
+        if bullet:exists() then
+            place.y -= self.speed * dt
+            if place.y < 0 then bullet:remove() end
+        else
+            self.bullets[bullet] = nil
+        end
+    end
+end
+
+return Gun
+```
+
+- `self:spawn(file, parent, name?)` makes the node of the file `config/<file>.xml` (a node of the scene becomes one by the editor's New Node File: topic `nodefiles` of the editor's own server). The parent is a path from the root or a node; `self:node(path?)` gives one.
+- A node has `:component(type)`, `:node(path)`, `:exists()`, `:remove()`, and `name` (read only), `layer`, `visible`. It is there at once, its script starts at its first update, it is never saved.
+- After `remove` scripts see it gone at once; it leaves before the next physics step or frame. `stop` can neither spawn, clone nor remove.
+- At most 4096 spawned nodes in a scene, children counted, and 1024 spawns and clones a frame (`limit_exceeded`).
+
+## Many spawned nodes: clone and pool
+<!-- keywords: clone, pool, template, many, visible, contact, enemy -->
+
+`self:clone(source, parent, name?)` copies a node of the scene, such as a template:
+
+```lua
+local template = self:node("Template")
+template.visible = false                  -- in start: not saved with the scene
+local enemy = self:clone(template, "")    -- the copy is visible
+```
+
+A hidden node is not drawn and takes no click, but its scripts run and its body collides: keep it out of the way.
+
+When nodes come and go every frame, or by thousands, reuse them instead:
+
+```lua
+-- self.free = {} in start
+local enemy = table.remove(self.free) or self:spawn("nodes/Enemy", "")
+enemy.visible = true
+-- later, instead of enemy:remove(), after moving it aside
+enemy.visible = false
+table.insert(self.free, enemy)
+```
+
+Nodes of one file share its name. When a contact action must say which one was hit (`event.value` is that name), give each a name of its own, `"Enemy" .. n`, and find it with `self:node(event.value)` (a path, here under the root). Each new name spends a limited budget, so a pool keeps its names.
 
 ## Events
 <!-- keywords: script events, self:on, ActionEvent, button action, handler -->
@@ -186,7 +254,7 @@ local first = bagi.get(app, "items[1].name")     -- a path with indexes and keys
 bagi.set(app, "slots[0]", 3)
 ```
 
-The block shows the form only: the roots and their fields differ from app to app, and `script_guide` with no type lists the ones this app has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle`.
+The block shows the form only: the roots and their fields differ from app to app, and `script_guide` with no type lists the ones this app has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle` (a removed node still answers `:exists()`).
 
 ## Errors
 <!-- keywords: script error, path:line, code, message, script log -->

@@ -83,6 +83,16 @@ def test_the_methods_of_a_script_instance_are_named(stubs, line):
     assert line in lines_of(stubs)
 
 
+def test_the_node_class_and_the_calls_that_give_one_are_declared(stubs):
+    # The names a script calls (LuauBinding.cpp); the bytes are held to ScriptGuide.cpp's by the MCP smoke
+    lines = lines_of(stubs)
+    for line in ("---@class ScriptNode", "function ScriptNode:component(type) end", "function ScriptNode:node(path) end", "function ScriptNode:exists() end", "function ScriptNode:remove() end"):
+        assert line in lines
+    for line in ("function ScriptSelf:node(path) end", "function ScriptSelf:spawn(file, parent, name) end", "function ScriptSelf:clone(source, parent, name) end"):
+        assert line in lines
+    assert lines.index("local ScriptSelf = {}") < lines.index("function ScriptSelf:spawn(file, parent, name) end")
+
+
 def test_a_type_without_methods_declares_no_local(stubs):
     assert "local Weapon" not in stubs
     assert "local Player = {}" in stubs

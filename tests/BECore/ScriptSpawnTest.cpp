@@ -152,6 +152,7 @@ end)");
         WriteSpawnScript("cloner.luau", R"(
 function S:start()
     local template = self:node("Board/Template")
+    template.visible = false
     template:node("Drop"):remove()
     local copy = self:clone(template, "", "Copy")
     self:note(copy.layer .. " " .. tostring(copy:node("Keep") ~= nil) .. " " .. tostring(copy:node("Drop")))
@@ -169,6 +170,8 @@ end)");
 
         SceneNode& copy = Node("Copy");
         EXPECT_TRUE(copy.IsGenerated());
+        // So a script may hide the template it clones
+        EXPECT_TRUE(copy.IsVisible());
         EXPECT_EQ(copy.GetChildren().size(), 2u);
         EXPECT_FLOAT_EQ(SceneXOf(&copy), 7.0f);
         // Under itself too: the copy is read before it is attached
@@ -305,6 +308,42 @@ end)");
         ConfigEvents::ConfigChangedEvent::Emit("SpawnBullet"_intern, ConfigEvents::ConfigChangeCause::Reloaded);
         ask();
         EXPECT_EQ(TakeNotes(), "8");
+    }
+
+    TEST_F(ScriptSpawnTest, TheScriptOfTheGuidesSpawnRecipeFiresBulletsAndRemovesThem) {
+        const Path root = AbsoluteNormalPath(Path(__FILE__).Parent().Parent().Parent());
+        const String text = ReadFile(root / "tools" / "control" / "guide" / "scripts.md");
+        const StringView guide(text);
+        constexpr StringView kOpen = "```lua\n";
+        const size_t recipe = guide.find("## Spawn and remove nodes");
+        ASSERT_NE(recipe, StringView::npos);
+        const size_t open = guide.find(kOpen, recipe);
+        ASSERT_NE(open, StringView::npos);
+        const size_t end = guide.find("\n```", open + kOpen.size());
+        ASSERT_NE(end, StringView::npos);
+        WriteFile(_dir / "gun.luau", guide.substr(open + kOpen.size(), end - open - kOpen.size()));
+        WriteNodeFile("Bullet.xml", Format(R"(<node contentVersion="{}" name="Bullet"><components><component type="TransformComponent"/></components></node>)", kContentVersion));
+        Load(ScriptNode("Gun", "gun.luau"));
+        Require(Node("Gun").FindTransform()).SetPosition2D({100.0f, 30.0f});
+        Frame();
+
+        InputEvents::ActionEvent::Emit("Jump"_intern);
+
+        TransformComponent& bullet = Require(Node("Bullet").FindTransform());
+        EXPECT_FLOAT_EQ(bullet.GetPosition2D().x, 100.0f);
+        EXPECT_FLOAT_EQ(bullet.GetPosition2D().y, 30.0f);
+        Frame();
+        EXPECT_LT(bullet.GetPosition2D().y, 30.0f);
+        for (int i = 0; i < 8; ++i) {
+            Frame();
+        }
+        EXPECT_EQ(FindNodeBelow(Root(), "Bullet"), nullptr) << "a bullet past the top is removed";
+
+        // One removed by someone else is forgotten without an error
+        InputEvents::ActionEvent::Emit("Jump"_intern);
+        Root().RemoveChild(&Node("Bullet"));
+        Frame();
+        EXPECT_EQ(Script("Gun")._error, "");
     }
 
     TEST_F(ScriptSpawnTest, AClickedNodeRemovesItselfAndSpawnsAnotherFromItsHandler) {

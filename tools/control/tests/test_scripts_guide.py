@@ -40,9 +40,16 @@ def test_a_type_is_the_programs_text_alone():
 
 
 def test_the_prose_names_the_hooks_and_the_calls_of_a_script():
-    for word in ("start()", "update(dt)", "fixedUpdate(dt)", "stop()", "save()", "restore(state)", "self:component", "self:find", "self:on", "vector", "script_log"):
+    for word in ("start()", "update(dt)", "fixedUpdate(dt)", "stop()", "save()", "restore(state)", "self:component", "self:find", "self:on", "self:node", "self:spawn", "self:clone", ":remove()", "vector", "script_log"):
         assert word in PROSE, word
     assert re.findall(r"```lua\n", PROSE), "a worked mechanic"
+
+
+@pytest.mark.parametrize("profile", (bagi_guide.LOCAL, bagi_guide.APP, bagi_guide.NATIVE))
+def test_a_search_for_spawning_finds_the_recipes_of_nodes(profile):
+    for query, recipe in (("spawn", "spawn-and-remove-nodes"), ("bullet", "spawn-and-remove-nodes"), ("clone a template", "many-spawned-nodes-clone-and-pool")):
+        first = bagi_guide.howto(profile, query)["hits"][0]
+        assert (first["topic"], first["recipe"]) == ("scripts", recipe), query
 
 
 @pytest.mark.parametrize("profile", (bagi_guide.LOCAL, bagi_guide.APP, bagi_guide.NATIVE))
