@@ -14,7 +14,7 @@
 
 ## An app with rules
 
-A C++ app that has state and actions: get_state, list_actions, perform_action with one listed action unchanged, reset, set_state. A data-only app has none and answers `not_controllable`: drive it with ui_click. call_method and get_property reach reflected objects of the running app.
+A C++ app that has state and actions: get_state, list_actions, perform_action with one listed action unchanged, reset, set_state. A data-only app has no state or actions and answers `not_controllable`: drive it with ui_click. Its reset works: the run starts again, with the scene it started on, its nodes, script state and UI variables as at the start. call_method and get_property reach reflected objects of the running app.
 
 ## Long runs
 

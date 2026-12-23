@@ -10,6 +10,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
+#include <BECore/UI/UIElementDefaults.h>
 #include <BECore/UI/UIScreenContent.h>
 #include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/ContentReferences.h>
@@ -202,16 +203,6 @@ namespace BECore {
             return false;
         }
 
-        /// Whether a factory list loads @p element: one that is switched off is skipped
-        bool IsLoaded(pugi::xml_node element) {
-            XmlDeserializer deserializer;
-            bool enabled = true;
-            if (deserializer.LoadFromXmlNode(XmlNode{element})) {
-                deserializer.ReadAttribute("enabled", enabled);
-            }
-            return enabled;
-        }
-
         /// The elements of a factory list a form holds, as the nodes and as the texts two forms are compared by
         struct FormList {
             Vector<pugi::xml_node> nodes;
@@ -235,6 +226,15 @@ namespace BECore {
 
         void PatchElement(pugi::xml_node element, pugi::xml_node current, pugi::xml_node base);
 
+        /// Leaves out of @p made, a new element of the file, what a factory-made object of its class holds
+        void DropDefaults(pugi::xml_node made, bool component) {
+            if (component) {
+                DropDefaultComponentFields(made);
+            } else {
+                DropDefaultElementFields(made);
+            }
+        }
+
         /**
          * @brief Patches the list `<wrapper><element/>...</wrapper>` of @p owner, an element of the file, from the lists of the two forms
          *
@@ -253,8 +253,9 @@ namespace BECore {
             if (byType) {
                 for (const pugi::xml_node& form : was.nodes) {
                     const StringView type = form.attribute(kTypeName).value();
-                    files.push_back(
-                        holder.find_child([&](pugi::xml_node child) { return StringView(child.name()) == elementName && StringView(child.attribute(kTypeName).value()) == type && IsLoaded(child); }));
+                    files.push_back(holder.find_child([&](pugi::xml_node child) {
+                        return StringView(child.name()) == elementName && StringView(child.attribute(kTypeName).value()) == type && XmlFieldDiff::LoadsAsListElement(child);
+                    }));
                 }
                 // A form component the file does not have is not the file this form was read from: the check of the save finds that
                 if (eastl::any_of(files.begin(), files.end(), [](pugi::xml_node file) { return !file; })) {
@@ -262,7 +263,7 @@ namespace BECore {
                 }
             } else {
                 for (pugi::xml_node child = holder.child(elementName); child; child = child.next_sibling(elementName)) {
-                    if (IsLoaded(child)) {
+                    if (XmlFieldDiff::LoadsAsListElement(child)) {
                         files.push_back(child);
                     }
                 }
@@ -276,7 +277,7 @@ namespace BECore {
                     if (!SameType(after, before)) {
                         // What the new class leaves out would load as its own defaults, not as the old class's values: made anew
                         pugi::xml_node parent = file.parent();
-                        parent.insert_copy_before(after, file);
+                        DropDefaults(parent.insert_copy_before(after, file), byType);
                         parent.remove_child(file);
                     } else if (byType) {
                         XmlFieldDiff::PatchChangedFields(after, before, file);
@@ -284,7 +285,7 @@ namespace BECore {
                         PatchElement(file, after, before);
                     }
                 },
-                [&](pugi::xml_node piece, size_t nowIndex) { piece.append_copy(now.nodes[nowIndex]); });
+                [&](pugi::xml_node piece, size_t nowIndex) { DropDefaults(piece.append_copy(now.nodes[nowIndex]), byType); });
         }
 
         /// Edits @p element, an element of the file, by what differs between its two forms

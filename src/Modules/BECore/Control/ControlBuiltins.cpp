@@ -14,6 +14,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <BECore/Values/Explain/ValueExplainControl.h>
@@ -100,6 +101,10 @@ namespace BECore {
             answer.runMode = EnumUtils<RunMode>::ToPoolString(CoreManager::GetWidgetManager().GetMode());
             answer.timeScale = CoreManager::GetTime().GetTimeScale();
             answer.window = ControlWindowStatus::Read();
+            if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
+                answer.renderer = TextView(renderer->GetTypeMeta().typeName);
+                answer.draws3D = renderer->GetGpuDevice() != nullptr;
+            }
             call.ReplyObject(answer);
         }
 
@@ -470,10 +475,11 @@ namespace BECore {
                                                 {{"name", "string", true, Format("1 to {} bytes without control characters", kMaxControlClientNameBytes)}},
                                                 /*quiet=*/true});
         service.DescribeMethod("ping", {"Answers pong and the protocol version", {}, /*quiet=*/true});
-        service.DescribeMethod("status", {"The frame clock, whether the clock is manual, whether the app is paused, the totals of warnings and errors logged since the start, the window (size, "
-                                          "density, safe area, output, user scale), the run mode that runs (Editor or Play), the play state and engineVersion",
-                                          {},
-                                          /*quiet=*/true});
+        service.DescribeMethod("status",
+                               {"The frame clock, whether the clock is manual, whether the app is paused, the totals of warnings and errors logged since the start, the window (size, "
+                                "density, safe area, output, user scale), the run mode that runs (Editor or Play), the play state, the renderer and whether it draws 3D (draws3D), and engineVersion",
+                                {},
+                                /*quiet=*/true});
         service.DescribeMethod("step", {"Runs frames and answers with the clock after the last one",
                                         {{"frames", "integer", false, Format("Frames to run, 1 to {} (default 1)", kMaxStepFrames)},
                                          {"dt", "number", false, Format("Seconds each frame lasts, 0 to {} (default 1/60)", Time::kMaxFrameTime)}},

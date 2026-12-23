@@ -134,6 +134,13 @@ namespace BECore::Tests {
         EXPECT_TRUE(Has(outcome, R"(name="Off" enabled="false")"));
     }
 
+    TEST(UIScreenPatchTest, ANewElementIsWrittenWithoutDefaults) {
+        const Outcome outcome = Patch(kScreen, [](UIScreenContent& content) { content.elements.push_back(NewElement("Z", 7)); });
+
+        ExpectLoadsAsTheForm(outcome);
+        EXPECT_TRUE(Has(outcome, R"(<element type="UIElement" name="Z" x="7" />)")) << outcome.text.c_str();
+    }
+
     TEST(UIScreenPatchTest, AnElementAddedBesideAnElementThatIsSwitchedOffKeepsIt) {
         const Outcome before = Patch(kScreen, [](UIScreenContent& content) { content.elements.insert(content.elements.begin(), NewElement("Z", 7)); });
         const Outcome middle = Patch(kScreen, [](UIScreenContent& content) { content.elements.insert(content.elements.begin() + 1, NewElement("Z", 7)); });

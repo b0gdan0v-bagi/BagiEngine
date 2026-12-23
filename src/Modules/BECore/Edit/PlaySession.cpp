@@ -18,6 +18,29 @@
 
 namespace BECore {
 
+    namespace {
+
+        /// Ahead of a restore, while every object is alive
+        void LetGoOfSceneObjects() {
+            ScenesWillRestoreEvent::Emit();
+            CoreManager::GetDrawWriteLedger().ReleaseObjects();
+        }
+
+        /// What a game left running would write into the restored scenes or go on sounding
+        void EndWhatTheGameLeft() {
+            CoreManager::GetTweens().Clear();
+            CoreManager::GetAudio().StopAll();
+            CoreManager::GetUIVars().Clear();
+            CoreManager::GetUIWindows().Clear();
+            CoreManager::GetInputMap().ReleaseAll();  // what is held was pressed in the game that ended
+            CoreManager::GetTime().SetTimeScale(Time::kNormalTimeScale);
+            if (!CoreManager::GetControlService().IsManualClock()) {
+                CoreManager::GetPause().SetPaused(false);
+            }
+        }
+
+    }  // namespace
+
     void PlaySession::BeginEditing() {
         ASSERT(!_snapshot, "A running Play ends with Stop()");
         _state = PlayState::Edit;
@@ -51,22 +74,12 @@ namespace BECore {
             return;
         }
         _stopping = true;
-        ScenesWillRestoreEvent::Emit();
-        CoreManager::GetDrawWriteLedger().ReleaseObjects();
+        LetGoOfSceneObjects();
         _state = PlayState::Edit;
         if (_host != nullptr) {
             _host->StopPlay();
         }
-        // What the game left running would write into the restored scenes or go on sounding. After the host, whose game may still start some of it
-        CoreManager::GetTweens().Clear();
-        CoreManager::GetAudio().StopAll();
-        CoreManager::GetUIVars().Clear();
-        CoreManager::GetUIWindows().Clear();
-        CoreManager::GetInputMap().ReleaseAll();  // what is held was pressed in the game that ended
-        CoreManager::GetTime().SetTimeScale(Time::kNormalTimeScale);
-        if (!CoreManager::GetControlService().IsManualClock()) {
-            CoreManager::GetPause().SetPaused(false);
-        }
+        EndWhatTheGameLeft();  // after the host, whose game may still start some of it
         SceneManager* const scenes = CoreManager::FindSceneManager();
         const bool restored = scenes == nullptr || _snapshot->Restore(*scenes);
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
@@ -80,6 +93,30 @@ namespace BECore {
             _host->ScenesRestored();
         }
         _stopping = false;
+        ScenesRestoredEvent::Emit();
+    }
+
+    void PlaySession::RestartRun(const SceneStateSnapshot& runStart) {
+        SceneManager* const scenes = CoreManager::FindSceneManager();
+        if (_state != PlayState::Play || _stopping || scenes == nullptr) {
+            return;
+        }
+        _restarting = true;
+        LetGoOfSceneObjects();
+        EndWhatTheGameLeft();
+        const bool restored = runStart.Restore(*scenes);
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        if (_snapshot) {
+            // A trial of its own for the run that starts now
+            history.DropTrial();
+            history.OpenTrial();
+        } else {
+            history.DropSteps();
+        }
+        if (!restored) {
+            history.MarkChangedOutside();
+        }
+        _restarting = false;
         ScenesRestoredEvent::Emit();
     }
 
@@ -112,6 +149,7 @@ namespace BECore {
         _state = PlayState::Play;
         _shownByEditor = false;
         _stopping = false;
+        _restarting = false;
     }
 
 }  // namespace BECore

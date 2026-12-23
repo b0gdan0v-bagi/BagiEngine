@@ -5,6 +5,7 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIDropdown.h>
@@ -463,6 +464,15 @@ namespace BECore::Tests {
                 EXPECT_EQ(loaded->_elements[0]->opacity, 0.625f) << type;
                 EXPECT_EQ(loaded->_elements[0]->stateDuration, 0.25f) << type;
                 EXPECT_STREQ(ElementToXml(*original).c_str(), ElementToXml(*loaded->_elements[0]).c_str()) << type;
+
+                // What a scene save writes of it, with the defaults left out, loads as the same element
+                pugi::xml_document saved;
+                AppendComponentElement(saved, *canvas, {.skipDefaults = true});
+                const IntrusivePtr<IComponent> trimmed = DeserializeComponent(saved.first_child(), type);
+                ASSERT_TRUE(trimmed) << type;
+                const UICanvasComponent& again = Require(trimmed->Cast<UICanvasComponent>());
+                ASSERT_EQ(again._elements.size(), 1u) << type;
+                EXPECT_STREQ(ElementToXml(*original).c_str(), ElementToXml(*again._elements[0]).c_str()) << type;
             }
         }
 

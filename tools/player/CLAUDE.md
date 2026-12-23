@@ -44,6 +44,8 @@ An app template is data and scripts only, with its own names and art, a script o
 
 `ProjectGame` is the only `IApp`. Its name, which `list_apps` answers, is the manifest's (`Player` without a project), and `startScene` is the scene a run of the app starts with. The editor's Play runs the open scene instead (`PlaysOpenScene()`).
 
+The control method `reset` starts the run again (`PlaySession::RestartRun`): the game keeps what every loaded scene held as it started and brings that back, the scene it started on shown. So it is no reload of the files: what an editor had not saved at Play is still there.
+
 **Scenes are switched from data.** A bindings document names the app as a level and calls it, and each scene that needs it holds a `BindingsComponent` with that document:
 
 ```xml

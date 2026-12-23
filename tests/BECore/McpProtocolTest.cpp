@@ -558,6 +558,30 @@ namespace BECore::Tests {
         EXPECT_EQ(ContentOf(reply, "type"), "image");
         EXPECT_EQ(ContentOf(reply, "mimeType"), "image/png");
         EXPECT_EQ(ContentOf(reply, "data"), "QUJD");
+        EXPECT_EQ(ContentOf(reply, "text"), "") << "an answer with no note is the picture alone";
+    }
+
+    TEST_F(McpProtocolTest, APictureWithANoteIsTheImageAndThenTheNote) {
+        _service.RegisterHandler("viewport_screenshot", [](ControlCall& call) {
+            call.Reply([](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("note", "no 3D here");
+                writer.Member("png_base64", "QUJD");
+                writer.EndObject();
+            });
+        });
+
+        Send(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"viewport_screenshot"}})");
+
+        const ControlReply reply(Require(_response));
+        Vector<String> types;
+        Vector<String> texts;
+        for (const JsonView item : MemberOf(reply.Result(), "content").Items()) {
+            types.push_back(StringOf(item, "type"));
+            texts.push_back(StringOf(item, "text"));
+        }
+        EXPECT_EQ(types, (Vector<String>{"image", "text"}));
+        EXPECT_EQ(Back(texts), "no 3D here");
     }
 
     namespace {

@@ -36,7 +36,7 @@ The example of `src/Modules/BECore/Board/`, a board assembled in data that stand
 
 `DemoPhysics3D` (`Physics/Jolt/CLAUDE.md`): a static **mesh** terrain collided as the model it draws, walls, two coloured lamps, the sun as the only shadow caster, and the node `PhysicsField3D`, the pointer target, which `DemoPhysics3DFieldComponent` pours objects into (`nodes/Demo*3D.xml`).
 
-- **The ball and the capsule are models** (`assets/make_physics_models.py`): the engine has no sphere or capsule shape; their colliders are exact and do not read the renderer.
+- **The ball and the capsule are models** (`assets/make_physics_models.py`): the ball's panels are a texture of its model, and the engine has no capsule shape; their colliders are exact and do not read the renderer.
 - **The camera opts in to the post chain** (`Scene/Spatial/CLAUDE.md`), with the colour table of `assets/make_grade_lut.py`. The stress scenes keep plain cameras.
 - **The sky and the fog** are the node `Environment`: `assets/textures/demo_sky.hdr` (`assets/make_sky.py`) is the background and the ambient light, the sky's sun opposite to the light of the node `Sun`. `demo_sky.hdr.env` is generated and **committed**, so a build needs no cook step: after the script or `kEnvironmentCookVersion` changes, run `BagiTextureCook tools/demo` and commit it (not the `.ktx2` it also writes).
 - **`Puppet`**, a figure roped to a gallows, is inline: joint paths start at the scene root.

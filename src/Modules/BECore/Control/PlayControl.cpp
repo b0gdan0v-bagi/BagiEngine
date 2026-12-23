@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/PlayControlAnswers.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Time/Time.h>
 
 namespace BECore {
@@ -33,6 +34,9 @@ namespace BECore {
             }
             ControlPlayStateAnswer answer;
             answer.playState = EnumUtils<PlayState>::ToPoolString(source.session.GetState());
+            if (wanted == PlayState::Play) {
+                answer.note = FindUndrawn3DNote();
+            }
             call.ReplyObject(answer);
         }
 

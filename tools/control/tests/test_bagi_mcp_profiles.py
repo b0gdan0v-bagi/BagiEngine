@@ -132,6 +132,32 @@ def test_the_context_tools_reach_the_editor_and_a_picture_comes_back_as_an_image
     assert closed.splitlines()[0].endswith("viewport_not_shown: the Viewport is closed")
 
 
+@pytest.mark.parametrize("name", ["viewport_screenshot", "screenshot"])
+def test_the_note_of_a_picture_follows_the_image(name):
+    note = {}
+
+    def editor(method: str, params: dict | None):
+        if method == name:
+            return {"png_base64": base64.b64encode(PICTURE).decode(), **note}
+        return game(method, params)
+
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(editor)
+    link_of_the_call.set(link_of(fake, bagi_mcp_profiles.APP))
+
+    try:
+        whole = call(server, name, {}).content
+        note["note"] = "3D is not drawn"
+        lacking = call(server, name, {}).content
+    finally:
+        fake.stop()
+
+    assert [block.type for block in whole] == ["image"]
+    assert [block.type for block in lacking] == ["image", "text"]
+    assert lacking[1].text == "3D is not drawn"
+
+
 def test_tool_calls_of_one_link_run_one_after_the_other():
     running = []
     overlapped = []

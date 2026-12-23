@@ -49,6 +49,8 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString runMode;
         BE_REFLECT_FIELD double timeScale = 1.0;
         BE_REFLECT_FIELD ControlWindowStatus window;
+        BE_REFLECT_FIELD TextView renderer;  ///< the class of the renderer backend, empty without one
+        BE_REFLECT_FIELD bool draws3D = false;
     };
 
     /// `pause` and `resume`

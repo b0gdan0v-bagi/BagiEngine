@@ -242,8 +242,8 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         return call("editor_selection", {})
 
     @reports_refusals
-    def viewport_screenshot(max_size: int = 1024) -> Image:
-        """A picture of the Viewport: what the app draws in the scene being edited, without the editor's gizmos, outlines or panels.
+    def viewport_screenshot(max_size: int = 1024) -> list[str | Image]:
+        """A picture of the Viewport: what the app draws in the scene being edited, without the editor's gizmos, outlines or panels, then a note when the picture lacks something (3D).
 
         max_size: the longer side is shrunk to at most this many pixels (16 to 4096). Refused with viewport_not_shown when the Viewport is closed or off the screen.
         """
@@ -252,12 +252,13 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
     return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot}
 
 
-def _picture(answer: Any, of: str) -> Image:
-    """The PNG of a control method's `png_base64` as an image."""
+def _picture(answer: Any, of: str) -> list[str | Image]:
+    """The PNG of a control method's `png_base64` as an image, then the answer's `note` when it has one."""
     try:
-        return Image(data=base64.b64decode(answer["png_base64"], validate=True), format="png")
+        image = Image(data=base64.b64decode(answer["png_base64"], validate=True), format="png")
     except (KeyError, TypeError, ValueError, binascii.Error) as error:
         raise ToolError(f"the editor's picture of {of} could not be read") from error
+    return [image, answer["note"]] if "note" in answer else [image]
 
 
 def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
@@ -445,8 +446,8 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("status", {})
 
     @reports_refusals
-    def screenshot(max_size: int | None = None) -> Image:
-        """A picture of the whole editor window as it is presented, panels included. The Viewport's own picture is viewport_screenshot.
+    def screenshot(max_size: int | None = None) -> list[str | Image]:
+        """A picture of the whole editor window as it is presented, panels included, then a note when the picture lacks something (3D). The Viewport's own picture is viewport_screenshot.
 
         max_size: the longer side is shrunk to at most this many pixels (16 to 4096, default 1024). Refused with capture_failed when the renderer cannot read the frame back.
         """

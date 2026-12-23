@@ -51,7 +51,7 @@ namespace BECore {
 
         NodeFileImages& _images;
         FileWatchHandle _watch;
-        Vector<NodeFileImages::Change> _imagesAtPlay;  // of the files whose image moved since the Play, for its Stop to put back
+        Vector<NodeFileImages::Change> _imagesAtPlay;  // of the files whose image moved since the Play, for its Stop or a restart of the run to put back
         bool _requested = false;
     };
 

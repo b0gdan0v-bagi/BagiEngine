@@ -41,8 +41,8 @@ namespace BECore::Stress {
      * Does nothing without a stress context (`FindStressContext`).
      *
      * The scene draws nothing in 3D unless `meshes` is set (a physics run measures the world, and a run that needs 3D refuses to measure where there is
-     * none): then each object, the floor and the walls get a mesh or a model, read again at the next rebuild. `MeshRendererComponent` has no sphere
-     * and no capsule, so those are rounded boxes of the same reach; the physics is exact.
+     * none): then each object, the floor and the walls get a mesh or a model, read again at the next rebuild. A ball and a capsule are drawn as
+     * rounded boxes of the same reach; the physics is exact.
      */
     class StressPhysics3DComponent : public IComponent {
         BE_CLASS(StressPhysics3DComponent, CATEGORY = logic)

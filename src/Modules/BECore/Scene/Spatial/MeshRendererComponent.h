@@ -30,7 +30,7 @@ namespace BECore {
     };
 
     /**
-     * @brief A box, a rounded box or a plane drawn in 3D at the node's world matrix (`Scene/Spatial/CLAUDE.md`)
+     * @brief A box, a rounded box, a plane or a sphere drawn in 3D at the node's world matrix (`Scene/Spatial/CLAUDE.md`)
      *
      * The geometry has the size of the fields, centered on the node's origin. The fields are read at every draw, but for the textures and material
      * files of the materials, which are loaded at the attach and on OnPropertyWritten().
@@ -68,9 +68,9 @@ namespace BECore {
         [[nodiscard]] Material MakeFaceMaterial() const;
 
         BE_REFLECT_FIELD MeshShape _shape = MeshShape::Box;
-        BE_REFLECT_FIELD Vec3 _size{1.0f, 1.0f, 1.0f};                  ///< world units before the node's scale; a plane reads x and z
+        BE_REFLECT_FIELD Vec3 _size{1.0f, 1.0f, 1.0f};                  ///< world units before the node's scale; a plane reads x and z, a sphere fills it
         BE_REFLECT_FIELD float _radius = 0.1f;                          ///< of the rounding of a RoundedBox
-        BE_REFLECT_FIELD uint32_t _segments = 4;                        ///< of the rounding of a RoundedBox, as MakeRoundedBox() counts them
+        BE_REFLECT_FIELD uint32_t _segments = 4;                        ///< of the rounding of a RoundedBox or of a Sphere, as MakeRoundedBox() counts them
         BE_REFLECT_FIELD MeshRendererMaterial _material;                ///< of a plane, and of a box but for its face when that has its own
         BE_REFLECT_FIELD Optional<MeshRendererMaterial> _faceMaterial;  ///< of the +Y side of a box; unset: `_material`
 

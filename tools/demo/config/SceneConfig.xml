@@ -1685,7 +1685,7 @@
       </nodes>
     </scene>
     <!-- 3D physics (src/Modules/Physics/CLAUDE.md), in metres with +Y up: crystals, balls, crates and capsules pour onto a terrain that is a static mesh collider, between four walls.
-         The engine draws no sphere and no capsule, so a ball and a capsule are rounded boxes whose radius is half their width (nodes/DemoBall3D, nodes/DemoPill3D); the physics is exact -->
+         The pictures of a ball and a capsule are models (nodes/DemoBall3D, nodes/DemoPill3D); the physics is exact -->
     <scene type="Scene" name="DemoPhysics3D" viewWidth="1280" viewHeight="720">
       <nodes>
         <!-- Above and in front of the field (12 m on a side), pitched down to its middle. It draws through the post chain (ACES, a light bloom round the lamps, FXAA, a vignette and the graded colour table assets/textures/demo_grade_lut.png, written by assets/make_grade_lut.py) -->

@@ -22,7 +22,7 @@ namespace BECore {
      *                (GetSceneName()) is set active in SceneManager just before, except
      *                in a Play of an app that says PlaysOpenScene().
      *   - Stop()   — called before another app becomes active.
-     *   - Reset()  — restart a session without changing the active scene.
+     *   - Reset()  — restart a session; which scene is shown after it is the app's choice.
      */
     class IApp : public RefCounted {
         BE_CLASS(IApp, FACTORY_BASE)

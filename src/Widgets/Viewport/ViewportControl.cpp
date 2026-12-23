@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Utils/Base64.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 
@@ -36,6 +37,7 @@ namespace BECore {
                     done.Fail(answer.error());
                     return;
                 }
+                answer->note = FindUndrawn3DNote();
                 done.ReplyObject(*answer);
             });
         }

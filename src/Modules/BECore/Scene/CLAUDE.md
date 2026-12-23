@@ -26,10 +26,10 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 `SaveSceneToConfig` (the editor's Save and `scene_save`).
 
-- **A save edits the file's `<scene>`** only where it differs from the live scene: order, spelling, explicit defaults and comments stay (one directly above a node goes with the node). New elements take the normal form, and so does the whole element, with a warning, when the edited one would not load as the live scene.
+- **A save edits the file's `<scene>`** only where it differs from the live scene: order, spelling, explicit defaults and comments stay (one directly above a node goes with the node). New elements take the normal form, and so does the whole element, with a warning, when the edited one would not load as the live scene. A list of factory objects, a canvas's `elements` too, is edited element by element even when one was added or removed.
 - **An instance is saved as `<node ref>`** wherever it stands, with the overrides that differ (patches where they can say it, else whole fields). It is written inline with one warning (data kept, link not) when no override can state the difference (a type, an own field, the order of components or children), its file cannot be used, or there is no loader. An authored node under a generated parent is not written and is noted.
 - **While the scenes are edited** a save leaves out what only a draw wrote (`Edit/CLAUDE.md`, "What a draw writes"); a changed node file counts once its instances took it in ("A changed node file" there).
-- **Only what differs from the defaults is written** in the normal form (`name` excepted), and never a field the component does not save (`IComponent::IsFieldSaved`). A node's own fields come from the virtual `SceneNode::Serialize`, so a new reflected field needs no writer change.
+- **Only what differs from the defaults is written** in the normal form (`name` excepted), and never a field the component does not save (`IComponent::IsFieldSaved`). A node's own fields come from the virtual `SceneNode::Serialize`, so a new reflected field needs no writer change. A canvas leaves defaults out inside its elements and their components too (`IComponent::DropNestedDefaults`).
 
 ## The scene list
 

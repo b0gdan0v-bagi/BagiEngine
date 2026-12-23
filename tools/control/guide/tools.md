@@ -576,7 +576,7 @@ Clicks a 3D node of the playing app by name, at a point of the screen where its 
 - `node`: a path or id, as in `scene_get`. `button`: "left" (default), "right" or "middle". The mesh or model renderers of the node and below it count, but not those of a node below with a 3D pointer target of its own.
 - `takenBy`: `node` (the 3D pointer target of what is there took the press), `other` (a canvas, a 2D target or another handler above it) or `none` (nobody: the app got the raw mouse events).
 - `play()` and a `step()` first: the camera and the screen are those of the last drawn frame.
-- A mesh is hit at its box; a solid collider of a static body on its node gives the exact shape (topic `scene3d`).
+- A mesh is hit at its shape, a model at boxes around its joints; a solid collider of a static body on its node gives a model its exact shape (topic `scene3d`).
 - Errors: `invalid_params`, `no_scene`, `node_not_found`, `not_clickable` (no mesh or model, hidden, no camera, never drawn, off screen, covered; the message says which). Nothing is pressed then.
 
 ## scene_pick

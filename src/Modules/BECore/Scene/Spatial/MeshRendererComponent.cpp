@@ -41,6 +41,8 @@ namespace BECore {
         } else if (_shape == MeshShape::RoundedBox) {
             key.radius = FiniteOrZero(_radius);
             key.segments = _segments;
+        } else if (_shape == MeshShape::Sphere) {
+            key.segments = _segments;
         }
         return key;
     }

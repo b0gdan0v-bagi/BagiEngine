@@ -44,6 +44,10 @@ namespace BECore {
 
         constexpr Vec3 kUpAxis{0, 1, 0};
 
+        /// A step of MakeRoundedBox() is half of the arc of a half edge: so many of them go around a circle, and half as many from pole to pole
+        constexpr uint32_t kSphereSegmentsPerStep = 8;
+        constexpr uint32_t kSphereRingsPerStep = kSphereSegmentsPerStep / 2;
+
         /// The faces of the sized boxes: `u` is the right and `v` the up of a texture seen from outside, so it stands upright on the four upright sides
         constexpr Array<CubeFace, kCubeFaceCount> kBoxSides = {{
             {{1, 0, 0}, {0, 0, -1}, {0, 1, 0}},
@@ -221,6 +225,20 @@ namespace BECore {
                     mesh.indices.insert(mesh.indices.end(), {upper, lower + 1, upper + 1});
                 }
             }
+        }
+        return mesh;
+    }
+
+    MeshData MakeEllipsoid(const Vec3& size, uint32_t segments) {
+        if (!(size.x > 0.0f && size.y > 0.0f && size.z > 0.0f)) {
+            return {};
+        }
+        const uint32_t steps = std::clamp(segments, kMinRoundedBoxSegments, kMaxRoundedBoxSegments);
+        MeshData mesh = MakeSphere(kHalfSide, steps * kSphereSegmentsPerStep, steps * kSphereRingsPerStep);
+        for (Vertex3D& vertex : mesh.vertices) {
+            vertex.position = {vertex.position.x * size.x, vertex.position.y * size.y, vertex.position.z * size.z};
+            // A normal goes by the inverse of what moved the surface
+            vertex.normal = Vec3{vertex.normal.x / size.x, vertex.normal.y / size.y, vertex.normal.z / size.z}.Normalized();
         }
         return mesh;
     }

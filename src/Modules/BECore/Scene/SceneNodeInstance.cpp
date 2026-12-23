@@ -377,6 +377,9 @@ namespace BECore {
             component.Serialize(serializer);
             const pugi::xml_node base = options.skipDefaults ? DefaultFieldsOf(component, defaults) : pugi::xml_node{};
             XmlFieldDiff::AppendChangedFields(serializer.GetRootNode(), base, componentEl);
+            if (options.skipDefaults) {
+                component.DropNestedDefaults(componentEl);
+            }
             // On the result, which drops the field for both sides: the base is the cached default and answers for its own state
             if (!options.keepUnsavedFields) {
                 RemoveUnsavedFields(component, componentEl);

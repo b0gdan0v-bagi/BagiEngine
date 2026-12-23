@@ -347,13 +347,14 @@ def run_until(
 
 @server.tool()
 @reports_errors
-def screenshot(max_size: int | None = None) -> Image:
-    """A PNG of the app after one more frame (needs an app launched headless on the software renderer).
+def screenshot(max_size: int | None = None) -> list[str | Image]:
+    """A PNG of the app after one more frame (needs an app launched headless on the software renderer), then a note when the picture lacks something (3D).
 
     max_size: the longer side is shrunk to at most this many pixels (16 to 4096, default 1024).
     """
-    png, _size = session.screenshot(max_size)
-    return Image(data=png, format="png")
+    png, about = session.screenshot(max_size)
+    image = Image(data=png, format="png")
+    return [image, about["note"]] if "note" in about else [image]
 
 
 @server.tool()
