@@ -2,6 +2,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
@@ -26,6 +27,7 @@
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UISwitchComponent.h>
+#include <BECore/UI/UITable.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIThemes.h>
@@ -995,7 +997,7 @@ button   { width: 124px; height: 48px; font-size: 24px; }
     TEST_F(UIWebTest, ChoiceGroupsOutsideTheSubsetAreReported) {
         const auto unknown = Compile(R"(<div id="g" data-widget="dropdown"></div>)");
         EXPECT_EQ(unknown->IssuesMentioning("data-widget=\"dropdown\" is not supported"), 1u);
-        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\" and \"windows\""), 1u) << "the message names every widget";
+        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\" and \"windows\""), 1u) << "the message names every widget";
         EXPECT_EQ(unknown->Find("g").attribute("type").as_string(), String("UIElement"));
 
         const auto bind = Compile(R"(<div id="g" data-bind="v"></div><button id="b" data-bind="w">B</button>)");
@@ -3826,6 +3828,130 @@ button:checked { background: var(--panel); }
         EXPECT_EQ(compiled->IssuesMentioning("@media changes 'badgeColor'"), 1u);
         EXPECT_EQ(compiled->IssuesMentioning("not 'badgeColor'"), 1u);
         EXPECT_EQ(compiled->ComponentAttr("b", "UIBadgeComponent", "color"), "255,0,0,255");
+    }
+
+    // ---- tables ----------------------------------------------------------------------------------------------------------------
+
+    namespace {
+
+        constexpr const char* kTableHtml = R"(
+<div id="Scores" data-widget="table" data-bind="scores" data-sort="scoreSort" data-sort-action="SortScores" data-select="scoreRow">
+  <div id="Header" class="row">
+    <span id="name" data-sort-key="name">Name</span>
+    <span id="score" data-resizable="false">Score</span>
+  </div>
+  <div id="Row" class="row" data-action="PickScore" data-value="$index">
+    <span id="Name">{.name}</span>
+    <span id="Points">{.score}</span>
+  </div>
+</div>)";
+
+        constexpr const char* kTableCss = R"(
+#Scores { height: 100%; display: flex; flex-direction: column; gap: 4px; overflow: auto; -be-scroll-bar: always; -be-thumb-color: #ff8800 }
+.row    { display: flex; gap: 1px; height: 48px }
+#name   { flex: 1; min-width: 160px }
+#score  { width: 120px; max-width: 200px }
+#name:checked, #Row:checked { background: #204060 })";
+
+        constexpr const char* kTableXml = R"(<ui><elements>
+  <element type="UITable" name="Scores" bind="scores" sortBind="scoreSort" sortAction="SortScores" selectionBind="scoreRow" height="100%" spacing="4" scrollBar="Always" thumbColor="255,136,0,255">
+    <children>
+      <element type="UIElement" name="Header" height="48" spacing="1">
+        <children>
+          <element type="UIElement" name="name" flex="1" minWidth="160" selectedColor="32,64,96,255">
+            <components><component type="UITextComponent" text="Name"/><component type="UITableColumnComponent" sortKey="name"/></components>
+          </element>
+          <element type="UIElement" name="score" width="120" maxWidth="200">
+            <components><component type="UITextComponent" text="Score"/><component type="UITableColumnComponent" resizable="false"/></components>
+          </element>
+        </children>
+      </element>
+      <element type="UIElement" name="Row" height="48" selectedColor="32,64,96,255">
+        <components><component type="UIInputClicker" action="PickScore" value="$index"/></components>
+        <children>
+          <element type="UIElement" name="Name"><components><component type="UITextComponent" text="{.name}"/></components></element>
+          <element type="UIElement" name="Points"><components><component type="UITextComponent" text="{.score}"/></components></element>
+        </children>
+      </element>
+    </children>
+  </element>
+</elements></ui>)";
+
+        /// Every reflected field of the screen, its components included
+        String Written(UIScreenContent& content) {
+            XmlSerializer serializer;
+            content.Serialize(serializer);
+            return serializer.SaveToString();
+        }
+
+    }  // namespace
+
+    TEST_F(UIWebTest, ATableInHtmlAndCssIsTheTableOfTheXml) {
+        const auto compiled = Compile(kTableHtml, kTableCss);
+        ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
+        EXPECT_FALSE(compiled->report.HasIssues()) << compiled->report.issues[0].message.c_str() << " / " << compiled->xml.c_str();
+
+        UIScreenContent expected = ReadXml(kTableXml);
+        EXPECT_EQ(Written(expected), Written(compiled->content)) << compiled->xml.c_str();
+    }
+
+    TEST_F(UIWebTest, ATableInHtmlPassesTheSizeMatrix) {
+        CoreManager::GetUIVars().Set("scores"_intern, 30);
+        const auto compiled = Compile(kTableHtml, kTableCss);
+        LaidOut web(compiled->content);
+        web.At(1280.0f, 720.0f);
+        const UITable* table = Require(compiled->Element("Scores")).AsTable();
+        ASSERT_NE(table, nullptr);
+        ASSERT_GT(Require(table->GetShownChildren()[1]->AsListView()).GetShownChildren().size(), 0u);
+
+        UILayoutValidatorOptions options;
+        options.minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
+        const auto failures = ValidateOnMatrix(web.layout, options);
+        EXPECT_TRUE(failures.empty()) << DescribeMatrixFailures(failures).c_str();
+    }
+
+    TEST_F(UIWebTest, ATableWithoutItsTwoRowsOfElementsIsReported) {
+        const auto one = Compile(R"(<div data-widget="table"><div><div></div></div></div>)");
+        EXPECT_EQ(one->IssuesMentioning("takes two elements"), 1u);
+        const auto three = Compile(R"(<div data-widget="table"><div></div><div></div><div></div></div>)");
+        EXPECT_EQ(three->IssuesMentioning("takes two elements"), 1u);
+        const auto cells = Compile(R"(<div data-widget="table"><div><div></div><div></div></div><div><div></div></div></div>)");
+        EXPECT_EQ(cells->IssuesMentioning("has 1 cells for the 2 columns"), 1u);
+        const auto text = Compile(R"(<div data-widget="table"><div>Name</div><button>Row</button></div>)");
+        EXPECT_EQ(text->IssuesMentioning("plain elements that hold one element per column"), 1u) << "the two share a line, so one entry";
+    }
+
+    TEST_F(UIWebTest, TableAttributesWhereNothingReadsThemAreReported) {
+        const auto outside = Compile(R"(<div data-sort="s" data-sort-action="Sort" data-select="row"><span data-sort-key="a">A</span><span data-resizable="false">B</span></div>)");
+        for (const char* attribute : {"data-sort only", "data-sort-action only", "data-select only", "data-sort-key only", "data-resizable only"}) {
+            EXPECT_EQ(outside->IssuesMentioning(attribute), 1u) << attribute;
+        }
+
+        const auto inside = Compile(R"(<div data-widget="table"><div><span data-sort-key="a">A</span><span data-resizable="no">B</span></div>
+<div data-value="$index"><span data-sort-key="b">{.a}</span><span>{.b}</span></div></div>)");
+        EXPECT_EQ(inside->IssuesMentioning("needs data-sort-action on the table"), 1u);
+        EXPECT_EQ(inside->IssuesMentioning("data-resizable=\"no\""), 1u);
+        EXPECT_EQ(inside->IssuesMentioning("data-value of a row template needs data-action"), 1u);
+        EXPECT_EQ(inside->IssuesMentioning("data-sort-key only applies to a header cell"), 1u);
+        EXPECT_TRUE(inside->xml.find("UIInputClicker") == String::npos) << inside->xml.c_str();
+    }
+
+    TEST_F(UIWebTest, StylesATableCannotFollowAreReported) {
+        constexpr const char* kHtml = R"(<div id="t" data-widget="table"><div id="head"><div id="a">A</div></div><div id="row"><div id="cell">{.a}</div></div></div>)";
+        const auto issues = [kHtml](const char* css, const char* message) { return Compile(kHtml, css)->IssuesMentioning(message); };
+
+        EXPECT_EQ(issues("#t { display: flex; padding: 4px }", "do not apply to data-widget=\"table\""), 1u);
+        EXPECT_EQ(issues("#head { display: flex; align-items: center }", "do not apply to data-widget=\"table\""), 1u);
+        EXPECT_EQ(issues("#row { display: flex; flex-direction: column }", "flex-direction: column does not apply"), 1u);
+        EXPECT_EQ(issues("#row { display: flex; gap: 2px }", "gap on the row template"), 1u);
+        EXPECT_EQ(issues("#cell { width: 90px }", "of a column are its header cell's"), 1u);
+        EXPECT_EQ(issues("#t { -be-scroll-snap: start }", "-be-scroll-snap does not apply"), 1u);
+        EXPECT_EQ(issues("#t { background-image: url(Star) }", "background-image is not drawn by data-widget=\"table\""), 1u);
+
+        const auto sized = Compile(kHtml, "#a, #cell { width: 90px }");
+        EXPECT_FALSE(sized->report.HasIssues()) << "one rule for a column and its cells: " << sized->report.issues[0].message.c_str();
+        EXPECT_FALSE(sized->Has("cell", "width")) << sized->xml.c_str();
+        EXPECT_EQ(sized->Attr("a", "width"), "90");
     }
 
 }  // namespace BECore::Tests

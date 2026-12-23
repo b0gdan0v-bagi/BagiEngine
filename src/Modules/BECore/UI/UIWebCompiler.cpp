@@ -53,6 +53,11 @@ namespace BECore {
         constexpr ComponentKey kCounterKeys[] = {{"counterBind", "bind"}, {"counterDuration", "duration"}};
         constexpr ComponentKey kWindowButtonKeys[] = {{"windowOpen", "open"}, {"windowClose", "close"}};  // `data-open` and `data-close`; either one makes the component
         constexpr const char* kWindowButtonAttributes[] = {"data-open", "data-close"};
+        // What a header cell and the row template of a table become. The column component is made by its marker, with no field of its own too; the clicker of a row by its action
+        constexpr StringView kColumnKey = "column";
+        constexpr ComponentKey kColumnFields[] = {{"columnSortKey", "sortKey"}, {"columnResizable", "resizable"}};
+        constexpr ComponentKey kRowClickerKeys[] = {{"rowAction", "action"}, {"rowValue", "value"}, {"rowDisabled", "disabled"}};
+        constexpr StringView kColumnSizeKeys[] = {"width", "flex", "minWidth", "maxWidth"};  // of the header cell, and of no cell of a row
         constexpr StringView kIconKeys[] = {"icon", "iconTint"};
         constexpr StringView kStackKeys[] = {"layout", "direction", "spacing", "padding", "crossAlign", "wrapChildren"};
         // What a button or a toggle does with its text and a `UITextComponent` does not
@@ -90,12 +95,18 @@ namespace BECore {
         /// A key that goes into a component of its own, so no writer puts it on the element
         bool IsComponentKey(StringView key) {
             const auto matches = [key](const ComponentKey& entry) { return entry.attribute == key; };
+            if (key == kColumnKey || std::any_of(std::begin(kColumnFields), std::end(kColumnFields), matches) || std::any_of(std::begin(kRowClickerKeys), std::end(kRowClickerKeys), matches)) {
+                return true;
+            }
             return IsKeyOf(kTransitionKeys, key) || std::any_of(std::begin(kBadgeKeys), std::end(kBadgeKeys), matches) || std::any_of(std::begin(kCounterKeys), std::end(kCounterKeys), matches) ||
                    std::any_of(std::begin(kWindowButtonKeys), std::end(kWindowButtonKeys), matches);
         }
 
         // The kinds of element the compile writes
-        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Windows, Toggle, Slider, Progress, Input)
+        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Table, Windows, Toggle, Slider, Progress, Input)
+
+        // The part of a `data-widget="table"` an element is, by its place: the two children of the table and their children
+        CORE_ENUM(TableRole, uint8_t, None, Header, Row, HeaderCell, RowCell)
 
         const char* TypeName(WebKind kind) {
             switch (kind) {
@@ -109,6 +120,8 @@ namespace BECore {
                     return "UIPages";
                 case WebKind::List:
                     return "UIListView";
+                case WebKind::Table:
+                    return "UITable";
                 case WebKind::Windows:
                     return "UIWindowLayer";
                 case WebKind::Progress:
@@ -135,8 +148,8 @@ namespace BECore {
             StringView name;
             WebKind kind;
         };
-        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider},  {"progress", WebKind::Progress},
-                                               {"pages", WebKind::Pages},         {"list", WebKind::List},     {"windows", WebKind::Windows}};
+        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider},   {"progress", WebKind::Progress},
+                                               {"pages", WebKind::Pages},         {"list", WebKind::List},     {"windows", WebKind::Windows}, {"table", WebKind::Table}};
 
         bool IsWidgetKind(WebKind kind) {
             return std::any_of(std::begin(kWidgetNames), std::end(kWidgetNames), [kind](const WidgetName& widget) { return widget.kind == kind; });
@@ -145,7 +158,7 @@ namespace BECore {
         /// A kind that is a control of its own whose children (if the markup has any) are not read as elements: its content is its text or nothing
         bool ReadsChildren(WebKind kind) {
             return kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Scroll || kind == WebKind::Segmented || kind == WebKind::Pages || kind == WebKind::List ||
-                   kind == WebKind::Windows;
+                   kind == WebKind::Table || kind == WebKind::Windows;
         }
 
         bool IsOneOf(StringView tag, std::initializer_list<StringView> names) {
@@ -1314,6 +1327,7 @@ namespace BECore {
         struct WebNode {
             int html = UIHtmlNode::kNoNode;
             WebKind kind = WebKind::Group;
+            TableRole role = TableRole::None;
             String name;
             int parent = -1;
             Vector<int> children;
@@ -1942,7 +1956,7 @@ namespace BECore {
             }
 
             /// `data-widget` and the `data-*` attributes of the widgets outside the places that understand them are reported, never dropped in silence
-            void CheckWidgetAttributes(int htmlIndex, WebKind kind) {
+            void CheckWidgetAttributes(int htmlIndex, WebKind kind, TableRole role, int parent) {
                 const UIHtmlNode& html = _document.nodes[htmlIndex];
                 const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
                 const bool widget = IsWidgetKind(kind);
@@ -1950,26 +1964,30 @@ namespace BECore {
                     if (!widget) {
                         report(WidgetKindOf(*name)
                                    ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
-                                   : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\" and \"windows\")",
+                                   : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\" and \"windows\")",
                                             name->c_str()));
                     }
                 }
                 if (!widget && kind != WebKind::Input && html.HasAttribute("data-bind")) {
-                    report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\" or \"list\"");
+                    report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\" or \"table\"");
                 }
                 if (kind == WebKind::Pages && !html.HasAttribute("data-bind")) {
                     report("data-widget=\"pages\" needs data-bind: without it only its first page is ever shown");
                 }
-                if (kind != WebKind::Button && html.HasAttribute("data-value")) {
-                    report("data-value only applies to a <button>");
+                const bool row = IsClickableRow(role, kind);
+                if (kind != WebKind::Button && !row && html.HasAttribute("data-value")) {
+                    report("data-value only applies to a <button> or the row template of a table");
+                } else if (row && html.HasAttribute("data-value") && !html.HasAttribute("data-action") && !html.HasAttribute("action")) {
+                    report("data-value of a row template needs data-action: nothing says it");
                 }
-                if (html.HasAttribute("data-action") && kind != WebKind::Button && kind != WebKind::Toggle && kind != WebKind::Slider && kind != WebKind::Input) {
-                    report("data-action only applies to a <button>, an <input> or an element with data-widget=\"toggle\" or \"slider\"");
+                if (html.HasAttribute("data-action") && kind != WebKind::Button && kind != WebKind::Toggle && kind != WebKind::Slider && kind != WebKind::Input && !row) {
+                    report("data-action only applies to a <button>, an <input>, the row template of a table or an element with data-widget=\"toggle\" or \"slider\"");
                 }
                 CheckIconAttributes(html, kind);
                 CheckInputAttributes(html, kind);
                 CheckComponentAttributes(html, kind);
                 CheckWindowAttributes(html, kind);
+                CheckTableAttributes(html, kind, role, parent);
                 if (kind != WebKind::Toggle) {
                     for (const char* attribute : {"data-on", "data-off"}) {
                         if (html.HasAttribute(attribute)) {
@@ -2003,11 +2021,65 @@ namespace BECore {
                 }
             }
 
+            [[nodiscard]] static bool IsClickableRow(TableRole role, WebKind kind) {
+                return role == TableRole::Row && (kind == WebKind::Group || kind == WebKind::Panel);
+            }
+
+            /// A header cell or a row template with an action: what a person presses in a table without it being a control of HTML
+            [[nodiscard]] bool IsPressablePart(int index) const {
+                const WebNode& node = _nodes[index];
+                const UIHtmlNode& html = _document.nodes[node.html];
+                return node.role == TableRole::HeaderCell || (IsClickableRow(node.role, node.kind) && (html.HasAttribute("data-action") || html.HasAttribute("action")));
+            }
+
+            /// The part of a table the next child of node @p parent is, by its place
+            [[nodiscard]] TableRole TableRoleOf(int parent) const {
+                if (parent == -1) {
+                    return TableRole::None;
+                }
+                const WebNode& above = _nodes[parent];
+                if (above.kind == WebKind::Table) {
+                    return above.children.empty() ? TableRole::Header : above.children.size() == 1 ? TableRole::Row : TableRole::None;
+                }
+                if (above.role == TableRole::Header) {
+                    return TableRole::HeaderCell;
+                }
+                return above.role == TableRole::Row ? TableRole::RowCell : TableRole::None;
+            }
+
+            /// `data-sort`, `data-sort-action` and `data-select` on a table, `data-sort-key` and `data-resizable` on its header cells; @p parent is the node the element is in
+            void CheckTableAttributes(const UIHtmlNode& html, WebKind kind, TableRole role, int parent) {
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                if (kind != WebKind::Table) {
+                    for (const char* attribute : {"data-sort", "data-sort-action", "data-select"}) {
+                        if (html.HasAttribute(attribute)) {
+                            report(Format("{} only applies to an element with data-widget=\"table\"", attribute));
+                        }
+                    }
+                }
+                if (role != TableRole::HeaderCell) {
+                    for (const char* attribute : {"data-sort-key", "data-resizable"}) {
+                        if (html.HasAttribute(attribute)) {
+                            report(Format("{} only applies to a header cell of data-widget=\"table\" (a child of its first element)", attribute));
+                        }
+                    }
+                    return;
+                }
+                const UIHtmlNode& table = _document.nodes[_nodes[_nodes[parent].parent].html];
+                if (html.HasAttribute("data-sort-key") && !table.HasAttribute("data-sort-action")) {
+                    report("data-sort-key needs data-sort-action on the table: a click asks for nothing");
+                }
+                if (const String* resizable = html.FindAttribute("data-resizable"); resizable != nullptr && *resizable != "true" && *resizable != "false") {
+                    report(Format("data-resizable=\"{}\" is not \"true\" or \"false\": the column stays resizable", resizable->c_str()));
+                }
+            }
+
             void AddNode(int htmlIndex, int parent, const Vector<DeclarationList>& base) {
                 const UIHtmlNode& html = _document.nodes[htmlIndex];
                 WebNode node;
                 node.html = htmlIndex;
                 node.parent = parent;
+                node.role = TableRoleOf(parent);
 
                 bool hasText = false;
                 const bool onlyText = HoldsOnlyText(htmlIndex, hasText);
@@ -2036,7 +2108,10 @@ namespace BECore {
                         _report.AddOnce(kHtmlSource, html.line, Format("<{}> is not supported, it is read as a <div>", html.tag.c_str()));
                     }
                 }
-                CheckWidgetAttributes(htmlIndex, node.kind);
+                CheckWidgetAttributes(htmlIndex, node.kind, node.role, parent);
+                if ((node.role == TableRole::Header || node.role == TableRole::Row) && node.kind != WebKind::Group && node.kind != WebKind::Panel) {
+                    _report.AddOnce(kHtmlSource, html.line, "the header row and the row template of data-widget=\"table\" are plain elements that hold one element per column");
+                }
                 if (IsTextKind(node.kind)) {
                     GatherText(htmlIndex, node.text);
                     node.text = CollapseWhitespace(node.text);
@@ -2070,6 +2145,23 @@ namespace BECore {
                 }
                 if (_nodes[index].kind == WebKind::Windows) {
                     CheckPreview(index, html);
+                }
+                if (_nodes[index].kind == WebKind::Table) {
+                    CheckTableParts(index, html.line);
+                }
+            }
+
+            void CheckTableParts(int index, int line) {
+                const Vector<int>& parts = _nodes[index].children;
+                if (parts.size() != 2) {
+                    _report.AddOnce(kHtmlSource, line, Format("data-widget=\"table\" takes two elements, the header row and the row template, not {}: further ones are never shown", parts.size()));
+                }
+                if (parts.size() >= 2) {
+                    const size_t columns = _nodes[parts[0]].children.size();
+                    const size_t cells = _nodes[parts[1]].children.size();
+                    if (columns != cells) {
+                        _report.AddOnce(kHtmlSource, line, Format("the row template of data-widget=\"table\" has {} cells for the {} columns of the header row", cells, columns));
+                    }
                 }
             }
 
@@ -2133,8 +2225,9 @@ namespace BECore {
                 AddTransition(attrs, r, report);
                 // A panel takes clicks by itself; any other element does when it is a visible plate, and `pointer-events` decides when it is said.
                 // A button, a toggle, a slider and an input are interactive already, which is hit-testable, and a progress bar takes no input at all, so they are left alone
-                const bool defaultBlocks = node.kind == WebKind::Panel || node.kind == WebKind::Scroll || node.kind == WebKind::List;
-                const bool blocks = r.pointerEvents.value_or(defaultBlocks || hasFill);
+                const bool defaultBlocks = node.kind == WebKind::Panel || node.kind == WebKind::Scroll || node.kind == WebKind::List || node.kind == WebKind::Table;
+                // A table's pressable parts are hit-testable by their component: a fill says nothing, so a state rule that gives them one is not a change of it
+                const bool blocks = r.pointerEvents.value_or(defaultBlocks || (hasFill && !IsPressablePart(index)));
                 const bool ownsInput = node.kind == WebKind::Button || node.kind == WebKind::Toggle || node.kind == WebKind::Slider || node.kind == WebKind::Progress || node.kind == WebKind::Input;
                 if (!ownsInput && blocks != defaultBlocks) {
                     attrs.Set("blocksInput", blocks ? "true" : "false");
@@ -2176,6 +2269,13 @@ namespace BECore {
                     case WebKind::List:
                         AddBind(attrs, html);
                         DropListStack(attrs, report);
+                        break;
+                    case WebKind::Table:
+                        AddBind(attrs, html);
+                        AddAttribute(attrs, html, "data-sort", "sortBind");
+                        AddAttribute(attrs, html, "data-sort-action", "sortAction");
+                        AddAttribute(attrs, html, "data-select", "selectionBind");
+                        DropTableStack(attrs, report);
                         break;
                     case WebKind::Windows:
                         AddNumber(attrs, html, "data-dim-time", "dimFade", 0.0f);
@@ -2221,6 +2321,7 @@ namespace BECore {
                     case WebKind::Group:
                         break;
                 }
+                AddTablePart(index, styles, attrs, report);
                 AddScroll(attrs, r, node.kind, html.tag, report);
                 AddWidgetColors(attrs, r, node.kind, report);
                 AddFieldColors(attrs, r, node.kind, report);
@@ -2340,6 +2441,95 @@ namespace BECore {
                 }
             }
 
+            static void AddAttribute(Attrs& attrs, const UIHtmlNode& html, StringView attribute, StringView key) {
+                if (const String* text = html.FindAttribute(attribute)) {
+                    attrs.Set(key, *text);
+                }
+            }
+
+            /// A table and its two rows place their direct children themselves: of the stack of `display: flex` only `spacing` stays (the table's between rows, the header row's between columns)
+            static void DropTableStack(Attrs& attrs, UIWebReport* report) {
+                const String* align = attrs.Find("crossAlign");
+                if ((align != nullptr && *align != "Stretch") || attrs.Find("padding") != nullptr || attrs.Find("wrapChildren") != nullptr) {
+                    Note(report, "align-items, padding and flex-wrap do not apply to data-widget=\"table\", its header row or its row template: the table places their elements in its columns");
+                }
+                for (const StringView key : {"layout", "direction", "crossAlign", "padding", "wrapChildren"}) {
+                    attrs.Remove(key);
+                }
+            }
+
+            /// What the place of an element in a table adds to it or takes from it
+            void AddTablePart(int index, const Vector<DeclarationList>& styles, Attrs& attrs, UIWebReport* report) const {
+                const WebNode& node = _nodes[index];
+                const UIHtmlNode& html = _document.nodes[node.html];
+                if (node.role == TableRole::HeaderCell) {
+                    attrs.Set(kColumnKey, "");
+                    AddAttribute(attrs, html, "data-sort-key", kColumnFields[0].attribute);
+                    if (const String* resizable = html.FindAttribute("data-resizable"); resizable != nullptr && *resizable == "false") {
+                        attrs.Set(kColumnFields[1].attribute, *resizable);
+                    }
+                    return;
+                }
+                if (node.role == TableRole::RowCell) {
+                    DropCellSize(index, attrs, report);
+                    return;
+                }
+                if (node.role != TableRole::Header && node.role != TableRole::Row) {
+                    return;
+                }
+                // The `direction` of a stack is written for a sideways one only: without it the style asks for a column
+                if (attrs.Find("layout") != nullptr && attrs.Find("direction") == nullptr) {
+                    Note(report, "flex-direction: column does not apply to the header row or the row template of a table: their elements are its columns");
+                }
+                DropTableStack(attrs, report);
+                if (node.role == TableRole::Row) {
+                    const int header = _nodes[node.parent].children.front();
+                    const String* gap = attrs.Find("spacing");
+                    if (gap != nullptr && Resolve(styles[_nodes[header].html]).gap.value_or(0.0f) != Resolve(styles[node.html]).gap.value_or(0.0f)) {
+                        Note(report, "gap on the row template of a table is left out: the gap between columns is the header row's");
+                    }
+                    attrs.Remove("spacing");
+                    if (IsClickableRow(node.role, node.kind)) {
+                        AddRowClicker(attrs, html);
+                    }
+                }
+            }
+
+            /// A cell of a row is as wide as its column, so the sizes of its style say nothing; ones that differ from the header cell's are reported
+            void DropCellSize(int index, Attrs& attrs, UIWebReport* report) const {
+                const WebNode& row = _nodes[_nodes[index].parent];
+                const Vector<int>& columns = _nodes[_nodes[row.parent].children.front()].children;
+                const size_t column = static_cast<size_t>(std::find(row.children.begin(), row.children.end(), index) - row.children.begin());
+                for (const StringView key : kColumnSizeKeys) {
+                    const String* own = attrs.Find(key);
+                    if (own == nullptr) {
+                        continue;
+                    }
+                    // `report` is set for the base attributes only, and the header cells are built before the rows
+                    const String* header = report != nullptr && column < columns.size() ? _baseAttrs[columns[column]].Find(key) : nullptr;
+                    if (report != nullptr && (header == nullptr || *header != *own)) {
+                        Note(report, "width, flex, min-width and max-width of a column are its header cell's: those of a cell of the row template are left out");
+                    }
+                    attrs.Remove(key);
+                }
+            }
+
+            /// `data-action` and `data-value` of a row template: what picks a row (`value="$index"`)
+            static void AddRowClicker(Attrs& attrs, const UIHtmlNode& html) {
+                const String* action = html.FindAttribute("data-action");
+                if (action == nullptr) {
+                    action = html.FindAttribute("action");
+                }
+                if (action == nullptr) {
+                    return;
+                }
+                attrs.Set(kRowClickerKeys[0].attribute, *action);
+                AddAttribute(attrs, html, "data-value", kRowClickerKeys[1].attribute);
+                if (html.HasAttribute("disabled")) {
+                    attrs.Set(kRowClickerKeys[2].attribute, "true");
+                }
+            }
+
             /// `data-action`, or `action` as on a button
             static void AddAction(Attrs& attrs, const UIHtmlNode& html) {
                 const String* action = html.FindAttribute("data-action");
@@ -2406,7 +2596,7 @@ namespace BECore {
             /// The engine-only colors of the parts of the widgets and of the thumb of a scroll view; on any other element they are reported
             static void AddWidgetColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
                 const bool track = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress;
-                const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Scroll || kind == WebKind::List;
+                const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Scroll || kind == WebKind::List || kind == WebKind::Table;
                 if (r.trackColor) {
                     if (track) {
                         attrs.Set("trackColor", UIText::FormatColorRef(*r.trackColor));
@@ -2636,6 +2826,10 @@ namespace BECore {
             /// `overflow` and the `-be-scroll-*` properties. `scrollAxis` is set whatever the element became, so that a `@media` or a state rule that starts or stops the scrolling shows in the
             /// difference of the attributes and is reported; `Run` drops it from everything but a scroll view and a list before the output is written
             static void AddScroll(Attrs& attrs, const Resolved& r, WebKind kind, const String& tag, UIWebReport* report) {
+                if (kind == WebKind::Table) {
+                    AddTableScroll(attrs, r, report);
+                    return;
+                }
                 const OverflowMode x = r.overflowX.value_or(r.overflow);
                 const OverflowMode y = r.overflowY.value_or(r.overflow);
                 const bool list = kind == WebKind::List;
@@ -2665,6 +2859,19 @@ namespace BECore {
                 }
                 if (r.scrollSnap && *r.scrollSnap != UIScrollSnap::None) {
                     attrs.Set("snap", Format("{}", *r.scrollSnap));
+                }
+                if (r.scrollBar && *r.scrollBar != UIScrollBarMode::Auto) {
+                    attrs.Set("scrollBar", Format("{}", *r.scrollBar));
+                }
+            }
+
+            /// A table scrolls its columns and its rows by itself, so `overflow` says nothing to it; of the `-be-scroll-*` properties it has the bar
+            static void AddTableScroll(Attrs& attrs, const Resolved& r, UIWebReport* report) {
+                if (!r.sprite.empty()) {
+                    Note(report, "background-image is not drawn by data-widget=\"table\": put it on a <div> around it");
+                }
+                if (r.scrollSnap) {
+                    Note(report, "-be-scroll-snap does not apply to data-widget=\"table\": it does not snap");
                 }
                 if (r.scrollBar && *r.scrollBar != UIScrollBarMode::Auto) {
                     attrs.Set("scrollBar", Format("{}", *r.scrollBar));
@@ -2840,7 +3047,8 @@ namespace BECore {
                                 continue;
                             }
                             const WebKind kind = _nodes[i].kind;
-                            const bool buttonLike = kind == WebKind::Button || (kind == WebKind::Input && state != CascadeState::Checked);
+                            // The pressable parts of a table show their states as a button does: `:checked` is the sorted column and the chosen row
+                            const bool buttonLike = kind == WebKind::Button || IsPressablePart(static_cast<int>(i)) || (kind == WebKind::Input && state != CascadeState::Checked);
                             if (buttonLike && key == "color") {
                                 base.Set(colorKey, value);
                             } else if (buttonLike && key == "gradientColor") {
@@ -2936,6 +3144,21 @@ namespace BECore {
                 AddTransitionComponent(element, attrs);
                 AddDataComponent(element, attrs, "UIBadgeComponent", kBadgeKeys);
                 AddWindowButtonComponent(element, attrs);
+                AddColumnComponent(element, attrs);
+                AddDataComponent(element, attrs, "UIInputClicker", kRowClickerKeys);
+            }
+
+            static void AddColumnComponent(pugi::xml_node element, const Attrs& attrs) {
+                if (attrs.Find(kColumnKey) == nullptr) {
+                    return;
+                }
+                pugi::xml_node component = ComponentsOf(element).append_child("component");
+                component.append_attribute("type") = "UITableColumnComponent";
+                for (const ComponentKey& key : kColumnFields) {
+                    if (const String* value = attrs.Find(key.attribute)) {
+                        component.append_attribute(String(key.field).c_str()) = value->c_str();
+                    }
+                }
             }
 
             /// Goes where the `UITextComponent` is: on the element, or on the caption child

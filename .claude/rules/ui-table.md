@@ -44,6 +44,24 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; the rows are a virtual
 - **The table places the direct children of the header row and of each row**, whatever their `layout`: a cell gets its column's place and width and the row's height. Inside a cell layout works as everywhere. `padding` of the table, the header row and the row template moves no column.
 - The header row's height is its own `height`, a row's that of the template; the width of both is the table's, or that of the columns where they are wider.
 
+## In HTML
+
+```html
+<div data-widget="table" data-bind="scores" data-sort="scoreSort" data-sort-action="SortScores" data-select="scoreRow">
+  <div class="row"><span id="name" data-sort-key="name">Name</span><span id="score">Score</span></div>
+  <div id="Row" class="row" data-action="PickScore" data-value="$index"><span>{.name}</span><span>{.score}</span></div>
+</div>
+```
+```css
+.row { display: flex; gap: 1px; height: 48px }
+#score { width: 120px }
+```
+
+- **Every header cell gets a `UITableColumnComponent`**, so it is resizable unless it says `data-resizable="false"`; `data-sort-key` is its `sortKey`.
+- **`data-action` and `data-value` on the row template** are its clicker; give the template an `id` too, or `ui_click` cannot name a row.
+- `gap` of the table is between rows, of the header row between columns (as with any `gap`, under `display: flex`; one rule for both rows is the usual way). `width`, `flex`, `min-width`, `max-width` are read on header cells, `height` on the two rows.
+- A table scrolls by itself: `overflow` is not read. What it cannot follow (the stack's placement of cells, a column size only a row cell has) is reported (`ui-web.md`).
+
 ## Sort and selection
 
 The table holds neither: **it asks and shows, the app sorts and writes the variable** (`UI/CLAUDE.md`, widgets own no app state).
