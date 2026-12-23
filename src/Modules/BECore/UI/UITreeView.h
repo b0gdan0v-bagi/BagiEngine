@@ -4,8 +4,15 @@
 #include <BECore/UI/UITreeRows.h>
 #include <BECore/UI/UITreeSource.h>
 #include <BECore/UI/UITreeVariables.h>
+#include <BECore/Utils/PassKey.h>
+#include <SDL3/SDL_keycode.h>
 
 namespace BECore {
+
+    class UICanvasComponent;
+
+    /// How a choice changes the selection: the three of `UITreeSelect`, and the two a modified click asks for
+    CORE_ENUM(UITreeChoice, uint8_t, Only, Add, Remove, Toggle, Range)
 
     /**
      * @brief A tree of expandable rows: a `UIListView` over the visible nodes, one vertical column (`.claude/rules/ui-tree-view.md`).
@@ -29,6 +36,9 @@ namespace BECore {
 
         BE_REFLECT_FIELD float indent = kDefaultIndent;  ///< units per level, and the width of the gutter of the triangle
         BE_REFLECT_FIELD UIColor arrowColor;             ///< transparent: kArrowFallback
+        BE_REFLECT_FIELD PoolString selectionBind;       ///< the variable with the keys of the chosen nodes, space separated; empty: the source says
+        BE_REFLECT_FIELD PoolString selectAction;        ///< emitted with `key`, `+key` (added) or `-key` (removed) when a node is chosen
+        BE_REFLECT_FIELD bool multiSelect = false;       ///< a Ctrl or Cmd click toggles a node, a Shift click takes a range
 
         [[nodiscard]] UITreeView* AsTreeView() override {
             return this;
@@ -51,6 +61,25 @@ namespace BECore {
         /// row
         bool Reveal(PoolString node);
 
+        /**
+         * @brief Chooses @p node: tells the source, then emits `selectAction`, whose handler may destroy the canvas. Nothing for a disabled tree.
+         *
+         * With `multiSelect` off everything but `Remove` is `Only`. A `Range` runs over the rows from the node of the last choice that was no range: the source gets `Only` for that one and `Add`
+         * for the rest, the action names @p node alone. With no such row it is `Only`
+         */
+        void Select(PoolString node, UITreeChoice how);
+
+        /// Marks the shown rows `selected` as the data is now; the draw does it
+        void SyncState();
+
+        /**
+         * @brief A click ended on @p row, a shown row, at @p canvasX: left of the content of a node with children it toggles that node and does no more; elsewhere it chooses the node, a second
+         * click of a double one toggles it instead, and then the row does what a click on it does anyway
+         *
+         * @p clicks is the count SDL gives the event
+         */
+        void ClickRow(UIElement& row, float canvasX, SDL_Keymod mod, uint8_t clicks, PassKey<UICanvasComponent>);
+
         /// The visible nodes; row `i` is item `i` of the list
         [[nodiscard]] Span<const UITreeRow> GetRows() const {
             return _rows.GetRows();
@@ -61,6 +90,8 @@ namespace BECore {
 
         /// Takes in the nodes that changed and places them, with no layout of the canvas, then does what a list does
         [[nodiscard]] bool Poll() override;
+
+        void DrawSelf(IRenderer& renderer) override;
 
         /// The triangles, cut to the view, then the bar
         void DrawOverlay(IRenderer& renderer) override;
@@ -75,6 +106,8 @@ namespace BECore {
         [[nodiscard]] Rect GetItemContentArea(uint32_t index, const Rect& itemRect) const override;
         /// `arrowColor` as well (UIElement::ApplyTheme)
         void ApplyTheme(UIThemes& themes) override;
+        /// A row takes clicks
+        void OnItemMade(UIElement& item) override;
 
     private:
         [[nodiscard]] float GetIndentStep() const;
@@ -83,11 +116,21 @@ namespace BECore {
         /// @return true when the rows are others
         bool UpdateRows();
         void Refresh();
+        /// Whether @p node is chosen, by `selectionBind` or else by the source
+        [[nodiscard]] bool IsMarked(PoolString node);
+        /// Splits the text of `selectionBind` again when it is another
+        void ReadMarks();
         void DrawArrow(IRenderer& renderer, const Rect& gutter, bool expanded, const Color& color) const;
 
         IntrusivePtr<UITreeSource> _treeSource;  ///< the app's
         IntrusivePtr<UITreeVariables> _variables;
         UITreeRows _rows;
+        PoolString _anchor;          ///< where a range starts
+        PoolString _lastClicked;     ///< a double click is two clicks on one node
+        PoolString _marksBind;       ///< `selectionBind` as `_marks` was read
+        String _marksText;           ///< the value of that variable
+        Vector<StringView> _marks;   ///< the keys in `_marksText`, sorted
+        uint64_t _marksVersion = 0;  ///< of the variables at the last look
     };
 
 }  // namespace BECore

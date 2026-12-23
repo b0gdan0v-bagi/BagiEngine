@@ -277,6 +277,8 @@ namespace BECore {
         void AdvanceScrolls(double now);
         /// Ends the press of the left button: the element it began on when the release is on it too, else null
         [[nodiscard]] IntrusivePtr<UIElement> TakeClick(const SDL_MouseButtonEvent& event);
+        /// Hands a click on a row of a tree view to the tree. @return false when @p clicked is no such row
+        [[nodiscard]] bool ClickTreeRow(UIElement& clicked, const SDL_MouseButtonEvent& event);
         [[nodiscard]] bool ConsumeButtonUp(const SDL_MouseButtonEvent& event);
 
         UICanvasLayout _layout;

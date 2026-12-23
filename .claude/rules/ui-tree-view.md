@@ -13,9 +13,9 @@ paths:
 The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. A tree is a list of its visible rows, so the template, the pool, refresh and recycle of `ui-virtual-list.md` hold for it; `UITreeRows` is the pure model of those rows.
 
 ```xml
-<element type="UITreeView" name="Assets" bind="assets" indent="20" height="100%">
+<element type="UITreeView" name="Assets" bind="assets" selectionBind="assetSel" selectAction="PickAsset" multiSelect="true" indent="20" height="100%">
   <children>
-    <element type="UIElement" height="32" layout="Stack" direction="Horizontal">   <!-- the row template -->
+    <element type="UIElement" height="32" layout="Stack" direction="Horizontal" selectedColor="80,110,180,255">   <!-- the row template -->
       <children>
         <element type="UIElement" width="24" height="24"><components><component type="UIImageComponent" sprite="{.icon}"/></components></element>
         <element type="UIElement" flex="1" height="100%"><components><component type="UITextComponent" text="{.name}"/></components></element>
@@ -49,3 +49,11 @@ The variables have one version for all, so a change of any of them asks every le
 - The box of a row spans the view, whatever its depth. Its **children** are laid out right of `indent * (depth + 1)` units; a component on the template's own element is not indented, so what a row shows goes into children.
 - The triangle of a node with children stands in the last `indent` units of that space, right when collapsed and down when expanded, in `arrowColor` (a grey when transparent), cut to the view.
 - All rows have the template's size. A tree is one vertical column: `scrollAxis` and `wrapChildren` are not read. `spacing`, `padding`, `scrollBar` and `thumbColor` are the list's.
+
+## The pointer and the choice
+
+- A row takes clicks. A click left of the content of a node with children toggles it and does no more; a click elsewhere on the row chooses the node and then does what a click on the row does anyway, so a `UIInputClicker` of the template still acts. A second click of a double one toggles a node with children instead of choosing again. A button inside a row takes its own click, and a drag scrolls.
+- **The choice is the app's**, as for every widget. A row is marked `selected` from the variable `selectionBind` names (keys separated by spaces), else from `source->IsSelected`.
+- A choice calls `source->Select` and then emits `selectAction` once, with the value `key` (only this one), `+key` (add) or `-key` (remove): an app with no source keeps the set from these.
+- With `multiSelect`, Ctrl or Cmd toggles and Shift takes a range: the rows from the node of the last choice that was no range. The source is asked for each node of a range, the action names the clicked one alone, so an app that keeps the set itself has no range. A touch has no modifiers.
+- `UITreeView::Select(node, UITreeChoice)` chooses from code as a click does. A disabled tree neither chooses nor toggles.

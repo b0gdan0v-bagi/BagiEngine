@@ -425,6 +425,9 @@ namespace BECore::Tests {
                 tree->bind = "busyTree"_intern;
                 tree->indent = 33.5f;
                 tree->arrowColor = Paint(tokens, Color{75, 76, 77, 78});
+                tree->selectionBind = "busyTreeSel"_intern;
+                tree->selectAction = "BusyTreePick"_intern;
+                tree->multiSelect = true;
             } else if (auto* pages = element.Cast<UIPages>()) {
                 pages->bind = "busyTab"_intern;
             } else if (auto* group = element.Cast<UISegmented>()) {

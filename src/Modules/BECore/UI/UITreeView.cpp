@@ -2,10 +2,13 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Time/FrameWake.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
+#include <EASTL/sort.h>
+#include <Events/InputEvents.h>
 #include <Generated/UITreeView.gen.hpp>
 
 namespace BECore {
@@ -16,6 +19,8 @@ namespace BECore {
         }
         _treeSource = std::move(source);
         ForgetItems();  // the same key of another source is another node
+        _anchor = {};
+        _lastClicked = {};
         Refresh();
     }
 
@@ -46,6 +51,103 @@ namespace BECore {
         return true;
     }
 
+    void UITreeView::Select(PoolString node, UITreeChoice how) {
+        if (node.Empty() || IsDisabled()) {
+            return;
+        }
+        SyncSource();
+        if (!multiSelect && how != UITreeChoice::Remove) {
+            how = UITreeChoice::Only;
+        }
+        if (how == UITreeChoice::Toggle) {
+            how = IsMarked(node) ? UITreeChoice::Remove : UITreeChoice::Add;
+        }
+        Optional<uint32_t> from;
+        Optional<uint32_t> to;
+        if (how == UITreeChoice::Range) {
+            Refresh();
+            from = _anchor.Empty() ? Optional<uint32_t>{} : _rows.FindRow(_anchor);
+            to = _rows.FindRow(node);
+            if (!from || !to) {
+                how = UITreeChoice::Only;
+            }
+        }
+        UITreeSource& source = *_rows.GetSource();
+        if (how == UITreeChoice::Range) {
+            const Span<const UITreeRow> rows = _rows.GetRows();
+            source.Select(_anchor, UITreeSelect::Only);
+            for (uint32_t row = *from; row != *to;) {
+                row = *to > row ? row + 1 : row - 1;
+                source.Select(rows[row].key, UITreeSelect::Add);
+            }
+        } else {
+            _anchor = node;
+            source.Select(node, how == UITreeChoice::Only ? UITreeSelect::Only : how == UITreeChoice::Add ? UITreeSelect::Add : UITreeSelect::Remove);
+        }
+        WakeMainLoop();  // the marks are read at a draw, and code may choose with no event
+
+        if (selectAction.Empty()) {
+            return;
+        }
+        PoolString value = node;
+        if (how != UITreeChoice::Only) {
+            const String signedKey = Format("{}{}", how == UITreeChoice::Remove ? "-" : "+", node.ToStringView());
+            value = PoolString::Intern(StringView(signedKey));
+        }
+        // Last, and from copies: the handler may destroy the canvas
+        const PoolString action = selectAction;
+        InputEvents::ActionEvent::Emit(action, value);
+    }
+
+    void UITreeView::SyncState() {
+        const Span<const UITreeRow> rows = _rows.GetRows();
+        const Span<const IntrusivePtr<UIElement>> shown = GetShownChildren();
+        for (size_t i = 0; i < shown.size() && GetFirstShown() + i < rows.size(); ++i) {
+            shown[i]->selected = IsMarked(rows[GetFirstShown() + i].key);
+        }
+    }
+
+    void UITreeView::ClickRow(UIElement& row, float canvasX, SDL_Keymod mod, uint8_t clicks, PassKey<UICanvasComponent>) {
+        const Span<const UITreeRow> rows = _rows.GetRows();
+        const Span<const IntrusivePtr<UIElement>> shown = GetShownChildren();
+        size_t index = rows.size();
+        for (size_t i = 0; i < shown.size(); ++i) {
+            if (shown[i].Get() == &row) {
+                index = GetFirstShown() + i;
+            }
+        }
+        if (index >= rows.size()) {
+            row.OnClick();
+            return;
+        }
+        if (IsDisabled() || row.IsDisabled()) {
+            return;
+        }
+        const UITreeRow node = rows[index];
+        if (node.hasChildren && canvasX < GetItemContentArea(static_cast<uint32_t>(index), row.rect).x) {
+            _lastClicked = {};
+            SetExpanded(node.key, !node.expanded);
+            return;
+        }
+        UITreeChoice how = UITreeChoice::Only;
+        if (multiSelect && (mod & SDL_KMOD_SHIFT) != 0) {
+            how = UITreeChoice::Range;
+        } else if (multiSelect && (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0) {
+            how = UITreeChoice::Toggle;
+        }
+        const bool doubled = clicks == 2 && node.hasChildren && how == UITreeChoice::Only && node.key == _lastClicked;
+        _lastClicked = node.key;
+        const uint32_t stamp = row.recycleStamp;
+        if (doubled) {
+            SetExpanded(node.key, !node.expanded);
+        } else {
+            Select(node.key, how);
+        }
+        if (row.recycleStamp == stamp) {
+            row.OnClick();  // what a handler gave another node since keeps its click to itself
+        }
+    }
+
     Rect UITreeView::GetGutter(const Rect& row, uint32_t depth) const {
         const float step = GetIndentStep();
         return UIBounds::Bound(Rect{row.x + step * static_cast<float>(depth), row.y, step, row.h});
@@ -56,6 +158,11 @@ namespace BECore {
             Refresh();
         }
         return UIListView::Poll();
+    }
+
+    void UITreeView::DrawSelf(IRenderer& renderer) {
+        UIListView::DrawSelf(renderer);
+        SyncState();  // before the draw list reaches the rows
     }
 
     void UITreeView::DrawOverlay(IRenderer& renderer) {
@@ -110,6 +217,43 @@ namespace BECore {
     void UITreeView::ApplyTheme(UIThemes& themes) {
         UIListView::ApplyTheme(themes);
         themes.Resolve(arrowColor);
+    }
+
+    void UITreeView::OnItemMade(UIElement& item) {
+        item.interactive = true;
+    }
+
+    bool UITreeView::IsMarked(PoolString node) {
+        if (selectionBind.Empty()) {
+            const UITreeSource* source = _rows.GetSource();
+            return source && source->IsSelected(node);
+        }
+        ReadMarks();
+        return eastl::binary_search(_marks.begin(), _marks.end(), node.ToStringView());
+    }
+
+    void UITreeView::ReadMarks() {
+        const UIVars& variables = CoreManager::GetUIVars();
+        if (selectionBind == _marksBind && variables.GetVersion() == _marksVersion) {
+            return;
+        }
+        _marksVersion = variables.GetVersion();
+        const StringView text = variables.Get(selectionBind);
+        if (selectionBind == _marksBind && text == StringView(_marksText)) {
+            return;
+        }
+        _marksBind = selectionBind;
+        _marksText.assign(text.data(), text.size());
+        _marks.clear();
+        const StringView kept(_marksText);
+        for (size_t begin = 0; begin < kept.size();) {
+            const size_t end = std::min(kept.find(' ', begin), kept.size());
+            if (end > begin) {
+                _marks.push_back(kept.substr(begin, end - begin));
+            }
+            begin = end + 1;
+        }
+        eastl::sort(_marks.begin(), _marks.end());
     }
 
     float UITreeView::GetIndentStep() const {
