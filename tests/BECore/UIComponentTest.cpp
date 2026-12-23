@@ -17,6 +17,7 @@
 #include <BECore/UI/UIPreviewOverlay.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UISwitchComponent.h>
+#include <BECore/UI/UITableColumnComponent.h>
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITransitionComponent.h>
@@ -976,6 +977,40 @@ namespace BECore::Tests {
         for (const char* attribute : {"bind=", "action=", "placeholder=", "maxLength=", "filter=", "allowed=", "focusColor=\"@ring\""}) {
             EXPECT_NE(saved.find(attribute), String::npos) << attribute;
         }
+    }
+
+    TEST_F(UIComponentTest, TheTableColumnComponentComesFromAFileAndSavesBack) {
+        constexpr const char* xml =
+            R"(<root><element type="UIElement" name="score"><components><component type="UITableColumnComponent" sortKey="points" resizable="false"/></components></element></root>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(xml));
+        auto loaded = New<UIElement>();
+        ASSERT_TRUE(deserializer.BeginObject("element"));
+        loaded->Deserialize(deserializer);
+        deserializer.EndObject();
+        ASSERT_FALSE(deserializer.HasErrors());
+
+        const UITableColumnComponent* column = loaded->GetComponent<UITableColumnComponent>();
+        ASSERT_NE(column, nullptr);
+        EXPECT_EQ(column->sortKey, "points"_intern);
+        EXPECT_FALSE(column->resizable);
+        EXPECT_TRUE(loaded->IsInteractive()) << "a sortable column takes clicks";
+        const auto plain = New<UITableColumnComponent>();
+        EXPECT_TRUE(plain->MakesInteractive()) << "a column is resizable unless the file says no";
+        plain->resizable = false;
+        EXPECT_FALSE(plain->MakesInteractive());
+        EXPECT_FALSE(plain->GivesStateLook());
+
+        const String saved = ElementToXml(*loaded);
+        XmlDeserializer again;
+        ASSERT_TRUE(again.LoadFromString(StringView(saved)));
+        auto reloaded = New<UIElement>();
+        ASSERT_TRUE(again.BeginObject("element"));
+        reloaded->Deserialize(again);
+        again.EndObject();
+        EXPECT_FALSE(again.HasErrors());
+        EXPECT_STREQ(ElementToXml(*reloaded).c_str(), saved.c_str());
+        EXPECT_NE(saved.find("sortKey=\"points\""), String::npos) << saved.c_str();
     }
 
 }  // namespace BECore::Tests

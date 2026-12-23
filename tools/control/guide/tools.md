@@ -521,6 +521,7 @@ What the app played, the way to check a sound you cannot hear: `{backend?, voice
 The in-app UI of the active scene: `{scene, canvases, windows}` with the elements and the window stack, as of the last drawn frame.
 
 - An element has `rect`, `outputRect`, `text`, `action` and `disabled`; the layout `issues` come in the answer.
+- A table has `table.columns` (`name`, `width`, `resizable`, `sortKey`, `sort`: `asc` or `desc`); its header cells and row cells say their `column`, its rows their `index`, which `ui_click` takes. `drag_at` from just inside the right edge of a header cell resizes its column.
 
 ## ui_click
 <!-- keywords: ui_click, click a button, toggle, slider, press in the app -->

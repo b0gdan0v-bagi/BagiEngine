@@ -83,6 +83,7 @@ Each derives from `UIElement`, draws itself in `DrawSelf` in canvas units; `colo
 | `UIProgressBar` | `bind`, `minValue`, `maxValue`, track / fill colors, `partShape` | read-only fraction of the width; anything that is not a number in range is 0; takes no input. `partShape="Round"`: pill track and fill |
 | `UIScrollView` | `scrollAxis`, `snap`, `scrollBar`, `thumbColor` | content larger than the box, shown shifted along one axis (`ui-scroll.md`); `blocksInput` by default |
 | `UIListView` | `bind`, and those of `UIScrollView` | a list or a grid of many items, only those in view alive, made from its first child, the item template (`ui-virtual-list.md`) |
+| `UITable` | `bind`, and those of `UIScrollView` | a header row (first child) over virtual rows made from the row template (second child), the cells in the header's columns (`ui-table.md`) |
 
 - **A tooltip** is the text of a `UITooltipComponent`, shown by its canvas (`UITooltip`, not an element of the tree): a mouse resting on the button `kHoverDelay`, or a finger held on it `kLongPress`, which is then no click; it may hold `{#key}` and `{var}`. Give an icon-only button one so it says what it does.
 - **A choice panel**: one `UISegmented` per choice in a modal canvas started hidden (`visible="false" modal="true"`): a dim, a plate, a row per choice, an OK button; a HUD button opens it with `SetVisibleByName`. Its groups read the variables on the first draw after it is shown. Five values and up, or long words: a `UIDropdown`.
@@ -106,6 +107,7 @@ A button is no class but a set of components on one `UIElement` (`<components><c
 | `UIBadgeComponent` | `bind`, `kind` (`Dot`, `Count`), `color`, `textColor`, `size`, `offsetX`, `offsetY` | a dot or a count over its element and the subtree, counted from the variables under `bind` (`ui-tabs-badges.md`, "Badges") |
 | `UICounterComponent` | `bind`, `duration` | the `UITextComponent` beside it shows the number of the variable and rolls to a new one (`ui-tabs-badges.md`, "Counters") |
 | `UITextFieldComponent` | `bind`, `action`, `placeholder`, `maxLength`, `filter`, `allowed`, font and colours | a line a person types into; the one control that writes its bound variable (`ui-text-field.md`) |
+| `UITableColumnComponent` | `sortKey`, `resizable` | on a header cell of a `UITable`: a click asks for a sort, a triangle shows its direction, a drag of its right edge resizes the column (`ui-table.md`) |
 
 - **One component of each type per element:** `GetComponent<T>()` is the first, `AddComponent<T>()` returns the existing one, a second in a file is logged and dropped.
 - **Order:** the element draws its box, then its components in list order, then its children, then what a component draws over the subtree (`DrawOverSubtree`: a badge). `OnClick` / `OnPress` / `OnDrag` and `CheckContent` reach the components with the owner as the argument; a subclass that overrides them is unchanged. A component that uses a drag of one direction says so with `ClaimsDrag`, else a scroll view around it takes it (`ui-scroll.md`). One that keeps state about what its owner shows drops it in `OnRecycled` (`ui-virtual-list.md`).

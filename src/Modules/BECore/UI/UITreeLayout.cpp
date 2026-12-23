@@ -4,6 +4,7 @@
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIListView.h>
 #include <BECore/UI/UIScrollView.h>
+#include <BECore/UI/UITable.h>
 
 namespace BECore {
 
@@ -39,6 +40,14 @@ namespace BECore {
         void LayoutChildren(UIElement& parent, const Rect& contentBounds, const Rect& fullBounds, const UIRegionSet& regions, bool parentIsRoot) {
             if (parent.HasPopupChildren()) {
                 LayoutPopupChildren(parent, contentBounds, fullBounds, regions);
+                return;
+            }
+            if (UITable* table = parent.AsTable()) {
+                // The row template, and whatever else was authored past the header row, is never on the screen
+                for (size_t i = 1; i < table->children.size(); ++i) {
+                    ClearRects(*table->children[i]);
+                }
+                table->LayoutParts(contentBounds, fullBounds);
                 return;
             }
             if (UIListView* list = parent.AsListView()) {

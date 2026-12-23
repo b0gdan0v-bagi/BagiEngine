@@ -128,6 +128,25 @@ namespace BECore {
         BE_REFLECT_FIELD uint32_t shown = 0;
     };
 
+    /// A column of a table (`UITable`): `name` is its header cell's, `width` what the last layout found (0 for a hidden column and before a layout), `sort` "asc" or "desc" while `sortBind`
+    /// names `sortKey`
+    struct UITableColumnAnswer {
+        BE_CLASS(UITableColumnAnswer)
+
+        BE_REFLECT_FIELD PoolString name;
+        BE_REFLECT_FIELD bool resizable = false;
+        BE_REFLECT_FIELD Optional<PoolString> sort;
+        BE_REFLECT_FIELD Optional<PoolString> sortKey;
+        BE_REFLECT_FIELD double width = 0.0;
+    };
+
+    /// A table (`UITable`): a column per header cell, in their order
+    struct UITableAnswer {
+        BE_CLASS(UITableAnswer)
+
+        BE_REFLECT_FIELD ArenaVector<UITableColumnAnswer> columns;
+    };
+
     /**
      * @brief An element of `ui_tree` with its children.
      *
@@ -148,6 +167,8 @@ namespace BECore {
         /// The element has a rect and all of it is cut away by a scroll view above it
         BE_REFLECT_FIELD Optional<bool> clipped;
         BE_REFLECT_FIELD ArenaVector<UITreeElement> children;
+        /// Of a header cell and a row cell of a table: the `name` of its column
+        BE_REFLECT_FIELD Optional<PoolString> column;
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> components;
         BE_REFLECT_FIELD Optional<ArenaString> composition;
         BE_REFLECT_FIELD Optional<UICounterAnswer> counter;
@@ -179,6 +200,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<TextView> selectedValue;
         BE_REFLECT_FIELD Optional<double> sliderValue;
         BE_REFLECT_FIELD Optional<double> step;
+        /// Of a table alone
+        BE_REFLECT_FIELD Optional<UITableAnswer> table;
         BE_REFLECT_FIELD Optional<ArenaString> text;
         BE_REFLECT_FIELD Optional<TextView> tooltip;
         /// The element is at `kMaxElementDepth` and has children: they are left out

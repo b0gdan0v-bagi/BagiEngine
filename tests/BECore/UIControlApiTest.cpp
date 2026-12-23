@@ -71,6 +71,9 @@ namespace BECore::Tests {
         //   icon child CRightIcon and a caption child CRightCaption) and CGone (a disabled clicker); Mix (100, 200, 304 x 56, `uiApiMix`) holds a segment with a text and a clicker and one with the
         //   same parts under other names; CLevel (100, 300, 240 x 56, `uiApiCLevel`, action UIControlApiCLevel) is a dropdown of the composed options CEasy, CHard (icon child and caption child) and
         //   CLocked (a disabled clicker); CBelow (500, 500, 80 x 40) is a button the open list does not cover.
+        // "Table": 800 x 600 in window pixels. Scores is a UITable (100, 100, 300 x 200) over `uiApiScores`, sorted by `uiApiScoreSort`, its row picked by `uiApiScoreRow`: the header row (40 high)
+        //   has the columns name (200, sortable, resizable), score (150, sortable) and act (100), 450 in all; a row (40 high) is a clicker with the button Info in the first cell and Buy
+        //   in the third, which the table does not show until it is scrolled.
         // "Targets": 800 x 600 in window pixels. A canvas (layer 10) with the buttons Press (100, 100, 80 x 40) and Covered (450, 120, 80 x 40) between two scene targets: Back (layer 5,
         //   0, 0, 300 x 300) lies below the canvas and Press is on it; Front (layer 15, 480, 100, 200 x 100) lies above the canvas and Covered is under it.
         // "Empty": a scene without canvases.
@@ -710,6 +713,46 @@ namespace BECore::Tests {
                 </children>
               </element>
               <element type="UIPanel" name="reward" anchor="Center" width="200" height="100"/>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+)"
+                                           R"(  <scene type="Scene" name="Table"><nodes>
+    <node name="Hud"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UITable" name="Scores" bind="uiApiScores" sortBind="uiApiScoreSort" sortAction="UIControlApiSort" selectionBind="uiApiScoreRow" x="100" y="100" width="300" height="200">
+            <children>
+              <element type="UIElement" name="Header" height="40">
+                <children>
+                  <element type="UIElement" name="name" width="200"><components><component type="UITableColumnComponent" sortKey="name"/></components></element>
+                  <element type="UIElement" name="score" width="150"><components><component type="UITableColumnComponent" sortKey="score" resizable="false"/></components></element>
+                  <element type="UIElement" name="act" width="100"/>
+                </children>
+              </element>
+              <element type="UIElement" name="Row" height="40">
+                <components><component type="UIInputClicker" action="UIControlApiPick" value="$index"/></components>
+                <children>
+                  <element type="UIElement" name="Name">
+                    <children>
+                      <element type="UIElement" name="Info" x="150" y="0" width="40" height="30">
+                        <components><component type="UIInputClicker" action="UIControlApiInfo" value="$index"/></components>
+                      </element>
+                    </children>
+                  </element>
+                  <element type="UIElement" name="Score"><components><component type="UITextComponent" text="{.score}"/></components></element>
+                  <element type="UIElement" name="Act">
+                    <children>
+                      <element type="UIElement" name="Buy" x="10" y="0" width="60" height="30">
+                        <components><component type="UIInputClicker" action="UIControlApiBuy" value="$index"/></components>
+                      </element>
+                    </children>
+                  </element>
+                </children>
+              </element>
             </children>
           </element>
         </elements>
@@ -3555,6 +3598,166 @@ namespace BECore::Tests {
         const ControlReply typed = Call("ui_type", R"({"name":"Nick","index":1,"text":"Bo"})");
         EXPECT_EQ(StringMember(typed.Result(), "text"), "Bo") << typed.ErrorMessage().c_str();
         EXPECT_EQ(CoreManager::GetUIVars().Get("uiApiHeroes.1.nick"_intern), "Bo");
+    }
+
+    // ---- tables -----------------------------------------------------------------------------------------------------------
+
+    TEST_F(UIControlApiTest, ATreeShowsATableByItsColumnsAndEachCellSaysItsColumn) {
+        CoreManager::GetUIVars().Set("uiApiScores"_intern, 50);
+        Show("Table");
+
+        const ControlReply response = Call("ui_tree");
+        const JsonView scores = FindElement(FindCanvas(response.Result(), "Hud"), "Scores");
+
+        const JsonView columns = Member(Member(scores, "table"), "columns");
+        ASSERT_EQ(columns.Size(), 3u);
+        const char* const kNames[] = {"name", "score", "act"};
+        constexpr double kWidths[] = {200.0, 150.0, 100.0};
+        constexpr bool kResizable[] = {true, false, false};
+        size_t i = 0;
+        for (const JsonView column : columns.Items()) {
+            EXPECT_EQ(StringMember(column, "name"), kNames[i]);
+            EXPECT_DOUBLE_EQ(NumberMember(column, "width"), kWidths[i]);
+            EXPECT_EQ(BoolMember(column, "resizable"), kResizable[i]) << kNames[i];
+            EXPECT_EQ(Member(column, "sortKey").IsValid(), i < 2) << kNames[i];
+            EXPECT_FALSE(Member(column, "sort").IsValid()) << "no variable names it";
+            ++i;
+        }
+        EXPECT_FALSE(Member(scores, "column").IsValid());
+
+        const JsonView parts = Member(scores, "children");
+        ASSERT_EQ(parts.Size(), 2u) << "the header row and the rows, not the row template";
+        size_t part = 0;
+        for (const JsonView child : parts.Items()) {
+            if (part++ == 0) {
+                EXPECT_EQ(StringMember(FindElement(child, "score"), "column"), "score");
+                continue;
+            }
+            EXPECT_EQ(NumberMember(Member(child, "list"), "count"), 50.0);
+            double index = 0.0;
+            for (const JsonView row : Member(child, "children").Items()) {
+                EXPECT_EQ(NumberMember(row, "index"), index++);
+                EXPECT_EQ(StringMember(FindElement(row, "Name"), "column"), "name");
+                EXPECT_EQ(StringMember(FindElement(row, "Act"), "column"), "act");
+                EXPECT_FALSE(Member(FindElement(row, "Buy"), "column").IsValid()) << "only the cells";
+                EXPECT_FALSE(Member(row, "column").IsValid());
+            }
+            EXPECT_GT(index, 0.0);
+        }
+    }
+
+    TEST_F(UIControlApiTest, TheSortAndTheSelectionOfATableFollowTheVariablesWithNoDraw) {
+        CoreManager::GetUIVars().Set("uiApiScores"_intern, 5);
+        Show("Table");
+
+        struct Sorted {
+            const char* sorted;
+            const char* order;
+            int picked;
+        };
+        for (const auto& [sorted, order, picked] : {Sorted{"-score", "desc", 2}, Sorted{"score", "asc", 1}}) {
+            CoreManager::GetUIVars().Set("uiApiScoreSort"_intern, sorted);
+            CoreManager::GetUIVars().Set("uiApiScoreRow"_intern, picked);
+
+            const ControlReply response = Call("ui_tree");
+            const JsonView scores = FindElement(FindCanvas(response.Result(), "Hud"), "Scores");
+
+            for (const JsonView column : Member(Member(scores, "table"), "columns").Items()) {
+                EXPECT_EQ(Member(column, "sort").IsValid(), StringMember(column, "name") == "score") << sorted;
+                if (StringMember(column, "name") == "score") {
+                    EXPECT_EQ(StringMember(column, "sort"), order);
+                }
+            }
+            EXPECT_TRUE(BoolMember(FindElement(scores, "score"), "selected")) << "a header cell with no clicker says it too";
+            EXPECT_FALSE(BoolMember(FindElement(scores, "name"), "selected"));
+            EXPECT_FALSE(Member(FindElement(scores, "act"), "selected").IsValid()) << "not sortable";
+            for (const JsonView part : Member(scores, "children").Items()) {
+                if (!Member(part, "list").IsValid()) {
+                    continue;
+                }
+                for (const JsonView row : Member(part, "children").Items()) {
+                    EXPECT_EQ(BoolMember(row, "selected"), NumberMember(row, "index") == picked) << sorted;
+                }
+            }
+        }
+    }
+
+    TEST_F(UIControlApiTest, UiClickPressesInsideARowOfATableByItsIndexAndAHeaderCellByItsName) {
+        CoreManager::GetUIVars().Set("uiApiScores"_intern, 50);
+        Recorder recorder;
+        Show("Table");
+
+        const ControlReply info = Call("ui_click", Click("Info", R"("index":2)"));
+        EXPECT_EQ(StringMember(info.Result(), "action"), "UIControlApiInfo") << info.ErrorMessage().c_str();
+        EXPECT_EQ(StringMember(info.Result(), "value"), "2");
+
+        const ControlReply row = Call("ui_click", Click("Row", R"("index":1)"));
+        EXPECT_EQ(StringMember(row.Result(), "action"), "UIControlApiPick") << row.ErrorMessage().c_str();
+        EXPECT_EQ(StringMember(row.Result(), "value"), "1");
+
+        const ControlReply header = Call("ui_click", Click("name"));
+        ASSERT_TRUE(header.IsOk()) << header.ErrorMessage();
+        EXPECT_EQ(recorder.Count("UIControlApiSort"), 1);
+        EXPECT_EQ(recorder.LastValue(), "name");
+    }
+
+    TEST_F(UIControlApiTest, AMessageAboutTheRowsOfATableNamesTheTable) {
+        CoreManager::GetUIVars().Set("uiApiScores"_intern, 50);
+        Recorder recorder;
+        Show("Table");
+
+        const ControlReply aside = Call("ui_click", Click("Buy", R"("index":1)"));
+        EXPECT_EQ(aside.ErrorCode(), "not_clickable");
+        EXPECT_NE(aside.ErrorMessage().find("scroll view 'Scores'"), String::npos) << "the column is scrolled out: " << aside.ErrorMessage().c_str();
+
+        const ControlReply below = Call("ui_click", Click("Info", R"("index":30)"));
+        EXPECT_EQ(below.ErrorCode(), "not_clickable");
+        EXPECT_NE(below.ErrorMessage().find("list 'Scores'"), String::npos) << below.ErrorMessage().c_str();
+
+        Canvas("Table", "Hud")->GetRoot().FindByName("Scores"_intern)->AsScrollView()->scrollBar = UIScrollBarMode::Always;
+        Canvas("Table", "Hud")->Invalidate();  // the rows take the bar's mode from the table at layout
+        Show("Table");
+        const ControlReply onTheBar = Call("ui_click", Click("Row", R"("index":0,"at":1)"));
+        EXPECT_NE(onTheBar.ErrorMessage().find("bar of the scroll view 'Scores'"), String::npos) << onTheBar.ErrorMessage().c_str();
+        EXPECT_EQ(recorder.Total(), 0u);
+    }
+
+    TEST_F(UIControlApiTest, DragAtOnTheEdgeOfAHeaderCellResizesTheColumn) {
+        RegisterInputControl(_service);
+        CoreManager::GetUIVars().Set("uiApiScores"_intern, 5);
+        Recorder recorder;
+        Show("Table");
+
+        const ControlReply before = Call("ui_tree");
+        const JsonView cell = Member(FindElement(FindCanvas(before.Result(), "Hud"), "name"), "outputRect");
+        const double edge = NumberMember(cell, "x") + NumberMember(cell, "w") - 2.0;
+        const double middle = NumberMember(cell, "y") + NumberMember(cell, "h") / 2.0;
+
+        ASSERT_TRUE(Call("drag_at", Format(R"({{"x":{},"y":{},"toX":{},"toY":{}}})", edge, middle, edge - 60.0, middle)).IsOk());
+        _manager->DrawAll();
+
+        const ControlReply after = Call("ui_tree");
+        const JsonView scores = FindElement(FindCanvas(after.Result(), "Hud"), "Scores");
+        for (const JsonView column : Member(Member(scores, "table"), "columns").Items()) {
+            if (StringMember(column, "name") == "name") {
+                EXPECT_DOUBLE_EQ(NumberMember(column, "width"), 140.0);
+            }
+        }
+        EXPECT_EQ(recorder.Count("UIControlApiSort"), 0) << "a resize is no click";
+    }
+
+    TEST_F(UIControlApiTest, ATableThatWasNeverDrawnHasItsHeaderRowAndColumnsInTheTree) {
+        _manager->SetActiveScene("Table"_intern);
+
+        const ControlReply response = Call("ui_tree");
+        const JsonView scores = FindElement(FindCanvas(response.Result(), "Hud"), "Scores");
+
+        EXPECT_EQ(StringMember(FindElement(scores, "act"), "column"), "act");
+        const JsonView columns = Member(Member(scores, "table"), "columns");
+        ASSERT_EQ(columns.Size(), 3u);
+        for (const JsonView column : columns.Items()) {
+            EXPECT_DOUBLE_EQ(NumberMember(column, "width"), 0.0);
+        }
     }
 
 }  // namespace BECore::Tests

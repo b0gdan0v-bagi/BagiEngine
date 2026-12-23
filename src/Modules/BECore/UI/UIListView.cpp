@@ -21,17 +21,17 @@ namespace BECore {
 
         /**
          * Gives @p item the active style of @p from, the element of the template it copies. `style.visible` of the item (what a source writes) stands where no variant changed the
-         * template's. @return whether an element of the subtree became visible or hidden
+         * template's. One that is not @p allowed is hidden whatever they say, and @p allowsChild says it of each direct child. @return whether an element of the subtree became visible or hidden
          */
-        bool ApplyTemplate(const UIElement& from, UIElement& item) {
+        bool ApplyTemplate(const UIElement& from, UIElement& item, bool allowed, FunctionRef<bool(size_t)> allowsChild) {
             const bool decidedByVariant = from.active.visible != from.style.visible;
-            const bool visible = decidedByVariant ? from.active.visible : item.style.visible;
+            const bool visible = allowed && (decidedByVariant ? from.active.visible : item.style.visible);
             bool changed = item.active.visible != visible;
             item.active = from.active;
             item.active.visible = visible;
             const size_t count = std::min(from.children.size(), item.children.size());
             for (size_t i = 0; i < count; ++i) {
-                changed = ApplyTemplate(*from.children[i], *item.children[i]) || changed;
+                changed = ApplyTemplate(*from.children[i], *item.children[i], allowsChild(i), [](size_t) { return true; }) || changed;
             }
             return changed;
         }
@@ -342,7 +342,7 @@ namespace BECore {
             const Rect target = GetItemRect(index);
             if (layoutAll || bound) {
                 item.rect = target;
-                UITreeLayout::LayoutSubtree(item, _contentBounds, _fullBounds);
+                LayoutItemContent(item, _contentBounds, _fullBounds);
                 LockSubtree(item, inputLocked);
             } else if (item.rect != Rect{}) {
                 // From where its index is, so no error adds up however far a list scrolls
@@ -359,9 +359,13 @@ namespace BECore {
         if (_source) {
             _source->BindItem(index, item);
         }
-        if (itemTemplate && ApplyTemplate(*itemTemplate, item)) {
+        if (itemTemplate && ApplyTemplate(*itemTemplate, item, true, [this](size_t child) { return ShowsItemPart(child); })) {
             ++_drawListRevision;
         }
+    }
+
+    void UIListView::LayoutItemContent(UIElement& item, const Rect& contentBounds, const Rect& fullBounds) {
+        UITreeLayout::LayoutSubtree(item, contentBounds, fullBounds);
     }
 
 }  // namespace BECore

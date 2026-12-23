@@ -63,8 +63,13 @@ namespace BECore {
      * show the item (the message says which it shows: turn `wheel_at` over it, `step`, ask again), `not_found` when no such list has that many items. Without "index" a name that every item
      * has takes the first clickable one in index order. `ui_type` refuses "index" without "name".
      *
+     * **Tables** (`UITable`). A table adds "table": {"columns": [{"name", "width", "resizable", "sortKey"?, "sort"?: "asc" or "desc"}]}, a column per header cell: "width" as of the last layout (0
+     * for a hidden column), "sort" the column `sortBind` names now. Its children are the header row and, as a list, the rows, each with "index"; a header cell and a row cell say "column", the
+     * name of theirs. A sortable header cell and, with a `selectionBind`, a row say "selected" whether or not they have a clicker. `ui_click` with "index" presses inside that row as in an item
+     * of a list, without it a header cell; a message about the rows names the table. A column is resized by `drag_at` from just inside the right edge of its header cell.
+     *
      * `selected` and `selectedValue` are those of **this moment**: `ui_tree` calls `UISegmented::SyncChildren()` on every group before it describes the
-     * segments, so a variable that the game set since the last draw is already in the answer (the rects are still those of the last draw). So are `checked`,
+     * segments, and `UITable::SyncState()` on every table, so a variable that the game set since the last draw is already in the answer (the rects are still those of the last draw). So are `checked`,
      * `value` and `fraction` of the toggle, the slider and the progress bar: they read the variable when asked, no draw or `Sync` call is needed.
      *
      * `ui_click` presses the left mouse button on the middle (or at "at") of the first visible, interactive element of that name (in the scene's node order, or only on

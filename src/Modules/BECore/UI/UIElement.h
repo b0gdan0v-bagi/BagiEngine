@@ -15,6 +15,7 @@ namespace BECore {
     class UIListView;
     class UIPages;
     class UIScrollView;
+    class UITable;
     class UIThemes;
     class UIWindowLayer;
 
@@ -30,7 +31,7 @@ namespace BECore {
 
     /**
      * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, pages, dropdown, progress bar, scroll view, virtual
-     * list) derive from it; a text, a picture, a button, a toggle and a slider are an element with components.
+     * list, table) derive from it; a text, a picture, a button, a toggle and a slider are an element with components.
      *
      * `style` is what was authored. `active` is what is in effect after the variants of the canvas matched (UIVariants::Apply): layout reads
      * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
@@ -112,9 +113,14 @@ namespace BECore {
             return nullptr;
         }
 
+        /// This element when it is a table (UITable), else null
+        [[nodiscard]] virtual UITable* AsTable() {
+            return nullptr;
+        }
+
         /**
-         * @brief The children of the live tree, those that are laid out, drawn, hit and looked for on the screen: `children`, but for a list (UIListView) its items, which are no part of the
-         * authored tree. **A walk of the screen reads this. A walk of what was authored** (save, variants, `FindByName`, prefab overrides, file documents, editor tools) **reads `children`.**
+         * @brief The children on the screen: `children`, but for a list (UIListView) its items and for a table (UITable) its header row and a body it makes. Items and body are no part of the authored
+         * tree. **A walk of the screen reads this. A walk of what was authored** (save, variants, `FindByName`, prefab overrides, file documents, editor tools) **reads `children`.**
          */
         [[nodiscard]] virtual Span<const IntrusivePtr<UIElement>> GetShownChildren() const {
             return {children.data(), children.size()};

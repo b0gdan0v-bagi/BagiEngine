@@ -71,7 +71,7 @@ namespace BECore {
 
     Pair<float, float> UIScrollView::MeasureThumb() const {
         const float track = _viewExtent - 2.0f * kThumbMargin;
-        if (scrollBar == UIScrollBarMode::Never || GetMaxOffset() <= 0.0f || rect.IsEmpty() || track <= 0.0f) {
+        if (scrollBar == UIScrollBarMode::Never || GetMaxOffset() <= 0.0f || GetBarArea().IsEmpty() || track <= 0.0f) {
             return {0.0f, 0.0f};
         }
         const float share = track * (_viewExtent / _contentExtent);
@@ -83,10 +83,11 @@ namespace BECore {
         if (length <= 0.0f) {
             return {};
         }
+        const Rect area = GetBarArea();
         // Past an end the thumb stays at it
         const float along = kThumbMargin + (track - length) * std::clamp(GetOffset() / GetMaxOffset(), 0.0f, 1.0f);
-        return UIBounds::Bound(IsVertical() ? Rect{rect.x + rect.w - kThumbMargin - kThumbThickness, rect.y + along, kThumbThickness, length}
-                                            : Rect{rect.x + along, rect.y + rect.h - kThumbMargin - kThumbThickness, length, kThumbThickness});
+        return UIBounds::Bound(IsVertical() ? Rect{area.x + area.w - kThumbMargin - kThumbThickness, area.y + along, kThumbThickness, length}
+                                            : Rect{area.x + along, area.y + area.h - kThumbMargin - kThumbThickness, length, kThumbThickness});
     }
 
     float UIScrollView::GetThumbOpacity() const {
@@ -100,9 +101,10 @@ namespace BECore {
         if (GetThumbOpacity() <= 0.0f) {
             return false;
         }
-        const float left = IsVertical() ? rect.x + rect.w - kThumbStripWidth : rect.x;
-        const float top = IsVertical() ? rect.y : rect.y + rect.h - kThumbStripWidth;
-        return x >= std::max(left, rect.x) && x < rect.x + rect.w && y >= std::max(top, rect.y) && y < rect.y + rect.h;
+        const Rect area = GetBarArea();
+        const float left = IsVertical() ? area.x + area.w - kThumbStripWidth : area.x;
+        const float top = IsVertical() ? area.y : area.y + area.h - kThumbStripWidth;
+        return x >= std::max(left, area.x) && x < area.x + area.w && y >= std::max(top, area.y) && y < area.y + area.h;
     }
 
     void UIScrollView::BeginThumbDrag() {
