@@ -20,7 +20,7 @@ import arena_project
 import arena_schema
 import arena_seeds
 import arena_tasks
-from arena_api import ArenaError, Call, Cell, Cells, Entry, Kind, Range, Refused, Table
+from arena_api import ArenaError, Call, Case, Cell, Cells, Entry, Kind, Range, Refused, Table
 
 RUN_FORMAT = "arena-run"
 RUN_VERSION = 1
@@ -73,7 +73,7 @@ class Control:
         return False
 
     def played(self, context: Context, pairs: int, seconds: float) -> None:
-        """A portion of `pairs` participant x seed pairs was played in `seconds` and kept; never one the journal answers."""
+        """A portion of `pairs` participant x seed (or case) pairs was played in `seconds` and kept; never one the journal answers."""
 
 
 def _digest(path: Path) -> str:
@@ -247,7 +247,7 @@ def _decoded(record: dict) -> tuple[str, Cells]:
         return {name: Cell(**cell) for name, cell in held.items()}
 
     cells = Cells(Entry(metrics(one["own"]), None if one["paired"] is None else metrics(one["paired"])) for one in record["cells"])
-    cells.check(tuple(portion["participants"]))
+    cells.check(tuple(portion["participants"]), case="case" in portion)
     return key, cells
 
 
@@ -293,10 +293,15 @@ class Journal:
 # Executing a run
 
 
+def _check_participants(participants) -> None:
+    if isinstance(participants, str) or not participants or not all(isinstance(name, str) for name in participants):
+        raise ArenaError(f"the participants of a portion must be a list of names, not {participants!r}")
+
+
 class Context:
     """What a kind runs in. `task` is the task's object, `portion_cells` the participant x seed pairs of a portion, `scale`
-    the run's. `current_stage`, `current_tables`, `progress`, `remaining` and `unit`, that of the speed, are what the run
-    shows of itself."""
+    the run's, `has_cases` true for a kind that plays cases. `current_stage`, `current_tables`, `progress`, `remaining` and
+    `unit`, that of the speed, are what the run shows of itself."""
 
     def __init__(self, folder: Path, info: dict, adapter: arena_api.Arena, kind: Kind, control: Control):
         self.folder = folder
@@ -318,7 +323,14 @@ class Context:
         self._journal = Journal(folder / JOURNAL_FILE)
         self._asked: set[str] = set()
         self._pairs_asked = 0
-        self._work = kind.work(self.task, [self.range(held.name) for held in self._ranges])
+        self._cases = list(kind.cases(self.task))
+        self.has_cases = bool(self._cases)
+        if self.has_cases:
+            self.unit = "cases/s"
+            # The share of the cases this run plays, so that a rehearsal's progress reaches 1.
+            self._work = kind.work(self.task, []) * len(self.cases()) // len(self._cases)
+        else:
+            self._work = kind.work(self.task, [self.range(held.name) for held in self._ranges])
 
     @property
     def progress(self) -> float:
@@ -329,7 +341,7 @@ class Context:
 
     @property
     def remaining(self) -> int:
-        """The participant x seed pairs of the kind's work that have not been asked for."""
+        """The participant x seed (or case) pairs of the kind's work that have not been asked for."""
         return max(0, self._work - self._pairs_asked)
 
     def range(self, name: str) -> Range:
@@ -342,29 +354,53 @@ class Context:
             return found
         return dataclasses.replace(found, first=found.first + self._info["scaleShift"], seeds=max(2, round(found.seeds * self.scale)))
 
+    def cases(self) -> list[Case]:
+        """The cases this run plays: the task's, or for a scaled run fewer of them, spread evenly over the task's order."""
+        count = len(self._cases)
+        if self.scale >= 1 or not count:
+            return list(self._cases)
+        kept = max(1, round(count * self.scale))
+        return [self._cases[index * count // kept] for index in range(kept)]
+
     def play(self, participants, first: int, seeds: int, others: str | None = None, fields: dict | None = None) -> Cells:
         """The cells of one portion: from the journal when the run has played it, else from the program. `fields` are the
         range's fields of the game."""
         try:
-            if isinstance(participants, str) or not participants or not all(isinstance(name, str) for name in participants):
-                raise ArenaError(f"the participants of a portion must be a list of names, not {participants!r}")
+            _check_participants(participants)
             if type(first) is not int or type(seeds) is not int or first < 0 or seeds < 1:
                 raise ArenaError(f"a portion needs a first seed of at least 0 and at least 1 seed, not {first!r} and {seeds!r}")
             if others is not None and not isinstance(others, str):
                 raise ArenaError(f"'others' of a portion must be a string or None, not {others!r}")
-            # Through JSON, so the adapter gets the same values the journal's key is made of.
-            portion = json.loads(json.dumps({"participants": list(participants), "first": first, "seeds": seeds, "others": others,
-                                             "fields": {**self._task_fields, **(fields or {})}}, allow_nan=False))
-            key = portion_key(portion)
-            cells = self._journal.get(key)
-            if cells is None:
-                cells = self._play_new(portion)
+            key, cells = self._answer({"participants": list(participants), "first": first, "seeds": seeds, "others": others,
+                                       "fields": {**self._task_fields, **(fields or {})}})
         except Exception as error:
             raise _PortionFailed(f"the portion of {seeds} seeds from {first}: {_described(error)}") from error
+        self._count(key, len(participants) * seeds)
+        return cells
+
+    def play_case(self, participants, case: Case, fields: dict | None = None) -> Cells:
+        """The cells of one case, like `play`'s; no seed is claimed for it. `fields` are the game's fields of the case."""
+        try:
+            _check_participants(participants)
+            key, cells = self._answer({"participants": list(participants), "case": {"name": case.name, "params": case.params},
+                                       "fields": {**self._task_fields, **(fields or {})}})
+        except Exception as error:
+            raise _PortionFailed(f"the portion of the case '{getattr(case, 'name', case)}': {_described(error)}") from error
+        self._count(key, len(participants))
+        return cells
+
+    def _answer(self, portion: dict) -> tuple[str, Cells]:
+        """The portion's key and its cells, from the journal or played now."""
+        # Through JSON, so the adapter gets the same values the journal's key is made of.
+        portion = json.loads(json.dumps(portion, allow_nan=False))
+        key = portion_key(portion)
+        cells = self._journal.get(key)
+        return key, self._play_new(portion) if cells is None else cells
+
+    def _count(self, key: str, pairs: int) -> None:
         if key not in self._asked:
             self._asked.add(key)
-            self._pairs_asked += len(participants) * seeds
-        return cells
+            self._pairs_asked += pairs
 
     def _claim(self, first: int, seeds: int) -> None:
         if self.scale >= 1:
@@ -375,10 +411,17 @@ class Context:
 
     def _play_new(self, portion: dict) -> Cells:
         threads = self._control.before_portion()
-        first, seeds = portion["first"], portion["seeds"]
-        self._claim(first, seeds)
+        participants = tuple(portion["participants"])
+        case = Case(**portion["case"]) if "case" in portion else None
+        if case is None:
+            first, seeds, others = portion["first"], portion["seeds"], portion["others"]
+            self._claim(first, seeds)
+            asked, played_on = seeds, f"{seeds} seeds from {first}"
+        else:
+            first, seeds, others = 0, 0, None
+            asked, played_on = 1, f"the case '{case.name}'"
         root = self.folder / FILES_DIR
-        call = Call(tuple(portion["participants"]), first, seeds, portion["others"], threads, portion["fields"], root)
+        call = Call(participants, first, seeds, others, threads, portion["fields"], root, case)
         argv = arena_project.program_argv(root / self._info["program"], self._adapter.command(call))
         started = time.monotonic()
         finished = arena_host.run_portion(argv, root, self._control.stop_requested)
@@ -393,12 +436,12 @@ class Context:
             cells = self._adapter.read(call, finished.output.decode("utf-8"))
             if not isinstance(cells, Cells):
                 raise ArenaError(f"read() returned {type(cells).__name__}, not Cells")
-            cells.check(call.participants)
+            cells.check(participants, case is not None)
         except Exception as error:
             raise ArenaError(f"the answer of the program cannot be read: {_described(error)}{said}") from error
         cells = self._journal.append(portion, cells, seconds, threads)
-        self.log(f"played {','.join(call.participants)} on {seeds} seeds from {first} in {seconds:.1f} s")
-        self._control.played(self, len(call.participants) * seeds, seconds)
+        self.log(f"played {','.join(participants)} on {played_on} in {seconds:.1f} s")
+        self._control.played(self, len(participants) * asked, seconds)
         return cells
 
     def stage(self, name: str, index: int, count: int) -> None:
