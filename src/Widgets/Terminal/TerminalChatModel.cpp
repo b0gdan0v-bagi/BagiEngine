@@ -10,6 +10,7 @@
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Terminal/PtyProcess.h>
 #include <Widgets/Terminal/TerminalInsert.h>
@@ -22,6 +23,7 @@ namespace BECore {
 
         constexpr StringView kNoClientText = "This chat has no MCP client (it has not begun), so it made no calls";
         constexpr StringView kNothingToRevertText = "Nothing to revert now: the newest step of the open scene's history is not this chat's agent's (use Undo or the History panel)";
+        constexpr StringView kOpenGroupText = "The agent's step is not closed yet: try again in a few seconds";
         constexpr StringView kNoNodeText = "No node selected: select one in the Scene Editor first";
         constexpr StringView kNoAssetText = "No asset selected: select one in the Asset Browser first";
         constexpr StringView kNoTodoPanelText = "This editor has no Todo panel";
@@ -302,11 +304,12 @@ namespace BECore {
         _view.canRevert = FindRevertableSteps(CoreManager::GetSceneEditHistory(), scene, chat.clientName) > 0;
     }
 
-    // Asked each frame (no event says the selection moved); `GetInspected` copies a few fields and allocates nothing
+    // Asked each frame (no event says the selection moved); `GetInspected` copies a few fields and allocates nothing. Attached to a program it describes that
+    // program's node, while `InsertNode` reads the local selection, which is dropped then
     void TerminalChatModel::SyncCanInsert(const TerminalChatView& chat) {
         const bool running = chat.phase == TerminalSessionPhase::Running;
         bool node = false;
-        if (running) {
+        if (running && RemoteSessionRegistry::GetInstance().GetRemote() == nullptr) {
             const ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
             node = host != nullptr && host->GetInspected().hasSelection;
         }
@@ -331,7 +334,7 @@ namespace BECore {
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
         const size_t count = FindRevertableSteps(history, scene, _view.clientText);
         if (count == 0 || !RevertClientSteps(history, *scene, count)) {
-            EditorToastEvent::Emit(ToastLevel::Warning, kNothingToRevertText);
+            EditorToastEvent::Emit(ToastLevel::Warning, history.GetOpenGroup() != nullptr ? kOpenGroupText : kNothingToRevertText);
             return;
         }
         EditorToastEvent::Emit(ToastLevel::Info, Format("Reverted what {} did: {} step(s)", _view.clientText, count));
