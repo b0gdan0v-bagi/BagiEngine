@@ -25,6 +25,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 | A tree of expandable rows (`UITreeView`) | `.claude/rules/ui-tree-view.md` |
 | Tabs with pages (`UIPages`), badges, counters | `.claude/rules/ui-tabs-badges.md` |
 | Windows over windows and pop-ups (`UIWindows`, `UIWindowLayer`) | `.claude/rules/ui-windows.md` |
+| A chart (`UIChartData`, `UIChartComponent`) | `.claude/rules/ui-charts.md` |
 
 ## Rules
 

@@ -38,6 +38,12 @@ namespace BECore::Tests {
         /// How far the ink of a line or a mark of the default width may reach past the place of its point
         constexpr float kInk = 4.0f;
 
+        struct PlacedText {
+            UIChartTextRole role;
+            String text;
+            Rect area;
+        };
+
         bool SameHue(const Color& a, const Color& b) {
             return a.r == b.r && a.g == b.g && a.b == b.b;
         }
@@ -83,6 +89,39 @@ namespace BECore::Tests {
 
         size_t RectCount() const {
             return static_cast<size_t>(std::count_if(_renderer->calls.begin(), _renderer->calls.end(), [](const DrawCall& call) { return call.kind == DrawKind::Rect; }));
+        }
+
+        Vector<PlacedText> Texts() {
+            Vector<PlacedText> found;
+            Chart().ForEachText([&found](UIChartTextRole role, StringView text, const Rect& area) { found.push_back({role, String(text.data(), text.size()), area}); });
+            return found;
+        }
+
+        Vector<String> TextsOf(UIChartTextRole role) {
+            Vector<String> found;
+            for (const PlacedText& shown : Texts()) {
+                if (shown.role == role) {
+                    found.push_back(shown.text);
+                }
+            }
+            return found;
+        }
+
+        /// No text lies on another, out of the element or in the plot
+        void ExpectTextsApart() {
+            const Vector<PlacedText> texts = Texts();
+            const Rect& element = El("Chart").rect;
+            const Rect& plot = Chart().GetMapping().plot;
+            const auto overlap = [](const Rect& a, const Rect& b) {
+                return a.x + kRectTolerance < b.x + b.w && b.x + kRectTolerance < a.x + a.w && a.y + kRectTolerance < b.y + b.h && b.y + kRectTolerance < a.y + a.h;
+            };
+            for (size_t i = 0; i < texts.size(); ++i) {
+                EXPECT_TRUE(RectInside(texts[i].area, element)) << texts[i].text.c_str();
+                EXPECT_FALSE(overlap(texts[i].area, plot)) << texts[i].text.c_str() << " lies in the plot";
+                for (size_t j = i + 1; j < texts.size(); ++j) {
+                    EXPECT_FALSE(overlap(texts[i].area, texts[j].area)) << texts[i].text.c_str() << " / " << texts[j].text.c_str();
+                }
+            }
         }
 
         void ExpectInPlot(const Vector<Vec2>& vertices) {
@@ -147,8 +186,9 @@ namespace BECore::Tests {
         EXPECT_EQ(Chart().ResolveRanges().y.max, 100.0);
 
         Chart().grid = false;
+        Chart().legend = false;
         Draw();
-        EXPECT_EQ(RectCount(), 2u);
+        EXPECT_EQ(RectCount(), 2u) << "the axes";
         EXPECT_EQ(Chart().GetBuildCount(), 4u);
     }
 
@@ -207,16 +247,75 @@ namespace BECore::Tests {
         EXPECT_TRUE(VerticesOf(kFirst).empty());
     }
 
+    TEST_F(UIChartComponentTest, TheNumbersOfTheAxesFollowARangeThatGrew) {
+        AddSamples();
+        Draw();
+        const Vector<String> before = TextsOf(UIChartTextRole::XTick);
+        ASSERT_FALSE(before.empty());
+        ASSERT_FALSE(TextsOf(UIChartTextRole::YTick).empty());
+        EXPECT_EQ(before.back(), "20");
+
+        Add("foxes"_intern, 2000.0, 1.0);
+        Draw();
+        const Vector<String> after = TextsOf(UIChartTextRole::XTick);
+        ASSERT_FALSE(after.empty());
+        EXPECT_EQ(after.back(), "2000");
+        ExpectTextsApart();
+    }
+
+    TEST_F(UIChartComponentTest, TheLegendNamesEverySeriesAndTheTitlesFollowTheVariables) {
+        CoreManager::GetUIVars().Set("unit"_intern, "days");
+        Chart().series[0].label = "Foxes ({unit})";
+        Chart().xTitle = "Time in {unit}";
+        Chart().yTitle = "Heads";
+        AddSamples();
+        Draw();
+
+        EXPECT_EQ(TextsOf(UIChartTextRole::Legend), (Vector<String>{"Foxes (days)", "rabbits"}));
+        EXPECT_EQ(TextsOf(UIChartTextRole::XTitle), (Vector<String>{"Time in days"}));
+        EXPECT_EQ(TextsOf(UIChartTextRole::YTitle), (Vector<String>{"Heads"}));
+        ExpectTextsApart();
+
+        CoreManager::GetUIVars().Set("unit"_intern, "years");
+        Draw();
+        EXPECT_EQ(TextsOf(UIChartTextRole::Legend), (Vector<String>{"Foxes (years)", "rabbits"}));
+        EXPECT_EQ(TextsOf(UIChartTextRole::XTitle), (Vector<String>{"Time in years"}));
+    }
+
+    TEST_F(UIChartComponentTest, ASmallChartDropsWhatHasNoRoomAndNeverOverlapsTexts) {
+        Chart().xTitle = "A long title of the horizontal axis";
+        Chart().yTitle = "A long title of the vertical axis";
+        AddSamples();
+        Add("foxes"_intern, 123456.0, 98765.0);
+        Draw();
+        const size_t atFullSize = Texts().size();
+
+        UIElement& element = El("Chart");
+        for (const Vec2 size : {Vec2{300.0f, 150.0f}, Vec2{160.0f, 100.0f}, Vec2{100.0f, 60.0f}, Vec2{40.0f, 30.0f}, Vec2{4.0f, 2.0f}}) {
+            SCOPED_TRACE(Format("{} x {}", size.x, size.y).c_str());
+            element.style.rect.width = UILength::Px(size.x);
+            element.style.rect.height = UILength::Px(size.y);
+            _canvas->Invalidate();
+            Draw();
+            ExpectTextsApart();
+            EXPECT_LT(Texts().size(), atFullSize);
+        }
+        EXPECT_TRUE(Texts().empty()) << "nothing fits in a few units";
+    }
+
     // The allocations are counted only in a build with ENGINE_PROFILER_ALLOC (macos-profile); elsewhere the counts are 0 and the case passes with no meaning
     TEST_F(UIChartComponentTest, ASteadyFrameAndAFrameThatAppendsToAFullSeriesAllocateNothing) {
         constexpr size_t kLineLimit = 150;
         constexpr size_t kMarkLimit = 60;
-        constexpr int kWarmUpFrames = 40;
+        constexpr int kWarmUpFrames = 60;  // past the first time the x axis shows its most numbers: a number never shown before is laid out once
         constexpr int kMeasuredFrames = 40;
         constexpr int kShape = 7;  // the values repeat, so the range of y stays
         UIChartData& data = CoreManager::GetUIChartData();
         ASSERT_EQ(data.SetLimit("foxes"_intern, kLineLimit), UIChartResult::Ok);
         ASSERT_EQ(data.SetLimit("rabbits"_intern, kMarkLimit), UIChartResult::Ok);
+        CoreManager::GetUIVars().Set("steadyUnit"_intern, "days");
+        Chart().xTitle = "Time in {steadyUnit}";
+        Chart().series[0].label = "Foxes";
         int time = 0;
         const auto append = [&] {
             Add("foxes"_intern, time, time % kShape);

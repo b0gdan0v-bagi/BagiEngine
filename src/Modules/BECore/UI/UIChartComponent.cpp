@@ -12,9 +12,22 @@ namespace BECore {
 
     namespace {
 
-        /// The length of an axis an interval between two ticks is wished to take, in UI units
-        constexpr float kXTickSpacing = 100.0f;
-        constexpr float kYTickSpacing = 60.0f;
+        /// The length of an axis an interval between two ticks is wished to take, in font sizes, so that the numbers have room
+        constexpr float kXTickSpacing = 4.5f;
+        constexpr float kYTickSpacing = 2.5f;
+
+        /// The line measured for the height of the texts
+        constexpr StringView kProbeText = "0";
+        /// Added to a measured text, so that the rounding of its draw cuts nothing off
+        constexpr float kTextSlack = 1.0f;
+        /// The least plot that texts may leave, in lines of text; what would take more of it is left out
+        constexpr float kMinPlotWidth = 3.0f;
+        constexpr float kMinPlotHeight = 2.0f;
+        /// In lines of text: between the plot and the numbers, and the parts of an entry of the legend
+        constexpr float kTickGap = 0.5f;
+        constexpr float kSwatchSize = 0.5f;
+        constexpr float kSwatchGap = 0.25f;
+        constexpr float kEntryGap = 1.0f;
 
         constexpr float kAxisAlpha = 0.6f;
         constexpr float kGridAlpha = 0.15f;
@@ -39,6 +52,21 @@ namespace BECore {
 
         bool DrawsMarks(UIChartMode mode) {
             return mode != UIChartMode::Line;
+        }
+
+        UITextParams MakeTextParams(StringView text, float fontSize) {
+            UITextParams params;
+            params.text = text;
+            params.fontSize = fontSize;
+            params.wrap = false;
+            params.literal = true;
+            return params;
+        }
+
+        /// The size of @p text in one line, with the slack of a draw; `{0, 0}` when it cannot be drawn
+        Vec2 MeasureText(UITextPainter& painter, StringView text, float fontSize, float pixelsPerUnit) {
+            const Vec2 size = painter.Measure(MakeTextParams(text, fontSize), UIBounds::kMaxExtent, pixelsPerUnit);
+            return size.x > 0.0f ? Vec2{size.x + kTextSlack, size.y + kTextSlack} : Vec2{};
         }
 
         void AppendQuadIndices(Vector<int>& indices, int first) {
@@ -68,6 +96,7 @@ namespace BECore {
     void UIChartComponent::ApplyTheme(UIThemes& themes) {
         themes.Resolve(axisColor);
         themes.Resolve(gridColor);
+        themes.Resolve(textColor);
         for (UIChartSeries& entry : series) {
             themes.Resolve(entry.color);
         }
@@ -77,8 +106,58 @@ namespace BECore {
         _built = false;
     }
 
-    bool UIChartComponent::IsCurrent(const Rect& area, float pixelsPerUnit, GeometryDetail detail) const {
-        if (!_built || _inputs.area != area || _inputs.pixelsPerUnit != pixelsPerUnit || _inputs.detail != detail || _inputs.grid != grid) {
+    size_t UIChartComponent::ShownSeries() const {
+        return std::min(series.size(), kMaxShownSeries);
+    }
+
+    void UIChartComponent::ForEachText(FunctionRef<void(UIChartTextRole, StringView, const Rect&)> visit) const {
+        for (size_t i = 0; i < _labelCount; ++i) {
+            const Label& label = *_labels[i];
+            if (!label.area.IsEmpty()) {
+                visit(label.role, StringView(label.shown), label.area);
+            }
+        }
+    }
+
+    UIChartComponent::Label& UIChartComponent::LabelAt(size_t index) {
+        while (_labels.size() <= index) {
+            _labels.push_back(MakeUnique<Label>());
+        }
+        return *_labels[index];
+    }
+
+    UIChartComponent::Label& UIChartComponent::NextLabel(UIChartTextRole role) {
+        Label& label = LabelAt(_labelCount++);
+        label.role = role;
+        label.area = {};
+        return label;
+    }
+
+    bool UIChartComponent::Show(Label& label, StringView shown) {
+        if (StringView(label.shown) == shown) {
+            return false;
+        }
+        label.shown.assign(shown.data(), shown.size());
+        return true;
+    }
+
+    bool UIChartComponent::RefreshTexts() {
+        const auto expand = [this](size_t index, const String& source) {
+            Label& label = LabelAt(index);
+            return Show(label, label.painter.GetDisplayText(StringView(source)));
+        };
+        bool changed = expand(0, xTitle);
+        changed |= expand(1, yTitle);
+        for (size_t i = 0; i < ShownSeries(); ++i) {
+            const UIChartSeries& entry = series[i];
+            // The name of the data is shown as it is, braces included
+            changed |= entry.label.empty() ? Show(LabelAt(kFirstLegendLabel + i), entry.data.ToStringView()) : expand(kFirstLegendLabel + i, entry.label);
+        }
+        return changed;
+    }
+
+    bool UIChartComponent::IsCurrent(const Frame& frame) const {
+        if (!_built || _inputs.frame != frame || _inputs.grid != grid || _inputs.legend != legend) {
             return false;
         }
         if (_inputs.xMin != xMin || _inputs.xMax != xMax || _inputs.yMin != yMin || _inputs.yMax != yMax || _inputs.series != series) {
@@ -93,12 +172,11 @@ namespace BECore {
         return true;
     }
 
-    void UIChartComponent::Remember(const Rect& area, float pixelsPerUnit, GeometryDetail detail) {
+    void UIChartComponent::Remember(const Frame& frame) {
         _built = true;
-        _inputs.area = area;
-        _inputs.pixelsPerUnit = pixelsPerUnit;
-        _inputs.detail = detail;
+        _inputs.frame = frame;
         _inputs.grid = grid;
+        _inputs.legend = legend;
         _inputs.xMin = xMin;
         _inputs.xMax = xMax;
         _inputs.yMin = yMin;
@@ -108,22 +186,162 @@ namespace BECore {
             _inputs.series = series;
         }
         const UIChartData& data = CoreManager::GetUIChartData();
-        _versions.resize(std::min(series.size(), kMaxShownSeries));
+        _versions.resize(ShownSeries());
         for (size_t i = 0; i < _versions.size(); ++i) {
             _versions[i] = data.GetSeriesVersion(series[i].data);
         }
     }
 
-    Rect UIChartComponent::LayOut(const Rect& area) {
-        return area;
+    float UIChartComponent::LayOutLegend(const Frame& frame, size_t maxRows, float line) {
+        const Rect& area = frame.area;
+        const float swatch = line * kSwatchSize;
+        const float lead = swatch + line * kSwatchGap;
+        float x = area.x;
+        size_t row = 0;
+        size_t rows = 0;
+        for (size_t i = 0; i < _versions.size(); ++i) {
+            Label& label = *_labels[kFirstLegendLabel + i];
+            if (!legend || label.shown.empty()) {
+                continue;
+            }
+            const float measured = MeasureText(label.painter, StringView(label.shown), frame.fontSize, frame.pixelsPerUnit).x;
+            const float width = std::min(measured, area.w - lead);
+            // A name cut to less than a line's height of text says nothing
+            if (measured <= 0.0f || width < std::min(measured, line)) {
+                continue;
+            }
+            if (x > area.x && x + lead + width > area.x + area.w) {
+                ++row;
+                x = area.x;
+            }
+            if (row >= maxRows) {
+                break;
+            }
+            const float top = area.y + static_cast<float>(row) * line;
+            const Color color = series[i].color.a > 0 ? Color(series[i].color) : GetPaletteColor(i);
+            _swatches.push_back({{x, top + (line - swatch) * 0.5f, swatch, swatch}, color});
+            label.area = {x + lead, top, width, line};
+            x += lead + width + line * kEntryGap;
+            rows = row + 1;
+        }
+        return static_cast<float>(rows) * line;
     }
 
-    void UIChartComponent::Build(const Rect& area, float pixelsPerUnit, GeometryDetail detail) {
+    void UIChartComponent::LayOutYTicks(const Frame& frame, float line) {
+        const size_t first = _labelCount;
+        float widest = 0.0f;
+        for (uint32_t i = 0; i < _yTicks.count; ++i) {
+            Label& label = NextLabel(UIChartTextRole::YTick);
+            UIChartMath::FormatTick(_yTicks, i, label.shown);
+            const float width = MeasureText(label.painter, StringView(label.shown), frame.fontSize, frame.pixelsPerUnit).x;
+            label.area = {0.0f, 0.0f, width, line};
+            widest = std::max(widest, width);
+        }
+        Rect& plot = _mapping.plot;
+        const float taken = widest + line * kTickGap;
+        if (widest <= 0.0f || plot.w - taken < line * kMinPlotWidth) {
+            _labelCount = first;
+            return;
+        }
+        plot.x += taken;
+        plot.w -= taken;
+
+        const Rect& area = frame.area;
+        const float right = plot.x - line * kTickGap;
+        float above = area.y + area.h;  // the top of the number placed last: the values grow upwards
+        for (uint32_t i = 0; i < _yTicks.count; ++i) {
+            Label& label = *_labels[first + i];
+            const float top = std::clamp(_mapping.Y(_yTicks.Value(i)) - line * 0.5f, area.y, std::max(area.y, area.y + area.h - line));
+            if (top + line > above) {
+                label.area = {};
+                continue;
+            }
+            label.area = {right - label.area.w, top, label.area.w, line};
+            above = top;
+        }
+    }
+
+    void UIChartComponent::LayOutXTicks(const Frame& frame, float line, float top) {
+        const Rect& area = frame.area;
+        float edge = area.x;  // where the next number may begin
+        for (uint32_t i = 0; i < _xTicks.count; ++i) {
+            Label& label = NextLabel(UIChartTextRole::XTick);
+            UIChartMath::FormatTick(_xTicks, i, label.shown);
+            const float width = MeasureText(label.painter, StringView(label.shown), frame.fontSize, frame.pixelsPerUnit).x;
+            if (width <= 0.0f || width > area.w) {
+                continue;
+            }
+            const float left = std::clamp(_mapping.X(_xTicks.Value(i)) - width * 0.5f, area.x, area.x + area.w - width);
+            if (left < edge) {
+                continue;
+            }
+            label.area = {left, top, width, line};
+            edge = left + width + line * kTickGap;
+        }
+    }
+
+    void UIChartComponent::LayOut(const Frame& frame, const Ranges& ranges) {
+        const Rect& area = frame.area;
+        const float line = MeasureText(_probe, kProbeText, frame.fontSize, frame.pixelsPerUnit).y;  // 0 with no font: then there is no text
+        const size_t names = _versions.size();
+        _labelCount = kFirstLegendLabel + names;
+        for (size_t i = 0; i < _labelCount; ++i) {
+            Label& label = LabelAt(i);
+            label.area = {};
+            label.role = i == 0 ? UIChartTextRole::XTitle : (i == 1 ? UIChartTextRole::YTitle : UIChartTextRole::Legend);
+        }
+        _swatches.clear();
+        _mapping = {area, ranges.x, ranges.y};
+
+        // The height goes to the numbers first, then to the legend, then to the titles
+        const float minHeight = line * kMinPlotHeight;
+        const bool wide = area.w >= line * kMinPlotWidth;
+        float spare = area.h - minHeight;
+        const auto take = [&spare](bool wanted, float height) {
+            if (!wanted || height > spare) {
+                return 0.0f;
+            }
+            spare -= height;
+            return height;
+        };
+        const bool text = line > 0.0f && wide;
+        const float xRow = take(text, line * (1.0f + kTickGap));
+        const float overhang = take(text, line * 0.5f);  // the top number of the y axis sticks out of the plot by half
+        const size_t rows = text && spare >= line ? static_cast<size_t>(spare / line) : 0;
+        const float legendHeight = rows > 0 ? LayOutLegend(frame, rows, line) : 0.0f;
+        spare -= legendHeight;
+        const float xTitleRow = take(xRow > 0.0f && !_labels[0]->shown.empty(), line);
+        const float yTitleRow = take(text && !_labels[1]->shown.empty(), line);
+
+        Rect& plot = _mapping.plot;
+        plot.y += legendHeight + yTitleRow + overhang;
+        plot.h -= legendHeight + yTitleRow + overhang + xRow + xTitleRow;
+        _yTicks = UIChartMath::MakeTicks(ranges.y, plot.h, frame.fontSize * kYTickSpacing);
+        if (overhang > 0.0f) {
+            LayOutYTicks(frame, line);
+        }
+        if (xRow > 0.0f) {
+            // Half of the last number goes past the end of the axis
+            plot.w -= std::clamp(plot.w - line * kMinPlotWidth, 0.0f, line);
+        }
+        _xTicks = UIChartMath::MakeTicks(ranges.x, plot.w, frame.fontSize * kXTickSpacing);
+        if (xRow > 0.0f) {
+            LayOutXTicks(frame, line, plot.y + plot.h + line * kTickGap);
+        }
+
+        if (xTitleRow > 0.0f) {
+            _labels[0]->area = {plot.x, area.y + area.h - line, plot.w, line};
+        }
+        if (yTitleRow > 0.0f) {
+            _labels[1]->area = {area.x, area.y + legendHeight, area.w, line};
+        }
+    }
+
+    void UIChartComponent::Build(const Frame& frame) {
         ++_buildCount;
-        const Ranges ranges = ResolveRanges();
-        _mapping = {LayOut(area), ranges.x, ranges.y};
-        BuildGrid(pixelsPerUnit);
-        BuildSeries(pixelsPerUnit, detail);
+        LayOut(frame, ResolveRanges());
+        BuildGrid(frame.pixelsPerUnit);
+        BuildSeries(frame.pixelsPerUnit, frame.detail);
     }
 
     void UIChartComponent::BuildGrid(float pixelsPerUnit) {
@@ -136,14 +354,12 @@ namespace BECore {
         const float thickness = std::max(kAxisThickness, 1.0f / pixelsPerUnit);
         const float half = thickness * 0.5f;
         if (grid) {
-            const UIChartMath::Ticks across = UIChartMath::MakeTicks(_mapping.x, plot.w, kXTickSpacing);
-            const UIChartMath::Ticks up = UIChartMath::MakeTicks(_mapping.y, plot.h, kYTickSpacing);
             _gridLines.reserve(2 * (UIChartMath::kMaxTickIntervals + 1));
-            for (uint32_t i = 0; i < across.count; ++i) {
-                _gridLines.push_back({_mapping.X(across.Value(i)) - half, plot.y, thickness, plot.h});
+            for (uint32_t i = 0; i < _xTicks.count; ++i) {
+                _gridLines.push_back({_mapping.X(_xTicks.Value(i)) - half, plot.y, thickness, plot.h});
             }
-            for (uint32_t i = 0; i < up.count; ++i) {
-                _gridLines.push_back({plot.x, _mapping.Y(up.Value(i)) - half, plot.w, thickness});
+            for (uint32_t i = 0; i < _yTicks.count; ++i) {
+                _gridLines.push_back({plot.x, _mapping.Y(_yTicks.Value(i)) - half, plot.w, thickness});
             }
         }
         _axes.push_back({plot.x - half, plot.y, thickness, plot.h});
@@ -261,17 +477,37 @@ namespace BECore {
         }
     }
 
+    void UIChartComponent::DrawTexts(IRenderer& renderer, float fontSize) {
+        for (const Swatch& swatch : _swatches) {
+            renderer.DrawFilledRect(swatch.area.x, swatch.area.y, swatch.area.w, swatch.area.h, swatch.color);
+        }
+        const Color fill = textColor.a > 0 ? Color(textColor) : kWhite;
+        for (size_t i = 0; i < _labelCount; ++i) {
+            Label& label = *_labels[i];
+            if (label.area.IsEmpty()) {
+                continue;
+            }
+            UITextParams params = MakeTextParams(StringView(label.shown), fontSize);
+            params.align = label.role == UIChartTextRole::XTitle ? TextAlign::Center : TextAlign::Left;
+            label.painter.Draw(renderer, params, label.area, fill, fill);
+        }
+    }
+
     void UIChartComponent::DrawSelf(IRenderer& renderer, UIElement& owner) {
         const Rect area = UIBounds::Bound(owner.rect);
         if (!(area.w > 0.0f && area.h > 0.0f)) {
             return;
         }
         const float scale = renderer.GetViewTransform().scale;
-        const float pixelsPerUnit = std::isfinite(scale) ? std::clamp(scale, UIBounds::kMinScale, UIBounds::kMaxScale) : 1.0f;
-        const GeometryDetail detail = renderer.GetGeometryDetail();
-        if (!IsCurrent(area, pixelsPerUnit, detail)) {
-            Remember(area, pixelsPerUnit, detail);
-            Build(area, pixelsPerUnit, detail);
+        Frame frame;
+        frame.area = area;
+        frame.pixelsPerUnit = std::isfinite(scale) ? std::clamp(scale, UIBounds::kMinScale, UIBounds::kMaxScale) : 1.0f;
+        frame.detail = renderer.GetGeometryDetail();
+        frame.fontSize = UITextPainter::EffectiveFontSize(UIBounds::Bound(owner.active.fontSize));
+        const bool textsChanged = RefreshTexts();
+        if (textsChanged || !IsCurrent(frame)) {
+            Remember(frame);
+            Build(frame);
         }
 
         const Color gridFill = gridColor.a > 0 ? Color(gridColor) : WithAlpha(kWhite, kGridAlpha);
@@ -285,6 +521,7 @@ namespace BECore {
         if (!_indices.empty()) {
             renderer.DrawGeometry(nullptr, _vertices, _indices, 0.0f, 0.0f);
         }
+        DrawTexts(renderer, frame.fontSize);
     }
 
 }  // namespace BECore

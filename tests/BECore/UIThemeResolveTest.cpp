@@ -553,7 +553,10 @@ namespace BECore::Tests {
                  {OfComponent<UITextFieldComponent>("textColor", &UITextFieldComponent::textColor), OfComponent<UITextFieldComponent>("placeholderColor", &UITextFieldComponent::placeholderColor),
                   OfComponent<UITextFieldComponent>("selectionColor", &UITextFieldComponent::selectionColor), OfComponent<UITextFieldComponent>("caretColor", &UITextFieldComponent::caretColor),
                   OfComponent<UITextFieldComponent>("focusColor", &UITextFieldComponent::focusColor)}},
-                {"UIElement", "UIChartComponent", {OfComponent<UIChartComponent>("axisColor", &UIChartComponent::axisColor), OfComponent<UIChartComponent>("gridColor", &UIChartComponent::gridColor)}},
+                {"UIElement",
+                 "UIChartComponent",
+                 {OfComponent<UIChartComponent>("axisColor", &UIChartComponent::axisColor), OfComponent<UIChartComponent>("gridColor", &UIChartComponent::gridColor),
+                  OfComponent<UIChartComponent>("textColor", &UIChartComponent::textColor)}},
                 {"UIElement", "UIBadgeComponent", {OfComponent<UIBadgeComponent>("color", &UIBadgeComponent::color), OfComponent<UIBadgeComponent>("textColor", &UIBadgeComponent::textColor)}},
             };
         }

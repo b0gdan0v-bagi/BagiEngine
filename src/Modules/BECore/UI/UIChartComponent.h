@@ -8,10 +8,15 @@
 #include <BECore/UI/UIChartMath.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIComponent.h>
+#include <BECore/UI/UITextPainter.h>
+#include <BECore/Utils/FunctionRef.h>
 
 namespace BECore {
 
     CORE_ENUM(UIChartMode, uint8_t, Line, Points, Both)
+
+    /// What a text of a chart is
+    CORE_ENUM(UIChartTextRole, uint8_t, XTitle, YTitle, Legend, XTick, YTick)
 
     /// One series of a chart: which series of `UIChartData` it draws and how
     struct UIChartSeries {
@@ -29,6 +34,9 @@ namespace BECore {
     /**
      * @brief The chart of series of `UIChartData` in the rect of its element: grid lines, the two axes and each series as a line, as marks or as both, over the element's own box.
      * `<component type="UIChartComponent"><series><item data="foxes" color="255,120,40,255"/></series></component>` on a plain `UIElement`. It takes no input.
+     *
+     * Around the plot are the numbers of the ticks, the titles of the axes and a legend that names each series by its colour, in the `fontSize` of the element. What has no room is left
+     * out rather than drawn over something: the numbers stay longest, then the legend, then the titles.
      *
      * It reads the store at the draw, keeps no data and writes none: a point the app added shows at the next draw with no `Invalidate()`. The geometry is made again only when what it was made
      * from moved (the versions of the shown series, the rect, the pixels per unit, the fields, the colours a theme resolved), into buffers it keeps, so an edit of a field shows without a
@@ -48,6 +56,10 @@ namespace BECore {
         BE_REFLECT_FIELD bool grid = true;              ///< lines across the plot at the ticks
         BE_REFLECT_FIELD UIColor axisColor;             ///< transparent: a translucent white
         BE_REFLECT_FIELD UIColor gridColor;             ///< transparent: a fainter white
+        BE_REFLECT_FIELD String xTitle;                 ///< under the x axis; may hold `{#key}` and `{var}`
+        BE_REFLECT_FIELD String yTitle;                 ///< above the y axis; may hold `{#key}` and `{var}`
+        BE_REFLECT_FIELD bool legend = true;            ///< a row above the plot naming every series
+        BE_REFLECT_FIELD UIColor textColor;             ///< of the numbers, titles and names; transparent: white
 
         static constexpr size_t kMaxShownSeries = UIChartData::kMaxSeries;
         static constexpr float kMaxWidth = 32.0f;      ///< a wider line of a file is cut to it
@@ -69,39 +81,85 @@ namespace BECore {
             return _mapping;
         }
 
+        /// The texts the last draw had room for, with their rects in canvas units
+        void ForEachText(FunctionRef<void(UIChartTextRole, StringView, const Rect&)> visit) const;
+
         /// How many times the geometry was made: a steady chart makes none
         [[nodiscard]] uint32_t GetBuildCount() const {
             return _buildCount;
         }
 
         void DrawSelf(IRenderer& renderer, UIElement& owner) override;
-        /// Resolves `axisColor`, `gridColor` and the colour of each series
+        /// Resolves `axisColor`, `gridColor`, `textColor` and the colour of each series
         void ApplyTheme(UIThemes& themes) override;
         void OnRecycled(UIElement& owner) override;
 
     private:
-        /// What the geometry was made from, but for the store: a difference from now makes it again
-        struct Inputs {
+        /// What a draw gives the layout
+        struct Frame {
             Rect area;
             float pixelsPerUnit = 0.0f;
             GeometryDetail detail = GeometryDetail::Full;
+            float fontSize = 0.0f;
+
+            [[nodiscard]] bool operator==(const Frame&) const = default;
+        };
+
+        /// What the geometry was made from, but for the store and the texts: a difference from now makes it again
+        struct Inputs {
+            Frame frame;
             Vector<UIChartSeries> series;
             Optional<double> xMin;
             Optional<double> xMax;
             Optional<double> yMin;
             Optional<double> yMax;
             bool grid = false;
+            bool legend = false;
         };
 
-        [[nodiscard]] bool IsCurrent(const Rect& area, float pixelsPerUnit, GeometryDetail detail) const;
-        void Remember(const Rect& area, float pixelsPerUnit, GeometryDetail detail);
-        /// The part of @p area the data is drawn in
-        [[nodiscard]] static Rect LayOut(const Rect& area);
-        void Build(const Rect& area, float pixelsPerUnit, GeometryDetail detail);
+        /// One text and the painter that keeps its layout from frame to frame
+        struct Label {
+            UITextPainter painter;
+            String shown;  ///< the text as it is drawn, its placeholders expanded
+            Rect area;     ///< empty: there was no room for it
+            UIChartTextRole role = UIChartTextRole::XTick;
+        };
+
+        /// The mark of a series in the legend
+        struct Swatch {
+            Rect area;
+            Color color;
+        };
+
+        /// Where the legend begins in `_labels`, after the two titles; the numbers of the ticks follow it
+        static constexpr size_t kFirstLegendLabel = 2;
+
+        [[nodiscard]] bool IsCurrent(const Frame& frame) const;
+        void Remember(const Frame& frame);
+        [[nodiscard]] size_t ShownSeries() const;
+        [[nodiscard]] Label& LabelAt(size_t index);
+        /// Brings the titles and the names of the legend up to the variables and the language
+        /// @return true when one reads otherwise than before, so the layout has to be made again
+        [[nodiscard]] bool RefreshTexts();
+        /// Takes @p shown as the text of @p label
+        /// @return true when it was another one
+        static bool Show(Label& label, StringView shown);
+        /// Places the texts around the plot, sets the ticks and the part of the area the data is drawn in
+        void LayOut(const Frame& frame, const Ranges& ranges);
+        /// Places the names with their marks in rows at the top of the area
+        /// @return the height the rows take
+        [[nodiscard]] float LayOutLegend(const Frame& frame, size_t maxRows, float line);
+        /// Makes the numbers of the y axis beside the plot and takes their width from it, when it can spare it
+        void LayOutYTicks(const Frame& frame, float line);
+        void LayOutXTicks(const Frame& frame, float line, float top);
+        /// @return the label after the last one in use, with no place yet
+        [[nodiscard]] Label& NextLabel(UIChartTextRole role);
+        void Build(const Frame& frame);
         void BuildGrid(float pixelsPerUnit);
         void BuildSeries(float pixelsPerUnit, GeometryDetail detail);
         void AppendLine(float width, const Color& color, float pixelsPerUnit, GeometryDetail detail);
         void AppendMarks(float width, const Color& color);
+        void DrawTexts(IRenderer& renderer, float fontSize);
 
         Inputs _inputs;
         Vector<uint64_t> _versions;  ///< of each shown series when the geometry was made
@@ -109,6 +167,12 @@ namespace BECore {
         uint32_t _buildCount = 0;
 
         UIChartMath::Mapping _mapping;
+        UIChartMath::Ticks _xTicks;
+        UIChartMath::Ticks _yTicks;
+        Vector<UniquePtr<Label>> _labels;  ///< never shrinks: a label keeps its painter
+        size_t _labelCount = 0;            ///< of `_labels`, those of the last layout
+        UITextPainter _probe;              ///< measures the height of a line
+        Vector<Swatch> _swatches;
         Vector<Rect> _gridLines;
         Vector<Rect> _axes;
         Vector<GeometryVertex> _vertices;
