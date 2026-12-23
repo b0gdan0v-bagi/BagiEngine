@@ -1,6 +1,7 @@
 #include "UITable.h"
 
 #include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/Time/FrameWake.h>
 #include <BECore/UI/UIChoice.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UILayout.h>
@@ -18,6 +19,67 @@ namespace BECore {
 
     void UITable::SetSource(IntrusivePtr<UIListSource> source) {
         _body->SetSource(std::move(source));
+    }
+
+    bool UITable::SetColumnWidth(PoolString column, float width) {
+        UITableColumnComponent* found = FindColumn(column);
+        if (!found) {
+            return false;
+        }
+        found->SetWidth(width);
+        WakeMainLoop();  // no event asked for the frame that shows it
+        return true;
+    }
+
+    void UITable::ResetColumnWidth(PoolString column) {
+        if (UITableColumnComponent* found = FindColumn(column)) {
+            found->SetWidth({});
+            WakeMainLoop();
+        }
+    }
+
+    float UITable::GetColumnWidth(PoolString column) const {
+        const UIElement* header = GetHeader();
+        if (!header) {
+            return 0.0f;
+        }
+        const Vector<UITableColumn>& columns = _body->EditColumns();
+        for (size_t i = 0; i < std::min(header->children.size(), columns.size()); ++i) {
+            if (header->children[i]->name == column) {
+                return columns[i].width;
+            }
+        }
+        return 0.0f;
+    }
+
+    UITableColumnComponent* UITable::FindColumn(PoolString column) const {
+        if (const UIElement* header = GetHeader()) {
+            for (const auto& cell : header->children) {
+                if (cell->name == column) {
+                    return cell->GetComponent<UITableColumnComponent>();
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    uint64_t UITable::ReadWidthRevision() const {
+        uint64_t revision = 0;
+        if (const UIElement* header = GetHeader()) {
+            for (const auto& cell : header->children) {
+                if (const auto* column = cell->GetComponent<UITableColumnComponent>()) {
+                    revision += column->GetWidthRevision();
+                }
+            }
+        }
+        return revision;
+    }
+
+    void UITable::Poll() {
+        // A hidden table is laid out when it is shown, which takes an `Invalidate()` anyway
+        if (!rect.IsEmpty() && ReadWidthRevision() != _placedWidthRevision) {
+            LayoutParts(_contentBounds, _fullBounds);
+        }
     }
 
     void UITable::SyncParts() {
@@ -61,6 +123,9 @@ namespace BECore {
 
     void UITable::LayoutParts(const Rect& contentBounds, const Rect& fullBounds) {
         BE_PROFILE_SCOPE("UITable::LayoutParts");
+        _contentBounds = contentBounds;
+        _fullBounds = fullBounds;
+        _placedWidthRevision = ReadWidthRevision();
         SyncParts();
         WarnAboutParts();
 
@@ -164,6 +229,13 @@ namespace BECore {
                 spec.minWidth = UILength::Px(kMinColumnWidth);
             }
             spec.aspectRatio = 0.0f;
+            // After the fill default: a width of 0 is a width here
+            if (const auto* column = cell.GetComponent<UITableColumnComponent>()) {
+                if (const Optional<float> width = column->GetWidth()) {
+                    spec.width = UILength::Px(*width);
+                    spec.flex = 0.0f;
+                }
+            }
             specs.push_back(spec);
             shown.push_back(i);
         }

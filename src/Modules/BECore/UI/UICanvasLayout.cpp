@@ -285,10 +285,12 @@ namespace BECore {
         return !_windowLayers.empty() && root ? FindShownWindow(*root, windows) : PoolString{};
     }
 
-    bool UICanvasLayout::PollLists() {
+    bool UICanvasLayout::PollViews() {
         bool changed = false;
         for (const auto& view : _scrollViews) {
-            if (UIListView* list = view->AsListView()) {
+            if (UITable* table = view->AsTable()) {
+                table->Poll();  // places its own parts again; the rest of the canvas does not move
+            } else if (UIListView* list = view->AsListView()) {
                 changed = list->Poll() || changed;
             }
         }
@@ -327,7 +329,7 @@ namespace BECore {
     bool UICanvasLayout::Update(const UILayoutContext& context) {
         BE_PROFILE_SCOPE("UICanvasLayout::Update");
         BE_MEM_TAG(UI);
-        if (HavePagesMoved() || HaveWindowsMoved() || (_valid && PollLists())) {
+        if (HavePagesMoved() || HaveWindowsMoved() || (_valid && PollViews())) {
             _valid = false;
         }
         if (_valid && _hasContext && context == _context && params == _params && regions == _regions) {

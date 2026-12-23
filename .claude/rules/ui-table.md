@@ -53,6 +53,13 @@ The table holds neither: **it asks and shows, the app sorts and writes the varia
 - The row whose index equals the variable `selectionBind` is `selected`, also for a table that has a source and no `bind`. A click selects nothing by itself: give the row template a `UIInputClicker` with `value="$index"` and set the variable when its action comes. A button in a cell takes its own click, not the row's. With no `selectionBind` the table leaves `selected` of the rows alone.
 - The draw writes both marks (`UITable::SyncState`), so a variable set by code shows at the next frame with no `Invalidate()`.
 
+## Resize
+
+- A press at the right edge of a header cell with `UITableColumnComponent` (`resizable` unless it says `false`; the strip is `UITableColumnComponent::kResizeStripWidth`, at most half the cell) and a drag set the width of the column, live. The release sorts nothing, and neither does a click on the strip. A sideways drag anywhere else on the header scrolls the table.
+- The new width stands in for the cell's `width` and `flex`; `minWidth`, `maxWidth` and `kMinColumnWidth` still hold, and fill columns share what is left.
+- It is **runtime state**, like a scroll offset: it survives scrolling and relayout, is not saved, emits no action and is lost when the screen file is reloaded. C++ uses `UITable::SetColumnWidth` / `GetColumnWidth` / `ResetColumnWidth` by the header cell's `name`; a cell without the component has no width to set.
+- No `Invalidate()`: the table notices at the canvas's next look at its layout and places its own parts, with no layout of the canvas.
+
 ## Scrolling
 
 - **Two views, one in the other.** The table is a horizontal view over the header row and the body, the body a vertical view over the rows. So a sideways drag, wheel or thumb moves header and rows together, a vertical one the rows alone, and the header stays on top with nothing that pins it (`ui-scroll.md`, "Pointer and wheel", picks the view; on the header, which only the table holds, a vertical wheel turns the columns).

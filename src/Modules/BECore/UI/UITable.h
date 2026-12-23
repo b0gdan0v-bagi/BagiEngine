@@ -5,6 +5,8 @@
 
 namespace BECore {
 
+    class UITableColumnComponent;
+
     /**
      * @brief A table: a header row over virtual rows made from a row template, the cells of both standing in the same columns (`.claude/rules/ui-table.md`).
      *
@@ -16,6 +18,8 @@ namespace BECore {
      *
      * A click on a header cell with a `UITableColumnComponent` asks for a sort (`sortAction`), and the table marks as `selected` the header cell that `sortBind` names and the row that
      * `selectionBind` names. It changes neither variable and sorts nothing.
+     *
+     * A drag of the right edge of such a header cell resizes its column (`SetColumnWidth` does the same).
      */
     class UITable : public UIScrollView {
         BE_CLASS(UITable)
@@ -50,6 +54,17 @@ namespace BECore {
         /// Where the rows come from (`UIListView::SetSource`)
         void SetSource(IntrusivePtr<UIListSource> source);
 
+        /// Gives the column whose header cell is named @p column this width in canvas units, as a drag of its edge does: the limits of the cell hold. Runtime, not saved; a live canvas shows
+        /// it at its next draw, with no `Invalidate()`. @return false when there is no such header cell with a `UITableColumnComponent`
+        bool SetColumnWidth(PoolString column, float width);
+        /// Gives the column the `width` and `flex` of its header cell again
+        void ResetColumnWidth(PoolString column);
+        /// The width of the column as the last layout found it; 0 for a hidden or unknown one and before a layout
+        [[nodiscard]] float GetColumnWidth(PoolString column) const;
+
+        /// The canvas asks at every look at its layout, once the table was laid out: places the header row and the rows again when a column was given another width
+        void Poll();
+
         /// Brings the shown children and the rows' template in line with `children`: the canvas calls it before it walks the tree, the layout before it places it
         void SyncParts();
 
@@ -68,11 +83,17 @@ namespace BECore {
         [[nodiscard]] float MeasureHeader() const;
         /// Gives the body the columns of the header cells. @return the width they take, the gaps between them included
         float PlaceColumns();
+        [[nodiscard]] UITableColumnComponent* FindColumn(PoolString column) const;
+        /// Moves when a column is given another width
+        [[nodiscard]] uint64_t ReadWidthRevision() const;
         void WarnAboutParts();
 
         IntrusivePtr<UITableBody> _body;
         Vector<IntrusivePtr<UIElement>> _parts;  ///< the header row, when there is one, and the body
-        float _columnsExtent = 0.0f;             ///< of the last layout
+        Rect _contentBounds;                     ///< of the last layout, which `Poll` repeats
+        Rect _fullBounds;
+        uint64_t _placedWidthRevision = 0;
+        float _columnsExtent = 0.0f;  ///< of the last layout
         bool _warnedParts = false;
         bool _warnedCells = false;
     };

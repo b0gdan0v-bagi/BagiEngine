@@ -3,6 +3,7 @@
 #include <BECore/UI/UIChoice.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UIStateLook.h>
 #include <Events/InputEvents.h>
 #include <Generated/UITableColumnComponent.gen.hpp>
@@ -46,7 +47,43 @@ namespace BECore {
         }
     }
 
+    void UITableColumnComponent::SetWidth(Optional<float> width) {
+        if (width) {
+            width = std::max(UIBounds::Bound(*width), 0.0f);
+        }
+        if (width != _width) {
+            _width = width;
+            ++_widthRevision;
+        }
+    }
+
+    void UITableColumnComponent::OnPress(UIElement& owner, float x, float /*y*/) {
+        // Half of the cell at most, so a narrow column still takes the click that sorts it
+        const float strip = std::min(kResizeStripWidth, owner.rect.w * 0.5f);
+        _grabbed = resizable && !owner.IsDisabled() && x >= owner.rect.x + owner.rect.w - strip;
+        _resized = false;
+        _grabX = x;
+        _grabWidth = owner.rect.w;
+    }
+
+    void UITableColumnComponent::OnDrag(UIElement& /*owner*/, float x, float /*y*/) {
+        // A motion that is only down or up leaves a fill or percent column what it is
+        if (!_grabbed || (!_resized && x == _grabX)) {
+            return;
+        }
+        _resized = true;
+        // By the way of the pointer, not to where the edge is now: a table scrolled to its end moves the cell as it gets narrower
+        SetWidth(_grabWidth + (x - _grabX));
+    }
+
+    bool UITableColumnComponent::ClaimsDrag(const UIElement& /*owner*/, bool horizontal) const {
+        return horizontal && _grabbed;
+    }
+
     void UITableColumnComponent::OnClick(UIElement& owner) {
+        if (std::exchange(_grabbed, false)) {
+            return;
+        }
         if (owner.IsDisabled() || sortKey.Empty() || _sortAction.Empty()) {
             return;
         }

@@ -3,6 +3,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UITable.h>
+#include <BECore/UI/UITableColumnComponent.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/Require.h>
 #include <Common/UIInputEvents.h>
@@ -137,6 +138,24 @@ namespace BECore::Tests {
                 return call.kind == DrawKind::Rect && call.rect.w < area.w * 0.5f && call.rect.h < area.h * 0.5f && call.rect.x >= area.x && call.rect.x + call.rect.w <= area.x + area.w &&
                        call.rect.y >= area.y && call.rect.y + call.rect.h <= area.y + area.h;
             }));
+        }
+
+        /// A point in the strip at the right edge of the header cell @p column
+        Vec2 Edge(size_t column) const {
+            const Rect& cell = Header().children[column]->rect;
+            return {cell.x + cell.w - UITableColumnComponent::kResizeStripWidth * 0.5f, cell.y + cell.h * 0.5f};
+        }
+
+        /// The header cell @p column and the cells under it are @p width wide, and the next column starts where it ends
+        void ExpectColumnWidth(size_t column, float width) const {
+            SCOPED_TRACE(column);
+            EXPECT_FLOAT_EQ(Header().children[column]->rect.w, width);
+            EXPECT_FLOAT_EQ(Row(0).children[column]->rect.w, width);
+            EXPECT_FLOAT_EQ(Table().GetColumnWidth(Header().children[column]->name), width);
+            if (column + 1 < Header().children.size()) {
+                EXPECT_FLOAT_EQ(Header().children[column + 1]->rect.x, Header().children[column]->rect.x + width);
+                EXPECT_FLOAT_EQ(Row(0).children[column + 1]->rect.x, Header().children[column + 1]->rect.x);
+            }
         }
 
         /// The header is where the columns of the rows are, and at the top of the table
@@ -314,6 +333,92 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(Row(0).selected);
         EXPECT_TRUE(Row(1).selected);
+    }
+
+    TEST_F(UITableInputTest, ADragOfAHeaderEdgeResizesTheColumnAndSortsNothing) {
+        ActionLog log;
+        const uint32_t layouts = _canvas->GetLayout().GetLayoutRuns();
+        const Vec2 edge = Edge(0);
+        Input().DispatchMouseButtonDown(Button(edge.x, edge.y, true));
+        Input().DispatchMouseMotion(Motion(edge.x - 40.0f, edge.y, SDL_BUTTON_LMASK));
+        Frame();
+        ExpectColumnWidth(0, 110.0f);  // live, while the pointer is held
+        Input().DispatchMouseButtonUp(Button(edge.x - 40.0f, edge.y, false));
+        Settle();
+
+        EXPECT_EQ(log.Total(), 0u);
+        EXPECT_FLOAT_EQ(Table().GetOffset(), 0.0f) << "the drag of the edge is not the table's";
+        EXPECT_EQ(_canvas->GetLayout().GetLayoutRuns(), layouts) << "the table places its parts alone";
+        EXPECT_FLOAT_EQ(Header().children[0]->style.rect.width.value, 150.0f) << "what was authored stays";
+
+        // A click on the edge sorts nothing either, one off it still does
+        Click(Edge(0).x, edge.y);
+        EXPECT_EQ(log.Total(), 0u);
+        ClickHeader(0);
+        EXPECT_EQ(log.Total(), 1u);
+    }
+
+    TEST_F(UITableInputTest, AResizedColumnKeepsToItsLimitsAndStaysSoUntilItIsReset) {
+        Header().children[0]->style.rect.minWidth = UILength::Px(100.0f);
+        Header().children[0]->style.rect.maxWidth = UILength::Px(180.0f);
+        _canvas->Invalidate();
+        Frame();
+
+        Drag(Edge(0), {0.0f, 25.0f});
+        ExpectColumnWidth(0, 100.0f);
+        Drag(Edge(0), {199.0f, 25.0f});
+        ExpectColumnWidth(0, 180.0f);
+
+        EXPECT_TRUE(Table().SetColumnWidth("b"_intern, 1.0f));
+        Frame();
+        ExpectColumnWidth(1, UITable::kMinColumnWidth);
+
+        Table().ScrollToItem(40);
+        _canvas->Invalidate();
+        Frame();
+        ExpectColumnWidth(0, 180.0f);
+
+        Table().ResetColumnWidth("b"_intern);
+        Frame();
+        ExpectColumnWidth(1, 150.0f);
+        EXPECT_FALSE(Table().SetColumnWidth("nobody"_intern, 100.0f));
+    }
+
+    TEST_F(UITableInputTest, AColumnThatIsNotResizableScrollsTheTableByItsEdge) {
+        Table().ScrollTo(kMaxAcross);
+        Frame();
+        const Vec2 edge = Edge(2);
+        Drag(edge, {edge.x + 40.0f, edge.y});
+
+        ExpectColumnWidth(2, 150.0f);
+        EXPECT_LT(Table().GetOffset(), kMaxAcross);
+    }
+
+    TEST_F(UITableInputTest, ADragOfTheHeaderOffTheEdgeScrollsTheTable) {
+        Drag({100.0f, 25.0f}, {40.0f, 25.0f});
+
+        EXPECT_GT(Table().GetOffset(), 0.0f);
+        ExpectColumnWidth(0, 150.0f);
+    }
+
+    TEST_F(UITableInputTest, AFillColumnTakesWhatAResizedNeighbourLeaves) {
+        Header().children[1]->style.rect.width = {};
+        Header().children[2]->style.rect.width = UILength::Px(20.0f);
+        Header().children[2]->style.rect.minWidth = UILength::Px(20.0f);
+        _canvas->Invalidate();
+        Frame();
+        ExpectColumnWidth(1, kWidth - 150.0f - 20.0f);
+
+        EXPECT_TRUE(Table().SetColumnWidth("a"_intern, 60.0f));
+        Frame();
+        ExpectColumnWidth(1, kWidth - 60.0f - 20.0f);
+
+        // A motion of a held edge that goes only down leaves a fill column a fill column
+        const Vec2 edge = Edge(1);
+        Drag(edge, {edge.x, edge.y + 5.0f});
+        EXPECT_TRUE(Table().SetColumnWidth("a"_intern, 90.0f));
+        Frame();
+        ExpectColumnWidth(1, kWidth - 90.0f - 20.0f);
     }
 
     TEST_F(UITableInputTest, ScrollToItemBringsARowUp) {
