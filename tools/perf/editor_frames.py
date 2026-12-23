@@ -168,7 +168,9 @@ def editor_environment(folder: Path) -> Iterator[None]:
 
 
 def app_flags(args: argparse.Namespace) -> list[str]:
-    flags = [f"--stress-scene={SCENE}", f"--stress-count={args.count}"] if args.reset is None else []
+    flags = ["--draw-steps"]  # the editor is always headless here, and the frame it draws is what is measured
+    if args.reset is None:
+        flags += [f"--stress-scene={SCENE}", f"--stress-count={args.count}"]
     flags += args.app_flag
     if args.trace:
         flags.append(f"--trace={Path(args.trace).resolve()}")

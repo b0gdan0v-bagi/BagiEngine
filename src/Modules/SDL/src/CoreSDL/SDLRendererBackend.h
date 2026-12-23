@@ -23,6 +23,8 @@ namespace BECore {
         void SetUncapped(bool uncapped) override {
             _uncapped = uncapped;
         }
+        /// A back buffer capture asked during the skipped frame brings the frame back while nothing of it is dropped yet; after that it waits for the next one
+        void SetPictureSkipped(bool skipped) override;
         void Destroy() override;
         void BeginFrame(const Color& clearColor) override;
         void EndFrame() override;
@@ -114,6 +116,14 @@ namespace BECore {
         SDL_Texture* MakeTargetTexture(uint32_t width, uint32_t height);
         void OnRenderPresent();
         void PresentFrame();
+        /// Whether pixels put down now would land on a back buffer nobody looks at
+        [[nodiscard]] bool IsBackBufferSkipped() const {
+            return _pictureSkipped && !_currentTarget;
+        }
+        /// Asked right at the SDL call of every draw: false drops it, and the frame is not whole from then on
+        [[nodiscard]] bool Rasterises();
+        /// SDL_RenderClear of what is bound, past the clip
+        void FillOutput(const Color& color);
         void ServeCapture();
         /// The pixels of @p target, which must be one of this renderer; the back buffer is bound again on return
         CaptureResult ReadTargetPixels(const IRenderTarget& target);
@@ -132,6 +142,9 @@ namespace BECore {
         bool _uncapped = false;  // SetUncapped(): vsync stays off
         bool _software = false;  // SDL's own software renderer: every blended triangle costs a surface and a blit
         bool _batchOnlyExact = true;
+        bool _pictureSkipped = false;  // SetPictureSkipped(), until the present
+        bool _drawDropped = false;     // a draw of the skipped frame is lost, so a capture cannot be served from it
+        Color _frameColor{0, 0, 0, 255};
 
         /// Whether a draw that the renderer batches only where it is exact may be appended: always on a GPU driver
         [[nodiscard]] bool BatchesEverything() const {

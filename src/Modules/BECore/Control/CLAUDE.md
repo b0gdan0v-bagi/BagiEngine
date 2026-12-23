@@ -63,6 +63,8 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 
 A call that defers frames for another reason (`screenshot`: one frame of `dt` 0) uses the same machinery.
 
+**A headless run does not paint its stepped frames:** one is updated, laid out and counted as ever, but the software renderer rasterises nothing into the window, since nobody sees it (`SDL/CLAUDE.md`, "Headless and screenshots"). A `screenshot` draws its own frame, so no client has to do anything; `--draw-steps` paints every step.
+
 **A run that draws no 3D says so,** since its pictures look finished: `status` answers `renderer` (the backend's class) and `draws3D`, and `play`, `screenshot` and `viewport_screenshot` carry `note` while the active scene shows a mesh, a model or a particle emitter that renderer cannot draw.
 
 **The manual clock is a pause** (`CoreManager::GetPause()`, `Time/PlayPause.h`). How a deferred call requests its frames, a `step` on a paused real clock, the `pause` / `resume` answers and what a **held** frame runs: `.claude/rules/control-clock.md`.

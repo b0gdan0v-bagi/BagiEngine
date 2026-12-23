@@ -94,6 +94,12 @@ namespace BECore {
         // (a backend that has a present to pace implements it).
         virtual void SetUncapped(bool /*uncapped*/) {}
 
+        // Nobody will look at the next frame's picture: the backend may leave the back buffer unrasterised and not present it. Called before
+        // BeginFrame(), holds until that frame's present, and a pending back buffer capture wins over it. Only the pixels of the window are
+        // left out: render targets, textures and the draw counters are as ever. The default draws every frame. Not BE_FUNCTION: how a run
+        // paints is the application's choice, not a control client's.
+        virtual void SetPictureSkipped(bool /*skipped*/) {}
+
         BE_FUNCTION virtual bool Initialize(IMainWindow& window) = 0;
         BE_FUNCTION virtual void Destroy() = 0;
         // Starts the frame and names the colour the back buffer starts it with. The application calls it once per frame, before anything

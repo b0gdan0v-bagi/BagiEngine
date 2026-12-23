@@ -276,6 +276,7 @@ namespace BECore {
         }
 
         _headless = controlSettings->headless;
+        _skipSteppedPictures = controlSettings->headless && !controlSettings->drawSteps;
         _controlFromStart = controlSettings->enabled;
         _idleExit = ControlIdleExit(std::chrono::seconds(controlSettings->idleExitSeconds));
         _clearColor = config._clearColor;
@@ -455,6 +456,8 @@ namespace BECore {
         // Before any widget draws: the frame starts as the clear colour, whatever the run mode and the widgets are
         if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
             BE_PROFILE_SCOPE("BeginFrame");
+            // Only the manual clock's steps: a held frame or a paused real clock is what a person or a client is looking at
+            renderer->SetPictureSkipped(_skipSteppedPictures && control.IsManualClock() && frame.kind == FrameKind::Stepped);
             renderer->BeginFrame(_clearColor);
         }
         CoreManager::GetInstance().OnGameCycle({}, frame.kind);
