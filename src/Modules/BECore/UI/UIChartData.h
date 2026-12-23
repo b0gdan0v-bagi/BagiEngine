@@ -52,6 +52,9 @@ namespace BECore {
         /// The largest magnitude of a coordinate: the difference of two of them stays exact enough for a range
         static constexpr double kMaxMagnitude = 1.0e15;
 
+        /// What Add() says of the coordinates, whatever the series: a caller asks before it interns a name for a point
+        [[nodiscard]] static UIChartResult CheckPoint(double x, double y);
+
         /// Appends a point to the series @p name, which is made when there is none
         UIChartResult Add(PoolString name, double x, double y);
 

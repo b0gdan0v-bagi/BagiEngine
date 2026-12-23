@@ -128,6 +128,26 @@ function bagi.vars.get(name, default) end
 ---@param value string|number|boolean|nil
 function bagi.vars.set(name, value) end
 )";
+        constexpr StringView kChartsHead = "\n### `bagi.charts`: the named series of points that a chart component draws\n\n";
+        /// The annotations of `bagi.charts`, the same bytes `tools/schema/schema_to_luals.py` writes
+        constexpr StringView kChartsLibrary = R"(---@class chartslib
+bagi.charts = {}
+
+---Appends a point to the series of that name, which is made when there is none.
+---@param name string
+---@param x number
+---@param y number
+function bagi.charts.add(name, x, y) end
+
+---Keeps the newest n points of the series, now and from now on; the series is made when there is none.
+---@param name string
+---@param n integer
+function bagi.charts.limit(name, n) end
+
+---Drops the points of the series; with no name, every series and its limit.
+---@param name? string
+function bagi.charts.clear(name) end
+)";
         /// A root has a type only while it resolves to an object, which the game's does not while the scene is edited
         constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IApp names the apps)";
         constexpr StringView kNoFields = "(no fields)";
@@ -445,6 +465,8 @@ function bagi.vars.set(name, value) end
             text += "\nActions: {}\nAxes: {}\n"_format(NameList(actions), NameList(axes));
             Append(text, kVarsHead);
             Append(text, kVarsLibrary);
+            Append(text, kChartsHead);
+            Append(text, kChartsLibrary);
             Append(text, kNodesHead);
             Append(text, kNodeLibrary);
             if (types.contains(kCanvasType)) {

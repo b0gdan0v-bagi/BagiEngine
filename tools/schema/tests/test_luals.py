@@ -125,6 +125,14 @@ def test_the_vars_library_is_declared_after_the_table_it_is_in(stubs):
     assert lines.index("bagi = {}") < lines.index("bagi.vars = {}")
 
 
+def test_the_charts_library_is_declared_after_the_table_it_is_in(stubs):
+    # The names a script calls (LuauBinding.cpp)
+    lines = lines_of(stubs)
+    for line in ("function bagi.charts.add(name, x, y) end", "function bagi.charts.limit(name, n) end", "function bagi.charts.clear(name) end"):
+        assert line in lines
+    assert lines.index("bagi = {}") < lines.index("bagi.charts = {}")
+
+
 def test_the_order_of_types_and_roots_does_not_show(script_schema, stubs):
     script_schema["types"].reverse()
     script_schema["roots"].reverse()

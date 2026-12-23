@@ -11,12 +11,19 @@ namespace BECore {
 
     }  // namespace
 
-    UIChartResult UIChartData::Add(PoolString name, double x, double y) {
+    UIChartResult UIChartData::CheckPoint(double x, double y) {
         if (!std::isfinite(x) || !std::isfinite(y)) {
             return UIChartResult::NotFinite;
         }
         if (std::abs(x) > kMaxMagnitude || std::abs(y) > kMaxMagnitude) {
             return UIChartResult::OutOfRange;
+        }
+        return UIChartResult::Ok;
+    }
+
+    UIChartResult UIChartData::Add(PoolString name, double x, double y) {
+        if (const UIChartResult checked = CheckPoint(x, y); checked != UIChartResult::Ok) {
+            return checked;
         }
         Series* const series = FindOrMake(name);
         if (series == nullptr) {

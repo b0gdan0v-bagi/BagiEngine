@@ -162,6 +162,25 @@ function bagi.vars.get(name, default) end
 function bagi.vars.set(name, value) end
 """
 
+CHARTS_LIBRARY = """---@class chartslib
+bagi.charts = {}
+
+---Appends a point to the series of that name, which is made when there is none.
+---@param name string
+---@param x number
+---@param y number
+function bagi.charts.add(name, x, y) end
+
+---Keeps the newest n points of the series, now and from now on; the series is made when there is none.
+---@param name string
+---@param n integer
+function bagi.charts.limit(name, n) end
+
+---Drops the points of the series; with no name, every series and its limit.
+---@param name? string
+function bagi.charts.clear(name) end
+"""
+
 STORE_LIBRARY = """---@class storelib
 bagi.store = {}
 
@@ -335,6 +354,7 @@ def build_stubs(schema: dict[str, Any]) -> str:
     blocks += [class_block(types[name], types) for name in sorted(types)]
     blocks.append(bagi_library(schema.get("roots", []), types))
     blocks.append(VARS_LIBRARY)
+    blocks.append(CHARTS_LIBRARY)
     return "\n".join(blocks)
 
 

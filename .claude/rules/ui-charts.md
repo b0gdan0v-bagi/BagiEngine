@@ -12,6 +12,8 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. Live line and point ch
 
 The way round of `UIVars`: `CoreManager::GetUIChartData().Add("foxes"_intern, time, count)`; the chart reads at its draw, keeps no data and writes none, so several charts may show one series and nobody holds an element. The store (`UIChartData`) is runtime data: not saved, cleared when a Play ends, main thread only. A series and the number of series are bounded, `SetLimit` makes a rolling window, a refused point stores nothing and says why. A new point asks for a frame of a loop with frames on demand.
 
+A script feeds the same store with `bagi.charts.add(name, x, y)`, `limit(name, n)` and `clear(name?)`. A name new to the pool is charged to the binding's budget of `bagi.vars`: `add` and `limit` intern it, so a limit set before the first point holds, while `clear` of an unknown name does nothing.
+
 ## The component
 
 ```xml
