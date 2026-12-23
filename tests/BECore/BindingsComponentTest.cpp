@@ -14,6 +14,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/SchemaHash.h>
@@ -327,6 +328,21 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Count(LogLevel::Warning, {"'maybe' is neither true nor false"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"no theme 'sepia'"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"no audio level 'voice'"}), 1u);
+    }
+
+    TEST_F(BindingsComponentTest, AStateLeftByBackTakesItAndTheNextOneIsNotTaken) {
+        Bindings().Use(Linked(R"(<machines><machine id="page" initial="settings"><states>
+            <state id="settings">
+              <exit><action call="ui.TakeBack"/></exit>
+              <transitions><transition to="main" on="BackEvent"/></transitions>
+            </state>
+            <state id="main"/>
+          </states></machine></machines>)"));
+        Update();
+
+        EXPECT_TRUE(CoreManager::GetLifecycle().OfferBack());
+        EXPECT_EQ(State(), "main");
+        EXPECT_FALSE(CoreManager::GetLifecycle().OfferBack());
     }
 
     TEST_F(BindingsComponentTest, NothingRunsWhileDisabledInAnotherSceneOrEditing) {

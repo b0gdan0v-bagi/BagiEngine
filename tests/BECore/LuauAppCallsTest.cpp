@@ -3,7 +3,9 @@
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/Format/Format.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Math/Color.h>
+#include <BECore/ScriptSceneFixture.h>
 #include <BECore/Scripting/ScriptHost.h>
 #include <BECore/UI/UIThemes.h>
 #include <Common/FreshText.h>
@@ -52,6 +54,16 @@ namespace BECore::Tests {
             ControlRoots _roots;
             ScriptHost _host{_roots};
             LuauVm _vm{_host};
+        };
+
+        class LuauBackTest : public ScriptSceneTest {
+        protected:
+            LuauBackTest() : ScriptSceneTest("script_back") {}
+
+            void SetUp() override {
+                ScriptSceneTest::SetUp();
+                CoreManager::GetLifecycle().Reset();
+            }
         };
 
     }  // namespace
@@ -122,6 +134,27 @@ namespace BECore::Tests {
 
         EXPECT_EQ(CoreManager::GetUIThemes().GetTheme(), "light"_intern);
         EXPECT_FALSE(PoolString::Find(StringView(unknown)).has_value()) << "a name from a script is not interned";
+    }
+
+    TEST_F(LuauBackTest, AScriptThatTakesBackKeepsTheAppFromQuittingOnce) {
+        WriteScript("back.luau", R"(
+function S:start()
+    self.open = true
+    self:on("BackEvent", function(self)
+        if self.open then
+            self.open = false
+            self:note(tostring(bagi.takeBack()) .. " " .. tostring(bagi.takeBack()))
+        end
+    end)
+end)");
+        Load(ScriptNode("Actor", "back.luau"));
+        Frame();
+
+        EXPECT_TRUE(CoreManager::GetLifecycle().HandleBack());
+        EXPECT_EQ(TakeNotes(), "true false");
+
+        EXPECT_FALSE(CoreManager::GetLifecycle().HandleBack());
+        EXPECT_EQ(Script("Actor")._error, "");
     }
 
 }  // namespace BECore::Tests

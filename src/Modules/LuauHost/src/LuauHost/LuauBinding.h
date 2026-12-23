@@ -122,6 +122,8 @@ namespace BECore {
         int ThemeGet(lua_State* state);
         /// `bagi.theme.set(name)`
         int ThemeSet(lua_State* state);
+        /// `bagi.takeBack()`
+        int TakeBack(lua_State* state);
         /// The metatable, the members and the weak cache of the node values
         void InstallNodes(lua_State* state);
         /// `self:node(path)`

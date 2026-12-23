@@ -123,6 +123,7 @@ By convention the level `ui` is of the type `BindingUi`. Its methods work on the
 | `SetVar(name, value)`, `SetVarBool`, `SetVarInt`, `SetVarFloat` | a variable of `UIVars` |
 | `SetVolume(bus, level)`, `SetMuted(bus, muted)` | a level of the mixer, `master`, `sfx`, `music` or `ui` (`Audio/CLAUDE.md`); `level` is the slider position, clamped to 0 to 1, and `muted` is `true` or `false` |
 | `SetTheme(theme)` | the UI theme (`.claude/rules/ui-controls.md`, "Themes") |
+| `TakeBack()` | takes the Back of a delivery of `BackEvent` (`mobile/CLAUDE.md`), so the app does not quit: a rule `on="BackEvent"`, or an exit action of the state its transition leaves. Outside a Back it does nothing |
 | `Act(action, value)` | emits `ActionEvent`, as a widget does |
 | `OpenWindow(window)`, `CloseWindow(window)`, `QueueWindow(window, value)`, `ClearWindows()` | the windows and pop-ups of `UIWindows` (`.claude/rules/ui-windows.md`) |
 

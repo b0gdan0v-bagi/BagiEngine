@@ -186,6 +186,9 @@ namespace BECore {
         lua_setfield(state, -2, "set");
         lua_setreadonly(state, -1, true);
         lua_setfield(state, -2, "theme");
+
+        lua_pushcfunction(state, &Shell<&LuauBinding::TakeBack>, "bagi.takeBack");
+        lua_setfield(state, -2, "takeBack");
         lua_pop(state, 1);
 
         InstallNodes(state);

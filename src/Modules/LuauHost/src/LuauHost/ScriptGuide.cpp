@@ -128,7 +128,7 @@ function bagi.vars.get(name, default) end
 ---@param value string|number|boolean|nil
 function bagi.vars.set(name, value) end
 )";
-        constexpr StringView kAppHead = "\n### `bagi.audio` and `bagi.theme`: the sound levels and the UI theme\n\n";
+        constexpr StringView kAppHead = "\n### `bagi.audio`, `bagi.theme` and `bagi.takeBack`: the sound levels, the UI theme and Back\n\n";
         /// The annotations of the app's calls, the same bytes `tools/schema/schema_to_luals.py` writes
         constexpr StringView kAppLibrary = R"(---@class audiolib
 bagi.audio = {}
@@ -161,6 +161,10 @@ function bagi.theme.get() end
 ---Switches the UI theme, one of config/UIThemes.xml.
 ---@param name string
 function bagi.theme.set(name) end
+
+---In a handler of BackEvent: takes the Back, so that nothing else answers it and the app does not quit. False outside one and when another took it first.
+---@return boolean
+function bagi.takeBack() end
 )";
         /// A root has a type only while it resolves to an object, which the game's does not while the scene is edited
         constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IApp names the apps)";

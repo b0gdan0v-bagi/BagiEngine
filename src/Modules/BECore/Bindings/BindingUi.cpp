@@ -3,6 +3,7 @@
 #include <BECore/Audio/AudioLevels.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Reflection/StrictText.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -154,6 +155,10 @@ namespace BECore {
 
     void BindingUi::ClearWindows() {
         CoreManager::GetUIWindows().Clear();
+    }
+
+    void BindingUi::TakeBack() {
+        CoreManager::GetLifecycle().TakeBack();
     }
 
     void BindingUi::Act(PoolString action, PoolString value) {

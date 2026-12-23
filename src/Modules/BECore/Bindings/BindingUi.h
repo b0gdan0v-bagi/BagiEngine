@@ -52,6 +52,9 @@ namespace BECore {
         BE_FUNCTION void QueueWindow(PoolString window, PoolString value);
         BE_FUNCTION void ClearWindows();
 
+        /// Takes the Back whose `InputEvents::BackEvent` is being delivered (`AppLifecycle::TakeBack`), so that the app does not quit under it
+        BE_FUNCTION void TakeBack();
+
         /// Emits `InputEvents::ActionEvent`, as a widget does. A handler of it may destroy the owner, so nothing of this object is read afterwards
         BE_FUNCTION void Act(PoolString action, PoolString value);
 

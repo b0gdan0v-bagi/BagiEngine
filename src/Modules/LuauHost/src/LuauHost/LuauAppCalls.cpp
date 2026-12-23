@@ -1,11 +1,11 @@
-// The members of LuauBinding behind `bagi.audio` and `bagi.theme`: the services of the app that are no root of the control API
-#include "LuauBinding.h"
-
+// The members of LuauBinding behind `bagi.audio`, `bagi.theme` and `bagi.takeBack`: the services of the app that are no root of the control API
 #include <BECore/Audio/AudioLevels.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/UI/UIThemes.h>
+#include <LuauHost/LuauBinding.h>
 #include <LuauHost/LuauCall.h>
 #include <cmath>
 #include <lua.h>
@@ -96,6 +96,11 @@ namespace BECore {
             }
         }
         return PushError(state, kRaise, ScriptStatus::not_found, Format("there is no theme '{}'", ShownName(*name)));
+    }
+
+    int LuauBinding::TakeBack(lua_State* state) {
+        lua_pushboolean(state, CoreManager::GetLifecycle().TakeBack());
+        return 1;
     }
 
 }  // namespace BECore

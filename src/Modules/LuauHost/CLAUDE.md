@@ -44,7 +44,7 @@ function Spin:restore(state) end
 return Spin
 ```
 
-The VM knows none of these names. C++ loads the class (`LoadClass`), makes instances of it (`NewInstance`: a table that reads the class through `__index`, so a write to `self` stays in the instance; with an `ILuauInstanceHost` and a number also the methods of "The component" and "Events") and calls methods by name; which methods there are (`HasMethod`, inherited ones too) is a question to ask once, not each frame. What C++ keeps (a class, an instance, a returned value) is a `LuauRef`, released when dropped; the VM outlives it. `CheckSyntax` compiles without running, and needs no VM.
+C++ loads the class (`LoadClass`), makes instances of it (`NewInstance`: a table that reads the class through `__index`, so a write to `self` stays in the instance; with an `ILuauInstanceHost` and a number also the methods of "The component" and "Events") and calls methods by name; which methods there are (`HasMethod`, inherited ones too) is a question to ask once, not each frame. What C++ keeps (a class, an instance, a returned value) is a `LuauRef`, released when dropped; the VM outlives it. `CheckSyntax` compiles without running, and needs no VM.
 
 Every method of `LuauVm` may be called while a script runs (a handler run by a method the script called, from a coroutine too): the call goes on the thread that is in C++ now (`LuauBinding::Running`), which also keeps endless re-entry a "stack overflow" error. A method called from C++ cannot yield.
 
@@ -67,7 +67,7 @@ self:component("TransformComponent")               -- of its node; nil when ther
 self:find("Board/Door", "AudioSourceComponent")    -- of another node of the scene, the path from its root
 ```
 
-Nodes (`self:node`, `spawn`, `remove`): `src/LuauHost/CLAUDE.md`, as are the app's sound levels and UI theme (`bagi.audio`, `bagi.theme`).
+Nodes (`self:node`, `spawn`, `remove`): `src/LuauHost/CLAUDE.md`, as are the app's sound levels, UI theme and Back (`bagi.audio`, `bagi.theme`, `bagi.takeBack`).
 
 Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `app` root stays as registered.
 

@@ -15,4 +15,10 @@ namespace BECore::InputEvents {
         explicit ActionEvent(PoolString a, PoolString v = {}) : action(a), value(v) {}
     };
 
+    /// The Back of a phone that no text field, window or C++ handler took (`AppLifecycle::OfferBack`): a subscriber takes it with `AppLifecycle::TakeBack()`, else the app may quit.
+    /// A client presses Back with `ui_back` and cannot emit this
+    struct BackEvent : public EventBase<BackEvent> {
+        BE_EVENT(BackEvent)
+    };
+
 }  // namespace BECore::InputEvents

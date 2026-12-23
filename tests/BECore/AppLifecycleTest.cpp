@@ -9,6 +9,7 @@
 #include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/InputEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <gtest/gtest.h>
 
@@ -43,6 +44,24 @@ namespace BECore::Tests {
             void OnQuit() {
                 ++quits;
             }
+        };
+
+        /// A subscriber of BackEvent that takes the press when `takes`; `took` is what TakeBack() answered it
+        struct BackSubscriber : public SubscriptionHolder {
+            BackSubscriber() {
+                Subscribe<InputEvents::BackEvent, &BackSubscriber::OnBackEvent>(this);
+            }
+
+            void OnBackEvent(const InputEvents::BackEvent& /*event*/) {
+                ++heard;
+                if (takes) {
+                    took = CoreManager::GetLifecycle().TakeBack();
+                }
+            }
+
+            bool takes = false;
+            bool took = false;
+            int heard = 0;
         };
 
         /// Answers Back as `takes` says, like a canvas with or without an open window
@@ -219,6 +238,51 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(lifecycle.HandleBack());
         EXPECT_EQ(listener.quits, 1);
+    }
+
+    TEST_F(AppLifecycleTest, BackEventComesAfterTheHandlersAndBeforeTheGuards) {
+        LifecycleListener listener;
+        BackSubscriber subscriber;
+        bool handlerTakes = true;
+        int guarded = 0;
+        lifecycle.AddBackHandler([&handlerTakes] { return handlerTakes; });
+        lifecycle.AddBackGuard([&guarded] {
+            ++guarded;
+            return false;
+        });
+
+        EXPECT_TRUE(lifecycle.HandleBack());
+        EXPECT_EQ(subscriber.heard, 0);
+
+        handlerTakes = false;
+        EXPECT_FALSE(lifecycle.HandleBack());
+        EXPECT_EQ(subscriber.heard, 1);
+        EXPECT_EQ(guarded, 1);
+        EXPECT_EQ(listener.quits, 1);
+
+        subscriber.takes = true;
+        EXPECT_TRUE(lifecycle.HandleBack());
+        EXPECT_EQ(guarded, 1);
+        EXPECT_EQ(listener.quits, 1);
+    }
+
+    TEST_F(AppLifecycleTest, OnlyOneCallOfADeliveryOfBackEventTakesThePress) {
+        BackSubscriber first;
+        BackSubscriber second;
+        first.takes = true;
+        second.takes = true;
+        bool takenByHandler = true;
+        lifecycle.AddBackHandler([this, &takenByHandler] {
+            takenByHandler = lifecycle.TakeBack();
+            return false;
+        });
+        EXPECT_FALSE(lifecycle.TakeBack());
+
+        EXPECT_TRUE(lifecycle.OfferBack());
+
+        EXPECT_FALSE(takenByHandler);
+        EXPECT_NE(first.took, second.took);
+        EXPECT_FALSE(lifecycle.TakeBack());
     }
 
 }  // namespace BECore::Tests

@@ -180,7 +180,7 @@ function bagi.store.set(name, value) end
 function bagi.store.clear() end
 """
 
-# `bagi.audio` and `bagi.theme`: ScriptGuide.cpp writes the same annotations
+# `bagi.audio`, `bagi.theme` and `bagi.takeBack`: ScriptGuide.cpp writes the same annotations
 APP_LIBRARY = """---@class audiolib
 bagi.audio = {}
 
@@ -212,6 +212,10 @@ function bagi.theme.get() end
 ---Switches the UI theme, one of config/UIThemes.xml.
 ---@param name string
 function bagi.theme.set(name) end
+
+---In a handler of BackEvent: takes the Back, so that nothing else answers it and the app does not quit. False outside one and when another took it first.
+---@return boolean
+function bagi.takeBack() end
 """
 
 BAGI_ROOT_DOC = "---The object of a root of the control API; it follows the root (a restarted app is the new app).\n"
