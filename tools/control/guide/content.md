@@ -21,6 +21,7 @@
 - Components: scene_add_component adds one with default values, scene_set writes a field, scene_remove_component takes one away.
 - Where a node is drawn: `x`, `y` of its `TransformComponent` are the top left corner of its box, not the middle, and `width`, `height` of its `RectComponent` the size. `pivotX`, `pivotY` of that component (0 to 1 of the box, 0.5 the middle) are the point a rotation and a scale turn about: they do not move the box.
 - scene_set takes a colour whole (`path="color"`, `value="#C82828"` or "r,g,b,a") or one leaf (`color.r`, 200), a UI length or corner radius too (`elements[0].width`, "90%" or 240). In scene_put a component's colour is `{"r": 200, "g": 40, "b": 40, "a": 255}`, a UI element's the string "r,g,b,a".
+- A Blender level: scene_import_layout(file) takes its layout .glb in assets/.
 - List elements: scene_list_insert (with `type` for a list that holds several classes) and scene_list_remove.
 - A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number) and each node's `id`: a child entry without one is a new node, and what a given `children` or `components` list leaves out is removed, a node with all below it (the answer names it in `removed` and `removedComponents`). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.
 - History: undo(), redo(), history().

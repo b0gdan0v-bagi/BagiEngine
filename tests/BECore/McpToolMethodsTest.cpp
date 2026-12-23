@@ -14,6 +14,7 @@
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlFind.h>
+#include <BECore/Scene/SceneControlImport.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -67,6 +68,7 @@ namespace BECore::Tests {
         RegisterSceneComponentsControl(service, scene, history);
         RegisterSceneListsControl(service, scene, history, [] { return false; });
         RegisterScenePutControl(service, scene, [] { return false; }, history);
+        RegisterSceneImportControl(service, scene, [] { return false; }, history, CoreManager::GetFileSystem());
         RegisterSceneSaveControl(service, scene, []() -> ConfigManager* { return nullptr; });
         RegisterScenePickControl(service, scene, [] { return false; });
         RegisterSceneClickControl(service, scene);
