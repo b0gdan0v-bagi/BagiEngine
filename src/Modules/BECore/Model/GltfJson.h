@@ -1,6 +1,8 @@
 #pragma once
 
+#include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Model/GlbContainer.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
@@ -12,6 +14,12 @@
  * range is, with a sentence that names the member.
  */
 namespace BECore::GltfJson {
+
+    /// The chunks of a `.glb` whose JSON chunk, an object, is parsed into @p tape: JsonView(tape, 0) is the document while @p bytes live
+    [[nodiscard]] std::expected<GlbChunks, String> ParseDocument(Span<const uint8_t> bytes, JsonTape& tape);
+
+    /// Refuses a document whose `extensionsRequired` names anything but @p supported: such a file says it is wrong without it
+    [[nodiscard]] std::expected<void, String> CheckRequiredExtensions(JsonView document, StringView supported);
 
     /// A whole number from 0 that fits 32 bits
     [[nodiscard]] std::expected<Optional<uint32_t>, String> FindUint(JsonView object, StringView key);

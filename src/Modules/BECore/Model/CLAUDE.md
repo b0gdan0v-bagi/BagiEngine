@@ -14,11 +14,12 @@ In the editor a `.glb` of `assets/` that the watcher reports, or one handed to `
 
 ## Untrusted bytes
 
-A model file is content from anywhere: a bad one is a refusal with a sentence that says why, never an assert. Every length, offset and index is checked against the bytes before it is used, and nothing is allocated from a count before that. The sentence is one short line, so text of the file in it is cut (`UIText::Excerpt`). Fuzzed by `Glb` (`tests/Fuzz/CLAUDE.md`).
+A model or layout file is content from anywhere: a bad one is a refusal with a sentence that says why, never an assert. Every length, offset and index is checked against the bytes before it is used, and nothing is allocated from a count before that. The sentence is one short line, so text of the file in it is cut (`UIText::Excerpt`). Fuzzed by `Glb` and `GltfLayout` (`tests/Fuzz/CLAUDE.md`).
 
 | File | Does |
 |------|------|
 | `GltfImport.h` | `ImportGlb()`: the whole file into `ModelData`; the materials and images in its `.cpp`, the meshes in `GltfMeshes.cpp`, nodes and skins in `GltfSkeleton.cpp`, levels of detail in `GltfLods.cpp`, clips in `GltfAnimations.cpp` |
+| `GltfLayout.h` | `ReadGlbLayout()`: where the nodes, cameras and lights of a file stand ("Layouts") |
 | `GlbContainer.h` | Splits the file into its JSON and BIN chunks; a chunk of an unknown type is skipped |
 | `GltfJson.h` | Checked reads of a member: absent is the default of glTF, a wrong kind is a refusal |
 | `GltfAccessor.h` | `GltfBuffers` over the BIN chunk. An accessor is opened only when every element lies inside its view; its reads then check no bounds, and copy bytes (a file need not align them) |
@@ -30,7 +31,7 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 - Meshes keep the order and number of the file's, so an index of the file names the same mesh; one may end up with no primitive.
 - A primitive is a `MeshData` the 3D renderer takes, with its skin influences beside it (the layout of `Vertex3D` is a GPU format and does not grow for skins). Without normals it gets flat ones, so its vertices are no longer shared.
 - A material is its base colour, normal, metallic-roughness, occlusion and emissive maps and its metallic, roughness, emissive and occlusion-strength factors, which the lit shaders draw with. Only `texCoord` 0 is read, so every map of a material shares the mesh's one set of UVs. `KHR_materials_emissive_strength` multiplies the factor, which is kept in 0 to 1 first, so `emissiveFactor` may pass 1; the strength is cut to `kMaxEmissiveStrength`. Images stay encoded (PNG or JPEG, told by their bytes, not by `mimeType`): decoding is the renderer side's.
-- `nodes` is the whole hierarchy of the file with **every parent before its children**, so one pass composes it. This is not the file's order: whatever names a node (a skin, a channel) is remapped on import. A file's `scenes` are not read.
+- `nodes` is the whole hierarchy of the file with **every parent before its children**, so one pass composes it. This is not the file's order: whatever names a node (a skin, a channel) is remapped on import. The model import does not read a file's `scenes`; the layout reader does ("Layouts").
 - A skin has at most `kMaxSkinJoints` joints, because its matrices go to a vertex shader in one block and phones and WebGL2 keep those small. A mesh and its skin meet on a node, where the influences are checked against the joints; a skin's joints stay in the file's order, since the influences index that list.
 - A clip animates the translation, rotation and scale of nodes, never one whose transform is a `matrix`. Clips, skins and meshes keep the file's order.
 - Refused: an `extensionsRequired` other than `MSFT_lod` (the file says it is wrong without it), an index out of range, nodes that are not a forest, an inverse bind matrix count that differs from the joints' (glTF allows more), key times that do not increase. Also a model over `kMaxModelVertices` / `kMaxModelIndices` / `kMaxModelKeys` and images that add up to more than the binary chunk (only overlapping views can): these bound the memory a small file can ask for.
@@ -43,6 +44,15 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 - Of a level only the mesh and the skin are used, at the place of the level-0 node, so it is that node a clip animates.
 - Refused: a node that lists itself, levels on a node that is itself a level or below one (so no list leads back), an index out of range or a member of the wrong kind.
 - A warning: levels of a node without a mesh (the listed nodes stay hidden), a level with children or a transform of its own, a coverage list of the wrong length or not descending (the defaults of `GltfLods.h` are used), the extension on a material.
+
+## Layouts (`GltfLayout.h`)
+
+A layout is a `.glb` that says where things stand: a level arranged in an editor such as Blender, to be made into scene nodes. `ReadGlbLayout()` is pure and apart from `ImportGlb()`: it reads the nodes of the default scene (`scenes[scene]`, else `scenes[0]`, else every root), parents first, with their local transforms, the text `extras.model`, whether there is a mesh, a perspective camera and a `KHR_lights_punctual` light. Meshes, materials, images, skins and animations are not read.
+
+- **Names are the identity**, because a layout read again is matched by them: every node answered has one, unique, without a control character, at most `ReaderLimits::kMaxPoolStringBytes`. They stay `String`s: the pool never frees, so whoever makes nodes of them decides what is interned.
+- Numbers are the file's: light colour is linear, intensity is not converted and cone angles are half angles; only the camera's field of view is turned into degrees.
+- **Refused**, because no right placement can be made of it: a required extension other than `KHR_lights_punctual`, a `matrix` node, a bad name, more than `kMaxLayoutNodes` nodes, a tree deeper than a node path, a scene that starts below a root, an index out of range, a member of the wrong kind, a number that is not finite.
+- **Skipped** with a line in `LayoutData::skipped`, the node still answered: an orthographic camera, a light of another type, numbers of a camera or light outside their range. Skins and animations of the file give a line each.
 
 ## Posing (`ModelPose.h`)
 
