@@ -93,6 +93,17 @@ namespace BECore {
         _seenVersion = variables.GetVersion();
     }
 
+    void UITextFieldComponent::SetValue(StringView value) {
+        _seenBind = bind;  // Sync() would take the value written here for a change of the app
+        _edit.SetText(value);
+        WriteValue();
+    }
+
+    void UITextFieldComponent::SelectAll() {
+        Sync();
+        _edit.SelectAll();
+    }
+
     void UITextFieldComponent::BeginEdit(const UIElement& owner, float canvasX) {
         _edited = true;
         SetCaretAt(owner, canvasX, false);

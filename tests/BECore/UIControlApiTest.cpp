@@ -25,6 +25,7 @@
 #include <BECore/UI/UISegmented.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UITextComponent.h>
+#include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindows.h>
 #include <Common/AllocCheck.h>
@@ -754,6 +755,31 @@ namespace BECore::Tests {
                 </children>
               </element>
             </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>)"
+                                           R"(  <scene type="Scene" name="Tree"><nodes>
+    <node name="Hud"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UITreeView" name="Assets" bind="uiApiTree" selectionBind="uiApiTreeSel" selectAction="UIControlApiTreePick" renameAction="UIControlApiTreeRename" multiSelect="true" x="10" y="10" width="300" height="160">
+            <children>
+              <element type="UIElement" name="Row" height="32">
+                <components><component type="UIInputClicker" action="UIControlApiTreeOpen"/></components>
+                <children>
+                  <element type="UIElement" name="Name" width="140" height="32" visible="false" color="30,30,40,255">
+                    <components><component type="UIInputClicker"/><component type="UITextFieldComponent" bind="uiApiTreeName"/></components>
+                  </element>
+                  <element type="UIElement" name="Buy" x="200" width="48" height="32"><components><component type="UIInputClicker" action="UIControlApiTreeBuy"/></components></element>
+                </children>
+              </element>
+            </children>
+          </element>
+          <element type="UITreeView" name="Locked" bind="uiApiTree" x="400" y="10" width="300" height="160">
+            <components><component type="UIInputClicker" disabled="true"/></components>
+            <children><element type="UIElement" height="32"/></children>
           </element>
         </elements>
       </component>
@@ -3758,6 +3784,163 @@ namespace BECore::Tests {
         for (const JsonView column : columns.Items()) {
             EXPECT_DOUBLE_EQ(NumberMember(column, "width"), 0.0);
         }
+    }
+
+    // ---- tree views -------------------------------------------------------------------------------------------------------
+
+    class UIControlApiTreeViewTest : public UIControlApiTest {
+    protected:
+        /// 30 nodes at the root; `2` has three children and `2.1` two
+        void SetUp() override {
+            UIControlApiTest::SetUp();
+            CoreManager::GetUIVars().Set("uiApiTree"_intern, 30);
+            CoreManager::GetUIVars().Set("uiApiTree.2"_intern, 3);
+            CoreManager::GetUIVars().Set("uiApiTree.2.1"_intern, 2);
+            CoreManager::GetUIVars().Set("uiApiTree.1.name"_intern, "Old");
+            Show("Tree");
+        }
+
+        void TearDown() override {
+            CoreManager::GetUIInput().GetTextInput().Blur();
+            UIControlApiTest::TearDown();
+        }
+
+        ControlReply ClickNode(StringView node, StringView more = {}) {
+            return Call("ui_click", Click("Assets", Format(R"("node":"{}"{}{})", node, more.empty() ? "" : ",", more)));
+        }
+
+        /// The row of @p node in the answer of `ui_tree`; not valid when it is not shown
+        static JsonView FindRow(const ControlReply& tree, StringView node) {
+            for (const JsonView row : Member(FindElement(FindCanvas(tree.Result(), "Hud"), "Assets"), "children").Items()) {
+                if (StringMember(row, "node") == node) {
+                    return row;
+                }
+            }
+            return JsonView();
+        }
+    };
+
+    TEST_F(UIControlApiTreeViewTest, ATreeViewSaysItsRowsAsTheDataIsNow) {
+        const ControlReply first = Call("ui_tree");
+        const JsonView assets = FindElement(FindCanvas(first.Result(), "Hud"), "Assets");
+        EXPECT_TRUE(BoolMember(Member(assets, "treeView"), "multiSelect"));
+        EXPECT_FALSE(Member(Member(assets, "treeView"), "renaming").IsValid());
+        EXPECT_DOUBLE_EQ(NumberMember(Member(assets, "list"), "count"), 30.0);
+        const JsonView group = FindRow(first, "2");
+        EXPECT_DOUBLE_EQ(NumberMember(group, "depth"), 0.0);
+        EXPECT_DOUBLE_EQ(NumberMember(group, "index"), 2.0);
+        EXPECT_FALSE(BoolMember(group, "expanded"));
+        EXPECT_FALSE(BoolMember(group, "selected"));
+        EXPECT_FALSE(Member(FindRow(first, "1"), "expanded").IsValid()) << "a leaf";
+
+        CoreManager::GetUIVars().Set("uiApiTreeSel"_intern, "2");
+        const ControlReply chosen = Call("ui_tree");
+        EXPECT_TRUE(BoolMember(FindRow(chosen, "2"), "selected")) << "no draw between";
+    }
+
+    TEST_F(UIControlApiTreeViewTest, UiClickByNodeBringsADeepOrFarNodeIntoViewAndPressesItsRow) {
+        Recorder recorder;
+
+        const ControlReply deep = ClickNode("2.1.0");
+        ASSERT_TRUE(deep.IsOk()) << deep.ErrorMessage();
+        EXPECT_EQ(StringMember(deep.Result(), "action"), "UIControlApiTreePick");
+        EXPECT_EQ(StringMember(deep.Result(), "value"), "2.1.0");
+        EXPECT_EQ(StringMember(deep.Result(), "node"), "2.1.0");
+        EXPECT_DOUBLE_EQ(NumberMember(deep.Result(), "index"), 5.0);
+        EXPECT_FALSE(Member(deep.Result(), "expanded").IsValid()) << "a leaf";
+        EXPECT_EQ(recorder.Count("UIControlApiTreePick"), 1);
+        EXPECT_EQ(recorder.Count("UIControlApiTreeOpen"), 1) << "the row's own clicker acts, as under a person";
+
+        const ControlReply far = ClickNode("25");
+        ASSERT_TRUE(far.IsOk()) << far.ErrorMessage();
+        EXPECT_EQ(StringMember(far.Result(), "value"), "25");
+
+        const ControlReply group = ClickNode("2");
+        EXPECT_TRUE(BoolMember(group.Result(), "expanded")) << "a click on the row does not toggle: " << group.ErrorMessage().c_str();
+        EXPECT_EQ(StringMember(group.Result(), "value"), "2");
+
+        _manager->DrawAll();
+        EXPECT_DOUBLE_EQ(NumberMember(FindRow(Call("ui_tree"), "2.1"), "depth"), 1.0);
+    }
+
+    TEST_F(UIControlApiTreeViewTest, ExpandSetsTheExpansionAndPressesNothing) {
+        Recorder recorder;
+
+        const ControlReply opened = ClickNode("2", R"("expand":true)");
+        ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage();
+        EXPECT_TRUE(BoolMember(opened.Result(), "expanded"));
+        EXPECT_FALSE(BoolMember(opened.Result(), "consumed"));
+        EXPECT_FALSE(Member(opened.Result(), "action").IsValid());
+        EXPECT_TRUE(FindRow(Call("ui_tree"), "2.0").IsValid()) << "shown with no draw";
+
+        const ControlReply closed = ClickNode("2", R"("expand":false)");
+        EXPECT_FALSE(BoolMember(closed.Result(), "expanded")) << closed.ErrorMessage().c_str();
+        EXPECT_FALSE(FindRow(Call("ui_tree"), "2.0").IsValid());
+        EXPECT_EQ(recorder.Total(), 0u);
+    }
+
+    TEST_F(UIControlApiTreeViewTest, SelectAsksAsAModifiedClickDoes) {
+        Recorder recorder;
+        const auto value = [this](StringView node, StringView how) {
+            const ControlReply reply = ClickNode(node, Format(R"("select":"{}")", how));
+            EXPECT_EQ(StringMember(reply.Result(), "action"), "UIControlApiTreePick") << reply.ErrorMessage().c_str();
+            const StringView text = StringMember(reply.Result(), "value");
+            return String(text.data(), text.size());
+        };
+
+        EXPECT_EQ(value("1", "add"), "+1");
+        CoreManager::GetUIVars().Set("uiApiTreeSel"_intern, "1");
+        EXPECT_EQ(value("1", "toggle"), "-1");
+        EXPECT_EQ(value("3", "toggle"), "+3");
+        EXPECT_EQ(value("1", "remove"), "-1");
+        EXPECT_EQ(value("4", "range"), "+4") << "a tree of variables adds the named node alone";
+        EXPECT_EQ(recorder.Count("UIControlApiTreeOpen"), 0) << "no press";
+        EXPECT_EQ(recorder.Total(), 5u);
+    }
+
+    TEST_F(UIControlApiTreeViewTest, RenameGivesTheFieldOfTheRowToUiType) {
+        Recorder recorder;
+
+        const ControlReply started = ClickNode("1", R"("rename":true)");
+        ASSERT_TRUE(started.IsOk()) << started.ErrorMessage();
+        _manager->DrawAll();
+        const ControlReply tree = Call("ui_tree");
+        EXPECT_EQ(StringMember(Member(FindElement(FindCanvas(tree.Result(), "Hud"), "Assets"), "treeView"), "renaming"), "1");
+
+        const ControlReply typed = Call("ui_type", R"({"clear":true,"text":"New","keys":["Enter"]})");
+        ASSERT_TRUE(typed.IsOk()) << typed.ErrorMessage();
+        EXPECT_EQ(CoreManager::GetUIVars().Get("uiApiTreeName"_intern), "New");
+        EXPECT_EQ(recorder.Count("UIControlApiTreeRename"), 1);
+        EXPECT_EQ(recorder.LastValue(), "1");
+    }
+
+    TEST_F(UIControlApiTreeViewTest, ANodeClickThatCannotBeDoneSaysWhy) {
+        Recorder recorder;
+
+        EXPECT_EQ(ClickNode("1", R"("index":1)").ErrorCode(), "invalid_params");
+        EXPECT_EQ(ClickNode("1", R"("expand":true,"select":"add")").ErrorCode(), "invalid_params");
+        EXPECT_EQ(ClickNode("1", R"("select":"all")").ErrorCode(), "invalid_params");
+        EXPECT_EQ(ClickNode("1", R"("expand":1)").ErrorCode(), "invalid_params");
+        EXPECT_EQ(ClickNode("").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("ui_click", Click("Assets", R"("rename":true)")).ErrorCode(), "invalid_params");
+
+        EXPECT_EQ(ClickNode("30").ErrorCode(), "not_found");
+        EXPECT_EQ(ClickNode("2.7").ErrorCode(), "not_found");
+        EXPECT_EQ(Call("ui_click", Click("Nowhere", R"("node":"1")")).ErrorCode(), "not_found");
+        EXPECT_EQ(Call("ui_click", Click("Buy", R"("node":"1")")).ErrorCode(), "not_found") << "not a tree view";
+
+        EXPECT_EQ(Call("ui_click", Click("Locked", R"("node":"1")")).ErrorCode(), "not_clickable");
+        const ControlReply onButton = ClickNode("1", R"("at":0.8)");
+        EXPECT_EQ(onButton.ErrorCode(), "not_clickable");
+        EXPECT_NE(onButton.ErrorMessage().find("covered by 'Buy'"), String::npos) << onButton.ErrorMessage().c_str();
+
+        Canvas("Tree", "Hud")->GetRoot().FindByName("Assets"_intern)->AsTreeView()->renameAction = {};
+        EXPECT_EQ(ClickNode("1", R"("rename":true)").ErrorCode(), "not_clickable");
+
+        ASSERT_TRUE(Canvas("Tree", "Hud")->SetElementVisible("Assets"_intern, false));
+        _manager->DrawAll();
+        EXPECT_EQ(ClickNode("1").ErrorCode(), "not_clickable");
+        EXPECT_EQ(recorder.Total(), 0u);
     }
 
 }  // namespace BECore::Tests

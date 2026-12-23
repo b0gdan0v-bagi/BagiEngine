@@ -103,7 +103,7 @@ namespace BECore {
         }
 
         // The kinds of element the compile writes
-        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Table, Windows, Toggle, Slider, Progress, Input)
+        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Table, Tree, Windows, Toggle, Slider, Progress, Input)
 
         // The part of a `data-widget="table"` an element is, by its place: the two children of the table and their children
         CORE_ENUM(TableRole, uint8_t, None, Header, Row, HeaderCell, RowCell)
@@ -122,6 +122,8 @@ namespace BECore {
                     return "UIListView";
                 case WebKind::Table:
                     return "UITable";
+                case WebKind::Tree:
+                    return "UITreeView";
                 case WebKind::Windows:
                     return "UIWindowLayer";
                 case WebKind::Progress:
@@ -148,8 +150,9 @@ namespace BECore {
             StringView name;
             WebKind kind;
         };
-        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider},   {"progress", WebKind::Progress},
-                                               {"pages", WebKind::Pages},         {"list", WebKind::List},     {"windows", WebKind::Windows}, {"table", WebKind::Table}};
+        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider},
+                                               {"progress", WebKind::Progress},   {"pages", WebKind::Pages},   {"list", WebKind::List},
+                                               {"windows", WebKind::Windows},     {"table", WebKind::Table},   {"tree", WebKind::Tree}};
 
         bool IsWidgetKind(WebKind kind) {
             return std::any_of(std::begin(kWidgetNames), std::end(kWidgetNames), [kind](const WidgetName& widget) { return widget.kind == kind; });
@@ -158,7 +161,7 @@ namespace BECore {
         /// A kind that is a control of its own whose children (if the markup has any) are not read as elements: its content is its text or nothing
         bool ReadsChildren(WebKind kind) {
             return kind == WebKind::Group || kind == WebKind::Panel || kind == WebKind::Scroll || kind == WebKind::Segmented || kind == WebKind::Pages || kind == WebKind::List ||
-                   kind == WebKind::Table || kind == WebKind::Windows;
+                   kind == WebKind::Table || kind == WebKind::Tree || kind == WebKind::Windows;
         }
 
         bool IsOneOf(StringView tag, std::initializer_list<StringView> names) {
@@ -1962,14 +1965,14 @@ namespace BECore {
                 const bool widget = IsWidgetKind(kind);
                 if (const String* name = html.FindAttribute(kWidgetAttribute)) {
                     if (!widget) {
-                        report(WidgetKindOf(*name)
-                                   ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
-                                   : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\" and \"windows\")",
-                                            name->c_str()));
+                        report(WidgetKindOf(*name) ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
+                                                   : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\", "
+                                                            "\"tree\" and \"windows\")",
+                                                            name->c_str()));
                     }
                 }
                 if (!widget && kind != WebKind::Input && html.HasAttribute("data-bind")) {
-                    report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\" or \"table\"");
+                    report("data-bind only applies to an <input> or an element with data-widget=\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\" or \"tree\"");
                 }
                 if (kind == WebKind::Pages && !html.HasAttribute("data-bind")) {
                     report("data-widget=\"pages\" needs data-bind: without it only its first page is ever shown");
@@ -1988,6 +1991,7 @@ namespace BECore {
                 CheckComponentAttributes(html, kind);
                 CheckWindowAttributes(html, kind);
                 CheckTableAttributes(html, kind, role, parent);
+                CheckTreeAttributes(html, kind);
                 if (kind != WebKind::Toggle) {
                     for (const char* attribute : {"data-on", "data-off"}) {
                         if (html.HasAttribute(attribute)) {
@@ -2025,11 +2029,15 @@ namespace BECore {
                 return role == TableRole::Row && (kind == WebKind::Group || kind == WebKind::Panel);
             }
 
-            /// A header cell or a row template with an action: what a person presses in a table without it being a control of HTML
+            /// What a person presses without it being a control of HTML: a header cell of a table, its row template with an action, and the row template of a tree
             [[nodiscard]] bool IsPressablePart(int index) const {
                 const WebNode& node = _nodes[index];
                 const UIHtmlNode& html = _document.nodes[node.html];
-                return node.role == TableRole::HeaderCell || (IsClickableRow(node.role, node.kind) && (html.HasAttribute("data-action") || html.HasAttribute("action")));
+                return node.role == TableRole::HeaderCell || (IsClickableRow(node.role, node.kind) && (html.HasAttribute("data-action") || html.HasAttribute("action"))) || IsTreeRow(node);
+            }
+
+            [[nodiscard]] bool IsTreeRow(const WebNode& node) const {
+                return node.parent != -1 && _nodes[node.parent].kind == WebKind::Tree && (node.kind == WebKind::Group || node.kind == WebKind::Panel);
             }
 
             /// The part of a table the next child of node @p parent is, by its place
@@ -2051,10 +2059,13 @@ namespace BECore {
             void CheckTableAttributes(const UIHtmlNode& html, WebKind kind, TableRole role, int parent) {
                 const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
                 if (kind != WebKind::Table) {
-                    for (const char* attribute : {"data-sort", "data-sort-action", "data-select"}) {
+                    for (const char* attribute : {"data-sort", "data-sort-action"}) {
                         if (html.HasAttribute(attribute)) {
                             report(Format("{} only applies to an element with data-widget=\"table\"", attribute));
                         }
+                    }
+                    if (kind != WebKind::Tree && html.HasAttribute("data-select")) {
+                        report("data-select only applies to an element with data-widget=\"table\" or \"tree\"");
                     }
                 }
                 if (role != TableRole::HeaderCell) {
@@ -2071,6 +2082,25 @@ namespace BECore {
                 }
                 if (const String* resizable = html.FindAttribute("data-resizable"); resizable != nullptr && *resizable != "true" && *resizable != "false") {
                     report(Format("data-resizable=\"{}\" is not \"true\" or \"false\": the column stays resizable", resizable->c_str()));
+                }
+            }
+
+            /// `data-select-action`, `data-multi`, `data-rename-action` and `data-indent` of a tree
+            void CheckTreeAttributes(const UIHtmlNode& html, WebKind kind) {
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                if (kind != WebKind::Tree) {
+                    for (const char* attribute : {"data-select-action", "data-multi", "data-rename-action", "data-indent"}) {
+                        if (html.HasAttribute(attribute)) {
+                            report(Format("{} only applies to an element with data-widget=\"tree\"", attribute));
+                        }
+                    }
+                    return;
+                }
+                if (const String* multi = html.FindAttribute("data-multi"); multi != nullptr && !multi->empty() && *multi != "true" && *multi != "false") {
+                    report(Format("data-multi=\"{}\" is not \"true\" or \"false\": the choice stays multiple", multi->c_str()));
+                }
+                if (const String* indent = html.FindAttribute("data-indent"); indent != nullptr && !ReadNumber(html, "data-indent", 0.0f)) {
+                    report(Format("data-indent=\"{}\" is not a number of 0 or more: the default is kept", indent->c_str()));
                 }
             }
 
@@ -2140,7 +2170,7 @@ namespace BECore {
                 } else {
                     ReportUnreadComponentsInside(htmlIndex);
                 }
-                if (_nodes[index].kind == WebKind::List) {
+                if (_nodes[index].kind == WebKind::List || _nodes[index].kind == WebKind::Tree) {
                     CheckItemTemplate(index, html.line);
                 }
                 if (_nodes[index].kind == WebKind::Windows) {
@@ -2173,13 +2203,23 @@ namespace BECore {
                 }
             }
 
-            /// The list shows copies of its first element child and nothing else of what is inside it
+            /// A list and a tree show copies of their first element child and nothing else of what is inside them
             void CheckItemTemplate(int index, int line) {
-                const size_t elements = _nodes[index].children.size();
-                if (elements == 0) {
-                    _report.AddOnce(kHtmlSource, line, "data-widget=\"list\" needs an element inside it, the item template: nothing is shown");
-                } else if (elements > 1) {
-                    _report.AddOnce(kHtmlSource, line, "data-widget=\"list\" shows copies of its first element only, the item template: the others are never shown");
+                const bool tree = _nodes[index].kind == WebKind::Tree;
+                const char* widget = tree ? "tree" : "list";
+                const char* role = tree ? "row" : "item";
+                const Vector<int>& elements = _nodes[index].children;
+                if (elements.empty()) {
+                    _report.AddOnce(kHtmlSource, line, Format("data-widget=\"{}\" needs an element inside it, the {} template: nothing is shown", widget, role));
+                    return;
+                }
+                if (elements.size() > 1) {
+                    _report.AddOnce(kHtmlSource, line, Format("data-widget=\"{}\" shows copies of its first element only, the {} template: the others are never shown", widget, role));
+                }
+                const WebNode& first = _nodes[elements.front()];
+                if (tree && !IsTreeRow(first)) {
+                    _report.AddOnce(kHtmlSource, _document.nodes[first.html].line,
+                                    "the row template of data-widget=\"tree\" is a plain element that holds what a row shows: a text, picture or control of its own is not indented");
                 }
             }
 
@@ -2225,7 +2265,7 @@ namespace BECore {
                 AddTransition(attrs, r, report);
                 // A panel takes clicks by itself; any other element does when it is a visible plate, and `pointer-events` decides when it is said.
                 // A button, a toggle, a slider and an input are interactive already, which is hit-testable, and a progress bar takes no input at all, so they are left alone
-                const bool defaultBlocks = node.kind == WebKind::Panel || node.kind == WebKind::Scroll || node.kind == WebKind::List || node.kind == WebKind::Table;
+                const bool defaultBlocks = node.kind == WebKind::Panel || node.kind == WebKind::Scroll || node.kind == WebKind::List || node.kind == WebKind::Table || node.kind == WebKind::Tree;
                 // A table's pressable parts are hit-testable by their component: a fill says nothing, so a state rule that gives them one is not a change of it
                 const bool blocks = r.pointerEvents.value_or(defaultBlocks || (hasFill && !IsPressablePart(index)));
                 const bool ownsInput = node.kind == WebKind::Button || node.kind == WebKind::Toggle || node.kind == WebKind::Slider || node.kind == WebKind::Progress || node.kind == WebKind::Input;
@@ -2276,6 +2316,10 @@ namespace BECore {
                         AddAttribute(attrs, html, "data-sort-action", "sortAction");
                         AddAttribute(attrs, html, "data-select", "selectionBind");
                         DropTableStack(attrs, report);
+                        break;
+                    case WebKind::Tree:
+                        AddBind(attrs, html);
+                        AddTree(attrs, r, html, report);
                         break;
                     case WebKind::Windows:
                         AddNumber(attrs, html, "data-dim-time", "dimFade", 0.0f);
@@ -2441,6 +2485,27 @@ namespace BECore {
                 }
             }
 
+            /// The fields of a tree. `color` is what CSS paints a disclosure marker with; the rows are one column, so of the stack of `display: flex` only `spacing` and `padding` are its own
+            static void AddTree(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
+                AddAttribute(attrs, html, "data-select", "selectionBind");
+                AddAttribute(attrs, html, "data-select-action", "selectAction");
+                AddAttribute(attrs, html, "data-rename-action", "renameAction");
+                if (const String* multi = html.FindAttribute("data-multi"); multi != nullptr && *multi != "false") {
+                    attrs.Set("multiSelect", "true");
+                }
+                AddNumber(attrs, html, "data-indent", "indent", 0.0f);
+                if (r.textColor) {
+                    attrs.Set("arrowColor", UIText::FormatColorRef(*r.textColor));
+                }
+                const String* align = attrs.Find("crossAlign");
+                if ((align != nullptr && *align != "Stretch") || attrs.Find("wrapChildren") != nullptr || (r.flex && r.flexDirection == "Horizontal")) {
+                    Note(report, "align-items, flex-wrap and flex-direction: row do not apply to data-widget=\"tree\": its rows are one column, and one with no width fills the view");
+                }
+                for (const StringView key : {"layout", "direction", "crossAlign", "wrapChildren"}) {
+                    attrs.Remove(key);
+                }
+            }
+
             static void AddAttribute(Attrs& attrs, const UIHtmlNode& html, StringView attribute, StringView key) {
                 if (const String* text = html.FindAttribute(attribute)) {
                     attrs.Set(key, *text);
@@ -2596,7 +2661,7 @@ namespace BECore {
             /// The engine-only colors of the parts of the widgets and of the thumb of a scroll view; on any other element they are reported
             static void AddWidgetColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
                 const bool track = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress;
-                const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Scroll || kind == WebKind::List || kind == WebKind::Table;
+                const bool thumb = kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Scroll || kind == WebKind::List || kind == WebKind::Table || kind == WebKind::Tree;
                 if (r.trackColor) {
                     if (track) {
                         attrs.Set("trackColor", UIText::FormatColorRef(*r.trackColor));
@@ -2832,9 +2897,15 @@ namespace BECore {
                 }
                 const OverflowMode x = r.overflowX.value_or(r.overflow);
                 const OverflowMode y = r.overflowY.value_or(r.overflow);
-                const bool list = kind == WebKind::List;
+                const bool tree = kind == WebKind::Tree;
+                const bool list = kind == WebKind::List || tree;
                 Optional<UIScrollAxis> axis = ScrollAxisOf(r);
-                if (list && !axis) {
+                if (tree) {
+                    if (x == OverflowMode::Scroll && y != OverflowMode::Scroll) {
+                        Note(report, "data-widget=\"tree\" scrolls down only: overflow-x is left out");
+                    }
+                    axis = UIScrollAxis::Vertical;
+                } else if (list && !axis) {
                     axis = ContentAxisOf(r);  // a list scrolls whether the page says so or not
                 }
                 if (axis) {

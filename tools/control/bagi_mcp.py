@@ -397,6 +397,8 @@ def ui_tree() -> dict[str, Any]:
     has clipped: true. ui_click refuses such an element: turn wheel_at over the view, step and ask again.
     A list (type UIListView) is a scroll view and has list: {bind, count, first, shown, columns}. Only the items near the view exist: its children are
     those, each with index (which item it shows); wheel_at over the list, step and ui_tree shows others.
+    A tree view (type UITreeView) is a list of its visible rows and also has treeView: {multiSelect, renaming?}; each row has node (its key), depth,
+    selected and, with children, expanded. ui_click with node reaches any node.
     A table (type UITable) has table: {columns: [{name, width, resizable, sortKey?, sort?: asc|desc}]}; its children are the header row and a list of
     the rows. A header cell and a row cell have column (the column's name). ui_click with index presses inside that row, without it a header cell;
     drag_at from just inside the right edge of a header cell resizes its column.
@@ -412,7 +414,16 @@ def ui_tree() -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def ui_click(name: str, canvas: str | None = None, at: float | None = None, index: int | None = None) -> dict[str, Any]:
+def ui_click(
+    name: str,
+    canvas: str | None = None,
+    at: float | None = None,
+    index: int | None = None,
+    node: str | None = None,
+    expand: bool | None = None,
+    select: str | None = None,
+    rename: bool | None = None,
+) -> dict[str, Any]:
     """Presses the left mouse button on the middle of the visible button, toggle or slider called `name`, like a user, and answers where it clicked.
 
     canvas: the scene node of the canvas, when several canvases have an element of that name.
@@ -420,6 +431,10 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None, inde
     wheel_at over the list, step, ask again), an index past the count not_found. Without it the first clickable element of the name is pressed.
     at: a number from 0 to 1, where along the element's width to press (default 0.5, the middle; anything else is invalid_params and nothing is pressed). This is
     how to set a slider: 0 asks for its minimum, 1 for its maximum, in between a value on its step grid; the answer's `value` is the text that came out.
+    node: the key of a node of the tree view called `name`: expands its ancestors, scrolls its row into view and presses the row right of its indent. With one
+    of expand (true or false: sets the expansion), select ("add", "remove", "toggle" or "range", as a modified click) and rename (true: then step() and
+    ui_type() with no name) it does that and presses nothing. The answer adds node, index (the row) and expanded; action and value are the choice's. Not with
+    index; a node the tree does not have is not_found, a hidden or disabled tree not_clickable.
     An element that cannot be pressed is an error:
     not_found (no such element), not_clickable (hidden, not a button, covered by another element, or its canvas takes no input; the message says
     which), no_scene, no_active_app (the scenes are edited: play() first). `consumed` in the answer says whether a handler took the press and `takenBy` which one: "element" (the element's own canvas),
@@ -436,6 +451,14 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None, inde
         params["at"] = at
     if index is not None:
         params["index"] = index
+    if node is not None:
+        params["node"] = node
+    if expand is not None:
+        params["expand"] = expand
+    if select is not None:
+        params["select"] = select
+    if rename is not None:
+        params["rename"] = rename
     return session.call("ui_click", params)
 
 

@@ -523,14 +523,19 @@ The in-app UI of the active scene: `{scene, canvases, windows}` with the element
 - An element has `rect`, `outputRect`, `text`, `action` and `disabled`; the layout `issues` come in the answer.
 - A table has `table.columns` (`name`, `width`, `resizable`, `sortKey`, `sort`: `asc` or `desc`); its header cells and row cells say their `column`, its rows their `index`, which `ui_click` takes. `drag_at` from just inside the right edge of a header cell resizes its column.
 
+- A tree view has `treeView` (`multiSelect`, `renaming`) beside its `list`; each shown row says its `node`, `depth`, `selected` and, with children, `expanded`.
+
 ## ui_click
-<!-- keywords: ui_click, click a button, toggle, slider, press in the app -->
+<!-- keywords: ui_click, click a button, toggle, slider, press in the app, tree node, expand, rename -->
 
 Presses the visible button, toggle or slider called `name` of the playing app, as a person does, and answers `{clicked, canvas, x, y, consumed, takenBy, action?, value?}`.
 
 - `play()` first and `step()` a frame, so the elements have rects. While the scenes are edited it is refused with `no_active_app`: nothing is pressed.
 - `canvas`: the node of the canvas, when the name repeats. `at`: 0 to 1 across the element's width (default the middle); 0 and 1 ask a slider for its minimum and maximum.
 - `takenBy` is `element`, `target` (something drawn above took it; `action` and `value` are then empty) or `none`. A toggle or slider changes only when the app sets its variable: `step()`, then `ui_tree()`.
+- `node`: a node key of the tree view called `name`. It expands the ancestors, scrolls the row into view and presses it right of its indent. The answer adds `node`, `index` (the row) and, with children, `expanded`; `action` and `value` are those of the choice. It does not go with `index`.
+- With `node`, one of these instead of the press: `expand` (`true` or `false`), `select` (`add`, `remove`, `toggle`, `range`: what a modified click asks), `rename` (`true`; then `step()` and `ui_type` with no `name`).
+- A node the tree does not have is `not_found`; a hidden or disabled tree, and a node that cannot be renamed, is `not_clickable`.
 - Errors: `invalid_params`, `no_active_app`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
 
 ## ui_back

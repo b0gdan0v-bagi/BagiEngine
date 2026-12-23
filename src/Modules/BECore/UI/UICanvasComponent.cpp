@@ -15,9 +15,11 @@
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITransitionComponent.h>
+#include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIWindows.h>
 #include <EASTL/algorithm.h>
 #include <Generated/UICanvasComponent.gen.hpp>
+#include <SDL3/SDL_keyboard.h>
 
 namespace BECore {
 
@@ -350,7 +352,7 @@ namespace BECore {
         });
         _popup = keep ? IntrusivePtr<UIElement>(keep) : IntrusivePtr<UIElement>{};
         if (changed) {
-            Invalidate();
+            _layout.Invalidate();
         }
         return changed;
     }
@@ -363,7 +365,7 @@ namespace BECore {
         });
         _popup.Reset();
         if (changed) {
-            Invalidate();
+            _layout.Invalidate();
         }
     }
 
@@ -449,6 +451,9 @@ namespace BECore {
         }
         AdvanceScrolls(now);
         _textFocus.Check();  // the layout or a scroll of a list may have hidden the field, taken it out of the tree or given it another item
+        if (UITreeView* tree = _layout.FindRenameWaiting()) {
+            _textFocus.FocusRename(*tree);
+        }
         if (_transition.IsTransitioning(now) || _layout.IsTransitioning(now)) {
             // The next frame in which game time moves, until the runs are seen to their end: the frame after one lays a leaving element or screen out of the picture
             CoreManager::GetFrameDemand().WakeAtGameTime(now);
@@ -572,7 +577,7 @@ namespace BECore {
             if (_popup && !_popup->IsPopupOpen()) {
                 _popup.Reset();
             }
-            Invalidate();
+            _layout.Invalidate();
         }
         return closed;
     }
@@ -595,6 +600,19 @@ namespace BECore {
         // Letting go anywhere else cancels the click, and so does a transition that locked the element since the press
         const bool locked = element->inputLocked || IsInputLockedByTransition();
         return !locked && HitTestOutput(event.x, event.y) == element.Get() ? element : IntrusivePtr<UIElement>{};
+    }
+
+    bool UICanvasComponent::ClickTreeRow(UIElement& clicked, const SDL_MouseButtonEvent& event) {
+        Vector<IntrusivePtr<UIElement>> path;  // holds the tree through the handlers of the click
+        if (!_layout.root->FindPathTo(clicked, path) || path.size() < 2) {
+            return false;
+        }
+        UITreeView* tree = path[path.size() - 2]->AsTreeView();
+        if (!tree) {
+            return false;
+        }
+        tree->ClickRow(clicked, _layout.OutputToCanvas(event.x, event.y).first, SDL_GetModState(), event.clicks, {});
+        return true;
     }
 
     bool UICanvasComponent::OnMouseButtonDown(const SDL_MouseButtonEvent& event) {
@@ -677,7 +695,7 @@ namespace BECore {
             if (UIElement* popup = FindPopupOf(*clicked, choice)) {
                 const IntrusivePtr<UIElement> keep(popup);
                 popup->OnPopupChoice(*choice);
-            } else {
+            } else if (!ClickTreeRow(*clicked, event)) {
                 clicked->OnClick();
             }
             SyncPopups();  // the click may have opened or closed a list

@@ -6,6 +6,7 @@
 #include <BECore/UI/UIListView.h>
 #include <BECore/UI/UITable.h>
 #include <BECore/UI/UITreeLayout.h>
+#include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindows.h>
 
@@ -295,6 +296,15 @@ namespace BECore {
             }
         }
         return changed;
+    }
+
+    UITreeView* UICanvasLayout::FindRenameWaiting() const {
+        for (const auto& view : _scrollViews) {
+            if (UITreeView* tree = view->AsTreeView(); tree && tree->IsRenameWaiting()) {
+                return tree;
+            }
+        }
+        return nullptr;
     }
 
     uint64_t UICanvasLayout::GetListRevision() const {

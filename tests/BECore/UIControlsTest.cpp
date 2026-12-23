@@ -24,6 +24,7 @@
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
+#include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindowLayer.h>
 #include <BECore/UIComponentTest.h>
@@ -420,6 +421,14 @@ namespace BECore::Tests {
                 table->bind = "busyRows"_intern;
                 table->scrollBar = UIScrollBarMode::Always;
                 table->thumbColor = Paint(tokens, Color{71, 72, 73, 74});
+            } else if (auto* tree = element.Cast<UITreeView>()) {
+                tree->bind = "busyTree"_intern;
+                tree->indent = 33.5f;
+                tree->arrowColor = Paint(tokens, Color{75, 76, 77, 78});
+                tree->selectionBind = "busyTreeSel"_intern;
+                tree->selectAction = "BusyTreePick"_intern;
+                tree->multiSelect = true;
+                tree->renameAction = "BusyTreeRename"_intern;
             } else if (auto* pages = element.Cast<UIPages>()) {
                 pages->bind = "busyTab"_intern;
             } else if (auto* group = element.Cast<UISegmented>()) {
@@ -448,7 +457,7 @@ namespace BECore::Tests {
         }
 
         void ExpectEveryPropertySurvivesARoundTrip(bool tokens) {
-            for (const char* type : {"UIElement", "UIPanel", "UIStack", "UISegmented", "UIPages", "UIDropdown", "UIProgressBar", "UIWindowLayer", "UITable"}) {
+            for (const char* type : {"UIElement", "UIPanel", "UIStack", "UISegmented", "UIPages", "UIDropdown", "UIProgressBar", "UIWindowLayer", "UITable", "UITreeView"}) {
                 auto original = AbstractFactory<UIElement>::GetInstance().Create(type);
                 ASSERT_TRUE(original) << type;
                 SetEveryStyleProperty(original->style);

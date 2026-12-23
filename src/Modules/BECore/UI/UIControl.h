@@ -24,8 +24,9 @@ namespace BECore {
      * | Method | Params | Result |
      * |--------|--------|--------|
      * | ui_tree  | none | {"scene", "canvases": [Canvas], "windows": {"stack": [id, the top last], "queue": [{"window", "value"}]}} |
-     * | ui_click | {"name": element name, "canvas": node name (optional), "index": item of a list (optional), "at": 0..1 (optional)} | {"clicked", "canvas", "x", "y", "consumed", "takenBy",
-     * "action"?, "value"?}; errors `no_scene`, `not_found`, `not_clickable`, `invalid_params`, `no_active_app` (`FailClickWhileEditing`) |
+     * | ui_click | {"name": element name, "canvas": node name (optional), "index": item of a list (optional), "at": 0..1 (optional), "node"?, "expand"?: bool, "select"?, "rename"?: bool} |
+     * {"clicked", "canvas", "x", "y", "consumed", "takenBy", "action"?, "value"?, "node"?, "index"?, "expanded"?}; errors `no_scene`, `not_found`, `not_clickable`, `invalid_params`,
+     * `no_active_app` (`FailClickWhileEditing`) |
      * | ui_type  | {"name"?, "canvas"?, "index"?, "clear"?: bool, "text"?, "keys"?: [key name]} | {"canvas", "element", "focused", "text"}; errors `no_scene`, `not_found`, `not_clickable`,
      * `not_text_field`, `no_focus`, `invalid_params` |
      * | ui_back  | none | {"taken"}; error `no_active_app` (`FailClickWhileEditing`) |
@@ -62,6 +63,13 @@ namespace BECore {
      * "index": "name" is then looked for inside that item of a list whose template has an element of that name (the item itself may be the target). `not_clickable` when the list does not
      * show the item (the message says which it shows: turn `wheel_at` over it, `step`, ask again), `not_found` when no such list has that many items. Without "index" a name that every item
      * has takes the first clickable one in index order. `ui_type` refuses "index" without "name".
+     *
+     * **Tree views** (`UITreeView`). A tree view is a list of its visible rows: beside "list" it adds "treeView": {"multiSelect", "renaming"?: the node whose row shows the rename field}, and each row
+     * says "node" (its key), "depth", "selected" (as the data is now) and, for a node with children, "expanded". `ui_click` with "node" takes the tree's "name": it expands the node's ancestors,
+     * scrolls its row into view and presses the row right of its indent ("at" runs over that part), or, with one of "expand" (sets the expansion), "select" ("add", "remove", "toggle", "range": a
+     * modified click) and "rename" (true: then `step`, `ui_type` with no name), does that and presses nothing. "action" and "value" are those of the choice (the row's own clicker is not in them),
+     * "index" is the node's row. `invalid_params` for "node" with "index", two of the three, or one without "node"; `not_found` for a node the tree does not have; `not_clickable` for a tree
+     * that is hidden or disabled and for a node that cannot be renamed.
      *
      * **Tables** (`UITable`). A table adds "table": {"columns": [{"name", "width", "resizable", "sortKey"?, "sort"?: "asc" or "desc"}]}, a column per header cell: "width" as of the last layout (0
      * for a hidden column), "sort" the column `sortBind` names now. Its children are the header row and, as a list, the rows, each with "index"; a header cell and a row cell say "column", the

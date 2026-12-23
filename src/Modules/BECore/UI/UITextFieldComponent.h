@@ -68,6 +68,12 @@ namespace BECore {
             return !_edit.GetComposition().empty();
         }
 
+        /// Writes @p value as an edit does, into the bound variable else into what the component keeps, past `filter` and `maxLength`
+        void SetValue(StringView value);
+
+        /// The whole value is selected, so that typing replaces it
+        void SelectAll();
+
         /// The edit begins with the caret at @p canvasX, a point of the field as it was drawn last
         void BeginEdit(const UIElement& owner, float canvasX);
 
