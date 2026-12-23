@@ -4377,7 +4377,7 @@
       "writes": false
     },
     {
-      "description": "Clicks a 3D node of the playing app by name.",
+      "description": "Clicks a 3D node of the app by name.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
@@ -4432,7 +4432,7 @@
       "writes": false
     },
     {
-      "description": "Holds a key of the playing app until key_up.",
+      "description": "Holds a key of the app until key_up.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
