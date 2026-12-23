@@ -78,12 +78,13 @@ namespace BECore {
     [[nodiscard]] Optional<PoolString> MakeReferenceText(const SceneNode& from, SceneNode& target, Vector<GivenNodeId>* given = nullptr);
 
     /**
-     * @brief Gives every id that @p copy has in the scope it shares with @p original a free one derived from it (`<id>-2`, then `-3`), and points the
+     * @brief Gives every id that @p copy has in the scope around it a free one derived from it (`<id>-2`, then `-3`), and points the
      * references of the copy that name a node of the original at the copy of that node
      *
-     * @p copy is a detached copy of @p original, a node with a parent, without its generated nodes. Ids below an instance stay, being in its own scope.
+     * @p copy is a detached copy of @p original, a node with a parent, without its generated nodes. It is to be a child of @p parent, a node of
+     * the same tree, or of the parent of @p original when null. Ids below an instance stay, being in its own scope.
      */
-    void RenameCopiedIds(const SceneNode& original, SceneNode& copy);
+    void RenameCopiedIds(const SceneNode& original, SceneNode& copy, const SceneNode* parent = nullptr);
 
     /// What FindReferenceProblems() looks at
     CORE_ENUM(ReferenceCheck, uint8_t,

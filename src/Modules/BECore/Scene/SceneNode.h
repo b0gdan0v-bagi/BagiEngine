@@ -71,6 +71,9 @@ namespace BECore {
         /// The scene whose tree holds this node: null for a node of no scene, once the scene died, and in a subtree RemoveChild() took out, whose scene may be gone
         [[nodiscard]] Scene* TryGetScene() const;
 
+        /// True for a node Scene::RemoveNodeLater() was asked to take out and for everything below it, before it is gone and after
+        [[nodiscard]] bool IsPendingRemoval() const;
+
         /// True when @p ancestor is above this node (its parent, the parent's parent, ...); a node is not its own ancestor
         bool IsDescendantOf(const SceneNode& ancestor) const;
         const ChildList& GetChildren() const;
@@ -259,7 +262,8 @@ namespace BECore {
         bool _generated = false;
         bool _takenOut = false;  // set on the node RemoveChild() took out, for good: no scene takes it back
         bool _visible = true;
-        bool _indexedById = false;  // the id index of a scene has pointed here
+        bool _indexedById = false;     // the id index of a scene has pointed here
+        bool _pendingRemoval = false;  // set by Scene::RemoveNodeLater() on the node it was asked for, for good
         BE_REFLECT_FIELD PoolString _name;
         BE_REFLECT_FIELD int32_t _layer = 0;
         int32_t _drawRank = 0;  // index of the node in SceneDrawList::items, written by Scene::DrawRanksWritten(); read through Scene::GetDrawRank() only

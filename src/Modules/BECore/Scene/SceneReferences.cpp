@@ -567,10 +567,10 @@ namespace BECore {
         }
     }
 
-    void RenameCopiedIds(const SceneNode& original, SceneNode& copy) {
+    void RenameCopiedIds(const SceneNode& original, SceneNode& copy, const SceneNode* parent) {
         ASSERT(original.GetParent() != nullptr);
         Vector<IdRename> renames;
-        RenameIds(original, copy, ScopeOf(*original.GetParent()), renames);
+        RenameIds(original, copy, ScopeOf(parent != nullptr ? *parent : *original.GetParent()), renames);
         if (!renames.empty()) {
             ReferenceRepointVisitor(renames).Walk(original, copy);
         }

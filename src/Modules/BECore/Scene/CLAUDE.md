@@ -49,6 +49,8 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 **Leaving** the live tree (removal, replacement, a removed subtree, scene death; not a move) calls `OnDetached()` while node and scene still answer. Nothing calls it outside that tree.
 
+**Deferred removal** (`Scene::RemoveNodeLater`): for code that cannot know what walks the tree or a list above it (a script). The subtree is marked (`IsPendingRemoval()`) and hidden at once, and leaves in `Scene::Update()` at its start and after each pass, so a body removed in a fixed step is gone before the simulation; a nested `Update()` removes nothing. Until then its components still run unless they ask the mark. A scene that is not updated (paused, inactive) keeps them.
+
 **Per-scene state** of a module outside `BECore` is a `SceneSystem` (`Scene::GetOrMakeSystem<T>()`), which outlives the `OnDetached()` calls of a dying scene. `ReportProblems()` (`ComponentProblems.h`) tells `content_validate` what is wrong with a component, in node files too, where nothing is attached.
 
 **Sleeping** (`enabled="false"`, the saved, hidden field). At run time `SetEnabled()` writes it, also for `scene_set`, and calls `OnEnabledChanged()` on a change; a load calls no hook.

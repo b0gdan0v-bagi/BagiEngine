@@ -138,6 +138,8 @@ namespace BECore {
     void Scene::Update() {
         BE_PROFILE_SCOPE("Scene::Update");
         BE_MEM_TAG(Scene);
+        ++_updateDepth;
+        FlushRemovals();
         if (_viewVersion != _announcedViewVersion) {
             _announcedViewVersion = _viewVersion;
             SceneEvents::SceneViewChangedEvent::Emit(this, GetActiveView());
@@ -155,18 +157,51 @@ namespace BECore {
                 }
                 SceneEvents::SceneFixedUpdateEvent::Emit(time.GetFixedDeltaTime());
             }
-            BE_PROFILE_SCOPE("SceneSimulationEvent");
-            if (active) {
-                _simulationUpdaters.Run(&simulationEvent);
+            // A body that a fixed handler removed is gone before the simulation steps
+            FlushRemovals();
+            {
+                BE_PROFILE_SCOPE("SceneSimulationEvent");
+                if (active) {
+                    _simulationUpdaters.Run(&simulationEvent);
+                }
+                SceneEvents::SceneSimulationEvent::Emit(time.GetFixedDeltaTime());
             }
-            SceneEvents::SceneSimulationEvent::Emit(time.GetFixedDeltaTime());
+            FlushRemovals();
         }
-        BE_PROFILE_SCOPE("SceneUpdateEvent");
-        if (active) {
-            const SceneEvents::SceneUpdateEvent frameEvent(time.GetDeltaTime());
-            _frameUpdaters.Run(&frameEvent);
+        {
+            BE_PROFILE_SCOPE("SceneUpdateEvent");
+            if (active) {
+                const SceneEvents::SceneUpdateEvent frameEvent(time.GetDeltaTime());
+                _frameUpdaters.Run(&frameEvent);
+            }
+            SceneEvents::SceneUpdateEvent::Emit(time.GetDeltaTime());
         }
-        SceneEvents::SceneUpdateEvent::Emit(time.GetDeltaTime());
+        FlushRemovals();
+        --_updateDepth;
+    }
+
+    void Scene::RemoveNodeLater(SceneNode& node) {
+        if (&node == _rootNode.Get() || !IsLiveNode(node) || node.IsPendingRemoval()) {
+            return;
+        }
+        node._pendingRemoval = true;
+        node.SetVisible(false);
+        _pendingRemovals.emplace_back(&node);
+    }
+
+    void Scene::FlushRemovals() {
+        if (_updateDepth != 1) {
+            return;
+        }
+        // By index: an OnDetached() may ask for more, which grows the queue
+        for (size_t i = 0; i < _pendingRemovals.size(); ++i) {
+            const IntrusivePtr<SceneNode> node = eastl::move(_pendingRemovals[i]);
+            // Somebody else may have taken it out meanwhile
+            if (IsLiveNode(*node)) {
+                node->GetParent()->RemoveChild(node.Get());
+            }
+        }
+        _pendingRemovals.clear();
     }
 
     void Scene::Draw() {
@@ -585,6 +620,13 @@ namespace BECore {
             return name;
         }
 
+        /// A detached copy of @p node read from its inline XML: without its generated descendants, its instances still instances
+        IntrusivePtr<SceneNode> ReadNodeCopy(const SceneNode& node, PoolString scene) {
+            pugi::xml_document document;
+            AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .keepSourceRefs = true});
+            return DeserializeNode(document.document_element(), Format("{} copy of {}", scene.CStr(), node.GetName().CStr()));
+        }
+
     }  // namespace
 
     PoolString Scene::MakeUniqueSiblingName(const SceneNode& parent, StringView base) const {
@@ -597,14 +639,27 @@ namespace BECore {
             return {};
         }
 
-        pugi::xml_document document;
-        AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .keepSourceRefs = true});
-        auto copy = DeserializeNode(document.document_element(), Format("{} copy of {}", _name.CStr(), node.GetName().CStr()));
+        auto copy = ReadNodeCopy(node, _name);
         copy->SetName(FreeSiblingName(*parent, Format("{} (copy", node.GetName().CStr()), ")"));
         RenameCopiedIds(node, *copy);
 
         const auto at = eastl::find_if(parent->_children.begin(), parent->_children.end(), [&node](const IntrusivePtr<SceneNode>& child) { return child.Get() == &node; });
         AttachChild(copy, *parent, at == parent->_children.end() ? kAppend : static_cast<size_t>(at - parent->_children.begin()) + 1);
+        return copy;
+    }
+
+    IntrusivePtr<SceneNode> Scene::CopyNode(const SceneNode& source, SceneNode& parent, size_t index, PoolString name) {
+        if (!_rootNode || &source == _rootNode.Get() || !IsLiveNode(source) || !IsLiveNode(parent)) {
+            return {};
+        }
+
+        auto copy = ReadNodeCopy(source, _name);
+        copy->_generated = true;
+        if (!name.Empty()) {
+            copy->SetName(name);
+        }
+        RenameCopiedIds(source, *copy, &parent);
+        AttachChild(copy, parent, index);
         return copy;
     }
 
