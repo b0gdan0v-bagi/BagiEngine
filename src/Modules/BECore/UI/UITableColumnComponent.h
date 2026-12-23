@@ -27,7 +27,9 @@ namespace BECore {
         UITableColumnComponent() = default;
         ~UITableColumnComponent() override = default;
 
-        static constexpr float kResizeStripWidth = 16.0f;  ///< units at the right edge of the header cell, at most half of it
+        static constexpr float kResizeStripWidth = 16.0f;  ///< units at the right edge of the header cell
+        /// The strip is at most this share of the cell: under a half, so the middle of a narrow cell, where `ui_click` presses, still sorts
+        static constexpr float kResizeStripShare = 0.4f;
 
         BE_REFLECT_FIELD PoolString sortKey;     ///< what the sort action says for this column; empty: not sortable
         BE_REFLECT_FIELD bool resizable = true;  ///< a person can change the width of the column

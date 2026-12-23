@@ -55,7 +55,7 @@ The table holds neither: **it asks and shows, the app sorts and writes the varia
 
 ## Resize
 
-- A press at the right edge of a header cell with `UITableColumnComponent` (`resizable` unless it says `false`; the strip is `UITableColumnComponent::kResizeStripWidth`, at most half the cell) and a drag set the width of the column, live. The release sorts nothing, and neither does a click on the strip. A sideways drag anywhere else on the header scrolls the table.
+- A press at the right edge of a header cell with `UITableColumnComponent` (`resizable` unless it says `false`; the strip is `UITableColumnComponent::kResizeStripWidth`, at most `kResizeStripShare` of the cell) and a drag set the width of the column, live. The release sorts nothing, and neither does a click on the strip. A sideways drag anywhere else on the header scrolls the table.
 - The new width stands in for the cell's `width` and `flex`; `minWidth`, `maxWidth` and `kMinColumnWidth` still hold, and fill columns share what is left.
 - It is **runtime state**, like a scroll offset: it survives scrolling and relayout, is not saved, emits no action and is lost when the screen file is reloaded. C++ uses `UITable::SetColumnWidth` / `GetColumnWidth` / `ResetColumnWidth` by the header cell's `name`; a cell without the component has no width to set.
 - No `Invalidate()`: the table notices at the canvas's next look at its layout and places its own parts, with no layout of the canvas.

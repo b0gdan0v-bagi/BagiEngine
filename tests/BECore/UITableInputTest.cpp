@@ -260,6 +260,19 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Total(), asked);
     }
 
+    // `ui_click` presses the middle of a cell, which the resize strip of a narrow one must leave alone
+    TEST_F(UITableInputTest, TheMiddleOfANarrowHeaderCellStillSorts) {
+        ActionLog log;
+        for (const float width : {UITableColumnComponent::kResizeStripWidth * 2.0f, UITable::kMinColumnWidth}) {
+            SCOPED_TRACE(width);
+            ASSERT_TRUE(Table().SetColumnWidth("a"_intern, width));
+            Frame();
+            const size_t asked = log.Total();
+            ClickHeader(0);
+            EXPECT_EQ(log.Total(), asked + 1);
+        }
+    }
+
     TEST_F(UITableInputTest, TheHeaderCellOfTheSortedColumnIsSelectedAndDrawsItsDirection) {
         const Rect cell = Header().children[0]->rect;
         EXPECT_FALSE(Header().children[0]->selected);

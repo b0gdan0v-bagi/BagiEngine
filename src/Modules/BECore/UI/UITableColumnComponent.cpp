@@ -58,8 +58,7 @@ namespace BECore {
     }
 
     void UITableColumnComponent::OnPress(UIElement& owner, float x, float /*y*/) {
-        // Half of the cell at most, so a narrow column still takes the click that sorts it
-        const float strip = std::min(kResizeStripWidth, owner.rect.w * 0.5f);
+        const float strip = std::min(kResizeStripWidth, owner.rect.w * kResizeStripShare);
         _grabbed = resizable && !owner.IsDisabled() && x >= owner.rect.x + owner.rect.w - strip;
         _resized = false;
         _grabX = x;
