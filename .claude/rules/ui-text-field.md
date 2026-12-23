@@ -37,6 +37,7 @@ In HTML it is an `<input>` (`ui-web.md`, "Elements"). A client reads and types i
 ## Focus and keys
 
 - A click (press and release on the element) on a usable field focuses it with the caret at the release point. A press alone does not, so a touch held long enough for a tooltip is no focus.
+- A tree view gives the field of the row it renames the focus with no click (`ui-tree-view.md`, "Rename").
 - A press on the focused field claims the focus and places the caret (Shift selects), and a drag selects. Any other left press, on another field too, takes the focus away (`Input/CLAUDE.md`, "Text focus"); the click that follows on a field focuses that one.
 - While a field is focused every key down is its own, used or not. `UITextFieldComponent::HandleKey` lists the editing keys; copy and cut go to `CoreManager::GetClipboard()`, and a cut the clipboard refused removes nothing. The paste arrives as typed text.
 - Enter gives the focus up and then emits `ActionEvent(action)`, last and from a copy: the handler may switch the scene. Escape and a click outside give it up, keep the text and emit nothing. While an input method composes, Enter, Escape and the editing keys are its own.

@@ -125,7 +125,13 @@ namespace BECore {
             return *_layout.root;
         }
         void Invalidate() {
+            ++_editCount;
             _layout.Invalidate();
+        }
+
+        /// How many times `Invalidate()` told of an edit: what a gesture over the tree as it was ends with (a tree view's rename)
+        [[nodiscard]] uint32_t GetEditCount() const {
+            return _editCount;
         }
 
         /**
@@ -288,8 +294,9 @@ namespace BECore {
         uint64_t _drawListListRevision = 0;  // of UICanvasLayout::GetListRevision(), when the list was made
         uint32_t _drawListBuilds = 0;
         uint32_t _coveredLayoutRuns = 0;  // the layout run DropCovered() last looked at
-        UIWindowView _windowView;         // the metrics of the context the layout was last made for; runtime, not saved
-        uint64_t _windowVersion = 0;      // bumped with _windowView
+        uint32_t _editCount = 0;
+        UIWindowView _windowView;     // the metrics of the context the layout was last made for; runtime, not saved
+        uint64_t _windowVersion = 0;  // bumped with _windowView
         UICanvasInput _input;
         UICanvasTextFocus _textFocus{*this};
         UIScrollGesture _scroll;

@@ -41,6 +41,14 @@ namespace BECore {
         return dot == StringView::npos ? PoolString{} : PoolString::Intern(key.substr(0, dot));
     }
 
+    StringView UITreeVariables::GetName(PoolString node) const {
+        const ScratchScope scratch;
+        ArenaString name;
+        FormatTo(eastl::back_inserter(name), "{}.{}.name", _bind.ToStringView(), node.ToStringView());
+        const Optional<PoolString> known = PoolString::Find({name.data(), name.size()});
+        return known ? CoreManager::GetUIVars().Get(*known) : StringView{};
+    }
+
     uint64_t UITreeVariables::GetVersion() const {
         return CoreManager::GetUIVars().GetVersion();
     }

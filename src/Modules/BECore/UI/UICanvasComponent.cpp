@@ -352,7 +352,7 @@ namespace BECore {
         });
         _popup = keep ? IntrusivePtr<UIElement>(keep) : IntrusivePtr<UIElement>{};
         if (changed) {
-            Invalidate();
+            _layout.Invalidate();
         }
         return changed;
     }
@@ -365,7 +365,7 @@ namespace BECore {
         });
         _popup.Reset();
         if (changed) {
-            Invalidate();
+            _layout.Invalidate();
         }
     }
 
@@ -451,6 +451,9 @@ namespace BECore {
         }
         AdvanceScrolls(now);
         _textFocus.Check();  // the layout or a scroll of a list may have hidden the field, taken it out of the tree or given it another item
+        if (UITreeView* tree = _layout.FindRenameWaiting()) {
+            _textFocus.FocusRename(*tree);
+        }
         if (_transition.IsTransitioning(now) || _layout.IsTransitioning(now)) {
             // The next frame in which game time moves, until the runs are seen to their end: the frame after one lays a leaving element or screen out of the picture
             CoreManager::GetFrameDemand().WakeAtGameTime(now);
@@ -574,7 +577,7 @@ namespace BECore {
             if (_popup && !_popup->IsPopupOpen()) {
                 _popup.Reset();
             }
-            Invalidate();
+            _layout.Invalidate();
         }
         return closed;
     }

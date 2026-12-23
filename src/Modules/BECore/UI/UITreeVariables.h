@@ -25,6 +25,8 @@ namespace BECore {
         }
         [[nodiscard]] PoolString GetParent(PoolString node) const override;
         [[nodiscard]] uint64_t GetVersion() const override;
+        /// `<bind>.<node>.name`
+        [[nodiscard]] StringView GetName(PoolString node) const override;
         void BindItem(PoolString /*node*/, UIElement& /*row*/) override {}
 
     private:

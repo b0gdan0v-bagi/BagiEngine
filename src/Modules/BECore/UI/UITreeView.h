@@ -10,6 +10,7 @@
 namespace BECore {
 
     class UICanvasComponent;
+    class UICanvasTextFocus;
 
     /// How a choice changes the selection: the three of `UITreeSelect`, and the two a modified click asks for
     CORE_ENUM(UITreeChoice, uint8_t, Only, Add, Remove, Toggle, Range)
@@ -39,6 +40,7 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString selectionBind;       ///< the variable with the keys of the chosen nodes, space separated; empty: the source says
         BE_REFLECT_FIELD PoolString selectAction;        ///< emitted with `key`, `+key` (added) or `-key` (removed) when a node is chosen
         BE_REFLECT_FIELD bool multiSelect = false;       ///< a Ctrl or Cmd click toggles a node, a Shift click takes a range
+        BE_REFLECT_FIELD PoolString renameAction;        ///< emitted with the key of a renamed node; a tree of variables renames only with one
 
         [[nodiscard]] UITreeView* AsTreeView() override {
             return this;
@@ -80,6 +82,36 @@ namespace BECore {
          */
         void ClickRow(UIElement& row, float canvasX, SDL_Keymod mod, uint8_t clicks, PassKey<UICanvasComponent>);
 
+        /**
+         * @brief Shows the rename field in the row of @p node, which the canvas gives the keyboard at its next draw, with the name selected. The field is the first element below the root of the row
+         * template that has a UITextFieldComponent. Enter commits; every other end of the focus cancels, with no event.
+         *
+         * @return false, with nothing done, for a disabled tree or one that is not laid out, and for a node that cannot be renamed or has no row once its ancestors are expanded
+         */
+        bool BeginRename(PoolString node);
+
+        /// Ends a rename with no event
+        void CancelRename();
+
+        /// The node that is renamed, empty for none
+        [[nodiscard]] PoolString GetRenaming() const {
+            return _renaming;
+        }
+
+        /// A rename began and no canvas has given its field the keyboard yet
+        [[nodiscard]] bool IsRenameWaiting() const {
+            return _renameWaiting;
+        }
+
+        /// The name a rename of @p node starts with; valid until the source changes
+        [[nodiscard]] StringView GetNodeName(PoolString node) const;
+
+        /// The canvas: the field of the waiting rename, which waits no more; null when no shown row has it
+        [[nodiscard]] UIElement* TakeRenameField(PassKey<UICanvasTextFocus>);
+
+        /// The canvas: Enter in the field. Tells the source, then emits `renameAction`, whose handler may destroy the canvas
+        void CommitRename(PoolString node, StringView name, PassKey<UICanvasTextFocus>);
+
         /// The visible nodes; row `i` is item `i` of the list
         [[nodiscard]] Span<const UITreeRow> GetRows() const {
             return _rows.GetRows();
@@ -116,6 +148,11 @@ namespace BECore {
         /// @return true when the rows are others
         bool UpdateRows();
         void Refresh();
+        /// Binds the rows again, as after a change of what the tree itself shows in them
+        void Rebind();
+        /// The element of the rename field below @p row, a row or the row template; null for none
+        [[nodiscard]] static UIElement* FindRenameField(const UIElement& row);
+        [[nodiscard]] bool CanRename(PoolString node) const;
         /// Whether @p node is chosen, by `selectionBind` or else by the source
         [[nodiscard]] bool IsMarked(PoolString node);
         /// Splits the text of `selectionBind` again when it is another
@@ -125,12 +162,14 @@ namespace BECore {
         IntrusivePtr<UITreeSource> _treeSource;  ///< the app's
         IntrusivePtr<UITreeVariables> _variables;
         UITreeRows _rows;
-        PoolString _anchor;          ///< where a range starts
-        PoolString _lastClicked;     ///< a double click is two clicks on one node
-        PoolString _marksBind;       ///< `selectionBind` as `_marks` was read
-        String _marksText;           ///< the value of that variable
-        Vector<StringView> _marks;   ///< the keys in `_marksText`, sorted
-        uint64_t _marksVersion = 0;  ///< of the variables at the last look
+        PoolString _anchor;           ///< where a range starts
+        PoolString _lastClicked;      ///< a double click is two clicks on one node
+        PoolString _renaming;         ///< the node whose row shows the rename field
+        bool _renameWaiting = false;  ///< the field has no keyboard yet
+        PoolString _marksBind;        ///< `selectionBind` as `_marks` was read
+        String _marksText;            ///< the value of that variable
+        Vector<StringView> _marks;    ///< the keys in `_marksText`, sorted
+        uint64_t _marksVersion = 0;   ///< of the variables at the last look
     };
 
 }  // namespace BECore

@@ -1,9 +1,13 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
 #include <SDL3/SDL_keyboard.h>
@@ -13,7 +17,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        // A tree at (10, 10) with rows of 32 units: an action of the row itself and a button at its right
+        // A tree at (10, 10) with rows of 32 units: an action of the row itself, a button at its right and a hidden rename field
         constexpr const char* kTreeInputXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
@@ -25,6 +29,9 @@ namespace BECore::Tests {
               <element type="UIElement" height="32" selectedColor="80,110,180,255">
                 <components><component type="UIInputClicker" action="Open" value="$index"/></components>
                 <children>
+                  <element type="UIElement" name="Field" x="48" width="140" height="32" visible="false" color="30,30,40,255">
+                    <components><component type="UIInputClicker"/><component type="UITextFieldComponent" bind="assetName"/></components>
+                  </element>
                   <element type="UIElement" x="200" width="48" height="32"><components><component type="UIInputClicker" action="Delete" value="$index"/></components></element>
                 </children>
               </element>
@@ -50,15 +57,24 @@ namespace BECore::Tests {
         public:
             String log;
             Vector<PoolString> chosen;
+            String renamed;  ///< `<node>=<name>` of every rename
+            bool renameable = false;
+            uint32_t inserted = 0;  ///< nodes ahead of `g0`
+            uint64_t version = 0;
 
             [[nodiscard]] uint32_t GetChildCount(PoolString node) const override {
                 if (node.Empty()) {
-                    return kGroups;
+                    return kGroups + inserted;
                 }
                 return HasChildren(node) ? kLeaves : 0;
             }
             [[nodiscard]] PoolString GetChild(PoolString node, uint32_t index) const override {
-                const String key = node.Empty() ? Format("g{}", index) : Format("{}.{}", node.ToStringView(), index);
+                String key;
+                if (!node.Empty()) {
+                    key = Format("{}.{}", node.ToStringView(), index);
+                } else {
+                    key = index < inserted ? Format("new{}", index) : Format("g{}", index - inserted);
+                }
                 return PoolString::Intern(StringView(key));
             }
             [[nodiscard]] bool HasChildren(PoolString node) const override {
@@ -70,7 +86,16 @@ namespace BECore::Tests {
                 return dot == StringView::npos ? PoolString{} : PoolString::Intern(key.substr(0, dot));
             }
             [[nodiscard]] uint64_t GetVersion() const override {
-                return 0;
+                return version;
+            }
+            [[nodiscard]] bool CanRename(PoolString /*node*/) const override {
+                return renameable;
+            }
+            [[nodiscard]] StringView GetName(PoolString node) const override {
+                return node.ToStringView();
+            }
+            void Rename(PoolString node, StringView name) override {
+                renamed += Format("{}={}", node.ToStringView(), name);
             }
             void BindItem(PoolString /*node*/, UIElement& /*row*/) override {}
 
@@ -91,6 +116,21 @@ namespace BECore::Tests {
             }
         };
 
+        /// Runs a function on every action, as a game's handler would
+        class OnAnyAction : public SubscriptionHolder {
+        public:
+            explicit OnAnyAction(MoveOnlyFunction<void()> run) : _run(std::move(run)) {
+                Subscribe<InputEvents::ActionEvent, &OnAnyAction::OnAction>(this);
+            }
+
+        private:
+            void OnAction(const InputEvents::ActionEvent& /*event*/) {
+                _run();
+            }
+
+            MoveOnlyFunction<void()> _run;
+        };
+
     }  // namespace
 
     class UITreeViewInputTest : public UISceneFixture {
@@ -103,7 +143,47 @@ namespace BECore::Tests {
 
         void TearDown() override {
             SDL_SetModState(SDL_KMOD_NONE);
+            Text().Blur();
             UISceneFixture::TearDown();
+        }
+
+        static UITextInput& Text() {
+            return CoreManager::GetUIInput().GetTextInput();
+        }
+
+        static StringView Var(const char* name) {
+            return CoreManager::GetUIVars().Get(PoolString::Intern(name));
+        }
+
+        static void Key(SDL_Keycode key) {
+            EXPECT_TRUE(Text().DispatchKeyDown(key, SDL_KMOD_NONE, false));
+        }
+
+        /// The tree with a source whose nodes can be renamed
+        UITreeView& Renameable() {
+            UITreeView& tree = WithSource();
+            tree.renameAction = "Rename"_intern;
+            _source->renameable = true;
+            return tree;
+        }
+
+        /// The rename of @p node, begun and given the keyboard by a draw
+        void Rename(UITreeView& tree, PoolString node) {
+            ASSERT_TRUE(tree.BeginRename(node));
+            Draw();
+            ASSERT_TRUE(_canvas->GetTextFocus()) << node.ToStringView().data();
+        }
+
+        /// The shown rows whose rename field is on the screen, by their place
+        static String Fields(const UITreeView& tree) {
+            String fields;
+            const Span<const IntrusivePtr<UIElement>> shown = tree.GetShownChildren();
+            for (size_t i = 0; i < shown.size(); ++i) {
+                if (!shown[i]->children.front()->rect.IsEmpty()) {
+                    fields += Format("{}{}", fields.empty() ? "" : " ", i);
+                }
+            }
+            return fields;
         }
 
         /// The tree with a source of its own, drawn
@@ -278,6 +358,128 @@ namespace BECore::Tests {
         EXPECT_FALSE(tree.IsExpanded("g0"_intern));
         EXPECT_TRUE(_source->log.empty());
         EXPECT_EQ(_actions.Total(), 0u);
+    }
+
+    TEST_F(UITreeViewInputTest, ARenameShowsTheFieldOfOneRowAndEnterGivesTheNameToTheSource) {
+        UITreeView& tree = Renameable();
+        EXPECT_EQ(Fields(tree), "");
+
+        ASSERT_NO_FATAL_FAILURE(Rename(tree, "g1"_intern));
+        EXPECT_EQ(Fields(tree), "1");
+        EXPECT_EQ(tree.GetRenaming(), "g1"_intern);
+        const UIElement& field = *_canvas->GetTextFocus();
+        EXPECT_EQ(&field, tree.GetShownChildren()[1]->children.front().Get());
+
+        Click(kContentX, 1);  // on the field
+        EXPECT_EQ(_canvas->GetTextFocus(), &field);
+        EXPECT_EQ(_actions.Total(), 0u);
+        ASSERT_NO_FATAL_FAILURE(Rename(tree, "g2"_intern));
+        EXPECT_TRUE(Text().DispatchText("Hero"));
+        Key(SDLK_RETURN);
+        Draw();
+
+        EXPECT_EQ(_source->renamed, "g2=Hero") << "the name was selected, so typing replaced it";
+        EXPECT_EQ(_actions.Values("Rename"), "g2");
+        EXPECT_EQ(_actions.Total(), 1u);
+        EXPECT_FALSE(Text().HasFocus());
+        EXPECT_TRUE(tree.GetRenaming().Empty());
+        EXPECT_EQ(Fields(tree), "");
+    }
+
+    TEST_F(UITreeViewInputTest, ADoubleClickRenamesANodeOfVariablesWithAnActionInsteadOfTogglingIt) {
+        UIVars& variables = CoreManager::GetUIVars();
+        variables.Set("assets"_intern, 3);
+        variables.Set("assets.1"_intern, 1);
+        variables.Set("assets.1.name"_intern, StringView("Art"));
+        UITreeView& tree = Get<UITreeView>("Assets");
+        Draw();
+        Draw();
+        EXPECT_FALSE(tree.BeginRename("1"_intern)) << "no action would tell the app";
+
+        tree.renameAction = "Rename"_intern;
+        Click(kContentX, 1, 1);
+        Click(kContentX, 1, 2);
+        ASSERT_TRUE(Text().HasFocus());
+        EXPECT_FALSE(tree.IsExpanded("1"_intern));
+        EXPECT_EQ(Var("assetName"), "Art");
+
+        EXPECT_TRUE(Text().DispatchText("Sound"));
+        _actions.Clear();
+        Key(SDLK_RETURN);
+        EXPECT_EQ(_actions.Values("Rename"), "1");
+        EXPECT_EQ(Var("assetName"), "Sound");
+    }
+
+    TEST_F(UITreeViewInputTest, EveryOtherEndOfARenameCancelsItWithNoEvent) {
+        UITreeView& tree = Renameable();
+        tree.SetExpanded("g0"_intern, true);
+        Draw();
+
+        const auto cancels = [&](const char* how, PoolString node, FunctionRef<void()> lose) {
+            tree.ScrollTo(0.0f);
+            Draw();
+            ASSERT_NO_FATAL_FAILURE(Rename(tree, node));
+            UITextFieldComponent& field = Require(_canvas->GetTextFocus()->GetComponent<UITextFieldComponent>());
+            lose();
+            Text().Update();
+            Draw();
+            EXPECT_FALSE(Text().HasFocus()) << how;
+            EXPECT_FALSE(field.IsEdited()) << how;
+            EXPECT_TRUE(tree.GetRenaming().Empty()) << how;
+            EXPECT_EQ(Fields(tree), "") << how;
+            EXPECT_FALSE(Text().DispatchText("x")) << how;
+        };
+
+        cancels("Escape", "g0"_intern, [] { Key(SDLK_ESCAPE); });
+        cancels("a press elsewhere", "g0"_intern, [&] { Click(kButtonX, 3); });
+        _actions.Clear();
+        cancels("scrolled far away", "g0"_intern, [&] { tree.ScrollTo(kRow * 10.0f); });
+        cancels("scrolled just out of view", "g3"_intern, [&] { tree.ScrollTo(0.0f); });
+        cancels("an ancestor collapsed", "g0.1"_intern, [&] { tree.SetExpanded("g0"_intern, false); });
+        cancels("the node moved", "g1"_intern, [&] {
+            _source->inserted = 1;
+            ++_source->version;
+        });
+        cancels("an edit of the tree", "g1"_intern, [&] { _canvas->Invalidate(); });
+        cancels("from code", "g1"_intern, [&] { tree.CancelRename(); });
+        cancels("a disabled tree", "g1"_intern, [&] { tree.groupDisabled = true; });
+
+        EXPECT_TRUE(_source->renamed.empty());
+        EXPECT_EQ(_actions.Total(), 0u);
+    }
+
+    TEST_F(UITreeViewInputTest, ARenameBegunAgainBeforeTheNextDrawStays) {
+        UITreeView& tree = Renameable();
+        ASSERT_NO_FATAL_FAILURE(Rename(tree, "g1"_intern));
+        tree.CancelRename();
+        ASSERT_NO_FATAL_FAILURE(Rename(tree, "g1"_intern));
+        EXPECT_EQ(tree.GetRenaming(), "g1"_intern);
+        EXPECT_EQ(Fields(tree), "1");
+    }
+
+    TEST_F(UITreeViewInputTest, ACanvasDestroyedWhileRenamingLeavesNothingFocused) {
+        UITreeView& tree = Renameable();
+        ASSERT_NO_FATAL_FAILURE(Rename(tree, "g1"_intern));
+
+        _canvas.Reset();
+        _manager.Reset();
+
+        EXPECT_FALSE(Text().HasFocus());
+        EXPECT_FALSE(Text().DispatchText("x"));
+    }
+
+    TEST_F(UITreeViewInputTest, TheHandlerOfARenameMayDestroyTheScreen) {
+        UITreeView& tree = Renameable();
+        ASSERT_NO_FATAL_FAILURE(Rename(tree, "g1"_intern));
+        OnAnyAction leave([this] {
+            _canvas.Reset();
+            _manager.Reset();
+        });
+
+        Key(SDLK_RETURN);
+
+        EXPECT_EQ(_source->renamed, "g1=g1");
+        EXPECT_FALSE(Text().HasFocus());
     }
 
 }  // namespace BECore::Tests

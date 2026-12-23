@@ -428,6 +428,7 @@ namespace BECore::Tests {
                 tree->selectionBind = "busyTreeSel"_intern;
                 tree->selectAction = "BusyTreePick"_intern;
                 tree->multiSelect = true;
+                tree->renameAction = "BusyTreeRename"_intern;
             } else if (auto* pages = element.Cast<UIPages>()) {
                 pages->bind = "busyTab"_intern;
             } else if (auto* group = element.Cast<UISegmented>()) {

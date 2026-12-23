@@ -13,12 +13,19 @@ paths:
 The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. A tree is a list of its visible rows, so the template, the pool, refresh and recycle of `ui-virtual-list.md` hold for it; `UITreeRows` is the pure model of those rows.
 
 ```xml
-<element type="UITreeView" name="Assets" bind="assets" selectionBind="assetSel" selectAction="PickAsset" multiSelect="true" indent="20" height="100%">
+<element type="UITreeView" name="Assets" bind="assets" selectionBind="assetSel" selectAction="PickAsset" multiSelect="true" renameAction="RenameAsset" indent="20" height="100%">
   <children>
     <element type="UIElement" height="32" layout="Stack" direction="Horizontal" selectedColor="80,110,180,255">   <!-- the row template -->
       <children>
         <element type="UIElement" width="24" height="24"><components><component type="UIImageComponent" sprite="{.icon}"/></components></element>
-        <element type="UIElement" flex="1" height="100%"><components><component type="UITextComponent" text="{.name}"/></components></element>
+        <element type="UIElement" flex="1" height="100%">
+          <children>
+            <element type="UIElement"><components><component type="UITextComponent" text="{.name}"/></components></element>
+            <element type="UIElement" visible="false" color="30,30,40,255">   <!-- the rename field -->
+              <components><component type="UIInputClicker"/><component type="UITextFieldComponent" bind="assetName"/></components>
+            </element>
+          </children>
+        </element>
         <element type="UIElement" width="40" height="100%"><components><component type="UITextComponent" text="{.badge}"/></components></element>
       </children>
     </element>
@@ -52,8 +59,16 @@ The variables have one version for all, so a change of any of them asks every le
 
 ## The pointer and the choice
 
-- A row takes clicks. A click left of the content of a node with children toggles it and does no more; a click elsewhere on the row chooses the node and then does what a click on the row does anyway, so a `UIInputClicker` of the template still acts. A second click of a double one toggles a node with children instead of choosing again. A button inside a row takes its own click, and a drag scrolls.
+- A row takes clicks. A click left of the content of a node with children toggles it and does no more; a click elsewhere on the row chooses the node and then does what a click on the row does anyway, so a `UIInputClicker` of the template still acts. A second click of a double one chooses no more: it renames a node that can be renamed, else toggles one with children. A button inside a row takes its own click, and a drag scrolls.
 - **The choice is the app's**, as for every widget. A row is marked `selected` from the variable `selectionBind` names (keys separated by spaces), else from `source->IsSelected`.
 - A choice calls `source->Select` and then emits `selectAction` once, with the value `key` (only this one), `+key` (add) or `-key` (remove): an app with no source keeps the set from these.
 - With `multiSelect`, Ctrl or Cmd toggles and Shift takes a range: the rows from the node of the last choice that was no range. The source is asked for each node of a range, the action names the clicked one alone, so an app that keeps the set itself has no range. A touch has no modifiers.
 - `UITreeView::Select(node, UITreeChoice)` chooses from code as a click does. A disabled tree neither chooses nor toggles.
+
+## Rename
+
+- The rename field is the first element below the root of the row template that has a `UITextFieldComponent`. Author it `visible="false"` over the caption, with an opaque `color`: the tree shows it in the renamed row only.
+- A node can be renamed when there is such a field and `source->CanRename(key)`, or, from variables, `renameAction` is set and the field has a `bind`. The name is `source->GetName(key)`, from variables `<bind>.<key>.name`.
+- A double click on such a node, or `UITreeView::BeginRename(node)`, starts it. The canvas gives the field the keyboard at its next draw, with the name selected; `GetRenaming()` says which node it is. The tree holds no pointer to the canvas.
+- Enter calls `source->Rename(key, name)` and then emits `renameAction` with the key. An app with no source reads the name from the variable of the field on that action. Give the field a variable of its own and not `.name`: every key writes it, also in a rename that is then cancelled.
+- Every other end cancels with no event: Escape, a press elsewhere, the row leaving the view, a collapsed ancestor, data that moves the node to another row, another source, `UICanvasComponent::Invalidate()`, `CancelRename()`, a disabled tree.

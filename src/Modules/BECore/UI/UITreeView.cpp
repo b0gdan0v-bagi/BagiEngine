@@ -5,6 +5,7 @@
 #include <BECore/Time/FrameWake.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIGeometryBounds.h>
+#include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <EASTL/sort.h>
@@ -21,6 +22,8 @@ namespace BECore {
         ForgetItems();  // the same key of another source is another node
         _anchor = {};
         _lastClicked = {};
+        _renaming = {};
+        _renameWaiting = false;
         Refresh();
     }
 
@@ -49,6 +52,83 @@ namespace BECore {
             }
         }
         return true;
+    }
+
+    bool UITreeView::BeginRename(PoolString node) {
+        if (node.Empty() || IsDisabled() || rect.IsEmpty()) {
+            return false;
+        }
+        SyncSource();
+        if (!CanRename(node) || !Reveal(node)) {
+            return false;
+        }
+        if (node != _renaming) {
+            _renaming = node;
+            _renameWaiting = true;
+            Rebind();
+        }
+        return true;
+    }
+
+    void UITreeView::CancelRename() {
+        if (_renaming.Empty()) {
+            return;
+        }
+        _renaming = {};
+        _renameWaiting = false;
+        Rebind();
+    }
+
+    StringView UITreeView::GetNodeName(PoolString node) const {
+        const UITreeSource* source = _rows.GetSource();
+        return source ? source->GetName(node) : StringView{};
+    }
+
+    UIElement* UITreeView::TakeRenameField(PassKey<UICanvasTextFocus>) {
+        _renameWaiting = false;
+        const Optional<uint32_t> row = _rows.FindRow(_renaming);
+        const Span<const IntrusivePtr<UIElement>> shown = GetShownChildren();
+        if (!row || *row < GetFirstShown() || *row - GetFirstShown() >= shown.size()) {
+            return nullptr;
+        }
+        return FindRenameField(*shown[*row - GetFirstShown()]);
+    }
+
+    void UITreeView::CommitRename(PoolString node, StringView name, PassKey<UICanvasTextFocus>) {
+        if (node.Empty() || node != _renaming) {
+            return;
+        }
+        _renaming = {};
+        _rows.GetSource()->Rename(node, name);
+        Rebind();
+        // Last, and from a copy: the handler may destroy the canvas
+        const PoolString action = renameAction;
+        if (!action.Empty()) {
+            InputEvents::ActionEvent::Emit(action, node);
+        }
+    }
+
+    UIElement* UITreeView::FindRenameField(const UIElement& row) {
+        for (const auto& child : row.children) {
+            if (child->GetComponent<UITextFieldComponent>()) {
+                return child.Get();
+            }
+            if (UIElement* found = FindRenameField(*child)) {
+                return found;
+            }
+        }
+        return nullptr;
+    }
+
+    bool UITreeView::CanRename(PoolString node) const {
+        const UIElement* itemTemplate = GetTemplate();
+        const UIElement* field = itemTemplate ? FindRenameField(*itemTemplate) : nullptr;
+        const UITreeSource* source = _rows.GetSource();
+        if (!field || !source) {
+            return false;
+        }
+        // The app of a tree of variables reads the name from the variable of the field, told by the action
+        return source->CanRename(node) || (!_treeSource && !renameAction.Empty() && !field->GetComponent<UITextFieldComponent>()->bind.Empty());
     }
 
     void UITreeView::Select(PoolString node, UITreeChoice how) {
@@ -135,13 +215,15 @@ namespace BECore {
         } else if (multiSelect && (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0) {
             how = UITreeChoice::Toggle;
         }
-        const bool doubled = clicks == 2 && node.hasChildren && how == UITreeChoice::Only && node.key == _lastClicked;
+        const bool doubled = clicks == 2 && how == UITreeChoice::Only && node.key == _lastClicked;
         _lastClicked = node.key;
         const uint32_t stamp = row.recycleStamp;
-        if (doubled) {
-            SetExpanded(node.key, !node.expanded);
-        } else {
-            Select(node.key, how);
+        if (!doubled || !BeginRename(node.key)) {
+            if (doubled && node.hasChildren) {
+                SetExpanded(node.key, !node.expanded);
+            } else {
+                Select(node.key, how);
+            }
         }
         if (row.recycleStamp == stamp) {
             row.OnClick();  // what a handler gave another node since keeps its click to itself
@@ -206,6 +288,11 @@ namespace BECore {
             BindTemplateTokens(*itemTemplate, item, UIListItemScope(bind, node));
         }
         _rows.GetSource()->BindItem(node, item);
+        // After the source: which row shows the field is the tree's word
+        if (UIElement* field = FindRenameField(item)) {
+            const UIElement* authored = FindRenameField(*GetTemplate());
+            field->style.visible = node == _renaming || (authored && authored->style.visible);
+        }
     }
 
     Rect UITreeView::GetItemContentArea(uint32_t index, const Rect& itemRect) const {
@@ -273,7 +360,19 @@ namespace BECore {
 
     bool UITreeView::UpdateRows() {
         SyncSource();
-        return _rows.Update();
+        if (!_rows.Update()) {
+            return false;
+        }
+        if (!_renaming.Empty() && !_rows.FindRow(_renaming)) {
+            _renaming = {};  // the canvas lets the keyboard go at its next look
+            _renameWaiting = false;
+        }
+        return true;
+    }
+
+    void UITreeView::Rebind() {
+        UpdateRows();
+        PlaceItems();
     }
 
     void UITreeView::Refresh() {
