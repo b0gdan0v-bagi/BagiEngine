@@ -17,6 +17,7 @@ namespace BECore {
     class UIScrollView;
     class UITable;
     class UIThemes;
+    class UITreeView;
     class UIWindowLayer;
 
     /// How an element lays out its children: each one against the element's rect through its own anchor, or one after another
@@ -31,7 +32,7 @@ namespace BECore {
 
     /**
      * @brief A node of a canvas's UI tree: a rect in the UI units of its canvas and children. The controls that stay classes (panel, stack, group, pages, dropdown, progress bar, scroll view, virtual
-     * list, table) derive from it; a text, a picture, a button, a toggle and a slider are an element with components.
+     * list, table, tree view) derive from it; a text, a picture, a button, a toggle and a slider are an element with components.
      *
      * `style` is what was authored. `active` is what is in effect after the variants of the canvas matched (UIVariants::Apply): layout reads
      * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
@@ -49,11 +50,11 @@ namespace BECore {
      *
      * **State.** `hovered` and `pressed` are set by the canvas, `selected` and `groupDisabled` by whoever owns a choice; `GetVisualState()` is what they add up to and `UIStateLook` (the pure
      * rules) turns it into a look. The element's own box takes that look (the fills `hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`, or the derived shifts) only when a
-     * component says `GivesStateLook()`; a panel that merely `blocksInput` is hovered too and must not light up. A control that is its own class (`UIDropdown`) draws the state look itself.
-     * With a `stateDuration` above 0 (or `UISettings::stateTransition`) a change of state eases: the box, and the tint and the text colour of the children, go from the look shown to the new one over
-     * that time (`UIBlend`, advanced by the draw only; `GetStateLook()` stays the pure look of the state now).
-     * An element that does not `OwnsState()` (no `UIInputClicker`) is drawn in the state of its nearest ancestor that does (`GetVisualState`), so the `UIImageComponent` and the
-     * `UITextComponent` of the children of a composed button follow its hover, press and disabled state; the child itself is not hovered (its flags, the hit test and `ui_tree` are its own).
+     * component says `GivesStateLook()` or the element is a `stateOwner`; a panel that merely `blocksInput` is hovered too and must not light up. A control that is its own class (`UIDropdown`) draws
+     * the state look itself. With a `stateDuration` above 0 (or `UISettings::stateTransition`) a change of state eases: the box, and the tint and the text colour of the children, go from the look
+     * shown to the new one over that time (`UIBlend`, advanced by the draw only; `GetStateLook()` stays the pure look of the state now). An element that does not `OwnsState()` (no `UIInputClicker`,
+     * no `stateOwner`) is drawn in the state of its nearest ancestor that does (`GetVisualState`), so the `UIImageComponent` and the `UITextComponent` of the children of a composed button follow its
+     * hover, press and disabled state; the child itself is not hovered (its flags, the hit test and `ui_tree` are its own).
      *
      * **Theme tokens.** A colour field may be a token (`color="@primary"`, UIThemes). The canvas calls `ResolveTheme()` before it draws the element, when `IsThemeStale()` of the version it read once
      * for the draw: the token's colour is written into the channels of every colour field (the element's own, the box's, its controls' and components'), so every reader of a colour keeps reading
@@ -94,6 +95,7 @@ namespace BECore {
         bool pressed = false;
         bool selected = false;       ///< runtime, set by whoever owns the choice: drawn as the chosen one (a bar, a brighter fill)
         bool groupDisabled = false;  ///< runtime: the group this element is in is disabled
+        bool stateOwner = false;     ///< runtime, set by a view whose rows are chosen (`UITreeView`): it gives and owns the state look with no `UIInputClicker`
         /// Runtime: moves when an element of a list's item takes another index (`Recycle`) or is shown no more. Whoever holds an element across frames to finish a gesture on it (the canvas's press,
         /// a scroll gesture) keeps the number with it and lets the element go when it moved
         uint32_t recycleStamp = 0;
@@ -118,9 +120,15 @@ namespace BECore {
             return nullptr;
         }
 
+        /// This element when it is a tree view (UITreeView, a list of its visible rows), else null
+        [[nodiscard]] virtual UITreeView* AsTreeView() {
+            return nullptr;
+        }
+
         /**
-         * @brief The children on the screen: `children`, but for a list (UIListView) its items and for a table (UITable) its header row and a body it makes. Items and body are no part of the authored
-         * tree. **A walk of the screen reads this. A walk of what was authored** (save, variants, `FindByName`, prefab overrides, file documents, editor tools) **reads `children`.**
+         * @brief The children on the screen: `children`, but for a list (UIListView, a tree view too) its items and for a table (UITable) its header row and a body it makes. Items and body are no
+         * part of the authored tree. **A walk of the screen reads this. A walk of what was authored** (save, variants, `FindByName`, prefab overrides, file documents, editor tools) **reads
+         * `children`.**
          */
         [[nodiscard]] virtual Span<const IntrusivePtr<UIElement>> GetShownChildren() const {
             return {children.data(), children.size()};
@@ -259,12 +267,12 @@ namespace BECore {
         }
 
         /// The pointer and the owner's flags as the state look reads them: `pressed` only while the pointer is still over the element, `disabled` is `IsDisabled()`, `checked` is what a component says
-        /// (`UIComponent::IsChecked`). An element that has no `UIInputClicker` of its own but was drawn inside one that has (`SetInheritedState`) answers with that ancestor's state: the image and the
+        /// (`UIComponent::IsChecked`). An element that does not `OwnsState()` but was drawn inside one that does (`SetInheritedState`) answers with that ancestor's state: the image and the
         /// text of a button's children follow it
         [[nodiscard]] UIStateLook::State GetVisualState() const;
 
-        /// The element is the owner of the state its descendants without an owner are drawn in, and is itself drawn in its own: it has a `UIInputClicker`, or is a control that reacts to the
-        /// pointer by itself (`UIDropdown` answers true, so it below an element with a clicker shows its own state, not the ancestor's)
+        /// The element is the owner of the state its descendants without an owner are drawn in, and is itself drawn in its own: it has a `UIInputClicker`, is a `stateOwner`, or is a control that
+        /// reacts to the pointer by itself (`UIDropdown` answers true, so it below an element with a clicker shows its own state, not the ancestor's)
         [[nodiscard]] virtual bool OwnsState() const;
 
         /// Runtime, called by the canvas before it draws the element: the state of the nearest ancestor that `OwnsState()`, null for none. Ignored by an element that `OwnsState()`. Not
@@ -324,7 +332,7 @@ namespace BECore {
         /// list reaches that child (never, when the child is hidden), so the draw list calls this first
         void ResolveAccentTheme(UIThemes& themes);
 
-        /// Some component shows the pointer state in the box, so `DrawSelf` draws the state look
+        /// Some component shows the pointer state in the box, or the element is a `stateOwner` with no clicker to say otherwise, so `DrawSelf` draws the state look
         [[nodiscard]] bool GivesStateLook() const;
 
         /// It takes clicks: the field `interactive` (a control) or a component that takes them. The hit test, the validator's touch rule, the preview's touch marks and the canvas press read this

@@ -206,6 +206,19 @@ namespace BECore::Tests {
             EXPECT_EQ(document->path, "config/UIStrings.xml");
         }
 
+        TEST_F(StringTablePanelModelTest, ACellCommittedAgainIsListedOnceForTheRunningTable) {
+            StartWithFile();
+            const size_t listed = _model->GetTableStrings().size();
+
+            Type("menu.start", kEn, "Play");
+            Type("menu.start", kEn, "Go");
+            // The only cell the file did not have
+            Type("menu.quit", kRu, "Выход");
+            Type("menu.quit", kRu, "Уйти");
+
+            EXPECT_EQ(_model->GetTableStrings().size(), listed + 1);
+        }
+
         TEST_F(StringTablePanelModelTest, ARenameOrADeletionOfAKeyReachesTheTableAtSave) {
             WriteFile(_root / "assets" / "menu.ui.xml", kScreen);
             StartWithFile();

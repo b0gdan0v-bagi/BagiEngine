@@ -61,7 +61,8 @@ class Arena(arena_api.Arena):
         return [Path("data") / f"{task['profile']}.json"]
 
     def command(self, call):
-        arguments = ["--participants", ",".join(call.participants), "--first", str(call.first), "--seeds", str(call.seeds),
+        played = ["--first", str(call.first), "--seeds", str(call.seeds)] if call.case is None else ["--case", json.dumps(call.case.params)]
+        arguments = ["--participants", ",".join(call.participants), *played,
                      "--profile", f"data/{call.fields['profile']}.json", "--threads", str(call.threads)]
         if call.others is not None:
             arguments += ["--others", call.others]
@@ -72,6 +73,8 @@ class Arena(arena_api.Arena):
 
     def read(self, call, output):
         answer = json.loads(output)
+        if call.case is not None:
+            return arena_api.case_cells([one["own"] for one in answer["participants"]])
 
         def metrics(values):
             return {name: arena_api.Cell(value["mean"], value["half"], answer["seeds"]) for name, value in values.items()}

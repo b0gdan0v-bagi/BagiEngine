@@ -1284,7 +1284,18 @@ namespace BECore::Tests {
     }
 
     TEST_F(SceneEditorUndoTest, ASettledFrameWithASelectionAllocatesNothing) {
-        Select(Node("Hud"));
+        SceneNode& hud = Node("Hud");
+        // The status line of an instance counts the file's instances and the rects that wait for it
+        ASSERT_FALSE(hud.GetSourceRef().Empty());
+        UIElement& panel = Require(Require(hud.GetComponent<UICanvasComponent>()).GetRoot().FindByName("Panel"_intern));
+        const UIRectSpec loaded = panel.style.rect;
+        UIRectSpec moved = loaded;
+        moved.x.value += kDragPixels;
+        UIRectDragEvent::Emit(UIRectDragPhase::Begin, &ActiveScene(), &hud, &panel, loaded, loaded, true);
+        panel.style.rect = moved;
+        UIRectDragEvent::Emit(UIRectDragPhase::Commit, &ActiveScene(), &hud, &panel, loaded, moved, true);
+        ASSERT_EQ(UnsavedNodeFiles(), 1u);
+        Select(hud);
         ASSERT_NO_FATAL_FAILURE(Click(FindText("UICanvasComponent##card")));
         // The index keeps a record per item and is not what is measured
         _index.Disarm();

@@ -30,7 +30,7 @@ MOUNT_FOLDERS = ("config", "assets")
 NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
 # What the editor and the art pipeline keep beside the content and no game reads
 SKIPPED_NAMES = ("imgui.ini",)
-SKIPPED_SUFFIXES = (".artgen.json",)
+SKIPPED_SUFFIXES = (".artgen.json", ".blendsource.json")
 # The folders beside the output: the package while it is made, and the old one while the new one takes its place
 PARTIAL_SUFFIX = ".partial"
 PREVIOUS_SUFFIX = ".previous"

@@ -208,7 +208,7 @@ namespace BECore {
         /// `insertContext` paste the selected node's path, the selected asset's path or the editor context into the program (no Enter)
         BE_EDITOR_COMMAND(kTerminalCloseConfirm, "terminal.closeConfirm", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalCloseCancel, "terminal.closeCancel", CATEGORY = Agents);
-        /// The chat's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps it authored while nothing else came after
+        /// The chat's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps under its name (`TerminalRevert.h`)
         BE_EDITOR_COMMAND(kTerminalShowCalls, "terminal.showCalls", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalRevertTab, "terminal.revertTab", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertNode, "terminal.insertNode", CATEGORY = Agents);

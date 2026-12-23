@@ -48,11 +48,32 @@ namespace BECore {
 
     }  // namespace
 
-    WorkspaceSwitcher::WorkspaceSwitcher(Path userDirectory, EditorWorkspace firstStart) : _model(std::move(userDirectory)) {
+    WorkspaceSwitcher::WorkspaceSwitcher(Path userDirectory, WorkspaceId firstStart, WorkspaceCatalog catalog) : _model(std::move(userDirectory), std::move(catalog)) {
         _model.Load(firstStart);
     }
 
-    void WorkspaceSwitcher::SwitchTo(EditorWorkspace target) {
+    Optional<bool> WorkspaceSwitcher::FindPlacedPanelOpen(PoolString panel) const {
+        const WorkspaceCatalog& catalog = GetCatalog();
+        const Span<const PoolString> named = catalog.GetNamedPanels();
+        // Only a document's: an app's other panels live as long as the editor, so the switches alone place them
+        if (!catalog.IsDocumentPanel(panel) || eastl::find(named.begin(), named.end(), panel) == named.end()) {
+            return std::nullopt;
+        }
+        if (_paged) {
+            return true;
+        }
+        if (const WorkspaceState* const stored = _model.FindStored(GetActive())) {
+            if (const auto found = stored->open.find(panel); found != stored->open.end()) {
+                return found->second;
+            }
+        }
+        // A workspace of the engine lists no document panel, which then opens with its document
+        const WorkspaceState ready = catalog.MakeReadyState(GetActive());
+        const auto found = ready.open.find(panel);
+        return found == ready.open.end() || found->second;
+    }
+
+    void WorkspaceSwitcher::SwitchTo(WorkspaceId target) {
         if (target == _model.GetActive()) {
             return;
         }
@@ -150,13 +171,13 @@ namespace BECore {
         bool dockNew = false;
         if (_buildReady) {
             _buildReady = false;
-            BuildWorkspaceLayout(dockspaceId, size, _model.GetActive());
+            BuildWorkspaceLayout(dockspaceId, size, GetCatalog().GetReady(_model.GetActive()));
             ImGui::MarkIniSettingsDirty();
             _model.MarkApplied();
         } else if (_checkTree) {
             _checkTree = false;
             if (ImGui::DockBuilderGetNode(dockspaceId) == nullptr) {
-                BuildWorkspaceLayout(dockspaceId, size, _model.GetActive());
+                BuildWorkspaceLayout(dockspaceId, size, GetCatalog().GetReady(_model.GetActive()));
             } else {
                 markSeen = false;
             }
@@ -209,20 +230,22 @@ namespace BECore {
     void WorkspaceSwitcher::Start(ImGuiID dockspaceId, ImVec2 size) {
         _started = true;
         const WorkspaceState* const stored = _model.FindStored(_model.GetActive());
+        const bool hasTree = ImGui::DockBuilderGetNode(dockspaceId) != nullptr;
         if (stored != nullptr) {
             ApplyOpenFlags(stored->open);
-        } else if (_model.GetActive() != EditorWorkspace::Scene) {
-            // A first start in another workspace (EditorConfig::workspace): the panel assets open as the Scene workspace has them, not as this one needs
-            ApplyOpenFlags(MakeReadyState(_model.GetActive()).open);
+        } else if (_model.GetActive() != EditorWorkspace::Scene || (!hasTree && GetCatalog().HasDeclared())) {
+            // A first start in another workspace (EditorConfig::workspace): the panel assets open as the Scene workspace has them, not as this one needs. With
+            // workspaces of an app, a panel of its own that opens by itself would float over the ready layout of Scene too
+            ApplyOpenFlags(GetCatalog().MakeReadyState(_model.GetActive()).open);
         }
         // A change asked before the first frame comes at the next; else the tree of imgui.ini is what the last session showed
-        if (_pending || ImGui::DockBuilderGetNode(dockspaceId) != nullptr) {
+        if (_pending || hasTree) {
             return;
         }
         if (stored != nullptr) {
             SetPending(_model.Restore());
         } else {
-            BuildWorkspaceLayout(dockspaceId, size, _model.GetActive());
+            BuildWorkspaceLayout(dockspaceId, size, GetCatalog().GetReady(_model.GetActive()));
         }
     }
 
@@ -237,6 +260,15 @@ namespace BECore {
         }
         if (changed) {
             _model.Save();
+        }
+    }
+
+    void WorkspaceSwitcher::WarnOfUnknownPanels() const {
+        const WorkspaceCatalog& catalog = GetCatalog();
+        for (const PoolString panel : catalog.GetNamedPanels()) {
+            if (!catalog.IsDocumentPanel(panel) && EditorPanelRegistry::GetInstance().Find(panel) == nullptr) {
+                LOG_WARNING("EditorWorkspaces: '{}' is no docked panel of this editor; the workspaces that name it leave its place empty", panel.ToStringView());
+            }
         }
     }
 

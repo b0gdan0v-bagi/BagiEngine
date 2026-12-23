@@ -2,6 +2,7 @@
 
 #include <Widgets/TouchGesture.h>
 #include <cmath>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -187,15 +188,12 @@ namespace BECore {
             }
         }
 
+        /// The key of `IsTreeRowChosen`'s note in a window's storage
+        constexpr const char* kToggledRowKey = "##toggledTreeRow";
+
         ImGuiSizeProfile& ActiveProfile() {
             static ImGuiSizeProfile profile = ImGuiSizeProfile::Pointer;
             return profile;
-        }
-
-        /// The row whose arrow the press in progress has opened or closed: its release must not choose the row
-        ImGuiID& RowToggledByPress() {
-            static ImGuiID id = 0;
-            return id;
         }
 
     }  // namespace
@@ -229,16 +227,22 @@ namespace BECore {
             return ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen();
         }
         const ImGuiID row = ImGui::GetItemID();
-        ImGuiID& toggledRow = RowToggledByPress();
+        // The row whose arrow the press in progress has opened or closed, in the window's storage so it ends with the ImGui context. A hash of its own,
+        // not `GetID`, which differs from one depth of the tree to the next
+        ImGuiStorage* const storage = ImGui::GetStateStorage();
+        const ImGuiID toggledKey = ImHashStr(kToggledRowKey);
         if (ImGui::IsItemToggledOpen()) {
-            toggledRow = row;
+            // Only a press has a release to swallow: a row a key opened holds nothing, and a note would swallow the next tap
+            if (ImGui::IsItemActive()) {
+                storage->SetInt(toggledKey, static_cast<int>(row));
+            }
             return false;
         }
         if (!ImGui::IsItemDeactivated()) {
             return false;
         }
-        const bool afterToggle = toggledRow == row;
-        toggledRow = 0;
+        const bool afterToggle = static_cast<ImGuiID>(storage->GetInt(toggledKey)) == row;
+        storage->SetInt(toggledKey, 0);
         return !afterToggle && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::IsItemHovered();
     }
 

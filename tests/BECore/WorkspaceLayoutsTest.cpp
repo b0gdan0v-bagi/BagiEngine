@@ -1,4 +1,6 @@
+#include <BECore/WorkspaceEntries.h>
 #include <Common/AllocCheck.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -15,6 +17,11 @@ namespace BECore::Tests {
     namespace {
 
         using namespace EditorPanelIds;
+
+        constexpr auto kLab = "Lab"_intern;
+        constexpr auto kExperiment = "Experiment"_intern;
+        // An app's panel asset, a window the engine's table lacks
+        constexpr auto kExperimentWindow = "The Experiment###Experiment"_intern;
 
         constexpr ImVec2 kDisplaySize{1600.0f, 900.0f};
         constexpr float kFrameSeconds = 1.0f / 60.0f;
@@ -77,7 +84,23 @@ namespace BECore::Tests {
             for (const WorkspacePanel& panel : GetWorkspacePanels()) {
                 _panels.push_back(MakeUnique<WindowPanel>(panel));
             }
-            _switcher.emplace(_directory);
+            for (const WorkspacePanel& panel : _appPanels) {
+                _panels.push_back(MakeUnique<WindowPanel>(panel));
+                // As an asset with `open="true"`
+                _panels.back()->open = true;
+            }
+            _switcher.emplace(_directory, _firstStart, _catalog);
+        }
+
+        /// A new editor with no user files, of an app that declares the workspace `Lab` and has the panel `Experiment`. `Lab` also names two panels that nobody has
+        void StartAppEditor(WorkspaceId firstStart = EditorWorkspace::Scene) {
+            EndRun();
+            RemoveDirectory(_directory);
+            MakeEmptyDirectory(_directory);
+            _appPanels = {{kExperiment, PoolString(kExperimentWindow).ToStringView()}};
+            _catalog.Add(MakeWorkspaceEntry("Lab", {{"Experiment", "Left"}, {"Viewport", "Center"}, {"Ghost", "Right"}, {"Phantom", "CenterBottom"}}));
+            _firstStart = firstStart;
+            StartRun();
         }
 
         /// The editor's end: the panels die first, then the switcher stores, then the context
@@ -121,7 +144,7 @@ namespace BECore::Tests {
             }
         }
 
-        void SwitchTo(EditorWorkspace workspace) {
+        void SwitchTo(WorkspaceId workspace) {
             _switcher->SwitchTo(workspace);
             Settle();
         }
@@ -173,6 +196,9 @@ namespace BECore::Tests {
         }
 
         Path _directory;
+        Vector<WorkspacePanel> _appPanels;  // the panels of the app, beside the engine's
+        WorkspaceCatalog _catalog;
+        WorkspaceId _firstStart = EditorWorkspace::Scene;
         Vector<UniquePtr<WindowPanel>> _panels;
         Vector<UniquePtr<FakeChat>> _chats;
         Optional<WorkspaceSwitcher> _switcher;
@@ -496,6 +522,82 @@ namespace BECore::Tests {
         Settle();
         AddChat(1);
         SwitchTo(EditorWorkspace::Chat);
+
+        ExpectNoAllocations([&] { Settle(); });
+    }
+
+    TEST_F(WorkspaceLayoutsTest, AnAppsPanelIsDockedInItsSlotByItsWorkspaceAndClosedByTheEngines) {
+        StartAppEditor();
+        Settle();
+        EXPECT_FALSE(Panel(kExperiment).open) << "a first start closes what the ready Scene does not dock";
+
+        SwitchTo(WorkspaceId(kLab));
+        const ImGuiDockNode* const center = NodeOf(kViewport);
+        const ImGuiDockNode* const left = NodeOf(kExperiment);
+        ASSERT_NE(center, nullptr);
+        ASSERT_NE(left, nullptr);
+        EXPECT_LT(left->Pos.x, center->Pos.x);
+        EXPECT_FALSE(Panel(kSceneEditor).open);
+
+        SwitchTo(EditorWorkspace::UI);
+        EXPECT_FALSE(Panel(kExperiment).open);
+
+        SwitchTo(WorkspaceId(kLab));
+        Panel(kExperiment).open = false;
+        Settle();
+        _switcher->Reset();
+        Settle();
+        EXPECT_TRUE(Panel(kExperiment).open);
+        EXPECT_NE(NodeOf(kExperiment), nullptr);
+    }
+
+    TEST_F(WorkspaceLayoutsTest, ASlotOfAPanelThatIsAbsentTakesNoRoom) {
+        StartAppEditor(WorkspaceId(kLab));
+        Settle();
+
+        const ImGuiDockNode* const center = NodeOf(kViewport);
+        const ImGuiDockNode* const dockspace = ImGui::DockBuilderGetNode(_dockspace);
+        ASSERT_NE(center, nullptr);
+        ASSERT_NE(dockspace, nullptr);
+        EXPECT_FLOAT_EQ(center->Pos.x + center->Size.x, dockspace->Pos.x + dockspace->Size.x) << "the Right slot of Ghost";
+        EXPECT_FLOAT_EQ(center->Size.y, dockspace->Size.y) << "the CenterBottom slot of Phantom";
+    }
+
+    TEST_F(WorkspaceLayoutsTest, AFirstStartInAnAppsWorkspaceShowsItAndTheNextRunRestoresIt) {
+        StartAppEditor(WorkspaceId(kLab));
+        Settle();
+        ASSERT_NE(NodeOf(kExperiment), nullptr);
+        EXPECT_FALSE(Panel(kSceneEditor).open);
+        MoveWindowToNodeOf(kExperiment, kViewport);
+        Panel(kConsole).open = true;
+        Settle();
+
+        EndRun();
+        _firstStart = EditorWorkspace::Scene;
+        StartRun();
+        Settle();
+
+        EXPECT_EQ(_switcher->GetActive(), WorkspaceId(kLab));
+        EXPECT_TRUE(Panel(kConsole).open);
+        ASSERT_NE(NodeOf(kExperiment), nullptr);
+        EXPECT_EQ(NodeOf(kExperiment), NodeOf(kViewport));
+    }
+
+    TEST_F(WorkspaceLayoutsTest, APanelNobodyHasIsOneWarningPerPanel) {
+        StartAppEditor();
+        const LogRecorder log;
+
+        _switcher->WarnOfUnknownPanels();
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Ghost"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"EditorWorkspaces", "Phantom"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {}), 2u);
+    }
+
+    TEST_F(WorkspaceLayoutsTest, ASettledFrameOfAnAppsWorkspaceAllocatesNothing) {
+        StartAppEditor(WorkspaceId(kLab));
+        Settle();
 
         ExpectNoAllocations([&] { Settle(); });
     }

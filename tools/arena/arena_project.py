@@ -25,6 +25,8 @@ DEFAULT_SCHEMA_NAME = "task.schema.json"
 DEFAULT_SEED_LIMIT = 2**32
 DEFAULT_SCALE_SHIFT = 1_000_000_000
 ENGINE_KINDS = ("compare",)
+# The engine's kind that only an adapter with `sweeps` has: without it a game may have a kind of this name of its own.
+SWEEP_KIND = "sweep"
 HOME_ENV = "BAGI_ARENA_HOME"
 
 _adapter_numbers = itertools.count(1)
@@ -159,10 +161,12 @@ def _check_adapter(adapter: arena_api.Arena) -> None:
         raise ArenaError("'portion_cells' must be a whole number above 0")
     if not isinstance(adapter.unit, str) or not adapter.unit:
         raise ArenaError("'unit' must be a non-empty string")
+    if not isinstance(adapter.sweeps, bool):
+        raise ArenaError("'sweeps' must be True or False")
     kinds = adapter.kinds()
     if not isinstance(kinds, dict) or not all(isinstance(name, str) and name and isinstance(kind, arena_api.Kind) for name, kind in kinds.items()):
         raise ArenaError("'kinds' must return a dict of a name to a Kind")
-    for name in ENGINE_KINDS:
+    for name in ENGINE_KINDS + ((SWEEP_KIND,) if adapter.sweeps else ()):
         if name in kinds:
             raise ArenaError(f"'kinds' redefines the engine's kind '{name}'")
 

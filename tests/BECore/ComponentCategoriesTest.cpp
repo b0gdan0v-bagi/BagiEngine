@@ -84,12 +84,22 @@ namespace BECore::Tests {
             GTEST_SKIP() << "a name is reported once per process";
         }
         reported = true;
+        AppManager& games = AppManager::GetInstance();
+        games.Shutdown();
+        ASSERT_EQ(games.GetActive(), nullptr);
         LogRecorder log;
 
         EXPECT_FALSE(CategoryColor(MetaOfCategory({})).has_value());
         EXPECT_FALSE(CategoryColor(MetaOfCategory("no-such-category")).has_value());
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"names the category"}), 0u) << "the app that declares it may only not be running";
+
+        games.Initialize();
+        games.SwitchTo("FakePlain"_intern);
+        EXPECT_FALSE(CategoryColor(MetaOfCategory("no-such-category")).has_value());
         EXPECT_FALSE(CategoryColor(MetaOfCategory("no-such-category")).has_value());
         LogEvent::Flush();
+        games.Shutdown();
 
         EXPECT_EQ(log.Count(LogLevel::Warning, {"names the category"}), 1u);
     }

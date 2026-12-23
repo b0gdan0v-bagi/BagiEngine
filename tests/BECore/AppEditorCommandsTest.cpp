@@ -268,6 +268,34 @@ namespace BECore::Tests {
         EXPECT_EQ(matches.front(), &row);
     }
 
+    TEST_F(AppEditorCommandsTest, AWorkspaceOfTheAppIsARowBeforeTheGamesUntilItIsGone) {
+        int runs = 0;
+        ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });
+        _commands.Sync(&Tools());
+        const uint64_t before = _commands.GetVersion();
+
+        const WorkspaceId lab("Lab"_intern);
+        _commands.SetWorkspaces({&lab, 1});
+        _commands.Sync(&Tools());
+
+        EXPECT_GT(_commands.GetVersion(), before);
+        const EditorCommand& row = Require(FindRow("workspace.app.Lab"));
+        EXPECT_EQ(row.title, "Workspace: Lab");
+        EXPECT_EQ(row.category, EditorCommandCategory::View);
+        EXPECT_FALSE(row.defaultChord.has_value());
+        EXPECT_FALSE(row.rebindable);
+        EXPECT_FALSE(row.inMenu);
+        EXPECT_EQ(Require(FindRow(kDeal)).category, EditorCommandCategory::App);
+        const Vector<const EditorCommand*> matches = FilterCommands("workspace: lab", _commands.GetCommands());
+        ASSERT_FALSE(matches.empty());
+        EXPECT_EQ(matches.front(), &row);
+
+        _commands.SetWorkspaces({});
+        _commands.Sync(&Tools());
+        EXPECT_EQ(FindRow("workspace.app.Lab"), nullptr);
+        EXPECT_NE(FindRow(kDeal), nullptr);
+    }
+
     TEST_F(AppEditorCommandsTest, ASwitchOfTheGameTakesItsRowsAwayAndMovesTheVersion) {
         int runs = 0;
         ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });

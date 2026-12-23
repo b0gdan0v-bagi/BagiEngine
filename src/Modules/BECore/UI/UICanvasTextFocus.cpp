@@ -5,6 +5,7 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITextFieldComponent.h>
+#include <BECore/UI/UITreeView.h>
 #include <EASTL/algorithm.h>
 #include <Events/InputEvents.h>
 #include <SDL3/SDL_keyboard.h>
@@ -22,6 +23,7 @@ namespace BECore {
     UICanvasTextFocus::UICanvasTextFocus(const UICanvasComponent& canvas) : _canvas(canvas) {}
 
     UICanvasTextFocus::~UICanvasTextFocus() {
+        _tree.Reset();  // no rows are bound while a canvas is torn down
         if (_element) {
             TextInput().Release(*this);
             Forget();
@@ -64,6 +66,31 @@ namespace BECore {
         TextInput().Focus(*this);
     }
 
+    void UICanvasTextFocus::FocusRename(UITreeView& tree) {
+        const IntrusivePtr<UITreeView> renaming(&tree);
+        const PoolString node = tree.GetRenaming();
+        const IntrusivePtr<UIElement> element(tree.TakeRenameField({}));
+        UITextFieldComponent* field = element ? UsableField(*element) : nullptr;
+        if (!field) {
+            tree.CancelRename();
+            return;
+        }
+        if (_tree.Get() == &tree) {
+            _tree.Reset();  // the edit that ends here must not cancel the rename that begins
+        }
+        Forget();
+        _element = element;
+        _tree = renaming;
+        _renamed = node;
+        _renameEdits = _canvas.GetEditCount();
+        const String name(tree.GetNodeName(node));  // a copy: the field writes a variable, which the view may be of
+        field->SetValue(StringView(name));
+        field->BeginEdit(*element, element->rect.x);
+        field->SelectAll();
+        // Last: the handler that had the focus may do anything as it loses it
+        TextInput().Focus(*this);
+    }
+
     void UICanvasTextFocus::Check() {
         if (GetFocused() && !KeepsTextFocus()) {
             TextInput().Blur();
@@ -96,7 +123,11 @@ namespace BECore {
     }
 
     bool UICanvasTextFocus::KeepsTextFocus() const {
-        return EditedField() != nullptr;
+        if (!EditedField()) {
+            return false;
+        }
+        // A rename ends also when the tree gave it up, the canvas was told of an edit or the row left the view
+        return !_tree || (_tree->GetRenaming() == _renamed && _renameEdits == _canvas.GetEditCount() && !UICanvasLayout::CutRect(_element->rect, _tree->rect).IsEmpty());
     }
 
     TextInputRequest UICanvasTextFocus::GetTextInputRequest() const {
@@ -127,7 +158,7 @@ namespace BECore {
     }
 
     void UICanvasTextFocus::OnTextKey(SDL_Keycode key, SDL_Keymod mod, bool /*repeat*/) {
-        UITextFieldComponent* field = EditedField();
+        UITextFieldComponent* field = KeepsTextFocus() ? EditedField() : nullptr;
         if (!field) {
             TextInput().Blur();
             return;
@@ -139,10 +170,17 @@ namespace BECore {
             return;
         }
         const PoolString action = submit ? field->action : PoolString{};
+        // Taken before the blur, which is then no cancel
+        const IntrusivePtr<UITreeView> tree = submit ? std::exchange(_tree, {}) : IntrusivePtr<UITreeView>{};
+        const PoolString node = _renamed;
+        const String name = tree ? String(field->GetValue()) : String();
         TextInput().Blur();
+        // Last, and from copies: a handler may switch the scene and destroy this canvas
         if (!action.Empty()) {
-            // Last, and from a copy: the handler may switch the scene and destroy this canvas
             InputEvents::ActionEvent::Emit(action);
+        }
+        if (tree) {
+            tree->CommitRename(node, StringView(name), {});
         }
     }
 
@@ -158,6 +196,10 @@ namespace BECore {
             _element.Reset();
         }
         _path.clear();
+        // Last: the tree binds its rows again
+        if (const IntrusivePtr<UITreeView> tree = std::exchange(_tree, {}); tree && tree->GetRenaming() == _renamed) {
+            tree->CancelRename();
+        }
     }
 
 }  // namespace BECore

@@ -17,6 +17,7 @@ namespace BECore {
         const PhoneLayoutModel* const pages = host != nullptr ? host->GetPhonePages() : nullptr;
         if (pages == nullptr) {
             _view = PhonePagesView{};
+            _listed.clear();
             return;
         }
         _panels.clear();
@@ -24,7 +25,12 @@ namespace BECore {
             _panels.push_back(entry.id);
         }
         PhoneLayoutModel::Offer(Span<const PoolString>(_panels.data(), _panels.size()), _offered);
+        if (_offered == _listed && pages->GetCurrent() == _listedCurrent) {
+            return;
+        }
         pages->FillView(_view, Span<const PoolString>(_offered.data(), _offered.size()));
+        _listed = _offered;
+        _listedCurrent = pages->GetCurrent();
     }
 
     bool PhoneBarModel::RunCommand(StringView id, StringView argument) {

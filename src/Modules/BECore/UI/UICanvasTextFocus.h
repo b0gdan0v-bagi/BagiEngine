@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Input/UITextInput.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
@@ -10,6 +11,7 @@ namespace BECore {
     class UICanvasComponent;
     class UIElement;
     class UITextFieldComponent;
+    class UITreeView;
 
     /**
      * @brief The text focus of one canvas: which of its fields is typed into. A member of the canvas, and the handler it gives UITextInput.
@@ -35,6 +37,9 @@ namespace BECore {
         /// A click ended on @p element: a field that can be typed into takes the focus, with the caret at @p canvasX
         void OnClick(UIElement& element, float canvasX);
 
+        /// Gives the keyboard to the field of the rename @p tree waits with; one that cannot be typed into is canceled
+        void FocusRename(UITreeView& tree);
+
         /// Gives the focus up when KeepsTextFocus() says no: for the canvas, after what can change the answer
         void Check();
 
@@ -54,13 +59,16 @@ namespace BECore {
         [[nodiscard]] UITextFieldComponent* UsableField(UIElement& element) const;
         /// The usable field that is edited, null when there is none
         [[nodiscard]] UITextFieldComponent* EditedField() const;
-        /// Ends the edit of the element held and lets it go
+        /// Ends the edit of the element held and lets it go; a rename that was not committed is canceled
         void Forget();
 
         const UICanvasComponent& _canvas;
         IntrusivePtr<UIElement> _element;
         mutable Vector<IntrusivePtr<UIElement>> _path;  ///< from the root of the canvas to the element last asked about; searched again only after a layout run or an edit
         mutable uint32_t _pathRuns = 0;
+        IntrusivePtr<UITreeView> _tree;  ///< the tree whose rename is typed into, null for an ordinary field
+        PoolString _renamed;             ///< the node of that rename
+        uint32_t _renameEdits = 0;       ///< `UICanvasComponent::GetEditCount` as it began
     };
 
 }  // namespace BECore

@@ -6,7 +6,7 @@ The live link of a `.blend` to a model of an app (tools/artgen/model3d/CLAUDE.md
 
 Installed, it gives the "Bagi" panel of the 3D view and export on save. A Blender MCP session loads this file by its path and calls
 `link()` and `publish()`, installed or not. The export has the `gltf` settings of export_settings.json and nothing else of the
-cleanup; blender_publish.py has the engine judge it and replaces the app's file.
+cleanup; blender_publish.py has the engine judge it and replaces the app's file, and blend_source.py records the `.blend` beside it.
 """
 
 import sys
@@ -24,6 +24,7 @@ for folder in (MODEL3D.parent, MODEL3D):
     if str(folder) not in sys.path:
         sys.path.append(str(folder))
 
+import blend_source  # noqa: E402
 import blender_clean  # noqa: E402
 import blender_publish  # noqa: E402
 
@@ -95,19 +96,21 @@ def _result_key(scene):
     return (bpy.data.filepath, scene.name)
 
 
-def publish():
+def publish(saved=False):
     """Exports the current scene and replaces the model it is linked to: {"ok": True, "path", "metrics", "warnings"}, else
     {"ok": False, "error": "<one sentence>"} with the app's file as it was. Nothing is raised, and the selection, the mode and
-    the frame stay the person's."""
+    the frame stay the person's. `saved` says the .blend was just written, where Blender's flag may still say otherwise."""
     scene = bpy.context.scene
-    result = _results[_result_key(scene)] = _publish(scene)
+    result = _results[_result_key(scene)] = _publish(scene, saved)
     print(f"Bagi: {result['path'] if result['ok'] else result['error']}")
     for warning in result.get("warnings", []):
         print(f"Bagi: warning: {warning}")
     return result
 
 
-def _publish(scene):
+def _publish(scene, saved):
+    # Read before anything here touches the scene
+    unsaved = not saved and bpy.data.is_dirty
     link_of_scene = linked(scene)
     if link_of_scene is None:
         return blender_publish.failed("this scene is not linked to a model of an app")
@@ -121,7 +124,7 @@ def _publish(scene):
             exported = Path(temporary) / "export.glb"
             with object_mode():
                 # A linked collection is exported whole, its hidden objects too
-                export_glb(exported, settings, **({"collection": collection} if collection else {"use_visible": True}))
+                arguments = export_glb(exported, settings, **({"collection": collection} if collection else {"use_visible": True}))
                 meshes = _exported_meshes(collection)
             result = blender_publish.publish(exported, folder, target)
     except (blender_publish.PublishError, blender_clean.CleanError) as error:
@@ -130,6 +133,8 @@ def _publish(scene):
         return blender_publish.failed(f"Blender could not export the model: {type(error).__name__}: {error}")
     if result["ok"]:
         result["warnings"] += _budget_warnings(result["metrics"], meshes, settings)
+        export = {"blender": bpy.app.version_string, "collection": collection, "arguments": arguments}
+        result["warnings"] += blend_source.record(result["path"], bpy.data.filepath, export, unsaved)
     return result
 
 
@@ -163,6 +168,7 @@ def export_glb(path, settings, **overrides):
     arguments |= overrides
     if "FINISHED" not in operator(filepath=str(path), **arguments):
         raise blender_publish.PublishError("Blender could not export the model")
+    return arguments
 
 
 def _exported_meshes(collection):
@@ -304,14 +310,15 @@ def _popup(sentence):
 
 
 @persistent
-def _on_save(*_):
+def _on_save(path="", *_):
     """Export on save, of the scene on screen. It runs after the .blend is written, and nothing leaves it: a save is never
     stopped."""
     try:
         scene = bpy.context.scene
         if not getattr(scene, LIVE_PROPERTY, False) or linked(scene) is None:
             return
-        result = publish()
+        # A copy saved elsewhere leaves this file as unsaved as it was
+        result = publish(saved=path == bpy.data.filepath)
         # A popup without a window takes Blender down
         if not result["ok"] and not bpy.app.background and bpy.context.window:
             _popup(result["error"])

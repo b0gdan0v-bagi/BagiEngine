@@ -125,7 +125,13 @@ namespace BECore {
             return *_layout.root;
         }
         void Invalidate() {
+            ++_editCount;
             _layout.Invalidate();
+        }
+
+        /// How many times `Invalidate()` told of an edit: what a gesture over the tree as it was ends with (a tree view's rename)
+        [[nodiscard]] uint32_t GetEditCount() const {
+            return _editCount;
         }
 
         /**
@@ -277,6 +283,8 @@ namespace BECore {
         void AdvanceScrolls(double now);
         /// Ends the press of the left button: the element it began on when the release is on it too, else null
         [[nodiscard]] IntrusivePtr<UIElement> TakeClick(const SDL_MouseButtonEvent& event);
+        /// Hands a click on a row of a tree view to the tree. @return false when @p clicked is no such row
+        [[nodiscard]] bool ClickTreeRow(UIElement& clicked, const SDL_MouseButtonEvent& event);
         [[nodiscard]] bool ConsumeButtonUp(const SDL_MouseButtonEvent& event);
 
         UICanvasLayout _layout;
@@ -286,8 +294,9 @@ namespace BECore {
         uint64_t _drawListListRevision = 0;  // of UICanvasLayout::GetListRevision(), when the list was made
         uint32_t _drawListBuilds = 0;
         uint32_t _coveredLayoutRuns = 0;  // the layout run DropCovered() last looked at
-        UIWindowView _windowView;         // the metrics of the context the layout was last made for; runtime, not saved
-        uint64_t _windowVersion = 0;      // bumped with _windowView
+        uint32_t _editCount = 0;
+        UIWindowView _windowView;     // the metrics of the context the layout was last made for; runtime, not saved
+        uint64_t _windowVersion = 0;  // bumped with _windowView
         UICanvasInput _input;
         UICanvasTextFocus _textFocus{*this};
         UIScrollGesture _scroll;

@@ -34,6 +34,24 @@ namespace BECore {
 
     }  // namespace
 
+    Vector<PoolString> FindDocumentPanelIds(const ConfigManager& configs) {
+        AppDocuments& documents = AppDocuments::GetInstance();
+        documents.Discover();
+        Vector<PoolString> ids;
+        for (const IntrusivePtr<IAppDocument>& document : documents.GetDocuments()) {
+            for (const StringView name : document->GetPanelAssets()) {
+                // With no predicate the names of commands and models are not checked: the panel does that when it is made
+                PanelAssetHolder holder;
+                holder.Load(configs, name, {});
+                const PanelAsset* const asset = holder.Current().Get();
+                if (asset != nullptr && asset->window == PanelWindowKind::Docked) {
+                    ids.push_back(PoolString::Intern(StringView(asset->id)));
+                }
+            }
+        }
+        return ids;
+    }
+
     bool AppDocumentPanelsWidget::Initialize(IDeserializer& /*deserializer*/) {
         Subscribe<EditorCommandEvent, &AppDocumentPanelsWidget::OnCommand>(this);
         return true;
@@ -56,6 +74,7 @@ namespace BECore {
             return;
         }
         PhoneLayoutModel* const pages = PagesAroundTool(*document);
+        const IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get();
         for (const StringView asset : document->GetPanelAssets()) {
             IntrusivePtr<AssetPanelWidget> panel = New<AssetPanelWidget>();
             panel->SetAsset(asset);
@@ -69,7 +88,13 @@ namespace BECore {
                 }
             });
             panel->Connect();
-            panel->SetOpen(true);
+            const PanelAsset* const read = panel->GetHolder().Current().Get();
+            const Optional<bool> placed = host != nullptr && read != nullptr ? host->FindPlacedPanelOpen(PoolString::Intern(StringView(read->id))) : std::nullopt;
+            if (placed) {
+                // Or the next note of the flags would take this panel for one of no workspace, and the user's close would be lost with the document
+                panel->SetKeptByWorkspaces();
+            }
+            panel->SetOpen(placed.value_or(true));
             if (pages != nullptr) {
                 KeepOffTheViewport(*panel, *pages);
             }

@@ -8,6 +8,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
@@ -113,6 +114,7 @@ namespace BECore::Tests {
             _manager.Initialize();
             _host.emplace(_settingsDir);
             _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
+            _slot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
 
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
@@ -130,6 +132,7 @@ namespace BECore::Tests {
             _index.Disarm();
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
+            _slot.Reset();
             _hostHandle.Reset();
             _host.reset();
             RemoveDirectory(_dir);
@@ -276,6 +279,7 @@ namespace BECore::Tests {
         ConfigManager _manager{_fileSystem};
         Optional<ProbeEditorLayoutHost> _host;
         EditorLayoutHostHandle _hostHandle;
+        PanelSlotHandle _slot;
         ImGuiFontBuffers _buffers;
         ImGuiFonts _fonts;
         ImGuiItemIndex _index;
@@ -411,6 +415,32 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(MainToolbarAssetTest, AnAppsWorkspacesHaveAButtonEachAfterTheEnginesThatRunsItsCommand) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        EXPECT_EQ(FindText("Lab"), nullptr);
+        const float firstWithout = Require(FindText(kWorkspaceButtons.front().label)).minX;
+
+        _host->appWorkspaces = {WorkspaceId("Lab"_intern), WorkspaceId("Bench"_intern)};
+        _host->workspace = WorkspaceId("Lab"_intern);
+        Settle();
+
+        const ImGuiItemRecord& chat = Require(FindText("Chat"));
+        const ImGuiItemRecord& lab = Require(FindText("Lab"));
+        const ImGuiItemRecord& bench = Require(FindText("Bench"));
+        EXPECT_LT(chat.maxX, lab.minX);
+        EXPECT_LT(lab.maxX, bench.minX);
+        EXPECT_LT(bench.maxX, Require(Find("play")).minX);
+        EXPECT_EQ(chat.minY, bench.minY) << "one row";
+        EXPECT_LT(Require(FindText(kWorkspaceButtons.front().label)).minX, firstWithout) << "the row stays centred";
+        EXPECT_TRUE(IsFilled("Lab"));
+        EXPECT_FALSE(IsFilled("Bench"));
+        EXPECT_FALSE(IsFilled("Scene"));
+
+        ASSERT_NO_FATAL_FAILURE(ClickText("Bench"));
+        EXPECT_EQ(_commands.Count("workspace.app.Bench"_intern), 1u);
+        EXPECT_EQ(_commands.Count("workspace.app.Lab"_intern), 0u);
+    }
+
     TEST_F(MainToolbarAssetTest, ThePlusButtonIsLabelledNewChatSoTheChatWorkspaceButtonIsTheOnlyChat) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         const ImGuiItemRecord* plus = FindEndingWith(" New chat");
@@ -452,6 +482,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(MainToolbarAssetTest, ASteadyFrameWithTheSpeedDropdownOpenAllocatesNothing) {
+        _host->appWorkspaces = {WorkspaceId("Lab"_intern)};
+        _host->workspace = WorkspaceId("Lab"_intern);
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         _host->playModel.Sync(false, false, 2.0);
         Settle();

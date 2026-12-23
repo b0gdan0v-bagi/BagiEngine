@@ -309,8 +309,8 @@ namespace BECore {
         _listsBuilt = true;
 
         if (_seenState != TodoState::NoSignIn) {
-            if (const StringView address = session.GetStoreAddress(); !address.empty()) {
-                _lastStoreAddress = String(address);
+            if (const StringView address = session.GetStoreAddress(); !address.empty() && StringView(_lastStoreAddress) != address) {
+                _lastStoreAddress.assign(address.data(), address.size());
             }
         } else if (previousState != TodoState::NoSignIn) {
             FillLoginAddress();

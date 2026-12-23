@@ -640,6 +640,35 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(RequestOf(PollProviders("ready", "ready")), "outDir"), "cloud/b");
     }
 
+    // A set that only waits for its provider must not lock the others: a Gemini set without a key would hold back every ComfyUI run
+    TEST_F(ArtGenSetSessionTest, ARunGoesThroughWhileTheOnlySetWaitsForItsProviderAndTheSetRunsAfterIt) {
+        EnqueueOf("coin", "cloud", "b");
+        EXPECT_FALSE(RequestOf(PollProviders("ready", "no_key")).IsValid());
+        EXPECT_FALSE(session.IsBusy());
+
+        EXPECT_TRUE(Call("artgen_generate", R"({"preset":"wood","subject":"queen"})").ErrorCode().empty());
+        EXPECT_TRUE(session.IsBusy());
+        const ControlReply single = PollProviders("ready", "ready");
+        EXPECT_EQ(StringOf(RequestOf(single), "preset"), "wood") << "the run goes first; the set keeps its place";
+        EXPECT_EQ(StateOf(Require(session.FindSet("cloud")), 0), ArtGenSetJobState::Pending);
+        Call("artgen_done", Report(static_cast<uint32_t>(Require(IntOf(RequestOf(single), "id"))), R"("status":"ok")"));
+        EXPECT_EQ(StringOf(RequestOf(PollProviders("ready", "ready")), "outDir"), "cloud/b");
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetupGoesThroughWhileTheOnlySetWaitsForItsProvider) {
+        EnqueueOf("coin", "cloud", "b");
+        PollProviders("ready", "no_key");
+        EXPECT_TRUE(Call("artgen_setup", R"({"action":"Plan"})").ErrorCode().empty());
+        EXPECT_FALSE(RequestOf(PollProviders("ready", "ready")).IsValid()) << "the set waits for the setup to end";
+    }
+
+    TEST_F(ArtGenSetSessionTest, ASetWhoseProviderCannotBeToldYetStillHoldsBackARun) {
+        EnqueueOf("coin", "cloud", "b");
+        Call("artgen_poll", R"({"presets":[],"providers":[{"name":"comfyui","state":"ready"},{"name":"gemini","state":"no_key"}],"state":"ready"})");
+        EXPECT_TRUE(session.IsBusy());
+        EXPECT_EQ(Call("artgen_generate", R"({"preset":"wood","subject":"queen"})").ErrorCode(), "artgen_busy");
+    }
+
     TEST_F(ArtGenSetSessionTest, ASetOfAProviderTheListLacksRunsSoTheServiceCanSayWhy) {
         EnqueueOf("odd", "odd_set", "a");
         EXPECT_EQ(StringOf(RequestOf(PollProviders("not_running", "no_key")), "outDir"), "odd_set/a");

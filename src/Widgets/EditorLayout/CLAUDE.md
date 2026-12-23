@@ -44,7 +44,7 @@ The preset `android-editor` (`cmake/CLAUDE.md`). The host is `Phone`, the build 
 One panel at a time under a bar of commands; the other `EditorLayoutKind` is Desktop.
 
 - **The choice.** The preference `layout` is an `EditorLayoutChoice` (`Auto`, `Desktop`, `Phone`). `Auto` is what the product says in `EditorConfig.xml` (an app's file replaces the engine's, and so does a package's platform layer), and where that says `Auto` too, `Phone` on an Android or iOS build, `Desktop` elsewhere. A change waits for the next `ImGuiNewFrameEvent`, so no window is half in the old layout. The web smoke reads the start's log lines `Editor layout: <name>` and `Editor workspace: <name>`.
-- **The first workspace.** `EditorConfig::workspace` (default `Scene`) is shown when the user has no `workspaces.json`, or one with no `active`; a stored choice wins. A product that is an agent's workbench says `Chat` (chat windows and Viewport; the packaged app of `--chat`) or `Agents` (Todo panel and Viewport); a browser offers neither. **Chat windows** are no workspace panels but register in `EditorChatWindows`. A chat made while the Chat workspace is active joins a docked one, else splits the Viewport only when that is the whole dock space, else floats: the user's arrangement is never rebuilt.
+- **The first workspace.** `EditorConfig::workspace` (default `Scene`) is shown when the user has no `workspaces.json`, or one with no `active`; a stored choice wins. It may name a workspace of the app ("Workspaces of an app"); a name nobody has is a warning and `Scene`. A product that is an agent's workbench says `Chat` (chat windows and Viewport; the packaged app of `--chat`) or `Agents` (Todo panel and Viewport); a browser offers neither. **Chat windows** are no workspace panels but register in `EditorChatWindows`. A chat made while the Chat workspace is active joins a docked one, else splits the Viewport only when that is the whole dock space, else floats: the user's arrangement is never rebuilt.
 - **One page.** `PhoneLayoutModel` (no ImGui) keeps the current page, not written to a file: a panel that turns open becomes it, and a closed page falls back to the Viewport. `PhonePanelTable` says what each panel is in Phone: `Shown`, `Simplified` (hides the blocks its asset marks `visible="!layout.phone"`) or `Hidden` (not listed, not drawn); a panel it lacks, an app's, is `Shown`.
 - **The same assets in both layouts.** A docked panel asks `BeginPhonePage` before its `Begin`: only the current page is drawn, and the others' models, open flags and focus arrival go on as for a collapsed window. A floating window fills the area under the bar and keeps its close button. A command that would open a Hidden panel is refused with a toast, so no open flag stays that nobody sees. A new modal or popup sizes itself to the work area (`ConstrainNextPopup`, `PhonePopupWidth` and its siblings).
 - **The desktop layout is kept aside.** On the switch to Phone `WorkspaceSwitcher` stores the ImGui layout and open flags once, then stores nothing and sets no ini file, so `workspaces.json` and `imgui.ini` keep what Desktop wrote, and the switch back applies it; panels opened or closed in Phone are not carried back. Saving a layout in Phone saves that stored desktop layout, or errors when there is none, never ImGui's tree of pages.
@@ -74,6 +74,25 @@ A command's category is the `CATEGORY` of the `BE_EDITOR_COMMAND(kName, "id", CA
 A new command is a marker and a row; a new panel with a toggle is a row `view.<name>` in `InMenu` and the same `category` on its asset. Buttons inside a panel (`inMenu` false) and the workspaces are in no menu.
 
 **Get the editor** (`help.getEditor`, File > Get the editor to make an app...): offered only where `project.new` is not, and then in a browser or a sealed package (`IsEditorSealedPackage`), not in a developer's checkout. `EditorLayoutWidget` answers it, not `MainMenuModel`: two bars hold a model each, and the page would open twice. The address is `kPlainEditorPageUrl` (`EditorHost.h`).
+
+## Workspaces of an app
+
+An app adds workspaces to the engine's in `config/EditorWorkspaces.xml`; the engine ships none. `WorkspaceCatalog` (no ImGui) holds both. What the user left in one is stored in `workspaces.json` under its name, so a workspace the app drops stays in the file.
+
+```xml
+<root><workspaces>
+    <item name="Lab" rightWidth="0.3">
+        <panels><item panel="Experiment" slot="Left"/><item panel="Viewport" slot="Center"/></panels>
+    </item>
+</workspaces></root>
+```
+
+- **Shape.** `name`: a letter, then letters, digits and `_`, taken by no other workspace in any case. `slot`: a `WorkspaceSlot` name. `rightWidth`, `leftWidth`, `leftBottomHeight`, `centerBottomHeight` and `rightBottomHeight` are the shares `ReadyWorkspace` counts; an omitted one takes the default, one out of bounds is clamped.
+- **On screen** each has a row `Workspace: <name>` with the id `workspace.app.<name>` (palette, `editor_command`; no chord) and a toolbar button, drawn through the slot `appWorkspaces` of `MainToolbarPanel.xml` because their number is data: an app with its own copy of that asset adds the slot.
+- **What can be placed:** an engine panel of `GetWorkspacePanels()` and a docked panel asset, by its `id`. Floating windows, dialog hosts, bars, an app's debug panels and chat windows cannot. A slot whose panels are all absent takes no room.
+- **Closing.** A panel of the app that some declared workspace docks is closed by every ready layout that does not dock it, the engine's too, or it would float over them; a document's panel only by the declared ones.
+- **Problems** are one log line each and the rest works: a bad name drops the workspace, a bad slot or a repeated panel drops the panel, an id that is no panel is told once the panels are there.
+- The file is read when the editor starts and at a mode switch; there is no hot reload.
 
 ## The check for a newer release
 

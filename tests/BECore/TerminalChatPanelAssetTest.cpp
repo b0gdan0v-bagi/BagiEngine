@@ -1,4 +1,5 @@
 #include <BECore/AgentEditTestScene.h>
+#include <BECore/FakeControlEndpoint.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/SceneEditorHostProbe.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
@@ -21,6 +22,8 @@
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
+#include <Widgets/RemoteEditor/RemoteSession.h>
+#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Terminal/TerminalChatModel.h>
 #include <Widgets/Terminal/TerminalChats.h>
@@ -709,6 +712,21 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(recorder.toasts[0], "Nothing to revert now")) << recorder.toasts[0].c_str();
     }
 
+    TEST_F(TerminalChatPanelAssetTest, ARevertRefusedByAnOpenGroupSaysTheStepIsNotClosedYet) {
+        AgentEditTestScene scene;
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        ASSERT_NO_FATAL_FAILURE(scene.AddStep("A", "terminal-1"));
+        AgentEditTestScene::History().BeginGroup(scene.GetScene(), "Agent terminal-1");
+        Recorder recorder;
+
+        EXPECT_TRUE(_model->RunCommand("terminal.revertTab", ""));
+        AgentEditTestScene::History().EndGroup();
+
+        EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetPosition(), 1u);
+        ASSERT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_TRUE(Contains(recorder.toasts[0], "not closed yet")) << recorder.toasts[0].c_str();
+    }
+
     TEST_F(TerminalChatPanelAssetTest, ANodePathIsPastedIntoAProgramThatAskedForBracketedPasteWithTheBracketsAndTheScreenGetsTheKeyboard) {
         ASSERT_NO_FATAL_FAILURE(Open("stty -echo -icanon; printf '\\033[?2004h'; echo ready; exec cat -v", true));
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
@@ -785,6 +803,25 @@ namespace BECore::Tests {
         ASSERT_TRUE(FramesUntil([&] { return View().exited; }));
         EXPECT_FALSE(View().canInsertAsset) << "the program ended";
         EXPECT_FALSE(View().canInsertContext);
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, TheNodeButtonIsOffWhileTheEditorIsAttachedToAProgram) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        SelectNode("Root/Ball");
+        Settle();
+        ASSERT_TRUE(View().canInsertNode);
+
+        FakeControlEndpoint endpoint(R"(<node name="Board"/>)");
+        RemoteSession remote(endpoint.Factory());
+        const RemoteSessionHandle handle = RemoteSessionRegistry::GetInstance().Register(remote);
+        ASSERT_TRUE(remote.Attach("ws://127.0.0.1:8765").has_value());
+        Settle();
+        EXPECT_FALSE(View().canInsertNode) << "the node shown as selected is the program's, and no local path can be pasted for it";
+        EXPECT_TRUE(View().canInsertContext);
+
+        remote.Detach();
+        Settle();
+        EXPECT_TRUE(View().canInsertNode);
     }
 
     TEST_F(TerminalChatPanelAssetTest, ANewWindowWithNoAssetPickedHasTheAssetButtonOff) {

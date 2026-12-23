@@ -52,14 +52,15 @@ namespace BECore {
             return Format("{}{}", fileName.substr(0, fileName.size() - PathExtension(fileName).size()), kNodeBinaryExtension);
         }
 
+        /// Whether @p layer answers to a node's reference with the cooked form of the node file at @p relative
+        bool HasCookedForm(const Path& layer, StringView relative) {
+            return GetFileInfo((layer / PathParent(relative) / CookedName(PathFilename(relative))).View()).has_value();
+        }
+
         bool IsInALowerLayer(const FileSystem& fileSystem, const ContentPath& content, AssetKind kind) {
             const Path ownLayer = fileSystem.GetRootPath() / content.mount.ToStringView();
             for (const Path& layer : fileSystem.GetMountLayers(content.mount)) {
-                if (layer != ownLayer && GetFileInfo((layer / content.relative).View())) {
-                    return true;
-                }
-                // The cooked form answers to a node's reference from any layer, the file's own too
-                if (kind == AssetKind::Node && GetFileInfo((layer / PathParent(content.relative) / CookedName(PathFilename(content.relative))).View())) {
+                if (layer != ownLayer && (GetFileInfo((layer / content.relative).View()) || (kind == AssetKind::Node && HasCookedForm(layer, content.relative)))) {
                     return true;
                 }
             }
@@ -155,7 +156,8 @@ namespace BECore {
         if (!IsChangeableAssetKind(kind)) {
             return std::unexpected(kind == AssetKind::None ? Format("'{}' is not an asset", path) : String("A config and a scene file stay as they are: code reads them by name"));
         }
-        return AssetFileTarget{std::move(*file), kind, IsInALowerLayer(fileSystem, *content, kind)};
+        const bool cooked = kind == AssetKind::Node && HasCookedForm(fileSystem.GetRootPath() / content->mount.ToStringView(), content->relative);
+        return AssetFileTarget{std::move(*file), kind, cooked || IsInALowerLayer(fileSystem, *content, kind), cooked};
     }
 
     std::expected<AssetRename, String> CheckAssetRename(const FileSystem& fileSystem, StringView path, StringView newStem) {
@@ -205,7 +207,7 @@ namespace BECore {
         if (auto removed = RemoveFile(target->file.View()); !removed) {
             return std::unexpected(std::move(removed.error()));
         }
-        return AssetFileChange{String(), target->lowerLayerShows};
+        return AssetFileChange{String(), target->lowerLayerShows, target->cookedFormStays};
     }
 
     std::expected<AssetFileChange, String> RenameAsset(const FileSystem& fileSystem, StringView path, StringView newStem) {
@@ -216,7 +218,7 @@ namespace BECore {
         if (auto renamed = RenameFile(rename->source.file.View(), rename->target.View()); !renamed) {
             return std::unexpected(std::move(renamed.error()));
         }
-        return AssetFileChange{std::move(rename->newPath), rename->source.lowerLayerShows};
+        return AssetFileChange{std::move(rename->newPath), rename->source.lowerLayerShows, rename->source.cookedFormStays};
     }
 
 }  // namespace BECore

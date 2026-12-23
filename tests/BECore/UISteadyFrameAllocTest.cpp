@@ -12,6 +12,7 @@
 #include <BECore/UI/UITable.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UITooltip.h>
+#include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindows.h>
 #include <Common/RecordingRenderer.h>
@@ -302,6 +303,28 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        constexpr const char* kTreeSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UITreeView" name="Items" bind="woods" x="10" y="10" width="200" height="300" scrollBar="Auto">
+            <children>
+              <element type="UIElement" height="40" color="40,40,70,255">
+                <components><component type="UIInputClicker" action="SteadyNode-$index"/></components>
+                <children>
+                  <element type="UIElement" x="0" y="0" width="120" height="40"><components><component type="UITextComponent" text="{.name}" wrap="false"/></components></element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
         // Columns wider than the table over rows of variables' count: both views of it have somewhere to go
         constexpr const char* kTableSceneXml = R"(
 <SceneManager><scenes>
@@ -346,6 +369,53 @@ namespace BECore::Tests {
                 text.clear();
                 FormatTo(eastl::back_inserter(text), "{:04}", index);
             }
+        };
+
+        /// 100 groups of 99 leaves; writes the key into the string the element already has
+        class ForestSource : public UITreeSource {
+        public:
+            static constexpr uint32_t kGroups = 100;
+            static constexpr uint32_t kLeaves = 99;
+
+            ForestSource() {
+                for (uint32_t group = 0; group < kGroups; ++group) {
+                    const String key = Format("{:03}", group);
+                    _groups.push_back(PoolString::Intern(StringView(key)));
+                    Vector<PoolString>& leaves = _leaves[_groups.back()];
+                    for (uint32_t leaf = 0; leaf < kLeaves; ++leaf) {
+                        const String name = Format("{:03}.{:02}", group, leaf);
+                        leaves.push_back(PoolString::Intern(StringView(name)));
+                    }
+                }
+            }
+            [[nodiscard]] PoolString GetGroup(uint32_t index) const {
+                return _groups[index];
+            }
+
+            [[nodiscard]] uint32_t GetChildCount(PoolString node) const override {
+                return node.Empty() ? kGroups : (HasChildren(node) ? kLeaves : 0);
+            }
+            [[nodiscard]] PoolString GetChild(PoolString node, uint32_t index) const override {
+                return node.Empty() ? _groups[index] : _leaves.find(node)->second[index];
+            }
+            [[nodiscard]] bool HasChildren(PoolString node) const override {
+                return _leaves.find(node) != _leaves.end();
+            }
+            [[nodiscard]] PoolString GetParent(PoolString /*node*/) const override {
+                return {};
+            }
+            [[nodiscard]] uint64_t GetVersion() const override {
+                return 0;
+            }
+            void BindItem(PoolString node, UIElement& row) override {
+                String& text = row.children.front()->GetComponent<UITextComponent>()->text;
+                text.clear();
+                FormatTo(eastl::back_inserter(text), "{:>8}", node.ToStringView());
+            }
+
+        private:
+            Vector<PoolString> _groups;
+            HashMap<PoolString, Vector<PoolString>> _leaves;
         };
 
     }  // namespace
@@ -729,6 +799,74 @@ namespace BECore::Tests {
         });
 
         EXPECT_EQ(list.GetFirstShown(), 12u);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, ScrollingATreeOfTenThousandNodesAndExpandingANodeAgainAllocateNothing) {
+        CoreManager::GetTime().Reset();
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kTreeSceneXml));
+        ASSERT_TRUE(_canvas);
+        UITreeView& tree = Get<UITreeView>("Items");
+        const auto source = New<ForestSource>();
+        tree.SetTreeSource(source);
+        for (uint32_t group = 0; group < ForestSource::kGroups; ++group) {
+            tree.SetExpanded(source->GetGroup(group), true);
+        }
+        Draw();
+        ASSERT_EQ(tree.GetRows().size(), 10000u);
+
+        const auto frame = [this] {
+            CoreManager::GetTime().Advance(kScrollFrame);
+            Draw();
+            FrameArena::Advance();
+        };
+        const PoolString near = source->GetGroup(1);
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+            for (const float offset : {0.0f, 40.0f, 120.0f, 80.0f, 200000.0f, 390000.0f, 4000.0f}) {
+                tree.ScrollTo(offset);
+                frame();
+            }
+            tree.SetExpanded(near, false);
+            frame();
+            tree.SetExpanded(near, true);
+            frame();
+        });
+
+        EXPECT_EQ(tree.GetFirstShown(), 100u);
+        EXPECT_EQ(tree.GetRows().size(), 10000u);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, ScrollingATreeOfVariablesAllocatesNothing) {
+        CoreManager::GetTime().Reset();
+        UIVars& variables = CoreManager::GetUIVars();
+        constexpr int kRoots = 200;
+        variables.Set("woods"_intern, kRoots);
+        for (int i = 0; i < kRoots; ++i) {
+            const String name = Format("woods.{}.name", i);
+            variables.Set(PoolString::Intern(StringView(name)), i);
+        }
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kTreeSceneXml));
+        ASSERT_TRUE(_canvas);
+        UITreeView& tree = Get<UITreeView>("Items");
+        Draw();
+
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+            for (const float offset : {0.0f, 40.0f, 120.0f, 80.0f, 7700.0f, 500.0f}) {
+                tree.ScrollTo(offset);
+                CoreManager::GetTime().Advance(kScrollFrame);
+                Draw();
+                FrameArena::Advance();
+            }
+        });
+
+        EXPECT_EQ(tree.GetFirstShown(), 12u);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
         }

@@ -160,7 +160,11 @@ namespace BECore {
         view.seed = std::max<int64_t>(view.seed, 0);
         view.images = PresetMakesImages();
         view.gated = IsGenerateGated();
-        view.canGenerate = !session.IsBusy() && !_form.IsEmpty() && !view.subject.empty() && !view.gated;
+        // Not with the texts below: a service that goes silent moves no version, yet a set that waited for its provider holds Generate off again
+        const bool busy = session.IsBusy();
+        view.setRunning = busy && !session.IsSingleRunInWork();
+        view.setWaiting = view.setRunning && !session.IsRunInWork();
+        view.canGenerate = !busy && !_form.IsEmpty() && !view.subject.empty() && !view.gated;
         if (!view.images) {
             _referencePanel.DropThumbnail();
         }
@@ -236,8 +240,6 @@ namespace BECore {
         ArtGenRunView& view = _view.run;
         view.singleRunInWork = session.IsSingleRunInWork();
         view.cancelRequested = run.cancelRequested;
-        view.setRunning = session.IsBusy() && !view.singleRunInWork;
-        view.setWaiting = view.setRunning && !session.IsRunInWork();
         RefreshRunCost();
         view.requestError = _requestError;
         view.hasRequestError = !_requestError.empty();

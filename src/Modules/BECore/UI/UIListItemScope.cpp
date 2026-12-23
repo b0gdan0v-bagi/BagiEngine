@@ -23,12 +23,22 @@ namespace BECore {
             FormatTo(eastl::back_inserter(out), "{}", number);
         }
 
+        /// What stands for `$index`: the node of a tree, else the number
+        template <typename TString>
+        void AppendId(TString& out, PoolString node, uint32_t index) {
+            if (node.Empty()) {
+                AppendNumber(out, index);
+            } else {
+                Append(out, node.ToStringView());
+            }
+        }
+
         /// `<bind>.<index>`
         template <typename TString>
-        void AppendItem(TString& out, PoolString bind, uint32_t index) {
+        void AppendItem(TString& out, PoolString bind, PoolString node, uint32_t index) {
             Append(out, bind.ToStringView());
             out += '.';
-            AppendNumber(out, index);
+            AppendId(out, node, index);
         }
 
         StringView View(const ArenaString& text) {
@@ -51,10 +61,10 @@ namespace BECore {
                 i += 2;
             } else if (!_bind.Empty() && rest.starts_with(kTextDataToken)) {
                 out += '{';
-                AppendItem(out, _bind, _index);
+                AppendItem(out, _bind, _node, _index);
                 ++i;  // `.x}` follows as written
             } else if (rest.starts_with(kTextIndexToken)) {
-                AppendNumber(out, _index);
+                AppendId(out, _node, _index);
                 i += kTextIndexToken.size();
             } else {
                 out += text[i++];
@@ -68,7 +78,7 @@ namespace BECore {
             return;
         }
         out = InternForAll(from, [this, field](uint32_t index, ArenaString& name) {
-            AppendItem(name, _bind, index);
+            AppendItem(name, _bind, _node, index);
             Append(name, field);
         });
     }
@@ -78,11 +88,11 @@ namespace BECore {
         if (field.find(kIndexToken) == StringView::npos) {
             return;
         }
-        out = InternForAll(from, [field](uint32_t index, ArenaString& name) {
+        out = InternForAll(from, [this, field](uint32_t index, ArenaString& name) {
             size_t copied = 0;
             for (size_t token = field.find(kIndexToken); token != StringView::npos; token = field.find(kIndexToken, copied)) {
                 Append(name, field.substr(copied, token - copied));
-                AppendNumber(name, index);
+                AppendId(name, _node, index);
                 copied = token + kIndexToken.size();
             }
             Append(name, field.substr(copied));
@@ -96,7 +106,7 @@ namespace BECore {
         }
         const ScratchScope scratch;
         ArenaString name;
-        AppendItem(name, _bind, _index);
+        AppendItem(name, _bind, _node, _index);
         Append(name, field.substr(1, field.size() - 2));
         // Find: a variable nobody set has no name yet, and the refresh after its `Set` finds it
         const Optional<PoolString> known = PoolString::Find(View(name));
@@ -111,10 +121,12 @@ namespace BECore {
     PoolString UIListItemScope::InternForAll(PoolString field, FunctionRef<void(uint32_t, ArenaString&)> compose) const {
         const ScratchScope scratch;
         ArenaString name;
-        for (uint32_t& done = _interned[field]; done < _count; ++done) {
-            name.clear();
-            compose(done, name);
-            [[maybe_unused]] const PoolString interned = PoolString::Intern(View(name));
+        if (_interned) {
+            for (uint32_t& done = (*_interned)[field]; done < _count; ++done) {
+                name.clear();
+                compose(done, name);
+                [[maybe_unused]] const PoolString interned = PoolString::Intern(View(name));
+            }
         }
         name.clear();
         compose(_index, name);

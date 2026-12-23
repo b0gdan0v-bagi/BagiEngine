@@ -1,6 +1,6 @@
 # tools/arena
 
-The runner of a game's bot arena: a program of the game plays participants on seeds; what is around those calls is here. Standard library only, Python 3.10+.
+The runner of a game's bot arena: a program of the game plays participants on seeds, or on deterministic cases; what is around those calls is here. Standard library only, Python 3.10+.
 
 **The boundary.** The folder knows no game (no game's word in any file of it, and its tests play an invented one): to the runner a participant is a string and a metric is a name with numbers; what they mean, which program plays and how its answer reads is the game's **adapter**.
 
@@ -34,7 +34,7 @@ The exit codes are those above; the reason of a 1 or a 2 is on standard error.
 
 `list --json` answers `{"contract": 1, "tasks": [...], "runs": [...]}`; every key below is there.
 
-A **task** (they are listed by name): `name`, what `start` takes; `title` and `description`, strings (the title is the name when the file gives none); `estimateSeconds`, the whole task at the speed the game's latest run measured, null before one has; `problem`, why it cannot start now (all `check` says, in one string), or null.
+A **task** (they are listed by name): `name`, what `start` takes; `title` and `description`, strings (the title is the name when the file gives none); `estimateSeconds`, the whole task at the speed the game's latest run of seeds measured, null before one has and for a task with cases (a run of cases measures its `speed` in `cases/s`, which stays its own); `problem`, why it cannot start now (all `check` says, in one string), or null.
 
 | A run, the newest first | |
 |-------------------------|-|
@@ -62,11 +62,23 @@ The module defines `class Arena(arena_api.Arena)`, made without arguments; `task
 
 The contract of each member and type is its docstring in `arena_api.py`. Beyond them: a `program()` ending `.py` is started with the runner's interpreter, and `portion_cells` sets how long a pause waits.
 
+**Cases.** A kind that returns any from `cases(task)` has no seed ranges and plays each with `context.play_case`: one case is one portion, whatever `portion_cells` says. For such a call (`Call.case`) `command` passes the params to the program and `read` answers with `case_cells`: a case is deterministic, so there are values and nothing to pool or pair.
+
+**`sweeps`.** An adapter that handles such a call sets `sweeps = True` and gets the engine's kind `sweep`; without it a game keeps the same kinds and schema, and may have a `sweep` of its own. A game that turns it on writes its schema file again (`schema`).
+
 ## Task files
 
-A task is `<tasks>/<name>.json`; its name is the stem (`[A-Za-z0-9._-]+`). A repeated key, an unknown key and `NaN` / `Infinity` are refused; `title` and `kind` (`compare` or one of the adapter's) are required. A game's and a kind's fields are added to the common ones and may not redefine them or each other; only a range's `others` may be redefined, to narrow or require it.
+A task is `<tasks>/<name>.json`; its name is the stem (`[A-Za-z0-9._-]+`). A repeated key, an unknown key and `NaN` / `Infinity` are refused; `title` and `kind` (`compare`, `sweep` or one of the adapter's) are required. A game's and a kind's fields are added to the common ones and may not redefine them or each other; only a range's `others` may be redefined, to narrow or require it.
 
 **`compare`** compares `players` with the first of them over `ranges`; its optional `verdict` rests on judged ranges only.
+
+**`sweep`** plays `players` on deterministic cases; it is a kind only of an adapter with `sweeps = True`. The cases are exactly one of `cases`, objects with a `name` whose other keys are params, and `grid`, a param to its values: the product of the axes in the order written, the last fastest. An axis is a list, or `{"from", "to", "count"}` with `count` values evenly spaced, both ends included; other steps are written as a list. The report has a row per case and player and no pooling, interval or verdict; with a `reference`, one of the players, also each value minus the reference's on the same case. With many cases the table and the report are rebuilt every few cases, so those of a run that has not ended may lack the latest.
+
+```json
+{"title": "Convergence", "kind": "sweep", "players": ["exact", "euler"], "reference": "exact",
+ "grid": {"dt": [0.1, 0.05], "cells": {"from": 16, "to": 64, "count": 4}}}
+{"title": "Setups", "kind": "sweep", "players": ["rk4"], "cases": [{"name": "stiff", "k": 1000, "dt": 0.001}]}
+```
 
 **The validator** is the runner's own, a part of draft-07 (`arena_schema.py`): any other keyword or form in a game's fields is refused, so that nobody believes a constraint is checked when it is not.
 
@@ -76,7 +88,7 @@ A task **cannot start** when its schema or a later check fails (`arena_tasks.py`
 
 ## Seeds
 
-A player tuned or picked on seeds would pass a verdict on them by its luck there, so the register keeps judged seeds fresh. Two ranges of different owners conflict when they overlap and **either is judged**; seeds that no verdict rests on may be looked at any number of times.
+A player tuned or picked on seeds would pass a verdict on them by its luck there, so the register keeps judged seeds fresh. It is for seed tasks only: a case claims nothing, and a task of cases does not wait for the lists to be readable. Two ranges of different owners conflict when they overlap and **either is judged**; seeds that no verdict rests on may be looked at any number of times.
 
 - The game's `seedRanges` file, `{"ranges": [{"first", "seeds", "judged" (default true), "what"}]}`, has no owner: it holds against every task.
 - The ranges the other task files declare are owned by their file (a task that fails its own checks declares nothing).
@@ -90,19 +102,21 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`, executed by **on
 
 **After it is made a run reads nothing of the checkout**, so no branch switch, rebuild or edit reaches it, and seeds the game adds to its list afterwards do not hold against it. It works on copies, the runner's own included (with `tools/alltests/alltests_host.py`). A copy that changed or went fails the run, so a program writes nothing into its own files.
 
-**The result pack** (`arena_pack.py`): nothing reads its seed ranges back; the game's file in git stays the only seed list the PCs share.
+**The result pack** (`arena_pack.py`): nothing reads its seed ranges back; the game's file in git stays the only seed list the PCs share. A run of cases takes no seed, so the ranges of its pack are empty.
 
-**The journal** answers a portion it holds. Bytes after the last line end are a line that was being written when the run ended: they are cut off and that portion is played again. A broken whole line is an error, never skipped.
+**The journal** answers a portion it holds: of seeds, or of a case (its name and params). Bytes after the last line end are a line that was being written when the run ended: they are cut off and that portion is played again. A broken whole line is an error, never skipped.
 
 **A kind in its run.** A resumed run calls `Kind.run` again and gets the journal's answers, so a kind is a deterministic function of the task and the answers: no clock, no unseeded random, no file besides what the `context` gives (`arena_run.py`). A failed portion (a non-zero exit, an unreadable answer, a refused claim, an error of the adapter) ends the run past any `except Exception` of the kind.
 
 **A report is a function of the task, the scale and the cells:** no time, duration, thread count, run id or path, so an interrupted run ends with the bytes of an uninterrupted one.
 
-**Scale** `0 < s <= 1`. Below 1 the run is a rehearsal on fewer seeds, `scaleShift` above the declared ones: nothing is checked against the register or written to it, and a portion below `scaleShift` fails the run.
+**Scale** `0 < s <= 1`. Below 1 the run is a rehearsal on fewer seeds, `scaleShift` above the declared ones: nothing is checked against the register or written to it, and a portion below `scaleShift` fails the run. A rehearsal of cases plays fewer of them, spread evenly over the task's order.
 
 ## The worker
 
 `start` makes a run and its worker, a detached process of its own. The other commands talk to it through files only and need the rules block, not the adapter. **One run of the whole PC plays at a time**, whatever its game. **Runners of other checkouts and versions share the home: a field may be added, never renamed.**
+
+A run of cases pauses between cases, so a pause waits for the one in flight. Its ETA takes the cases still to play to cost what the latest ones did, and is rough when they differ.
 
 States: `queued`, `running`, `paused` (the live ones), `stopped`, `done`, `failed`. A live one whose worker's lock is free reads as `stopped`, "the process is gone" (a launched run no worker has taken yet gets some minutes first). Of the queued runs told to run, the smallest `ticket` plays next.
 

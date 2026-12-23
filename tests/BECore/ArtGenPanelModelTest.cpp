@@ -1016,7 +1016,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(RunView().hasSpent);
     }
 
-    TEST_F(ArtGenPanelModelTest, ASetThatWaitsIsSaidToWaitAndWhatItHoldsBack) {
+    TEST_F(ArtGenPanelModelTest, ASetThatWaitsForItsProviderHoldsNothingBack) {
         Call("artgen_poll", kPaidPoll);
         model.Update();
         ArtGenSetRequest request;
@@ -1024,10 +1024,15 @@ namespace BECore::Tests {
         request.subjects = {ArtGenSubject{"queen", "queen"}};
         Require(session.EnqueueSet(std::move(request)));
         Call("artgen_poll", kPaidPoll);
-        EXPECT_TRUE(RunView().setRunning);
-        EXPECT_TRUE(RunView().setWaiting) << "ComfyUI is not installed, so nothing is in work";
+        EXPECT_FALSE(RunView().setRunning) << "ComfyUI is not installed, so the set only waits";
+        EXPECT_FALSE(RunView().setWaiting);
         EXPECT_TRUE(SetupView().notInstalled);
-        EXPECT_TRUE(SetupView().blocked);
+        EXPECT_FALSE(SetupView().blocked) << "it is the setup that lets the set run";
+
+        // A service that goes silent moves no version of the session, and the set holds Generate off again
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        EXPECT_TRUE(RunView().setRunning);
+        EXPECT_TRUE(RunView().setWaiting);
 
         Call("artgen_poll", PaidPollWith(R"("state":"not_installed","reason":"no ComfyUI")", R"("state":"ready","reason":"")"));
         EXPECT_TRUE(RunView().setRunning);
@@ -1463,6 +1468,37 @@ namespace BECore::Tests {
         EXPECT_EQ(job.GetState(), ControlJobState::Succeeded);
         EXPECT_EQ(job.GetReading().result, R"({"spent":0.0812,"variants":[{"kind":"image","path":"/out/a.png","seed":1},{"kind":"image","path":"/out/b.png","seed":2}]})");
         EXPECT_TRUE(job.GetLines().empty()) << "a run prints no lines";
+    }
+
+    // The registry reads a job at every frame end into the same reading, so a read of an operation in work lives in the capacity it left
+    TEST_F(ArtGenPanelModelTest, ARepeatedReadOfARunInWorkAllocatesNothing) {
+        Call("artgen_poll", kCatalogPoll);
+        const uint32_t run = Require(session.Request("wood", "queen", 2, Optional<int64_t>(1)));
+        Call("artgen_poll", kCatalogPoll);
+        Call("artgen_progress", Report(run, R"("image":0,"step":5,"steps":25)"));
+        ArtGenRunJobKind kind(model);
+        ControlJobReading reading;
+        kind.Read(reading);
+        ExpectNoAllocations([&] {
+            reading.Clear();
+            kind.Read(reading);
+        });
+        EXPECT_EQ(reading.text, "image 1 of 2, step 5 of 25");
+    }
+
+    TEST_F(ArtGenPanelModelTest, ARepeatedReadOfASetupInWorkAllocatesNothing) {
+        Call("artgen_poll", R"({"state":"not_installed"})");
+        const uint32_t setup = Require(session.RequestSetup(ArtGenSetupAction::Install));
+        Call("artgen_poll", R"({"state":"not_installed"})");
+        Call("artgen_setup_report", Report(setup, R"("event":"step","what":"Downloading the weights of the generator")"));
+        ArtGenSetupJobKind kind(model);
+        ControlJobReading reading;
+        kind.Read(reading);
+        ExpectNoAllocations([&] {
+            reading.Clear();
+            kind.Read(reading);
+        });
+        EXPECT_EQ(reading.text, "Downloading the weights of the generator");
     }
 
     TEST_F(ArtGenPanelModelTest, TheJobOfARunSaysWhyItFailedAndCancelTakesTheSessionsPath) {

@@ -34,6 +34,7 @@
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
 #include <BECore/UI/UITransitionComponent.h>
+#include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWebCompiler.h>
 #include <BECore/UI/UIWebText.h>
@@ -997,7 +998,7 @@ button   { width: 124px; height: 48px; font-size: 24px; }
     TEST_F(UIWebTest, ChoiceGroupsOutsideTheSubsetAreReported) {
         const auto unknown = Compile(R"(<div id="g" data-widget="dropdown"></div>)");
         EXPECT_EQ(unknown->IssuesMentioning("data-widget=\"dropdown\" is not supported"), 1u);
-        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\" and \"windows\""), 1u) << "the message names every widget";
+        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\", \"tree\" and \"windows\""), 1u) << "the message names every widget";
         EXPECT_EQ(unknown->Find("g").attribute("type").as_string(), String("UIElement"));
 
         const auto bind = Compile(R"(<div id="g" data-bind="v"></div><button id="b" data-bind="w">B</button>)");
@@ -3952,6 +3953,117 @@ button:checked { background: var(--panel); }
         EXPECT_FALSE(sized->report.HasIssues()) << "one rule for a column and its cells: " << sized->report.issues[0].message.c_str();
         EXPECT_FALSE(sized->Has("cell", "width")) << sized->xml.c_str();
         EXPECT_EQ(sized->Attr("a", "width"), "90");
+    }
+
+    // ---- trees -----------------------------------------------------------------------------------------------------------------
+
+    namespace {
+
+        constexpr const char* kTreeHtml = R"(
+<div id="Assets" data-widget="tree" data-bind="assets" data-select="assetSel" data-select-action="PickAsset" data-multi data-rename-action="RenameAsset" data-indent="24">
+  <div id="Row">
+    <img id="Icon" src="{.icon}">
+    <div id="Caption">
+      <span id="Title">{.name}</span>
+      <input id="Field" data-bind="assetName" hidden>
+    </div>
+    <span id="Badge">{.badge}</span>
+  </div>
+</div>)";
+
+        constexpr const char* kTreeCss = R"(
+#Assets  { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 2px; padding: 4px; overflow: auto; -be-scroll-bar: always; -be-thumb-color: #ff8800; color: #c8c8c8 }
+#Row     { display: flex; height: 96px }
+#Row:checked { background: #506eb4 }
+#Icon    { width: 24px; height: 24px }
+#Caption { flex: 1; height: 100% }
+#Field   { width: 100%; height: 100%; background: #1e1e28 }
+#Badge   { width: 40px; height: 100% })";
+
+        constexpr const char* kTreeXml = R"(<ui><elements>
+  <element type="UITreeView" name="Assets" bind="assets" selectionBind="assetSel" selectAction="PickAsset" multiSelect="true" renameAction="RenameAsset" indent="24" arrowColor="200,200,200,255" width="100%" height="100%" spacing="2" padding="4" scrollBar="Always" thumbColor="255,136,0,255">
+    <children>
+      <element type="UIElement" name="Row" height="96" layout="Stack" direction="Horizontal" selectedColor="80,110,180,255">
+        <children>
+          <element type="UIElement" name="Icon" width="24" height="24"><components><component type="UIImageComponent" sprite="{.icon}"/></components></element>
+          <element type="UIElement" name="Caption" flex="1" height="100%">
+            <children>
+              <element type="UIElement" name="Title"><components><component type="UITextComponent" text="{.name}" textColor="200,200,200,255"/></components></element>
+              <element type="UIElement" name="Field" visible="false" color="30,30,40,255" width="100%" height="100%">
+                <components><component type="UIInputClicker"/><component type="UITextFieldComponent" bind="assetName" textColor="200,200,200,255"/></components>
+              </element>
+            </children>
+          </element>
+          <element type="UIElement" name="Badge" width="40" height="100%"><components><component type="UITextComponent" text="{.badge}" textColor="200,200,200,255"/></components></element>
+        </children>
+      </element>
+    </children>
+  </element>
+</elements></ui>)";
+
+    }  // namespace
+
+    TEST_F(UIWebTest, ATreeInHtmlAndCssIsTheTreeOfTheXml) {
+        const auto compiled = Compile(kTreeHtml, kTreeCss);
+        ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
+        EXPECT_FALSE(compiled->report.HasIssues()) << compiled->report.issues[0].message.c_str() << " / " << compiled->xml.c_str();
+
+        UIScreenContent expected = ReadXml(kTreeXml);
+        EXPECT_EQ(Written(expected), Written(compiled->content)) << compiled->xml.c_str();
+    }
+
+    TEST_F(UIWebTest, ATreeInHtmlPassesTheSizeMatrix) {
+        UIVars& vars = CoreManager::GetUIVars();
+        vars.Set("assets"_intern, 3);
+        vars.Set("assets.0"_intern, 2);
+        const auto compiled = Compile(kTreeHtml, kTreeCss);
+        UITreeView* tree = Require(compiled->Element("Assets")).AsTreeView();
+        ASSERT_NE(tree, nullptr);
+        tree->SetExpanded("0"_intern, true);
+        LaidOut web(compiled->content);
+        web.At(1280.0f, 720.0f);
+        ASSERT_GT(tree->GetShownChildren().size(), 3u);
+
+        UILayoutValidatorOptions options;
+        options.minTouchSize = CoreManager::GetUIEnvironment().GetSettings().minTouchSize;
+        const auto failures = ValidateOnMatrix(web.layout, options);
+        EXPECT_TRUE(failures.empty()) << DescribeMatrixFailures(failures).c_str();
+    }
+
+    TEST_F(UIWebTest, AMisusedTreeIsReported) {
+        const auto templates = Compile(R"(<div data-widget="tree"></div><div data-widget="tree"><div></div><div></div></div>)");
+        EXPECT_EQ(templates->IssuesMentioning("needs an element inside it, the row template"), 1u);
+        EXPECT_EQ(templates->IssuesMentioning("copies of its first element only, the row template"), 1u);
+        EXPECT_EQ(templates->report.issues.size(), 2u);
+
+        const auto text = Compile(R"(<div data-widget="tree"><span>{.name}</span></div>)");
+        EXPECT_EQ(text->IssuesMentioning("the row template of data-widget=\"tree\" is a plain element"), 1u) << "its text would lie under the triangle";
+
+        const auto outside = Compile(R"(<div data-widget="list" data-select="s" data-select-action="Pick" data-multi data-rename-action="Rename" data-indent="8"><div></div></div>)");
+        for (const char* attribute : {"data-select only", "data-select-action only", "data-multi only", "data-rename-action only", "data-indent only"}) {
+            EXPECT_EQ(outside->IssuesMentioning(attribute), 1u) << attribute;
+        }
+
+        const auto values = Compile(R"(<div id="t" data-widget="tree" data-indent="wide" data-multi="no"><div></div></div>)");
+        EXPECT_EQ(values->IssuesMentioning("data-indent=\"wide\""), 1u);
+        EXPECT_EQ(values->IssuesMentioning("data-multi=\"no\""), 1u);
+        EXPECT_FALSE(values->Has("t", "indent"));
+        const auto single = Compile(R"(<div id="t" data-widget="tree" data-multi="false"><div></div></div>)");
+        EXPECT_FALSE(single->report.HasIssues());
+        EXPECT_FALSE(single->Has("t", "multiSelect"));
+    }
+
+    TEST_F(UIWebTest, StylesATreeCannotFollowAreReported) {
+        constexpr const char* kHtml = R"(<div id="t" data-widget="tree"><div></div></div>)";
+        for (const char* css : {"#t { display: flex; flex-direction: row }", "#t { display: flex; flex-direction: column; flex-wrap: wrap }", "#t { display: flex; align-items: center }"}) {
+            const auto compiled = Compile(kHtml, css);
+            EXPECT_EQ(compiled->IssuesMentioning("do not apply to data-widget=\"tree\""), 1u) << css;
+            EXPECT_FALSE(compiled->Has("t", "wrapChildren") || compiled->Has("t", "crossAlign") || compiled->Has("t", "direction")) << compiled->xml.c_str();
+        }
+        const auto sideways = Compile(kHtml, "#t { overflow-x: auto }");
+        EXPECT_EQ(sideways->IssuesMentioning("scrolls down only"), 1u);
+        EXPECT_FALSE(sideways->Has("t", "scrollAxis")) << sideways->xml.c_str();
+        EXPECT_FALSE(Compile(kHtml, "#t { display: flex; gap: 2px; overflow: auto }")->report.HasIssues()) << "both axes of `overflow` and the row of `display: flex` ask for nothing";
     }
 
 }  // namespace BECore::Tests

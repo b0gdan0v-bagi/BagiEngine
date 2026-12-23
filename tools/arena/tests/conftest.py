@@ -89,6 +89,15 @@ def finals_task(**changes) -> dict:
     return {key: value for key, value in task.items() if value is not None}
 
 
+def sweep_task(**changes) -> dict:
+    """A task of the engine's kind `sweep`, for an adapter with `sweeps`: 4 cases of a grid, two participants, `a` the
+    reference."""
+    task = {"title": "Steps of the invented game", "kind": "sweep", "profile": "base", "players": ["a", "b"], "reference": "a",
+            "grid": {"step": [0.5, 0.25], "size": {"from": 16, "to": 64, "count": 2}}}
+    task.update(changes)
+    return {key: value for key, value in task.items() if value is not None}
+
+
 # Whatever a test waits for happens at once or not at all; the limit is for a loaded PC.
 WAIT_SECONDS = 60
 
@@ -166,3 +175,10 @@ def played(monkeypatch) -> list:
 @pytest.fixture
 def game(tmp_path) -> InventedGame:
     return InventedGame(tmp_path / "game")
+
+
+@pytest.fixture
+def sweeping(game) -> InventedGame:
+    """The game with the engine's kind `sweep` turned on."""
+    game.extend_adapter("Arena.sweeps = True")
+    return game

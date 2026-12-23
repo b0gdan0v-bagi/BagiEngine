@@ -22,6 +22,7 @@
 #include <Widgets/EditorLayout/StatusBar.h>
 #include <Widgets/EditorLayout/WorkspaceSwitcher.h>
 #include <Widgets/Feedback/ToastOverlay.h>
+#include <Widgets/PanelAssets/PanelSlots.h>
 #include <Widgets/Todo/TodoOpenUrl.h>
 #include <expected>
 #include <imgui.h>
@@ -68,7 +69,9 @@ namespace BECore {
         [[nodiscard]] EditorSettings* GetSettings() override;
         [[nodiscard]] LayoutStore* GetLayouts() override;
         [[nodiscard]] const EditorPlayModel* GetPlayModel() const override;
-        [[nodiscard]] Optional<EditorWorkspace> GetActiveWorkspace() const override;
+        [[nodiscard]] Optional<WorkspaceId> GetActiveWorkspace() const override;
+        [[nodiscard]] Span<const WorkspaceId> GetAppWorkspaces() const override;
+        [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const override;
         [[nodiscard]] PhoneLayoutModel* GetPhonePages() override;
         /// Needs an ImGui context: the text is ImGui's ini of the moment
         std::expected<void, String> SaveCurrentLayoutAs(StringView name) override;
@@ -143,6 +146,7 @@ namespace BECore {
         AppEditorPanels _appPanels;
 
         Optional<WorkspaceSwitcher> _workspaces;
+        PanelSlotHandle _appWorkspacesSlot;
         PhoneLayoutModel _phonePages;
         Vector<PoolString> _openPanels;  // scratch of SyncPhonePages
         EditorLayoutKind _wantedLayout = EditorLayoutKind::Desktop;

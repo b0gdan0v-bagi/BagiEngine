@@ -19,17 +19,27 @@ namespace BECore {
     class WorkspaceSwitcher {
     public:
         /// Reads `workspaces.json` of @p userDirectory; empty keeps everything in memory. @p firstStart is the workspace shown when the file gives none (Workspaces::Load)
-        explicit WorkspaceSwitcher(Path userDirectory, EditorWorkspace firstStart = EditorWorkspace::Scene);
+        explicit WorkspaceSwitcher(Path userDirectory, WorkspaceId firstStart = EditorWorkspace::Scene, WorkspaceCatalog catalog = {});
 
-        [[nodiscard]] EditorWorkspace GetActive() const {
+        [[nodiscard]] WorkspaceId GetActive() const {
             return _model.GetActive();
         }
 
+        [[nodiscard]] const WorkspaceCatalog& GetCatalog() const {
+            return _model.GetCatalog();
+        }
+
+        /// `IEditorLayoutHost::FindPlacedPanelOpen` of these workspaces
+        [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const;
+
         /// Stores what is on screen into the workspace left and shows @p target; nothing for the active one
-        void SwitchTo(EditorWorkspace target);
+        void SwitchTo(WorkspaceId target);
 
         /// Back to the ready layout and panels of the active workspace
         void Reset();
+
+        /// One warning per panel a declared workspace names that is neither a docked panel nor a document's. Call once, after every panel has registered
+        void WarnOfUnknownPanels() const;
 
         /// Shows the layout text @p text, which has a dock tree, and keeps it as the active workspace's
         void LoadLayout(String text);

@@ -396,7 +396,11 @@ namespace BECore {
     void StringTablePanelModel::Preview(size_t row, size_t language, StringView text) {
         const Optional<StringView> key = RunningKey(row);
         const PoolString id = _document.GetLanguages()[language];
-        if (key && _table->Set(id, *key, text)) {
+        if (!key || !_table->Set(id, *key, text)) {
+            return;
+        }
+        const bool listed = eastl::any_of(_tableStrings.begin(), _tableStrings.end(), [&](const auto& shown) { return shown.first == id && StringView{shown.second} == *key; });
+        if (!listed) {
             _tableStrings.emplace_back(id, String{*key});
         }
     }

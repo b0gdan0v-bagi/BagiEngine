@@ -1,3 +1,4 @@
+#include <BECore/WorkspaceEntries.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -14,6 +15,8 @@ namespace BECore::Tests {
 
         // The id of the Terminal panel that chat windows replaced
         constexpr auto kRemovedTerminal = "Terminal"_intern;
+        constexpr auto kLab = "Lab"_intern;
+        constexpr auto kExperiment = "Experiment"_intern;
         constexpr StringView kShownScene = "[Docking][Data]\n; the Scene screen\n";
         constexpr StringView kShownUI = "[Docking][Data]\n; the UI screen\n";
 
@@ -21,6 +24,13 @@ namespace BECore::Tests {
             WorkspaceState state{String(layout), {}};
             state.open[panel] = open;
             return state;
+        }
+
+        /// The engine's workspaces and an app's `Lab`, which docks its own panel beside the Viewport
+        WorkspaceCatalog LabCatalog() {
+            WorkspaceCatalog catalog;
+            catalog.Add(MakeWorkspaceEntry("Lab", {{"Experiment", "Left"}, {"Viewport", "Center"}}));
+            return catalog;
         }
 
         /// The flag @p state lists for @p panel; nothing when it does not list it
@@ -378,6 +388,52 @@ namespace BECore::Tests {
         const Optional<WorkspaceState> scene = model.SwitchTo(EditorWorkspace::Scene, nullptr);
         ASSERT_TRUE(scene);
         EXPECT_EQ(StringView(scene->layout), kShownScene);
+    }
+
+    TEST_F(WorkspacesTest, AnAppsWorkspaceIsStoredByItsNameAndTheNextRunShowsIt) {
+        {
+            Workspaces model(_directory, LabCatalog());
+            model.Load();
+            const WorkspaceState shown = Shown(kShownScene, kConsole, true);
+            const Optional<WorkspaceState> lab = model.SwitchTo(WorkspaceId(kLab), &shown);
+            ASSERT_TRUE(lab);
+            EXPECT_EQ(Flag(*lab, kExperiment), true);
+            EXPECT_EQ(Flag(*lab, kConsole), false);
+            model.MarkApplied();
+            model.StoreLayout(kShownUI);
+            static_cast<void>(model.NoteOpen(kExperiment, false));
+            ASSERT_TRUE(model.Save());
+        }
+
+        Workspaces model(_directory, LabCatalog());
+        model.Load();
+
+        EXPECT_EQ(model.GetActive(), WorkspaceId(kLab));
+        const WorkspaceState* const stored = model.FindStored(WorkspaceId(kLab));
+        ASSERT_NE(stored, nullptr);
+        EXPECT_EQ(StringView(stored->layout), kShownUI);
+        EXPECT_EQ(Flag(*stored, kExperiment), false);
+
+        const WorkspaceState ready = model.Reset();
+        EXPECT_EQ(Flag(ready, kExperiment), true);
+        EXPECT_EQ(Flag(ready, kConsole), false);
+        EXPECT_EQ(model.FindStored(WorkspaceId(kLab)), nullptr);
+    }
+
+    TEST_F(WorkspacesTest, AWorkspaceTheAppNoLongerDeclaresIsKeptInTheFile) {
+        WriteFile(File(), R"({"active": "Lab", "workspaces": {"Lab": {"open": {"Experiment": false}}}})");
+        Workspaces without(_directory);
+        without.Load();
+
+        EXPECT_EQ(without.GetActive(), EditorWorkspace::Scene);
+        EXPECT_FALSE(without.SwitchTo(WorkspaceId(kLab), nullptr)) << "no workspace of this editor";
+        ASSERT_TRUE(without.Save());
+
+        Workspaces declared(_directory, LabCatalog());
+        declared.Load();
+        const WorkspaceState* const stored = declared.FindStored(WorkspaceId(kLab));
+        ASSERT_NE(stored, nullptr);
+        EXPECT_EQ(Flag(*stored, kExperiment), false);
     }
 
     TEST_F(WorkspacesTest, EveryPanelAReadyDefinitionOpensHasADockSlotAndAWindowName) {

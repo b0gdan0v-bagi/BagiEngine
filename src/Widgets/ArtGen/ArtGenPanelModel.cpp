@@ -29,7 +29,6 @@ namespace BECore {
         constexpr StringView kNotInstalled = "not_installed";
         constexpr StringView kNotRunning = "not_running";
         constexpr StringView kInstallStep = "install";
-        constexpr StringView kBridgeLog = "artgen-bridge.log";
         constexpr StringView kNotConnectedText = "The generation service is not connected";
         constexpr StringView kStartingText = "Starting the generation service...";
         constexpr StringView kRunProgressText = "Generating art";
@@ -50,7 +49,7 @@ namespace BECore {
             }
             // The bridge judges a model with the editor's own program; a path that cannot be told leaves models without checks
             const auto executable = ResolveExportExecutable(CoreManager::GetCommandLine().GetProgramPath());
-            return LaunchArtGenBridge(*script, port, EditorUserDirectory() / kBridgeLog, error, executable ? StringView(*executable) : StringView());
+            return LaunchArtGenBridge(*script, port, ArtGenBridgeLogPath(EditorUserDirectory()), error, executable ? StringView(*executable) : StringView());
         }
 
         StringView DoingOf(ArtGenSetupAction action) {
@@ -296,8 +295,13 @@ namespace BECore {
                 break;
         }
         const bool didNotConnect = _bridgeStartedAt >= 0.0 && _bridgeError.empty();
-        view.byHandText = didNotConnect ? Format("It did not connect: see {} in the editor's user folder, or run it by hand: python engine/{} --port {}", kBridgeLog, kArtGenBridgeScript, control.port)
-                                        : Format("Or by hand: python engine/{} --port {}", kArtGenBridgeScript, control.port);
+        if (!didNotConnect) {
+            view.byHandText = Format("Or by hand: python engine/{} --port {}", kArtGenBridgeScript, control.port);
+        } else if (ArtGenBridgeLogPath(EditorUserDirectory()).Empty()) {
+            view.byHandText = Format("It did not connect: run it by hand: python engine/{} --port {}", kArtGenBridgeScript, control.port);
+        } else {
+            view.byHandText = Format("It did not connect: see {} in the editor's user folder, or run it by hand: python engine/{} --port {}", kArtGenBridgeLog, kArtGenBridgeScript, control.port);
+        }
         view.bridgeError = _bridgeError;
         view.hasBridgeError = !_bridgeError.empty();
         // The default provider without a row has the service's own reason; another one without a row has none
