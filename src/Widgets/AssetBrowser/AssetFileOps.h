@@ -20,8 +20,10 @@ namespace BECore {
     struct AssetFileTarget {
         Path file;  ///< real
         AssetKind kind = AssetKind::None;
-        /// A lower layer holds a file under the same name (a node: or its cooked form), which shows through once this one is gone
+        /// The old path still leads somewhere once this file is gone: a lower layer's file under the same name, or a cooked form of a node
         bool lowerLayerShows = false;
+        /// A node whose cooked form lies in the content root's own layer: that layer is read first, so no lower file shows through, and no delete or rename takes the cooked one
+        bool cookedFormStays = false;
     };
 
     /// A rename that may happen
@@ -34,8 +36,10 @@ namespace BECore {
     /// What a delete or a rename did
     struct AssetFileChange {
         String newPath;  ///< virtual; empty after a delete
-        /// The old path still leads to a file, that of a lower layer
+        /// `AssetFileTarget::lowerLayerShows` of the file that is gone
         bool lowerLayerShows = false;
+        /// `AssetFileTarget::cookedFormStays` of the file that is gone
+        bool cookedFormStays = false;
     };
 
     /// The part of the file's name a rename replaces: all but the extension, which is `.ui.xml`, `.ui.html` or `.material.xml` for such a file; a view into @p virtualPath

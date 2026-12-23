@@ -44,7 +44,9 @@ namespace BECore {
         BE_REFLECT_FIELD bool inUse = false;
         BE_REFLECT_FIELD bool unused = false;
         BE_REFLECT_FIELD Vector<AssetUseRow> users;
+        /// What the old path leads to afterwards, for the dialog's sentence: at most one of the two
         BE_REFLECT_FIELD bool lowerLayerShows = false;
+        BE_REFLECT_FIELD bool cookedFormStays = false;
         /// Why the last confirm did nothing
         BE_REFLECT_FIELD bool hasProblem = false;
         BE_REFLECT_FIELD String problem;
@@ -183,6 +185,8 @@ namespace BECore {
         [[nodiscard]] std::expected<AssetFileTarget, String> CheckChange(StringView path) const;
         [[nodiscard]] Vector<AssetUseRow> ReadUsers(StringView path) const;
         void OpenChange(bool rename);
+        /// The dialog's two flags about what the old path leads to once @p target is gone
+        void ShowOldPath(const AssetFileTarget& target);
         void ShowUsers(Vector<AssetUseRow> users);
         void CheckNewName();
         void ConfirmChange();
