@@ -70,6 +70,7 @@ So a component that adds up `deltaTime` does not see a sleep. A wait is measured
 | Audio | no | a track that streams (an `Update` on a timer, no frame); a track that fades (every frame, unless paused) |
 | Clipboard | no | `HasPending`, an unanswered read, is work |
 | Rooms | the desktop socket's reader (`WebSocketClient`) and the page's transport, for every event they queue | `RoomClient::Poll` names its next timer with `WakeAt`; a command that leaves work for the next `Poll` asks for a frame |
+| Telemetry | no: a pending post is polled | `WakeAt` of the next flush, poll or retry (`Telemetry::GetNextUpdate`, said by `Application::UpdateTelemetry`); nothing while nothing waits |
 
 ## In a page
 

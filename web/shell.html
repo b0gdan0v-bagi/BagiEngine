@@ -14,7 +14,8 @@
       error. The single-thread build needs nothing and starts anyway.
     - Module.setStatus and Module.monitorRunDependencies feed the loading bar (the .data package and the wasm download);
       Module.onAbort, Module.onExit, the page's error event and an unhandled promise rejection (a .data package that did not
-      download) show a message when the game stops.
+      download) show a message when the game stops. Where the player consented, the script "bagi-web-crash" keeps such a
+      failure for the next load.
     - The loading panel links third-party-notices.txt (relative, no script): the licence texts tools/web/package.py publishes from the
       build's <game>.notices.txt (cmake/BagiNotices.cmake).
     - Fullscreen: a small toggle button (top right) where document.fullscreenEnabled is true and the page is not already an installed
@@ -25,8 +26,8 @@
     - "Report a problem": a button beside that toggle, shown only where the host answers that it takes reports. Its form sends
       the person's text with the page's recent log lines, over a failed or stopped game too (the script "bagi-web-report").
 
-    Checked by tools/web/tests/test_shell.py (text only; check_bagi_web.cmake checks the copy CMake makes) and, for the report, by
-    test_shell_report.py (node and headless Chromium). Built with emsdk 4.0.23:
+    Checked by tools/web/tests/test_shell.py (text only; check_bagi_web.cmake checks the copy CMake makes), for the report by
+    test_shell_report.py (node and headless Chromium) and for the kept crash by test_shell_crash.py (node). Built with emsdk 4.0.23:
     emcc replaces the SCRIPT placeholder and, at -O2, minifies the page (the tag#id selectors survive). tools/web/tests/web_smoke.py
     runs the built page of a game in Chromium and Edge (tools/web/tests/CLAUDE.md); the two messages above and the
     loading bar were also looked at by hand with WebGL off, without the headers and on a throttled network.
@@ -373,7 +374,7 @@
         window.bagiWebPost: how the game sends a text body (a piece of a match log) to its own server. It has a script of its own,
         before the one below, so it exists whatever the WebGL test says, and it runs on the main thread (the game calls it from
         there: a Worker has no window). start(path, body, contentType) returns a positive id, or 0 when it refuses; poll(id) returns -1
-        while the answer is pending, 0 for a network failure or an unknown id, otherwise the HTTP status (and forgets the id). The game
+        while the answer is pending, 0 for a network failure, a redirect or an unknown id, otherwise the HTTP status (and forgets the id). The game
         polls instead of being called back, so no C function has to be exported. The path is a path of this origin and the page's
         credentials (Basic or the session cookie of tools/web/ACCESS.md) ride along. keepalive lets a post outlive a closing tab, but Chromium refuses a keepalive body above 64 KiB, so it
         is used up to 60000 bytes only. The rules for the path and the size are the same as in CoreSDL/SDLWebPost.cpp. The script knows
@@ -435,10 +436,11 @@
 
             function start(path, body, contentType) {
                 try {
-                    if (!isPathValid(path) || typeof body !== "string" || body.length > kMaxBodyBytes) {
+                    var isText = typeof body === "string";
+                    if (!isPathValid(path) || !(isText || body instanceof Uint8Array) || body.length > kMaxBodyBytes) {
                         return 0;
                     }
-                    var bytes = new TextEncoder().encode(body).length;
+                    var bytes = isText ? new TextEncoder().encode(body).length : body.length;
                     if (bytes > kMaxBodyBytes) {
                         return 0;
                     }
@@ -464,6 +466,8 @@
                             headers: {"Content-Type": typeof contentType === "string" && contentType !== "" ? contentType : kDefaultContentType},
                             credentials: "same-origin",
                             cache: "no-store",
+                            // not followed: the 200 of a sign-in page would read as stored
+                            redirect: "manual",
                             keepalive: bytes <= kKeepaliveMaxBytes
                         }).then(function (response) {
                             finish(response.status);
@@ -544,8 +548,13 @@
                 return text.slice(0, last >= 0xd800 && last <= 0xdbff ? units - 1 : units);
             }
 
+            // The text as it may be kept or sent: well formed, without the value of a token, at most units long
+            function clean(text, units) {
+                return cut(wellFormed(text).replace(kToken, "$1***"), units);
+            }
+
             function cleanLine(text) {
-                return cut(wellFormed(text).replace(kToken, "$1***"), kMaxLineUnits);
+                return clean(text, kMaxLineUnits);
             }
 
             function describe(value) {
@@ -603,9 +612,11 @@
                 });
             }
 
-            // The commits of the build this page was loaded from: read at load, so a later deploy cannot name another one
+            var commitsRead = null;
+
+            // The commits of the build this page was loaded from: read once, at load, so a later deploy cannot name another one
             function readCommits() {
-                return fetchWithLimit("manifest.json", {cache: "no-store", credentials: "same-origin"}, kManifestTimeLimitMs, function (response) {
+                commitsRead = commitsRead || fetchWithLimit("manifest.json", {cache: "no-store", credentials: "same-origin"}, kManifestTimeLimitMs, function (response) {
                     return response.ok ? response.json() : null;
                 }).then(function (manifest) {
                     ["engine", "game"].forEach(function (key) {
@@ -615,6 +626,7 @@
                         }
                     });
                 }).catch(function () {});
+                return commitsRead;
             }
 
             function askHost() {
@@ -713,7 +725,17 @@
                 return false;
             });
 
-            window.bagiWebReport = {offered: offered, send: send};
+            // lines, clean, commits (filled by readCommits) are for the script "bagi-web-crash"
+            window.bagiWebReport = {
+                offered: offered,
+                send: send,
+                lines: function () {
+                    return lines.slice();
+                },
+                clean: clean,
+                commits: commits,
+                readCommits: readCommits
+            };
 
             // The button and the form. Only textContent is used: an answer of the host is not HTML
             function setUpForm() {
@@ -841,6 +863,150 @@
                 } catch (error) {
                     console.warn("The report button was not set up: " + error);
                 }
+            }
+        })();
+    </script>
+
+    <!--
+        window.bagiWebCrash: a crash of the app, kept for the next load of the page (src/Modules/BECore/Telemetry/CLAUDE.md,
+        "Crash reports"). The app arms it once the player has consented; until then, and after disarm(), nothing is kept. An
+        uncaught error, an unhandled rejection and an abort of the module (the main script's onAbort calls keep) each become a
+        report in localStorage, which is written at once and outlives the page. Every use of the storage may throw and is then
+        ignored. It comes after the script "bagi-web-report", whose kept console lines it takes, and before the main one.
+    -->
+    <script id="bagi-web-crash">
+        (function () {
+            "use strict";
+
+            var kMaxReports = 5;  // kept in the storage, the oldest gives way
+            var kMaxReportsPerLoad = 3;  // of errors and rejections; an abort is kept beyond it
+            var kMaxLogLines = 64;
+            var kMaxStackLines = 32;
+            var kMaxLineUnits = 256;
+
+            var report = window.bagiWebReport;
+            // By the page's folder: two apps of one origin do not share a record
+            var folder = window.location.pathname.replace(/[^\/]*$/, "");
+            var armedKey = "bagi.crash.on:" + folder;
+            var reportsKey = "bagi.crash.reports:" + folder;
+
+            var runLines = [];  // what the app said about the run of this load
+            var reasons = [];  // of the reports this load has kept
+            var closed = false;  // after an abort what follows comes from it; a muted run keeps nothing
+
+            function isArmed() {
+                try {
+                    return window.localStorage.getItem(armedKey) === "1";
+                } catch (error) {
+                    return false;
+                }
+            }
+
+            function readReports() {
+                try {
+                    var reports = JSON.parse(window.localStorage.getItem(reportsKey) || "[]");
+                    return Array.isArray(reports) ? reports.filter(function (entry) {
+                        return typeof entry === "string";
+                    }) : [];
+                } catch (error) {
+                    return [];
+                }
+            }
+
+            // false when the storage refused: a full quota, a private window
+            function writeReports(reports) {
+                try {
+                    if (reports.length === 0) {
+                        window.localStorage.removeItem(reportsKey);
+                    } else {
+                        window.localStorage.setItem(reportsKey, JSON.stringify(reports));
+                    }
+                    return true;
+                } catch (error) {
+                    return false;
+                }
+            }
+
+            function cleanLines(text) {
+                return text.split(/\r?\n/).filter(function (line) {
+                    return line !== "";
+                }).map(function (line) {
+                    return report.clean(line, kMaxLineUnits);
+                });
+            }
+
+            // The text the app parses: "key: value" lines, then "stack:" and "log:" with their lines (TelemetryCrashReport.h)
+            function keep(kind, value) {
+                try {
+                    if (closed || !isArmed()) {
+                        return;
+                    }
+                    var reason = report.clean(String(value).replace(/[\r\n]+/g, " "), kMaxLineUnits);
+                    var aborted = kind === "abort";
+                    // browsers report a ResizeObserver error for harmless layout loops
+                    if (reason.indexOf("ResizeObserver") !== -1 || (!aborted && (reasons.length >= kMaxReportsPerLoad || reasons.indexOf(reason) !== -1))) {
+                        return;
+                    }
+                    closed = aborted;
+                    reasons.push(reason);
+
+                    // an abort is called with a text: the stack of the call says where from
+                    var stack = value instanceof Error ? value.stack : (aborted ? new Error().stack : "");
+                    var image = ["engine", "game"].filter(function (key) {
+                        return report.commits[key];
+                    }).map(function (key) {
+                        return key + " " + report.commits[key];
+                    }).join(", ");
+                    var lines = ["kind: " + kind, "reason: " + reason].concat(
+                        runLines, "image: " + image,
+                        "stack:", cleanLines(String(stack || "")).slice(0, kMaxStackLines),
+                        "log:", cleanLines(report.lines().join("\n")).slice(-kMaxLogLines));
+                    writeReports(readReports().concat(lines.join("\n")).slice(-kMaxReports));
+                } catch (error) {
+                    // a failure to keep a crash must not be another one
+                }
+            }
+
+            window.addEventListener("error", function (event) {
+                keep("error", event && (event.error || event.message));
+            });
+            window.addEventListener("unhandledrejection", function (event) {
+                keep("rejection", event && event.reason);
+            });
+
+            window.bagiWebCrash = {
+                keep: keep,
+                // runHeader: "key: value" lines about the run, one a line
+                arm: function (runHeader) {
+                    runLines = String(runHeader).split("\n").filter(Boolean);
+                    try {
+                        window.localStorage.setItem(armedKey, "1");
+                    } catch (error) {
+                        // no storage: nothing will be kept
+                    }
+                    report.readCommits();
+                },
+                disarm: function () {
+                    try {
+                        window.localStorage.removeItem(armedKey);
+                        window.localStorage.removeItem(reportsKey);
+                    } catch (error) {
+                        // no storage: there is nothing to remove
+                    }
+                },
+                mute: function () {
+                    closed = true;
+                },
+                oldest: function () {
+                    return readReports()[0] || "";
+                },
+                removeOldest: function () {
+                    return writeReports(readReports().slice(1));
+                }
+            };
+
+            if (isArmed()) {
+                report.readCommits();
             }
         })();
     </script>
@@ -1047,6 +1213,7 @@
                 onAbort: function (what) {
                     var text = what === undefined || what === null ? "" : String(what);
                     console.error("The app aborted: " + text);
+                    window.bagiWebCrash.keep("abort", text);
                     showError("The app stopped", "It cannot go on. Reload the page to start again.", text);
                 }
             };

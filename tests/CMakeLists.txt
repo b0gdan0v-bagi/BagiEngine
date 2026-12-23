@@ -171,6 +171,10 @@ if(Python3_FOUND)
     add_test(NAME BagiNewAppScript
         COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/newapp/tests -p test_*.py)
     set_tests_properties(BagiNewAppScript PROPERTIES TIMEOUT 600)
+    # the tool that reads what Telemetry sent, against a fake receiver on the loopback (tools/telemetry)
+    add_test(NAME BagiTelemetryTool
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/telemetry/tests -p test_*.py)
+    set_tests_properties(BagiTelemetryTool PROPERTIES TIMEOUT 600)
     # the app of that template from nothing, built and tested: a second build of the engine, which takes every core and only
     # the full run affords; a sanitizer, fuzz or coverage run would build a plain Debug app all the same
     if(NOT BE_SANITIZERS AND NOT ENGINE_COVERAGE)

@@ -46,8 +46,11 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<WebPostId, String> WebPostStart(StringView path, StringView body, StringView contentType);
 
+    /// WebPostStart() for a body that is not text: the page sends the bytes as they are
+    [[nodiscard]] std::expected<WebPostId, String> WebPostStartBytes(StringView path, Span<const uint8_t> body, StringView contentType);
+
     /**
-     * @brief The state of a post: Pending until the answer arrives, then Done with the HTTP status or Failed (network failure) once;
+     * @brief The state of a post: Pending until the answer arrives, then Done with the HTTP status or Failed (network failure, or a redirect, which is not followed) once;
      * after that the id is forgotten. An unknown id, 0 and every id of a build that cannot post are Failed. No allocation.
      * Nothing announces the answer, so Pending asks a loop that runs on demand for the next frame (`BECore/Time/CLAUDE.md`).
      */

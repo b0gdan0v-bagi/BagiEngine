@@ -5,6 +5,7 @@
 #include <BECore/Lifecycle/LifecycleEvents.h>
 #include <BECore/Logger/Logger.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Telemetry/Telemetry.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
@@ -21,6 +22,7 @@ namespace BECore {
         LOG_INFO("Lifecycle: entering the background");
         // The game saves first, while every service still runs
         LifecycleEvents::EnterBackgroundEvent::Emit();
+        CoreManager::GetTelemetry().EnterBackground();  // after the game's handlers: what they sent is stored too
         CoreManager::GetAudio().SetSuspended(true);
         Logger::FlushOnMainThread();  // the sinks' buffers too: the file log of a process killed in the background keeps what came before
     }
@@ -31,6 +33,7 @@ namespace BECore {
         }
         _inBackground = false;
         LOG_INFO("Lifecycle: back in the foreground");
+        CoreManager::GetTelemetry().EnterForeground();
         CoreManager::GetAudio().SetSuspended(false);
         CoreManager::GetTime().Rebase(now);
         CoreManager::GetFrameDemand().Request();  // the surface may be a new one, with nothing drawn into it

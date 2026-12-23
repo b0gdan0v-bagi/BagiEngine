@@ -41,6 +41,7 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 24. [A 2D skeleton](skeleton.md): play a puppet of parts that walks and waves, put a skin on it, hear its steps and switch its clip on a click, and bring a character of your own from Spine or Blender.
 26. [What the agent can change in your files](agent-edits-files.md): add an element to a screen, a string, a font face, a logger sink, a sprite and a component to a node file as documents, see and undo each step, and which way each file is edited.
 27. [The sky, the light and the fog](environment-lighting.md): run the demo's 3D scene with its sky, read the one node that makes it, change the sky, its turn and the fog in the editor, and cook a sky of your own.
+28. [What an app sends to its makers](telemetry.md): what is collected and what never is, how a player says no and asks for deletion, and how an app switches it on.
 
 ## Where to start
 

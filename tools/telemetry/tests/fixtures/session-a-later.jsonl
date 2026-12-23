@@ -1,0 +1,4 @@
+{"event":"start","version":1,"stream":"11111111111111111111111111111111","index":1,"install":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","app":"Demo","appVersion":"1.0","engine":"0.51.0","platform":"macOS","started":1700000000,"dropped":2}
+{"event":"HintUsed","t":20.0,"data":{"level":2}}
+{"event":"LevelFinished","t":21.0,"data":{"lev
+{"event":"TelemetrySessionSummary","t":60.0,"data":{"foregroundSeconds":60.0,"frames":600,"p50Ms":8.0,"p95Ms":30.0,"p99Ms":45.0,"worst":[{"t":4.0,"cpuMs":90.0,"updateMs":5.0,"sceneUpdateMs":3.0,"renderMs":40.0,"sceneDrawMs":30.0,"presentMs":10.0,"waitMs":2.0,"submitMs":1.0}],"language":"en"}}

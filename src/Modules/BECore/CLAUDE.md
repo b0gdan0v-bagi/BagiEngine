@@ -91,4 +91,4 @@ Hooks, stack capture and the handler rules: `Assert/CLAUDE.md`; the macros: `.cl
 
 ## Subsystem guides
 
-Most folders of `BECore/` have their own `CLAUDE.md`, named after the subsystem. `Lifecycle/` and `Device/` are described in `mobile/CLAUDE.md`.
+Most folders of `BECore/` have their own `CLAUDE.md`, named after the subsystem. `Lifecycle/` and `Device/` are described in `mobile/CLAUDE.md`. `Telemetry/`: the records an app sends to its makers, their piece format and consent.

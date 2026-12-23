@@ -19,6 +19,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `sync` | `pc_sync.py`, the git side of the skill `sync` (per-PC branches) |
 | `alltests` | the full test run on demand (skill `alltests`, the deploy gate); a failure files `alltests-<test>` |
 | `changelog` | engine version and changelog fragments |
+| `telemetry` | reads what the apps' `Telemetry` sent to their receiver (`telemetry/CLAUDE.md`) |
 | `migrate` | rewrites an app's content files to the engine's format: `migrate.py` builds and runs `BagiMigrate` |
 | `schema` | XSDs of the config files and script stubs (LuaLS) from reflection |
 | `textures` | `BagiTextureCook`, the C++ program that cooks the pictures of content roots into KTX2 files (`src/Modules/TextureCook/CLAUDE.md`) |

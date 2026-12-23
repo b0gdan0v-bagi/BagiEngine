@@ -6,6 +6,9 @@
 #include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#ifdef __EMSCRIPTEN__
+#include <BECore/Telemetry/Telemetry.h>
+#endif
 #include <BECore/Time/FrameDemand.h>
 #include <CoreSDL/SDLClipboard.h>
 #include <CoreSDL/SDLWebTextInput.h>
@@ -102,6 +105,15 @@ namespace BECore {
                 case SDL_EVENT_LOW_MEMORY:
                     lifecycle.OnLowMemory();
                     break;
+#ifdef __EMSCRIPTEN__
+                // A hidden tab gets no frame and may be closed without a word, so the channel stores and posts here; the app is not told
+                case SDL_EVENT_WINDOW_HIDDEN:
+                    CoreManager::GetTelemetry().EnterBackground();
+                    break;
+                case SDL_EVENT_WINDOW_SHOWN:
+                    CoreManager::GetTelemetry().EnterForeground();
+                    break;
+#endif
                 default:
                     break;
             }

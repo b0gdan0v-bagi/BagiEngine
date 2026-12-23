@@ -11,6 +11,7 @@ namespace BECore {
 
         constexpr StringView kSchemeSeparator = "://";
         constexpr size_t kReadChunkBytes = 16 * 1024;
+        constexpr size_t kWriteBlockBytes = 16 * 1024;
 
         std::unexpected<HttpClientError> Fail(HttpClientErrorKind kind, String text) {
             return std::unexpected(HttpClientError{kind, std::move(text)});
@@ -43,9 +44,19 @@ namespace BECore {
         std::expected<HttpClientResponse, HttpClientError> Exchange(ClientStream& stream, const HttpUrl& url, const String& requestBytes, size_t maxBodyBytes, const std::atomic<bool>* cancel,
                                                                     std::chrono::steady_clock::time_point deadline) {
             const String target = Format("{}:{}", url.host, url.port);
-            if (!stream.SendAll(AsBytes(requestBytes))) {
-                const String why = stream.GetLastError();
-                return Fail(url.secure ? HttpClientErrorKind::Tls : HttpClientErrorKind::Connect, why.empty() ? Format("sending the request to {} failed", target) : why);
+            // In blocks, so that cancel and the deadline act between them while a slow peer takes a large body
+            const Span<const uint8_t> request = AsBytes(requestBytes);
+            for (size_t sent = 0; sent < request.size(); sent += kWriteBlockBytes) {
+                if (cancel != nullptr && cancel->load()) {
+                    return Fail(HttpClientErrorKind::Cancelled, Format("the request to {} was cancelled", target));
+                }
+                if (std::chrono::steady_clock::now() >= deadline) {
+                    return Fail(HttpClientErrorKind::Timeout, Format("the request to {} was not taken in time", target));
+                }
+                if (!stream.SendAll(request.subspan(sent, std::min(kWriteBlockBytes, request.size() - sent)))) {
+                    const String why = stream.GetLastError();
+                    return Fail(url.secure ? HttpClientErrorKind::Tls : HttpClientErrorKind::Connect, why.empty() ? Format("sending the request to {} failed", target) : why);
+                }
             }
 
             HttpResponseReader reader(maxBodyBytes);

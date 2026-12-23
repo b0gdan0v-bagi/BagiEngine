@@ -6,6 +6,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
 #include <Events/SubscriptionHolder.h>
+#include <chrono>
 
 #if BE_WITH_REMOTE_CONTROL
 #include <cstdint>
@@ -32,6 +33,13 @@ namespace BECore {
 
         /// Stores the command line without the program name. Call it before Initialize()
         void SetArguments(int argc, const char* const* argv);
+
+        /// Where the telemetry channel posts and with which write-only key, as the build was configured (cmake/CLAUDE.md, "The telemetry
+        /// receiver"); both empty: the pieces wait. Call it before Initialize()
+        void SetTelemetryReceiver(StringView url, StringView key) {
+            _telemetryUrl = url;
+            _telemetryKey = key;
+        }
 
         /// Whether this build may serve the control API (`--control`, `--mcp`, a config's `control`, StartControlServerRequestEvent): a release
         /// build of an app that did not declare it refuses them (cmake/CLAUDE.md, "The control server"). True until a host says otherwise,
@@ -80,6 +88,12 @@ namespace BECore {
 #endif
         void Cleanup();
 
+        /// Hands the telemetry the frame that just ended, and with the first one of the run the environment and the load time
+        void ReportFrameToTelemetry();
+
+        /// Drives the telemetry channel and asks for the frame it is next due in. Belongs outside the stages of a frame
+        void UpdateTelemetry(std::chrono::steady_clock::time_point now);
+
         /// Sets the window title when the selected app or the run mode differs from the ones of the last call (a compare per frame)
         void UpdateWindowTitle();
 
@@ -110,6 +124,7 @@ namespace BECore {
         bool _coreStarted = false;  // the core services are up: a shutdown is the whole Cleanup()
         bool _finished = false;     // the shutdown has run (Finish(), or a failed Initialize()): it must run once
         int _exitCode = 0;
+        Optional<std::chrono::steady_clock::time_point> _startedAt;  // when Start() began, until the first frame ends
         bool _controlServerAllowed = true;
         bool _headless = false;               // a headless window gets no keys: the switch chord is ignored
         ControlIdleExit _idleExit;            // `--idle-exit`, with the default of an unseen run
@@ -119,6 +134,8 @@ namespace BECore {
         bool _titleEditor = false;
         bool _titleApplied = false;
         Vector<String> _arguments;
+        String _telemetryUrl;
+        String _telemetryKey;
 #if BE_WITH_REMOTE_CONTROL
         UniquePtr<WebSocketServer> _controlServer;
 #endif

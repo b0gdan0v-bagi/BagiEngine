@@ -5,10 +5,12 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 from web_fixtures import CONTENT, GAME, FakeBrotli, png_header_size, write_app_file, write_build_output
 
@@ -480,6 +482,65 @@ class NoticesTest(unittest.TestCase):
         manifest = self.run_package()
         self.assertFalse((self.out / "third-party-notices.txt").exists())
         self.assertNotIn("third-party-notices.txt", manifest["files"])
+
+
+class PackageSymbolsTest(unittest.TestCase):
+    COMMITS = {"engine": "a" * 40, "game": "b" * 40}
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        # build/<preset>/bin beside the CMake cache, as a preset lays them out
+        self.build = write_build_output(self.root / "bin")
+        (self.build / f"{GAME}.html.symbols").write_text("0:main\n", encoding="utf-8")
+        self.store = self.root / "symbols"
+        store = mock.patch.dict(os.environ, {"BAGI_TELEMETRY_SYMBOLS": str(self.store)})
+        store.start()
+        self.addCleanup(store.stop)
+
+    def write_cache(self, url: str):
+        (self.root / "CMakeCache.txt").write_text(f"BAGI_TELEMETRY_URL_{GAME}:STRING={url}\nOTHER:STRING=x\n", encoding="utf-8")
+
+    def run_package(self, out: str = "dist", commits: dict | None = None) -> dict:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return package.package(self.build, self.root / out, brotli_module=None, commits=commits)
+
+    def test_the_symbol_map_of_a_page_that_sends_telemetry_is_kept_under_its_commits(self):
+        self.write_cache("https://example.invalid/t")
+        self.run_package(commits=self.COMMITS)
+        entry = self.store / f"web-{GAME}-engine-{'a' * 40}-game-{'b' * 40}"
+        self.assertEqual((entry / f"{GAME}.html.symbols").read_text(encoding="utf-8"), "0:main\n")
+        self.assertEqual(json.loads((entry / "build.json").read_text(encoding="utf-8")),
+                         {"target": GAME, "platform": "web", "file": f"{GAME}.html.symbols", "commits": self.COMMITS})
+        # The last package of a commit is the one served
+        (self.build / f"{GAME}.html.symbols").write_text("0:other\n", encoding="utf-8")
+        self.run_package(commits=self.COMMITS)
+        self.assertEqual((entry / f"{GAME}.html.symbols").read_text(encoding="utf-8"), "0:other\n")
+
+    def test_nothing_is_kept_without_an_address_or_without_commits(self):
+        self.run_package(commits=self.COMMITS)
+        self.write_cache("")
+        self.run_package(commits=self.COMMITS)
+        self.write_cache("https://example.invalid/t")
+        self.run_package()
+        self.assertFalse(self.store.exists())
+
+    def test_the_package_is_the_same_with_and_without_the_kept_map(self):
+        self.run_package("plain", commits=self.COMMITS)
+        self.write_cache("https://example.invalid/t")
+        self.run_package("kept", commits=self.COMMITS)
+        files = [sorted(path.relative_to(self.root / out).as_posix() for path in (self.root / out).rglob("*"))
+                 for out in ("plain", "kept")]
+        self.assertEqual(files[0], files[1])
+
+    def test_a_store_that_cannot_be_written_warns_and_leaves_the_package_whole(self):
+        self.write_cache("https://example.invalid/t")
+        self.store.write_text("a file where the folder should be", encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            manifest = self.run_package(commits=self.COMMITS)
+        self.assertIn("warning", errors.getvalue())
+        self.assertEqual(manifest["game"], GAME)
 
 
 if __name__ == "__main__":

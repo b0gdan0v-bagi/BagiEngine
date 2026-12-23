@@ -25,6 +25,7 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 - **`-O2` stays the default** (`BE_WEB_OPTIMIZATION`): `-Oz` saves a little download and costs run time.
 - **The page needs WebAssembly SIMD** (Chrome 91, Firefox 89, Safari 16.4): Box2D's solver is SIMD in every page.
 - A Debug `.wasm` is tens of MB; brotli 11 takes minutes on it, so package it with a Python without `brotli`.
+- A page that sends telemetry, packaged with `--commit`, has `<App>.html.symbols` kept on this machine and never packaged (`tools/telemetry/CLAUDE.md`, "Symbols").
 
 ## The headers of `serve.py`, and why
 
@@ -82,7 +83,9 @@ Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" /
 - **The report.** `POST report`, relative to the page's folder (`/workplace/report`), `Content-Type: application/json`, same-origin credentials, at most 16384 bytes of UTF-8: `{"version": 1, "text", "commits": {"engine"?, "game"?}, "browser", "log": []}`. `text` is not empty, at most 2000 UTF-16 units; `commits` are the lower-case hex ones of the page's `manifest.json`, read when the page loaded; `browser` is the user agent, at most 300; `log` is oldest first, at most 200 lines of at most 500 units, the oldest dropped until the body fits. No e-mail, address of the page or query.
 - **The answers** (as `docs/builds.md` of the site, "server calls"): 2xx taken, with an optional JSON `{"id"}`; 401 with `signIn` in the body and in `X-Sign-In`; 403 with `account` in the body (not approved) or without it (origin); 413 too large; 429 too often; anything else, a redirect too, is "not sent". The page follows only an address that is a path of its own origin.
 - **The host's side.** It takes a report only from an approved account and from its own origin, keeps no e-mail, and treats `text` and `log` as untrusted data.
-- **The kept lines** are the page's console calls, uncaught errors and unhandled rejections from the start, on every page, in memory only: the host's answer comes after the lines a failed start needs. A `token=` value is replaced in them.
+- **The kept lines** are the page's console calls, uncaught errors and unhandled rejections from the start, on every page, in memory: the host's answer comes after the lines a failed start needs. A `token=` value is replaced in them. Only an armed crash script copies them to the storage (`web/CLAUDE.md`).
+
+A report stays apart from the telemetry channel (`src/Modules/BECore/Telemetry/CLAUDE.md`): it works over a dead app, is offered only where the host takes reports and goes when the player sends it.
 
 ## Saves and deploying
 

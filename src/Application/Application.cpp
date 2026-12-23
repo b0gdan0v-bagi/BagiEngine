@@ -2,6 +2,8 @@
 
 #include <Application/ControlLinkPage.h>
 #include <Application/ReplayRequest.h>
+#include <Application/TelemetryHost.h>
+#include <Application/TelemetryTransport.h>
 #include <Apps/AppManager.h>
 #include <Apps/ReplayControl.h>
 #include <BECore/Application/ApplicationConfig.h>
@@ -31,11 +33,13 @@
 #include <BECore/Profiler/ProfilerToggle.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Telemetry/Telemetry.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBoxTextureCache.h>
+#include <BECore/UI/UIStrings.h>
 #include <BECore/Utils/EngineVersion.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <BECore/Widgets/WidgetManager.h>
@@ -159,6 +163,7 @@ namespace BECore {
             LOG_INFO("Profiler: stats build (zones in the frame ring while the overlay is open; Ctrl+Shift+P)");
         }
 
+        _startedAt = std::chrono::steady_clock::now();
         _isRunning = true;
         Subscribe<ApplicationEvents::QuitEvent, &Application::StopApplication>(this);
 #if BE_WITH_EDITOR
@@ -235,6 +240,11 @@ namespace BECore {
         Optional<ControlLinkSettings> pageLink = ReadPageControlLinkSettings();
         manualClock = manualClock || (pageLink && pageLink->manualClock);
 #endif
+
+        // A run that a tool drives is no session of a player. Before the app, which opens the channel
+        CoreManager::GetTelemetry().SetSuppressed(controlSettings->headless || manualClock || !controlSettings->replayPath.empty());
+        CoreManager::GetTelemetry().SetHost(MakeUnique<TelemetryHost>());
+        CoreManager::GetTelemetry().SetTransport(MakeTelemetryTransport(_telemetryUrl, _telemetryKey));
 
         // Before the first frame: the loop reads it from the start
         CoreManager::GetControlService().SetManualClock(manualClock);
@@ -385,6 +395,7 @@ namespace BECore {
             // Nobody asks for a frame: nothing is updated or drawn, and the window keeps its picture
             BE_PROFILE_SCOPE("Sleep");
             core.RunSleepCycle(plan, [] { return std::chrono::steady_clock::now(); });
+            UpdateTelemetry(std::chrono::steady_clock::now());
             PublishControlStatus();
             LogEvent::Flush();
             return _isRunning;
@@ -423,6 +434,8 @@ namespace BECore {
             const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
             frameStats.EndFrame(renderer ? renderer->TakeRenderCounters() : RenderCounters{}, AllocTracker::GetTotals());
         }
+        ReportFrameToTelemetry();
+        UpdateTelemetry(std::chrono::steady_clock::now());
 #if BE_WITH_EDITOR
         // The only safe point to replace the widgets: the frame is over, so no widget is inside its own call and no ImGui frame is open.
         // The manual-clock idle branch above never gets here, because no frame is open there either
@@ -437,6 +450,33 @@ namespace BECore {
         FrameArena::Advance();
         BE_PROFILE_FRAME();
         return _isRunning;
+    }
+
+    void Application::ReportFrameToTelemetry() {
+        Telemetry& telemetry = CoreManager::GetTelemetry();
+        const PoolString language = CoreManager::GetUIStrings().GetLanguage();
+        if (_startedAt) {
+            TelemetryEnvironment environment{.language = language};
+            if (const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow()) {
+                environment.windowWidth = window->GetWidth();
+                environment.windowHeight = window->GetHeight();
+                environment.pixelDensity = window->GetPixelDensity();
+                environment.displayScale = window->GetDisplayScale();
+            }
+            telemetry.RecordLoaded(environment, std::chrono::duration<double>(std::chrono::steady_clock::now() - *_startedAt).count());
+            _startedAt.reset();
+        }
+        if (const FrameStats* const frame = CoreManager::GetFrameStats().GetLast()) {
+            telemetry.AddFrame(*frame, language);
+        }
+    }
+
+    void Application::UpdateTelemetry(std::chrono::steady_clock::time_point now) {
+        Telemetry& telemetry = CoreManager::GetTelemetry();
+        telemetry.Update(now);
+        if (const auto due = telemetry.GetNextUpdate()) {
+            CoreManager::GetFrameDemand().WakeAt(*due);
+        }
     }
 
     void Application::UpdateWindowTitle() {
@@ -606,6 +646,8 @@ namespace BECore {
         _controlLink.reset();  // as the server, before ControlService::Shutdown
 #endif
         AppManager::GetInstance().Shutdown();
+        CoreManager::GetTelemetry().Close();                // after the app, whose last events it stores
+        CoreManager::GetTelemetry().SetTransport(nullptr);  // its thread ends while the services it logs through are still up
         // The glyph pages, the box textures and the widgets own GPU objects (a texture, the viewport's target, ImGui's descriptors): they go before
         // the renderer's own cleanup destroys the device. Direct calls, not handlers of ApplicationCleanUpEvent: the event channel
         // calls the handlers in the reverse order of the subscription, so the renderer's Destroy would run first

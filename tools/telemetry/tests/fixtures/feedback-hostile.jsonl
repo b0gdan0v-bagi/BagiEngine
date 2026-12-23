@@ -1,0 +1,2 @@
+{"event":"start","version":1,"stream":"22222222222222222222222222222222","index":4,"install":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","app":"Demo","appVersion":"1.1","engine":"0.52.0","platform":"Windows","started":1700001000,"dropped":0}
+{"event":"TelemetryFeedback","t":9.0,"data":{"text":"````\n# outside the block\n\u001b[2J```","scene":"Board","language":"en","log":["```","~~~"],"attachments":[{"name":"../../escaped.txt","index":5,"bytes":4},{"name":"screenshot.png","index":9,"bytes":4}]}}

@@ -74,9 +74,10 @@ The browser build (`ENGINE_TARGET_WEB`, presets `web-release` / `web-debug` and 
 - **Fullscreen of the page.** The shell asks for fullscreen on `document.documentElement`, not the canvas and not `SDL_SetWindowFullscreen`. SDL's `fullscreenchange` handler reports the desktop-mode size without resizing the canvas; ours runs after it and puts the page size back (not when the fullscreen element is a `CANVAS`).
 - **Safe area.** SDL's driver answers the whole window, so `WebCanvas` reads `env(safe-area-inset-*)` of the page (the shell's `viewport-fit=cover` makes them non-zero).
 - **Text input.** SDL types a hardware keyboard and opens no on-screen one. Where the pointer is coarse `SDLWebTextInput` focuses a hidden `<input>` over the field, keeps what it types from SDL's window handlers and queues it for a sink (the app's field or an editor field); its listeners wake the loop. Platforms and limits: `.claude/rules/ui-text-field.md`.
-- **Posting data.** `SDLWebPost` calls `window.bagiWebPost` (`web/shell.html`): `start` returns an id (0 = refused), `poll` -1 pending, 0 failed, else the HTTP status once. The body is read from a `HEAPU8.slice` copy (a view of shared memory is refused; `SDLWebDownload` copies for the same reason). Limits: `SDLWebPost.h`.
+- **Posting data.** `SDLWebPost` calls `window.bagiWebPost` (`web/shell.html`): `start` returns an id (0 = refused), `poll` -1 pending, 0 failed, else the HTTP status once. The body, a text or bytes (`WebPostStartBytes`), is read from a `HEAPU8.slice` copy (a view of shared memory is refused; `SDLWebDownload` copies for the same reason). Limits: `SDLWebPost.h`.
+- **A hidden tab** (`SDL_EVENT_WINDOW_HIDDEN` / `SHOWN`, taken in the event watch: the queue is not read once the tab is hidden) is the background for `Telemetry` only; `AppLifecycle` and the sound are not told.
 - **EM_ASM** code is stringized as written: keep it between `// clang-format off/on`.
-- **Not checked:** the fullscreen, safe area, posting and keyboard glue (compiled, not run), a real phone, a real GPU, Firefox and Safari.
+- **Not checked:** the fullscreen, safe area and keyboard glue (compiled, not run), a real phone, a real GPU, Firefox and Safari.
 
 ## ImGui + SDL3
 

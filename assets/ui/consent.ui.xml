@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<!--
+  The consent question and the privacy settings, for the modal canvas on the node of TelemetryConsentComponent
+  (src/Modules/BECore/Telemetry/CLAUDE.md, "Consent screen"). A game's file of the same name restyles it: the elements the component
+  shows and hides keep their names, and the switch stays bound to `telemetry.consent`. The text takes what the rows leave: the
+  title is the question's alone, and the answer to a deletion request stands where the text was.
+-->
+<ui>
+  <elements>
+    <element type="UIPanel" name="ConsentShade" anchor="Stretch" color="0,0,0,200" ignoreSafeArea="true"/>
+    <element type="UIPanel" name="ConsentPlate" anchor="Center" width="92%" maxWidth="820" height="98%" maxHeight="560" layout="Stack" direction="Vertical" padding="10" spacing="8" crossAlign="Stretch" color="24,28,40,255" cornerRadius="14">
+      <children>
+        <element type="UIElement" name="ConsentTitle" height="34" fontSize="28">
+          <components><component type="UITextComponent" text="{#consent.title}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit" minFontSize="14"/></components>
+        </element>
+        <element type="UIElement" name="ConsentText" flex="1" fontSize="22">
+          <components><component type="UITextComponent" text="{#consent.text}" align="Center" verticalAlign="Center" overflow="AutoFit" minFontSize="9"/></components>
+        </element>
+        <element type="UIElement" name="ConsentToggle" height="56" layout="Stack" direction="Horizontal" padding="12,6,12,6" spacing="8" crossAlign="Center" color="46,52,72,255" cornerRadius="10" visible="false">
+          <components>
+            <component type="UIInputClicker"/>
+            <component type="UIToggleComponent" bind="telemetry.consent" action="TelemetryConsentSet" onValue="on" offValue="off"/>
+          </components>
+          <children>
+            <element type="UIElement" name="ConsentToggleCaption" flex="1" height="100%" fontSize="22">
+              <components><component type="UITextComponent" text="{#consent.send}" verticalAlign="Center" wrap="false" overflow="AutoFit" minFontSize="12"/></components>
+            </element>
+            <element type="UIElement" name="ConsentSwitch" height="100%" aspectRatio="1.25">
+              <components><component type="UISwitchComponent" partShape="Round"/></components>
+            </element>
+          </children>
+        </element>
+        <element type="UIElement" name="ConsentDeleted" flex="1" fontSize="22" visible="false">
+          <components><component type="UITextComponent" text="{#consent.deleted}" textColor="134,214,140,255" align="Center" verticalAlign="Center" overflow="AutoFit" minFontSize="12"/></components>
+        </element>
+        <element type="UIElement" name="ConsentQuestionButtons" height="56" layout="Stack" direction="Horizontal" spacing="16">
+          <children>
+            <element type="UIElement" name="ConsentDeclineButton" flex="1" height="56" fontSize="24" color="62,66,84,255" cornerRadius="10">
+              <components>
+                <component type="UITextComponent" text="{#consent.decline}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit" minFontSize="12"/>
+                <component type="UIInputClicker" action="TelemetryDecline"/>
+              </components>
+            </element>
+            <element type="UIElement" name="ConsentAllowButton" flex="1" height="56" fontSize="24" color="52,112,196,255" cornerRadius="10">
+              <components>
+                <component type="UITextComponent" text="{#consent.allow}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit" minFontSize="12"/>
+                <component type="UIInputClicker" action="TelemetryAllow"/>
+              </components>
+            </element>
+          </children>
+        </element>
+        <element type="UIElement" name="ConsentSettingsButtons" height="56" layout="Stack" direction="Horizontal" spacing="16" visible="false">
+          <children>
+            <element type="UIElement" name="ConsentDeleteButton" flex="1" height="56" fontSize="24" color="128,58,62,255" cornerRadius="10">
+              <components>
+                <component type="UITextComponent" text="{#consent.delete}" align="Center" verticalAlign="Center" overflow="AutoFit" minFontSize="12"/>
+                <component type="UIInputClicker" action="TelemetryDeleteData"/>
+              </components>
+            </element>
+            <element type="UIElement" name="ConsentCloseButton" flex="1" height="56" fontSize="24" color="52,112,196,255" cornerRadius="10">
+              <components>
+                <component type="UITextComponent" text="{#consent.close}" align="Center" verticalAlign="Center" wrap="false" overflow="AutoFit" minFontSize="12"/>
+                <component type="UIInputClicker" action="TelemetryPrivacyClose"/>
+              </components>
+            </element>
+          </children>
+        </element>
+      </children>
+    </element>
+  </elements>
+</ui>

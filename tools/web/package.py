@@ -30,6 +30,9 @@ from the app's file `--web-app web/app.json`, all keys optional: `name`, `short_
 the file, or without icons in it, the defaults are the app's name, the color #101114 and two generated flat-color PNGs (192 and 512): a
 page with no icons is not installable on Chrome. icons/ is deleted and written again on each run. These files are listed in manifest.json
 (size and SHA-256) and have no .gz / .br copy.
+
+A build that sends telemetry (a BAGI_TELEMETRY_URL_<app> in its CMakeCache.txt), packaged with `--commit`, has its symbol map
+<app>.html.symbols kept on this machine for reading crash stacks (tools/telemetry/CLAUDE.md, "Symbols"), never in the package.
 """
 
 import argparse
@@ -44,6 +47,8 @@ import sys
 import zlib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "telemetry"))
+
 INDEX_NAME = "index.html"
 MANIFEST_NAME = "manifest.json"
 PAGE_SUFFIX = ".html"
@@ -55,6 +60,8 @@ OPTIONAL_SUFFIXES = (".data",)
 # The licence notices of the engine and the game (cmake/BagiNotices.cmake writes <game>.notices.txt); the page links the published name
 NOTICES_BUILD_SUFFIX = ".notices.txt"
 NOTICES_NAME = "third-party-notices.txt"
+# emcc writes it beside the page of a link with --emit-symbol-map
+SYMBOL_MAP_SUFFIX = ".symbols"
 # The build writes <game>.editor beside a page that has the editor (cmake/BagiWeb.cmake)
 EDITOR_MARKER_SUFFIX = ".editor"
 # What is worth compressing: the text of the page and the script, and the two large binaries (the wasm and the content package)
@@ -321,6 +328,32 @@ def parse_commit_arguments(values: list[str]) -> dict[str, str]:
     return commits
 
 
+def sends_telemetry(build_dir: Path, app: str) -> bool:
+    """Whether the CMake cache of `build_dir`, or of the folder above it (`build_dir` is its bin/), names a receiver for `app`."""
+    entry = re.compile(rf"^BAGI_TELEMETRY_URL_{re.escape(app)}:[A-Z]+=\S", re.MULTILINE)
+    for folder in (build_dir, build_dir.parent):
+        cache = folder / "CMakeCache.txt"
+        if cache.is_file():
+            return entry.search(cache.read_text(encoding="utf-8", errors="replace")) is not None
+    return False
+
+
+def keep_symbols(page: Path, commits: dict[str, str]) -> None:
+    """Keeps the symbol map of a page that sends telemetry, under the commits its crash records will name. A failure warns:
+    the package is good without it."""
+    symbols_map = page.with_name(f"{page.name}{SYMBOL_MAP_SUFFIX}")
+    try:
+        if not commits or not symbols_map.is_file() or not sends_telemetry(page.parent, page.stem):
+            return
+        import telemetry_symbols
+        entry = telemetry_symbols.keep_web(symbols_map, page.stem, commits, telemetry_symbols.store_folder())
+        if entry:
+            print(f"package.py: symbols kept in {entry}")
+    except (ImportError, OSError, RuntimeError, ValueError) as error:
+        print(f"package.py: warning: the symbols were not kept, so crash reports of this page will not be readable: {error}",
+              file=sys.stderr)
+
+
 def package(build_dir: Path, out_dir: Path, app: str | None = None, brotli_module="auto", threads: bool = True,
             app_file: Path | None = None, commits: dict[str, str] | None = None) -> dict:
     """Copies the build output into `out_dir` and returns the manifest (also written as manifest.json).
@@ -393,6 +426,7 @@ def package(build_dir: Path, out_dir: Path, app: str | None = None, brotli_modul
     if editor:
         manifest["editor"] = True
     write_manifest(out_dir, manifest)
+    keep_symbols(page, commits)
     return manifest
 
 

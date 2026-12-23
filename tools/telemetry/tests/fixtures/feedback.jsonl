@@ -1,0 +1,2 @@
+{"event":"start","version":1,"stream":"33333333333333333333333333333333","index":3,"install":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","app":"Demo","appVersion":"1.0","engine":"0.51.0","platform":"macOS","started":1700002000,"dropped":0}
+{"event":"TelemetryFeedback","t":9.0,"data":{"text":"The board froze.\nSecond line.","scene":"Board","language":"en","log":["[info] board ready"],"attachments":[{"name":"screenshot.png","index":1,"bytes":4},{"name":"state.json","index":2,"bytes":4}]}}
