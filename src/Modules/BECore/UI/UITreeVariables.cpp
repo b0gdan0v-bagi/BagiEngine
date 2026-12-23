@@ -41,6 +41,22 @@ namespace BECore {
         return dot == StringView::npos ? PoolString{} : PoolString::Intern(key.substr(0, dot));
     }
 
+    Optional<PoolString> UITreeVariables::FindKey(StringView text) const {
+        PoolString node;
+        for (size_t begin = 0; begin < text.size();) {
+            const size_t end = std::min(text.find('.', begin), text.size());
+            const StringView part = text.substr(begin, end - begin);
+            const Optional<uint32_t> index = StringUtils::ParseNumber<uint32_t>(part);
+            const bool leadingZero = part.size() > 1 && part.front() == '0';
+            if (!index || leadingZero || end + 1 == text.size() || *index >= GetChildCount(node)) {
+                return {};
+            }
+            node = GetChild(node, *index);
+            begin = end + 1;
+        }
+        return node.Empty() ? Optional<PoolString>{} : Optional<PoolString>{node};
+    }
+
     StringView UITreeVariables::GetName(PoolString node) const {
         const ScratchScope scratch;
         ArenaString name;

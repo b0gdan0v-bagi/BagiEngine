@@ -33,6 +33,12 @@ namespace BECore {
         /// The node @p node is a child of; empty for a child of the root and for a key that names nothing
         [[nodiscard]] virtual PoolString GetParent(PoolString node) const = 0;
 
+        /// The key @p text spells, for a caller that has only text (the control API); nothing when it names no node. A source that composes its keys only when asked overrides it, and interns
+        /// nothing for a text that names no node
+        [[nodiscard]] virtual Optional<PoolString> FindKey(StringView text) const {
+            return PoolString::Find(text);
+        }
+
         /// Moves when a node has other children or shows something else: the tree asks again at its next draw, with no `Invalidate()`
         [[nodiscard]] virtual uint64_t GetVersion() const = 0;
 

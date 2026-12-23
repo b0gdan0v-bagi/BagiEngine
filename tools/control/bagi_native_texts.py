@@ -102,8 +102,8 @@ TEXTS: dict[str, Text] = {
         {"node": "path or id; null is the scene root", "snapshot": "from scene_snapshot"},
     ),
     "undo": Text("Undoes steps of the scene's history, or of a document's."),
-    "redo": Text("Redoes undone steps of the scene's history, or of a document's."),
-    "history": Text("Lists the newest history steps of the scene, or of a document."),
+    "redo": Text("Redoes what undo undid."),
+    "history": Text("Lists the newest steps of undo's history."),
     "scene_save": Text("Writes the active scene to its file."),
     "content_validate": Text(
         "Checks the scene, a document or the whole project; writes nothing.",
@@ -133,7 +133,7 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_list_remove": Text("Removes an element of a list of a document."),
     "doc_snapshot": Text("Reads a document, or what an address names, as JSON."),
-    "doc_save": Text("Writes a document's unsaved edits to its file."),
+    "doc_save": Text("Saves a document to its file."),
     "list_types": Text(
         "Lists type names: groups with no argument, rows with `base` or `query`.",
         {
@@ -154,10 +154,10 @@ TEXTS: dict[str, Text] = {
     "script_reload": Text("Reloads changed script files into the running code."),
     "script_log": Text("Reads what scripts printed and their errors.", {"mark": "the `next` of a script_log answer"}),
     "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the overview"}),
-    "editor_selection": Text("What the person selected; `primary` is the node they mean by \"this\"."),
+    "editor_selection": Text("The person's selection; `primary` is their \"this\"."),
     "viewport_screenshot": Text("Picture of the Viewport: the app without gizmos or panels."),
     "asset_list": Text(
-        "Lists the app's content files, sorted by path.",
+        "Lists the app's content files by path.",
         {"kind": "Texture, Font, Sound, Model, UiDocument, Node, Config, ...", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
@@ -168,7 +168,7 @@ TEXTS: dict[str, Text] = {
     "asset_delete": Text(
         "Deletes a file of assets/ for good: only one you made or were told to remove.",
     ),
-    "model_check": Text("Checks a .glb with the engine's import; imports nothing.", {"source": "absolute path, or assets/..."}),
+    "model_check": Text("Checks a .glb as import would; imports nothing.", {"source": "absolute path, or assets/..."}),
     "editor_commands": Text(
         "Lists editor commands: groups, rows, or one row.",
         {"query": "words of a row's label", "id": "one row, read in full"},
@@ -180,7 +180,7 @@ TEXTS: dict[str, Text] = {
         next_when="started",
     ),
     "editor_panels": Text(
-        "Lists the editor's panels, or reads one panel's controls and values.",
+        "Lists the panels, or reads one's controls and values.",
         {"id": "a panel id; none: the list", "since": "a `version` read before: waits for a change"},
     ),
     "editor_panel_set": Text("Sets one field of an open panel, as typing does."),
@@ -201,18 +201,21 @@ TEXTS: dict[str, Text] = {
     ),
     "status": Text("The editor's clock, playState, runMode, window and log counts."),
     "screenshot": Text("Picture of the whole editor window.", {"max_size": "longer side, default 1024"}),
-    "audio_state": Text("What the app played: recent sounds, music, levels."),
+    "audio_state": Text("Recent sounds, music and levels of the app."),
     "ui_tree": Text("The app UI of the active scene, as last drawn."),
-    "ui_click": Text("Presses a button, toggle or slider of the app.", {"canvas": "when the name repeats", "at": "0 to 1 across the width; sets a slider"}),
+    "ui_click": Text(
+        "Presses a button, toggle, slider or tree node.",
+        {"canvas": "when the name repeats", "at": "0 to 1 across; sets a slider", "node": "a key of tree `name`", "select": "add, remove, toggle, range"},
+    ),
     "ui_back": Text("Presses Back in the app."),
     "ui_type": Text("Types into a text field of the app: clicks `name`, else the focused one.", {"keys": "Enter, Backspace, SelectAll, ..."}),
     "click_at": Text(
         "Clicks a point of the app.",
         {"space": "output (default, as outputRect) or scene units", "button": "left (default), right or middle"},
     ),
-    "drag_at": Text("Drags from x, y to to_x, to_y in the app, as click_at's points."),
+    "drag_at": Text("Drags from x, y to to_x, to_y, as click_at."),
     "scene_click": Text("Clicks a 3D node of the app by name."),
-    "scene_pick": Text("Names the node under a point of viewport_screenshot: x, y from 0 to 1, from its top left."),
+    "scene_pick": Text("Names the node at x, y of viewport_screenshot, 0 to 1 from its top left."),
     "key_down": Text("Holds a key of the app until key_up.", {"key": "Space, Left, A"}),
     "key_up": Text("Releases a key."),
     "input_action": Text("Presses or holds an action, or sets an axis, by name.", {"state": "press (default), down, up", "value": "axis: -1 to 1"}),
@@ -226,7 +229,7 @@ TEXTS: dict[str, Text] = {
         "How to use these tools; read it first.",
         {"topic": "content, tools, commands, ...", "recipe": "a section, by the name howto gives"},
     ),
-    "howto": Text("Searches recipes, editor commands and types for what to do."),
+    "howto": Text("Searches recipes, commands and types."),
 }
 
 

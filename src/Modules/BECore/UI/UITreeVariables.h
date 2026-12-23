@@ -24,6 +24,8 @@ namespace BECore {
             return GetChildCount(node) > 0;
         }
         [[nodiscard]] PoolString GetParent(PoolString node) const override;
+        /// An index path that the counts allow, listed or not
+        [[nodiscard]] Optional<PoolString> FindKey(StringView text) const override;
         [[nodiscard]] uint64_t GetVersion() const override;
         /// `<bind>.<node>.name`
         [[nodiscard]] StringView GetName(PoolString node) const override;

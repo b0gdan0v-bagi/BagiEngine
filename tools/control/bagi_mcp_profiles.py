@@ -462,12 +462,15 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("ui_tree", {})
 
     @reports_refusals
-    def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> dict[str, Any]:
+    def ui_click(
+        name: str, canvas: str | None = None, at: float | None = None, node: str | None = None, expand: bool | None = None, select: str | None = None, rename: bool | None = None
+    ) -> dict[str, Any]:
         """Presses the visible button, toggle or slider called `name` of the running app, as a person does. Refused while the scenes are edited.
 
         canvas: the node of the canvas, when the name repeats. at: 0 to 1 across the element's width, how a slider is set.
+        node: a key of the tree view called `name`, whose row is brought into view and pressed; expand, select or rename do that to it instead.
         """
-        return call("ui_click", bagi_mcp.given(name=name, canvas=canvas, at=at))
+        return call("ui_click", bagi_mcp.given(name=name, canvas=canvas, at=at, node=node, expand=expand, select=select, rename=rename))
 
     @reports_refusals
     def ui_back() -> dict[str, Any]:

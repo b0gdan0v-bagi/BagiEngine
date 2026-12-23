@@ -147,6 +147,14 @@ namespace BECore {
         BE_REFLECT_FIELD ArenaVector<UITableColumnAnswer> columns;
     };
 
+    /// A tree view (`UITreeView`), beside its `list`; `renaming` is the node whose row shows the rename field
+    struct UITreeViewAnswer {
+        BE_CLASS(UITreeViewAnswer)
+
+        BE_REFLECT_FIELD bool multiSelect = false;
+        BE_REFLECT_FIELD Optional<PoolString> renaming;
+    };
+
     /**
      * @brief An element of `ui_tree` with its children.
      *
@@ -172,7 +180,11 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> components;
         BE_REFLECT_FIELD Optional<ArenaString> composition;
         BE_REFLECT_FIELD Optional<UICounterAnswer> counter;
+        /// Of a row of a tree view: its level, 0 for a child of the root
+        BE_REFLECT_FIELD Optional<uint32_t> depth;
         BE_REFLECT_FIELD Optional<bool> disabled;
+        /// Of a row of a tree view whose node has children
+        BE_REFLECT_FIELD Optional<bool> expanded;
         BE_REFLECT_FIELD Optional<bool> focused;
         BE_REFLECT_FIELD Optional<double> fraction;
         BE_REFLECT_FIELD bool hovered = false;
@@ -186,6 +198,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<double> maxValue;
         BE_REFLECT_FIELD Optional<double> minValue;
         BE_REFLECT_FIELD PoolString name;
+        /// Of a row of a tree view: the key of its node
+        BE_REFLECT_FIELD Optional<PoolString> node;
         BE_REFLECT_FIELD Optional<PoolString> offValue;
         BE_REFLECT_FIELD Optional<PoolString> onValue;
         BE_REFLECT_FIELD Optional<bool> open;
@@ -204,6 +218,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<UITableAnswer> table;
         BE_REFLECT_FIELD Optional<ArenaString> text;
         BE_REFLECT_FIELD Optional<TextView> tooltip;
+        /// Of a tree view alone
+        BE_REFLECT_FIELD Optional<UITreeViewAnswer> treeView;
         /// The element is at `kMaxElementDepth` and has children: they are left out
         BE_REFLECT_FIELD Optional<bool> truncated;
         BE_REFLECT_FIELD TextView type;
@@ -266,7 +282,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool taken = false;
     };
 
-    /// `ui_click`. `action` and `value` are both set or both absent: set for a button, a toggle, a slider and an option of a dropdown, empty when the press emitted nothing
+    /// `ui_click`. `action` and `value` are both set or both absent: set for a button, a toggle, a slider, an option of a dropdown and a choice of a tree node, empty when nothing was emitted.
+    /// `node` and `index` (the node's row) are of a click on a tree node, `expanded` of one with children
     struct UIClickAnswer {
         BE_CLASS(UIClickAnswer)
 
@@ -274,6 +291,9 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString canvas;
         BE_REFLECT_FIELD TextView clicked;
         BE_REFLECT_FIELD bool consumed = false;
+        BE_REFLECT_FIELD Optional<bool> expanded;
+        BE_REFLECT_FIELD Optional<uint32_t> index;
+        BE_REFLECT_FIELD Optional<PoolString> node;
         /// `none`, `element` or `target`
         BE_REFLECT_FIELD PoolString takenBy;
         BE_REFLECT_FIELD Optional<PoolString> value;

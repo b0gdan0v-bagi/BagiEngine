@@ -63,13 +63,18 @@ namespace BECore {
         /// row
         bool Reveal(PoolString node);
 
+        /// The key @p text spells (`UITreeSource::FindKey`), of the source in effect
+        [[nodiscard]] Optional<PoolString> FindKey(StringView text);
+
         /**
          * @brief Chooses @p node: tells the source, then emits `selectAction`, whose handler may destroy the canvas. Nothing for a disabled tree.
          *
          * With `multiSelect` off everything but `Remove` is `Only`. A `Range` runs over the rows from the node of the last choice that was no range: the source gets `Only` for that one and `Add`
          * for the rest, the action names @p node alone. With no such row it is `Only`
+         *
+         * @return the value `selectAction` was emitted with, empty when nothing was emitted
          */
-        void Select(PoolString node, UITreeChoice how);
+        PoolString Select(PoolString node, UITreeChoice how);
 
         /// Marks the shown rows `selected` as the data is now; the draw does it
         void SyncState();

@@ -362,6 +362,22 @@ namespace BECore::Tests {
         EXPECT_FALSE(PoolString::Find(StringView{"treeVars.1.1"})) << "a count nobody set is looked up, not interned";
     }
 
+    TEST_F(UITreeRowsTest, VariablesFindTheKeyOfANodeNobodyListedAndInternNothingElse) {
+        CoreManager::GetUIVars().Set("treeKeys"_intern, 3);
+        CoreManager::GetUIVars().Set("treeKeys.2"_intern, 9000);
+        const auto source = New<UITreeVariables>("treeKeys"_intern);
+
+        const Optional<PoolString> deep = source->FindKey("2.8765");
+        ASSERT_TRUE(deep.has_value());
+        EXPECT_EQ(deep->ToStringView(), "2.8765");
+
+        for (const char* text : {"", "3", "2.", ".2", "2..1", "02", "2.x", "2.0.0", "0.0"}) {
+            EXPECT_FALSE(source->FindKey(text).has_value()) << text;
+        }
+        EXPECT_FALSE(source->FindKey("2.9876543").has_value());
+        EXPECT_FALSE(PoolString::Find(StringView("2.9876543")).has_value());
+    }
+
     TEST_F(UITreeRowsTest, ACountThatIsNoWholeNumberOfOneOrMoreIsNoChildren) {
         UIVars& variables = CoreManager::GetUIVars();
         const auto source = New<UITreeVariables>("treeHostile"_intern);

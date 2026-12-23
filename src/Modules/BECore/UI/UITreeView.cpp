@@ -131,9 +131,14 @@ namespace BECore {
         return source->CanRename(node) || (!_treeSource && !renameAction.Empty() && !field->GetComponent<UITextFieldComponent>()->bind.Empty());
     }
 
-    void UITreeView::Select(PoolString node, UITreeChoice how) {
+    Optional<PoolString> UITreeView::FindKey(StringView text) {
+        SyncSource();
+        return _rows.GetSource()->FindKey(text);
+    }
+
+    PoolString UITreeView::Select(PoolString node, UITreeChoice how) {
         if (node.Empty() || IsDisabled()) {
-            return;
+            return {};
         }
         SyncSource();
         if (!multiSelect && how != UITreeChoice::Remove) {
@@ -167,7 +172,7 @@ namespace BECore {
         WakeMainLoop();  // the marks are read at a draw, and code may choose with no event
 
         if (selectAction.Empty()) {
-            return;
+            return {};
         }
         PoolString value = node;
         if (how != UITreeChoice::Only) {
@@ -177,6 +182,7 @@ namespace BECore {
         // Last, and from copies: the handler may destroy the canvas
         const PoolString action = selectAction;
         InputEvents::ActionEvent::Emit(action, value);
+        return value;
     }
 
     void UITreeView::SyncState() {

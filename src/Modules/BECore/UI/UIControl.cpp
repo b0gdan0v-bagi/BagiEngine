@@ -34,6 +34,7 @@
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
+#include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/UI/UIWindowButtonComponent.h>
 #include <BECore/UI/UIWindows.h>
@@ -317,6 +318,32 @@ namespace BECore {
             }
         }
 
+        UITreeViewAnswer BuildTreeView(const UITreeView& tree) {
+            UITreeViewAnswer answer;
+            answer.multiSelect = tree.multiSelect;
+            if (const PoolString renaming = tree.GetRenaming(); !renaming.Empty()) {
+                answer.renaming = renaming;
+            }
+            return answer;
+        }
+
+        /// What only the tree knows of its rows, described in @p out as deep as the cap let it go
+        void MarkTreeRows(const UITreeView& tree, UITreeElement& out) {
+            const auto rows = tree.GetRows();
+            const auto shown = tree.GetShownChildren();
+            const size_t first = tree.GetFirstShown();
+            for (size_t i = 0; i < std::min(shown.size(), out.children.size()) && first + i < rows.size(); ++i) {
+                const UITreeRow& row = rows[first + i];
+                UITreeElement& described = out.children[i];
+                described.node = row.key;
+                described.depth = row.depth;
+                described.selected = shown[i]->selected;
+                if (row.hasChildren) {
+                    described.expanded = row.expanded;
+                }
+            }
+        }
+
         /// Fills @p out from @p element and its subtree; @p depth is 1 for an element of the canvas, @p focused the element of the canvas that is typed into, @p cut the clip of the scroll
         /// views the element is in (UICanvasLayout::CutBelow)
         void BuildElement(UIElement& element, const UICanvasResolved* resolved, const UIElement* focused, const Optional<Rect>& cut, size_t depth, UITreeElement& out) {
@@ -414,6 +441,12 @@ namespace BECore {
                 table->SyncState();
                 out.table = BuildTable(*table);
             }
+            UITreeView* tree = element.AsTreeView();
+            if (tree != nullptr) {
+                // Like the table: the rows take `selected` at the draw, apply it now
+                tree->SyncState();
+                out.treeView = BuildTreeView(*tree);
+            }
             const auto shown = element.GetShownChildren();
             if (depth >= kMaxElementDepth) {
                 if (!shown.empty()) {
@@ -432,6 +465,9 @@ namespace BECore {
             }
             if (table != nullptr) {
                 MarkTableParts(*table, out);
+            }
+            if (tree != nullptr) {
+                MarkTreeRows(*tree, out);
             }
         }
 
@@ -540,7 +576,7 @@ namespace BECore {
         }
 
         /// Why no element of this name can be clicked, kept while the canvases are searched so that the answer names the closest miss
-        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Hidden, NoArea, ScrolledOut, UnderScrollBar, Covered, CanvasCannotTakeInput, NotLaidOut, ListHidden, ItemNotShown)
+        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Disabled, Hidden, NoArea, ScrolledOut, UnderScrollBar, Covered, CanvasCannotTakeInput, NotLaidOut, ListHidden, ItemNotShown)
 
         struct ClickTarget {
             IntrusivePtr<UICanvasComponent> canvas;
@@ -689,6 +725,33 @@ namespace BECore {
             return {};
         }
 
+        /// Where a press on @p area, the part of @p element's rect to press, lands (@p point), and why it would not reach the element (@p blocker names what is in the way). With
+        /// @p childrenToo a press that a descendant takes reaches it too
+        ClickMiss Aim(const UICanvasLayout& layout, UIElement& element, const Rect& area, float at, bool childrenToo, Pair<float, float>& point, PoolString& blocker) {
+            if (area.IsEmpty()) {
+                return ClickMiss::NoArea;
+            }
+            Vector<IntrusivePtr<UIElement>> path;
+            layout.root->FindPathTo(element, path);
+            const Rect visible = UICanvasLayout::CutRect(area, layout.VisibleRect(element));
+            if (visible.IsEmpty()) {
+                blocker = FindViewToScroll(layout, path);
+                return ClickMiss::ScrolledOut;
+            }
+            point = PointAt(area, visible, at);
+            const auto [x, y] = point;
+            if (const Optional<PoolString> bar = FindBarAt(path, x, y)) {
+                blocker = *bar;
+                return ClickMiss::UnderScrollBar;
+            }
+            const UIElement* top = layout.HitTest(x, y);
+            if (top == &element || (childrenToo && top != nullptr && element.HasInSubtree(*top))) {
+                return ClickMiss::None;
+            }
+            blocker = top != nullptr ? top->name : PoolString{};
+            return ClickMiss::Covered;
+        }
+
         /// The elements named @p name inside item @p index of the lists of @p entry. A list that has the item and does not show it is the miss of @p target, unless one was found already
         void CollectNamedInItems(const CanvasEntry& entry, PoolString name, uint32_t index, Vector<UIElement*>& named, ClickTarget& target, bool& anyNamed) {
             Vector<Pair<UIListView*, PoolString>> lists;
@@ -741,23 +804,7 @@ namespace BECore {
                     } else if (element->rect.IsEmpty()) {
                         miss = IsShownBelow(*layout.root, *element) ? ClickMiss::NoArea : ClickMiss::Hidden;
                     } else {
-                        Vector<IntrusivePtr<UIElement>> path;
-                        layout.root->FindPathTo(*element, path);
-                        const Rect visible = layout.VisibleRect(*element);
-                        if (visible.IsEmpty()) {
-                            miss = ClickMiss::ScrolledOut;
-                            blocker = FindViewToScroll(layout, path);
-                        } else {
-                            point = PointAt(element->rect, visible, at);
-                            const auto [x, y] = point;
-                            if (const Optional<PoolString> bar = FindBarAt(path, x, y)) {
-                                miss = ClickMiss::UnderScrollBar;
-                                blocker = *bar;
-                            } else if (const UIElement* top = layout.HitTest(x, y); top != element) {
-                                miss = ClickMiss::Covered;
-                                blocker = top != nullptr ? top->name : PoolString{};
-                            }
-                        }
+                        miss = Aim(layout, *element, element->rect, at, /*childrenToo=*/false, point, blocker);
                     }
                     if (miss == ClickMiss::None) {
                         target = {entry.canvas, IntrusivePtr<UIElement>(element), entry.node, ClickMiss::None, {}, point};
@@ -776,6 +823,8 @@ namespace BECore {
             switch (target.miss) {
                 case ClickMiss::NotInteractive:
                     return Format("'{}' is not interactive (not a button)", text);
+                case ClickMiss::Disabled:
+                    return Format("'{}' is disabled", text);
                 case ClickMiss::Hidden:
                     return Format("'{}' is hidden", text);
                 case ClickMiss::NoArea:
@@ -860,14 +909,19 @@ namespace BECore {
             bool takenAbove = false;
         };
 
+        /// The target's point in output pixels
+        Pair<float, float> OutputPoint(const ClickTarget& target) {
+            const auto [x, y] = target.point;
+            const Rect output = target.canvas->GetLayout().GetResolved().transform.ToOutput(x, y, 0.0f, 0.0f);
+            return {output.x, output.y};
+        }
+
         /// A click through UIInput at the target's point. It may switch the scene and destroy the canvas, so its point is taken before
         Press PressTarget(const ClickTarget& target) {
-            const auto [pressX, pressY] = target.point;
-            const UICanvasResolved& resolved = target.canvas->GetLayout().GetResolved();
             Press press;
-            const Rect output = resolved.transform.ToOutput(pressX, pressY, 0.0f, 0.0f);
-            press.x = output.x;
-            press.y = output.y;
+            const auto [outputX, outputY] = OutputPoint(target);
+            press.x = outputX;
+            press.y = outputY;
             const IUIInputHandler* const canvasHandler = target.canvas.Get();
             const PointClick click = ClickOutputPoint(CoreManager::GetUIInput(), press.x, press.y, SDL_BUTTON_LEFT, kControlPointerId);
             press.consumed = click.consumed;
@@ -881,6 +935,195 @@ namespace BECore {
             static constexpr auto target = "target"_intern;
         };
 
+        /// What `ui_click` asks of a node of a tree view. With none of `expand`, `choice` and `rename` the node's row is pressed
+        struct NodeRequest {
+            String node;
+            Optional<bool> expand;
+            Optional<UITreeChoice> choice;
+            bool rename = false;
+        };
+
+        /// The words of `select`
+        struct ChoiceWord {
+            StringView word;
+            UITreeChoice choice;
+        };
+        constexpr ChoiceWord kChoiceWords[] = {{"add", UITreeChoice::Add}, {"remove", UITreeChoice::Remove}, {"toggle", UITreeChoice::Toggle}, {"range", UITreeChoice::Range}};
+
+        /// The params of a click on a tree node, none without `node`; false when the call was failed
+        bool ReadNodeRequest(ControlCall& call, Optional<NodeRequest>& request) {
+            const JsonView params = call.Params();
+            const bool expands = FindParam(params, "expand").has_value();
+            const bool selects = FindParam(params, "select").has_value();
+            const bool renames = FindParam(params, "rename").has_value();
+            if (!FindParam(params, "node")) {
+                if (expands || selects || renames) {
+                    call.Fail(ControlErrors::kInvalidParams, "'expand', 'select' and 'rename' need 'node', the key of a node of a tree view");
+                    return false;
+                }
+                return true;
+            }
+            auto node = GetParamString(params, "node");
+            if (!node || node->empty()) {
+                call.Fail(ControlErrors::kInvalidParams, "'node' has to be the key of a node of a tree view");
+                return false;
+            }
+            if (FindParam(params, "index")) {
+                call.Fail(ControlErrors::kInvalidParams, "'node' finds its row itself: 'index' does not go with it");
+                return false;
+            }
+            NodeRequest read;
+            read.node = std::move(*node);
+            if (expands) {
+                read.expand = GetParamBool(params, "expand");
+                if (!read.expand) {
+                    call.Fail(ControlErrors::kInvalidParams, "'expand' has to be a boolean");
+                    return false;
+                }
+            }
+            if (selects) {
+                const auto word = GetParamString(params, "select");
+                const auto* found =
+                    eastl::find_if(eastl::begin(kChoiceWords), eastl::end(kChoiceWords), [&word](const ChoiceWord& entry) { return word && StringView(word->c_str(), word->size()) == entry.word; });
+                if (found == eastl::end(kChoiceWords)) {
+                    call.Fail(ControlErrors::kInvalidParams, "'select' takes add, remove, toggle and range");
+                    return false;
+                }
+                read.choice = found->choice;
+            }
+            if (renames) {
+                const auto rename = GetParamBool(params, "rename");
+                if (!rename) {
+                    call.Fail(ControlErrors::kInvalidParams, "'rename' has to be a boolean");
+                    return false;
+                }
+                read.rename = *rename;
+            }
+            if ((read.expand && (read.choice || read.rename)) || (read.choice && read.rename)) {
+                call.Fail(ControlErrors::kInvalidParams, "one of 'expand', 'select' and 'rename' at a time");
+                return false;
+            }
+            request = std::move(read);
+            return true;
+        }
+
+        /// The first tree view named @p nameText that is shown and enabled, in `target.element`; false when the call was failed
+        bool FindTree(ControlCall& call, const Scene& scene, const Vector<CanvasEntry>& canvases, const String& nameText, Optional<PoolString> onlyNode, ClickTarget& target) {
+            const auto name = PoolString::Find(StringView(nameText.c_str(), nameText.size()));
+            for (const CanvasEntry& entry : canvases) {
+                if (!name || (onlyNode && entry.node != *onlyNode)) {
+                    continue;
+                }
+                const UICanvasLayout& layout = entry.canvas->GetLayout();
+                Vector<UIElement*> named;
+                CollectNamed(*layout.root, *name, named);
+                for (UIElement* element : named) {
+                    if (element->AsTreeView() == nullptr) {
+                        continue;
+                    }
+                    ClickMiss miss = MissOfCanvas(*entry.canvas);
+                    if (miss != ClickMiss::None) {
+                        // the canvas says why
+                    } else if (element->rect.IsEmpty()) {
+                        miss = IsShownBelow(*layout.root, *element) ? ClickMiss::NoArea : ClickMiss::Hidden;
+                    } else if (element->IsDisabled()) {
+                        miss = ClickMiss::Disabled;
+                    }
+                    if (miss == ClickMiss::None) {
+                        target = {entry.canvas, IntrusivePtr<UIElement>(element), entry.node, miss, {}, {}};
+                        return true;
+                    }
+                    if (target.miss == ClickMiss::None) {  // the first miss is the one reported
+                        target = {entry.canvas, IntrusivePtr<UIElement>(element), entry.node, miss, {}, {}};
+                    }
+                }
+            }
+            if (target.miss != ClickMiss::None) {
+                call.Fail(UIControlErrors::kNotClickable, DescribeMiss(target, *name, {}));
+            } else {
+                call.Fail(UIControlErrors::kNotFound, Format("no tree view named '{}' in the canvases of scene '{}'", nameText.c_str(), scene.GetName().ToStringView()));
+            }
+            return false;
+        }
+
+        /// `ui_click` with `node`: brings the node into view, then does with its row what @p request asks
+        void ClickTreeNode(ControlCall& call, ControlService& service, const Scene& scene, const Vector<CanvasEntry>& canvases, const String& nameText, Optional<PoolString> onlyNode, float at,
+                           const NodeRequest& request) {
+            ClickTarget target;
+            if (!FindTree(call, scene, canvases, nameText, onlyNode, target)) {
+                return;
+            }
+            const IntrusivePtr<UIElement> held = target.element;  // a handler may destroy the canvas
+            UITreeView& tree = *held->AsTreeView();
+            const Optional<PoolString> node = tree.FindKey(StringView(request.node.c_str(), request.node.size()));
+            if (!node || !tree.Reveal(*node)) {
+                call.Fail(UIControlErrors::kNotFound, Format("'{}' has no node '{}'", nameText.c_str(), request.node.c_str()));
+                return;
+            }
+            const auto rows = tree.GetRows();
+            const auto index = static_cast<size_t>(eastl::find_if(rows.begin(), rows.end(), [&node](const UITreeRow& row) { return row.key == *node; }) - rows.begin());
+            const UITreeRow row = rows[index];
+            const auto shown = tree.GetShownChildren();
+            const bool laidOut = index >= tree.GetFirstShown() && index - tree.GetFirstShown() < shown.size();
+            const IntrusivePtr<UIElement> element = laidOut ? shown[index - tree.GetFirstShown()] : IntrusivePtr<UIElement>{};
+            const bool presses = !request.expand && !request.choice && !request.rename;
+            const bool disabled = element && element->IsDisabled();
+            const UICanvasLayout& layout = target.canvas->GetLayout();
+            if (!element) {
+                target.miss = ClickMiss::NoArea;
+            } else if (disabled && !presses) {
+                target.miss = ClickMiss::Disabled;
+            } else {
+                // Right of the indent: a press left of it toggles
+                const Rect gutter = tree.GetGutter(element->rect, row.depth);
+                const float left = std::min(gutter.x + gutter.w, element->rect.x + element->rect.w);
+                const Rect content{left, element->rect.y, element->rect.x + element->rect.w - left, element->rect.h};
+                target.miss = Aim(layout, *element, content, at, /*childrenToo=*/!presses, target.point, target.blocker);
+            }
+            if (target.miss != ClickMiss::None) {
+                call.Fail(UIControlErrors::kNotClickable, DescribeMiss(target, tree.name, {}));
+                return;
+            }
+
+            UIClickAnswer answer;
+            answer.clicked = TextView(StringView(nameText.c_str(), nameText.size()));
+            answer.canvas = target.canvasNode;
+            answer.node = *node;
+            answer.index = static_cast<uint32_t>(index);
+            const auto [outputX, outputY] = OutputPoint(target);
+            answer.x = outputX;
+            answer.y = outputY;
+            answer.takenBy = PoolString(ClickNames::takenByNone);
+            const uint64_t canvasNodeId = target.canvas->GetNode().GetRuntimeId();
+            const StringView canvasType = target.canvas->GetTypeMeta().typeName;
+            const PoolString action = tree.selectAction;
+            if (request.expand) {
+                tree.SetExpanded(*node, *request.expand);
+            } else if (request.rename) {
+                if (!tree.BeginRename(*node)) {
+                    call.Fail(UIControlErrors::kNotClickable, Format("the node '{}' of '{}' cannot be renamed", request.node.c_str(), nameText.c_str()));
+                    return;
+                }
+            } else if (request.choice) {
+                const PoolString value = tree.Select(*node, *request.choice);
+                answer.action = value.Empty() ? PoolString{} : action;
+                answer.value = value;
+            } else {
+                const bool onlyClosesList = PressOnlyClosesList(layout, *element);
+                const Press press = PressTarget(target);
+                const bool chose = !disabled && !onlyClosesList && !press.takenAbove && !action.Empty();
+                answer.consumed = press.consumed;
+                answer.takenBy = !press.consumed ? PoolString(ClickNames::takenByNone) : press.takenAbove ? PoolString(TakenBy::target) : PoolString(TakenBy::element);
+                answer.action = chose ? action : PoolString{};
+                answer.value = chose ? *node : PoolString{};
+            }
+            service.ReportTouch(canvasNodeId, canvasType);
+            if (row.hasChildren) {
+                answer.expanded = tree.IsExpanded(*node);
+            }
+            call.ReplyObject(answer);
+        }
+
         void HandleUIClick(ControlCall& call, ControlService& service) {
             const JsonView params = call.Params();
             const auto nameText = GetParamString(params, "name");
@@ -890,7 +1133,8 @@ namespace BECore {
             }
             Optional<PoolString> onlyNode;
             Optional<uint32_t> index;
-            if (!ReadCanvasParam(call, onlyNode) || !ReadIndexParam(call, index)) {
+            Optional<NodeRequest> nodeRequest;
+            if (!ReadCanvasParam(call, onlyNode) || !ReadIndexParam(call, index) || !ReadNodeRequest(call, nodeRequest)) {
                 return;
             }
             float at = kDefaultAt;
@@ -912,6 +1156,10 @@ namespace BECore {
             }
             Vector<CanvasEntry> canvases;
             CollectCanvases(scene->GetRootNode(), canvases);
+            if (nodeRequest) {
+                ClickTreeNode(call, service, *scene, canvases, *nameText, onlyNode, at, *nodeRequest);
+                return;
+            }
 
             ClickTarget target;
             if (FindTarget(call, *scene, canvases, *nameText, onlyNode, index, at, target)) {
@@ -1150,7 +1398,11 @@ namespace BECore {
                                             {{"name", "string", true, "The name of the element"},
                                              {"canvas", "string", false, "The scene node of the canvas, when the name is not unique"},
                                              {"index", "integer", false, "Looks for the name inside this item of a list"},
-                                             {"at", "number", false, "The horizontal position inside the element, 0 to 1; sets a slider"}}});
+                                             {"at", "number", false, "The horizontal position inside the element, 0 to 1; sets a slider"},
+                                             {"node", "string", false, "The key of a node of the tree view called name: brings its row into view and clicks it"},
+                                             {"expand", "boolean", false, "With node: expands or collapses it, presses nothing"},
+                                             {"select", "string", false, "With node: add, remove, toggle or range, as a modified click"},
+                                             {"rename", "boolean", false, "With node: starts its rename"}}});
         service.DescribeMethod("ui_back", {"Presses Back as a phone does: leaves a text field, else closes the top window, else asks the app's Back handlers; never quits"});
         service.DescribeMethod("ui_type", {"Types into a text field as a person would: clicks the named one, else the one that has the focus",
                                            {{"name", "string", false, "The name of the field to click first"},

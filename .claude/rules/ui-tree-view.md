@@ -43,7 +43,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. A tree is a list of it
 
 ## The source
 
-A `UITreeSource` (C++) is given with `SetTreeSource(source)`; `UIListView::SetSource` does nothing to a tree. `HasChildren` answers for every node of a listed level without listing it, `GetParent` is what `Reveal` walks, and `BindItem(node, row)` has the contract of a list's. It holds no pointer to the canvas or the view.
+A `UITreeSource` (C++) is given with `SetTreeSource(source)`; `UIListView::SetSource` does nothing to a tree. `HasChildren` answers for every node of a listed level without listing it, `GetParent` is what `Reveal` walks, `FindKey` turns the text of a key into the key for the control API (the default finds what was interned before: a source that composes its keys only when asked overrides it), and `BindItem(node, row)` has the contract of a list's. It holds no pointer to the canvas or the view.
 
 ## From variables
 
