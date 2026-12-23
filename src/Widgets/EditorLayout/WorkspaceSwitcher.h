@@ -19,14 +19,18 @@ namespace BECore {
     class WorkspaceSwitcher {
     public:
         /// Reads `workspaces.json` of @p userDirectory; empty keeps everything in memory. @p firstStart is the workspace shown when the file gives none (Workspaces::Load)
-        explicit WorkspaceSwitcher(Path userDirectory, EditorWorkspace firstStart = EditorWorkspace::Scene);
+        explicit WorkspaceSwitcher(Path userDirectory, WorkspaceId firstStart = EditorWorkspace::Scene, WorkspaceCatalog catalog = {});
 
-        [[nodiscard]] EditorWorkspace GetActive() const {
+        [[nodiscard]] WorkspaceId GetActive() const {
             return _model.GetActive();
         }
 
+        [[nodiscard]] const WorkspaceCatalog& GetCatalog() const {
+            return _model.GetCatalog();
+        }
+
         /// Stores what is on screen into the workspace left and shows @p target; nothing for the active one
-        void SwitchTo(EditorWorkspace target);
+        void SwitchTo(WorkspaceId target);
 
         /// Back to the ready layout and panels of the active workspace
         void Reset();

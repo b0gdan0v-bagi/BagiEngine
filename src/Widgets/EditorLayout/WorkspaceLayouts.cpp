@@ -32,8 +32,7 @@ namespace BECore {
 
     }  // namespace
 
-    void BuildWorkspaceLayout(ImGuiID dockspaceId, ImVec2 size, EditorWorkspace workspace) {
-        const ReadyWorkspace& ready = GetReadyWorkspace(workspace);
+    void BuildWorkspaceLayout(ImGuiID dockspaceId, ImVec2 size, const ReadyWorkspace& ready) {
         // With no chat window the slot does not exist: an empty node would take its share of the dock space
         const bool chats = ready.chatSlot && !EditorChatWindows::GetInstance().GetIds().empty();
         ImGui::DockBuilderRemoveNode(dockspaceId);

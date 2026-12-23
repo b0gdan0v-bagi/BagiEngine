@@ -94,7 +94,10 @@ namespace BECore::Tests {
     TEST_F(MainToolbarModelTest, TheActiveWorkspaceIsReadFromTheHostAndThereIsNoneWithoutOne) {
         _host->workspace = EditorWorkspace::Animation;
         EXPECT_TRUE(Updated().hasWorkspace);
-        EXPECT_EQ(Updated().workspace, EditorWorkspace::Animation);
+        EXPECT_EQ(Updated().workspace.ToStringView(), "Animation");
+
+        _host->workspace = WorkspaceId("Lab"_intern);
+        EXPECT_EQ(Updated().workspace.ToStringView(), "Lab") << "a workspace an app declares";
 
         // The workspaces do not depend on the play model
         _host->hasPlayModel = false;

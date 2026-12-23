@@ -85,7 +85,7 @@ namespace BECore {
         }
 
         /// The workspace of a first start: what the product asks for, unless this host does not offer it (Agents and Chat in a browser)
-        EditorWorkspace FirstStartWorkspace(EditorWorkspace wanted) {
+        WorkspaceId FirstStartWorkspace(WorkspaceId wanted) {
             const auto offered = [](const auto command) { return IsEditorCommandAvailable(PoolString(command).ToStringView()); };
             if (wanted == EditorWorkspace::Agents && !offered(EditorCommandIds::kWorkspaceAgents)) {
                 return EditorWorkspace::Scene;
@@ -149,7 +149,9 @@ namespace BECore {
             _layouts.emplace(userDirectory);
         }
         const EditorConfig config = ReadEditorConfig();
-        _workspaces.emplace(userDirectory, FirstStartWorkspace(config.workspace));
+        WorkspaceCatalog catalog;
+        const WorkspaceId firstStart = FirstStartWorkspace(FindConfiguredWorkspace(config, catalog));
+        _workspaces.emplace(userDirectory, firstStart, std::move(catalog));
         _settings.emplace(userDirectory);
         _settings->Load();
         // The Chat layout of an older build is now a workspace; shown once, as the preferences are saved with `auto` at once
@@ -161,7 +163,7 @@ namespace BECore {
         ApplyPreferences(_settings->GetPreferences());
         ApplyLayout();
         LOG_INFO("Editor layout: {}", EnumUtils<EditorLayoutKind>::ToString(GetActiveEditorLayout()));
-        LOG_INFO("Editor workspace: {}", EnumUtils<EditorWorkspace>::ToString(_workspaces->GetActive()));
+        LOG_INFO("Editor workspace: {}", _workspaces->GetActive().name.ToStringView());
         _statusBar.SetBranch(ReadGitBranch(EngineRepositoryStart()));
         _statusBar.StartHardwareMonitor();
         if (GetEditorHost() == EditorHostKind::Browser) {
@@ -439,8 +441,8 @@ namespace BECore {
         return &_playModel;
     }
 
-    Optional<EditorWorkspace> EditorLayoutWidget::GetActiveWorkspace() const {
-        return _workspaces ? Optional<EditorWorkspace>(_workspaces->GetActive()) : std::nullopt;
+    Optional<WorkspaceId> EditorLayoutWidget::GetActiveWorkspace() const {
+        return _workspaces ? Optional<WorkspaceId>(_workspaces->GetActive()) : std::nullopt;
     }
 
     PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {

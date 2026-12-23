@@ -48,11 +48,11 @@ namespace BECore {
 
     }  // namespace
 
-    WorkspaceSwitcher::WorkspaceSwitcher(Path userDirectory, EditorWorkspace firstStart) : _model(std::move(userDirectory)) {
+    WorkspaceSwitcher::WorkspaceSwitcher(Path userDirectory, WorkspaceId firstStart, WorkspaceCatalog catalog) : _model(std::move(userDirectory), std::move(catalog)) {
         _model.Load(firstStart);
     }
 
-    void WorkspaceSwitcher::SwitchTo(EditorWorkspace target) {
+    void WorkspaceSwitcher::SwitchTo(WorkspaceId target) {
         if (target == _model.GetActive()) {
             return;
         }
@@ -150,13 +150,13 @@ namespace BECore {
         bool dockNew = false;
         if (_buildReady) {
             _buildReady = false;
-            BuildWorkspaceLayout(dockspaceId, size, _model.GetActive());
+            BuildWorkspaceLayout(dockspaceId, size, GetCatalog().GetReady(_model.GetActive()));
             ImGui::MarkIniSettingsDirty();
             _model.MarkApplied();
         } else if (_checkTree) {
             _checkTree = false;
             if (ImGui::DockBuilderGetNode(dockspaceId) == nullptr) {
-                BuildWorkspaceLayout(dockspaceId, size, _model.GetActive());
+                BuildWorkspaceLayout(dockspaceId, size, GetCatalog().GetReady(_model.GetActive()));
             } else {
                 markSeen = false;
             }
@@ -213,7 +213,7 @@ namespace BECore {
             ApplyOpenFlags(stored->open);
         } else if (_model.GetActive() != EditorWorkspace::Scene) {
             // A first start in another workspace (EditorConfig::workspace): the panel assets open as the Scene workspace has them, not as this one needs
-            ApplyOpenFlags(MakeReadyState(_model.GetActive()).open);
+            ApplyOpenFlags(GetCatalog().MakeReadyState(_model.GetActive()).open);
         }
         // A change asked before the first frame comes at the next; else the tree of imgui.ini is what the last session showed
         if (_pending || ImGui::DockBuilderGetNode(dockspaceId) != nullptr) {
@@ -222,7 +222,7 @@ namespace BECore {
         if (stored != nullptr) {
             SetPending(_model.Restore());
         } else {
-            BuildWorkspaceLayout(dockspaceId, size, _model.GetActive());
+            BuildWorkspaceLayout(dockspaceId, size, GetCatalog().GetReady(_model.GetActive()));
         }
     }
 

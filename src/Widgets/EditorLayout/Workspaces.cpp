@@ -4,7 +4,6 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
-#include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorUserFile.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/ImGuiLayoutText.h>
@@ -20,18 +19,6 @@ namespace BECore {
         constexpr StringView kWorkspacesKey = "workspaces";
         constexpr StringView kLayoutKey = "layout";
         constexpr StringView kOpenKey = "open";
-
-        constexpr float kSideWidth = 0.25f;
-        constexpr float kWideSideWidth = 0.4f;
-        constexpr float kLeftWidth = 0.22f;
-        // Of the narrower rest that a wide right column leaves, so the left column is about as wide as in the other layouts
-        constexpr float kLeftWidthBesideWide = 0.275f;
-        constexpr float kBottomHeight = 0.3f;
-        constexpr float kRightBottomHeight = 0.4f;
-        // Agents has no right column, so this is a share of the whole dock space: the Todo card beside the Viewport
-        constexpr float kAgentsLeftWidth = 0.3f;
-        // Chat has no right column either, so this is a share of the whole dock space: the chat windows beside the Viewport
-        constexpr float kChatLeftWidth = 0.4f;
 
         template <typename T>
         void SetValue(JsonMemberMap& map, StringView key, T value) {
@@ -57,96 +44,16 @@ namespace BECore {
 
     }  // namespace
 
-    Span<const WorkspacePanel> GetWorkspacePanels() {
-        using namespace EditorPanelIds;
-        static const Array<WorkspacePanel, 19> panels = {{
-            {kViewport, "Viewport"},
-            {kSceneEditor, "Scene Editor"},
-            {kConfigEditor, "Config Editor###ConfigEditor"},
-            {kSpriteLibrary, "Sprite Library###SpriteLibrary"},
-            {kAssetBrowser, "Asset Browser###AssetBrowser"},
-            {kConsole, "Console###Console"},
-            {kProfiler, "Profiler###Profiler"},
-            {kPoolStrings, "Pool Strings###PoolStrings"},
-            {kGenerate, "Generate###Generate"},
-            {kAppPanel, "App###AppPanel"},
-            {kFileChanges, "File changes###FileChanges"},
-            {kFieldHelp, "Field Help###FieldHelp"},
-            {kStringTable, "String Table###StringTable"},
-            {kThemeEditor, "Theme Editor###ThemeEditor"},
-            {kActivity, "Activity###Activity"},
-            {kParticleEditor, "Particle Editor###ParticleEditor"},
-            {kShaders, "Shaders###Shaders"},
-            {kMcpConnect, "MCP###McpConnect"},
-            {kTodo, "Todo###Todo"},
-        }};
-        return {panels.data(), panels.size()};
+    Workspaces::Workspaces(Path userDirectory, WorkspaceCatalog catalog) : _directory(std::move(userDirectory)), _catalog(std::move(catalog)) {
+        _records.resize(_catalog.GetIds().size());
     }
 
-    const ReadyWorkspace& GetReadyWorkspace(EditorWorkspace workspace) {
-        using namespace EditorPanelIds;
-        using Slot = WorkspaceSlot;
-        static const Array<WorkspaceDock, 4> scene = {{
-            {kSceneEditor, Slot::Left},
-            {kConfigEditor, Slot::LeftBottom},
-            {kViewport, Slot::Center},
-            {kSpriteLibrary, Slot::Right},
-        }};
-        static const Array<WorkspaceDock, 5> ui = {{
-            {kSceneEditor, Slot::Left},
-            {kViewport, Slot::Center},
-            {kAssetBrowser, Slot::CenterBottom},
-            {kSpriteLibrary, Slot::Right},
-            {kConfigEditor, Slot::RightBottom},
-        }};
-        static const Array<WorkspaceDock, 4> animation = {{
-            {kSceneEditor, Slot::Left},
-            {kViewport, Slot::Center},
-            {kAssetBrowser, Slot::CenterBottom},
-            {kSpriteLibrary, Slot::Right},
-        }};
-        static const Array<WorkspaceDock, 4> profiling = {{
-            {kSceneEditor, Slot::Left},
-            {kViewport, Slot::Center},
-            {kConsole, Slot::CenterBottom},
-            {kProfiler, Slot::Right},
-        }};
-        static const Array<WorkspaceDock, 2> agents = {{
-            {kTodo, Slot::Left},
-            {kViewport, Slot::Center},
-        }};
-        static const Array<WorkspaceDock, 1> chat = {{
-            {kViewport, Slot::Center},
-        }};
-        static const Array<ReadyWorkspace, EnumUtils<EditorWorkspace>::Count()> ready = {{
-            {kSideWidth, kLeftWidth, kBottomHeight, 0.0f, 0.0f, {scene.data(), scene.size()}},
-            {kSideWidth, kLeftWidth, 0.0f, kBottomHeight, kRightBottomHeight, {ui.data(), ui.size()}},
-            {kSideWidth, kLeftWidth, 0.0f, kBottomHeight, 0.0f, {animation.data(), animation.size()}},
-            {kWideSideWidth, kLeftWidthBesideWide, 0.0f, kBottomHeight, 0.0f, {profiling.data(), profiling.size()}},
-            {0.0f, kAgentsLeftWidth, 0.0f, 0.0f, 0.0f, {agents.data(), agents.size()}},
-            {0.0f, kChatLeftWidth, 0.0f, 0.0f, 0.0f, {chat.data(), chat.size()}, Slot::Left},
-        }};
-        return ready[static_cast<size_t>(workspace)];
-    }
-
-    WorkspaceState MakeReadyState(EditorWorkspace workspace) {
-        WorkspaceState state;
-        for (const WorkspacePanel& panel : GetWorkspacePanels()) {
-            state.open[panel.id] = false;
-        }
-        for (const WorkspaceDock& dock : GetReadyWorkspace(workspace).docks) {
-            state.open[dock.panel] = true;
-        }
-        return state;
-    }
-
-    Workspaces::Workspaces(Path userDirectory) : _directory(std::move(userDirectory)) {}
-
-    void Workspaces::Load(EditorWorkspace firstStart) {
-        _records = {};
+    void Workspaces::Load(WorkspaceId firstStart) {
+        _records.clear();
+        _records.resize(_catalog.GetIds().size());
         _extra.Clear();
         _extraWorkspaces.Clear();
-        _active = firstStart;
+        _active = _catalog.FindIndex(firstStart) ? firstStart : WorkspaceId(EditorWorkspace::Scene);
         _pending = false;
         _unreadable = false;
         if (_directory.Empty()) {
@@ -164,7 +71,7 @@ namespace BECore {
         String text;
         if (const Optional<JsonView> active = FindParam(content, kActiveKey)) {
             active->ReadText(text);
-            if (const Optional<EditorWorkspace> workspace = EnumUtils<EditorWorkspace>::Cast(StringView(text)); active->IsString() && workspace) {
+            if (const Optional<WorkspaceId> workspace = _catalog.Find(StringView(text)); active->IsString() && workspace) {
                 _active = *workspace;
             } else {
                 WarnWrongType(kActiveKey, "the name of a workspace");
@@ -180,8 +87,9 @@ namespace BECore {
             return;
         }
         _extraWorkspaces.Assign(*workspaces, {});
-        for (const EditorWorkspace workspace : EnumUtils<EditorWorkspace>::Values()) {
-            const StringView name = EnumUtils<EditorWorkspace>::ToString(workspace);
+        const Span<const WorkspaceId> ids = _catalog.GetIds();
+        for (size_t i = 0; i < ids.size(); ++i) {
+            const StringView name = ids[i].name.ToStringView();
             _extraWorkspaces.Erase(name);
             const Optional<JsonView> entry = FindParam(*workspaces, name);
             if (!entry) {
@@ -191,7 +99,7 @@ namespace BECore {
                 WarnWrongType(name, "an object");
                 continue;
             }
-            Record& record = RecordOf(workspace);
+            Record& record = _records[i];
             record.extra.Assign(*entry, {kLayoutKey, kOpenKey});
             WorkspaceState state;
             bool stored = false;
@@ -222,8 +130,9 @@ namespace BECore {
             return false;
         }
         JsonMemberMap workspaces = _extraWorkspaces;
-        for (const EditorWorkspace workspace : EnumUtils<EditorWorkspace>::Values()) {
-            const Record& record = RecordOf(workspace);
+        const Span<const WorkspaceId> ids = _catalog.GetIds();
+        for (size_t i = 0; i < ids.size(); ++i) {
+            const Record& record = _records[i];
             if (!record.state && record.extra.Empty()) {
                 continue;
             }
@@ -238,11 +147,11 @@ namespace BECore {
                 }
                 entry.SetWith(kOpenKey, [&](JsonWriter& writer) { open.Write(writer); });
             }
-            workspaces.SetWith(EnumUtils<EditorWorkspace>::ToString(workspace), [&](JsonWriter& writer) { entry.Write(writer); });
+            workspaces.SetWith(ids[i].name.ToStringView(), [&](JsonWriter& writer) { entry.Write(writer); });
         }
         JsonMemberMap content = _extra;
         SetValue(content, kVersionKey, kFileVersion);
-        SetValue(content, kActiveKey, EnumUtils<EditorWorkspace>::ToString(_active));
+        SetValue(content, kActiveKey, _active.name.ToStringView());
         content.SetWith(kWorkspacesKey, [&](JsonWriter& writer) { workspaces.Write(writer); });
 
         const std::expected<void, String> written = WriteEditorJsonFile(_directory / kWorkspacesFileName, content, _unreadable, &_copyDue);
@@ -253,13 +162,17 @@ namespace BECore {
         return true;
     }
 
-    const WorkspaceState* Workspaces::FindStored(EditorWorkspace workspace) const {
-        const Optional<WorkspaceState>& state = RecordOf(workspace).state;
+    const WorkspaceState* Workspaces::FindStored(WorkspaceId workspace) const {
+        const Optional<size_t> index = _catalog.FindIndex(workspace);
+        if (!index) {
+            return nullptr;
+        }
+        const Optional<WorkspaceState>& state = _records[*index].state;
         return state ? &*state : nullptr;
     }
 
-    Optional<WorkspaceState> Workspaces::SwitchTo(EditorWorkspace target, const WorkspaceState* shown) {
-        if (target == _active) {
+    Optional<WorkspaceState> Workspaces::SwitchTo(WorkspaceId target, const WorkspaceState* shown) {
+        if (target == _active || !_catalog.FindIndex(target)) {
             return std::nullopt;
         }
         if (!_pending && shown != nullptr) {
@@ -276,9 +189,9 @@ namespace BECore {
     }
 
     WorkspaceState Workspaces::Reset() {
-        RecordOf(_active).state.reset();
+        ActiveRecord().state.reset();
         _pending = true;
-        return MakeReadyState(_active);
+        return _catalog.MakeReadyState(_active);
     }
 
     void Workspaces::LoadLayout(StringView text) {
@@ -314,25 +227,29 @@ namespace BECore {
         return true;
     }
 
+    Workspaces::Record& Workspaces::ActiveRecord() {
+        return _records[_catalog.FindIndex(_active).value_or(0)];
+    }
+
     WorkspaceState& Workspaces::ActiveState() {
-        Optional<WorkspaceState>& state = RecordOf(_active).state;
+        Optional<WorkspaceState>& state = ActiveRecord().state;
         if (!state) {
             state.emplace();
         }
         return *state;
     }
 
-    WorkspaceState Workspaces::Answer(EditorWorkspace workspace) const {
+    WorkspaceState Workspaces::Answer(WorkspaceId workspace) const {
         const WorkspaceState* const stored = FindStored(workspace);
         if (stored != nullptr && !stored->layout.empty()) {
             // ImGui drops the dock tree before it reads one, so such a text must never reach it
             if (!LooksLikeLayoutText(StringView(stored->layout))) {
-                LOG_WARNING("Editor: the stored layout of the workspace {} has no dock tree; the ready one is used", EnumUtils<EditorWorkspace>::ToString(workspace));
-                return MakeReadyState(workspace);
+                LOG_WARNING("Editor: the stored layout of the workspace {} has no dock tree; the ready one is used", workspace.name.ToStringView());
+                return _catalog.MakeReadyState(workspace);
             }
             return WorkspaceState{MigrateLegacyWindowNames(StringView(stored->layout)), stored->open};
         }
-        WorkspaceState state = MakeReadyState(workspace);
+        WorkspaceState state = _catalog.MakeReadyState(workspace);
         if (stored != nullptr) {
             for (const auto& [panel, open] : stored->open) {
                 state.open[panel] = open;

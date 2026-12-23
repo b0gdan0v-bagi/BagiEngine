@@ -18,7 +18,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool canSetSpeed = false;
         BE_REFLECT_FIELD double speed = 1.0;         // game seconds per real second; a double, as the numbers of an asset's condition are
         BE_REFLECT_FIELD bool hasWorkspace = false;  // false disables the workspace buttons
-        BE_REFLECT_FIELD EditorWorkspace workspace = EditorWorkspace::Scene;
+        BE_REFLECT_FIELD PoolString workspace = EnumUtils<EditorWorkspace>::ToPoolString(EditorWorkspace::Scene);
     };
 
     /**

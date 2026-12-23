@@ -15,9 +15,11 @@ namespace BECore {
         if (host == nullptr) {
             return;
         }
-        const Optional<EditorWorkspace> workspace = host->GetActiveWorkspace();
+        const Optional<WorkspaceId> workspace = host->GetActiveWorkspace();
         _view.hasWorkspace = workspace.has_value();
-        _view.workspace = workspace.value_or(EditorWorkspace::Scene);
+        if (workspace) {
+            _view.workspace = workspace->name;
+        }
         const EditorPlayModel* play = host->GetPlayModel();
         if (play == nullptr) {
             return;
