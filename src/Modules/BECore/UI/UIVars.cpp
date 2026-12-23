@@ -1,6 +1,7 @@
 #include "UIVars.h"
 
 #include <BECore/UI/UIValueText.h>
+#include <EASTL/sort.h>
 
 namespace BECore {
 
@@ -25,6 +26,16 @@ namespace BECore {
 
     bool UIVars::Has(PoolString name) const {
         return _values.find(name) != _values.end();
+    }
+
+    Vector<PoolString> UIVars::GetSortedNames() const {
+        Vector<PoolString> names;
+        names.reserve(_values.size());
+        for (const auto& [name, value] : _values) {
+            names.push_back(name);
+        }
+        eastl::sort(names.begin(), names.end(), [](PoolString left, PoolString right) { return left.ToStringView() < right.ToStringView(); });
+        return names;
     }
 
     uint32_t UIVars::CountUnder(PoolString name) const {

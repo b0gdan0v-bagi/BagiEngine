@@ -26,4 +26,14 @@
       <node name="root" />
     </scene>
   </scenes>
+  <clock totalTime="12.5" frameCount="750" accumulator="0.005" fixedDeltaTime="0.016666666666666666" timeScale="2" />
+  <uiVars>
+    <var name="coins" value="120" />
+    <var name="title" value="Level &lt;1>&#10;" />
+  </uiVars>
+  <uiWindows>
+    <open window="shop" fromQueue="false" />
+    <open window="reward" fromQueue="true" />
+    <queued window="reward" value="gold" />
+  </uiWindows>
 </stateDump>

@@ -1,10 +1,8 @@
 #include "SceneDump.h"
 
 #include <BECore/Dump/StateDumpFile.h>
-#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/ReflectedEditState.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/StrictText.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -456,24 +454,6 @@ namespace BECore {
             scenes.SetActiveScene(_activeScene);
         }
         return complete;
-    }
-
-    std::expected<void, StateDumpError> LoadSceneDump(const StateDump& dump, PlaySession& session) {
-        const auto read = SceneDump::Read(dump.body);
-        if (!read) {
-            return std::unexpected(read.error());
-        }
-        const SceneManager* const scenes = CoreManager::FindSceneManager();
-        if (scenes == nullptr) {
-            return RefuseStateDump("no scenes are loaded to take the dump");
-        }
-        if (auto checked = read->CheckLoaded(*scenes); !checked) {
-            return checked;
-        }
-        if (!session.RestartRunWith([&read](SceneManager& live) { return read->Apply(live); })) {
-            return RefuseStateDump("nothing is playing to take the dump");
-        }
-        return {};
     }
 
 }  // namespace BECore

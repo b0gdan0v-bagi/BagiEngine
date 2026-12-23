@@ -1,5 +1,6 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Dump/RunDump.h>
 #include <BECore/Dump/SceneDump.h>
 #include <BECore/Dump/StateDumpFile.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -32,9 +33,16 @@ namespace BECore::Fuzz {
                 CheckRefusal(dump.error());
                 return;
             }
+            // Both readers see every dump, so a fault in one part does not hide the other from the fuzzer
             const auto scenes = SceneDump::Read(dump->body);
+            const auto run = RunDump::Read(dump->body);
             if (!scenes) {
                 CheckRefusal(scenes.error());
+            }
+            if (!run) {
+                CheckRefusal(run.error());
+            }
+            if (!scenes || !run) {
                 return;
             }
 
@@ -45,6 +53,7 @@ namespace BECore::Fuzz {
             FUZZ_CHECK(again.has_value());
             FUZZ_CHECK(again->unsaved.size() == dump->unsaved.size());
             FUZZ_CHECK(SceneDump::Read(again->body).has_value());
+            FUZZ_CHECK(RunDump::Read(again->body).has_value());
         }
 
     }  // namespace

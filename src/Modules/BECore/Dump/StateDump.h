@@ -28,6 +28,11 @@ namespace BECore {
     /// The part of the body that holds the scenes (Dump/SceneDump.h)
     inline constexpr const char* kStateDumpScenesPart = "scenes";
 
+    /// The parts of the run that no node holds (Dump/RunDump.h)
+    inline constexpr const char* kStateDumpClockPart = "clock";
+    inline constexpr const char* kStateDumpVarsPart = "uiVars";
+    inline constexpr const char* kStateDumpWindowsPart = "uiWindows";
+
     CORE_ENUM(StateDumpErrorKind, uint8_t,
               VersionMismatch,  ///< another format, engine version, content version or app
               Invalid,          ///< not a dump, or one that says something this build cannot take whole

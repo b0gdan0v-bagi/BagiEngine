@@ -8,9 +8,11 @@ A dump is a file of one moment of a running app, for a person or an agent to ret
 |------|-------|
 | `StateDump.h` | `StateDump` (app, unsaved rows, `body` with one element per part), `StateDumpError` and its kinds, the format version, the caps, the extension |
 | `StateDumpFile.{h,cpp}` | the writer and the reader: the envelope, the only code that knows the file |
-| `SceneDump.{h,cpp}` | the `<scenes>` part: capture, the detached read (`SceneDump`) and `LoadSceneDump()` over the live scenes |
+| `SceneDump.{h,cpp}` | the `<scenes>` part: capture and the detached read (`SceneDump`) with its apply over the live scenes |
+| `RunDump.{h,cpp}` | the `<clock>`, `<uiVars>` and `<uiWindows>` parts, the same way (`RunDump`) |
+| `AppDump.{h,cpp}` | `CaptureStateDump()` and `LoadStateDump()`: all parts together and the rows of what is not saved |
 
-Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
+Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
 
 ## The file
 
@@ -28,10 +30,20 @@ Nothing: the file may be edited or damaged. The size is checked before the file 
 
 Every loaded scene from its root node down, generated nodes included and those pending removal left out: each node in the form of a scene file, with every component field (the ones a file does not keep too) and, as `run-*` attributes, what no file holds (generated, visible, draw key, editor flags).
 
-**A load** reads every node detached first and refuses the whole dump, the live app untouched, on any reader error, an unknown type or a scene that is not loaded. A bare `IComponent` is not an unknown type: it is what a content load makes of one, so it is in the dumps of a running app. Then it is a restart of the run (`Edit/CLAUDE.md`, "Play session"):
+**A load** reads every part first, every node detached, and refuses the whole dump, the live app untouched, on any reader error, an unknown type or a scene that is not loaded. A bare `IComponent` is not an unknown type: it is what a content load makes of one, so it is in the dumps of a running app. Then it is a restart of the run (`Edit/CLAUDE.md`, "Play session"):
 
 - The top-level nodes of the dumped scenes go and the authored ones come from the dump, so components are attached and make their own nodes as at a start.
 - A generated node is **matched**, among the children of one parent, by name, class and ordinal: the node a component has just made takes the dumped values in place, so the pointer its maker holds stays good. One with no match is removed, a dumped one with no match is inserted, and siblings end in the order of the dump.
 - On a matched node a component is written only where its text differs, field by field, with `OnPropertyWritten`; components are added and removed until the node has the dumped ones.
 
 **What does not come back:** runtime ids (a load gives new ones), the own fields of a `Scene`, state held outside reflected fields and the run values above, pointers into the removed objects, and canvas elements that code made or a `source` file holds. A field whose `load` of an empty value keeps what is there (an `Optional`) is not cleared on a matched node. A loaded scene the dump does not have is left as it is.
+
+## Clock, variables and windows
+
+- **Clock** (`Time::State`): total time, frame count, the fixed-step remainder and step, the time scale. It is set **before** the scenes are applied, so a component that reads the time when attached reads that of the dump, and the frame in progress reads no delta and no fixed step. The frame count goes back with the rest: its readers (the control API's clock, the gaps of a recording) only report it or take differences, and nothing needs it to only grow. The reader bounds the step, so an edited file cannot make a frame run without end.
+- **`UIVars` and `UIWindows`** are cleared and set **after** the restart, so what was written on the way (a component that is attached, a `ScenesRestoredEvent` handler) does not stay. No window events: the layers read the model.
+- **The pause** is not in the dump: a load leaves it, pending steps included, as it was.
+
+## What is not saved
+
+`CaptureStateDump()` names it in `<unsaved>`: a row with a count for what runs now (tweens, sounds and music, delayed tasks) and a standing row for each kind of state no dump holds (`kStandingUnsaved` in `AppDump.cpp`), whether or not the app has any. A new part that saves one of them removes or narrows its row.

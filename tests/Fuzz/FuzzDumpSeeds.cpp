@@ -21,6 +21,11 @@ namespace BECore::Fuzz {
   </children>
 </node></scene></scenes>)";
 
+        /// The parts of the run: a clock in the middle of a fixed step, variables, open windows and a queue
+        constexpr StringView kRunBody = R"(<clock totalTime="12.5" frameCount="750" accumulator="0.005" fixedDeltaTime="0.016666666666666666" timeScale="2"/>
+<uiVars><var name="coins" value="120"/><var name="title" value="Level &lt;1&gt;&#10;"/></uiVars>
+<uiWindows><open window="shop" fromQueue="false"/><open window="reward" fromQueue="true"/><queued window="reward" value="gold"/></uiWindows>)";
+
         /// Generated nodes below generated nodes, siblings of one name among them, and a second scene
         constexpr StringView kGeneratedBody = R"(<scenes active="Hud"><scene name="Main"><node name="root">
   <children>
@@ -36,12 +41,13 @@ namespace BECore::Fuzz {
   </children>
 </node></scene><scene name="Hud"><node name="root"/></scene></scenes>)";
 
-        /// The dump the engine's writer makes of @p body, with the stamps of the build replaced by the tokens, so a release changes no seed
-        String DumpText(StringView body) {
+        /// The dump the engine's writer makes of @p scenes and kRunBody, with the stamps of the build replaced by the tokens, so a release changes no seed
+        String DumpText(StringView scenes) {
             StateDump dump;
             dump.app = kFuzzDumpApp;
             dump.unsaved.push_back({"physics velocities", "the dump holds what reflected fields hold"});
-            FUZZ_CHECK(dump.body.load_buffer(body.data(), body.size()));
+            const String body = Format("{}{}", scenes, kRunBody);
+            FUZZ_CHECK(dump.body.load_buffer(body.data(), body.size(), pugi::parse_default | pugi::parse_fragment));
             const auto written = SerializeStateDump(dump);
             FUZZ_CHECK(written.has_value());
 

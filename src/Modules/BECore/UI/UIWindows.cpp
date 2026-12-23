@@ -54,6 +54,15 @@ namespace BECore {
         ++_version;
     }
 
+    void UIWindows::Restore(Span<const UIOpenWindow> stack, Span<const UIQueuedWindow> queue) {
+        Clear();
+        for (const UIOpenWindow& open : stack) {
+            _stack.push_back({open.window, ++_serial, open.fromQueue});
+        }
+        _queue.assign(queue.begin(), queue.end());
+        ++_version;
+    }
+
     const UIOpenWindow* UIWindows::Find(PoolString window) const {
         const auto found = eastl::find_if(_stack.begin(), _stack.end(), [window](const UIOpenWindow& open) { return open.window == window; });
         return found != _stack.end() ? &*found : nullptr;

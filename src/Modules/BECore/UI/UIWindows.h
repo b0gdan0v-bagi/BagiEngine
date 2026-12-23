@@ -45,6 +45,13 @@ namespace BECore {
         /// Closes every window and empties the queue, with no events, and drops those not delivered yet: a reset that no handler answers by opening again
         void Clear();
 
+        /**
+         * @brief Clear(), then the windows are as @p stack (the top one last) and @p queue say, with no events: for a state that was kept
+         *
+         * Every window of @p stack counts as opened anew, its serial is not taken. @p stack has each window once and no empty id, @p queue no empty id.
+         */
+        void Restore(Span<const UIOpenWindow> stack, Span<const UIQueuedWindow> queue);
+
         /// The open windows, the top one last
         [[nodiscard]] Span<const UIOpenWindow> GetStack() const {
             return {_stack.data(), _stack.size()};

@@ -10,7 +10,6 @@
 
 namespace BECore {
 
-    class PlaySession;
     class Scene;
     class SceneManager;
 
@@ -34,7 +33,7 @@ namespace BECore {
          * @brief Replaces what the dumped scenes of @p scenes hold and activates the scene that was active
          *
          * The nodes die here unless somebody holds them, so whoever keeps a pointer into these scenes drops it first. Not to be called while a scene
-         * updates or draws. LoadSceneDump() does both.
+         * updates or draws. LoadStateDump() (Dump/AppDump.h) does both.
          *
          * @return false when a node did not come back or a scene is not loaded: each is one LOG_ERROR and the rest is loaded
          */
@@ -66,12 +65,5 @@ namespace BECore {
         Vector<KeptScene> _scenes;
         PoolString _activeScene;
     };
-
-    /**
-     * @brief Loads the scenes of @p dump over the loaded ones as a restart of the run of @p session
-     *
-     * An error leaves the live app untouched. Called between the parts of a frame, as PlaySession::Stop().
-     */
-    [[nodiscard]] std::expected<void, StateDumpError> LoadSceneDump(const StateDump& dump, PlaySession& session);
 
 }  // namespace BECore

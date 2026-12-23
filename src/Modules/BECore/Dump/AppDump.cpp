@@ -1,0 +1,101 @@
+#include "AppDump.h"
+
+#include <BECore/Animation/TweenManager.h>
+#include <BECore/Audio/AudioManager.h>
+#include <BECore/Dump/RunDump.h>
+#include <BECore/Dump/SceneDump.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Time/PlayPause.h>
+#include <TaskSystem/TaskManager.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// What no dump holds, whatever the app does: a row is written whether or not the app has any of it
+        struct Standing {
+            StringView what;
+            StringView why;
+        };
+
+        constexpr Standing kStandingUnsaved[] = {
+            {"physics velocities and solver state", "a load makes the bodies anew from their components"},
+            {"script state", "scripts start again, and what `start` spawns is made a second time"},
+            {"script globals and bagi.store", "a dump holds nodes, not what a script or the store keeps"},
+            {"random generators", "no generator is saved, so what is drawn after a load differs"},
+            {"component state outside reflected fields", "only reflected fields are kept, so positions of animations and particles start over"},
+            {"the app's own state", "nothing asks the app for what it holds outside its nodes"},
+            {"held input", "by design: a load releases what is held"},
+            {"canvas elements made by code or from a source file", "a dump holds them only as the component's fields do"},
+        };
+
+        void Add(Vector<StateDumpUnsaved>& rows, StringView what, String why) {
+            rows.push_back({String(what.data(), what.size()), eastl::move(why)});
+        }
+
+        void AppendUnsaved(Vector<StateDumpUnsaved>& rows) {
+            if (const size_t tweens = CoreManager::GetTweens().GetActiveCount(); tweens > 0) {
+                Add(rows, "tweens", Format("by design: a load ends the {} that run", tweens));
+            }
+            const AudioManager& audio = CoreManager::GetAudio();
+            const uint32_t sounds = audio.GetPlayingCount();
+            const bool music = audio.GetMusicState().playing;
+            if (sounds > 0 || music) {
+                Add(rows, "sounds and music", Format("a load stops what plays: sounds {}, music {}", sounds, music ? 1 : 0));
+            }
+            if (const TaskScheduler* scheduler = CoreManager::GetTaskManager().GetScheduler()) {
+                if (const size_t delayed = scheduler->GetDelayedTaskCount(); delayed > 0) {
+                    Add(rows, "delayed tasks", Format("by design: {} wait, and those whose owner a load leaves alive keep running", delayed));
+                }
+            }
+            for (const Standing& row : kStandingUnsaved) {
+                Add(rows, row.what, String(row.why.data(), row.why.size()));
+            }
+        }
+
+    }  // namespace
+
+    StateDump CaptureStateDump(StringView app, const SceneManager& scenes) {
+        StateDump dump;
+        dump.app.assign(app.data(), app.size());
+        AppendSceneDump(dump.body, scenes);
+        AppendRunDump(dump.body);
+        AppendUnsaved(dump.unsaved);
+        return dump;
+    }
+
+    std::expected<void, StateDumpError> LoadStateDump(const StateDump& dump, PlaySession& session) {
+        const auto scenes = SceneDump::Read(dump.body);
+        if (!scenes) {
+            return std::unexpected(scenes.error());
+        }
+        const auto run = RunDump::Read(dump.body);
+        if (!run) {
+            return std::unexpected(run.error());
+        }
+        const SceneManager* const loaded = CoreManager::FindSceneManager();
+        if (loaded == nullptr) {
+            return RefuseStateDump("no scenes are loaded to take the dump");
+        }
+        if (auto checked = scenes->CheckLoaded(*loaded); !checked) {
+            return checked;
+        }
+
+        // A restart releases the pause; the whole of it, so that steps asked for stay asked for
+        PlayPause& pause = CoreManager::GetPause();
+        const PlayPause before = pause;
+        const bool restarted = session.RestartRunWith([&](SceneManager& live) {
+            run->ApplyClock();
+            return scenes->Apply(live);
+        });
+        if (!restarted) {
+            return RefuseStateDump("nothing is playing to take the dump");
+        }
+        run->ApplyUi();
+        pause = before;
+        return {};
+    }
+
+}  // namespace BECore

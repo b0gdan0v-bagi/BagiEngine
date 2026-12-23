@@ -1,5 +1,7 @@
 // The scenes of a state dump: what a load brings back, the nodes made at run time included, and that a dump it cannot take whole changes nothing (Dump/SceneDump).
 
+#include <BECore/Dump/AppDump.h>
+#include <BECore/Dump/RunDump.h>
 #include <BECore/Dump/SceneDump.h>
 #include <BECore/Dump/StateDumpFile.h>
 #include <BECore/Edit/PlayEvents.h>
@@ -98,10 +100,7 @@ namespace BECore::Tests {
 
         /// The dump of the scenes as the text of a file
         String Dump() {
-            StateDump dump;
-            dump.app = "TestApp";
-            AppendSceneDump(dump.body, *_manager);
-            const auto text = SerializeStateDump(dump);
+            const auto text = SerializeStateDump(CaptureStateDump("TestApp", *_manager));
             EXPECT_TRUE(text.has_value());
             return text.value_or(String{});
         }
@@ -111,7 +110,7 @@ namespace BECore::Tests {
             if (!dump) {
                 return std::unexpected(dump.error());
             }
-            return LoadSceneDump(*dump, _session);
+            return LoadStateDump(*dump, _session);
         }
 
         void Load(const String& text) {
@@ -331,6 +330,8 @@ namespace BECore::Tests {
             ASSERT_TRUE(dump.has_value()) << seed.name.c_str() << ": " << dump.error().detail.c_str();
             const auto scenes = SceneDump::Read(dump->body);
             EXPECT_TRUE(scenes.has_value()) << seed.name.c_str() << ": " << scenes.error().detail.c_str();
+            const auto run = RunDump::Read(dump->body);
+            EXPECT_TRUE(run.has_value()) << seed.name.c_str() << ": " << run.error().detail.c_str();
             ++read;
         }
         EXPECT_GT(read, 0u);
