@@ -45,6 +45,7 @@ namespace BECore::Tests {
     </element>
     <element type="PanelCombo" id="byIndex" bind="p.count" items="p.names"/>
     <element type="PanelCombo" id="byText" bind="p.title" items="p.names"/>
+    <element type="PanelCombo" id="byName" bind="p.mode" items="p.names"/>
     <element type="PanelCombo" id="rowText" bind="p.title" items="p.rows" itemField="path" separatorField="done"/>
     <element type="PanelCombo" id="rowEnabled" bind="p.title" items="p.rows" itemField="path" enableField="done"/>
     <element type="PanelText" id="status" bind="p.title"/>
@@ -338,6 +339,14 @@ namespace BECore::Tests {
         EXPECT_EQ(Set("byText", PanelValue::OfText("z")), PanelWriteStatus::Ok);
         EXPECT_EQ(probe.title, "z");
         EXPECT_EQ(ReadText("byText"), "z");
+    }
+
+    TEST_F(PanelControlSurfaceTest, AListComboOverAnEnumWritesTheEnumeratorTheRowNames) {
+        probe.names = {"Failed", "nowhere"};
+        EXPECT_EQ(Set("byName", PanelValue::OfText("Failed")), PanelWriteStatus::Ok);
+        EXPECT_EQ(probe.mode, PanelProbeMode::Failed);
+        EXPECT_EQ(Set("byName", PanelValue::OfText("nowhere")), PanelWriteStatus::BadValue) << "a row that names no enumerator";
+        EXPECT_EQ(probe.mode, PanelProbeMode::Failed);
     }
 
     TEST_F(PanelControlSurfaceTest, AListComboNeverTakesASeparatorOrADisabledRow) {

@@ -460,15 +460,23 @@ namespace BECore {
         _result = &result;
         _slots = slots != nullptr ? slots : (PanelSlots::IsInstanceCreated() ? &PanelSlots::GetInstance() : nullptr);
         DrawElements(_elements);
-        _outsideWrite.clear();
+        _outsideWrites.clear();
         _sources = nullptr;
         _result = nullptr;
         _slots = nullptr;
     }
 
+    void PanelInterpreter::NoteOutsideWrite(StringView bind) {
+        // A panel whose window is not drawn keeps its notes, so a bind is kept once
+        if (eastl::find(_outsideWrites.begin(), _outsideWrites.end(), bind) == _outsideWrites.end()) {
+            _outsideWrites.emplace_back(bind.data(), bind.size());
+        }
+    }
+
     void PanelInterpreter::DrawElements(const Vector<PreparedElement>& elements) {
         for (const PreparedElement& prepared : elements) {
-            if (IsVisible(prepared)) {
+            // A hidden popup is walked too: only its own walk takes it off ImGui's stack
+            if (prepared.kind == PreparedKind::Popup || IsVisible(prepared)) {
                 DrawElement(prepared);
             }
         }
@@ -651,6 +659,10 @@ namespace BECore {
         bool first = true;
         for (const PreparedElement& child : prepared.children) {
             if (!IsVisible(child)) {
+                // As in `DrawElements`, and it takes no place in the line
+                if (child.kind == PreparedKind::Popup) {
+                    DrawElement(child);
+                }
                 continue;
             }
             if (!first) {
@@ -679,7 +691,7 @@ namespace BECore {
 
     void PanelInterpreter::DrawPopup(const PreparedElement& prepared) {
         const PanelPopup& popup = *prepared.element->Cast<PanelPopup>();
-        const bool wanted = prepared.open.state != PreparedBindingState::Empty && ReadCondition(prepared.open, false);
+        const bool wanted = IsVisible(prepared) && prepared.open.state != PreparedBindingState::Empty && ReadCondition(prepared.open, false);
         _label.assign(popup.title.c_str(), popup.title.size());
         _label.append(kIdSuffix);
         _label.append(popup.id);
@@ -1024,7 +1036,7 @@ namespace BECore {
         if (input.focus && ImGui::IsWindowAppearing()) {
             ImGui::SetKeyboardFocusHere();
         }
-        if (StringView(_outsideWrite) == StringView(input.bind)) {
+        if (eastl::find(_outsideWrites.begin(), _outsideWrites.end(), input.bind) != _outsideWrites.end()) {
             if (ImGuiInputTextState* const state = ImGui::GetInputTextState(ImGui::GetID(_label.c_str()))) {
                 state->ReloadUserBufAndKeepSelection();
             }

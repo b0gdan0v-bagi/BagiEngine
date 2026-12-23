@@ -247,11 +247,26 @@ namespace BECore {
             RowTooltip(StringView{}, prepared.items.binding, row, combo.tooltipField);
             ImGui::EndDisabled();
             if (picked) {
-                static_cast<void>(byIndex ? _writer.WriteNumber(*_sources, prepared.bind.binding, static_cast<double>(row)) : _writer.WriteText(*_sources, prepared.bind.binding, item));
+                if (byIndex) {
+                    static_cast<void>(_writer.WriteNumber(*_sources, prepared.bind.binding, static_cast<double>(row)));
+                } else if (_writer.WriteText(*_sources, prepared.bind.binding, item) == PanelReadStatus::WrongType) {
+                    WriteEnumName(prepared.bind.binding, item);
+                }
             }
             ImGui::PopID();
         }
         ImGui::EndCombo();
+    }
+
+    void PanelInterpreter::WriteEnumName(const PanelBinding& binding, StringView name) {
+        Span<const StringView> names;
+        if (_reader.EnumNames(*_sources, binding, names) != PanelReadStatus::Ok) {
+            return;
+        }
+        const auto found = eastl::find(names.begin(), names.end(), name);
+        if (found != names.end()) {
+            static_cast<void>(_writer.WriteEnumIndex(*_sources, binding, static_cast<size_t>(found - names.begin())));
+        }
     }
 
     void PanelInterpreter::DrawNumber(const PreparedElement& prepared) {

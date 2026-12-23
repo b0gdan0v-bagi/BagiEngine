@@ -549,7 +549,12 @@ namespace BECore {
             if (RowFlag(info, sources, row, info.separatorField, false) || !RowFlag(info, sources, row, info.enableField, true)) {
                 continue;
             }
-            return Result(byIndex ? _writer.WriteNumber(sources, info.bind, static_cast<double>(row)) : _writer.WriteText(sources, info.bind, text));
+            if (byIndex) {
+                return Result(_writer.WriteNumber(sources, info.bind, static_cast<double>(row)));
+            }
+            const PanelReadStatus status = _writer.WriteText(sources, info.bind, text);
+            // An enum reads as its name but takes only an index
+            return status == PanelReadStatus::WrongType ? WriteEnumName(info, sources, text) : Result(status);
         }
         return {PanelWriteStatus::BadValue, PanelReadStatus::Ok};
     }
