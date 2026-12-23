@@ -6,11 +6,11 @@ Reads what the `Telemetry` of apps sent to their receiver (the three reading cal
 |---------|------|
 | `telemetry.py download [--url U] [--mirror DIR]` | makes the mirror hold what the receiver lists |
 | `telemetry.py report [--url U] [--mirror DIR]` | writes `<mirror>/report/` from the mirror; no token, no request |
-| `telemetry.py pull [--url U] [--mirror DIR]` | both |
+| `telemetry.py pull [--url U] [--mirror DIR]` | both; the report is written also when the download failed |
 | `telemetry.py file-crashes --area A [--dry-run] [--limit N] [--url U] [--mirror DIR]` | files a todo entry for each new crash group of the mirror ("Crash groups") |
 | `telemetry.py keep-symbols BINARY --target NAME` | puts what the binary's stacks are read by into the store ("Symbols") |
 
-Exit 0: done. 1: the receiver could not be read whole (`pull` still reports what it has), a binary gave no symbols to keep, or the todo store refused. 2: a setting is missing or unusable.
+Exit 0: done. 1: the receiver could not be read whole (`pull` still reports what the mirror holds), a binary gave no symbols to keep, or the todo store refused. 2: a setting is missing or unusable.
 
 ## Settings
 
@@ -30,7 +30,7 @@ Both are read from the environment, else from `.env` of the current folder. A re
 | Path | What |
 |------|------|
 | `.bagi-telemetry-mirror` | the address the folder mirrors. A folder that has files but not this one, or mirrors another address, is refused: nothing is removed anywhere else |
-| `streams/<stream>/<index>.jsonl`, `.bin`, `.json` | a piece, by its exact `Content-Type`; fetched once |
+| `streams/<stream>/<index>.jsonl`, `.bin`, `.json` | a piece, by its exact `Content-Type`; fetched once, one that failed by a later run; several failed requests in a row end a download |
 | `report/` | what was made of the pieces; removed whenever a piece is |
 
 **The mirror follows the receiver:** what is no longer listed (the retention, a deletion request) is removed, so the retention and a deletion hold for the copy too. Only a listing that was read whole and has no damaged entry removes anything. A copy made of the mirror by hand is nobody's to clean.
@@ -73,15 +73,14 @@ One group is one `TelemetryCrash` key, the part that stays from build to build:
 
 | Crash | Key, after the app and the kind |
 |-------|--------------------------------|
-| `signal`, `exception`, a page's `error`, `rejection`, `abort` | the signal or code (a page's: the name of the error) and the first five named frames after the handler's, the raise's and the abort's own: names alone, no address, offset or line. A page's wasm frames alone where it has any: its script is minified |
+| `signal`, `exception`, a page's `error`, `rejection`, `abort` | the signal or code (a page's: the name of the error) and the first five named frames after the handler's, the raise's and the abort's own: names alone, no address, offset or line. A page's wasm frames alone: its script is minified, so without any such frame the message with numbers replaced is keyed instead |
 | `assert`, `fatal` | the source file and the expression (without one, the message with numbers replaced), not the line |
 | no stack (Android) | the reason with numbers replaced, and the platform |
 
 The `SIGTRAP` or breakpoint exception a failed assertion ends in is counted with that assertion. **A group whose frames of the app have no names is reported with what is missing and never filed:** bare addresses differ in every build and would give an entry each.
 
-`file-crashes` files `crash-<app>-<10 hex of the key>` through `tools/todo/todo.py --actor telemetry`. A group counts as filed while an entry of its id exists, whatever its status, so a crash that returns after its fix shows in the report alone. The entry is **`deferred`**: its text comes from whoever holds a build's write key, so no loop takes it before the owner has looked. It holds the kind, reason, stack, builds, counts and dates in a block marked as a client's data, and never log lines, feedback text, install or stream ids.
+`file-crashes` files `crash-<app>-<10 hex of the key>` through `tools/todo/todo.py --actor telemetry`. A group counts as filed while an entry of its id exists, whatever its status, so a crash that returns after its fix shows in the report alone. The entry is **`deferred`**: its text comes from whoever holds a build's write key, so no loop takes it before the owner has looked. An entry the store refuses to add (one the token may not see) is said at the end, exit 1, and the others are filed. It holds the kind, reason, stack, builds, counts and dates in a block marked as a client's data, and never log lines, feedback text, install or stream ids.
 
 ## An app that already keeps match logs
 
 For an app that posts match logs to its own store (`/matches/`, `tools/web/CLAUDE.md`, "Match logs"; Mahjong does): what a hand, a level and a hint say become declared events (`docs/guide/telemetry.md`, "Your own events"), and a whole match log that has to stay goes as an attachment that a record names. That puts it under the consent and the retention of the channel, and it reaches a desktop and a phone too. The match store can stay until the app has moved.
-

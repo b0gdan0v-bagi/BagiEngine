@@ -23,6 +23,8 @@ PIECE_NAME = re.compile(r"(0|[1-9][0-9]{0,9})\.(?:jsonl|bin|json)")
 # The limit of a post (RECEIVER.md)
 MAX_PIECE_BYTES = 1024 * 1024
 MAX_LISTING_BYTES = 16 * 1024 * 1024
+# A receiver that is down is not asked for every piece it listed
+MAX_FAILURES_IN_A_ROW = 5
 SOCKET_TIMEOUT_SECONDS = 30
 # One request as a whole: a body that trickles in passes every socket timeout
 REQUEST_SECONDS = 120
@@ -48,7 +50,7 @@ class ReceiverError(Exception):
 
 
 class PieceError(ReceiverError):
-    """One piece cannot be kept; the others can."""
+    """The receiver answered for a piece with what cannot be kept."""
 
 
 @dataclass(frozen=True)
@@ -280,13 +282,15 @@ class Downloaded:
 
 
 def download(receiver: Receiver, mirror: Mirror) -> Downloaded:
-    """Makes the mirror hold what the receiver lists. A listing that could not be read, or has a damaged entry, removes nothing."""
+    """Makes the mirror hold what the receiver lists. A listing that could not be read, or has a damaged entry, removes nothing.
+    A piece that fails is left for a later run, and after `MAX_FAILURES_IN_A_ROW` failed requests so are the rest."""
     listing = receiver.listing()
     result = Downloaded()
     if listing.damaged:
         result.failures.append(f"the listing has {listing.damaged} damaged entries: nothing was removed from the mirror")
     else:
         result.removed = mirror.keep_only(listing.streams)
+    failed_in_a_row = 0
     for stream, indexes in sorted(listing.streams.items()):
         present = mirror.pieces(stream)
         for index in sorted(indexes):
@@ -297,7 +301,16 @@ def download(receiver: Receiver, mirror: Mirror) -> Downloaded:
                 piece = receiver.piece(stream, index)
             except PieceError as error:
                 result.failures.append(str(error))
+                failed_in_a_row = 0
                 continue
+            except ReceiverError as error:
+                result.failures.append(str(error))
+                failed_in_a_row += 1
+                if failed_in_a_row < MAX_FAILURES_IN_A_ROW:
+                    continue
+                result.failures.append(f"{failed_in_a_row} requests in a row failed: the other pieces are left for a later run")
+                return result
+            failed_in_a_row = 0
             if piece is None:
                 result.gone += 1
                 continue

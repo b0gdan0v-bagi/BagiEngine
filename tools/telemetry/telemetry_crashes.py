@@ -1,7 +1,8 @@
 """Crash records as groups with readable stacks, and a todo entry for a group that has none (`tools/telemetry/CLAUDE.md`,
 "Crash groups"). The stacks are those of `TelemetryCrashPlatform*.cpp` and, for a page, of `web/shell.html`.
 
-Every text of a record is a client's: it reaches no path, command line or Markdown structure unchecked."""
+Every text of a record is a client's: it reaches no path, command line or Markdown structure unchecked, and no pattern at full
+length."""
 
 import hashlib
 import json
@@ -33,6 +34,11 @@ ASSERT_KINDS = ("assert", "fatal")
 KEY_FRAMES = 5
 MAX_SHOWN_FRAMES = 20
 MAX_FRAMES = 128
+# A stack has lines that are no frames, a browser's message among them
+MAX_STACK_LINES = 2 * MAX_FRAMES
+# A client's text is cut to these before a pattern reads it: a piece is large, and a search's cost can grow with its square
+MAX_LINE_CHARS = 4096
+MAX_FIELD_CHARS = 1000
 MAX_TEXT_CHARS = 300
 MAX_TITLE_CHARS = 120
 MAX_SHOWN_BUILDS = 10
@@ -47,8 +53,10 @@ _RAISE_AND_ABORT = ("__pthread_kill", "pthread_kill", "__pthread_kill_implementa
 _PAGE_OWN = ("keep", "onAbort", "abort", "_abort", "abort_js", "_abort_js", "__abort_js", "___assert_fail", "__assert_fail",
              "__assert_fail_js")
 
-_MAC_FRAME = re.compile(r"^\s*\d+\s+(.*?)\s+0x([0-9a-fA-F]{1,16})\s+(.*?)(?: \+ \d+)?$")
-_LINUX_FRAME = re.compile(r"^(.*?)(?:\(([^()]*?)(?:\+0x[0-9a-fA-F]+)?\))?\s*\[0x([0-9a-fA-F]{1,16})\]$")
+# In the frame and address patterns no run of characters can be shared between two parts, or be entered in its middle: a failing
+# search would otherwise try every split of it
+_MAC_FRAME = re.compile(r"^\s*\d+\s+(\S.*?)(?<!\s)\s+0x([0-9a-fA-F]{1,16})\s+(?!\s)(.*?)(?: \+ \d+)?$", re.DOTALL)
+_LINUX_FRAME = re.compile(r"^(.*?)(?:\(([^()]*?)(?:\+0x[0-9a-fA-F]+)?\))?(?<!\s)\s*\[0x([0-9a-fA-F]{1,16})\]$")
 _WINDOWS_FRAME = re.compile(r"^0x([0-9a-fA-F]{1,16})$")
 _WASM_FUNCTION = re.compile(r"wasm-function\[([^\]]*)\]")
 _IDENTIFIER = re.compile(r"[0-9a-fA-F]{8,64}")
@@ -56,7 +64,7 @@ _NATIVE_IMAGE = re.compile(r"^0x([0-9a-fA-F]{1,16}) (\S*)$")
 _PAGE_COMMIT = re.compile(r"(engine|game) ([0-9a-f]{7,64})")
 _ASSERT_REASON = re.compile(r"^(.*?):\d+(?:: (.*))?$")
 _MAP_ESCAPE = re.compile(r"\\([0-9a-fA-F]{2})")
-_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\")]+", re.IGNORECASE)
+_URL = re.compile(r"(?<![a-z0-9+.-])[0-9+.-]*[a-z][a-z0-9+.-]*://[^\s'\")]+", re.IGNORECASE)
 
 
 class FilingError(Exception):
@@ -153,6 +161,7 @@ def _page_frame(line: str, v8: bool) -> Frame | None:
 
 def parse_stack(lines: Sequence[str], kind: str) -> list[Frame]:
     """The frames of a stack, deepest first; a line that is none, such as a browser's message, is left out."""
+    lines = [line[:MAX_LINE_CHARS] for line in lines[:MAX_STACK_LINES]]
     frames = []
     if kind in PAGE_KINDS:
         v8 = any(line.strip().startswith("at ") for line in lines)
@@ -311,10 +320,11 @@ def _stable(name: str) -> str:
     return re.sub(r"\.llvm\.\d+|\.cold(\.\d+)?$| \[clone [^\]]*\]", "", name)
 
 
-def _key_frames(frames: list[Frame]) -> list[str]:
-    # The script of a page is minified, so its names change with every build: the module's are taken where there are any
-    module = [frame for frame in frames if frame.wasm is not None]
-    return [_stable(frame.name) for frame in (module or frames) if frame.name][:KEY_FRAMES]
+def _key_frames(frames: list[Frame], kind: str) -> list[str]:
+    # The script of a page is minified, so its names change with every build: only the module's count
+    if kind in PAGE_KINDS:
+        frames = [frame for frame in frames if frame.wasm is not None]
+    return [_stable(frame.name) for frame in frames if frame.name][:KEY_FRAMES]
 
 
 def _readable(frames: list[Frame]) -> bool:
@@ -329,8 +339,8 @@ def _without_numbers(value: str) -> str:
 def _group_of(record: Record, symbols: Symbols) -> Group:
     """A group of one: the key is what stays of a crash from build to build."""
     data = record.data
-    app, kind, reason = record.build.app, text(data.get("kind")), text(data.get("reason"))
-    platform, image = text(data.get("platform")), text(data.get("image"))
+    app, kind, reason = record.build.app, text(data.get("kind"))[:MAX_FIELD_CHARS], text(data.get("reason"))[:MAX_FIELD_CHARS]
+    platform, image = text(data.get("platform"))[:MAX_FIELD_CHARS], text(data.get("image"))[:MAX_FIELD_CHARS]
     stack = data.get("stack")
     frames = parse_stack([text(line) for line in stack] if isinstance(stack, list) else [], kind)
     missing = symbols.resolve(frames, image, platform)
@@ -353,13 +363,14 @@ def _group_of(record: Record, symbols: Symbols) -> Group:
         native = _NATIVE_IMAGE.match(image)
         key = [app, kind, _without_numbers(reason), platform, native[2] if native else image]
     else:
+        named = _key_frames(frames, kind)
         if kind in PAGE_KINDS:
-            # The message of a browser holds values; the name of the error does not
+            # The message of a browser holds values; the name of the error does not. Without a frame of the module it is all there is
             error = re.search(r"\b\w*Error\b", reason)
-            code = error[0] if error else ""
+            code = [error[0] if error else ""] if named else [error[0] if error else "", _without_numbers(reason)]
         else:
-            code = reason
-        key = [app, kind, code, *_key_frames(frames)]
+            code = [reason]
+        key = [app, kind, *code, *named]
     slug = re.sub(r"[^a-z0-9]+", "-", app.lower()).strip("-")[:40] or "app"
     digest = hashlib.sha1("\n".join(key).encode("utf-8", errors="replace")).hexdigest()[:10]
     group.identifier = f"crash-{slug}-{digest}"
@@ -409,7 +420,7 @@ def _demangled(groups: Sequence[Group], tools: Tools) -> dict[str, str]:
 
 def _one_line(value: str, limit: int = MAX_TEXT_CHARS) -> str:
     """A client's text as one line: no control character, no address of a page, bounded."""
-    return " ".join(printable(_URL.sub("<url>", value)).split())[:limit]
+    return " ".join(printable(_URL.sub("<url>", value[:MAX_LINE_CHARS])).split())[:limit]
 
 
 def _frame_text(frame: Frame, names: Mapping[str, str]) -> str:
@@ -493,6 +504,7 @@ def file_groups(groups: Sequence[Group], tools: Tools, area: str, cli: Sequence[
     """Files an entry for each group that has none, at most `limit`; an entry of the id, whatever its status, is that one."""
     names = _demangled(groups, tools)
     filed = 0
+    refused = []
     for group in groups:
         if not group.fileable:
             print(f"{group.identifier}: not filed, its frames have no names: {group.missing}")
@@ -506,15 +518,22 @@ def file_groups(groups: Sequence[Group], tools: Tools, area: str, cli: Sequence[
         if filed >= limit:
             print(f"{group.identifier}: left for a later run, {limit} filed in this one")
             continue
-        filed += 1
         title = _title(group, names)
         if dry_run:
+            filed += 1
             print(f"{group.identifier}: would be filed: {title}")
             continue
         added = _todo(cli, ["add", group.identifier, f"--area={area}", f"--title={title}", "--status", ENTRY_STATUS,
                             "--body-file", "-"], cwd, entry_body(group, names))
+        # One group's refusal, such as an id the token may not see, says nothing of the others
+        if added.returncode == TODO_REFUSED:
+            refused.append(f"todo add {group.identifier}: {_refusal(added)}")
+            continue
         if added.returncode != 0:
             raise FilingError(f"todo add {group.identifier}: {_refusal(added)}")
+        filed += 1
         print(f"{group.identifier}: filed: {title}")
     if not groups:
         print("no crash groups")
+    if refused:
+        raise FilingError("; ".join(refused))

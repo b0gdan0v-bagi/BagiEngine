@@ -21,6 +21,7 @@ class FakeReceiver:
         self.listing_cut = 0  # bytes the listing's Content-Length promises beyond what is sent
         self.redirect_to: str | None = None  # every request is answered 302 to this base
         self.gone: set[tuple[str, int]] = set()  # listed, 404 when asked for
+        self.failing: set[tuple[str, int]] = set()  # listed, 500 when asked for
 
     def put(self, stream: str, index: int, body: bytes, content_type: str = EVENTS) -> None:
         self.streams.setdefault(stream, {})[index] = (body, content_type)
@@ -66,6 +67,9 @@ class FakeReceiver:
                     self.answer(receiver.listing_status, body, "application/json", cut=receiver.listing_cut)
                     return
                 _, stream, index = path.split("/")
+                if (stream, int(index)) in receiver.failing:
+                    self.answer(500)
+                    return
                 piece = receiver.streams.get(stream, {}).get(int(index))
                 if piece is None or (stream, int(index)) in receiver.gone:
                     self.answer(404)

@@ -108,8 +108,12 @@ def _file_crashes(arguments: argparse.Namespace, environ: Mapping[str, str], cwd
 
 
 def _pull(arguments: argparse.Namespace, environ: Mapping[str, str], cwd: Path) -> int:
-    # A piece that could not be taken does not hide the report of the others
-    downloaded = _download(arguments, environ, cwd)
+    # A download that failed, in part or whole, does not hide the report of what the mirror holds
+    try:
+        downloaded = _download(arguments, environ, cwd)
+    except ReceiverError as error:
+        print(f"telemetry: {error}", file=sys.stderr)
+        downloaded = EXIT_FAILED
     reported = _report(arguments, environ, cwd)
     return downloaded or reported
 

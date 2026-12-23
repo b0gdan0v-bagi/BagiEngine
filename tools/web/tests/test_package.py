@@ -542,5 +542,6 @@ class PackageSymbolsTest(unittest.TestCase):
         self.assertIn("warning", errors.getvalue())
         self.assertEqual(manifest["game"], GAME)
 
+
 if __name__ == "__main__":
     unittest.main()

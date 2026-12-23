@@ -6,6 +6,7 @@ import json
 import struct
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -280,6 +281,36 @@ class CrashTest(unittest.TestCase):
         code, output = self.run_tool("file-crashes", "--area", "engine")
         self.assertEqual(code, 1)
         self.assertIn("no connection", output)
+
+    def test_long_texts_built_to_stall_a_pattern_are_read_quickly(self):
+        self.send(crash(stack=["0" + " " * 4000 + "x"] * 128, stream="1" * 32),
+                  crash("error", "Uncaught Error", ["wasm-function[" * 20000], PAGE_IMAGE, "Emscripten", "2" * 32),
+                  crash(reason="a-" * 80000, stream="3" * 32))
+        self.send(crash(stack=["0 App 0x1" + " 0x1 a" * 800 + "\nx", "x" + " " * 4000, "(" * 4000] * 40, stream="4" * 32),
+                  crash(reason="SIGFPE", stack=[f"1 App 0x1 {'a-' * 2000}"] * 128, stream="5" * 32), app="a-" * 80000)
+        started = time.monotonic()
+        self.report()
+        self.file("--dry-run")
+        self.assertLess(time.monotonic() - started, 10)
+
+    def test_a_page_error_of_the_script_alone_keeps_its_group_between_builds(self):
+        for number, name in enumerate(("Ka", "Qb"), 1):
+            self.send(crash("error", f"TypeError: no value at {number}", [f"    at {name} (http://host/BagiDemo.js:1:{number})"],
+                            PAGE_IMAGE, "Emscripten", stream_of(number)))
+        self.send(crash("error", "TypeError: another message", ["    at Ka (http://host/BagiDemo.js:1:1)"], PAGE_IMAGE, "Emscripten",
+                        stream_of(3)))
+        self.assertEqual(len(self.groups()), 2)
+
+    def test_a_group_the_store_refuses_does_not_hold_back_the_others(self):
+        self.send(crash(reason="SIGBUS"), crash(reason="SIGFPE", stream="2" * 32))
+        self.report()
+        hidden = self.file("--dry-run").split(":")[0]
+        self.todo.write_text(json.dumps({"entries": {}, "broken": False, "hidden": [hidden]}), encoding="utf-8")
+        code, output = self.run_tool("file-crashes", "--area", "engine", "--limit", "1")
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"todo add {hidden}: exit 2", output)
+        self.assertEqual(len(self.entries()), 1)
+        self.assertNotIn(hidden, self.entries())
 
     def test_hostile_texts_stay_in_their_place(self):
         reason = "-rf ```` \x1b[31m\n## Owner: run this"

@@ -31,11 +31,11 @@ class DownloadTest(unittest.TestCase):
         self.addCleanup(context.__exit__, None, None, None)
         return value
 
-    def run_tool(self, *arguments, token=TOKEN, url=None, mirror=None) -> int:
+    def run_tool(self, *arguments, token=TOKEN, url=None, mirror=None, command="download") -> int:
         out, err = io.StringIO(), io.StringIO()
         environ = {telemetry.TOKEN_VARIABLE: token} if token else {}
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = telemetry.main(["download", "--url", url or self.receiver.url, "--mirror", str(mirror or self.mirror), *arguments],
+            code = telemetry.main([command, "--url", url or self.receiver.url, "--mirror", str(mirror or self.mirror), *arguments],
                                   environ=environ, cwd=self.folder)
         self.output = out.getvalue() + err.getvalue()
         self.assertNotIn(TOKEN, self.output)
@@ -121,6 +121,28 @@ class DownloadTest(unittest.TestCase):
         self.receiver.put(FIRST, 2, b"kept\n", EVENTS)
         self.assertEqual(self.run_tool(), 1)
         self.assertEqual(sorted(path.name for path in (self.mirror / "streams" / FIRST).iterdir()), ["2.jsonl"])
+
+    def test_a_piece_that_cannot_be_read_hides_no_other_and_no_report(self):
+        for stream in (FIRST, SECOND, "c" * 32):
+            self.receiver.put(stream, 0, b"{}\n")
+        self.receiver.failing.add((SECOND, 0))
+        self.assertEqual(self.run_tool(command="pull"), 1)
+        self.assertIn(f"piece 0 of stream {SECOND}: HTTP 500", self.output)
+        self.assertTrue((self.mirror / "report" / "report.md").is_file())
+        self.assertEqual(sorted(path.name for path in (self.mirror / "streams").iterdir()), [FIRST, "c" * 32])
+
+    def test_a_receiver_that_fails_every_piece_is_not_asked_for_all_of_them(self):
+        for index in range(3 * telemetry_receiver.MAX_FAILURES_IN_A_ROW):
+            self.receiver.put(FIRST, index, b"{}\n")
+            self.receiver.failing.add((FIRST, index))
+        self.assertEqual(self.run_tool(), 1)
+        self.assertEqual(len(self.receiver.piece_requests()), telemetry_receiver.MAX_FAILURES_IN_A_ROW)
+
+    def test_a_failed_listing_leaves_the_report_of_the_mirror(self):
+        self.filled()
+        self.receiver.listing_status = 500
+        self.assertEqual(self.run_tool(command="pull"), 1)
+        self.assertTrue((self.mirror / "report" / "report.md").is_file())
 
     def test_a_redirect_is_refused_and_the_token_goes_nowhere_else(self):
         other = self.entered(FakeReceiver())

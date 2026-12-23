@@ -23,9 +23,11 @@ def main() -> int:
     if store["broken"]:
         print("error: no connection", file=sys.stderr)
         return 1
+    # An entry the token may not see: `show` answers as for a missing one, `add` finds it
+    hidden = arguments.id in store.get("hidden", ())
     if arguments.command == "show":
         return 0 if arguments.id in store["entries"] else 2
-    if arguments.id in store["entries"]:
+    if arguments.id in store["entries"] or hidden:
         return 2
     body = sys.stdin.read() if arguments.body_file == "-" else Path(arguments.body_file).read_text(encoding="utf-8")
     store["entries"][arguments.id] = {"actor": arguments.actor, "area": arguments.area, "title": arguments.title,
