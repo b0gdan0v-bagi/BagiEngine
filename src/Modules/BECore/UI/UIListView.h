@@ -28,6 +28,9 @@ namespace BECore {
 
         BE_REFLECT_FIELD PoolString bind;  ///< the variable that holds the count when there is no source, and the prefix of the items' own variables
 
+        /// The count the text of a variable says: a finite whole number of 1 or more, cut to `kMaxItemCount`; anything else is 0
+        [[nodiscard]] static uint32_t ParseCount(StringView text);
+
         [[nodiscard]] UIListView* AsListView() override {
             return this;
         }

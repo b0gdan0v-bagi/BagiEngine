@@ -116,10 +116,11 @@ namespace BECore {
         if (_source) {
             return std::min(_source->GetCount(), kMaxItemCount);
         }
-        if (bind.Empty()) {
-            return 0;
-        }
-        const Optional<double> number = UIText::ParseFiniteDouble(CoreManager::GetUIVars().Get(bind));
+        return bind.Empty() ? 0 : ParseCount(CoreManager::GetUIVars().Get(bind));
+    }
+
+    uint32_t UIListView::ParseCount(StringView text) {
+        const Optional<double> number = UIText::ParseFiniteDouble(text);
         if (!number || *number < 1.0 || *number != std::floor(*number)) {
             return 0;
         }
