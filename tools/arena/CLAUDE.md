@@ -72,7 +72,7 @@ A task is `<tasks>/<name>.json`; its name is the stem (`[A-Za-z0-9._-]+`). A rep
 
 **`compare`** compares `players` with the first of them over `ranges`; its optional `verdict` rests on judged ranges only.
 
-**`sweep`** plays `players` on deterministic cases; it is a kind only of an adapter with `sweeps = True`. The cases are exactly one of `cases`, objects with a `name` whose other keys are params, and `grid`, a param to its values: the product of the axes in the order written, the last fastest. An axis is a list, or `{"from", "to", "count"}` with `count` values evenly spaced, both ends included; other steps are written as a list. The report has a row per case and player and no pooling, interval or verdict; with a `reference`, one of the players, also each value minus the reference's on the same case.
+**`sweep`** plays `players` on deterministic cases; it is a kind only of an adapter with `sweeps = True`. The cases are exactly one of `cases`, objects with a `name` whose other keys are params, and `grid`, a param to its values: the product of the axes in the order written, the last fastest. An axis is a list, or `{"from", "to", "count"}` with `count` values evenly spaced, both ends included; other steps are written as a list. The report has a row per case and player and no pooling, interval or verdict; with a `reference`, one of the players, also each value minus the reference's on the same case. With many cases the table and the report are rebuilt every few cases, so those of a run that has not ended may lack the latest.
 
 ```json
 {"title": "Convergence", "kind": "sweep", "players": ["exact", "euler"], "reference": "exact",

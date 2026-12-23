@@ -1,8 +1,11 @@
 """The kind `sweep`: the cases a grid makes, the table with its differences to the reference, the refusals of `check` and that
 an adapter has the kind only when it says so."""
 
+import json
+
 import pytest
 
+import arena_host
 import arena_project
 import arena_run
 import arena_schema
@@ -67,6 +70,26 @@ def test_an_interrupted_sweep_ends_with_the_report_of_a_whole_one(sweeping):
         arena_run.execute(folder, StopsBefore(2))
     arena_run.execute(folder)
     assert results_of(folder) == results_of(whole)
+
+
+def test_a_long_sweep_rebuilds_its_report_a_bounded_number_of_times_also_from_its_journal(sweeping, monkeypatch):
+    answer = json.dumps({"participants": [{"own": {"error": 0.5}}, {"own": {"error": 0.25}}]}).encode("utf-8")
+    monkeypatch.setattr(arena_host, "run_portion", lambda argv, cwd, stop_requested: arena_host.Finished(0, answer, b""))
+    reports, real = [], arena_run.Context.report
+
+    def counted(context, markdown):
+        reports.append(markdown)
+        real(context, markdown)
+
+    monkeypatch.setattr(arena_run.Context, "report", counted)
+    # No multiple of the step between two rebuilds, so the last case has one of its own.
+    count = 2011
+    folder = sweeping.new_run(sweep_task(grid={"step": {"from": 1, "to": 2, "count": count}}))
+    for _ in ("played", "from the journal"):
+        reports.clear()
+        (table,) = arena_run.execute(folder).current_tables
+        assert 1 < len(reports) < 200
+        assert len(table.rows) == 2 * count and f"## Cases: {count} of {count}" in reports[-1]
 
 
 @pytest.mark.parametrize("changes, said", [

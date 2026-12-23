@@ -13,6 +13,9 @@ from arena_api import Case, Cells, Kind, Range, Table
 
 # A mistyped `count` must not hang every command that reads the tasks.
 MAX_CASES = 4096
+# The table and the report cost as much as the cases done, and the journal answers a case without a look at pause or stop:
+# rebuilt after every case, the replay of a long journal would outlast a stop. Below twice this many cases they are.
+REPORT_STEPS = 100
 # A param of one of these names would read as a column of the table, or as the name of a named case.
 RESERVED_PARAMS = ("name", "case", "player")
 RANGE_KEYS = {"from", "to", "count"}
@@ -162,10 +165,11 @@ class Sweep(Kind):
     def run(self, context) -> None:
         task = context.task
         players, cases = tuple(task["players"]), context.cases()
-        done = []
+        done, every = [], max(1, len(cases) // REPORT_STEPS)
         for number, case in enumerate(cases, 1):
             context.stage(case.name, number, len(cases))
             done.append((case, context.play_case(players, case)))
-            table = _table(players, task.get("reference"), done)
-            context.tables([table])
-            context.report(_report(task, context.scale, number, len(cases), table))
+            if number % every == 0 or number == len(cases):
+                table = _table(players, task.get("reference"), done)
+                context.tables([table])
+                context.report(_report(task, context.scale, number, len(cases), table))
