@@ -85,6 +85,7 @@
       "src/Modules/Vulkan/src/CoreVulkan",
       "src/Modules/SdlGpu/src/CoreSdlGpu",
       "src/Modules/WebGl/src/CoreWebGl",
+      "src/Modules/WebGpu/src/CoreWebGpu",
       "src/Modules/Apps/src/Apps",
       "src/Modules/Physics/src/Physics",
       "src/Modules/Physics/src/Physics/Components",

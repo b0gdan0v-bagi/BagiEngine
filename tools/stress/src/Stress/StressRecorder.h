@@ -156,7 +156,7 @@ namespace BECore::Stress {
     };
 
     /**
-     * @brief The `--backend` spelling of a renderer (`webgl2` for the browser's, which no `--backend` names): @p rendererType is the
+     * @brief The `--backend` spelling of a renderer (`webgl2` or `webgpu` for the browser's, which no `--backend` names): @p rendererType is the
      *        type name of its class and @p detail tells the two forms of SDLRendererBackend apart (Reduced is the software one). A
      *        renderer the app does not know keeps @p rendererType.
      */

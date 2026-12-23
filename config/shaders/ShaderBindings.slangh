@@ -2,7 +2,9 @@
 // backend (Metal source takes no notice of these and numbers buffers and textures in declaration order). With BAGI_SDL_VERTEX or
 // BAGI_SDL_FRAGMENT, the one of the stage being compiled: SPIR-V for SDL's GPU API, which fixes the sets of each stage (SDL_CreateGPUShader
 // in SDL_gpu.h) and takes the Draw block as a uniform buffer. With BAGI_UNIFORM_DRAW the Draw block of the layout without a define is a
-// uniform buffer too, for the translation into GLSL ES (be_translate_glsl_es in cmake/BagiShaders.cmake says why).
+// uniform buffer too, for the translation into GLSL ES (be_translate_glsl_es in cmake/BagiShaders.cmake says why). With BAGI_WGSL: WGSL for
+// WebGPU, which has no push constants and by default only four bind groups, so group 0 is the blocks and the storage buffer and group 1 every
+// texture, slot n's at binding 2n with its sampler at 2n + 1.
 //
 // A shader declares its Frame block before its Draw block, its storage buffer (read by the vertex stage alone) after both, and its textures
 // in slot order without a gap: that is what numbers them in Metal source.
@@ -18,6 +20,12 @@
 #define BAGI_TEXTURE(slot) [[vk::binding(slot, 2)]]
 // The fragment stage reads none: any binding no texture takes
 #define BAGI_STORAGE_BUFFER [[vk::binding(8, 2)]]
+#elif defined(BAGI_WGSL)
+#define BAGI_FRAME_BLOCK [[vk::binding(0, 0)]]
+#define BAGI_DRAW_BLOCK [[vk::binding(2, 0)]]
+// slangc splits a Sampler2D and gives its sampler the binding after the texture's
+#define BAGI_TEXTURE(slot) [[vk::binding(2 * (slot), 1)]]
+#define BAGI_STORAGE_BUFFER [[vk::binding(1, 0)]]
 #else
 #define BAGI_FRAME_BLOCK [[vk::binding(0, 0)]]
 #ifdef BAGI_UNIFORM_DRAW

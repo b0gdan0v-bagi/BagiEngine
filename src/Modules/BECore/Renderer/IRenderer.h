@@ -184,19 +184,26 @@ namespace BECore {
         virtual float GetOutputWidth() const = 0;
         virtual float GetOutputHeight() const = 0;
 
-        // Asks for the image of the back buffer: @p callback gets it once, on the calling thread, just before the frame being drawn is
-        // presented (from Present() or the RenderPresentEvent, not from here). A new request replaces one not yet served, whose callback gets
-        // an error. The default, for a backend that cannot read its output back, calls @p callback at once with an error.
+        // Asks for the image of the back buffer: the image is taken just before the frame being drawn is presented, and @p callback gets it once,
+        // on the calling thread, from Present() or the RenderPresentEvent, not from here. A backend that reads its output back asynchronously
+        // calls it frames later (GetMaxCaptureDelayFrames()). A new request replaces one not yet taken, whose callback gets an error. The
+        // default, for a backend that cannot read its output back, calls @p callback at once with an error.
         virtual void RequestCapture(CaptureCallback callback);
 
         // RequestCapture() for @p target instead of the back buffer: @p callback gets the target as the frame being drawn leaves it, once, on the
-        // calling thread, from Present(), at the target's own size, alpha as the target holds it. The two share the one pending request: a newer
+        // calling thread, when RequestCapture() would, at the target's own size, alpha as the target holds it. The two share the one pending request: a newer
         // one of either kind answers the older one with an error. A null target, a target of another backend or one whose renderer is gone is
         // answered with an error at once and replaces nothing. A GPU backend answers with an error for a target nothing has drawn into. The
         // backend keeps @p target alive until the request is answered or dropped. The default, for a backend that cannot read a target back,
         // calls @p callback at once with an error.
         // Not BE_FUNCTION, like RequestCapture() (a callback).
         virtual void RequestTargetCapture(IntrusivePtr<IRenderTarget> target, CaptureCallback callback);
+
+        // How many frames after the Present() that took its image a capture's callback can still come: 0 for a backend that calls it from
+        // Present(). Whoever waits for a capture waits this long and no longer
+        [[nodiscard]] virtual uint32_t GetMaxCaptureDelayFrames() const {
+            return 0;
+        }
 
         // How the draws combine with the target (BlendMode.h; Alpha by default). State of the interface, like the view transform. Whoever sets
         // another mode puts the previous one back (ScopedBlendMode), so no mode leaks into a later draw.

@@ -30,7 +30,8 @@ namespace BECore {
      * @brief The root attributes of config/ApplicationConfig.xml, read through the reflection.
      *
      * `type`, `renderer` and `path` say which ApplicationFabric starts, which renderer it creates and where its window config is;
-     * `fallbackRenderer` is the renderer a fabric creates when `renderer` cannot start on this machine (empty: the start fails);
+     * `fallbackRenderer` is the renderer a fabric creates when `renderer` cannot start on this machine or is not in the build (empty: the
+     * start fails);
      * `mode` asks for the run mode (RunMode.h); `control`, `controlPort`, `manualClock` and `headless` are the settings of the control
      * API (ControlSettings.h, the command line is applied over them); `taskFrameBudgetMs` is the time per frame, in milliseconds, that a
      * single-thread build gives to the background tasks (TaskManager::SetFrameBudget; a negative or missing value keeps the default of

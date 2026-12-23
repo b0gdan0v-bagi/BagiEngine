@@ -10,8 +10,8 @@ namespace BECore {
     /// The first bytes of a `.shaderbin`
     inline constexpr Array<uint8_t, 4> kShaderBinaryMagic{'B', 'S', 'H', 'B'};
 
-    /// The layout of the file below. A reader refuses another version and says which side is older
-    inline constexpr uint32_t kShaderBinaryVersion = 2;
+    /// The layout of the file below and the list of forms. A reader refuses another version and says which side is older
+    inline constexpr uint32_t kShaderBinaryVersion = 3;
 
     /// What a file may hold. A cooked shader is a few hundred kilobytes; these bound what a file nobody trusts can make the reader allocate
     inline constexpr size_t kMaxShaderBinaryBytes = 64 * 1024 * 1024;

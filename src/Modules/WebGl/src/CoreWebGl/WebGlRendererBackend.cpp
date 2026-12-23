@@ -4,6 +4,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/MainWindow/IMainWindow.h>
+#include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -211,6 +212,7 @@ void main() {
             _blockFormats[static_cast<size_t>(format)] = EnableWebGlBlockFormat(format);
         }
         _floatTargets = EnableWebGlFloatTargets();
+        _frameTimer.Create();
         return true;
     }
 
@@ -279,6 +281,7 @@ void main() {
         _boundTarget = {};
         _capture.target = {};
         if (_context) {
+            _frameTimer.Destroy();
             _objects.Destroy();
             glDeleteProgram(_presentProgram);
             glDeleteVertexArrays(1, &_presentVertexArray);
@@ -327,6 +330,10 @@ void main() {
             _backBufferWritten = false;
             EndDrawPass();
             _gpuDevice->BeginFrame();
+            if (const Optional<double> gpuMs = _frameTimer.Take()) {
+                CoreManager::GetFrameStats().SetGpuTime(*gpuMs);
+            }
+            _frameTimer.Begin();
         }
         _frameClearColor = ColorToLinear(clearColor);
         _frameClear = clearColor;
@@ -386,6 +393,9 @@ void main() {
         }
         if (_window) {
             DrawToCanvas();
+        }
+        _frameTimer.End();
+        if (_window) {
             SDL_GL_SwapWindow(_window);
             if (_loseContextAtFrame != 0 && ++_presentedFrames == _loseContextAtFrame) {
                 LoseContextForCheck();

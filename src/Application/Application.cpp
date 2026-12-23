@@ -1,6 +1,7 @@
 #include "Application.h"
 
 #include <Application/ControlLinkPage.h>
+#include <Application/FrameReportPage.h>
 #include <Application/ReplayRequest.h>
 #include <Apps/AppManager.h>
 #include <Apps/ReplayControl.h>
@@ -25,6 +26,7 @@
 #include <BECore/Mcp/McpTable.h>
 #include <BECore/Memory/FrameArena.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <BECore/Profiler/FrameStats/FrameReport.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Profiler/ProfilerSettings.h>
@@ -181,6 +183,9 @@ namespace BECore {
 
         LOG_INFO("App started");
         LOG_INFO("Engine version {}", kEngineVersion);
+#ifdef __EMSCRIPTEN__
+        _frameReport = ReadPageFrameReport();
+#endif
 
         // Before the window exists: a flag that cannot be read should not cost a window and a loaded scene
         const ApplicationConfigLoad load = LoadApplicationConfig();
@@ -423,6 +428,13 @@ namespace BECore {
             const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer();
             frameStats.EndFrame(renderer ? renderer->TakeRenderCounters() : RenderCounters{}, AllocTracker::GetTotals());
         }
+#ifdef __EMSCRIPTEN__
+        if (const FrameStats* finished = frameStats.GetLast(); _frameReport && finished != nullptr) {
+            if (const Optional<String> line = _frameReport->Add(*finished)) {
+                LOG_INFO("{}", *line);
+            }
+        }
+#endif
 #if BE_WITH_EDITOR
         // The only safe point to replace the widgets: the frame is over, so no widget is inside its own call and no ImGui frame is open.
         // The manual-clock idle branch above never gets here, because no frame is open there either

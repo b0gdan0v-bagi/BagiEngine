@@ -54,6 +54,7 @@ The frames the views show come from `FrameRingBackend`: `Ring/CLAUDE.md` (epochs
 - **Stages nest** (`SceneUpdate` in `Update`, `SceneDraw` in `Render`). `Wait` (the Vulkan fence and swapchain acquire) is a sibling inside `cpuMs`; SDL and web have no such stage, so their vsync wait stays in `Present`. `Submit` (`SubmitBatch()`) is nested in whichever stage flushed, so a sum of stages leaves it out.
 - `gpuMs` is the one source of GPU time: the newest frame the GPU finished, so some frames old; 0 means no value.
 - A held frame of a paused app is marked `paused`: it is not a game frame, so averages leave it out.
+- `FrameReport` reduces the frames after a warm-up to one line of percentiles, for a page that no view or control call can ask: `?frame-report=N` (`src/Application/FrameReportPage.h`).
 
 **Control methods** (`ProfilerControl.cpp`): `frame_stats`, `profiler_dump`, `zone_allocs`, `memory_stats`, each an MCP tool of the same name. The answers are reflected structs (`ProfilerAnswers.h`) except `frame_stats`, streamed by hand because its frames hold objects keyed by names a module chooses, which a reflected map cannot write.
 

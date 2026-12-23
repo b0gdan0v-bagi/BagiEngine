@@ -39,6 +39,8 @@ namespace BECore::ShaderToolRun {
                 defines.emplace_back(stage == ShaderStage::Vertex ? kSdlVertexDefine : kSdlFragmentDefine);
             } else if (form == ShaderForm::GlslEs) {
                 defines.emplace_back(kUniformDrawDefine);
+            } else if (form == ShaderForm::Wgsl) {
+                defines.emplace_back(kWgslDefine);
             }
             defines.insert(defines.end(), descriptor.defines.begin(), descriptor.defines.end());
             if (form == ShaderForm::GlslEs) {
@@ -138,6 +140,9 @@ namespace BECore::ShaderToolRun {
         if (form == ShaderForm::Metal) {
             arguments.emplace_back("-target");
             arguments.emplace_back("metal");
+        } else if (form == ShaderForm::Wgsl) {
+            arguments.emplace_back("-target");
+            arguments.emplace_back("wgsl");
         } else {
             arguments.emplace_back("-target");
             arguments.emplace_back("spirv");

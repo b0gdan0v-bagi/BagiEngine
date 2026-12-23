@@ -19,6 +19,7 @@ namespace BECore {
 
     class ApplicationMainAccess;
     class ControlLink;
+    class FrameReport;
     struct CookRequest;
 #if BE_WITH_REMOTE_CONTROL
     class WebSocketServer;
@@ -127,6 +128,9 @@ namespace BECore {
 #endif
 #if BE_CONTROL_LINK
         UniquePtr<ControlLink> _controlLink;  // a web Debug page that was asked to dial the bridge
+#endif
+#ifdef __EMSCRIPTEN__
+        UniquePtr<FrameReport> _frameReport;  // a page that was asked for its frame times
 #endif
     };
 }  // namespace BECore

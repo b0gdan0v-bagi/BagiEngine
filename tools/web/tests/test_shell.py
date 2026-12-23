@@ -241,6 +241,14 @@ class ShellScriptTest(unittest.TestCase):
     def test_an_error_of_the_page_shows_a_message(self):
         self.assertRegex(self.script, r'addEventListener\("error"')
 
+    def test_a_lost_graphics_context_shows_one_message_for_both_renderers(self):
+        self.assertRegex(self.script, r'function showGraphicsLost\(\) \{\s*showError\("The graphics context was lost", "Reload the page to start again\."\);')
+        # WebGL says it by an event of the canvas, the WebGPU renderer by a function of Module, whose name C++ has to share
+        self.assertRegex(self.script, re.compile(r'addEventListener\("webglcontextlost".*?showGraphicsLost\(\);', re.DOTALL))
+        self.assertIn("bagiGraphicsLost: showGraphicsLost", self.script)
+        source = ENGINE_DIR / "src" / "Modules" / "WebGpu" / "src" / "CoreWebGpu" / "WebGpuPageDevice.cpp"
+        self.assertIn('Module["bagiGraphicsLost"]', source.read_text(encoding="utf-8"))
+
     def test_a_package_that_does_not_download_shows_a_message(self):
         # emcc's loader of the .data package is an async function nobody awaits: its failure is an unhandled rejection
         match = re.search(r'addEventListener\("unhandledrejection".*?\n\s{12}\}\);', self.script, flags=re.DOTALL)

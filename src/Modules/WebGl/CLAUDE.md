@@ -1,6 +1,6 @@
 # WebGl Module
 
-`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the renderer backend of the browser, on **WebGL 2**, and of a phone, on **OpenGL ES 3.0** (the same API). It exists in a web and an Android build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 and not WebGPU: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
+`WebGlModule` (`src/CoreWebGl/`, included as `<CoreWebGl/...>`) is the browser's renderer on **WebGL 2**, the fallback of the engine's web overlay where WebGPU cannot start, and the renderer of a phone, on **OpenGL ES 3.0** (the same API). It exists in a web and an Android build only (`ENGINE_WITH_WEBGL`), so a desktop build and `ctest` compile none of it. Why WebGL 2 stays beside WebGPU (`../WebGpu/CLAUDE.md`): `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
 
 ## `WebGlRendererBackend`
 
@@ -9,6 +9,7 @@ An `IRenderer` named by `renderer="WebGlRendererBackend"`. Its contract is the o
 - **One context:** a page has one canvas, and a canvas hands a later context the very object of the one before, with the state it was left in. So a start sets every state the backend relies on, and `Destroy()` deletes every object it made. `InitializeOffscreen(width, height)` needs the canvas too, through a window of its own.
 - **Back buffer:** a framebuffer of the backend's own (`SRGB8_ALPHA8`), so blending is linear as on the other GPU backends. The canvas has no sRGB form and starts its rows at the bottom: `Present()` draws the back buffer into it with a pass that encodes and turns it over.
 - **Row 0 is the top** of every other framebuffer, as in an uploaded texture, because the shaders are built with Y turned over. So scissor, viewport, `readPixels` and sampling need no flip, and the front face is `GL_CW`.
+- **GPU time** (`WebGlFrameTimer`, a browser only): a `TIME_ELAPSED` query of `EXT_disjoint_timer_query_webgl2` from `BeginFrame()` to the end of the present pass, read in a later frame and given to `FrameStats::gpuMs`. Only one such query can be open in a context, so nothing else may time the GPU inside a frame. Times that the browser marks disjoint are dropped; without the extension `gpuMs` stays 0.
 - **Swap interval 1** keeps Emscripten's loop on `requestAnimationFrame`; 0 (`--uncapped`) moves it to a timer.
 - The back buffer follows the window at `BeginFrame()`. Nothing sleeps for a hidden window: the thread is the page's.
 - **A lost context** (the browser takes it from a page, as under memory pressure) is not recovered from: no object is made again, and a capture answers an error. The page's shell tells the user to load it anew (`web/shell.html`).

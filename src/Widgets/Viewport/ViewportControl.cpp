@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Utils/Base64.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 
@@ -25,8 +26,11 @@ namespace BECore {
                 return;
             }
             // The call is handled before the widgets update, so the Viewport's pass of this frame (or of the next, when the call came between frames) takes the request and the
-            // renderer answers at its present, ahead of the end of the frame that completes the call
-            call.DeferFrames(1, 0.0, [outcome, size = *maxSize](ControlCall& done) {
+            // renderer answers at its present, ahead of the end of that frame, or some frames after it (GetMaxCaptureDelayFrames())
+            const auto& renderer = CoreManager::GetRenderer();
+            const uint32_t lateFrames = renderer ? renderer->GetMaxCaptureDelayFrames() : 0;
+            const auto answered = [outcome]() { return outcome->result.has_value() || outcome->refusal.has_value(); };
+            DeferUntilCaptured(call, lateFrames, answered, [outcome, size = *maxSize](ControlCall& done) {
                 std::expected<ScreenshotAnswer, ControlError> answer = AnswerViewportCapture(*outcome, size);
                 if (!answer) {
                     done.Fail(answer.error());

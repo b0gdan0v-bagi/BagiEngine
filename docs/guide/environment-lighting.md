@@ -2,7 +2,7 @@
 
 You will run the demo's 3D scene with its sky, read the one node that makes it, change the sky's strength, turn and the fog from the editor, and learn how to make the same for a picture of your own. This is the lighting of a 3D scene that comes from the surroundings, not from a lamp.
 
-You need the build from [Run the demo](run-the-demo.md), and a GPU window: 3D is drawn only by the Vulkan, the SDL GPU and the WebGL renderers.
+You need the build from [Run the demo](run-the-demo.md), and a GPU window: 3D is drawn only by the Vulkan, the SDL GPU, the WebGPU and the WebGL renderers.
 
 ## What an environment is
 

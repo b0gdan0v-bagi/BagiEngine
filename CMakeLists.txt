@@ -15,9 +15,12 @@ if(ENGINE_BUILD_TESTS)
     endif()
 endif()
 
-# The WebGL 2 renderer's cases, a page of their own that a browser runs: no ctest entry (tools/web/tests/web_gl_tests.py)
+# The cases of the browser's renderers, pages of their own that a browser runs: no ctest entry (tools/web/tests/web_gl_tests.py)
 if(ENGINE_WEB_GL_TESTS)
     add_subdirectory(tests/WebGl)
+endif()
+if(ENGINE_WEB_GPU_TESTS)
+    add_subdirectory(tests/WebGpu)
 endif()
 
 # The engine's own 2D stress app (BagiStress): perf and control-smoke target

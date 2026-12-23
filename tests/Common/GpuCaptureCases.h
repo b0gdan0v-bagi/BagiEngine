@@ -1,7 +1,8 @@
 #pragma once
 
 // The cases of IRenderer::RequestTargetCapture() on a GPU backend, called by the tests of each: every case takes a started backend with a
-// back buffer of GpuPass::kWidth x kHeight and releases its targets itself.
+// back buffer of GpuPass::kWidth x kHeight and releases its targets itself. A backend that answers frames later answers while a case waits
+// for its GPU.
 
 #include <BECore/Math/Color.h>
 #include <BECore/Renderer/IRenderTarget.h>
@@ -49,6 +50,7 @@ namespace BECore::Tests::GpuCapture {
             target = {};
             EXPECT_FALSE(answer.has_value());
             renderer.Present();
+            renderer.WaitIdle();
 
             ASSERT_TRUE(answer.has_value());
             ASSERT_TRUE(answer->has_value()) << answer->error().c_str();
@@ -84,6 +86,7 @@ namespace BECore::Tests::GpuCapture {
         renderer.RequestCapture(Into(ofBackBuffer));
         EXPECT_TRUE(IsError(ofTarget));
         renderer.Present();
+        renderer.WaitIdle();
         ASSERT_TRUE(ofBackBuffer.has_value() && ofBackBuffer->has_value());
         EXPECT_EQ((*ofBackBuffer)->width, kWidth);
         ExpectPixel(**ofBackBuffer, 4, 4, kBackground);
@@ -96,6 +99,7 @@ namespace BECore::Tests::GpuCapture {
         renderer.RequestTargetCapture(target, Into(ofTarget));
         EXPECT_TRUE(IsError(ofBackBuffer));
         renderer.Present();
+        renderer.WaitIdle();
         ASSERT_TRUE(ofTarget.has_value() && ofTarget->has_value());
         EXPECT_EQ((*ofTarget)->width, kWidth / 2);
         ExpectPixel(**ofTarget, 4, 4, kOrange);
@@ -109,6 +113,7 @@ namespace BECore::Tests::GpuCapture {
 
         renderer.RequestTargetCapture(unwritten, Into(pending));
         renderer.Present();  // no frame, as a skipped one: the request stays
+        renderer.WaitIdle();
         EXPECT_FALSE(pending.has_value());
         renderer.RequestTargetCapture({}, Into(none));
         EXPECT_TRUE(IsError(none));
@@ -116,6 +121,7 @@ namespace BECore::Tests::GpuCapture {
 
         renderer.BeginFrame(kBackground);
         renderer.Present();
+        renderer.WaitIdle();
         EXPECT_TRUE(IsError(pending));
     }
 

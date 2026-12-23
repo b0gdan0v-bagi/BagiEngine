@@ -9,6 +9,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
 #include <CoreWebGl/WebGlDevice.h>
+#include <CoreWebGl/WebGlFrameTimer.h>
 #include <CoreWebGl/WebGlImGuiRenderer.h>
 #include <CoreWebGl/WebGlObjects.h>
 #include <CoreWebGl/WebGlRenderTarget.h>
@@ -213,6 +214,7 @@ namespace BECore {
         IntrusivePtr<WebGlRenderTarget> _boundTarget;
         IntrusivePtr<WebGlDevice> _gpuDevice;
         GpuPainter2D _painter;
+        WebGlFrameTimer _frameTimer;
         WebGlImGuiRenderer _imgui;
         // The output the 2D draws are in, until something else draws: GL has no pass object to keep open
         Optional<WebGlColorTarget> _drawTarget;

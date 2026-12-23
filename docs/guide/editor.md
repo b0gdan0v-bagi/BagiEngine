@@ -104,7 +104,7 @@ There are two kinds. A **sprite material** is for a flat picture, and its shader
 - `SpriteDissolve` burns it away in patches with a lit edge.
 - `SpriteOutline` draws a line around what is opaque. It stays inside the picture's own rectangle, so the picture needs a transparent border.
 
-The Vulkan, SDL GPU and WebGL renderers draw them. The `SDL_Renderer` backend, which headless runs use, draws the plain picture. To give one other values, copy the file into your app under a new name and set them there:
+The Vulkan, SDL GPU, WebGPU and WebGL renderers draw them. The `SDL_Renderer` backend, which headless runs use, draws the plain picture. To give one other values, copy the file into your app under a new name and set them there:
 
 <!-- illustration: an app's own copy of a stock material with another colour -->
 ```xml

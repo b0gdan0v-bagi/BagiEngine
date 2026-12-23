@@ -19,12 +19,13 @@ The name of the shader is the file stem, not a field. The file is read strictly 
 
 ## The forms
 
-`ShaderForm` is what a backend takes: `VulkanSpirv`, `SdlSpirv` (the sets SDL's GPU API fixes per stage), `Metal` (source, entries keep their names) and `GlslEs` (SPIR-V, then `spirv-cross` to ES 3.00). `ShaderForms.h` is the one place that names the tool arguments; why those flags: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
+`ShaderForm` is what a backend takes: `VulkanSpirv`, `SdlSpirv` (the sets SDL's GPU API fixes per stage), `Metal` (source, entries keep their names), `GlslEs` (SPIR-V, then `spirv-cross` to ES 3.00) and `Wgsl` (source for WebGPU, a module per entry point, which keeps its name). `ShaderForms.h` is the one place that names the tool arguments; why those flags: `.claude/rules/rendering-module.md`, "Generic GPU interface and 3D".
 
+- **`Wgsl` is rewritten after `slangc`** (`WgslRewrite.h`, by `CompileShader()`; `CompileShaderForms()` alone gives the tool's text). `slangc` numbers a WGSL vertex input after the index of its semantic, not after `[[vk::location]]`, so the reflected locations are written into the vertex entry's inputs, in declaration order. It also leaves `@interpolate` on the plain copy of a fragment's input struct, which WGSL refuses, so that is dropped.
 - **Processes, not a linked Slang:** the cook already needs `slangc` and `spirv-cross` (`FindShaderTool`: `VULKAN_SDK`, then `PATH`); a linked Slang is a vendored dependency with a licence row and a large build, and the web and a phone never compile. A compile with no tools is an error that says so.
 - **A minimum `slangc`** (`ShaderToolRun.h`): `CheckShaderCompileEnvironment` refuses an older one before any compile, since it writes a structured buffer's element without `sizes` and the reader keeps one form. A version text that does not read passes, and the compile speaks.
 - **The cook makes every form on every host,** Metal source too, so one cooked folder serves every platform.
-- **`GlslEs` is read by the WebGl device** (`FindGlslEsProgram`); only a cook makes it, so a shader without that blob is one `LOG_ERROR` and no program.
+- **`GlslEs` is read by the WebGl device** (`FindGlslEsProgram`) **and `Wgsl` by a WebGPU one** (`FindWgslProgram`); only a cook makes them, so a shader without its blob is one `LOG_ERROR` and no program.
 - **A work folder** belongs to one compile while it runs, and the caller gives each concurrent compile its own.
 
 ## The interface
@@ -34,6 +35,7 @@ The name of the shader is the file stem, not a field. The file is read strictly 
 - **What is read:** the `Frame` and `Draw` blocks, the vertex locations (in declaration order), the texture slots of the fragment entry (from 0 with no gap) and `storageStride` of the vertex entry's `structuredBuffer`. The parameter list holds every global, used or not, so only `used` tells a texture a stage declares from one it reads.
 - **The material block** is the Draw block (`BAGI_DRAW_BLOCK`): each `float`, `float2`, `float3` and `float4` field is a parameter; matrices and other types are not. Its type is named `DrawConstants`, by which WebGL finds the slot. It is bounded by `kMaxDrawConstantsBytes`.
 - **Parameters lie at the same byte in every form,** or the compile refuses the shader: offsets are read from the std430 layout of the Vulkan form, while Metal takes 16 bytes for a `float3` and std140 (SDL GPU, GLSL ES) 16 for each element of an array, so a float behind either would be read elsewhere with no error. Give each `float3` 16 bytes of its own, and put the floats before an array or a struct (a `float4x4` and an array of `float3`, `float4` or `float4x4` are safe).
+- **`Wgsl` has the same bytes:** what the refusal above lets through lies where the Vulkan form has it, and so did every field of the engine's `Frame` and `Draw` blocks in `slangc`'s WGSL reflection. Only a block's own size may differ, rounded up to 16 as `drawConstantsSize` is. A matrix is read as columns, as in the other forms (seen in the emitted code).
 - **A missing key or a layout that is not the engine's is a refusal that names it** (`ParseShaderReflection`, which runs no tool). The text is a tool's output, never an assert.
 - `FindShaderInterface(id)` is the reflection of the resolved shader. `GpuInterfaceTest` holds the pipeline descriptions of the code that draws to it.
 
@@ -44,13 +46,13 @@ The name of the shader is the file stem, not a field. The file is read strictly 
 - **A file nobody trusts** (an app's cooked folder, a download) is checked before anything is sized by it; fuzzed by `ShaderBinary` (`tests/Fuzz/CLAUDE.md`).
 - **One shader, one set of bytes:** the write is deterministic, which the cook relies on to give the same bytes twice.
 - The interface carries the texture names and the parameters with their defaults, so a program that reads a cooked file knows what a material may set.
-- The version moves with the layout and nothing else: the code of a blob is the tools' business.
+- The version moves with the layout and the list of forms, nothing else: the code of a blob is the tools' business.
 
 ## `ShaderLibrary`
 
 `ShaderLibrary` holds `CompiledShader`s by `ShaderId` and is what a backend asks (`CoreManager::GetShaderLibrary()`). `LoadCooked` reads the `.shaderbin` files of the `FileSystem` layers, `CompileDescriptors` compiles the `.shader` files with no shader yet, so a cooked shader is never compiled again. A problem with one file is a finding and the others still load. `MakeShaderCompileRequest` (the cook's too) takes the source from the top layer that has it and includes from every layer, top first, so an app replaces a source or an include by a file of the same name.
 
-**The service is lazy.** At start-up `IndexForRun` loads the cooked files and notes the names of the descriptors, with nothing compiled and no tool started: compiling all takes many tool runs, and most test processes and headless runs never draw 3D. `Resolve(id)` compiles a missing one through the cache. A name no layer has is null and silent; a descriptor that does not build is one `LOG_ERROR` and is remembered as failed, so a frame does not run the tools again. A desktop run makes the forms of `DesktopRunForms()` (not `GlslEs`). `Refresh()` indexes again, so a layer mounted since is seen; a pointer from `Resolve` is valid until the shader is replaced ("Reload") or the library is refreshed. The cook does not use the service. Main thread only.
+**The service is lazy.** At start-up `IndexForRun` loads the cooked files and notes the names of the descriptors, with nothing compiled and no tool started: compiling all takes many tool runs, and most test processes and headless runs never draw 3D. `Resolve(id)` compiles a missing one through the cache. A name no layer has is null and silent; a descriptor that does not build is one `LOG_ERROR` and is remembered as failed, so a frame does not run the tools again. A desktop run makes the forms of `DesktopRunForms()` (neither `GlslEs` nor `Wgsl`). `Refresh()` indexes again, so a layer mounted since is seen; a pointer from `Resolve` is valid until the shader is replaced ("Reload") or the library is refreshed. The cook does not use the service. Main thread only.
 
 ## Reload
 

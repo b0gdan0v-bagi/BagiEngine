@@ -64,6 +64,7 @@ installs it once per machine), so the path is the folder of the committed copies
 | `web/licenses` | musl libc (Rich Felker and contributors), the C library as Emscripten builds it | 1.2.5 (emsdk 4.0.23) | MIT, with parts under other permissive terms | `web/licenses/musl-COPYRIGHT.txt` | ships on the web |
 | `web/licenses` | LLVM runtime libraries: libc++, libc++abi and compiler-rt (the LLVM Project), with the llvm-libc headers libc++ uses | emsdk 4.0.23 | Apache 2.0 with LLVM Exceptions | `web/licenses/LLVM-LICENSE.txt` | ships on the web |
 | `web/licenses` | dlmalloc (Doug Lea), the memory allocator | 2.8.6 (emsdk 4.0.23) | public domain (CC0) | `web/licenses/dlmalloc-LICENSE.txt` | ships on the web |
+| `web/licenses` | emdawnwebgpu (the Dawn and Tint Authors), the port of `<webgpu/webgpu.h>` that emcc of emsdk 4.0.23 downloads at the first web build (`--use-port=emdawnwebgpu`) | v20251002.162335 | BSD 3-Clause in part, the rest under Emscripten's licence (MIT or University of Illinois NCSA, the row of the Emscripten runtime) | `web/licenses/emdawnwebgpu-LICENSE.txt` | ships on the web |
 
 ## Android builds
 

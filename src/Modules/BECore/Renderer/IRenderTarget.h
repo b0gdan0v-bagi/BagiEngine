@@ -20,7 +20,7 @@ namespace BECore {
         virtual ColorFormat GetColorFormat() const = 0;
 
         // The native handle as an ImTextureID: a VkDescriptorSet (ImGui_ImplVulkan_AddTexture()) on Vulkan, an SDL_Texture* on SDL, an
-        // SDL_GPUTexture* on SDL GPU, the GL name on WebGL
+        // SDL_GPUTexture* on SDL GPU, the GL name on WebGL, a WGPUTextureView on WebGPU
         virtual void* GetImGuiTextureId() const = 0;
     };
 
