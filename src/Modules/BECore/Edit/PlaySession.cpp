@@ -12,6 +12,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
+#include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIDocumentHotReload.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindows.h>
@@ -31,6 +32,7 @@ namespace BECore {
             CoreManager::GetTweens().Clear();
             CoreManager::GetAudio().StopAll();
             CoreManager::GetUIVars().Clear();
+            CoreManager::GetUIChartData().Clear();
             CoreManager::GetUIWindows().Clear();
             CoreManager::GetInputMap().ReleaseAll();  // what is held was pressed in the game that ended
             CoreManager::GetTime().SetTimeScale(Time::kNormalTimeScale);

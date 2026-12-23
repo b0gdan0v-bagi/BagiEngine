@@ -69,6 +69,7 @@ namespace BECore {
     class Time;
     class TutorialHub;
     class TweenManager;
+    class UIChartData;
     class UIEnvironment;
     class UIInput;
     class UIStrings;
@@ -304,6 +305,11 @@ namespace BECore {
             return *GetInstance()._uiVars;
         }
 
+        /// The series of points that charts draw (`UIChartData`)
+        static UIChartData& GetUIChartData() {
+            return *GetInstance()._uiChartData;
+        }
+
         /// The window stack and the pop-up queue of the app (`UIWindowLayer` shows them)
         static UIWindows& GetUIWindows() {
             return *GetInstance()._uiWindows;
@@ -391,6 +397,7 @@ namespace BECore {
             uint64_t strings = 0;
             uint64_t themes = 0;
             uint64_t vars = 0;
+            uint64_t charts = 0;
             uint64_t windows = 0;
             const Scene* scene = nullptr;
 
@@ -431,6 +438,7 @@ namespace BECore {
         UniquePtr<UIInput> _uiInput;
         UniquePtr<UIEnvironment> _uiEnvironment;
         UniquePtr<UIVars> _uiVars;
+        UniquePtr<UIChartData> _uiChartData;
         UniquePtr<UIWindows> _uiWindows;
         UniquePtr<UIStrings> _uiStrings;
         UniquePtr<UIThemes> _uiThemes;
