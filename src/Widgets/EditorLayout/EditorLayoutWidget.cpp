@@ -61,8 +61,11 @@ namespace BECore {
         }
 
         /// The workspace a `workspace.*` command shows; nothing for another command
-        Optional<EditorWorkspace> WorkspaceOfCommand(PoolString id) {
+        Optional<WorkspaceId> WorkspaceOfCommand(PoolString id, const WorkspaceCatalog& catalog) {
             using namespace EditorCommandIds;
+            if (const StringView text = id.ToStringView(); text.starts_with(kAppWorkspaceCommandPrefix)) {
+                return catalog.Find(text.substr(kAppWorkspaceCommandPrefix.size()));
+            }
             if (id == kWorkspaceScene) {
                 return EditorWorkspace::Scene;
             }
@@ -152,6 +155,10 @@ namespace BECore {
         WorkspaceCatalog catalog = ReadWorkspaceCatalog();
         const WorkspaceId firstStart = FirstStartWorkspace(FindConfiguredWorkspace(config, catalog));
         _workspaces.emplace(userDirectory, firstStart, std::move(catalog));
+        _appWorkspacesSlot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
+        _gameCommands.SetWorkspaces(_workspaces->GetCatalog().GetDeclared());
+        // Before the first Update: an agent may list the commands between the two
+        _gameCommands.Sync(ActiveAppTools());
         _settings.emplace(userDirectory);
         _settings->Load();
         // The Chat layout of an older build is now a workspace; shown once, as the preferences are saved with `auto` at once
@@ -276,7 +283,7 @@ namespace BECore {
             _workspaces->Reset();
         } else if (const Optional<EditorLayoutChoice> choice = LayoutChoiceOfCommand(event.commandId)) {
             ChooseLayout(*choice);
-        } else if (const Optional<EditorWorkspace> workspace = WorkspaceOfCommand(event.commandId)) {
+        } else if (const Optional<WorkspaceId> workspace = WorkspaceOfCommand(event.commandId, _workspaces->GetCatalog())) {
             _workspaces->SwitchTo(*workspace);
         } else if (event.commandId == kViewCommandPalette) {
             _palette.Open();
@@ -446,6 +453,10 @@ namespace BECore {
 
     Optional<WorkspaceId> EditorLayoutWidget::GetActiveWorkspace() const {
         return _workspaces ? Optional<WorkspaceId>(_workspaces->GetActive()) : std::nullopt;
+    }
+
+    Span<const WorkspaceId> EditorLayoutWidget::GetAppWorkspaces() const {
+        return _workspaces ? _workspaces->GetCatalog().GetDeclared() : Span<const WorkspaceId>();
     }
 
     PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {

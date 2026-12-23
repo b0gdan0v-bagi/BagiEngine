@@ -1,3 +1,4 @@
+#include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/RefCounted/New.h>
@@ -8,6 +9,7 @@
 #include <BECore/Widgets/PanelAssets/PanelBindingReader.h>
 #include <BECore/Widgets/PanelAssets/PanelCondition.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/ScopedShippedConfig.h>
@@ -318,6 +320,31 @@ namespace BECore::Tests {
         EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::Chat);
         EXPECT_FALSE(todo.IsOpen());
         EXPECT_FALSE(console.IsOpen());
+    }
+
+    TEST_F(EditorLayoutSwitchTest, TheCommandOfAnAppsWorkspaceShowsItForAnAgentToo) {
+        const Path product = TestTempDirectory("EditorLayoutSwitchProductLab");
+        MakeEmptyDirectory(product);
+        WriteFile(product / "EditorWorkspaces.xml", R"(<?xml version="1.0"?><root><workspaces>
+            <item name="Lab"><panels><item panel="Viewport" slot="Center"/></panels></item>
+        </workspaces></root>)");
+        {
+            const ScopedShippedConfig config(product);
+            ASSERT_NO_FATAL_FAILURE(Start());
+        }
+        RemoveDirectory(product);
+        Frame();
+        ASSERT_EQ(_widget->GetAppWorkspaces().size(), 1u);
+
+        ControlService& service = CoreManager::GetControlService();
+        ControlReply reply;
+        service.Post(MakeRequestText(1, "editor_command", R"({"id":"workspace.app.Lab"})"), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });
+        service.Drain();
+        Frame();
+        service.EndFrame();
+
+        EXPECT_TRUE(reply.IsOk()) << String(reply.Text()).c_str();
+        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), WorkspaceId("Lab"_intern));
     }
 
     TEST_F(EditorLayoutSwitchTest, TheSizeProfileOfTheThemeFollowsTheLayoutAndTheDestructorGivesItBack) {

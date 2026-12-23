@@ -111,6 +111,16 @@ namespace BECore::Tests {
         EXPECT_FALSE(Updated().hasWorkspace);
     }
 
+    TEST_F(MainToolbarModelTest, TheSlotOfTheAppsWorkspacesIsAskedForOnlyWhenTheHostHasSome) {
+        EXPECT_FALSE(Updated().hasAppWorkspaces);
+
+        _host->appWorkspaces.push_back(WorkspaceId("Lab"_intern));
+        EXPECT_TRUE(Updated().hasAppWorkspaces);
+
+        _handle.Reset();
+        EXPECT_FALSE(Updated().hasAppWorkspaces);
+    }
+
     TEST_F(MainToolbarModelTest, TheModelRunsNoCommandBecauseTheLayoutWidgetOwnsThem) {
         EXPECT_FALSE(_model->RunCommand("play.play", {}));
         EXPECT_FALSE(_model->RunCommand("play.pause", {}));

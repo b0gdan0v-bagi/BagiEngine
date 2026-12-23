@@ -142,6 +142,11 @@ namespace BECore {
             return {_ids.data(), _ids.size()};
         }
 
+        /// The app's part of GetIds()
+        [[nodiscard]] Span<const WorkspaceId> GetDeclared() const {
+            return GetIds().subspan(_ids.size() - _declared.size());
+        }
+
         /// The place of @p id in GetIds(); nothing for a workspace the catalog lacks
         [[nodiscard]] Optional<size_t> FindIndex(WorkspaceId id) const;
 

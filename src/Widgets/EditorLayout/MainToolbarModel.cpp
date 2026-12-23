@@ -20,6 +20,7 @@ namespace BECore {
         if (workspace) {
             _view.workspace = workspace->name;
         }
+        _view.hasAppWorkspaces = !host->GetAppWorkspaces().empty();
         const EditorPlayModel* play = host->GetPlayModel();
         if (play == nullptr) {
             return;

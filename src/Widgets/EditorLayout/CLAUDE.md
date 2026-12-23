@@ -88,6 +88,7 @@ An app adds workspaces to the engine's in `config/EditorWorkspaces.xml`; the eng
 ```
 
 - **Shape.** `name`: a letter, then letters, digits and `_`, taken by no other workspace in any case. `slot`: a `WorkspaceSlot` name. `rightWidth`, `leftWidth`, `leftBottomHeight`, `centerBottomHeight` and `rightBottomHeight` are the shares `ReadyWorkspace` counts; an omitted one takes the default, one out of bounds is clamped.
+- **On screen** each has a row `Workspace: <name>` with the id `workspace.app.<name>` (palette, `editor_command`; no chord) and a toolbar button, drawn through the slot `appWorkspaces` of `MainToolbarPanel.xml` because their number is data: an app with its own copy of that asset adds the slot.
 - **What can be placed:** an engine panel of `GetWorkspacePanels()` and a docked panel asset, by its `id`. Floating windows, dialog hosts, bars, an app's debug panels and chat windows cannot. A slot whose panels are all absent takes no room.
 - **Closing.** A panel of the app that some declared workspace docks is closed by every ready layout that does not dock it, the engine's too, or it would float over them; a document's panel only by the declared ones.
 - **Problems** are one log line each and the rest works: a bad name drops the workspace, a bad slot or a repeated panel drops the panel, an id that is no panel is told once the panels are there.

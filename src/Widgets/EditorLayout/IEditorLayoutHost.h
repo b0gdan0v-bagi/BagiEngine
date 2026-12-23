@@ -38,6 +38,11 @@ namespace BECore {
         /// `workspace.*`, so a model only reads it
         [[nodiscard]] virtual Optional<WorkspaceId> GetActiveWorkspace() const = 0;
 
+        /// The workspaces the app declares, in their order; empty when there are none
+        [[nodiscard]] virtual Span<const WorkspaceId> GetAppWorkspaces() const {
+            return {};
+        }
+
         /// The pages of the Phone layout and the one that is current; null when the host has none. The Phone bar's model changes the page through it
         [[nodiscard]] virtual PhoneLayoutModel* GetPhonePages() = 0;
 

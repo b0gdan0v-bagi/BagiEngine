@@ -15,6 +15,19 @@ The editor is the same engine with panels drawn over the scene. A panel is a win
 
 At the top of the window, next to the menus, buttons switch **workspaces**: `Scene`, `UI`, `Animation`, `Profiling` and, on a desktop, `Chat` and `Agents`. A workspace is a ready arrangement of panels, so you do not have to dock them by hand. `Chat` puts your [chats](#chats) and the Viewport side by side: the chat windows are tabs in a column on the left. `Agents` puts the Todo panel and the Viewport side by side for working with an agent. The **Todo** and **+ New chat** buttons next to the workspaces open the Todo panel and a new chat from any workspace. A browser has no chats and no Todo panel, so it shows the other four workspaces. `Scene`, the one you start in, holds the Scene Editor, the Config Editor, the Viewport and the Sprite Library. The menus group the panels by what they are for (Scene, Assets, App, Agents, Build, Tools), and `View > Reset to Defaults` brings the ready arrangement of the workspace back. `View > Save Layout As...` keeps your own under a name.
 
+An app can add workspaces of its own, in a file `EditorWorkspaces.xml` of its `config` folder. Each name gets a button after the built-in ones and a row `Workspace: <name>` in the command palette (`Ctrl+P`). This one puts a panel of the app, here `Experiment`, to the left of the Viewport:
+
+<!-- illustration: the engine ships no EditorWorkspaces.xml -->
+```xml
+<root><workspaces>
+    <item name="Lab">
+        <panels><item panel="Experiment" slot="Left"/><item panel="Viewport" slot="Center"/></panels>
+    </item>
+</workspaces></root>
+```
+
+A `slot` is `Left`, `LeftBottom`, `Center`, `CenterBottom`, `Right` or `RightBottom`. The editor reads the file when it starts. A mistake in it is one line in the log, and the rest works.
+
 ## 2. A tour of the panels
 
 | Panel | Where | What it is for | What it writes |
