@@ -365,6 +365,56 @@ namespace BECore::Tests {
         EXPECT_EQ(_session->GetState(), RemoteSessionState::Attached);
     }
 
+    TEST_F(RemoteSessionTest, AChangeOfSelectionForgetsTheAcceptedFieldWritesAndNoOthers) {
+        ASSERT_NO_FATAL_FAILURE(AttachAndSelect("Board"));
+        const RemoteWriteTarget x{"Board", "TransformComponent", 0, "x"};
+        const RemoteWriteTarget y{"Board", "TransformComponent", 0, "y"};
+        _session->GetWrites().Edit(x, PropertyValue{5.0}, RemoteEditKind::Value);
+        EditLayer(3);
+        Exchange();
+        _session->GetWrites().Edit(y, PropertyValue{8.0}, RemoteEditKind::Text);
+        ASSERT_NE(_session->GetWrites().Find(x), nullptr) << "accepted and not read back yet";
+
+        _session->Select("Two");
+        _session->Select("Board");
+
+        EXPECT_EQ(_session->GetWrites().Find(x), nullptr) << "the next read of the node is the program's value";
+        EXPECT_NE(_session->GetWrites().Find({"Board"}), nullptr) << "the tree releases a layer";
+        EXPECT_NE(_session->GetWrites().Find(y), nullptr) << "not sent yet";
+    }
+
+    TEST_F(RemoteSessionTest, AWriteAnsweredWhileAnotherNodeIsShownIsForgottenWithTheNextSelection) {
+        ASSERT_NO_FATAL_FAILURE(AttachAndSelect("Board"));
+        const RemoteWriteTarget x{"Board", "TransformComponent", 0, "x"};
+        _session->GetWrites().Edit(x, PropertyValue{5.0}, RemoteEditKind::Value);
+        Poll();
+        _session->Select("Two");
+        _endpoint->Serve();
+        Poll();
+
+        _session->Select("Board");
+
+        EXPECT_EQ(_session->GetWrites().Find(x), nullptr);
+        EXPECT_EQ(SceneX("Board", 0), 5.0);
+    }
+
+    TEST_F(RemoteSessionTest, ALongRefusalOfAWriteIsCutToOneLine) {
+        ASSERT_NO_FATAL_FAILURE(Attach());
+        _session->GetWrites().Edit({"Board", "TransformComponent", 0, "x"}, PropertyValue{5.0}, RemoteEditKind::Value);
+        Poll();
+        const String text = Format(R"(first\nsecond {})", String(RemoteCallError::kMaxTextBytes, 'w'));
+
+        AnswerWith("scene_set", Format(R"("ok":false,"error":{{"code":"{0}","message":"{0}"}})", text));
+        Poll();
+
+        const RemoteRefusal& refusal = Require(_session->GetWrites().GetRefusal());
+        for (const String* shown : {&refusal.code, &refusal.message}) {
+            EXPECT_EQ(shown->size(), RemoteCallError::kMaxTextBytes + StringView("...").size());
+            EXPECT_EQ(shown->find('\n'), String::npos);
+            EXPECT_EQ(shown->find("first second"), 0u);
+        }
+    }
+
     TEST_F(RemoteSessionTest, ALostLinkKeepsTheDataAndIsRetriedWithLongerWaits) {
         ASSERT_NO_FATAL_FAILURE(AttachAndSelect("Board"));
         LogRecorder log;
