@@ -1,6 +1,7 @@
 """
 The record of the `.blend` a published model came from, `<stem>.blendsource.json` beside the `.glb`
-(tools/artgen/model3d/CLAUDE.md, "Live link"). No `bpy`: blender_live.py writes it. Standard library only.
+(tools/artgen/model3d/CLAUDE.md, "Live link"). No `bpy`: blender_live.py writes it, `artgen.py source` reads it. Standard library
+only.
 """
 
 import json
@@ -17,6 +18,13 @@ RECORD_SUFFIX = ".blendsource.json"
 RECORD_FORMAT = 1
 BLEND_SUFFIX = ".blend"
 ROOT_COMMAND = "python3 tools/artgen/artgen.py source --root <folder>"
+# What state() finds of a model's source
+STATE_OK = "ok"
+STATE_CHANGED = "changed"
+STATE_MISSING = "missing"
+STATE_NO_ROOT = "no-root"
+STATE_NO_RECORD = "no-record"
+STATE_BAD_RECORD = "bad-record"
 
 
 def record_path(model):
@@ -63,6 +71,44 @@ def relative_source(blend, root):
 
 def _identity(path):
     return {"sha256": artgen_setup.sha256_of(path), "bytes": os.path.getsize(path)}
+
+
+def _hash_of(path):
+    """The sha256 of the file at `path`, None when there is none that can be read."""
+    try:
+        return artgen_setup.sha256_of(path) if path.is_file() else None
+    except OSError:
+        return None
+
+
+def state(model):
+    """What the record beside `model` says and what this machine has of it: {"state", "source", "file", "modelChanged",
+    "unsaved"}. `state` is one of STATE_*, `source` the recorded relative path, `file` the .blend on this machine when it is there
+    and can be read, `modelChanged` whether the model is no longer the file that export made. Raises
+    blender_publish.PublishError for a local.json that cannot be read."""
+    model = Path(model)
+    answer = {"state": STATE_NO_RECORD, "source": None, "file": None, "modelChanged": False, "unsaved": False}
+    try:
+        data = json.loads(record_path(model).read_bytes())
+        source, blend_hash, model_hash = data["source"]["path"], data["source"]["sha256"], data["model"]["sha256"]
+        unsaved = data["unsaved"]
+        if data["format"] != RECORD_FORMAT or not safe_path(source) or not isinstance(unsaved, bool):
+            raise ValueError("not a record of a source")
+    except FileNotFoundError:
+        return answer
+    except (OSError, ValueError, KeyError, TypeError):
+        return answer | {"state": STATE_BAD_RECORD}
+    answer |= {"source": source, "unsaved": unsaved, "modelChanged": _hash_of(model) != model_hash}
+    root = source_root()
+    if root is None or not root.is_dir():
+        return answer | {"state": STATE_NO_ROOT}
+    # A synced folder may hold the name decomposed, and only some file systems find it by the composed one
+    for spelling in (source, unicodedata.normalize("NFD", source)):
+        file = root / spelling
+        found = _hash_of(file)
+        if found is not None:
+            return answer | {"state": STATE_OK if found == blend_hash else STATE_CHANGED, "file": str(file)}
+    return answer | {"state": STATE_MISSING}
 
 
 def _source_of(blend):

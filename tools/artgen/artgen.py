@@ -24,6 +24,7 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
     python3 tools/artgen/artgen.py stock    <file.glb> --app-root <app repository> --name <name> --title <title> --author <author>
                                             --source <url> --licence CC0-1.0|CC-BY-3.0|CC-BY-4.0 [--exe <the app's Debug editor>]
                                             [--replace] [--dry-run] [--clean [--triangles N] [--blender <Blender>]]
+    python3 tools/artgen/artgen.py source   <file.glb|folder>... [--root <folder of your .blend files>] [--json]
 
 `check` runs the cut-out checks (artgen_checks.py) on files already on disk: exit 0 when every file passes or has no alpha
 channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot be opened. A `.glb` is judged by the engine
@@ -63,6 +64,12 @@ CC-BY licence, a row in the app's THIRD_PARTY_NOTICES.md (tools/artgen/model3d/C
 name and, with `--exe` or `engineProgram`, the file, and writes nothing. Exit 0, 1 (the editor or the Accept failed), 2 (a
 refusal: a field, the licence, the name, the file, no `--exe`).
 
+`source` says of each model where the `.blend` it was published from is and whether this machine has it unchanged
+(tools/artgen/model3d/CLAUDE.md, "Live link"): a folder is every `.glb` under it but the generator's `*.raw.glb`. `--root` sets the
+folder of your `.blend` files on this machine. Exit 0: every recorded source is there with its hash and its model is unchanged (a
+model without a record fails only when it is named itself), 1 otherwise, 2 (a refusal: no such path, a file that is no `.glb`,
+`--root` that is no folder, neither a path nor `--root`, a local.json that cannot be read).
+
 `generate` makes up to `--extra` more images (on the next seeds) while fewer than `--min-pass` pass their checks; both default to
 the preset's `regenerate`, and a run still short at the limit exits 0 (the verdicts are in the provenance).
 
@@ -100,6 +107,8 @@ import artgen_providers  # noqa: E402
 import artgen_service
 import artgen_spend  # noqa: E402
 import artgen_stock  # noqa: E402
+import blend_source  # noqa: E402
+import blender_publish  # noqa: E402
 import model_scene  # noqa: E402
 import model_views  # noqa: E402
 from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa: E402
@@ -111,6 +120,14 @@ EXIT_USAGE = 2  # `check`: a file or a preset that cannot be read
 EXIT_CANCELLED = 130
 EXIT_SKIPPED = 77  # the convention of the tests: this machine cannot run it
 DEFAULT_REFERENCE_MODE = "init"
+SOURCE_WORDS = {
+    blend_source.STATE_OK: "the .blend is here and unchanged",
+    blend_source.STATE_CHANGED: "the .blend has changed since that export",
+    blend_source.STATE_MISSING: "the .blend is not in the folder of your .blend files, or cannot be read",
+    blend_source.STATE_NO_ROOT: "this machine has no folder of .blend files (source --root <folder>)",
+    blend_source.STATE_NO_RECORD: "no record of a source",
+    blend_source.STATE_BAD_RECORD: "the record of the source cannot be understood",
+}
 
 
 def generator_for(args, provider):
@@ -461,6 +478,59 @@ def cmd_check(args):
     return EXIT_FAILED if any(v is not None and not v["passed"] for _, v in results) else EXIT_OK
 
 
+def source_models(paths):
+    """(model, named by itself) of the files and folders of `source`, in their order. Raises blender_publish.PublishError."""
+    models = []
+    for path in map(Path, paths):
+        if path.is_dir():
+            found = (file for file in path.rglob("*") if is_model(file) and not artgen_picks.is_raw(file) and file.is_file())
+            models += [(file, False) for file in sorted(found)]
+        elif not path.is_file():
+            raise blender_publish.PublishError(f"there is no file or folder at {path}")
+        elif not is_model(path):
+            raise blender_publish.PublishError(f"{path.name} is not a {artgen_model.MODEL_SUFFIX}")
+        else:
+            models.append((path, True))
+    return models
+
+
+def source_line(model, answer):
+    parts = [str(model), answer["source"], SOURCE_WORDS[answer["state"]], answer["file"]]
+    line = ": ".join(part for part in parts if part)
+    if answer["modelChanged"]:
+        line += "; the model was replaced after that export"
+    if answer["unsaved"]:
+        line += "; exported with unsaved changes"
+    return line
+
+
+def cmd_source(args):
+    """Where the .blend of each model is (model3d/blend_source.py). Every path is checked before `--root` is written."""
+    try:
+        if not args.paths and args.root is None:
+            raise blender_publish.PublishError("name a .glb or a folder, or set the folder of your .blend files with --root")
+        models = source_models(args.paths)
+        root = blend_source.source_root() if args.root is None else blend_source.set_source_root(args.root)
+        answers = [(model, named, blend_source.state(model)) for model, named in models]
+    except blender_publish.PublishError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.json:
+        print(json.dumps([{"model": str(model), **answer} for model, _, answer in answers], indent=2))
+    else:
+        if args.root is not None:
+            print(f"your .blend files are looked for under {root}")
+        if args.paths and not answers:
+            print(f"there is no {artgen_model.MODEL_SUFFIX} under {', '.join(args.paths)}")
+        for model, _, answer in answers:
+            print(source_line(model, answer))
+    for _, named, answer in answers:
+        unrecorded = answer["state"] == blend_source.STATE_NO_RECORD and not named
+        if answer["modelChanged"] or (answer["state"] != blend_source.STATE_OK and not unrecorded):
+            return EXIT_FAILED
+    return EXIT_OK
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -543,11 +613,16 @@ def main(argv=None):
     stock.add_argument("--clean", action="store_true", help="clean the file in Blender first (heavy or over-jointed models); the original is kept")
     stock.add_argument("--triangles", type=int, metavar="N", help="with --clean: the triangle budget (default: the settings file's)")
     stock.add_argument("--blender", metavar="PROGRAM", help="with --clean: the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
+    source = sub.add_parser("source", help="say where the .blend of a model is and whether this machine has it unchanged")
+    source.add_argument("paths", nargs="*", metavar="file.glb|folder")
+    source.add_argument("--root", metavar="FOLDER", help="the folder of your .blend files on this machine (kept in local.json)")
+    source.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     try:
         commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "clean": cmd_clean, "rig": cmd_rig,
                     "pipeline": cmd_pipeline,
-                    "accept": cmd_accept, "stock": cmd_stock, "views": model_views.run_command, "scene": model_scene.run_command}
+                    "accept": cmd_accept, "stock": cmd_stock, "views": model_views.run_command, "scene": model_scene.run_command,
+                    "source": cmd_source}
         return commands[args.command](args)
     except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError, artgen_ci.PipelineError) as error:
         print(f"error: {error}", file=sys.stderr)
