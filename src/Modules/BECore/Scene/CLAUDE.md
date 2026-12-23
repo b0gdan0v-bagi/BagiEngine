@@ -41,7 +41,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 ## Layout import
 
-`scene_import_layout` (`SceneControlImport.h`, the writes in `SceneLayoutApply.h`) turns a layout `.glb` (`Model/CLAUDE.md`, "Layouts") into authored nodes with model, camera and light components below one layout root, as one history step. The method's rules: `.claude/rules/control-scene-api.md`.
+`scene_import_layout` (`SceneControlImport.h`, the writes in `SceneLayoutApply.h`) turns a layout `.glb` (`Model/CLAUDE.md`, "Layouts") into authored nodes with model, camera and light components below one layout root, as one history step; an import of the same file again matches by name and removes nothing. The method's rules: `.claude/rules/control-scene-api.md`.
 
 ## Component lifecycle
 

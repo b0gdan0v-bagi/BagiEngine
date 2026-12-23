@@ -7,12 +7,15 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Scene/SceneControlImport.h>
 #include <BECore/Scene/SceneControlImportAnswers.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
+#include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
@@ -45,6 +48,26 @@ namespace BECore::Tests {
                 {"name":"Lamp","extensions":{"KHR_lights_punctual":{"light":1}}},
                 {"name":"Torch","extensions":{"KHR_lights_punctual":{"light":2}}},
                 {"name":"Ghost","extras":{"model":"nowhere"}}
+            ],
+            "cameras":[{"type":"perspective","perspective":{"yfov":1.0471976,"znear":0.25,"zfar":200}}],
+            "extensions":{"KHR_lights_punctual":{"lights":[
+                {"type":"directional","color":[1,0.5,0],"intensity":2},
+                {"type":"point","range":6},
+                {"type":"spot","spot":{"innerConeAngle":0,"outerConeAngle":0.5235988}}
+            ]}})";
+
+        /// kLevel edited: crate.001 moved, crate.002 out of the floor, a barrel added, the ghost gone
+        constexpr StringView kEditedLevel = R"("extensionsUsed":["KHR_lights_punctual"],
+            "scene":0,"scenes":[{"nodes":[0,2,3,4,5,6,7]}],
+            "nodes":[
+                {"name":"Floor","translation":[0,-1,0],"children":[1],"extras":{"model":"floor"}},
+                {"name":"crate.001","translation":[4,0,0],"rotation":[0,0.7071068,0,0.7071068]},
+                {"name":"crate.002","translation":[2,0,0],"scale":[2,2,2]},
+                {"name":"Eye","camera":0,"translation":[0,3,5]},
+                {"name":"Sun","extensions":{"KHR_lights_punctual":{"light":0}}},
+                {"name":"Lamp","extensions":{"KHR_lights_punctual":{"light":1}}},
+                {"name":"Torch","extensions":{"KHR_lights_punctual":{"light":2}}},
+                {"name":"Barrel","extras":{"model":"props/crate"}}
             ],
             "cameras":[{"type":"perspective","perspective":{"yfov":1.0471976,"znear":0.25,"zfar":200}}],
             "extensions":{"KHR_lights_punctual":{"lights":[
@@ -87,6 +110,9 @@ namespace BECore::Tests {
                 RegisterSceneControl(_service, provider, {}, &_history);
                 RegisterSceneSnapshotControl(_service, provider);
                 RegisterSceneGroupControl(_service, provider, _history);
+                RegisterSceneStructureControl(_service, provider, [] { return true; }, _history);
+                RegisterSceneComponentsControl(_service, provider, _history);
+                RegisterSceneSaveControl(_service, provider, [this] { return &_configs; });
                 RegisterSceneImportControl(_service, provider, [this] { return _authoring; }, _history, _fileSystem);
                 _client = _service.OpenLocalClient("tool");
             }
@@ -134,6 +160,11 @@ namespace BECore::Tests {
             template <typename T>
             T& Component(StringView path) {
                 return Require(Node(path).GetComponent<T>());
+            }
+
+            void Edit(StringView method, StringView params) {
+                const ControlReply reply = Send(method, params);
+                EXPECT_TRUE(reply.IsOk()) << String(method).c_str() << ": " << reply.ErrorMessage().c_str();
             }
 
             static Vector<String> Skips(const SceneImportLayoutAnswer& answer) {
@@ -328,6 +359,132 @@ namespace BECore::Tests {
         ASSERT_TRUE(Send("edit_rollback").IsOk());
 
         EXPECT_EQ(Snapshot(), before);
+    }
+
+    TEST_F(SceneControlImportTest, ImportingAnEditedFileUpdatesByNameAndKeepsWhatTheEditorAdded) {
+        Import();
+        Edit("scene_add_component", R"({"node":"level/Floor/crate.001","type":"TextComponent"})");
+        Edit("scene_add_node", R"({"name":"Sticker","parent":"level/Floor/crate.002"})");
+        Edit("scene_set", R"({"node":"level/Sun","component":"DirectionalLightComponent","path":"castShadow","value":true})");
+        Edit("scene_set", R"({"node":"level","component":"TransformComponent","path":"x","value":10})");
+        const uint64_t moved = Node("level/Floor/crate.002").GetRuntimeId();
+        WriteLayout(kLayoutFile, kEditedLevel);
+        const String before = Snapshot();
+        const size_t steps = _history.GetSteps().GetStepCount();
+        const StructureEventCount events;
+
+        const SceneImportLayoutAnswer answer = Import();
+
+        EXPECT_TRUE(answer.changed);
+        EXPECT_EQ(answer.added, Vector<String>{"level/Barrel"});
+        EXPECT_EQ(answer.updated, (Vector<String>{"level/crate.002", "level/Floor/crate.001"}));
+        EXPECT_EQ(answer.kept, (Vector<String>{"level/crate.002/Sticker", "level/Ghost"}));
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), steps + 1);
+        EXPECT_EQ(events.count, 1u);
+
+        EXPECT_EQ(Node("level/crate.002").GetRuntimeId(), moved);
+        EXPECT_EQ(Component<TransformComponent>("level/Floor/crate.001").GetPosition(), Vec3(4.0f, 0.0f, 0.0f));
+        EXPECT_NE(Node("level/Floor/crate.001").GetComponent("TextComponent"), nullptr);
+        EXPECT_TRUE(Component<DirectionalLightComponent>("level/Sun")._castShadow);
+        EXPECT_EQ(Component<TransformComponent>("level").GetPosition(), Vec3(10.0f, 0.0f, 0.0f));
+
+        const String after = Snapshot();
+        ASSERT_EQ(_history.Undo(*_active), EditResult::Applied);
+        EXPECT_EQ(Snapshot(), before);
+        ASSERT_EQ(_history.Redo(*_active), EditResult::Applied);
+        EXPECT_EQ(Snapshot(), after);
+    }
+
+    TEST_F(SceneControlImportTest, ImportingAnUnchangedFileRecordsNoStepAndKeepsTheRedoTail) {
+        Import();
+        Edit("scene_set", R"({"node":"level","component":"TransformComponent","path":"x","value":3})");
+        ASSERT_EQ(_history.Undo(*_active), EditResult::Applied);
+        const size_t steps = _history.GetSteps().GetStepCount();
+        const size_t touches = _service.Touches().Size();
+        const StructureEventCount events;
+
+        const SceneImportLayoutAnswer answer = Import();
+
+        EXPECT_FALSE(answer.changed);
+        EXPECT_TRUE(answer.added.empty());
+        EXPECT_TRUE(answer.updated.empty());
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), steps);
+        EXPECT_TRUE(_history.GetSteps().CanRedo());
+        EXPECT_EQ(_service.Touches().Size(), touches);
+        EXPECT_EQ(events.count, 0u);
+    }
+
+    TEST_F(SceneControlImportTest, ASavedAndReloadedLevelIsStillMatched) {
+        Import();
+        Edit("scene_save", {});
+        _history.Clear();
+        _manager = LoadSceneManager(_configs.GetConfig(ConfigNames::scene), MakeFileSystemNodeLoader(_fileSystem));
+        _manager->Initialize();
+        _active = _manager->GetSceneByName("Main"_intern);
+        ASSERT_NE(_active, nullptr);
+
+        const SceneImportLayoutAnswer answer = Import();
+
+        EXPECT_FALSE(answer.changed);
+        EXPECT_TRUE(answer.added.empty());
+        EXPECT_TRUE(answer.kept.empty());
+        EXPECT_EQ(answer.node, "level");
+    }
+
+    TEST_F(SceneControlImportTest, OfNamesakesTheOneUnderTheFilesParentIsMatchedElseTheFirstAndNeverAGeneratedOne) {
+        Import();
+        const uint64_t original = Node("level/Floor/crate.001").GetRuntimeId();
+        // Ahead of the original in a depth first walk, and not under the floor
+        Edit("scene_add_node", R"({"name":"crate.001","parent":"level","index":0})");
+        const uint64_t stray = Node("level/crate.001").GetRuntimeId();
+        Edit("scene_remove_node", R"({"node":"level/Lamp"})");
+        Require(_active->CreateNode("Lamp"_intern, &Node("level")));
+
+        const SceneImportLayoutAnswer first = Import();
+
+        EXPECT_EQ(Node("level/Floor/crate.001").GetRuntimeId(), original);
+        EXPECT_EQ(first.kept, Vector<String>{"level/crate.001"});
+        EXPECT_EQ(first.added, Vector<String>{"level/Lamp[1]"});
+        EXPECT_TRUE(first.updated.empty());
+
+        // Neither namesake is under the floor now: the first depth first goes back there
+        Edit("scene_move_node", Format(R"({{"node":{},"parent":"level/Eye"}})", original));
+        const SceneImportLayoutAnswer second = Import();
+
+        EXPECT_EQ(Node("level/Floor/crate.001").GetRuntimeId(), stray);
+        EXPECT_EQ(second.kept, Vector<String>{"level/Eye/crate.001"});
+    }
+
+    TEST_F(SceneControlImportTest, AComponentTheFileNoLongerGivesIsKeptAndSaidSo) {
+        Import();
+        // The floor names no model any more, and the sun became a point light
+        WriteLayout(kLayoutFile, R"("extensionsUsed":["KHR_lights_punctual"],
+            "nodes":[{"name":"Floor","translation":[0,-1,0]},{"name":"Sun","extensions":{"KHR_lights_punctual":{"light":0}}}],
+            "extensions":{"KHR_lights_punctual":{"lights":[{"type":"point"}]}})");
+
+        const SceneImportLayoutAnswer answer = Import();
+
+        EXPECT_EQ(Skips(answer), (Vector<String>{"Floor", "Sun"}));
+        EXPECT_NE(Node("level/Floor").GetComponent<ModelRendererComponent>(), nullptr);
+        EXPECT_NE(Node("level/Sun").GetComponent<DirectionalLightComponent>(), nullptr);
+        EXPECT_NE(Node("level/Sun").GetComponent<PointLightComponent>(), nullptr);
+    }
+
+    TEST_F(SceneControlImportTest, AMoveThatWouldTakeWhatTheEditorAddedPastTheDepthOfAPathIsRefused) {
+        Import();
+        SceneNode* deepest = &Node("level/Floor/crate.001");
+        for (size_t depth = 3; depth < SceneNodePathLimits::kMaxSegments; ++depth) {
+            deepest = _active->CreateNode("Deep"_intern, deepest).Get();
+            deepest->SetGenerated(false);
+        }
+        WriteLayout(kLayoutFile, R"("scenes":[{"nodes":[0]}],
+            "nodes":[{"name":"Floor","children":[1]},{"name":"crate.002","children":[2]},{"name":"crate.001"}])");
+        const size_t steps = _history.GetSteps().GetStepCount();
+
+        EXPECT_EQ(Send("scene_import_layout", kImportLevel).ErrorCode(), "invalid_params");
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), steps);
+        EXPECT_EQ(Node("level/Floor/crate.001").GetParent(), &Node("level/Floor"));
     }
 
 }  // namespace BECore::Tests

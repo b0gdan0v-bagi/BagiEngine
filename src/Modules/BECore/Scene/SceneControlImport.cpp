@@ -127,12 +127,12 @@ namespace BECore {
             return paths;
         }
 
-        void Reply(ControlCall& call, const SceneLayoutChanges& changes, Vector<LayoutSkip>& skipped) {
+        void Reply(ControlCall& call, const SceneLayoutChanges& changes, Span<SceneNode* const> kept, Vector<LayoutSkip>& skipped) {
             SceneImportLayoutAnswer answer;
             answer.added = PathsOf(changes.added);
             answer.changed = changes.changed;
             answer.id = changes.root->GetRuntimeId();
-            answer.kept = PathsOf(changes.kept);
+            answer.kept = PathsOf(kept);
             AppendSceneNodePath(answer.node, *changes.root);
             answer.skipped.reserve(skipped.size());
             for (LayoutSkip& skip : skipped) {
@@ -176,13 +176,13 @@ namespace BECore {
                 call.Fail(layout.error());
                 return;
             }
-            // The layout root is a level of its own above the tree of the file
-            if (const auto fits = RequireDepth(*parent->node, 1 + LayoutHeight(*layout)); !fits) {
+            const SceneLayoutMatch match = MatchSceneLayout(root, *layout);
+            if (const auto fits = RequireDepth(*parent->node, ImportedHeight(*layout, match)); !fits) {
                 call.Fail(fits.error());
                 return;
             }
 
-            // Nothing can refuse from here on but a name the pool lacks, and outside the authoring mode none goes in
+            // Nothing can refuse from here on but a new name the pool lacks, and outside the authoring mode none goes in
             const bool authoring = source.authoring && source.authoring();
             PoolString rootName;
             if (root == nullptr) {
@@ -193,15 +193,17 @@ namespace BECore {
                 }
                 rootName = *pooled;
             }
-            Vector<PoolString> names;
-            names.reserve(layout->nodes.size());
-            for (const LayoutNode& node : layout->nodes) {
-                const auto pooled = RequireClientName(node.name, authoring);
+            Vector<PoolString> names(layout->nodes.size());
+            for (size_t i = 0; i < names.size(); ++i) {
+                if (match.matched[i] != nullptr) {
+                    continue;
+                }
+                const auto pooled = RequireClientName(layout->nodes[i].name, authoring);
                 if (!pooled) {
                     call.Fail(pooled.error());
                     return;
                 }
-                names.push_back(*pooled);
+                names[i] = *pooled;
             }
 
             const StringView extensions[] = {kLayoutExtension};
@@ -209,8 +211,8 @@ namespace BECore {
             Vector<PoolString> models;
             FindLayoutModels(*layout, {files.data(), files.size()}, models, layout->skipped);
 
-            const SceneLayoutImport import{*layout, *parent->node, root, rootName, {names.data(), names.size()}, {models.data(), models.size()}};
-            const SceneLayoutChanges changes = ApplySceneLayout(**scene, source.history, import, Format("Import layout {}", request->name));
+            const SceneLayoutImport import{*layout, *parent->node, root, rootName, {match.matched.data(), match.matched.size()}, {names.data(), names.size()}, {models.data(), models.size()}};
+            SceneLayoutChanges changes = ApplySceneLayout(**scene, source.history, import, Format("Import layout {}", request->name));
             // Ahead of the failure too: what went in stays, and the editor and the journal have to hear of it
             if (changes.changed) {
                 for (const SceneLayoutTouch& touch : changes.touches) {
@@ -222,7 +224,10 @@ namespace BECore {
                 call.Fail(ControlErrors::kInternalError, "a part of the layout was not written; scene_snapshot shows what holds now");
                 return;
             }
-            Reply(call, changes, layout->skipped);
+            for (LayoutSkip& skip : changes.skipped) {
+                layout->skipped.push_back(std::move(skip));
+            }
+            Reply(call, changes, {match.kept.data(), match.kept.size()}, layout->skipped);
         }
 
     }  // namespace
