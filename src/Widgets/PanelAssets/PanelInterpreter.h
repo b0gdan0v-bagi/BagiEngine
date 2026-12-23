@@ -60,7 +60,8 @@ namespace BECore {
      *
      * **A popup** (`PanelPopup`) is a modal window the model opens with a bool: the walk calls `OpenPopup` when `open` turns true (and the popup is
      * not open in ImGui), and `CloseCurrentPopup` as soon as it reads false (its children are drawn disabled that frame, so nothing can be clicked while it
-     * goes). Unlike every other condition, one that cannot be read counts as closed: a modal opened by a broken file would block the editor. A click inside
+     * goes). A popup whose `visible` reads false counts as not wanted and is still walked: one that was only skipped would stay in ImGui's stack and block
+     * the panel. Unlike every other condition, one that cannot be read counts as closed: a modal opened by a broken file would block the editor. A click inside
      * is noted like any other, so the command that clears the bool takes effect on the next frame. The modal opens on the rising edge of `open` only. ImGui never closes a modal on Esc, so
      * a popup with a `closeCommand` does it: Esc in the focused popup closes it and notes the command, so the model clears the bool; the popup does not reopen while the bool still
      * reads true. A popup with no `closeCommand` ignores Esc. Android's Back (`EditorBack.h`) does the same as Esc.
@@ -110,10 +111,8 @@ namespace BECore {
         void Prepare(IntrusivePtr<PanelAsset> asset);
 
         /// The text of @p bind was written from outside its field. ImGui writes the text of the field with the keyboard back over the bound one, which would undo the
-        /// write: the next Draw() makes that field read the bound text again
-        void NoteOutsideWrite(StringView bind) {
-            _outsideWrite.assign(bind.data(), bind.size());
-        }
+        /// write: the next Draw() makes that field read the bound text again. Several writes may come before one Draw(), and each counts
+        void NoteOutsideWrite(StringView bind);
 
         /// Draws the prepared asset. @p slots is where a `PanelSlot` finds its drawer (null: the global `PanelSlots`, when it exists). Clears @p result first
         void Draw(const PanelDataSources& sources, PanelDrawResult& result, PanelSlots* slots = nullptr);
@@ -158,6 +157,8 @@ namespace BECore {
         void DrawEnumCombo(const PanelCombo& combo, const PreparedElement& prepared);
         /// The combo over a list: the value is an index into it or the text of one of its rows
         void DrawListCombo(const PanelCombo& combo, const PreparedElement& prepared);
+        /// Writes the enumerator @p name into an enum field, which reads as its name and takes only an index; nothing when it names none
+        void WriteEnumName(const PanelBinding& binding, StringView name);
         void DrawField(const PreparedElement& prepared, bool openCompound);
         void DrawTable(const PreparedElement& prepared);
         void DrawCell(const PreparedColumn& prepared, const PanelBinding& list, size_t row);
@@ -222,8 +223,8 @@ namespace BECore {
         String _tooltipScratch;
         /// What the text field being drawn edits; one field is drawn at a time
         char _inputBuffer[kInputBufferSize] = {};
-        /// The bind written from outside since the last Draw
-        String _outsideWrite;
+        /// The binds written from outside since the last Draw, each once
+        Vector<String> _outsideWrites;
         /// The typed number being edited: ImGui reports the value only on the frames the text changed, and it is written when the field is left, so the last value is kept
         /// here under the field's id until then. One field is active at a time
         ImGuiID _typedId = 0;

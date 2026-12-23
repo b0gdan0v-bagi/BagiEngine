@@ -241,7 +241,7 @@ namespace BECore {
     }
 
     bool ArtGenSession::IsBusy() const {
-        return IsRunInWork() || std::any_of(_sets.begin(), _sets.end(), [](const ArtGenSet& set) { return IsActive(set); });
+        return IsRunInWork() || std::any_of(_sets.begin(), _sets.end(), [this](const ArtGenSet& set) { return IsActive(set) && !WaitsForProvider(set); });
     }
 
     const ArtGenSet* ArtGenSession::FindSet(StringView name) const {
@@ -452,12 +452,18 @@ namespace BECore {
         return saved != nullptr ? StringView(saved->provider) : kArtGenDefaultProvider;
     }
 
-    bool ArtGenSession::CanStartJobOf(const ArtGenSet& set) const {
+    bool ArtGenSession::CanTellProviderOf(const ArtGenSet& set) const {
         // A service that lists providers but no preset yet has not looked at the game (its first poll): whose a name is cannot be told
-        if (set.presetData.empty() && !_status.providers.empty() && _status.presets.empty()) {
-            return false;
-        }
-        return IsProviderReady(ProviderOfSet(set));
+        return !set.presetData.empty() || _status.providers.empty() || !_status.presets.empty();
+    }
+
+    bool ArtGenSession::CanStartJobOf(const ArtGenSet& set) const {
+        return CanTellProviderOf(set) && IsProviderReady(ProviderOfSet(set));
+    }
+
+    bool ArtGenSession::WaitsForProvider(const ArtGenSet& set) const {
+        // With no service nobody can say what is ready, and the set goes as soon as one polls
+        return IsServiceConnected() && CanTellProviderOf(set) && !IsProviderReady(ProviderOfSet(set));
     }
 
     void ArtGenSession::PumpSets() {

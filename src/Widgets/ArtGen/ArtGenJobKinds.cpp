@@ -51,7 +51,8 @@ namespace BECore {
             case ArtGenRunState::Running:
                 reading.state = ControlJobState::Running;
                 reading.fraction = run.GetFraction();
-                reading.text = Format("image {} of {}, step {} of {}", run.image + 1, run.count, run.step, run.steps);
+                reading.text.clear();
+                AppendFormat(reading.text, "image {} of {}, step {} of {}", run.image + 1, run.count, run.step, run.steps);
                 break;
             case ArtGenRunState::Done:
                 reading.state = ControlJobState::Succeeded;
@@ -120,7 +121,8 @@ namespace BECore {
     void ArtGenSetupJobKind::Read(ControlJobReading& reading) {
         NoteLine();
         const ArtGenSetup& setup = _model.GetSession().GetSetup();
-        reading.text = setup.current.empty() ? String(EnumUtils<ArtGenSetupAction>::ToString(setup.action)) : setup.current;
+        const StringView step = setup.current.empty() ? EnumUtils<ArtGenSetupAction>::ToString(setup.action) : StringView(setup.current);
+        reading.text.assign(step.data(), step.size());
         reading.fraction = setup.GetFraction();
         switch (setup.state) {
             case ArtGenSetupState::Idle:

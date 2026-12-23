@@ -24,6 +24,10 @@ namespace BECore::Tests {
             Write("assets/click.wav");
             Write("assets/pieces/rook.png");
             Write("config/GameConfig.xml", "<GameConfig/>");
+            // The engine's layer below the game's, empty unless a test writes into it
+            MakeDirectory(_dir / "engine" / "assets");
+            MakeDirectory(_dir / "engine" / "config");
+            _fileSystem.AddContentRoot(_dir / "engine");
             _fileSystem.AddContentRoot(_dir);
             _fileSystem.Initialize();
             _backend = New<FakeFileWatchBackend>();
@@ -324,6 +328,32 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().hasMessage);
         EXPECT_EQ(_evicted, (Vector<String>{"assets/board.png"}));
         EXPECT_EQ(Shown(), (Vector<String>{"assets/click.wav"}));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, TheDialogAndTheLineTellACookedFormThatStaysFromALowerLayer) {
+        Write("config/nodes/Hud.xml", "<node name=\"Hud\"/>");
+        Write("config/nodes/Hud.bin");
+        Write("config/nodes/Score.xml", "<node name=\"Score\"/>");
+        Write("engine/config/nodes/Score.xml", "<node name=\"Score\"/>");
+        Open();
+
+        _model.SelectAsset("config/nodes/Hud.xml");
+        Command(EditorCommandIds::kAssetBrowserDelete);
+        EXPECT_TRUE(View().change.cookedFormStays);
+        EXPECT_FALSE(View().change.lowerLayerShows);
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        ASSERT_FALSE(OnDisk("config/nodes/Hud.xml"));
+        EXPECT_NE(View().message.find("cooked form"), String::npos) << View().message.c_str();
+
+        _model.SelectAsset("config/nodes/Score.xml");
+        Command(EditorCommandIds::kAssetBrowserRename);
+        EXPECT_FALSE(View().change.cookedFormStays);
+        EXPECT_TRUE(View().change.lowerLayerShows);
+        View().change.newName = "Points";
+        _model.Update();
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        ASSERT_TRUE(OnDisk("config/nodes/Points.xml"));
+        EXPECT_NE(View().message.find("lower layer"), String::npos) << View().message.c_str();
     }
 
     TEST_F(AssetBrowserPanelModelTest, AConfirmedRenameSelectsTheRenamedFile) {

@@ -276,7 +276,7 @@ namespace BECore {
         }
         _view.change = AssetChangeView{};
         _view.change.path = _view.selectedPath;
-        _view.change.lowerLayerShows = target->lowerLayerShows;
+        ShowOldPath(*target);
         _changeStamp = *info;
         ShowUsers(ReadUsers(_view.change.path));
         if (rename) {
@@ -286,6 +286,11 @@ namespace BECore {
         } else {
             _view.change.deleteOpen = true;
         }
+    }
+
+    void AssetBrowserPanelModel::ShowOldPath(const AssetFileTarget& target) {
+        _view.change.cookedFormStays = target.cookedFormStays;
+        _view.change.lowerLayerShows = target.lowerLayerShows && !target.cookedFormStays;
     }
 
     void AssetBrowserPanelModel::ShowUsers(Vector<AssetUseRow> users) {
@@ -330,9 +335,11 @@ namespace BECore {
         // The user said yes to what the dialog showed; anything else is shown first
         const Optional<FileInfo> info = GetFileInfo(target->file.View());
         Vector<AssetUseRow> users = ReadUsers(change.path);
-        if (!info || !IsSameState(*info, _changeStamp) || !ShowSameLines(users, change.users) || target->lowerLayerShows != change.lowerLayerShows) {
+        const bool shownCooked = change.cookedFormStays;
+        const bool shownLower = change.lowerLayerShows;
+        ShowOldPath(*target);
+        if (!info || !IsSameState(*info, _changeStamp) || !ShowSameLines(users, change.users) || change.cookedFormStays != shownCooked || change.lowerLayerShows != shownLower) {
             _changeStamp = info.value_or(FileInfo{});
-            change.lowerLayerShows = target->lowerLayerShows;
             ShowUsers(std::move(users));
             ShowProblem(String(kChangedMeanwhile));
             return;
@@ -354,7 +361,9 @@ namespace BECore {
         if (rename) {
             SetSelection(_catalog.Find(done->newPath));
         }
-        if (done->lowerLayerShows) {
+        if (done->cookedFormStays) {
+            ShowMessage(Format("'{}' still leads to the cooked form of the file", oldPath));
+        } else if (done->lowerLayerShows) {
             ShowMessage(Format("'{}' still leads to a file of a lower layer", oldPath));
         }
         AssetMovedEvent::Emit(PoolString::Intern(oldPath), PoolString::Intern(done->newPath));

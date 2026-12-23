@@ -627,14 +627,18 @@ namespace BECore {
             }
         }
         auto& resources = CoreManager::GetResourceManager();
-        const Path root{StringView(session.GetAppRoot())};
+        // Made only for a thumbnail to load: a Path allocates, and every shown row is synced in every frame
+        Optional<Path> root;
         for (const ArtGenSetVariant& variant : job.variants) {
             if (FindThumb(row, variant.seed) != nullptr) {
                 continue;
             }
+            if (!root) {
+                root.emplace(StringView(session.GetAppRoot()));
+            }
             Thumb thumb;
             thumb.seed = variant.seed;
-            const Path file = AbsoluteInSet(root, StringView(set.name), StringView(variant.file));
+            const Path file = AbsoluteInSet(*root, StringView(set.name), StringView(variant.file));
             const auto info = file.Empty() ? Optional<FileInfo>() : GetFileInfo(file);
             if (!info || info->kind != FileKind::File) {
                 thumb.missing = true;
@@ -648,7 +652,7 @@ namespace BECore {
                     }
                     // A name AbsoluteInSet refuses (`..`) gives an empty path, which reads as no verdict
                     if (!variant.provenance.empty()) {
-                        thumb.verdict = ReadArtGenVerdict(AbsoluteInSet(root, StringView(set.name), StringView(variant.provenance)));
+                        thumb.verdict = ReadArtGenVerdict(AbsoluteInSet(*root, StringView(set.name), StringView(variant.provenance)));
                     }
                 }
             }

@@ -208,6 +208,25 @@ namespace BECore::Tests {
         ExpectRenameRefused("config/nodes/Hud.xml", "Score");
     }
 
+    TEST_F(AssetFileOpsTest, ANodesOwnCookedFormIsToldApartFromALowerLayer) {
+        Game("config/nodes/Hud.xml", "<node name=\"Hud\"/>");
+        Game("config/nodes/Hud.bin");
+        Game("config/nodes/Score.xml", "<node name=\"Score\"/>");
+        Game("config/nodes/Score.bin");
+        // The root's own layer is read first, so its cooked form answers before this one
+        Engine("config/nodes/Score.xml", "<node name=\"Score\"/>");
+
+        const auto deleted = DeleteAsset(Files(), "config/nodes/Hud.xml");
+        const auto renamed = RenameAsset(Files(), "config/nodes/Score.xml", "Points");
+
+        ASSERT_TRUE(deleted.has_value()) << deleted.error().c_str();
+        ASSERT_TRUE(renamed.has_value()) << renamed.error().c_str();
+        EXPECT_TRUE(deleted->lowerLayerShows);
+        EXPECT_TRUE(deleted->cookedFormStays);
+        EXPECT_TRUE(renamed->cookedFormStays);
+        EXPECT_TRUE(IsFile(InGame("config/nodes/Score.bin")));
+    }
+
     TEST_F(AssetFileOpsTest, TheCallerLearnsThatALowerLayerShowsThrough) {
         Game("assets/a.png", "game");
         Engine("assets/a.png", "engine");
@@ -225,6 +244,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(deleted->lowerLayerShows);
         EXPECT_TRUE(renamed->lowerLayerShows);
         EXPECT_TRUE(Require(node).lowerLayerShows);
+        EXPECT_FALSE(deleted->cookedFormStays);
+        EXPECT_FALSE(renamed->cookedFormStays);
+        EXPECT_FALSE(Require(node).cookedFormStays);
         EXPECT_EQ(ReadFile(Files().ResolvePath("assets/a.png")), "engine");
         EXPECT_EQ(ReadFile(Files().ResolvePath("assets/b.png")), "engine");
     }

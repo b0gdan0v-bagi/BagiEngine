@@ -181,8 +181,9 @@ namespace BECore {
                     return {"Your edits may be from another build", "The app cannot tell which build your kept edits were made on. The files of your edits still win over its content. "
                                                                     "Discard My Edits to start from this build (the app closes), or keep editing."};
                 }
-                return {"Your edits may be from another build", "This page cannot tell which build your kept edits were made on. The files of your edits still win over the content of this page. "
-                                                                "The export will name this page's build, so check them against it before you apply them."};
+                return {"Your edits may be from another build",
+                        "This page cannot tell which build your kept edits were made on. The files of your edits still win over the content of this page. "
+                        "The export will name the build your kept edits record, or this page's build where they record none, so check them against it before you apply them."};
             case EditLayerBaseState::None:
             case EditLayerBaseState::Same:
                 break;

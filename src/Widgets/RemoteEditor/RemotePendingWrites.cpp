@@ -99,6 +99,10 @@ namespace BECore {
         eastl::erase_if(_writes, [requestId](const RemoteWrite& write) { return IsShownBy(write, requestId) && write.IsLayer(); });
     }
 
+    void RemotePendingWrites::DropAnsweredFields() {
+        eastl::erase_if(_writes, [](const RemoteWrite& write) { return write.state == RemoteWriteState::Answered && !write.IsLayer(); });
+    }
+
     void RemotePendingWrites::Clear() {
         _writes.clear();
         _refusal.reset();

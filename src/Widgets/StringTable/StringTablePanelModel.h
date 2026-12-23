@@ -107,6 +107,11 @@ namespace BECore {
             return _shownRows;
         }
 
+        /// What the running table got from the file and the edits, each (language, key) once
+        [[nodiscard]] const Vector<Pair<PoolString, String>>& GetTableStrings() const {
+            return _tableStrings;
+        }
+
         /// The commit of a cell: @p row and @p language are of GetDocument()
         void SetText(size_t row, size_t language, StringView text);
 
@@ -156,7 +161,7 @@ namespace BECore {
         String _loadedText;
         StringTablePanelView _view;
         String _selected;
-        /// The strings the running table holds that came from the file or the edits
+        /// The list behind GetTableStrings()
         Vector<Pair<PoolString, String>> _tableStrings;
 
         Vector<StringTableShownRow> _shownRows;

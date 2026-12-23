@@ -8,6 +8,7 @@
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiTheme.h>
 #include <Widgets/TextureEditor/SpriteLibraryView.h>
 #include <cfloat>
 #include <cstdio>
@@ -78,7 +79,10 @@ namespace BECore {
         if (BeginAssetList("##warnings", kWarningsHeightLines)) {
             for (uint32_t i = 0; i < _preview.GetSpriteCount(); ++i) {
                 if (!_preview.IsSpriteResolved(i)) {
-                    DrawAssetWarning(Format("The Sprite Library has no picture for the sprite '{}'; what shows it is not drawn", _preview.GetSpriteName(i).ToStringView()));
+                    // Formatted by ImGui: the line is drawn every frame
+                    ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().warning);
+                    ImGui::TextWrapped("The Sprite Library has no picture for the sprite '%s'; what shows it is not drawn", _preview.GetSpriteName(i).CStr());
+                    ImGui::PopStyleColor();
                 }
             }
         }

@@ -18,6 +18,7 @@ namespace BECore::Tests {
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
         constexpr int kMaxDrainFrames = 30;
+        constexpr int kFramesPastADoubleClick = 30;
         constexpr int kRows = 40;
         constexpr ImVec2 kPagePos{20.0f, 20.0f};
         constexpr ImVec2 kPageSize{300.0f, 200.0f};
@@ -308,6 +309,29 @@ namespace BECore::Tests {
         Frames(2);
         EXPECT_TRUE(firstRowOpen);
         EXPECT_EQ(rowClicks, 0);
+    }
+
+    TEST_F(ImGuiTouchInputTest, ARowOpenedByAKeyIsStillChosenByTheNextTap) {
+        content = [this] { DrawTreeRows(); };
+        ImGuiIO& io = ImGui::GetIO();
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        Frames(2);
+        FingerDown(firstRow);
+        FingerUp();
+        ASSERT_EQ(rowClicks, 1);
+        ASSERT_FALSE(firstRowOpen);
+
+        io.AddKeyEvent(ImGuiKey_RightArrow, true);
+        Drain();
+        io.AddKeyEvent(ImGuiKey_RightArrow, false);
+        Drain();
+        ASSERT_TRUE(firstRowOpen);
+
+        // Past the double click time, so the tap is no double click that would close the row again
+        Frames(kFramesPastADoubleClick);
+        FingerDown(firstRow);
+        FingerUp();
+        EXPECT_EQ(rowClicks, 2) << "the toggle of the key swallowed the tap";
     }
 
     TEST_F(ImGuiTouchInputTest, AMousePressOnATreeRowChoosesItAtOnce) {

@@ -39,7 +39,7 @@ No edit is taken below a `readonly` or `hidden` field.
 
 ## Pending writes
 
-An edit overrides the received value until a read **sent after** the write was answered arrives: a read sent earlier may still carry the old value. The caller numbers its requests in the order sent, and releases by component (`scene_get`) or for the layers (`scene_tree`).
+An edit overrides the received value until a read **sent after** the write was answered arrives: a read sent earlier may still carry the old value. The caller numbers its requests in the order sent, and releases by component (`scene_get`) or for the layers (`scene_tree`). Only the selected node's components are read, so a change of selection drops the accepted field writes.
 
 One unsent write per target, a newer value replacing it, and at most one in flight. A text is held until the caller says no item is active: the visitor reports every keystroke, and a half typed name would be refused (`interning`: a name field of the app takes only a text it already knows). A refusal drops that write's override and is kept for the panel until the next edit.
 

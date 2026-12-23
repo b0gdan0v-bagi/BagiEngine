@@ -219,6 +219,24 @@ namespace BECore::Tests {
   </elements>
 </PanelAsset>)";
 
+        /// A popup that its `visible` hides while its bool stays true; `{}` is what wraps it (nothing, or a row)
+        constexpr const char* kHiddenDialog = R"(
+<PanelAsset id="Hidden" title="Hidden">
+  <elements>
+    <element type="PanelButton" id="outside" text="Outside" command="probe.outside"/>
+    {}<element type="PanelPopup" id="dialog" title="Sure?" open="probe.dialog" visible="!probe.hidden">
+      <elements><element type="PanelButton" id="yes" text="Yes" command="probe.yes"/></elements>
+    </element>{}
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kEnumList = R"(
+<PanelAsset id="EnumList" title="EnumList">
+  <elements>
+    <element type="PanelCombo" id="mode" bind="probe.mode" items="probe.options" width="10"/>
+  </elements>
+</PanelAsset>)";
+
         constexpr const char* kDialog = R"(
 <PanelAsset id="Dialog" title="Dialog">
   <elements>
@@ -1174,6 +1192,20 @@ namespace BECore::Tests {
         EXPECT_NE(probe.filter.find("written"), String::npos);
     }
 
+    TEST_F(PanelInterpreterTest, TwoOutsideWritesBeforeADrawBothReachTheirFields) {
+        probe.filter = "ab";
+        Load(kInput);
+        ClickAt(Locate(Chain(HostId(), {"filter", "##filter"})));
+        Type("cd");
+
+        // The second note is of another field: it must not take the place of the first
+        probe.filter = "written";
+        interpreter.NoteOutsideWrite("probe.filter");
+        interpreter.NoteOutsideWrite("probe.title");
+        Settle();
+        EXPECT_EQ(probe.filter, "written") << "the field wrote its own text back";
+    }
+
     TEST_F(PanelInterpreterTest, AnInputOverATextLongerThanItsBufferShowsACutAtACharacterAndKeepsTheTextValid) {
         // 'é' is two bytes and the buffer holds an odd number of them, so the cut falls inside a character
         probe.filter.clear();
@@ -1371,6 +1403,33 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(PanelInterpreterTest, APopupHiddenWhileOpenClosesAndOpensAgainWhenItIsShown) {
+        const Pair<const char*, const char*> wrappers[] = {{"", ""}, {R"(<element type="PanelRow" id="line"><elements>)", "</elements></element>"}};
+        for (const auto& [before, after] : wrappers) {
+            SCOPED_TRACE(before);
+            probe.dialog = false;
+            probe.hidden = false;
+            Load(Format(kHiddenDialog, before, after));
+            const ImVec2 outside = Locate(Chain(HostId(), {"outside", "Outside"}));
+            probe.dialog = true;
+            Settle();
+            ASSERT_TRUE(AnyPopupOpen());
+
+            probe.hidden = true;
+            Settle();
+            EXPECT_FALSE(AnyPopupOpen()) << "the hidden popup stays in ImGui's stack";
+            ClickAt(outside);
+            EXPECT_EQ(lastCommand, "probe.outside");
+            lastCommand.clear();
+
+            probe.hidden = false;
+            Settle();
+            EXPECT_TRUE(AnyPopupOpen());
+            probe.dialog = false;
+            Settle();
+        }
+    }
+
     TEST_F(PanelInterpreterTest, APopupWhoseConditionCannotBeReadStaysClosed) {
         Load(Format(kDialog, "nobody.dialog"));
         Settle();
@@ -1526,6 +1585,17 @@ namespace BECore::Tests {
         Load(kControls);
         PickFromCombo(Chain(HostId(), {"choice", "##choice"}), 1, "beta");
         EXPECT_EQ(probe.choice, "beta");
+    }
+
+    TEST_F(PanelInterpreterTest, AComboOverAnEnumAndAListSetsTheEnumeratorTheRowNames) {
+        probe.options = {"Normal", "Warning", "no such name"};
+        Load(kEnumList);
+        const ImGuiID combo = Chain(HostId(), {"mode", "##mode"});
+        PickFromCombo(combo, 1, "Warning");
+        EXPECT_EQ(probe.mode, PanelTextStyle::Warning);
+
+        PickFromCombo(combo, 2, "no such name");
+        EXPECT_EQ(probe.mode, PanelTextStyle::Warning) << "a row that names no enumerator writes nothing";
     }
 
     TEST_F(PanelInterpreterTest, AComboWhoseIndexIsOutOfRangeShowsAQuestionMarkInsteadOfARowAndStillSetsAnIndex) {
