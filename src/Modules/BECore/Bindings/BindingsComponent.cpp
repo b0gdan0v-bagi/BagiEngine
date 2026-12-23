@@ -147,6 +147,7 @@ namespace BECore {
         const ContextLevel& declared = _runner->Bindings().levels.Levels()[level];
         const TypeRegistry& registry = TypeRegistry::GetInstance();
         if (declared.type == registry.Find(BindingUi::GetStaticTypeMeta().typeHash)) {
+            _ui.Refresh();
             return TypedRef::Of(_ui);
         }
         const PanelDataSources& sources = GetBindingSources();

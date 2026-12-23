@@ -3,6 +3,7 @@
 #include "BindingsComponentTest.h"
 
 #include <Apps/AppManager.h>
+#include <BECore/Audio/AudioManager.h>
 #include <BECore/Bindings/BindingData.h>
 #include <BECore/Bindings/BindingSources.h>
 #include <BECore/Bindings/BindingsComponent.h>
@@ -20,6 +21,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindows.h>
 #include <Common/AllocCheck.h>
@@ -128,12 +130,15 @@ namespace BECore::Tests {
             _manager->SetActiveScene("Main"_intern);
             EngineEnvironment::UseSceneManager(_manager);
             _factsSource = GetBindingSources().Register("facts", [this] { return TypedRef::Of(_facts); });
+            _audio = CoreManager::GetAudio().GetSettings();
         }
 
         void TearDown() override {
             CoreManager::GetPlaySession().Reset();
             CoreManager::GetUIVars().Clear();
             CoreManager::GetUIWindows().Clear();
+            CoreManager::GetUIThemes().Clear();
+            CoreManager::GetAudio().ApplySettings(_audio);
             _factsSource.Reset();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
@@ -172,6 +177,7 @@ namespace BECore::Tests {
 
         BndFacts _facts;
         PanelSourceHandle _factsSource;
+        AudioSettings _audio;
         IntrusivePtr<SceneManager> _manager;
     };
 
@@ -264,6 +270,63 @@ namespace BECore::Tests {
         Press("Clear");
         EXPECT_TRUE(windows.GetStack().empty());
         EXPECT_EQ(Spy().Notes(), "shop") << "a clear is told to nobody";
+    }
+
+    TEST_F(BindingsComponentTest, TheUiObjectSetsTheLevelsAndTheThemeFromAControlAndReadsThemBack) {
+        UIThemes& themes = CoreManager::GetUIThemes();
+        themes.Set("light"_intern, "primary", Color{255, 255, 255, 255});
+        themes.Set("dark"_intern, "primary", Color{0, 0, 0, 255});
+        CoreManager::GetAudio().ApplySettings(AudioSettings{});
+        Bindings().Use(Linked(R"(<bindings>
+            <binding on="ActionEvent" when="event.action == 'Volume'" call="ui.SetVolume" args="'music', event.value"/>
+            <binding on="ActionEvent" when="event.action == 'Volume'" call="ui.SetVarFloat" args="'volume', ui.musicVolume"/>
+            <binding on="ActionEvent" when="event.action == 'Mute'" call="ui.SetMuted" args="'sfx', event.value"/>
+            <binding on="ActionEvent" when="event.action == 'Theme'" call="ui.SetTheme" args="event.value"/>
+            <binding on="ActionEvent" when="ui.theme == 'dark'" call="spy.Note" args="'dark'"/>
+            <binding on="ActionEvent" when="ui.sfxMuted" call="spy.Note" args="'muted'"/>
+        </bindings>)"));
+        Update();
+
+        InputEvents::ActionEvent::Emit("Volume"_intern, "0.25"_intern);
+        EXPECT_EQ(CoreManager::GetAudio().GetSettings().LevelOf(AudioBus::Music)._volume, 0.25f);
+        EXPECT_EQ(CoreManager::GetUIVars().Get("volume"_intern), "0.25") << "the rule after the setter sees the new level";
+        EXPECT_EQ(Spy().Notes(), "");
+
+        InputEvents::ActionEvent::Emit("Mute"_intern, "true"_intern);
+        EXPECT_TRUE(CoreManager::GetAudio().GetSettings().LevelOf(AudioBus::Sfx)._muted);
+        EXPECT_EQ(Spy().Notes(), "muted");
+
+        InputEvents::ActionEvent::Emit("Theme"_intern, "dark"_intern);
+        EXPECT_EQ(themes.GetTheme(), "dark"_intern);
+        EXPECT_EQ(Spy().Notes(), "muted dark muted");
+    }
+
+    TEST_F(BindingsComponentTest, ALevelOrAThemeThatDoesNotReadChangesNothingAndIsWarnedAboutOnce) {
+        CoreManager::GetUIThemes().Set("light"_intern, "primary", Color{255, 255, 255, 255});
+        Bindings().Use(Linked(R"(<bindings>
+            <binding on="ActionEvent" when="event.action == 'Volume'" call="ui.SetVolume" args="'music', event.value"/>
+            <binding on="ActionEvent" when="event.action == 'Mute'" call="ui.SetMuted" args="'music', event.value"/>
+            <binding on="ActionEvent" when="event.action == 'Theme'" call="ui.SetTheme" args="event.value"/>
+            <binding on="ActionEvent" when="event.action == 'Bus'" call="ui.SetVolume" args="'voice', '0.5'"/>
+        </bindings>)"));
+        Update();
+        const uint64_t revision = CoreManager::GetAudio().GetLevelsRevision();
+        LogRecorder log;
+
+        for (int i = 0; i < 2; ++i) {
+            InputEvents::ActionEvent::Emit("Volume"_intern, "nan"_intern);
+            InputEvents::ActionEvent::Emit("Mute"_intern, "maybe"_intern);
+            InputEvents::ActionEvent::Emit("Theme"_intern, "sepia"_intern);
+            InputEvents::ActionEvent::Emit("Bus"_intern);
+        }
+        LogEvent::Flush();
+
+        EXPECT_EQ(CoreManager::GetAudio().GetLevelsRevision(), revision);
+        EXPECT_EQ(CoreManager::GetUIThemes().GetTheme(), "light"_intern);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"'nan' is no number"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"'maybe' is neither true nor false"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"no theme 'sepia'"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"no audio level 'voice'"}), 1u);
     }
 
     TEST_F(BindingsComponentTest, NothingRunsWhileDisabledInAnotherSceneOrEditing) {
