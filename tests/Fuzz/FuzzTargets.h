@@ -150,6 +150,20 @@ namespace BECore::Fuzz {
     /// ReadRadianceImage (BECore/Renderer/Environment): a refusal is a line for the log, an accepted image has finite texels from zero up and reads the same under its own longest side as the limit
     void FuzzRadianceImage(const uint8_t* data, size_t size);
 
+    /// ParseStateDump and the detached read of the scenes (BECore/Dump), as the bytes are and under the stamps of the build: a dump that is taken is
+    /// written and taken again, every other is a refusal that says why
+    void FuzzStateDump(const uint8_t* data, size_t size);
+
+    /// The app FuzzStateDump reads dumps of
+    inline constexpr StringView kFuzzDumpApp = "FuzzApp";
+
+    /// What a seed of state_dump holds instead of the engine and content versions: a seed with the numbers of one build would go stale with a release
+    inline constexpr StringView kDumpEngineToken = "{engine}";
+    inline constexpr StringView kDumpContentToken = "{content}";
+
+    /// The bytes with the first of each token above replaced by the version of this build; empty when they hold neither
+    Vector<uint8_t> WithBuildDumpStamps(const uint8_t* data, size_t size);
+
     /// The schema FuzzSaveEnvelope loads with; the save seeds are named after its versions (current, oldest, one outside each end)
     inline constexpr SaveSchema kFuzzSaveSchema{"FuzzGame", 3, 2};
 

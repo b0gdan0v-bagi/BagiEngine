@@ -1,0 +1,21 @@
+<stateDump version="1" app="FuzzApp" engineVersion="{engine}" contentVersion="0">
+  <unsaved>
+    <row what="physics velocities" why="the dump holds what reflected fields hold" />
+  </unsaved>
+  <scenes active="Main">
+    <scene name="Main">
+      <node name="root">
+        <children>
+          <node name="Box" layer="2" run-visible="false" run-drawKey="7" run-editorFlags="1">
+            <components>
+              <component type="TransformComponent" x="1" y="2" scaleX="2" enabled="true">
+                <rotation x="0" y="0" z="0" w="1" />
+              </component>
+              <component type="RectComponent" width="30" height="40" />
+            </components>
+          </node>
+        </children>
+      </node>
+    </scene>
+  </scenes>
+</stateDump>

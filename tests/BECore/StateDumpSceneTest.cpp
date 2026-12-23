@@ -18,6 +18,8 @@
 #include <Common/SceneTestSupport.h>
 #include <EASTL/algorithm.h>
 #include <Events/SubscriptionHolder.h>
+#include <Fuzz/FuzzSeeds.h>
+#include <Fuzz/FuzzTargets.h>
 #include <Generated/StateDumpSceneTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -315,6 +317,23 @@ namespace BECore::Tests {
         _session.Stop();
 
         EXPECT_FLOAT_EQ(X("A"), 1.0f);
+    }
+
+    // A seed that is refused would leave the fuzzer in front of the scene reader
+    TEST_F(StateDumpSceneTest, TheFuzzSeedsThatShouldReadAreReadWhole) {
+        size_t read = 0;
+        for (const Fuzz::FuzzSeedFile& seed : Fuzz::MakeGeneratedSeeds()) {
+            if (StringView{seed.name}.substr(0, 5) != "dump-") {
+                continue;
+            }
+            const Vector<uint8_t> bytes = Fuzz::WithBuildDumpStamps(seed.bytes.data(), seed.bytes.size());
+            const auto dump = ParseStateDump({bytes.data(), bytes.size()}, Fuzz::kFuzzDumpApp);
+            ASSERT_TRUE(dump.has_value()) << seed.name.c_str() << ": " << dump.error().detail.c_str();
+            const auto scenes = SceneDump::Read(dump->body);
+            EXPECT_TRUE(scenes.has_value()) << seed.name.c_str() << ": " << scenes.error().detail.c_str();
+            ++read;
+        }
+        EXPECT_GT(read, 0u);
     }
 
 }  // namespace BECore::Tests

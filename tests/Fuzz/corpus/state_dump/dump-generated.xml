@@ -1,0 +1,29 @@
+<stateDump version="1" app="FuzzApp" engineVersion="{engine}" contentVersion="{content}">
+  <unsaved>
+    <row what="physics velocities" why="the dump holds what reflected fields hold" />
+  </unsaved>
+  <scenes active="Hud">
+    <scene name="Main">
+      <node name="root">
+        <children>
+          <node name="Maker">
+            <children>
+              <node name="Made" run-generated="true">
+                <components>
+                  <component type="TransformComponent" x="3" />
+                </components>
+                <children>
+                  <node name="Deeper" run-generated="true" />
+                </children>
+              </node>
+              <node name="Made" run-generated="true" />
+            </children>
+          </node>
+        </children>
+      </node>
+    </scene>
+    <scene name="Hud">
+      <node name="root" />
+    </scene>
+  </scenes>
+</stateDump>

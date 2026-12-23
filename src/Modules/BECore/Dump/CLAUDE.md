@@ -10,7 +10,7 @@ A dump is a file of one moment of a running app, for a person or an agent to ret
 | `StateDumpFile.{h,cpp}` | the writer and the reader: the envelope, the only code that knows the file |
 | `SceneDump.{h,cpp}` | the `<scenes>` part: capture, the detached read (`SceneDump`) and `LoadSceneDump()` over the live scenes |
 
-Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`.
+Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
 
 ## The file
 

@@ -1,0 +1,81 @@
+#include <BECore/Dump/StateDumpFile.h>
+#include <Fuzz/FuzzChecks.h>
+#include <Fuzz/FuzzSeeds.h>
+#include <Fuzz/FuzzTargets.h>
+
+namespace BECore::Fuzz {
+
+    namespace {
+
+        constexpr const char* kDumpFolder = "state_dump";
+
+        /// One scene with a node of a file's kind and the run values a writer adds
+        constexpr StringView kSceneBody = R"(<scenes active="Main"><scene name="Main"><node name="root">
+  <children>
+    <node name="Box" layer="2" run-visible="false" run-drawKey="7" run-editorFlags="1">
+      <components>
+        <component type="TransformComponent" x="1" y="2" scaleX="2" enabled="true"><rotation x="0" y="0" z="0" w="1"/></component>
+        <component type="RectComponent" width="30" height="40"/>
+      </components>
+    </node>
+  </children>
+</node></scene></scenes>)";
+
+        /// Generated nodes below generated nodes, siblings of one name among them, and a second scene
+        constexpr StringView kGeneratedBody = R"(<scenes active="Hud"><scene name="Main"><node name="root">
+  <children>
+    <node name="Maker">
+      <children>
+        <node name="Made" run-generated="true">
+          <components><component type="TransformComponent" x="3"/></components>
+          <children><node name="Deeper" run-generated="true"/></children>
+        </node>
+        <node name="Made" run-generated="true"/>
+      </children>
+    </node>
+  </children>
+</node></scene><scene name="Hud"><node name="root"/></scene></scenes>)";
+
+        /// The dump the engine's writer makes of @p body, with the stamps of the build replaced by the tokens, so a release changes no seed
+        String DumpText(StringView body) {
+            StateDump dump;
+            dump.app = kFuzzDumpApp;
+            dump.unsaved.push_back({"physics velocities", "the dump holds what reflected fields hold"});
+            FUZZ_CHECK(dump.body.load_buffer(body.data(), body.size()));
+            const auto written = SerializeStateDump(dump);
+            FUZZ_CHECK(written.has_value());
+
+            String text = *written;
+            // The stamps are the attributes of the root, which is the first element
+            for (const auto& [attribute, token] : {Pair{StringView{"engineVersion="}, kDumpEngineToken}, Pair{StringView{"contentVersion="}, kDumpContentToken}}) {
+                const size_t start = text.find(attribute.data(), 0, attribute.size()) + attribute.size() + 1;
+                const size_t end = text.find('"', start);
+                FUZZ_CHECK(end != String::npos);
+                text.replace(start, end - start, token.data(), token.size());
+            }
+            return text;
+        }
+
+        /// @p text with the first @p from replaced by @p to, which has to be there
+        String With(String text, StringView from, StringView to) {
+            const size_t at = text.find(from.data(), 0, from.size());
+            FUZZ_CHECK(at != String::npos);
+            text.replace(at, from.size(), to.data(), to.size());
+            return text;
+        }
+
+    }  // namespace
+
+    void AddStateDumpSeeds(Vector<FuzzSeedFile>& seeds) {
+        const String good = DumpText(kSceneBody);
+        seeds.push_back({kDumpFolder, "dump-scene.xml", TextBytes(good)});
+        seeds.push_back({kDumpFolder, "dump-generated.xml", TextBytes(DumpText(kGeneratedBody))});
+
+        // Refused, each for one stamp: no build has a format, an engine or a content version of zero
+        seeds.push_back({kDumpFolder, "other-format.xml", TextBytes(With(good, "<stateDump version=\"1\"", "<stateDump version=\"0\""))});
+        seeds.push_back({kDumpFolder, "other-engine.xml", TextBytes(With(good, kDumpEngineToken, "0.0.0"))});
+        seeds.push_back({kDumpFolder, "other-content.xml", TextBytes(With(good, kDumpContentToken, "0"))});
+        seeds.push_back({kDumpFolder, "other-app.xml", TextBytes(With(good, kFuzzDumpApp, "OtherApp"))});
+    }
+
+}  // namespace BECore::Fuzz
