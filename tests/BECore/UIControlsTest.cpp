@@ -20,6 +20,7 @@
 #include <BECore/UI/UIStateLook.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/UI/UISwitchComponent.h>
+#include <BECore/UI/UITable.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
 #include <BECore/UI/UITooltipComponent.h>
@@ -415,6 +416,10 @@ namespace BECore::Tests {
                 layer->dimColor = Paint(tokens, Color{67, 68, 69, 70});
                 layer->dimFade = 0.375f;
                 layer->preview = "busyWindow"_intern;
+            } else if (auto* table = element.Cast<UITable>()) {
+                table->bind = "busyRows"_intern;
+                table->scrollBar = UIScrollBarMode::Always;
+                table->thumbColor = Paint(tokens, Color{71, 72, 73, 74});
             } else if (auto* pages = element.Cast<UIPages>()) {
                 pages->bind = "busyTab"_intern;
             } else if (auto* group = element.Cast<UISegmented>()) {
@@ -443,7 +448,7 @@ namespace BECore::Tests {
         }
 
         void ExpectEveryPropertySurvivesARoundTrip(bool tokens) {
-            for (const char* type : {"UIElement", "UIPanel", "UIStack", "UISegmented", "UIPages", "UIDropdown", "UIProgressBar", "UIWindowLayer"}) {
+            for (const char* type : {"UIElement", "UIPanel", "UIStack", "UISegmented", "UIPages", "UIDropdown", "UIProgressBar", "UIWindowLayer", "UITable"}) {
                 auto original = AbstractFactory<UIElement>::GetInstance().Create(type);
                 ASSERT_TRUE(original) << type;
                 SetEveryStyleProperty(original->style);

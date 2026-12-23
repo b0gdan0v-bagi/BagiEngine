@@ -81,6 +81,14 @@ namespace BECore {
         /// One point per row
         void AppendSnapPoints(Span<UIElement* const> visibleChildren, Vector<float>& points) const override;
 
+        /// Whether the list lets the direct child @p index of an item show at all, on top of what the template and the source say
+        [[nodiscard]] virtual bool ShowsItemPart(size_t /*index*/) const {
+            return true;
+        }
+
+        /// Lays out what is below @p item, which has its rect: its children by its own `layout`
+        virtual void LayoutItemContent(UIElement& item, const Rect& contentBounds, const Rect& fullBounds);
+
     private:
         static constexpr uint32_t kNoIndex = ~uint32_t{0};
 

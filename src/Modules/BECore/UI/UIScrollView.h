@@ -170,6 +170,11 @@ namespace BECore {
         /// What `ScrollToItem` does for this kind of view
         virtual void BringItemToStart(size_t index, bool animated);
 
+        /// The part of the view the bar sits in: its thumb, and the strip a press takes it by, run along the trailing edge of this rect
+        [[nodiscard]] virtual Rect GetBarArea() const {
+            return rect;
+        }
+
         /// Moves every laid-out rect of the subtree; a rect the layout cleared (a hidden element, a closed popup) stays cleared
         static void ShiftSubtree(UIElement& element, float deltaX, float deltaY);
 

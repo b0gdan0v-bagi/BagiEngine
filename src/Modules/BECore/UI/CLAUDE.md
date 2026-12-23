@@ -21,6 +21,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 | A text field | `.claude/rules/ui-text-field.md` |
 | A scroll view (`UIScrollView`) | `.claude/rules/ui-scroll.md` |
 | A list or a grid of many items (`UIListView`) | `.claude/rules/ui-virtual-list.md` |
+| A table with columns and virtual rows (`UITable`) | `.claude/rules/ui-table.md` |
 | Tabs with pages (`UIPages`), badges, counters | `.claude/rules/ui-tabs-badges.md` |
 | Windows over windows and pop-ups (`UIWindows`, `UIWindowLayer`) | `.claude/rules/ui-windows.md` |
 
