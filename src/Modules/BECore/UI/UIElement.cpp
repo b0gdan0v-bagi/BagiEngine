@@ -131,7 +131,7 @@ namespace BECore {
     }
 
     bool UIElement::OwnsState() const {
-        return GetComponent<UIInputClicker>() != nullptr;
+        return stateOwner || GetComponent<UIInputClicker>() != nullptr;
     }
 
     void UIElement::SetInheritedState(const UIStateLook::State* state, float duration) {
@@ -216,7 +216,11 @@ namespace BECore {
     }
 
     bool UIElement::GivesStateLook() const {
-        return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->GivesStateLook(); });
+        if (std::any_of(components.begin(), components.end(), [](const auto& component) { return component->GivesStateLook(); })) {
+            return true;
+        }
+        // A clicker that reaches here has `stateLook="false"`, which keeps the box of a row still too
+        return stateOwner && !GetComponent<UIInputClicker>();
     }
 
     void UIElement::DrawStateBox(IRenderer& renderer) {

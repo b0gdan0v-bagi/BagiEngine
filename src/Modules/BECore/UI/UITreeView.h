@@ -143,7 +143,7 @@ namespace BECore {
         [[nodiscard]] Rect GetItemContentArea(uint32_t index, const Rect& itemRect) const override;
         /// `arrowColor` as well (UIElement::ApplyTheme)
         void ApplyTheme(UIThemes& themes) override;
-        /// A row takes clicks
+        /// A row takes clicks and shows its state, with or without a `UIInputClicker`
         void OnItemMade(UIElement& item) override;
 
     private:

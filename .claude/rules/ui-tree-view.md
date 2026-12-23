@@ -76,6 +76,7 @@ The variables have one version for all, so a change of any of them asks every le
 
 - The box of a row spans the view, whatever its depth. Its **children** are laid out right of `indent * (depth + 1)` units; a component on the template's own element is not indented, so what a row shows goes into children.
 - The triangle of a node with children stands in the last `indent` units of that space, right when collapsed and down when expanded, in `arrowColor` (a grey when transparent), cut to the view.
+- A row gives and owns the state look by itself (`UIElement::stateOwner`): the fills of the template show, and its texts and pictures follow the row's state, with no `UIInputClicker`. A clicker with `stateLook="false"` keeps the box still.
 - All rows have the template's size. A tree is one vertical column: `scrollAxis` and `wrapChildren` are not read. `spacing`, `padding`, `scrollBar` and `thumbColor` are the list's.
 
 ## The pointer and the choice

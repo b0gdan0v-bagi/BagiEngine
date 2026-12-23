@@ -303,7 +303,6 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
-        // Columns wider than the table over rows of variables' count: both views of it have somewhere to go
         constexpr const char* kTreeSceneXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
@@ -326,6 +325,7 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        // Columns wider than the table over rows of variables' count: both views of it have somewhere to go
         constexpr const char* kTableSceneXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>

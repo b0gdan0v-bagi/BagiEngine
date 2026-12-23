@@ -1,12 +1,14 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
@@ -42,6 +44,33 @@ namespace BECore::Tests {
     </components></node>
   </nodes></scene>
 </scenes></SceneManager>)";
+
+        constexpr const char* kPlainRowXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UITreeView" name="Assets" bind="assets" selectionBind="sel" x="10" y="10" width="300" height="160">
+            <children>
+              <element type="UIElement" height="32" selectedColor="80,110,180,255" stateDuration="0">
+                <children>
+                  <element type="UIElement" width="140" height="32">
+                    <components><component type="UITextComponent" text="Row" textColor="200,100,50,255" selectedTextColor="10,20,30,255" wrap="false"/></components>
+                  </element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        const Color kChosenFill{80, 110, 180, 255};
+        const Color kCaption{200, 100, 50, 255};
+        const Color kChosenCaption{10, 20, 30, 255};
 
         constexpr float kRow = 32.0f;
         constexpr float kTreeLeft = 10.0f;
@@ -224,6 +253,33 @@ namespace BECore::Tests {
             return marked;
         }
 
+        /// Whether something of the last frame in the box of @p row is painted in the fill of a chosen row
+        [[nodiscard]] bool IsFilledAsChosen(const UIElement& row) const {
+            for (const DrawCall& call : _renderer->calls) {
+                if (call.rect.y + call.rect.h * 0.5f < row.rect.y || call.rect.y + call.rect.h * 0.5f >= row.rect.y + row.rect.h) {
+                    continue;
+                }
+                if (call.kind == DrawKind::Rect && ColorsEqual(call.color, kChosenFill)) {
+                    return true;
+                }
+                const bool inMesh = std::any_of(call.vertices.begin(), call.vertices.end(), [](const GeometryVertex& vertex) { return ColorsEqual(vertex.color, kChosenFill); });
+                if (inMesh) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// The colour of the glyphs drawn in the box of @p row in the last frame; all zero when there are none
+        [[nodiscard]] Color CaptionColor(const UIElement& row) const {
+            for (const DrawCall& call : _renderer->calls) {
+                if (call.kind == DrawKind::Texture && RectInside(call.rect, row.rect)) {
+                    return call.color;
+                }
+            }
+            return Color{};
+        }
+
         IntrusivePtr<ChoiceSource> _source;
         ActionLog _actions;
     };
@@ -302,6 +358,28 @@ namespace BECore::Tests {
         Click(kContentX, 0, 1, SDL_KMOD_LCTRL);
         EXPECT_EQ(_actions.Values("Pick"), "2 +4 -0") << "a toggle reads the variable";
         EXPECT_EQ(Marked(tree), "0") << "the app sets the variable, not the tree";
+    }
+
+    TEST_F(UITreeViewInputTest, AChosenRowWithNoClickerIsDrawnInItsSelectedColor) {
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kPlainRowXml));
+        UIVars& variables = CoreManager::GetUIVars();
+        variables.Set("assets"_intern, 3);
+        variables.Set("sel"_intern, StringView("1"));
+        Draw();
+        Draw();
+        const UITreeView& tree = Get<UITreeView>("Assets");
+        const Span<const IntrusivePtr<UIElement>> shown = tree.GetShownChildren();
+        ASSERT_EQ(shown.size(), 3u);
+
+        for (size_t i = 0; i < shown.size(); ++i) {
+            EXPECT_EQ(IsFilledAsChosen(*shown[i]), i == 1) << i;
+            EXPECT_PRED2(ColorsEqual, CaptionColor(*shown[i]), i == 1 ? kChosenCaption : kCaption) << i;
+        }
+
+        // `stateLook="false"` holds on a row too
+        shown[1]->AddComponent<UIInputClicker>().stateLook = false;
+        Draw();
+        EXPECT_FALSE(IsFilledAsChosen(*shown[1]));
     }
 
     TEST_F(UITreeViewInputTest, AButtonInARowTakesItsOwnClick) {

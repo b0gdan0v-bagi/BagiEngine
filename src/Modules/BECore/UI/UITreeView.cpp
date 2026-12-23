@@ -314,6 +314,7 @@ namespace BECore {
 
     void UITreeView::OnItemMade(UIElement& item) {
         item.interactive = true;
+        item.stateOwner = true;
     }
 
     bool UITreeView::IsMarked(PoolString node) {
