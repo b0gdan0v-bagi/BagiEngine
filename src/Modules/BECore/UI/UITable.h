@@ -64,8 +64,12 @@ namespace BECore {
         /// The same by the place of the header cell, which also tells two columns of one name apart
         [[nodiscard]] float GetColumnWidthAt(size_t index) const;
 
-        /// The canvas asks at every look at its layout, once the table was laid out: places the header row and the rows again when a column was given another width
-        void Poll();
+        /**
+         * @brief The canvas asks at every look at its layout, once the table was laid out: places the header row and the rows again when a column was given another width.
+         *
+         * @return true when the rows also have another count or source, so the canvas has to be laid out again
+         */
+        [[nodiscard]] bool Poll();
 
         /// Brings the shown children and the rows' template in line with `children`: the canvas calls it before it walks the tree, the layout before it places it
         void SyncParts();

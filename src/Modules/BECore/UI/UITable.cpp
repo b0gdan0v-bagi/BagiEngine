@@ -79,11 +79,17 @@ namespace BECore {
         return revision;
     }
 
-    void UITable::Poll() {
+    bool UITable::Poll() {
         // A hidden table is laid out when it is shown, which takes an `Invalidate()` anyway
-        if (!rect.IsEmpty() && ReadWidthRevision() != _placedWidthRevision) {
-            LayoutParts(_contentBounds, _fullBounds);
+        if (rect.IsEmpty() || ReadWidthRevision() == _placedWidthRevision) {
+            return false;
         }
+        // `LayoutParts` would take in new rows with no canvas layout, and the draw list would not hear of them
+        if (_body->Poll()) {
+            return true;
+        }
+        LayoutParts(_contentBounds, _fullBounds);
+        return false;
     }
 
     void UITable::SyncParts() {

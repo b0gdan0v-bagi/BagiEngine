@@ -348,6 +348,38 @@ namespace BECore::Tests {
         EXPECT_TRUE(Row(1).selected);
     }
 
+    // The table places a new width with no canvas layout, so rows that are new in the same frame would get no draw list
+    TEST_F(UITableInputTest, RowsThatComeWithANewColumnWidthAreDrawn) {
+        // The rows whose colored cell is in the draws of the last frame
+        const auto drawnRows = [this] {
+            size_t rows = 0;
+            for (size_t k = 0; k < Body().GetShownChildren().size(); ++k) {
+                const Rect& cell = Row(k).children[1]->rect;
+                rows += std::any_of(_renderer->calls.begin(), _renderer->calls.end(),
+                                    [&cell](const DrawCall& call) { return call.kind == DrawKind::Rect && call.rect.x == cell.x && call.rect.y == cell.y && call.rect.w == cell.w; });
+            }
+            return rows;
+        };
+        CoreManager::GetUIVars().Set("tableRows"_intern, 1);
+        Frame();
+        ASSERT_EQ(drawnRows(), 1u);
+
+        CoreManager::GetUIVars().Set("tableRows"_intern, 3);
+        ASSERT_TRUE(Table().SetColumnWidth("a"_intern, 60.0f));
+        Frame();
+        EXPECT_EQ(drawnRows(), 3u);
+
+        CoreManager::GetUIVars().Set("tableRows"_intern, 1);
+        Frame();
+        ASSERT_EQ(drawnRows(), 1u);
+
+        Table().SetSource(New<CountSource>());
+        ASSERT_TRUE(Table().SetColumnWidth("a"_intern, 90.0f));
+        Frame();
+        ASSERT_GT(Body().GetShownChildren().size(), 1u);
+        EXPECT_EQ(drawnRows(), Body().GetShownChildren().size());
+    }
+
     TEST_F(UITableInputTest, ADragOfAHeaderEdgeResizesTheColumnAndSortsNothing) {
         ActionLog log;
         const uint32_t layouts = _canvas->GetLayout().GetLayoutRuns();

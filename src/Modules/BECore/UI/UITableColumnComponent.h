@@ -3,6 +3,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/UI/UIComponent.h>
+#include <BECore/Utils/EnumUtils.h>
 
 namespace BECore {
 

@@ -289,7 +289,7 @@ namespace BECore {
         bool changed = false;
         for (const auto& view : _scrollViews) {
             if (UITable* table = view->AsTable()) {
-                table->Poll();  // places its own parts again; the rest of the canvas does not move
+                changed = table->Poll() || changed;  // a new column width alone moves nothing else of the canvas
             } else if (UIListView* list = view->AsListView()) {
                 changed = list->Poll() || changed;
             }
