@@ -6,6 +6,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorHost.h>
 #include <BECore/ScopedEditorVariable.h>
+#include <BECore/TestAppDocument.h>
 #include <BECore/Widgets/PanelAssets/PanelBindingReader.h>
 #include <BECore/Widgets/PanelAssets/PanelCondition.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
@@ -16,6 +17,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
+#include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -345,6 +347,32 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(reply.IsOk()) << String(reply.Text()).c_str();
         EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), WorkspaceId("Lab"_intern));
+    }
+
+    TEST_F(EditorLayoutSwitchTest, ADocumentKindsDockedPanelIsPlacedByTheWorkspaceThatNamesIt) {
+        const Path product = TestTempDirectory("EditorLayoutSwitchProductDocument");
+        MakeEmptyDirectory(product);
+        WriteFile(product / "EditorWorkspaces.xml", R"(<?xml version="1.0"?><root><workspaces>
+            <item name="Lab"><panels><item panel="Numbers" slot="Left"/></panels></item>
+            <item name="Bench"><panels><item panel="Viewport" slot="Center"/></panels></item>
+        </workspaces></root>)");
+        WriteFile(product / "NumberPanel.xml", R"(<PanelAsset id="Numbers" title="Number"><elements/></PanelAsset>)");
+        IntrusivePtr<TestAppDocument> document = New<TestAppDocument>("number"_intern);
+        document->panels.push_back("NumberPanel");
+        ASSERT_TRUE(AppDocuments::GetInstance().Add(std::move(document)));
+        {
+            const ScopedShippedConfig config(product);
+            ASSERT_NO_FATAL_FAILURE(Start());
+        }
+        RemoveDirectory(product);
+        Frame();
+
+        EditorCommandEvent::Emit("workspace.app.Bench"_intern);
+
+        EXPECT_EQ(_widget->FindPlacedPanelOpen("Numbers"_intern), Optional<bool>(false)) << "the asset's id, not the name of its file";
+        EXPECT_EQ(_widget->FindPlacedPanelOpen("Viewport"_intern), std::nullopt);
+        _widget.Reset();
+        AppDocuments::DestroyInstance();
     }
 
     TEST_F(EditorLayoutSwitchTest, TheSizeProfileOfTheThemeFollowsTheLayoutAndTheDestructorGivesItBack) {

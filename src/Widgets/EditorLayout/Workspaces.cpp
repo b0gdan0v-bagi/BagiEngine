@@ -247,7 +247,14 @@ namespace BECore {
                 LOG_WARNING("Editor: the stored layout of the workspace {} has no dock tree; the ready one is used", workspace.name.ToStringView());
                 return _catalog.MakeReadyState(workspace);
             }
-            return WorkspaceState{MigrateLegacyWindowNames(StringView(stored->layout)), stored->open};
+            WorkspaceState shown{MigrateLegacyWindowNames(StringView(stored->layout)), stored->open};
+            // A document's panel may not have existed while the workspace was on screen: what it did not note is as the ready state has it
+            for (const auto& [panel, open] : _catalog.MakeReadyState(workspace).open) {
+                if (_catalog.IsDocumentPanel(panel)) {
+                    shown.open.insert(MakePair(panel, open));
+                }
+            }
+            return shown;
         }
         WorkspaceState state = _catalog.MakeReadyState(workspace);
         if (stored != nullptr) {

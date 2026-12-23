@@ -17,6 +17,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
+#include <Widgets/AppDocuments/AppDocumentPanelsWidget.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorConfig.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -153,6 +154,11 @@ namespace BECore {
         }
         const EditorConfig config = ReadEditorConfig();
         WorkspaceCatalog catalog = ReadWorkspaceCatalog();
+        // Only a declared workspace places a document's panel, so without one no kind is made here
+        if (catalog.HasDeclared()) {
+            const Vector<PoolString> documentPanels = FindDocumentPanelIds(CoreManager::GetConfigManager());
+            catalog.SetDocumentPanels({documentPanels.data(), documentPanels.size()});
+        }
         const WorkspaceId firstStart = FirstStartWorkspace(FindConfiguredWorkspace(config, catalog));
         _workspaces.emplace(userDirectory, firstStart, std::move(catalog));
         _appWorkspacesSlot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
@@ -457,6 +463,10 @@ namespace BECore {
 
     Span<const WorkspaceId> EditorLayoutWidget::GetAppWorkspaces() const {
         return _workspaces ? _workspaces->GetCatalog().GetDeclared() : Span<const WorkspaceId>();
+    }
+
+    Optional<bool> EditorLayoutWidget::FindPlacedPanelOpen(PoolString panel) const {
+        return _workspaces ? _workspaces->FindPlacedPanelOpen(panel) : std::nullopt;
     }
 
     PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {

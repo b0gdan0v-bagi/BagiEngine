@@ -29,6 +29,9 @@ namespace BECore {
             return _model.GetCatalog();
         }
 
+        /// `IEditorLayoutHost::FindPlacedPanelOpen` of these workspaces
+        [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const;
+
         /// Stores what is on screen into the workspace left and shows @p target; nothing for the active one
         void SwitchTo(WorkspaceId target);
 

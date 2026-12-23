@@ -43,6 +43,12 @@ namespace BECore {
             return {};
         }
 
+        /// How a document's panel that a declared workspace names opens now: the flag the user left in the active workspace, else that of its ready layout, and always
+        /// open in a paged layout. Nothing for a panel no workspace places: it opens with its document and no workspace keeps it
+        [[nodiscard]] virtual Optional<bool> FindPlacedPanelOpen(PoolString /*panel*/) const {
+            return std::nullopt;
+        }
+
         /// The pages of the Phone layout and the one that is current; null when the host has none. The Phone bar's model changes the page through it
         [[nodiscard]] virtual PhoneLayoutModel* GetPhonePages() = 0;
 

@@ -52,6 +52,27 @@ namespace BECore {
         _model.Load(firstStart);
     }
 
+    Optional<bool> WorkspaceSwitcher::FindPlacedPanelOpen(PoolString panel) const {
+        const WorkspaceCatalog& catalog = GetCatalog();
+        const Span<const PoolString> named = catalog.GetNamedPanels();
+        // Only a document's: an app's other panels live as long as the editor, so the switches alone place them
+        if (!catalog.IsDocumentPanel(panel) || eastl::find(named.begin(), named.end(), panel) == named.end()) {
+            return std::nullopt;
+        }
+        if (_paged) {
+            return true;
+        }
+        if (const WorkspaceState* const stored = _model.FindStored(GetActive())) {
+            if (const auto found = stored->open.find(panel); found != stored->open.end()) {
+                return found->second;
+            }
+        }
+        // A workspace of the engine lists no document panel, which then opens with its document
+        const WorkspaceState ready = catalog.MakeReadyState(GetActive());
+        const auto found = ready.open.find(panel);
+        return found == ready.open.end() || found->second;
+    }
+
     void WorkspaceSwitcher::SwitchTo(WorkspaceId target) {
         if (target == _model.GetActive()) {
             return;

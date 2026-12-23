@@ -18,7 +18,7 @@ namespace BECore {
         /// Opens or closes the panel at once, with no fade: the layout around it changes in the same frame
         virtual void SetOpen(bool open) = 0;
 
-        /// False for a panel that comes and goes by itself (a document's): a page of the Phone layout, but no workspace stores or sets its open flag
+        /// False for a panel that comes and goes by itself (a document's that no workspace names): a page of the Phone layout, but no workspace stores or sets its open flag
         [[nodiscard]] virtual bool IsKeptByWorkspaces() const {
             return true;
         }

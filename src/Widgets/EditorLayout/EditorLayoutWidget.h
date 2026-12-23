@@ -71,6 +71,7 @@ namespace BECore {
         [[nodiscard]] const EditorPlayModel* GetPlayModel() const override;
         [[nodiscard]] Optional<WorkspaceId> GetActiveWorkspace() const override;
         [[nodiscard]] Span<const WorkspaceId> GetAppWorkspaces() const override;
+        [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const override;
         [[nodiscard]] PhoneLayoutModel* GetPhonePages() override;
         /// Needs an ImGui context: the text is ImGui's ini of the moment
         std::expected<void, String> SaveCurrentLayoutAs(StringView name) override;
