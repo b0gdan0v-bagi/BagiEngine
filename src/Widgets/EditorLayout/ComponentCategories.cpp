@@ -51,10 +51,12 @@ namespace BECore {
                 return category.color;
             }
         }
-        if (AppManager::IsInstanceCreated()) {
-            if (const AppToolCategory* category = AppManager::GetInstance().GetEditorTools().FindCategory(meta.category)) {
-                return category->color;
-            }
+        // With no app active its categories are not registered, so a name cannot be told unknown: it is neither reported nor remembered
+        if (!AppManager::IsInstanceCreated() || AppManager::GetInstance().GetActive() == nullptr) {
+            return {};
+        }
+        if (const AppToolCategory* category = AppManager::GetInstance().GetEditorTools().FindCategory(meta.category)) {
+            return category->color;
         }
         auto& warned = WarnedNames();
         if (eastl::find(warned.begin(), warned.end(), meta.category) == warned.end()) {

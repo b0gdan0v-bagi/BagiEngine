@@ -17,7 +17,7 @@ An app adds cheat commands, debug panels and component categories to the editor 
 
 - **A command** (`AppToolCommand`): `name`, `title` (empty: the name), `summary`, parameters (`name`, `type`: `String`, `Integer`, `Number`, `Boolean` or `Json`, `required`, `description`) and the callback. The callback has the contract of `IControllableApp::PerformAction`: it writes exactly one value (`Null()` for nothing to say) and returns success, or returns an error and what it wrote is dropped.
 - **A panel** (`AppToolPanel`): `id`, `title` (empty: the id) and the draw callback. The registered entry adds `open`, true at first.
-- **A category** (`AppToolCategory`): `name` (`[a-z0-9-]+`, what its components write in `BE_CLASS(..., CATEGORY=<name>)`) and `color` (give the alpha too: a default `Color` is fully transparent). The editor tints the hierarchy icon and the selection outline of a node with it (`.claude/rules/widgets-module.md`, "Editor look"). A built-in name (`kBuiltInComponentCategories`) cannot be taken.
+- **A category** (`AppToolCategory`): `name` (`[a-z0-9-]+`, what its components write in `BE_CLASS(..., CATEGORY=<name>)`) and `color` (give the alpha too: a default `Color` is fully transparent). The editor tints the hierarchy icon and the selection outline of a node with it (`.claude/rules/widgets-module.md`, "Editor look"). A built-in name (`kBuiltInComponentCategories`) cannot be taken. The colour shows only while the app is active: while the scenes are edited its components draw neutral.
 
 ## The editor
 

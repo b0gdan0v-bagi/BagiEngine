@@ -100,6 +100,17 @@ namespace BECore::Tests {
         ExpectNoAllocations([&] { _model->Update(); });
     }
 
+    TEST_F(PhoneBarModelTest, APanelThatAppearsIsListedAndItsLongNameCostsNoAllocationInASettledFrame) {
+        _model->Update();
+        // Longer than a String holds in place, so a row made again would allocate
+        FakePanel added{false};
+        const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register("AGamePanelWithAVeryLongNameOfItsOwn"_intern, added);
+        ASSERT_EQ(Updated().pages.size(), 4u);
+        EXPECT_EQ(Id(Updated().pages[3].id), "AGamePanelWithAVeryLongNameOfItsOwn");
+
+        ExpectNoAllocations([&] { _model->Update(); });
+    }
+
     TEST_F(PhoneBarModelTest, TheViewFollowsTheCurrentPageOfTheLayoutModel) {
         _host->phonePages.SetOpenPanels(Array<PoolString, 2>{kViewport, kConsole});
         EXPECT_TRUE(Updated().pages[0].current);

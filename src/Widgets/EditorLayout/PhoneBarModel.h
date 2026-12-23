@@ -29,6 +29,9 @@ namespace BECore {
         // Kept between frames: Update runs every frame and must not allocate once their storage has grown
         Vector<PoolString> _panels;
         Vector<PoolString> _offered;
+        // What the rows of `_view` were made from: a row's strings are made again only when one of these moves
+        Vector<PoolString> _listed;
+        PoolString _listedCurrent;
     };
 
 }  // namespace BECore
