@@ -115,7 +115,7 @@ Nodes of one file share its name. When a contact action must say which one was h
 
 A button sends `ActionEvent`, and `event.action` is the action name the button was given (read it from the button's canvas with `scene_get`; do not guess it).
 
-A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe.
+A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe, only these actions and `BackEvent` ("Sound, themes, Back").
 
 ## UI variables
 <!-- keywords: bagi.vars, variables, text field, toggle, slider, bind -->
@@ -180,17 +180,65 @@ An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/
 
 A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is skipped with an error in the log.
 
-## A settings screen: the controls
-<!-- keywords: settings screen, toggle, slider, text field, name field, options menu -->
+## Sound, themes, Back
+<!-- keywords: bagi.audio, bagi.theme, BackEvent, back button, mute, sound volume, switch theme -->
 
-A name field, a sound toggle, a volume slider and a greeting, as elements of the canvas on the node `Screen`. Add each entry of the list with `scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", value=...)`. Where that tool takes no `value`, add the entries to `elements` of the canvas in the snapshot of `scene_snapshot(node="Screen")` and give it to `scene_put`. The script of the next recipe stores what the toggle and the slider ask for.
+```lua
+bagi.audio.setVolume("music", 0.5)     -- "master", "sfx", "music" or "ui": the slider position, 0 to 1
+local level = bagi.audio.volume("music")
+bagi.audio.setMuted("sfx", true)       -- the position stays; bagi.audio.muted("sfx") reads the mute
+bagi.theme.set("dark")                 -- a theme of UIThemes.xml ("A dark theme with tokens")
+local theme = bagi.theme.get()         -- "" in an app with no themes
+```
+
+- A level outside 0 to 1 is clamped. An unknown level or theme is `not_found`.
+- No call is kept between launches: put the person's choice into `bagi.store` and apply it in `start`. A level or a theme set while the editor plays stays after Stop.
+- `BackEvent` is the Back of a phone that nothing before the scripts took: not a focused text field, not a window that closed. Subscribe with `self:on("BackEvent", ...)` and call `bagi.takeBack()` when the screen has something to leave: a Back that nobody takes quits the app. The first call of one Back answers true, a call outside a Back false. The Escape key of a desktop does not send it, so give the screen a button too; `ui_back` presses it.
+
+## A dark theme with tokens
+<!-- keywords: dark theme, light theme, UIThemes, color token, palette, night mode -->
+
+A colour of the UI written as `@name` is a token: it takes the colour of the current theme, and `bagi.theme.set` recolours the open screen. The themes are the file `UIThemes.xml` in the `config` folder of the project. No tool here creates it: write it with your own file tool before the app starts, since it is read then, and with no such tool ask the person to.
+
+```xml
+<UIThemes default="light">
+  <theme id="light">
+    <color name="background" value="#eef1f5"/>
+    <color name="panel" value="#ffffff"/>
+    <color name="text" value="#1d2129"/>
+    <color name="accent" value="#2f7dd1"/>
+    <color name="track" value="#8a93a3"/>
+  </theme>
+  <theme id="dark">
+    <color name="background" value="#14171c"/>
+    <color name="panel" value="#2a303a"/>
+    <color name="text" value="#eef1f5"/>
+    <color name="accent" value="#5aa9ff"/>
+    <color name="track" value="#4a5363"/>
+  </theme>
+  <contrast text="text" on="panel"/>
+  <contrast text="text" on="background"/>
+</UIThemes>
+```
+
+## A settings screen: the pages
+<!-- keywords: settings screen, settings page, text field, name field, options menu -->
+
+A `UIPages` on the canvas of the node `Screen`: `home` with a button, and `settings` with a name field, a greeting and a Done button. Its colours are tokens of "A dark theme with tokens". Add the entry with `scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", value=...)`. Where that tool takes no `value`, put it into the `scene_snapshot(node="Screen")` canvas and give that to `scene_put`.
 
 <!-- include: tools/control/guide/settings-screen.json -->
+
+## A settings screen: the controls
+<!-- keywords: settings screen, toggle, slider, sound switch -->
+
+A sound toggle, a volume slider and a dark theme switch for the `settings` page. Add each entry as in "A settings screen: the pages", with `path="elements[0].children[1].children"`.
+
+<!-- include: tools/control/guide/settings-controls.json -->
 
 ## A settings screen: the script
 <!-- keywords: settings script, SetSound, SetVolume, SaveName, default values -->
 
-Write it with `script_write(path="assets/scripts/settings.luau", text=...)`, add a `ScriptComponent` to the node `Screen` and set its `script` to that path. A toggle and a slider send the value the person asks for and keep none; the text field writes `name` itself. The values last until Play stops.
+Write it with `script_write(path="assets/scripts/settings.luau", text=...)`, add a `ScriptComponent` to the node `Screen` and set its `script` to that path. A toggle and a slider send the value the person asks for and keep none; the text field writes `name` itself, which lasts until Play stops. The sound, the volume and the theme are kept in `bagi.store`, and Back leaves the settings page.
 
 <!-- include: tools/control/guide/settings-screen.luau -->
 
@@ -270,6 +318,7 @@ return Best
 - `Vec4`, `Quat`, `Rect`, `Color` are a table with every field by name, such as `{ r = 255, g = 0, b = 0, a = 255 }`.
 - `Vec2d`, `Vec3d`, `Vec4d`, `Quatd` are such a table too, in double precision. A `vector` holds floats and is refused for them.
 - A math value you read is a copy: assign the whole value back to change it.
+- A colour of the UI (`color`, `textColor` and the others of an element or a component), read by its path, is `{ r, g, b, a }` in the current theme, plus `token = "accent"` when it names one. Write it a text, `"#RRGGBB"`, `"#RRGGBBAA"`, `"r,g,b,a"` or `"@accent"`, or such a table: with `token` it is the token, else the four channels.
 
 ## The roots, paths and lists
 <!-- keywords: bagi.root, bagi.get, bagi.set, roots, paths, lists -->
