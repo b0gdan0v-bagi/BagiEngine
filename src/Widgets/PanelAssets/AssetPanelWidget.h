@@ -135,6 +135,10 @@ namespace BECore {
             return {_commands.data(), _commands.size()};
         }
 
+        void OnOutsideWrite(StringView bind) override {
+            _interpreter.NoteOutsideWrite(bind);
+        }
+
         /// Null until the asset joined the control registry, like the other `IPanelControl` answers
         [[nodiscard]] const PanelAsset* GetPanelAsset() const override {
             return _controlHandle ? _holder.Current().Get() : nullptr;

@@ -189,10 +189,51 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
+        /// The kind `create` names
+        std::expected<NewDocumentKind, ControlError> ReadCreate(JsonView params) {
+            const std::expected<String, ControlError> name = RequireParamString(params, "create");
+            if (!name) {
+                return std::unexpected(name.error());
+            }
+            for (const NewDocumentKind kind : EnumUtils<NewDocumentKind>::Values()) {
+                if (NewDocumentKindName(kind) == StringView(*name)) {
+                    return kind;
+                }
+            }
+            return Refused(ControlErrors::kInvalidParams, Format("'{}' is nothing 'create' makes: bindings, screen or config", ShownClientText(*name)));
+        }
+
+        void HandleCreate(ControlCall& call, DocumentContext& context, StringView path) {
+            const auto kind = ReadCreate(call.Params());
+            if (!kind) {
+                call.Fail(kind.error());
+                return;
+            }
+            if (const auto fits = CheckNewDocumentPath(*kind, path); !fits) {
+                call.Fail(fits.error());
+                return;
+            }
+            const std::expected<ContentDocument*, ControlError> made = context.documents.Create(*kind, path);
+            if (!made) {
+                call.Fail(made.error());
+                return;
+            }
+            if (*made == nullptr) {
+                call.Fail(ContentDocumentErrors::kUnsupportedKind, Format("this program makes no '{}' document", NewDocumentKindName(*kind)));
+                return;
+            }
+            const EditorDocumentState state = (*made)->GetInfo();
+            call.ReplyObject(MakeRow(state, /*open=*/true));
+        }
+
         void HandleOpen(ControlCall& call, DocumentContext& context) {
             const auto path = RequireParamString(call.Params(), "path");
             if (!path) {
                 call.Fail(path.error());
+                return;
+            }
+            if (FindParam(call.Params(), "create")) {
+                HandleCreate(call, context, *path);
                 return;
             }
             const std::expected<ContentDocument*, ControlError> opened = context.documents.Open(*path);
@@ -223,18 +264,16 @@ namespace BECore {
                 call.Fail(target.error());
                 return;
             }
-            const std::expected<PropertyValue, ControlError> value = target->document->Get(*address);
-            if (!value) {
-                call.Fail(value.error());
-                return;
-            }
-            call.Reply([&](JsonWriter& writer) {
+            call.TryReply([&](JsonWriter& writer) -> std::expected<void, ControlError> {
                 writer.BeginObject();
                 writer.Member("document", StringView(target->id));
                 writer.Member("path", StringView(address->path));
                 writer.Key("value");
-                WritePropertyValue(writer, *value);
+                if (auto written = target->document->WriteValue(*address, writer); !written) {
+                    return written;
+                }
                 writer.EndObject();
+                return {};
             });
         }
 
@@ -538,8 +577,9 @@ namespace BECore {
                                             {{"kind", "string", false, "Only the documents of this kind: the 'kind' of a row, as editor_state names it"},
                                              {"scope", "string", false, "'app' for the content of the app, 'editor' for the editor's own files, 'all' (the default) for both"}},
                                             /*quiet=*/true});
-        service.DescribeMethod(
-            "doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits", {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"}}});
+        service.DescribeMethod("doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits",
+                                            {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"},
+                                             {"create", "string", false, "Makes the file, which must not exist, as an empty one and opens it: 'bindings', 'screen' or 'config'"}}});
         service.DescribeMethod("doc_get", {"One value of an open document", {document, path, node, component, index}, /*quiet=*/true});
         const ControlParamInfo value{"value", "any", true, Format("A boolean, a number or a string; a name field takes a new text of at most {} bytes", ReaderLimits::kMaxPoolStringBytes)};
         service.DescribeMethod("doc_set", {"Writes one value of an open document as one undo step; the file changes with doc_save", {document, path, value, node, component, index}});

@@ -65,6 +65,7 @@ namespace BECore {
             using namespace EditorCommandIds;
             static const Row rows[] = {
                 {kFileQuit, "Quit", std::nullopt, true},
+                {kFileRestart, "Restart Editor", std::nullopt, true},
                 {kProjectNew, "New App", std::nullopt, true},
                 {kProjectNewCreate, "New App: Create", std::nullopt, false},
                 {kProjectNewChooseFolder, "New App: Choose Folder", std::nullopt, false},

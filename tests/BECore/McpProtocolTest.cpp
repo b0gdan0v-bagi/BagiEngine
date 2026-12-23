@@ -604,7 +604,7 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(McpProtocolTest, AnEditorCommandOverTheRealControlAnswersAfterItsFrameAndADeniedRowIsARefusedResult) {
-        RegisterEditorCommandControl(_service, [] { return GetEditorCommands(); });
+        RegisterEditorCommandControl(_service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
         CommandListener listener;
 
         Send(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"editor_command","arguments":{"id":"edit.undo"}}})");
@@ -617,7 +617,7 @@ namespace BECore::Tests {
         ASSERT_EQ(listener.ids.size(), 1u);
         EXPECT_EQ(listener.ids.front(), "edit.undo");
 
-        const ControlReply denied = CallTool("editor_command", R"({"id":"file.quit"})");
+        const ControlReply denied = CallTool("editor_command", R"({"id":"terminal.newChat"})");
         EXPECT_TRUE(IsToolError(denied));
         EXPECT_TRUE(StringView(ContentOf(denied, "text")).starts_with("command_denied: ")) << ContentOf(denied, "text").c_str();
         EXPECT_EQ(listener.ids.size(), 1u) << "a denied row reaches no subscriber";

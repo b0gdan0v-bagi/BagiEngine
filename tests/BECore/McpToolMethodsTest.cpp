@@ -83,7 +83,7 @@ namespace BECore::Tests {
         RegisterInputControl(service);
         RegisterInputMapControl(service, CoreManager::GetInputMap());
         RegisterScreenshotControl(service);
-        RegisterEditorCommandControl(service, [] { return GetEditorCommands(); });
+        RegisterEditorCommandControl(service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
         RegisterPanelRootControl(service);
         RegisterJobsControl(service);
         const auto assets = New<AssetInspectorWidget>();

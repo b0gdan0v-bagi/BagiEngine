@@ -9,8 +9,8 @@ doc_list(scope="app") names the document (`config:<Name>`); doc_open(path="confi
 
 - A document that does not link is refused at doc_save: `save_failed`, the message reads `Bindings 'the document': <where>: <what>` and the file stays as it was. content_validate lists the same problem.
 - A save writes the edited element whole, so the layout of its lines is the serializer's, not the file's.
-- `context` and `formulas` are file-only: doc_get of them is `not_a_value` and doc_put of them `invalid_params`. The rules (`bindings`, `machines`) are the editable part, and a rule can only use the objects the `context` already names.
-- The document must exist; no tool creates one.
+- `context` and `formulas` are read and put whole, as objects in their order: doc_put(document=..., path="context", value={"ui": "BindingUi", "flash": "AnimationPlayerComponent"}), and `formulas` as `{"name": "expression"}`. A put is refused when the formulas would no longer check against the context; a rule that uses a level that went is refused at doc_save.
+- A new document is doc_open(path="config/<Name>.xml", create="bindings"): it names the level `ui` and has no rules. Set `document` of a BindingsComponent to `<Name>` to run it.
 
 ## Grammar
 <!-- keywords: bindings, grammar, event, call, handler, xml, state machine -->

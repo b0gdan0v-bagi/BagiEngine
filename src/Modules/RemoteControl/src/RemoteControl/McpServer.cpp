@@ -166,24 +166,54 @@ namespace BECore {
         return call.answered;
     }
 
-    McpServer::IssuedClient McpServer::IssueClient(StringView prefix) {
+    McpServer::IssuedClient McpServer::IssueClient(StringView prefix, McpClientLifetime lifetime) {
         const LockGuard lock(_groupsMutex);
         if (_issued.size() >= kMaxIssuedClients) {
             CommitGroup(_issued.front().group);
             _issued.erase(_issued.begin());
         }
+        IssuedEntry entry = MakeIssuedEntry(Format("{}-{}", prefix, ++_lastIssued), MakeToken());
+        entry.lifetime = lifetime;
+        IssuedClient issued{entry.name, entry.token};
+        _issued.push_back(std::move(entry));
+        return issued;
+    }
+
+    McpServer::IssuedEntry McpServer::MakeIssuedEntry(String name, String token) {
         IssuedEntry entry;
-        entry.name = Format("{}-{}", prefix, ++_lastIssued);
-        entry.token = MakeToken();
+        entry.name = std::move(name);
+        entry.token = std::move(token);
         entry.group.client = _service.OpenLocalClient(entry.name);
         entry.group.label = Format("Agent {}", entry.name);
         // The prefix is the caller's: a long one must not make edit_begin refuse the label
         if (entry.group.label.size() > SceneControlLimits::kMaxEditLabelBytes) {
             entry.group.label.resize(SceneControlLimits::kMaxEditLabelBytes);
         }
-        IssuedClient issued{entry.name, entry.token};
-        _issued.push_back(std::move(entry));
-        return issued;
+        return entry;
+    }
+
+    McpHandover McpServer::ExportHandover() {
+        const LockGuard lock(_groupsMutex);
+        McpHandover handover;
+        handover.token = _token;
+        handover.lastIssued = _lastIssued;
+        handover.clients.reserve(_issued.size());
+        for (const IssuedEntry& entry : _issued) {
+            if (entry.lifetime == McpClientLifetime::OutlivesEditor) {
+                handover.clients.push_back({entry.name, entry.token});
+            }
+        }
+        return handover;
+    }
+
+    void McpServer::RestoreClients(const McpHandover& handover) {
+        const LockGuard lock(_groupsMutex);
+        _lastIssued = std::max(_lastIssued, handover.lastIssued);
+        for (const McpIssuedToken& client : handover.clients) {
+            if (_issued.size() < kMaxIssuedClients && IsToken(client.token)) {
+                _issued.push_back(MakeIssuedEntry(client.name, client.token));
+            }
+        }
     }
 
     bool McpServer::RevokeClient(StringView name) {
@@ -376,7 +406,7 @@ namespace BECore {
                       port, token);
     }
 
-    String LoadOrCreateMcpToken(StringView file) {
+    String LoadOrCreateMcpToken(StringView file, StringView fallback) {
         if (!file.empty()) {
             if (const auto text = ReadTextFile(file)) {
                 const StringView kept = AsciiText::TrimBlanks(StringView(*text).substr(0, text->find('\n')));
@@ -388,7 +418,7 @@ namespace BECore {
                 }
             }
         }
-        String token = MakeToken();
+        String token = IsToken(fallback) ? String(fallback.data(), fallback.size()) : MakeToken();
         if (file.empty()) {
             LOG_WARNING("MCP: there is no folder to keep the token in: a setup line works until the program ends");
         } else if (const auto written = WritePrivateFile(file, token); !written) {

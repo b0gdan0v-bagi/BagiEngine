@@ -463,6 +463,48 @@ namespace BECore::Tests {
         EXPECT_FALSE(PathExists(_directory / "hotkeys.json"));
     }
 
+    TEST_F(PreferencesPanelModelTest, ARebindWithAChordInTheArgumentAssignsItWithNoKeyPressAndNoDialog) {
+        EXPECT_TRUE(Command(EditorCommandIds::kPreferencesRebind.View(), "scene.save ctrl + k"));
+
+        EXPECT_EQ(Hotkeys().GetChord(EditorCommandIds::kSceneSave), kCtrlK);
+        EXPECT_EQ(StoredChord(_directory, EditorCommandIds::kSceneSave), kCtrlK);
+        EXPECT_FALSE(View().rebindOpen);
+        EXPECT_FALSE(View().hasHotkeysMessage);
+        EXPECT_EQ(FindRow(View(), "scene.save")->chordText, "Ctrl+K");
+    }
+
+    TEST_F(PreferencesPanelModelTest, ARebindWithATakenChordWaitsInTheConflictStageForSwap) {
+        EXPECT_TRUE(Command(EditorCommandIds::kPreferencesRebind.View(), "scene.save Ctrl+P"));
+        _model->Update();
+
+        EXPECT_TRUE(View().rebindOpen);
+        EXPECT_TRUE(View().inConflict);
+        EXPECT_EQ(Hotkeys().GetChord(EditorCommandIds::kSceneSave), kCtrlS);
+
+        EXPECT_TRUE(Command(EditorCommandIds::kPreferencesSwap.View(), {}));
+        EXPECT_EQ(StoredChord(_directory, EditorCommandIds::kSceneSave), kCtrlP);
+        EXPECT_FALSE(Hotkeys().GetChord(EditorCommandIds::kViewCommandPalette).has_value());
+        EXPECT_FALSE(View().rebindOpen);
+    }
+
+    TEST_F(PreferencesPanelModelTest, ARebindThatCannotBeDoneChangesNothingAndSaysWhy) {
+        struct Refused {
+            StringView argument;
+            StringView says;
+        };
+        const Refused cases[] = {
+            {"nothing.here Ctrl+K", "does not exist"}, {"mode.toggle Ctrl+K", "is fixed"},    {"scene.save Ctrl+Nothing", "is no shortcut"},
+            {"scene.save K", "Use Ctrl or Alt"},       {"scene.save Esc", "Use Ctrl or Alt"},
+        };
+        for (const Refused& refused : cases) {
+            EXPECT_TRUE(Command(EditorCommandIds::kPreferencesRebind.View(), refused.argument));
+            EXPECT_FALSE(View().rebindOpen) << String(refused.argument).c_str();
+            EXPECT_NE(View().hotkeysMessage.find(String(refused.says)), String::npos) << String(refused.argument).c_str() << ": " << View().hotkeysMessage.c_str();
+        }
+        EXPECT_EQ(Hotkeys().GetChord(EditorCommandIds::kSceneSave), kCtrlS);
+        EXPECT_FALSE(PathExists(_directory / "hotkeys.json"));
+    }
+
     TEST_F(PreferencesPanelModelTest, AFailedHotkeySaveLeavesTheNotSavedMessage) {
         // A folder where the file should go makes the rename fail
         MakeDirectory(_directory / "hotkeys.json");

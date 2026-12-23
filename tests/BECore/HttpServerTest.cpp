@@ -181,6 +181,40 @@ namespace BECore::Tests {
         EXPECT_FALSE(server.IsRunning());
     }
 
+    TEST(HttpServerTest, StopLetsAnAnswerUnderWayReachItsClient) {
+        Mutex mutex{BE_LOCK_SITE("HttpServerTest answer")};
+        ConditionVariable wakeUp;
+        bool stopping = false;  // guarded by mutex
+        std::atomic<bool> waiting{false};
+
+        HttpServerHandler handler;
+        handler.answer = [&](const HttpRequest&) {
+            UniqueLock lock(mutex);
+            waiting = true;
+            wakeUp.wait_for(lock, kWaitLimit, [&] { return stopping; });
+            HttpResponse response;
+            response.body = "made while stopping";
+            return response;
+        };
+        handler.wake = [&] {
+            {
+                LockGuard lock(mutex);
+                stopping = true;
+            }
+            wakeUp.notify_all();
+        };
+        HttpServer server({}, Policy(), std::move(handler));
+        const uint16_t port = StartOnAFreePort(server);
+        Socket client = ConnectLocal(port);
+        ASSERT_TRUE(client.SendAll(BytesOfText(Request("{}"))));
+        const bool reached = WaitUntil([&] { return waiting.load(); });
+
+        server.Stop();
+
+        EXPECT_TRUE(reached);
+        EXPECT_TRUE(StringView(ReadToEnd(client)).ends_with("made while stopping"));
+    }
+
     TEST(HttpServerTest, StopEndsAConnectionThatIsStillSendingItsRequest) {
         std::atomic<int> calls{0};
         HttpServerSettings settings;

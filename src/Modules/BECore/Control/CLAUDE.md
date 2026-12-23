@@ -10,6 +10,10 @@ One service: `CoreManager::GetControlService()`. Not to be guessed from the name
 - **`ControlJobs`** (`service.Jobs()`): long operations an agent follows. A panel model registers an `IControlJobKind`; `Adopt` makes a job only for an operation the call itself started.
 - Clients (`ControlClient`) and the journal of calls that act (`service.Activity()`): `.claude/rules/control-activity.md`.
 
+## An agent does what a person does
+
+Whatever a person can do, in the editor or in an app, an agent can do too, through a control method or an MCP tool: a gap is a defect. The one exception is the border: the person's accounts (signing in, spending their money), issuing and revoking tokens, the terminal (and anything else that runs a program the caller names) and the program's update of itself. That something starts a program, ends the editor or needs a dialog is no reason to refuse it: a dialog takes its path as an argument. The editor's command table and panels hold the line in `.claude/rules/control-editor-api.md`, "What an agent may run".
+
 ## Protocol
 
 JSON text, one message per request.

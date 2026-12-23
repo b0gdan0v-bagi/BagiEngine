@@ -3,6 +3,7 @@
 #include <Apps/AppManager.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/EditLayer.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -199,7 +200,9 @@ namespace BECore {
         Subscribe<ConsoleCommandSubmittedEvent, &EditorLayoutWidget::OnConsoleCommandSubmitted>(this);
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &EditorLayoutWidget::OnImGuiNewFrame>(this);
         _gameRunner.Connect();
-        RegisterEditorCommandControl(CoreManager::GetControlService(), [this] { return _gameCommands.GetCommands(); });
+        RegisterEditorCommandControl(
+            CoreManager::GetControlService(), [this] { return _gameCommands.GetCommands(); },
+            [] { return GetUnsavedEditIds(CoreManager::GetEditorDocuments(), CoreManager::GetSceneEditHistory().IsDirty()); });
         RegisterPanelRootControl(CoreManager::GetControlService());
         _commandControlRegistered = true;
         _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(); });
@@ -260,7 +263,11 @@ namespace BECore {
     void EditorLayoutWidget::OnCommand(const EditorCommandEvent& event) {
         using namespace EditorCommandIds;
         if (event.commandId == kFileQuit) {
-            ApplicationEvents::QuitEvent::Emit();
+            ApplicationEvents::EndEditorRequestEvent::Emit(false);
+        } else if (event.commandId == kFileRestart) {
+            if (IsEditorCommandAvailable(PoolString(kFileRestart).ToStringView())) {
+                ApplicationEvents::EndEditorRequestEvent::Emit(true);
+            }
         } else if (event.commandId == kModeToggle) {
             CoreManager::GetWidgetManager().RequestToggle();
         } else if (event.commandId == kViewResetLayout) {

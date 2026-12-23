@@ -147,6 +147,11 @@ namespace BECore {
         /// engine's own one. Main thread
         [[nodiscard]] ControlClient* GetCurrentClient() const;
 
+        /// Whether the handler or `done` of a call runs now, whoever made it. Main thread
+        [[nodiscard]] bool IsInCall() const {
+            return _currentCall != nullptr;
+        }
+
         /**
          * @brief Records that the call running now touched the node @p nodeId (SceneNode::GetRuntimeId), or a component and a field of it.
          *

@@ -38,7 +38,7 @@ Never write `engineVersion` or `contentVersion` yourself (the document refuses t
 
 Content files carry `contentVersion` too. Before a program opens a project it reads the number of the manifest and of each content file:
 
-- Newer than the program reads: the project is refused and nothing in it changes. Say to the person to update the editor; do not lower the number.
+- Newer than the program reads: the project is refused and nothing in it changes. Say to the person to update the editor, which only they do; do not lower the number.
 - Older: the files are rewritten to the current format on open, and the originals go to `.bagi-backup/content-<N>/`, where N is the oldest number found. A dry run goes first, and when it finds a file it cannot bring up to date nothing is written and the open fails with its reasons.
 - Older, but the program cannot do the update (a packaged build or a web page has no migration tool, or a content overlay is set): the project is refused with a line that says what to run.
 

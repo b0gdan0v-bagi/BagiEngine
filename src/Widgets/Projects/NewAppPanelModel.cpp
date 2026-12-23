@@ -21,6 +21,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kDefaultName = "My App";
+        constexpr StringView kNeedsFullPath = "Give the full path of the folder";
         /// Below the person's documents: where new projects are suggested
         constexpr StringView kProjectsFolderName = "Bagi";
         /// What a file system of some platform refuses in the name of a folder
@@ -125,18 +126,22 @@ namespace BECore {
         Sync();
     }
 
-    bool NewAppPanelModel::RunCommand(StringView id, StringView /*argument*/) {
+    bool NewAppPanelModel::RunCommand(StringView id, StringView argument) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
         if (is(EditorCommandIds::kProjectNew)) {
             Open();
         } else if (is(EditorCommandIds::kProjectNewCreate)) {
-            Create();
+            Create(argument);
         } else if (is(EditorCommandIds::kProjectNewChooseFolder)) {
-            ChooseFolder();
+            ChooseFolder(argument);
         } else if (is(EditorCommandIds::kProjectNewCancel)) {
             _view.open = false;
         } else if (is(EditorCommandIds::kProjectOpen)) {
-            ChooseProject();
+            if (argument.empty()) {
+                ChooseProject();
+            } else {
+                TakeProjectPath(argument);
+            }
         } else if (is(EditorCommandIds::kProjectOpenClose)) {
             _view.openFailed = false;
         } else {
@@ -181,7 +186,7 @@ namespace BECore {
         Sync();
     }
 
-    void NewAppPanelModel::Create() {
+    void NewAppPanelModel::Create(StringView argument) {
         if (!_view.open) {
             return;
         }
@@ -195,7 +200,7 @@ namespace BECore {
         const Path folder(Trimmed(_view.folder));
         // A relative path would start at the working folder, which the person does not see
         if (!folder.IsAbsolute()) {
-            ShowError("Give the full path of the folder, or choose one");
+            ShowError(Format("{}, or choose one", kNeedsFullPath));
             return;
         }
         const StringView name = Trimmed(_view.name);
@@ -203,9 +208,11 @@ namespace BECore {
             ShowError(made.error());
             return;
         }
-        if (!_view.openAfter) {
+        const bool replaces = argument == ProjectCreateArgs::kHere;
+        const bool opens = argument.empty() ? _view.openAfter : replaces;
+        if (!opens) {
             EditorToastEvent::Emit(ToastLevel::Success, Format("Made '{}' in {}", name, folder.View()));
-        } else if (const auto opened = OpenProject(folder.View()); !opened) {
+        } else if (const auto opened = replaces ? ReplaceEditor(folder) : OpenProject(folder.View()); !opened) {
             ShowError(Format("The project is made in '{}', but it could not be opened: {}", folder.View(), opened.error()));
             return;
         }
@@ -231,13 +238,27 @@ namespace BECore {
         return {};
     }
 
-    void NewAppPanelModel::ChooseFolder() {
+    std::expected<void, String> NewAppPanelModel::ReplaceEditor(const Path& folder) {
+        if (auto opens = CheckProjectOpens(Files(), folder); !opens) {
+            return opens;
+        }
+        ApplicationEvents::EndEditorRequestEvent::Emit(true, String(folder.View()));
+        return {};
+    }
+
+    void NewAppPanelModel::ChooseFolder(StringView argument) {
         if (!_view.open) {
             return;
         }
         _view.error.clear();
         _view.hasError = false;
-        PickFolder(_baseFolder, _mailbox);
+        if (argument.empty()) {
+            PickFolder(_baseFolder, _mailbox);
+        } else if (Path(argument).IsAbsolute()) {
+            TakeFolder(argument);
+        } else {
+            ShowError(String(kNeedsFullPath));
+        }
     }
 
     void NewAppPanelModel::ChooseProject() {
@@ -259,6 +280,16 @@ namespace BECore {
             ShowOpenError(opens.error());
         } else if (const auto opened = OpenProject(folder.View()); !opened) {
             ShowOpenError(Format("'{}' could not be opened: {}", folder.View(), opened.error()));
+        }
+    }
+
+    void NewAppPanelModel::TakeProjectPath(StringView folder) {
+        _view.openFailed = false;
+        const Path path(folder);
+        if (!path.IsAbsolute()) {
+            ShowOpenError(String(kNeedsFullPath));
+        } else if (const auto replaced = ReplaceEditor(path); !replaced) {
+            ShowOpenError(replaced.error());
         }
     }
 

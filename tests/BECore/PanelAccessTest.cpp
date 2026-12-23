@@ -1,11 +1,9 @@
 #include <BECore/Cook/ContentCook.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
-#include <BECore/Widgets/PanelAssets/PanelControlSurface.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommandAccess.h>
 #include <Widgets/EditorLayout/PanelAccess.h>
-#include <cctype>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -62,57 +60,32 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(PanelAccessTest, TheMcpPanelIsRefusedWholeAndTheReasonNamesTokens) {
-        const FakePanel chat("McpConnectPanel", "view.mcpConnect");
-        EXPECT_TRUE(Mentions(FindPanelRefusal(chat), "tokens"));
-        // Whichever way the panel is found
-        const FakePanel byNameOnly("McpConnectPanel", "");
-        EXPECT_TRUE(FindPanelRefusal(byNameOnly).has_value());
-    }
-
     TEST(PanelAccessTest, TheChatWindowsAreRefused) {
         EXPECT_TRUE(Mentions(FindPanelRefusal(FakePanel("NewChatPanel", "terminal.newChat")), "program"));
         EXPECT_TRUE(FindPanelRefusal(FakePanel("TerminalChatPanel", "")).has_value()) << "a chat window has no open command: its name finds it";
     }
 
-    TEST(PanelAccessTest, ShortcutsAreRefusedAsRowsAndThePreferencesPanelOffersNoControlForThem) {
-        for (const StringView id : {"preferences.rebind", "preferences.clear", "preferences.reset", "preferences.resetAll", "preferences.swap", "preferences.cancelRebind"}) {
-            EXPECT_TRUE(FindAgentRefusal(id).has_value()) << String(id).c_str();
-        }
-        const PanelLoadResult loaded = LoadPanelAsset(ShippedAsset("PreferencesPanel"));
-        ASSERT_TRUE(loaded.asset);
-        for (const PanelControlInfo& info : CollectPanelControls(*loaded.asset)) {
-            if (info.kind == PanelControlKind::Readout || info.kind == PanelControlKind::Table || info.kind == PanelControlKind::State) {
-                continue;
-            }
-            String lower = info.bindText;
-            for (char& c : lower) {
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            }
-            for (const StringView word : {"hotkey", "rebind", "chord", "shortcut", "conflict"}) {
-                EXPECT_EQ(StringView(lower).find(word), StringView::npos) << "a control of the Preferences panel binds a shortcut field: " << info.bindText.c_str();
-            }
-        }
+    TEST(PanelAccessTest, ThePanelsShortOfTheBorderAreOpen) {
+        EXPECT_FALSE(FindPanelRefusal(FakePanel("McpConnectPanel", "view.mcpConnect")).has_value());
+        EXPECT_FALSE(FindPanelRefusal(FakePanel("AttachPanel", "view.attach")).has_value());
+        EXPECT_FALSE(FindPanelRefusal(FakePanel("EditorDialogsPanel", "")).has_value());
     }
 
-    TEST(PanelAccessTest, ThePreferencesFieldsThatStartAProgramOrTheServerAreRefusedAndTheRestIsNot) {
+    TEST(PanelAccessTest, ThePreferencesFieldThatNamesAProgramIsRefusedAndTheRestIsNot) {
         const FakePanel preferences("PreferencesPanel", "view.preferences");
         EXPECT_FALSE(FindPanelRefusal(preferences).has_value());
         EXPECT_TRUE(Mentions(FindBindingRefusal("PreferencesPanel", "prefs.externalEditor"), "program"));
-        EXPECT_TRUE(Mentions(FindBindingRefusal("PreferencesPanel", "prefs.autostartMcp"), "MCP server"));
+        EXPECT_FALSE(FindBindingRefusal("PreferencesPanel", "prefs.autostartMcp").has_value());
         EXPECT_FALSE(FindBindingRefusal("PreferencesPanel", "prefs.fontScale").has_value());
-        EXPECT_FALSE(FindBindingRefusal("PreferencesPanel", "prefs.layout").has_value());
         EXPECT_FALSE(FindBindingRefusal("OtherPanel", "prefs.externalEditor").has_value()) << "an entry is per panel";
     }
 
-    TEST(PanelAccessTest, TheFieldsThatNameAFileOrPickAPaidProviderAreRefused) {
-        EXPECT_TRUE(FindBindingRefusal("ExportPanel", "export.outputDirectory").has_value());
-        EXPECT_TRUE(FindBindingRefusal("ProfilerPanel", "profiler.tracePath").has_value());
-        EXPECT_TRUE(FindBindingRefusal("GeneratePanel", "art.ref.typedPath").has_value());
-        EXPECT_TRUE(FindBindingRefusal("GeneratePanel", "art.presetRef.image").has_value());
+    TEST(PanelAccessTest, APaidProviderIsRefusedAndAPathFieldIsNot) {
         EXPECT_TRUE(Mentions(FindBindingRefusal("GeneratePanel", "art.preset.providerIndex"), "price"));
-        EXPECT_FALSE(FindBindingRefusal("GeneratePanel", "art.run.subject").has_value());
-        EXPECT_FALSE(FindBindingRefusal("ExportPanel", "export.platform").has_value());
+        EXPECT_FALSE(FindBindingRefusal("ExportPanel", "export.outputDirectory").has_value());
+        EXPECT_FALSE(FindBindingRefusal("ProfilerPanel", "profiler.tracePath").has_value());
+        EXPECT_FALSE(FindBindingRefusal("GeneratePanel", "art.ref.typedPath").has_value());
+        EXPECT_FALSE(FindBindingRefusal("GeneratePanel", "art.presetRef.image").has_value());
     }
 
     TEST(PanelAccessTest, TheInspectorBarsNameFieldIsRefusedBecauseItEditsTheSceneOutsideAGroup) {
@@ -125,21 +98,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(FindBindingRefusal("SceneInspectorPanel", "scene.nameReadOnly").has_value());
     }
 
-    TEST(PanelAccessTest, TheAttachPanelIsRefusedByNameWhileItsOpenRowStaysAllowed) {
-        EXPECT_FALSE(FindAgentRefusal("view.attach").has_value());
-        EXPECT_TRUE(FindPanelRefusal(FakePanel("AttachPanel", "view.attach")).has_value());
-        EXPECT_TRUE(FindAgentRefusal("remote.attach").has_value());
-        EXPECT_TRUE(FindAgentRefusal("remote.detach").has_value());
-    }
-
-    TEST(PanelAccessTest, TheNewAppPanelAndTheLayoutDialogsAreRefused) {
-        EXPECT_TRUE(FindPanelRefusal(FakePanel("NewAppPanel", "project.new")).has_value());
-        EXPECT_TRUE(FindPanelRefusal(FakePanel("EditorDialogsPanel", "")).has_value()) << "a host of dialogs has no open command: only its name finds it";
-    }
-
     TEST(PanelAccessTest, APanelUnderADeniedCommandIsRefusedByDerivationAndOthersAreNot) {
-        EXPECT_TRUE(FindPanelRefusal(FakePanel("FuturePanel", "mcpConnect.future")).has_value());
-        EXPECT_TRUE(FindPanelRefusal(FakePanel("FuturePanel", "project.future")).has_value());
         EXPECT_TRUE(FindPanelRefusal(FakePanel("FuturePanel", "terminal.future")).has_value());
         EXPECT_FALSE(FindPanelRefusal(FakePanel("FuturePanel", "view.future")).has_value());
         EXPECT_FALSE(FindPanelRefusal(FakePanel("StringTablePanel", "view.stringTable")).has_value());

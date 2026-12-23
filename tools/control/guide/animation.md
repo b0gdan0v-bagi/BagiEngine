@@ -5,7 +5,7 @@
 
 An `AnimationPlayerComponent` (list_types(base="IComponent", creatable=True) lists it) plays a clip on its own node and the nodes below it. A clip is tracks of keys that write fields of the components over time.
 
-- The clip is written in the component (`clip`) or is a config named by `clipName`; the name wins when it is set. Write it in the component: no tool creates a config file, so `clipName` can only name one that exists (content_validate says `there is no such config`).
+- The clip is written in the component (`clip`) or is a config named by `clipName`; the name wins when it is set. Write it in the component: `doc_open` with `create` makes no clip file, so `clipName` can only name one that exists (content_validate says `there is no such config`).
 - `playOnStart` (default true) starts the clip when the component is attached; `speed` scales time, 0.001 to 100.
 - `clip.loop` true runs it until stopped. Otherwise `clip.repeat` runs it that many times and `clip.yoyo` plays every second run backwards.
 - **The clip starts when the component is attached, with the clip it holds then.** A component added empty and given its tracks by scene_set does not start in this session (the log has one error from the attach). Make the node with scene_add_node, then give it all its components in one scene_put whose entry lists them, the clip included (recipe "A clip step by step").

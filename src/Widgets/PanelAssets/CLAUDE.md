@@ -33,6 +33,8 @@ The editor half of "panels as data": it draws a `PanelAsset` (`config/panels/<Na
 
 **Editor host.** A model that needs the layout widget's per-user state asks `EditorLayoutHostRegistry` for the `IEditorLayoutHost` in each call and never holds it.
 
+**A write from outside wins over an active field.** ImGui keeps its own copy of the text of the field with the keyboard and writes it back over the bound value, which would undo an `editor_panel_set` of a field that took the focus as its popup opened: the control tells the panel (`IPanelControl::OnOutsideWrite`) and the field reads the model again. A model's own change of a bound text does not: a field may hold a typed text its model takes only on leaving.
+
 **The registry of panels.** An asset that read once joins `PanelControlRegistry` (`PanelControl.h`), through which `editor_panels` and `editor_panel_set` read and write the fields the asset names (`.claude/rules/control-editor-api.md`).
 
 A new panel is a file `config/panels/<Name>Panel.xml`, a model class when it needs data or commands, its commands in the table, and one `<widget>` line in `config/WidgetsConfig.xml`.

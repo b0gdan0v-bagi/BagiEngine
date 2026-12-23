@@ -206,12 +206,13 @@ Lists the content documents the editor can edit: `{documents: [{dirty, file, id,
 - Errors: `not_editor`, `invalid_params`.
 
 ## doc_open
-<!-- keywords: doc_open, open document, open file, node file, ui.xml -->
+<!-- keywords: doc_open, open document, open file, node file, ui.xml, new file, new screen, new bindings -->
 
-Opens an existing content file by its virtual path (the `path` of a `doc_list` row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc tools.
+Opens a content file by its virtual path (the `path` of a `doc_list` row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc tools. Opening an open document keeps its edits.
 
-- A file that does not exist is not made by this tool. Opening an open document keeps its edits.
-- Errors: `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`, `invalid_params`.
+- `create` makes a file that does not exist, in the content overlay when there is one, and opens it: `bindings` (`config/<Name>.xml`: a `context` with the level `ui`, no rules), `screen` (`assets/[<folder>/]<name>.ui.xml` with no elements) or `config` (`config/<Name>.xml` of a name the program has a type for, such as `AppParticlePresets`, at its defaults). Names are `A-Z a-z 0-9 _ -`. A path or a config name that is taken, and a name with no type, are refused with nothing written. There is no undo of the file.
+- Without `create` a file that does not exist is not made.
+- Errors: `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`, `invalid_params`, `save_failed`.
 
 ## doc_get
 <!-- keywords: doc_get, read document, document value, config value -->
@@ -372,25 +373,27 @@ A picture of the Viewport: what the app draws in the scene being edited, without
 The command rows of the editor, the ones the menus, the toolbar and the palette run. Workflows are in `commands`.
 
 - No argument: the groups and their counts. `group` or `query`: the rows `{id, label}`, at most 50.
-- `id`: one row, with its argument, chord, `enabled`, the panel it belongs to and, for a long row, the bindings to watch. A row that is the person's alone (quitting, opening a project, rebinding keys) is not listed.
+- `id`: one row, with its argument, chord, `enabled`, the panel it belongs to and, for a long row, the bindings to watch. A row for the person alone (their accounts and tokens, the terminal, updating the editor) is not listed.
 
 ## editor_command
 <!-- keywords: editor_command, run command, press button, command id, open panel -->
 
-Runs a command row as a click does and answers after the frame it ran in: `{command, ran, panel?}`.
+Runs a command row as a click does and answers after the frame it ran in: `{command, ran, panel?, closing?, reconnect?}`.
 
 - `ran` means emitted, not changed: read the effect with `editor_state`, `scene_tree` or `status`.
 - `argument`: a string, or a number for a number row; a row with a fixed set of texts lists them as `values`.
 - A button of a closed panel is `panel_closed`: the editor never opens a panel for you; run the `view.*` row the message names first.
 - A long row (export, generate) adds `started`, `watch` (the panel's progress fields after the frame) and, when the panel took the command, `job`: follow it with `job_status`. See "Long rows" of `commands`.
-- Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `invalid_params`.
+- A row that ends the editor (`file.quit`, `file.restart`, `mode.toggle`, `project.open`, `project.new.create` with `here`) is `unsaved_changes` over unsaved edits, unless `discard` is true, and adds `closing` (what ends: also the editor's chats and a running export) and `reconnect` (after a restart the same URL and token work: wait a few seconds, then call `status`; after a quit, the command line that starts the editor again). Save first (`scene_save`, `doc_save`), or pass `discard` when the person said the edits may go. A project folder that does not open ends nothing: no `closing`, and the `NewAppPanel` says why (topic `format`, "Make or open a project").
+- `mode.toggle` switches to the Play run mode: the server stays, the panels and their commands are gone, and only `editor_command("mode.toggle")` runs (another id is `not_editor`), which returns to the editor.
+- Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `unsaved_changes`, `invalid_params`, `not_editor`.
 
 ## editor_panels
 <!-- keywords: editor_panels, panels, read panel, panel fields, controls -->
 
 The editor's panels and their fields. Workflows are in `panels`.
 
-- No argument: the panels `{id, open, title}`. A panel that is the person's alone is not listed.
+- No argument: the panels `{id, open, title}`. A panel for the person alone (the chats, which run any program) is not listed.
 - `id`: the controls (`bind`, `kind`, `value`, `enabled`, `shown`, `help`), the read-outs, the state and a `version`.
 - `bind`: one binding, a table's first rows too. `since`: a version; the answer comes at once when it differs, else after a few frames as `{changed: false}`.
 

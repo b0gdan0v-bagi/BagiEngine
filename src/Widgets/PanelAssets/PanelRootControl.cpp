@@ -537,6 +537,7 @@ namespace BECore {
                     call.Fail(PanelRootControlErrors::kBadValue, BadValueMessage(state->surface, *info, sources, result.status));
                     return;
             }
+            panel->OnOutsideWrite(info->bindText);
             // The model derives its state in its own Update: the answer waits for the frame and reads the value back
             call.DeferFrames(1, [state, panelId = *id, bindText = *bind](ControlCall& done) { AnswerSet(done, *state, panelId, bindText); });
         }

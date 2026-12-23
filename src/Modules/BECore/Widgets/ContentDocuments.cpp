@@ -5,6 +5,60 @@
 
 namespace BECore {
 
+    namespace {
+
+        constexpr size_t kMaxNewNameBytes = 64;
+        constexpr StringView kConfigFolder = "config/";
+        constexpr StringView kAssetsFolder = "assets/";
+        constexpr StringView kConfigSuffix = ".xml";
+        constexpr StringView kScreenSuffix = ".ui.xml";
+
+        bool IsNewName(StringView name) {
+            return !name.empty() && name.size() <= kMaxNewNameBytes && eastl::all_of(name.begin(), name.end(), [](char symbol) {
+                return (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') || (symbol >= '0' && symbol <= '9') || symbol == '_' || symbol == '-';
+            });
+        }
+
+    }  // namespace
+
+    StringView NewDocumentKindName(NewDocumentKind kind) {
+        // No default: a new kind is a -Wswitch warning here
+        switch (kind) {
+            case NewDocumentKind::Bindings:
+                return "bindings";
+            case NewDocumentKind::Screen:
+                return "screen";
+            case NewDocumentKind::Config:
+                return "config";
+        }
+        return {};
+    }
+
+    std::expected<void, ControlError> CheckNewDocumentPath(NewDocumentKind kind, StringView path) {
+        const bool screen = kind == NewDocumentKind::Screen;
+        const StringView folder = screen ? kAssetsFolder : kConfigFolder;
+        const StringView suffix = screen ? kScreenSuffix : kConfigSuffix;
+        bool fits = path.size() > folder.size() + suffix.size() && path.starts_with(folder) && path.ends_with(suffix);
+        if (fits) {
+            StringView names = path.substr(folder.size(), path.size() - folder.size() - suffix.size());
+            // A config is found by its file name, so it takes no folder of its own
+            for (size_t slash = names.find('/'); screen && slash != StringView::npos; slash = names.find('/')) {
+                fits = fits && IsNewName(names.substr(0, slash));
+                names.remove_prefix(slash + 1);
+            }
+            fits = fits && IsNewName(names);
+        }
+        if (!fits) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("create '{}' takes a path '{}{}', names of up to {} characters A-Z a-z 0-9 _ -", NewDocumentKindName(kind),
+                                                                                          folder, screen ? StringView("[<folder>/]<name>.ui.xml") : StringView("<name>.xml"), kMaxNewNameBytes)));
+        }
+        return {};
+    }
+
+    std::unexpected<ControlError> RefuseTakenPath(StringView path) {
+        return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' is there already: doc_open it without 'create'", path)));
+    }
+
     std::expected<void, ControlError> RequirePathAddress(const ContentAddress& address) {
         if (address.node || address.component || address.index != 0) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "this document is addressed by 'path' alone: it takes no 'node', 'component' or 'index'"));
@@ -38,6 +92,19 @@ namespace BECore {
 
     std::expected<EditResult, ControlError> ContentDocument::JumpTo(size_t /*position*/) {
         return EditResult::NothingToDo;
+    }
+
+    std::expected<void, ControlError> ContentDocument::WriteValue(const ContentAddress& address, JsonWriter& writer) {
+        const std::expected<PropertyValue, ControlError> value = Get(address);
+        if (!value) {
+            return std::unexpected(value.error());
+        }
+        WritePropertyValue(writer, *value);
+        return {};
+    }
+
+    std::expected<ContentDocument*, ControlError> ContentDocumentSource::Create(NewDocumentKind /*kind*/, StringView /*path*/) {
+        return nullptr;
     }
 
     bool ContentDocumentSource::Close(StringView /*id*/) {
@@ -89,6 +156,16 @@ namespace BECore {
             std::expected<ContentDocument*, ControlError> opened = source->Open(path);
             if (!opened || *opened != nullptr) {
                 return opened;
+            }
+        }
+        return nullptr;
+    }
+
+    std::expected<ContentDocument*, ControlError> ContentDocuments::Create(NewDocumentKind kind, StringView path) {
+        for (ContentDocumentSource* const source : _sources) {
+            std::expected<ContentDocument*, ControlError> made = source->Create(kind, path);
+            if (!made || *made != nullptr) {
+                return made;
             }
         }
         return nullptr;

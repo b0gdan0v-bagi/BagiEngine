@@ -1,40 +1,34 @@
 #include "EditorCommandAccess.h"
 
 #include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView kShortcutsReason = "Shortcuts are the person's to rebind.";
-        constexpr StringView kTerminalReason = "The chat windows run programs of the person's machine.";
+        constexpr StringView kTerminalReason = "The terminal and the chat windows run any program of the person's machine.";
         constexpr StringView kSelfUpdateReason = "It replaces the program and signs in to the person's account.";
 
         constexpr AgentDenial kDenials[] = {
-            {"file.quit", "An agent does not end the editor it works in."},
-            {"mode.toggle", "An agent does not leave the editor for the Play mode: the MCP server does not run there."},
-            {"editLayer.", "Exporting or discarding the edits of a browser page is the person's decision."},
-            {"project.", "A native dialog is refused in a headless editor and Open Project replaces the running program; the launcher's project_new makes a project."},
-            {"mcpConnect.", "The MCP panel's rows start and stop the MCP server and issue tokens of clients; an agent never stops its own server nor issues a token."},
-            {"view.mcpConnect", "The MCP panel is the person's: its rows start and stop the MCP server and issue tokens."},
-            {"preferences.rebind", kShortcutsReason},
-            {"preferences.clear", kShortcutsReason},
-            {"preferences.reset", kShortcutsReason},
-            {"preferences.resetAll", kShortcutsReason},
-            {"preferences.swap", kShortcutsReason},
-            {"preferences.cancelRebind", kShortcutsReason},
+            {"mcpConnect.stop", "Stopping the server drops every issued token, and revoking tokens is the person's."},
+            {"mcpConnect.copySetup", "It issues a token of a client, which only the person hands out."},
+            {"mcpConnect.revoke", "Revoking a client's token is the person's."},
             {"terminal.", kTerminalReason},
-            {"todo.signIn", "Signing in opens the person's browser to their account."},
-            {"todo.entries.openDashboard", "It opens the person's browser."},
-            {"todo.entries.startAgent", "It starts an agent program of the person's machine."},
-            {"remote.", "Attach and Detach link the editor to a program of the person's choosing and end the link it works through."},
-            {"shaders.open", "It starts the person's own editor program."},
-            {"help.openRelease", "It opens the person's browser."},
+            {"todo.signIn", "Signing in to the person's account is theirs."},
+            {"todo.entries.startAgent", "It starts a chat in the terminal, which runs any program of the person's machine."},
             {"help.updateApp", kSelfUpdateReason},
             {"help.cancelUpdate", kSelfUpdateReason},
-            {"help.getEditor", "It opens the person's browser."},
-            {"export.openFolder", "It opens the person's file manager."},
-            {"export.run", "It starts the exported program, or a server and the person's browser."},
+        };
+
+        constexpr StringView kOtherProjectClosing = "The editor restarts on the other project, and its chats and a running export end.";
+
+        constexpr EditorEndingRow kEndingRows[] = {
+            {"file.quit", {}, EditorEnding::Quit, "The editor quits, and its servers, its chats and a running export end with it."},
+            {"file.restart", {}, EditorEnding::Restart, "The editor restarts, and its chats and a running export end."},
+            {"mode.toggle", {}, EditorEnding::Play, "The editor's panels and their commands are gone: the program is in the Play run mode."},
+            {"project.open", {}, EditorEnding::Restart, kOtherProjectClosing, "NewAppPanel"},
+            {"project.new.create", ProjectCreateArgs::kHere, EditorEnding::Restart, kOtherProjectClosing},
         };
 
         constexpr StringView kProfilerTraceValues[] = {"record", "restart", "stop", "write", "writeFrames"};
@@ -44,6 +38,7 @@ namespace BECore {
         constexpr StringView kArtGenReferenceValues[] = {"useFile", "clear", "useSprite", "useShape"};
         constexpr StringView kArtGenRunValues[] = {"generate", "cancel"};
         constexpr StringView kArtGenAcceptValues[] = {"image", "sound", "model"};
+        constexpr StringView kProjectCreateValues[] = {ProjectCreateArgs::kHere, ProjectCreateArgs::kOnly};
 
         constexpr EditorCommandArgument Text(StringView meaning) {
             return {EditorArgumentKind::Text, true, meaning, {}};
@@ -75,6 +70,9 @@ namespace BECore {
             {"artgen.reference", Literal("what the button of a reference slot does", kArtGenReferenceValues)},
             {"artgen.run", Literal("what the Generate button does", kArtGenRunValues)},
             {"artgen.accept", Literal("which kind of variant is accepted", kArtGenAcceptValues)},
+            {"project.open", Text("the full path of the folder of a project, which takes the place of this editor's")},
+            {"project.new.chooseFolder", Text("the full path of a folder: an empty one takes the project, any other gets a folder of its own in it")},
+            {"project.new.create", Literal("`here` opens the new project in place of this editor, `only` makes it and opens nothing", kProjectCreateValues)},
             {"phone.open", Text("the id of a panel (`panel.id` of its row)")},
             {"document.new", Text("the kind of the new document; its name is the `documents.newName` field of the panel")},
             {"document.open", Text("`kind/name` of a document of the app")},
@@ -96,6 +94,12 @@ namespace BECore {
             {"appPanel.perform", Integer("the index of a row of the app's actions, a whole number")},
             {"appPanel.call", Integer("the index of a row of the app's methods, a whole number")},
             {"configEditor.select", Text("the name of a loaded config")},
+            {"preferences.rebind", Text("a command id and its new shortcut, as in `scene.save Ctrl+Alt+S`")},
+            {"preferences.clear", Text("the id of a command of the table, whose shortcut is removed")},
+            {"preferences.reset", Text("the id of a command of the table, whose default shortcut comes back")},
+            {"todo.entries.select", Text("the id of an entry of the Todo panel's list (`id` of its row)")},
+            {"mcpConnect.showCalls", Text("the name of a client of the MCP panel (`name` of its row)")},
+            {"shaders.open", Text("the file and line of a problem (`location` of its row on the Shader Problems panel)")},
         };
 
         constexpr StringView kExportStartWatch[] = {"export.status", "export.countsText", "export.canCancel", "export.hasResult"};
@@ -119,6 +123,15 @@ namespace BECore {
 
     StringView GetCommandGroup(StringView id) {
         return id.substr(0, id.find('.'));
+    }
+
+    const EditorEndingRow* FindEndingRow(StringView id, StringView argument) {
+        for (const EditorEndingRow& row : kEndingRows) {
+            if (row.id == id && (row.argument.empty() || row.argument == argument)) {
+                return &row;
+            }
+        }
+        return nullptr;
     }
 
     Optional<StringView> FindAgentRefusal(StringView id) {

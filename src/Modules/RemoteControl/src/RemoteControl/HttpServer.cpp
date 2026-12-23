@@ -53,6 +53,16 @@ namespace BECore {
         _listener.Close();
 
         for (const auto& connection : _connections) {
+            if (!connection->answering) {
+                connection->socket.ShutdownBoth();  // what has not sent its request yet gets no answer
+            }
+        }
+        {
+            UniqueLock<Mutex> lock(_finishedMutex);
+            _finishedChanged.wait_for(lock, _settings.stopGrace,
+                                      [this] { return std::all_of(_connections.begin(), _connections.end(), [](const auto& connection) { return !connection->answering || connection->finished; }); });
+        }
+        for (const auto& connection : _connections) {
             connection->socket.ShutdownBoth();
         }
         for (const auto& connection : _connections) {
@@ -121,7 +131,11 @@ namespace BECore {
         } else {
             ServeRequest(connection);
         }
-        connection.finished = true;
+        {
+            const LockGuard lock(_finishedMutex);
+            connection.finished = true;
+        }
+        _finishedChanged.notify_all();
     }
 
     void HttpServer::ServeRequest(Connection& connection) {
@@ -150,6 +164,8 @@ namespace BECore {
             SendResponse(connection, MakeErrorResponse(reader.GetError()));
             return;
         }
+        // Set before _stopping is read: Stop() sets its flag and then reads this one, so one of the two sees the other
+        connection.answering = true;
         if (_stopping) {
             return;
         }

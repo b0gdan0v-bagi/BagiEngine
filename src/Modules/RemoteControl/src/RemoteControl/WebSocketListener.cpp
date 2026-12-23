@@ -1,12 +1,15 @@
 #include "WebSocketListener.h"
 
+#include <SDL3/SDL_timer.h>
+
 namespace BECore {
 
     namespace {
 
         constexpr std::chrono::milliseconds kAcceptPollInterval{50};  // how soon Stop() is noticed by the accept thread
-        constexpr std::chrono::milliseconds kBusyDrainTimeout{100};   // how long a refused client gets to send its request before the 503
-        constexpr size_t kMaxQueuedRefusals = 32;                     // more refused clients at once are closed without an answer
+        constexpr uint32_t kFlushPollMs = 1;
+        constexpr std::chrono::milliseconds kBusyDrainTimeout{100};  // how long a refused client gets to send its request before the 503
+        constexpr size_t kMaxQueuedRefusals = 32;                    // more refused clients at once are closed without an answer
         constexpr size_t kReadChunkSize = 16 * 1024;
         constexpr int kServiceUnavailable = 503;
 
@@ -83,6 +86,17 @@ namespace BECore {
             connection->Join();
         }
         _port = 0;
+    }
+
+    void WebSocketListener::Flush(std::chrono::milliseconds limit) {
+        const auto deadline = std::chrono::steady_clock::now() + limit;
+        const auto hasUnsent = [this] {
+            LockGuard lock(_connectionsMutex);
+            return std::any_of(_connections.begin(), _connections.end(), [](const ConnectionPtr& connection) { return connection->HasUnsentFrames(); });
+        };
+        while (hasUnsent() && std::chrono::steady_clock::now() < deadline) {
+            SDL_Delay(kFlushPollMs);
+        }
     }
 
     void WebSocketListener::ForEachOpenConnection(FunctionRef<void(WebSocketConnection&)> visit) {

@@ -12,7 +12,7 @@ A node that sprays particles when it is pressed:
 
 Calls: scene_add_node, scene_add_component for the three types, scene_set for `width`, `height`, `playOnStart`, `burstAction` and `actionName`. The action names are new to the pool: the editor accepts them in the Editor run mode (`status.runMode`), a play included.
 
-The press happens in a running app: ask the person to click the box and look, as no call here sees the particles for you.
+The press happens in a running app. Where this server plays it, try it yourself: `play`, press the box with `click_at` in scene coordinates, `step` a few frames, look with `screenshot`, then `stop`. Without those tools, ask the person to click the box and look.
 
 ## The look of the effect
 <!-- keywords: particle effect, burstCount, lifetime, looping, loop, rate, color, blend -->

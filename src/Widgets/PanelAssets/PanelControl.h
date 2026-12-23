@@ -33,6 +33,9 @@ namespace BECore {
 
         /// The sources the asset's bindings are read from: the widget's own registry, behind which the global one stands
         [[nodiscard]] virtual const PanelDataSources& GetPanelSources() const = 0;
+
+        /// A control call wrote @p bind of the sources: a panel that draws a field of it takes the value it now reads
+        virtual void OnOutsideWrite(StringView /*bind*/) {}
     };
 
     class PanelControlRegistry;

@@ -18,9 +18,14 @@ namespace BECore {
      *
      * A path whose first name is a factory list of the root addresses an element and then the object of it (`sinks[0].minLevel`); any other path is of the
      * root's own object. An element has two leaves the objects may lack: `type`, the name of its type, which is read only, and `enabled`. The list of a factory takes and gives up elements
-     * (`InsertConfigListElement`). The codes are those of the by-name methods (`PropertyErrorCode`), and `not_editable` with the note of the session for a config that is edited as text.
+     * (`InsertConfigListElement`). A declaration field (`context`, `formulas`; `ConfigDeclarations.h`) is read by `WriteConfigSnapshot` and replaced by
+     * `PutConfigValue` as one object, and has no leaf. The codes are those of the by-name methods (`PropertyErrorCode`), and `not_editable` with the note of the session for a config that is edited as
+     * text.
      */
     [[nodiscard]] std::expected<PropertyValue, ControlError> ReadConfigValue(ConfigDocumentSession& session, StringView path);
+
+    /// Whether @p path names a declaration field whole, which `WriteConfigSnapshot` answers as an object
+    [[nodiscard]] bool NamesConfigDeclaration(ConfigDocumentSession& session, StringView path);
 
     /**
      * @brief Writes the leaf at @p path as one step of the session's history, which joins no step before or after it

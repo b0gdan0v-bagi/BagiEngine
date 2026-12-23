@@ -9,7 +9,7 @@ Look in this order and use what you find (say so); never make a new model in Ble
 
 1. The open Blender scene, when the Blender tools are in the session: get_scene_info with its query, or read the object names of its answer. When it takes no query, run execute_blender_code that lists `bpy.data.objects` and `bpy.data.collections` whose name holds the person's word. The person's own work lies there, often in a collection made for the task. Use `look` to see it.
 2. The app's models: `asset_list(kind="Model", name="mushroom")`.
-3. Only on the person's word: a library (search_assets, then import_asset) or a generated model. Generating goes through the Generate panel's rows (`editor_commands(group="artgen")`, topic `limits`: the person sets the service up), not through the Blender server's generate_3d. A paid provider or credit only after the person names it and its cost. Never start one to answer "I found nothing" on your own.
+3. Only on the person's word: a library (search_assets, then import_asset) or a generated model. Generating goes through the Generate panel's rows (`editor_commands(group="artgen")`, topic `limits`: a provider that charges is the person's to pick), not through the Blender server's generate_3d. A paid provider or credit only after the person names it and its cost. Never start one to answer "I found nothing" on your own.
 
 Without the Blender tools only step 2 is there; when it finds nothing, ask the person.
 
@@ -43,5 +43,5 @@ A `.blend` the person linked to a model of the app needs no import: a publish re
 - Before you export a model the app already has, run execute_blender_code that reads `bpy.context.scene.get("bagi_model")` and `bpy.context.scene.get("bagi_game")`. A value is the model this scene is linked to: check that it is the one the person means, in the app that is open. No value: the scene is not linked, so use the other recipes.
 - To publish, set a `log_mark`, then run execute_blender_code that calls `sys.modules["bagi_blender_live"].publish()` and shows its answer. It exports the linked collection, else what is visible, has the engine read the file and only then replaces the app's. Nothing is decimated or scaled.
 - `ok` false: tell the person the `error`; the app's model is as it was. `ok` true: tell them the `warnings`, read the log with `log_since` and look with `viewport_screenshot()`.
-- No `bagi_blender_live` in `sys.modules`: the live link is not installed in this Blender. Say so and let the person install it (the engine's guide tells how, on its page about an animated 3D model). Do not write over the app's file yourself.
+- No `bagi_blender_live` in `sys.modules`: the live link is not installed in this Blender. Say so and let the person install it, as it changes their Blender (the engine's guide tells how, on its page about an animated 3D model). Do not write over the app's file yourself.
 - Never link a scene and never turn on export on save (`bagi_live`) without the person's word.

@@ -34,11 +34,18 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(EditorCommandAccessTest, TheDenylistIsTheBorderAndNothingElse) {
+        Vector<String> entries;
+        for (const AgentDenial& denial : GetAgentDenials()) {
+            entries.emplace_back(denial.entry);
+        }
+        EXPECT_EQ(entries,
+                  (Vector<String>{"mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "terminal.", "todo.signIn", "todo.entries.startAgent", "help.updateApp", "help.cancelUpdate"}));
+    }
+
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
-        for (const StringView id : {"file.quit",           "mode.toggle",      "editLayer.discard",    "editLayer.export", "project.open",       "project.new.create",
-                                    "terminal.insertNode", "mcpConnect.start", "mcpConnect.copySetup", "view.mcpConnect",  "preferences.rebind", "preferences.resetAll",
-                                    "todo.signIn",         "terminal.begin",   "remote.attach",        "remote.detach",    "shaders.open",       "help.openRelease",
-                                    "export.openFolder",   "export.run",       "help.getEditor",       "help.updateApp",   "help.cancelUpdate"}) {
+        for (const StringView id : {"terminal.insertNode", "terminal.begin", "mcpConnect.stop", "mcpConnect.copySetup", "mcpConnect.revoke", "todo.signIn", "todo.entries.startAgent", "help.updateApp",
+                                    "help.cancelUpdate"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             const Optional<StringView> reason = FindAgentRefusal(id);
             ASSERT_TRUE(reason.has_value()) << String(id).c_str();
@@ -46,24 +53,50 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(EditorCommandAccessTest, ARowThatStartsAProgramOrStopsShortOfTheBorderIsAllowed) {
+        for (const StringView id : {"shaders.open",       "help.openRelease",
+                                    "help.getEditor",     "todo.entries.openDashboard",
+                                    "export.openFolder",  "export.run",
+                                    "export.stop",        "editLayer.export",
+                                    "editLayer.discard",  "remote.attach",
+                                    "remote.detach",      "view.mcpConnect",
+                                    "mcpConnect.start",   "mcpConnect.showCalls",
+                                    "preferences.rebind", "preferences.clear",
+                                    "preferences.reset",  "preferences.resetAll",
+                                    "preferences.swap",   "preferences.cancelRebind",
+                                    "file.quit",          "file.restart",
+                                    "project.open",       "project.new",
+                                    "project.new.create", "project.new.chooseFolder",
+                                    "mode.toggle"}) {
+            ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
+            EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
+        }
+    }
+
     TEST(EditorCommandAccessTest, ARowAddedUnderADeniedPrefixIsRefusedWithNoChange) {
-        EXPECT_TRUE(FindAgentRefusal("mcpConnect.future").has_value());
-        EXPECT_TRUE(FindAgentRefusal("project.future").has_value());
-        EXPECT_TRUE(FindAgentRefusal("editLayer.future").has_value());
         EXPECT_TRUE(FindAgentRefusal("terminal.future").has_value());
-        EXPECT_TRUE(FindAgentRefusal("remote.future").has_value());
     }
 
     TEST(EditorCommandAccessTest, AnIdThatOnlyStartsLikeAnExactEntryIsNotRefused) {
-        EXPECT_FALSE(FindAgentRefusal("file.quitNow").has_value());
-        EXPECT_FALSE(FindAgentRefusal("view.agentChatExtra").has_value());
-        EXPECT_FALSE(FindAgentRefusal("projects.list").has_value());
+        EXPECT_FALSE(FindAgentRefusal("todo.signInAgain").has_value());
+        EXPECT_FALSE(FindAgentRefusal("mcpConnect.stopWatching").has_value());
+        EXPECT_FALSE(FindAgentRefusal("terminals.list").has_value());
     }
 
     TEST(EditorCommandAccessTest, ARowIsAllowedUnlessListed) {
         for (const StringView id :
              {"play.play", "export.start", "spriteLibrary.add", "stringTable.addKey", "viewport.frameSelected", "preferences.commit", "view.poolStrings", "view.attach", "test.extra"}) {
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
+        }
+    }
+
+    TEST(EditorCommandAccessTest, TheOpenedRowsThatReadAnArgumentAskForIt) {
+        for (const StringView id :
+             {"preferences.rebind", "preferences.clear", "preferences.reset", "mcpConnect.showCalls", "shaders.open", "project.open", "project.new.chooseFolder", "todo.entries.select"}) {
+            const EditorCommandArgument* argument = FindCommandArgument(id);
+            ASSERT_NE(argument, nullptr) << String(id).c_str();
+            EXPECT_EQ(argument->kind, EditorArgumentKind::Text) << String(id).c_str();
+            EXPECT_TRUE(argument->required) << String(id).c_str();
         }
     }
 

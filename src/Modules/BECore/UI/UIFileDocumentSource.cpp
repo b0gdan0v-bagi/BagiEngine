@@ -1,7 +1,9 @@
 #include "UIFileDocumentSource.h"
 
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
@@ -17,6 +19,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kScreenExtension = ".ui.xml";
+        constexpr StringView kNewScreenText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ui>\n  <elements>\n  </elements>\n</ui>\n";
 
         /// How many canvases at and below @p node take their screen from the file @p path
         size_t CountCanvasesOf(const SceneNode& node, PoolString path) {
@@ -75,6 +78,30 @@ namespace BECore {
         }
         _documents.push_back(std::move(document));
         return _documents.back().get();
+    }
+
+    std::expected<ContentDocument*, ControlError> UIFileDocumentSource::Create(NewDocumentKind kind, StringView path) {
+        if (kind != NewDocumentKind::Screen) {
+            return nullptr;
+        }
+        // An open document outlives its file, with the edits a new one would drop
+        if (FindOpen(path) != nullptr || _fileSystem.Exists(path)) {
+            return RefuseTakenPath(path);
+        }
+        const Path target = _fileSystem.WriteTarget(_fileSystem.PathInTopLayer(path));
+        if (target.Empty() || !WriteFileAtomically(target.View(), kNewScreenText)) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("'{}' cannot be written", path)));
+        }
+        std::expected<ContentDocument*, ControlError> opened = Open(path);
+        // A folder spelled in another case than the disk's takes the file and lists it under its own name
+        if (!opened || *opened == nullptr) {
+            if (const auto removed = RemoveFile(target.View()); !removed) {
+                LOG_WARNING("The new screen '{}' was not removed: {}", target.View(), removed.error());
+            }
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' is not listed under this spelling: spell the folders as doc_list does", path)));
+        }
+        NoteProjectFileWritten(_fileSystem, target);
+        return opened;
     }
 
     ContentDocument* UIFileDocumentSource::Find(StringView id) {

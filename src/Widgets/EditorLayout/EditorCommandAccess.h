@@ -20,6 +20,25 @@ namespace BECore {
         Span<const StringView> values;
     };
 
+    /// What a row that ends the editor does: an agent's connection goes down with it, but for Play, where the program and its servers stay and the panels go
+    CORE_ENUM(EditorEnding, uint8_t, Quit, Restart, Play)
+
+    /// A row of the table whose command ends or replaces the editor. `editor_command` refuses it over unsaved edits, unless told to drop them, and its
+    /// answer says what ends and how to reach an editor again, when the command did ask for that
+    struct EditorEndingRow {
+        StringView id;
+        /// The argument the row ends the editor with; empty: whatever it takes (`project.new.create` with `only` ends nothing)
+        StringView argument;
+        EditorEnding ending = EditorEnding::Quit;
+        /// One sentence for the agent: what ends with the editor
+        StringView closing;
+        /// The panel that says why the row ended nothing, when it is not the row's own: the answer names it then
+        StringView failurePanel{};
+    };
+
+    /// The ending row @p id runs as with @p argument (empty for none), or nullptr
+    [[nodiscard]] const EditorEndingRow* FindEndingRow(StringView id, StringView argument);
+
     /// The group of a row: the text of its id before the first dot (`view.poolStrings` is `view`); a game's `<prefix>.<name>` rows follow the same rule.
     /// A view into @p id
     [[nodiscard]] StringView GetCommandGroup(StringView id);
@@ -28,8 +47,9 @@ namespace BECore {
      * @brief Why an agent may not run the command @p id, or nothing when it may.
      *
      * The rule is a denylist matched by id or, for an entry ending in a dot, by prefix: a row added later is allowed until someone moves it, and a row added
-     * under a denied prefix is denied with no change here. A row that ends the editor, issues or revokes a token, stops the server, starts a program or needs a
-     * native dialog belongs in the list in the same commit as the row (`.claude/rules/control-editor-api.md`, "What an agent may run"). The answer is one sentence for the agent.
+     * under a denied prefix is denied with no change here. A row is listed only for the border between an agent and the person: signing in to accounts, issuing
+     * and revoking tokens, the terminal, the program's update of itself. It is not listed because it starts a program or needs a dialog (a dialog row takes its
+     * path as an argument). `.claude/rules/control-editor-api.md`, "What an agent may run". The answer is one sentence for the agent.
      */
     [[nodiscard]] Optional<StringView> FindAgentRefusal(StringView id);
 

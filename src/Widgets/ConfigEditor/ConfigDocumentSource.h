@@ -31,6 +31,8 @@ namespace BECore {
         void AppendFiles(Vector<EditorDocumentState>& out) override;
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override;
         [[nodiscard]] ContentDocument* Find(StringView id) override;
+        /// Bindings, and a config whose stem a type of the program claims
+        [[nodiscard]] std::expected<ContentDocument*, ControlError> Create(NewDocumentKind kind, StringView path) override;
 
     private:
         /// The document of the held config @p name

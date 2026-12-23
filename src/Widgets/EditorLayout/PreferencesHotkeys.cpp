@@ -103,7 +103,30 @@ namespace BECore {
             Close();
             return CaptureOutcome::Cancelled;
         }
+        return AssignChord(settings, chord);
+    }
 
+    void PreferencesHotkeys::RebindTo(EditorSettings& settings, StringView commandId, StringView chordText) {
+        const EditorCommand* command = FindEditorCommand(commandId);
+        if (command == nullptr || !command->rebindable) {
+            _message = Format("Not rebound, {}: {}", commandId, RefusalText(command == nullptr ? AssignRefusal::UnknownCommand : AssignRefusal::FixedCommand));
+            return;
+        }
+        const Optional<KeyChord> chord = ParseKeyChord(chordText);
+        if (!chord) {
+            _message = Format("Not rebound: '{}' is no shortcut, write one as Ctrl+Shift+K or F5", chordText);
+            return;
+        }
+        StartRebind(commandId);
+        if (AssignChord(settings, *chord) == CaptureOutcome::Refused) {
+            // No dialog is left waiting for a key that the caller cannot press
+            String message = Format("Not rebound, {}: {}", ToString(*chord), _refusal);
+            Close();
+            _message = std::move(message);
+        }
+    }
+
+    CaptureOutcome PreferencesHotkeys::AssignChord(EditorSettings& settings, const KeyChord& chord) {
         HotkeyMap& hotkeys = settings.GetHotkeys();
         const AssignResult result = hotkeys.Assign(_rebindCommand, chord);
         if (result.status == AssignStatus::Assigned) {

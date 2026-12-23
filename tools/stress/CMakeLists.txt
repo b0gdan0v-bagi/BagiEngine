@@ -80,6 +80,15 @@ if(ENGINE_BUILD_TESTS)
                 RESOURCE_LOCK bagi_control_smoke
                 LABELS smoke
             )
+            # an agent restarts and quits the editor: two starts, and the second program is not ctest's child (it has an idle limit)
+            add_test(NAME BagiEditorMcpRelaunchSmoke
+                COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/mcp_relaunch_smoke.py --exe $<TARGET_FILE:BagiStress>)
+            set_tests_properties(BagiEditorMcpRelaunchSmoke PROPERTIES
+                SKIP_RETURN_CODE 77
+                TIMEOUT 240
+                RESOURCE_LOCK bagi_control_smoke
+                LABELS smoke
+            )
         endif()
     endif()
     # the cook of the app's content, read back against the XML: every config of the engine, including the widgets
