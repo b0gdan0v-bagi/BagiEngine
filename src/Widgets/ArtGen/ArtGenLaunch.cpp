@@ -11,6 +11,10 @@ namespace BECore {
         return FindEngineScript(configLayers, kArtGenBridgeScript);
     }
 
+    Path ArtGenBridgeLogPath(const Path& userFolder) {
+        return userFolder.Empty() ? Path() : userFolder / kArtGenBridgeLog;
+    }
+
     Vector<String> BuildBridgeLaunch(StringView python, StringView script, uint16_t port, StringView log, StringView engine) {
         Vector<String> arguments;
         arguments.push_back(String(python));
@@ -18,8 +22,10 @@ namespace BECore {
         arguments.push_back(String("--port"));
         arguments.push_back(Format("{}", port));
         arguments.push_back(String("--exit-with-editor"));
-        arguments.push_back(String("--log"));
-        arguments.push_back(String(log));
+        if (!log.empty()) {
+            arguments.push_back(String("--log"));
+            arguments.push_back(String(log));
+        }
         if (!engine.empty()) {
             arguments.push_back(String("--engine"));
             arguments.push_back(String(engine));

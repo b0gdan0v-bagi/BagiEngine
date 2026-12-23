@@ -1465,6 +1465,37 @@ namespace BECore::Tests {
         EXPECT_TRUE(job.GetLines().empty()) << "a run prints no lines";
     }
 
+    // The registry reads a job at every frame end into the same reading, so a read of an operation in work lives in the capacity it left
+    TEST_F(ArtGenPanelModelTest, ARepeatedReadOfARunInWorkAllocatesNothing) {
+        Call("artgen_poll", kCatalogPoll);
+        const uint32_t run = Require(session.Request("wood", "queen", 2, Optional<int64_t>(1)));
+        Call("artgen_poll", kCatalogPoll);
+        Call("artgen_progress", Report(run, R"("image":0,"step":5,"steps":25)"));
+        ArtGenRunJobKind kind(model);
+        ControlJobReading reading;
+        kind.Read(reading);
+        ExpectNoAllocations([&] {
+            reading.Clear();
+            kind.Read(reading);
+        });
+        EXPECT_EQ(reading.text, "image 1 of 2, step 5 of 25");
+    }
+
+    TEST_F(ArtGenPanelModelTest, ARepeatedReadOfASetupInWorkAllocatesNothing) {
+        Call("artgen_poll", R"({"state":"not_installed"})");
+        const uint32_t setup = Require(session.RequestSetup(ArtGenSetupAction::Install));
+        Call("artgen_poll", R"({"state":"not_installed"})");
+        Call("artgen_setup_report", Report(setup, R"("event":"step","what":"Downloading the weights of the generator")"));
+        ArtGenSetupJobKind kind(model);
+        ControlJobReading reading;
+        kind.Read(reading);
+        ExpectNoAllocations([&] {
+            reading.Clear();
+            kind.Read(reading);
+        });
+        EXPECT_EQ(reading.text, "Downloading the weights of the generator");
+    }
+
     TEST_F(ArtGenPanelModelTest, TheJobOfARunSaysWhyItFailedAndCancelTakesTheSessionsPath) {
         ControlJobs& jobs = service.Jobs();
         Call("artgen_poll", kCatalogPoll);

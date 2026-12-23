@@ -59,6 +59,15 @@ namespace BECore::Tests {
         EXPECT_FALSE(EnginePython().empty());
     }
 
+    // An unattended run that could not make its folder has no user folder: a log name alone would land in the working directory
+    TEST(ArtGenLaunchTest, WithoutAUserFolderTheBridgeWritesNoLog) {
+        EXPECT_TRUE(ArtGenBridgeLogPath(Path()).Empty());
+        EXPECT_EQ(ArtGenBridgeLogPath(Path("/u")), Path("/u/artgen-bridge.log"));
+        const Vector<String> arguments = BuildBridgeLaunch("python3", "/e/bridge.py", 8765, "");
+        ASSERT_EQ(arguments.size(), 5u);
+        EXPECT_EQ(arguments.back(), "--exit-with-editor");
+    }
+
     TEST(ArtGenLaunchTest, TheBridgeIsToldTheProgramThatJudgesModels) {
         const Vector<String> arguments = BuildBridgeLaunch("python3", "/e/bridge.py", 8765, "/u/log", "/g/bin/Chess");
         ASSERT_GE(arguments.size(), 2u);
