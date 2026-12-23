@@ -24,24 +24,11 @@ namespace BECore {
 
         constexpr StringView kRootAttributes[] = {kVersionAttribute, kAppAttribute, kEngineVersionAttribute, kContentVersionAttribute};
         constexpr StringView kRowAttributes[] = {kWhatAttribute, kWhyAttribute};
+        constexpr StringView kParts[] = {kStateDumpScenesPart};
 
         /// A value that is whitespace alone and is the whole text of its element stays one
         constexpr unsigned kParseFlags = pugi::parse_default | pugi::parse_fragment | pugi::parse_ws_pcdata_single;
         constexpr unsigned kWriteFlags = pugi::format_indent | pugi::format_no_declaration;
-
-        std::unexpected<StateDumpError> Refuse(String detail, StateDumpErrorKind kind = StateDumpErrorKind::Invalid) {
-            return std::unexpected(StateDumpError{kind, eastl::move(detail)});
-        }
-
-        /// Text of the file as a message quotes it: a message reaches a log and a reply
-        String Quoted(StringView text) {
-            String quoted(text.data(), eastl::min(text.size(), ReaderLimits::kMaxQuotedValueBytes));
-            eastl::replace_if(quoted.begin(), quoted.end(), [](char symbol) { return static_cast<unsigned char>(symbol) < ' '; }, '?');
-            if (quoted.size() < text.size()) {
-                quoted += "...";
-            }
-            return quoted;
-        }
 
         /// The nesting of a whole document, found without recursion and ahead of everything that recurses over it
         class DepthCheck final : public pugi::xml_tree_walker {
@@ -67,30 +54,14 @@ namespace BECore {
         std::expected<void, StateDumpError> CheckDepth(pugi::xml_document& document) {
             DepthCheck check;
             if (!document.traverse(check)) {
-                return Refuse(Format("the dump is nested deeper than {} elements or {} nodes", kMaxStateDumpXmlDepth, kMaxStateDumpNodeDepth));
-            }
-            return {};
-        }
-
-        /// Each of @p names once and no other attribute
-        std::expected<void, StateDumpError> CheckAttributes(pugi::xml_node element, Span<const StringView> names) {
-            for (const StringView name : names) {
-                const auto count = eastl::count_if(element.attributes_begin(), element.attributes_end(), [name](pugi::xml_attribute attribute) { return attribute.name() == name; });
-                if (count != 1) {
-                    return Refuse(Format("<{}> has {} '{}'", element.name(), count == 0 ? "no" : "more than one", name));
-                }
-            }
-            for (const pugi::xml_attribute attribute : element.attributes()) {
-                if (eastl::find(names.begin(), names.end(), StringView{attribute.name()}) == names.end()) {
-                    return Refuse(Format("<{}> has the unknown attribute '{}'", element.name(), Quoted(attribute.name())));
-                }
+                return RefuseStateDump(Format("the dump is nested deeper than {} elements or {} nodes", kMaxStateDumpXmlDepth, kMaxStateDumpNodeDepth));
             }
             return {};
         }
 
         std::expected<void, StateDumpError> CheckElement(pugi::xml_node child, pugi::xml_node parent) {
             if (child.type() != pugi::node_element) {
-                return Refuse(Format("<{}> holds a text", parent.name()));
+                return RefuseStateDump(Format("<{}> holds a text", parent.name()));
             }
             return {};
         }
@@ -99,14 +70,14 @@ namespace BECore {
         std::expected<void, StateDumpError> CheckNumber(pugi::xml_node root, StringView attribute, uint32_t expected, StringView what) {
             const pugi::xml_attribute found = root.attribute(attribute.data());
             if (!found) {
-                return Refuse(Format("<{}> has no '{}'", kRootName, attribute));
+                return RefuseStateDump(Format("<{}> has no '{}'", kRootName, attribute));
             }
             uint32_t value = 0;
             if (StrictText::ParseNumber(StringView{found.value()}, value) != StrictText::Status::Ok) {
-                return Refuse(Format("'{}' of <{}> is not a number: '{}'", attribute, kRootName, Quoted(found.value())));
+                return RefuseStateDump(Format("'{}' of <{}> is not a number: '{}'", attribute, kRootName, QuoteStateDumpText(found.value())));
             }
             if (value != expected) {
-                return Refuse(Format("the dump has {} version {}, this build reads {}", what, value, expected), StateDumpErrorKind::VersionMismatch);
+                return RefuseStateDump(Format("the dump has {} version {}, this build reads {}", what, value, expected), StateDumpErrorKind::VersionMismatch);
             }
             return {};
         }
@@ -114,10 +85,10 @@ namespace BECore {
         std::expected<void, StateDumpError> CheckName(pugi::xml_node root, const char* attribute, StringView expected, StringView what) {
             const pugi::xml_attribute found = root.attribute(attribute);
             if (!found) {
-                return Refuse(Format("<{}> has no '{}'", kRootName, attribute));
+                return RefuseStateDump(Format("<{}> has no '{}'", kRootName, attribute));
             }
             if (found.value() != expected) {
-                return Refuse(Format("the dump was made {} '{}', this is '{}'", what, Quoted(found.value()), expected), StateDumpErrorKind::VersionMismatch);
+                return RefuseStateDump(Format("the dump was made {} '{}', this is '{}'", what, QuoteStateDumpText(found.value()), expected), StateDumpErrorKind::VersionMismatch);
             }
             return {};
         }
@@ -136,11 +107,11 @@ namespace BECore {
             if (auto checked = CheckName(root, kAppAttribute, app, "by the app"); !checked) {
                 return checked;
             }
-            return CheckAttributes(root, kRootAttributes);
+            return CheckStateDumpAttributes(root, kRootAttributes);
         }
 
         std::expected<void, StateDumpError> ReadUnsaved(pugi::xml_node unsaved, Vector<StateDumpUnsaved>& rows) {
-            if (auto checked = CheckAttributes(unsaved, {}); !checked) {
+            if (auto checked = CheckStateDumpAttributes(unsaved, {}); !checked) {
                 return checked;
             }
             for (const pugi::xml_node row : unsaved.children()) {
@@ -148,9 +119,9 @@ namespace BECore {
                     return checked;
                 }
                 if (StringView{row.name()} != kRowName || row.first_child()) {
-                    return Refuse(Format("<{}> holds something but empty <{}> elements", kUnsavedName, kRowName));
+                    return RefuseStateDump(Format("<{}> holds something but empty <{}> elements", kUnsavedName, kRowName));
                 }
-                if (auto checked = CheckAttributes(row, kRowAttributes); !checked) {
+                if (auto checked = CheckStateDumpAttributes(row, kRowAttributes); !checked) {
                     return checked;
                 }
                 rows.push_back({row.attribute(kWhatAttribute).value(), row.attribute(kWhyAttribute).value()});
@@ -159,6 +130,30 @@ namespace BECore {
         }
 
     }  // namespace
+
+    String QuoteStateDumpText(StringView text) {
+        String quoted(text.data(), eastl::min(text.size(), ReaderLimits::kMaxQuotedValueBytes));
+        eastl::replace_if(quoted.begin(), quoted.end(), [](char symbol) { return static_cast<unsigned char>(symbol) < ' '; }, '?');
+        if (quoted.size() < text.size()) {
+            quoted += "...";
+        }
+        return quoted;
+    }
+
+    std::expected<void, StateDumpError> CheckStateDumpAttributes(pugi::xml_node element, Span<const StringView> names) {
+        for (const StringView name : names) {
+            const auto count = eastl::count_if(element.attributes_begin(), element.attributes_end(), [name](pugi::xml_attribute attribute) { return attribute.name() == name; });
+            if (count != 1) {
+                return RefuseStateDump(Format("<{}> has {} '{}'", element.name(), count == 0 ? "no" : "more than one", name));
+            }
+        }
+        for (const pugi::xml_attribute attribute : element.attributes()) {
+            if (eastl::find(names.begin(), names.end(), StringView{attribute.name()}) == names.end()) {
+                return RefuseStateDump(Format("<{}> has the unknown attribute '{}'", element.name(), QuoteStateDumpText(attribute.name())));
+            }
+        }
+        return {};
+    }
 
     bool IsStateDumpPath(StringView path) {
         if (path.size() <= kStateDumpExtension.size() || path.substr(path.size() - kStateDumpExtension.size()) != kStateDumpExtension) {
@@ -192,26 +187,26 @@ namespace BECore {
         StringXmlWriter writer;
         document.save(writer, "  ", kWriteFlags, pugi::encoding_utf8);
         if (writer.text.size() > kMaxStateDumpBytes) {
-            return Refuse(Format("the dump is {} bytes, more than the {} a dump may be", writer.text.size(), kMaxStateDumpBytes));
+            return RefuseStateDump(Format("the dump is {} bytes, more than the {} a dump may be", writer.text.size(), kMaxStateDumpBytes));
         }
         return eastl::move(writer.text);
     }
 
     std::expected<StateDump, StateDumpError> ParseStateDump(Span<const uint8_t> bytes, StringView app) {
         if (bytes.size() > kMaxStateDumpBytes) {
-            return Refuse(Format("the file is over the {} bytes a dump may be", kMaxStateDumpBytes));
+            return RefuseStateDump(Format("the file is over the {} bytes a dump may be", kMaxStateDumpBytes));
         }
         pugi::xml_document document;
         const pugi::xml_parse_result parsed = document.load_buffer(bytes.data(), bytes.size(), kParseFlags, pugi::encoding_utf8);
         if (!parsed) {
-            return Refuse(Format("the file is not XML: {} at byte {}", parsed.description(), parsed.offset));
+            return RefuseStateDump(Format("the file is not XML: {} at byte {}", parsed.description(), parsed.offset));
         }
         if (const auto checked = CheckDepth(document); !checked) {
             return std::unexpected(checked.error());
         }
         const pugi::xml_node root = document.first_child();
         if (StringView{root.name()} != kRootName || root.next_sibling()) {
-            return Refuse(Format("the file is not one <{}> element", kRootName));
+            return RefuseStateDump(Format("the file is not one <{}> element", kRootName));
         }
         if (const auto checked = CheckStamps(root, app); !checked) {
             return std::unexpected(checked.error());
@@ -219,47 +214,53 @@ namespace BECore {
 
         const pugi::xml_node unsaved = root.first_child();
         if (StringView{unsaved.name()} != kUnsavedName) {
-            return Refuse(Format("<{}> does not start with <{}>", kRootName, kUnsavedName));
+            return RefuseStateDump(Format("<{}> does not start with <{}>", kRootName, kUnsavedName));
         }
         StateDump dump;
         dump.app.assign(app.data(), app.size());
         if (const auto read = ReadUnsaved(unsaved, dump.unsaved); !read) {
             return std::unexpected(read.error());
         }
-        if (const pugi::xml_node part = unsaved.next_sibling()) {
+        for (pugi::xml_node part = unsaved.next_sibling(); part; part = part.next_sibling()) {
             if (const auto checked = CheckElement(part, root); !checked) {
                 return std::unexpected(checked.error());
             }
-            return Refuse(Format("<{}> has the unknown element <{}>", kRootName, Quoted(part.name())));
+            if (eastl::find(eastl::begin(kParts), eastl::end(kParts), StringView{part.name()}) == eastl::end(kParts)) {
+                return RefuseStateDump(Format("<{}> has the unknown element <{}>", kRootName, QuoteStateDumpText(part.name())));
+            }
+            if (dump.body.child(part.name())) {
+                return RefuseStateDump(Format("<{}> has more than one <{}>", kRootName, part.name()));
+            }
+            dump.body.append_copy(part);
         }
         return dump;
     }
 
     std::expected<void, StateDumpError> WriteStateDump(StringView path, const StateDump& dump) {
         if (!IsStateDumpPath(path)) {
-            return Refuse(Format("'{}' is not the name of a dump file: it has to end in {}", path, kStateDumpExtension));
+            return RefuseStateDump(Format("'{}' is not the name of a dump file: it has to end in {}", path, kStateDumpExtension));
         }
         const auto text = SerializeStateDump(dump);
         if (!text) {
             return std::unexpected(text.error());
         }
         if (auto written = WriteFileAtomically(path, StringView{text->data(), text->size()}); !written) {
-            return Refuse(eastl::move(written.error()), StateDumpErrorKind::Disk);
+            return RefuseStateDump(eastl::move(written.error()), StateDumpErrorKind::Disk);
         }
         return {};
     }
 
     std::expected<StateDump, StateDumpError> ReadStateDump(StringView path, StringView app) {
         if (!IsStateDumpPath(path)) {
-            return Refuse(Format("'{}' is not the name of a dump file: it has to end in {}", path, kStateDumpExtension));
+            return RefuseStateDump(Format("'{}' is not the name of a dump file: it has to end in {}", path, kStateDumpExtension));
         }
         // Asked first: a file that is too large is a bad dump, not a disk that failed
         if (const Optional<FileInfo> info = GetFileInfo(path); info && info->size > kMaxStateDumpBytes) {
-            return Refuse(Format("the file is over the {} bytes a dump may be", kMaxStateDumpBytes));
+            return RefuseStateDump(Format("the file is over the {} bytes a dump may be", kMaxStateDumpBytes));
         }
         auto bytes = ReadFileBytes(path, kMaxStateDumpBytes);
         if (!bytes) {
-            return Refuse(eastl::move(bytes.error()), StateDumpErrorKind::Disk);
+            return RefuseStateDump(eastl::move(bytes.error()), StateDumpErrorKind::Disk);
         }
         return ParseStateDump({bytes->data(), bytes->size()}, app);
     }

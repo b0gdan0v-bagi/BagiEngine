@@ -8,8 +8,9 @@ A dump is a file of one moment of a running app, for a person or an agent to ret
 |------|-------|
 | `StateDump.h` | `StateDump` (app, unsaved rows, `body` with one element per part), `StateDumpError` and its kinds, the format version, the caps, the extension |
 | `StateDumpFile.{h,cpp}` | the writer and the reader: the envelope, the only code that knows the file |
+| `SceneDump.{h,cpp}` | the `<scenes>` part: capture, the detached read (`SceneDump`) and `LoadSceneDump()` over the live scenes |
 
-Tests: `tests/BECore/StateDumpFileTest.cpp`.
+Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`.
 
 ## The file
 
@@ -22,3 +23,15 @@ The reader takes a dump of the same format, engine version (exact), content vers
 ## What a reader trusts
 
 Nothing: the file may be edited or damaged. The size is checked before the file is read and the nesting before anything recurses over it; the envelope is exact (no unknown element or attribute, none twice); a refusal returns no part of the dump. A new part is added to the reader's list, and its own reader checks what is inside before the live app is touched.
+
+## Scenes
+
+Every loaded scene from its root node down, generated nodes included and those pending removal left out: each node in the form of a scene file, with every component field (the ones a file does not keep too) and, as `run-*` attributes, what no file holds (generated, visible, draw key, editor flags).
+
+**A load** reads every node detached first and refuses the whole dump, the live app untouched, on any reader error, an unknown type or a scene that is not loaded. A bare `IComponent` is not an unknown type: it is what a content load makes of one, so it is in the dumps of a running app. Then it is a restart of the run (`Edit/CLAUDE.md`, "Play session"):
+
+- The top-level nodes of the dumped scenes go and the authored ones come from the dump, so components are attached and make their own nodes as at a start.
+- A generated node is **matched**, among the children of one parent, by name, class and ordinal: the node a component has just made takes the dumped values in place, so the pointer its maker holds stays good. One with no match is removed, a dumped one with no match is inserted, and siblings end in the order of the dump.
+- On a matched node a component is written only where its text differs, field by field, with `OnPropertyWritten`; components are added and removed until the node has the dumped ones.
+
+**What does not come back:** runtime ids (a load gives new ones), the own fields of a `Scene`, state held outside reflected fields and the run values above, pointers into the removed objects, and canvas elements that code made or a `source` file holds. A field whose `load` of an empty value keeps what is there (an `Optional`) is not cleared on a matched node. A loaded scene the dump does not have is left as it is.

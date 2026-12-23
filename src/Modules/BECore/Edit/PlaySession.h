@@ -4,9 +4,12 @@
 #include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
 
 namespace BECore {
+
+    class SceneManager;
 
     /// Edit: the scenes are edited and the game does not run. Play: it runs
     CORE_ENUM(PlayState, uint8_t, Edit, Play)
@@ -73,6 +76,14 @@ namespace BECore {
          * @param runStart The host's capture of the scenes when its game started
          */
         void RestartRun(const SceneStateSnapshot& runStart);
+
+        /**
+         * @brief RestartRun() with the scenes brought back by @p restore, called between the two events with everything a game left already ended
+         *
+         * @param restore Answers false when not all of it came back, which leaves the history marked changed outside
+         * @return false when nothing is playing, and then @p restore is not called
+         */
+        bool RestartRunWith(FunctionRef<bool(SceneManager& scenes)> restore);
 
         /// Inside Stop(). A ScenesWillRestoreEvent sent at another time replaces objects with no Stop: the session and its snapshot go on
         [[nodiscard]] bool IsStopping() const {

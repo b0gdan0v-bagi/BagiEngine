@@ -10,6 +10,9 @@ namespace BECore {
     class Scene;
     class SceneManager;
 
+    /// Takes every top-level node out of @p scene, the generated ones too: the removed objects die here unless somebody holds them
+    void RemoveTopLevelNodes(Scene& scene);
+
     /**
      * @brief What every loaded scene held at one moment, to bring them all back to it: the authored top-level nodes as data (NodeSnapshot) and the name of the active scene
      *

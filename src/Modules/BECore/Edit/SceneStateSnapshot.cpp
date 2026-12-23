@@ -14,17 +14,17 @@ namespace BECore {
             return found == all.end() ? nullptr : found->Get();
         }
 
-        void RemoveAllNodes(Scene& scene) {
-            SceneNode& root = scene.GetRootNode();
-            while (!root.GetChildren().empty()) {
-                // Held until it has left the list: the destructors of its components must find the tree whole
-                const IntrusivePtr<SceneNode> node = root.GetChildren().back();
-                root.RemoveChild(node.Get());
-            }
-            scene.PrepareForSave();  // the scene lets go of the authored nodes too
-        }
-
     }  // namespace
+
+    void RemoveTopLevelNodes(Scene& scene) {
+        SceneNode& root = scene.GetRootNode();
+        while (!root.GetChildren().empty()) {
+            // Held until it has left the list: the destructors of its components must find the tree whole
+            const IntrusivePtr<SceneNode> node = root.GetChildren().back();
+            root.RemoveChild(node.Get());
+        }
+        scene.PrepareForSave();  // the scene lets go of the authored nodes too
+    }
 
     SceneStateSnapshot::KeptScene SceneStateSnapshot::Keep(Scene& scene) {
         KeptScene kept;
@@ -72,7 +72,7 @@ namespace BECore {
         }
         for (Scene* const scene : found) {
             if (scene != nullptr) {
-                RemoveAllNodes(*scene);
+                RemoveTopLevelNodes(*scene);
             }
         }
         for (size_t i = 0; i < _scenes.size(); ++i) {
@@ -93,7 +93,7 @@ namespace BECore {
         // Every old node goes before the first one comes back, so a component that is attached meets nothing of the state being left
         for (const KeptScene& kept : _scenes) {
             if (Scene* const scene = FindSceneOfRoot(scenes, kept.root)) {
-                RemoveAllNodes(*scene);
+                RemoveTopLevelNodes(*scene);
             }
         }
         bool complete = true;

@@ -5,6 +5,7 @@
 #include <BECore/Utils/EnumUtils.h>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <pugixml.hpp>
 
 namespace BECore {
@@ -24,6 +25,9 @@ namespace BECore {
     /// Every dump file is named so, which keeps a dump from being written over another file
     inline constexpr StringView kStateDumpExtension = ".state.xml";
 
+    /// The part of the body that holds the scenes (Dump/SceneDump.h)
+    inline constexpr const char* kStateDumpScenesPart = "scenes";
+
     CORE_ENUM(StateDumpErrorKind, uint8_t,
               VersionMismatch,  ///< another format, engine version, content version or app
               Invalid,          ///< not a dump, or one that says something this build cannot take whole
@@ -33,6 +37,11 @@ namespace BECore {
         StateDumpErrorKind kind = StateDumpErrorKind::Invalid;
         String detail;  ///< one sentence, never empty
     };
+
+    /// What a reader or a writer of a dump answers with when it takes nothing
+    [[nodiscard]] inline std::unexpected<StateDumpError> RefuseStateDump(String detail, StateDumpErrorKind kind = StateDumpErrorKind::Invalid) {
+        return std::unexpected(StateDumpError{kind, eastl::move(detail)});
+    }
 
     /// One thing a dump does not hold
     struct StateDumpUnsaved {

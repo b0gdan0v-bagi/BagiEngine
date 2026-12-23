@@ -7,6 +7,12 @@
 
 namespace BECore {
 
+    /// Text of a dump as a refusal quotes it, cut and printable: it reaches a log and a reply
+    [[nodiscard]] String QuoteStateDumpText(StringView text);
+
+    /// Each of @p names once and no other attribute: the exact form of an element of a dump outside its nodes
+    [[nodiscard]] std::expected<void, StateDumpError> CheckStateDumpAttributes(pugi::xml_node element, Span<const StringView> names);
+
     /// Whether @p path names a dump file: a name followed by kStateDumpExtension
     [[nodiscard]] bool IsStateDumpPath(StringView path);
 

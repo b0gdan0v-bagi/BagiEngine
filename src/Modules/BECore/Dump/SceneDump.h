@@ -1,0 +1,77 @@
+#pragma once
+
+#include <BECore/Dump/StateDump.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Scene/SceneNode.h>
+#include <BECore/Types/Types.h>
+#include <expected>
+#include <pugixml.hpp>
+
+namespace BECore {
+
+    class PlaySession;
+    class Scene;
+    class SceneManager;
+
+    /// Appends to @p body the `<scenes>` part of a dump: the whole tree of every loaded scene of @p scenes, without the nodes pending removal
+    void AppendSceneDump(pugi::xml_node body, const SceneManager& scenes);
+
+    /**
+     * @brief The scenes of a dump with every node read into a detached one, so that whatever can be refused is refused before a live node is touched
+     *
+     * What comes back and what does not: `CLAUDE.md` of this folder, "Scenes". Reading needs the registered node and component types, no loaded scene.
+     */
+    class SceneDump {
+    public:
+        /// Reads the `<scenes>` part of @p body, which outlives the result
+        [[nodiscard]] static std::expected<SceneDump, StateDumpError> Read(pugi::xml_node body);
+
+        /// Invalid when @p scenes has not loaded one of the dumped scenes
+        [[nodiscard]] std::expected<void, StateDumpError> CheckLoaded(const SceneManager& scenes) const;
+
+        /**
+         * @brief Replaces what the dumped scenes of @p scenes hold and activates the scene that was active
+         *
+         * The nodes die here unless somebody holds them, so whoever keeps a pointer into these scenes drops it first. Not to be called while a scene
+         * updates or draws. LoadSceneDump() does both.
+         *
+         * @return false when a node did not come back or a scene is not loaded: each is one LOG_ERROR and the rest is loaded
+         */
+        [[nodiscard]] bool Apply(SceneManager& scenes) const;
+
+    private:
+        struct Node {
+            pugi::xml_node element;          ///< in the body that was read
+            IntrusivePtr<SceneNode> fields;  ///< the node without its children, never in a scene: what a live node takes its values from
+            Vector<Node> children;           ///< the generated ones too, in the order of the dump
+        };
+
+        struct KeptScene {
+            PoolString name;
+            Node root;
+        };
+
+        [[nodiscard]] static std::expected<Node, StateDumpError> ReadNode(pugi::xml_node element);
+        /// Appends the `<node>` of @p node without the generated nodes below it: what a load of it makes before its components make their own
+        static void AppendAuthored(pugi::xml_node parent, const Node& node);
+        /// Gives @p fresh, read from AppendAuthored(), and what is below it the values no element says
+        static void GiveRunState(SceneNode& fresh, const Node& node);
+        /// Makes the node of @p node with its authored descendants under @p parent; null when the scene refuses it
+        [[nodiscard]] static SceneNode* Insert(Scene& scene, SceneNode& parent, const Node& node);
+        /// Gives @p live the dumped values and components, and its subtree the dumped nodes; false when one could not be made
+        [[nodiscard]] static bool Match(Scene& scene, SceneNode& live, const Node& node);
+        static void MatchComponents(SceneNode& live, const Node& node);
+
+        Vector<KeptScene> _scenes;
+        PoolString _activeScene;
+    };
+
+    /**
+     * @brief Loads the scenes of @p dump over the loaded ones as a restart of the run of @p session
+     *
+     * An error leaves the live app untouched. Called between the parts of a frame, as PlaySession::Stop().
+     */
+    [[nodiscard]] std::expected<void, StateDumpError> LoadSceneDump(const StateDump& dump, PlaySession& session);
+
+}  // namespace BECore
