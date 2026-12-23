@@ -3,8 +3,8 @@
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
 sample in the headless editor, its script and the hot reload of it, what its scripts store over a restart of the process and the clearing of it, the
 saves of the editor and the script writes, which go into the project and never into the checkout, the migration of an older copy on open, the recipe
-of the MCP guide topic `project` on a new project (its script included, with the script guide of that program), the settings screen recipe of the
-topic `scripts` on a new project, an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused
+of the MCP guide topic `project` on a new project (its script included, with the script guide of that program), the settings screen and live chart
+recipes of the topic `scripts` on new projects, an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused
 file deleted), a new project of every game template played and one made through the editor's "New app" dialog. No session leaves a Warning or Error
 in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
@@ -43,6 +43,7 @@ EDITED_WIDTH = 1000  # a referenceWidth that neither scene file holds
 SPRITE_LIBRARY = Path("config") / "TextureLibrary.xml"
 PICTURE = ENGINE_DIR / "tools" / "demo" / "assets" / "textures" / "demo_grade_lut.png"  # any picture outside the new project
 SETTINGS_SCRIPT = "assets/scripts/settings.luau"
+CHART_SCRIPT = "assets/scripts/chart.luau"
 PUSH_SCRIPT = "assets/scripts/push.luau"
 PUSH_SOURCE = """local Push = {}
 
@@ -404,6 +405,35 @@ def check_settings(client: BagiControlClient, project: Path) -> None:
     check_clean_log(client)
 
 
+def check_chart(client: BagiControlClient, project: Path) -> None:
+    """The two live chart recipes of the topic `scripts` on a new project."""
+    before = checkout_files()
+    canvas = {"node": "Screen", "component": "UICanvasComponent", "path": "elements"}
+    for entry in json.loads(recipe_block("a-live-chart-the-element", "json")):
+        client.call("scene_list_insert", {**canvas, "value": entry})
+    written = client.call("script_write", {"path": CHART_SCRIPT, "text": recipe_block("a-live-chart-the-script", "luau")})
+    check("error" not in written, f"script_write answered {written}")
+    client.call("scene_add_component", {"node": "Screen", "type": "ScriptComponent"})
+    client.call("scene_set", {"node": "Screen", "component": "ScriptComponent", "path": "script", "value": CHART_SCRIPT})
+    checked = client.call("content_validate")
+    check(not checked["errors"] and not checked["warnings"], f"content_validate of the chart: {checked}")
+    client.call("scene_save")
+
+    client.call("play")
+    early = shown(client, "Population")["chart"]["series"]
+    client.call("step", {"frames": 30, "dt": 1 / 60})
+    chart = shown(client, "Population")["chart"]
+    later = chart["series"]
+    check([series["label"] for series in later] == ["Rabbits", "Foxes"], f"the chart lists other series: {chart}")
+    check(all(now["count"] > then["count"] > 0 for then, now in zip(early, later)), f"the series do not grow: {early} then {later}")
+    check(chart["y"]["min"] == 0 and chart["x"]["max"] == later[0]["last"]["x"], f"the axes do not follow the data: {chart}")
+    error = node_value(client, "Screen", "ScriptComponent", "error")
+    check(error == "", f"the chart script failed: {error}")
+    client.call("stop")
+    check_checkout_unchanged(before, "the chart")
+    check_clean_log(client)
+
+
 def check_new_project(client: BagiControlClient, project: Path) -> None:
     """What an agent does to make a 2D game in a project that has nothing yet, with no file written by hand."""
     before = checkout_files()
@@ -620,6 +650,9 @@ def main() -> int:
         settings = work / "settings"
         create_project(settings, "Settings")
 
+        chart = work / "chart"
+        create_project(chart, "Chart")
+
         editor = ["--manual-clock", "--editor"]
         games = [template for template in template_ids() if template != "empty"]
         if set(games) != set(TEMPLATE_GAMES):
@@ -640,6 +673,7 @@ def main() -> int:
             ("first save", [*editor, f"--project={bare}"], lambda client, headless: check_save(client, bare, "Message")),
             ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),
             ("settings recipe", [*editor, f"--project={settings}"], lambda client, headless: check_settings(client, settings)),
+            ("chart recipe", [*editor, f"--project={chart}"], lambda client, headless: check_chart(client, chart)),
             ("new 2D project", [*editor, f"--project={fresh}"], lambda client, headless: check_new_project(client, fresh)),
             ("older project", [*editor, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals)),
             ("new app dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_app(client, work / "from-dialog")),

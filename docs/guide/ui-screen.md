@@ -293,6 +293,32 @@ An app keeps this check in a test, so that a change that breaks a size fails `ct
 
 The editor can show the same thing as a picture. Its viewport has a size picker with phone shapes and an `Overlays` menu that draws the touch targets and the validator's findings on the screen (`src/Modules/BECore/UI/CLAUDE.md`, "Editor preview"). It reads the same element tree as the validator.
 
+## A chart
+
+A screen can draw numbers as they grow: lines or points, with axes, ticks and a legend. The chart is a component, `UIChartComponent`, on a plain element. HTML has no tag for it yet, so the element goes into the canvas itself. These are the entries an agent adds with the editor's tools, two series on one panel:
+
+<!-- source: tools/control/guide/chart.json -->
+```json
+{"type": "UIElement", "name": "Population", "anchor": "Center", "width": "900", "height": "480", "color": "24,28,36,255", "components": [
+  {"type": "UIChartComponent", "yMin": 0, "xTitle": "Days", "yTitle": "Animals", "series": [
+    {"data": "rabbits", "label": "Rabbits", "color": "230,205,140,255"},
+    {"data": "foxes", "label": "Foxes", "color": "240,120,60,255", "mode": "Line", "width": 3}]}]}
+```
+
+In a `.ui.xml` file the same fields are attributes and items: `<component type="UIChartComponent" yMin="0"><series><item data="foxes"/></series></component>`.
+
+The chart holds no numbers. `data` is the name of a series, and whoever has the numbers adds points to that name. A script does it like this:
+
+<!-- source: tools/control/guide/chart.luau -->
+```lua
+    self.day += days
+    bagi.charts.add("rabbits", self.day, self.rabbits)
+    bagi.charts.add("foxes", self.day, self.foxes)
+end
+```
+
+C++ code calls `CoreManager::GetUIChartData().Add("foxes"_intern, day, count)`. The chart draws the new point at the next frame. `bagi.charts.limit` keeps only the newest points, so the window moves on instead of growing for ever. An axis follows the data, except for an end you write: here the y axis starts at 0 (`yMin`). The points are not saved, and Stop drops them.
+
 ## When you make a mistake
 
 The screen file is checked like the scene was. In `settings.css`, in the rule of `#Ok`, add `justify-content: center;` (it is a CSS word the subset does not have) and run. The log has:

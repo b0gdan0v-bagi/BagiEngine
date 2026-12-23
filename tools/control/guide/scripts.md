@@ -194,6 +194,25 @@ Write it with `script_write(path="assets/scripts/settings.luau", text=...)`, add
 
 <!-- include: tools/control/guide/settings-screen.luau -->
 
+## A live chart: the element
+<!-- keywords: chart, graph, plot, curve, line chart, live data, statistics, population -->
+
+A panel that draws two series of numbers as they grow, as an element of the canvas on the node `Screen`. Add each entry of the list with `scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", value=...)`. Where that tool takes no `value`, add the entries to `elements` of the canvas in the snapshot of `scene_snapshot(node="Screen")` and give it to `scene_put`. `UIChartComponent` draws over the element's own box; `data` of an item of `series` is the name the script of the next recipe adds points to. An axis follows the data unless its end is written (`xMin`, `xMax`, `yMin`, `yMax`); `mode` of a series is `Line`, `Points` or `Both`.
+
+<!-- include: tools/control/guide/chart.json -->
+
+## A live chart: the script
+<!-- keywords: chart script, graph script, bagi.charts, plot live data, add a point, rolling window -->
+
+Write it with `script_write(path="assets/scripts/chart.luau", text=...)`, add a `ScriptComponent` to the node `Screen` and set its `script` to that path. Then `play()`, `step()` and `ui_tree()`: the element has `chart` with the `count` and the `last` point of each series and the ranges of the axes.
+
+- `bagi.charts.add(name, x, y)` appends a point to the series `name`, which is made by its first point. The chart shows it at the next frame; a script keeps no handle of the chart, and several charts may show one series.
+- `bagi.charts.limit(name, n)` keeps the newest `n` points, so the window rolls on.
+- `bagi.charts.clear(name)` drops the points of a series, `bagi.charts.clear()` all series with their limits. They are dropped when Play stops too.
+- A value that is not a finite number is `bad_arguments`. A series too many, a window longer than a series can be or a number too large to plot is `limit_exceeded`; a full series drops its oldest point with no error.
+
+<!-- include: tools/control/guide/chart.luau -->
+
 ## A worked mechanic
 <!-- keywords: worked example, mechanic, write a luau script, clicker, score -->
 

@@ -1,0 +1,6 @@
+[
+{"type": "UIElement", "name": "Population", "anchor": "Center", "width": "900", "height": "480", "color": "24,28,36,255", "components": [
+  {"type": "UIChartComponent", "yMin": 0, "xTitle": "Days", "yTitle": "Animals", "series": [
+    {"data": "rabbits", "label": "Rabbits", "color": "230,205,140,255"},
+    {"data": "foxes", "label": "Foxes", "color": "240,120,60,255", "mode": "Line", "width": 3}]}]}
+]
