@@ -6,6 +6,7 @@
 #include <BECore/Renderer/GeometryDetail.h>
 #include <BECore/Renderer/GeometryVertex.h>
 #include <BECore/UI/UIChartMath.h>
+#include <BECore/UI/UIChartReadout.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIComponent.h>
 #include <BECore/UI/UITextPainter.h>
@@ -33,7 +34,8 @@ namespace BECore {
 
     /**
      * @brief The chart of series of `UIChartData` in the rect of its element: grid lines, the two axes and each series as a line, as marks or as both, over the element's own box.
-     * `<component type="UIChartComponent"><series><item data="foxes" color="255,120,40,255"/></series></component>` on a plain `UIElement`. It takes no input.
+     * `<component type="UIChartComponent"><series><item data="foxes" color="255,120,40,255"/></series></component>` on a plain `UIElement`. With `readout` it takes the pointer: over the
+     * plot it marks the nearest point of each series and names their values on a plate (`UIChartReadout`).
      *
      * Around the plot are the numbers of the ticks, the titles of the axes and a legend that names each series by its colour, in the `fontSize` of the element. What has no room is left
      * out rather than drawn over something: the numbers stay longest, then the legend, then the titles.
@@ -60,6 +62,7 @@ namespace BECore {
         BE_REFLECT_FIELD String yTitle;                 ///< above the y axis; may hold `{#key}` and `{var}`
         BE_REFLECT_FIELD bool legend = true;            ///< a row above the plot naming every series
         BE_REFLECT_FIELD UIColor textColor;             ///< of the numbers, titles and names; transparent: white
+        BE_REFLECT_FIELD bool readout = true;           ///< the value under the pointer; off, the pointer goes through the chart
 
         static constexpr size_t kMaxShownSeries = UIChartData::kMaxSeries;
         static constexpr float kMaxWidth = 32.0f;      ///< a wider line of a file is cut to it
@@ -92,7 +95,15 @@ namespace BECore {
             return _buildCount;
         }
 
+        /// The value under the pointer as the last draw showed it
+        [[nodiscard]] const UIChartReadout& GetReadout() const {
+            return _readout;
+        }
+
         void DrawSelf(IRenderer& renderer, UIElement& owner) override;
+        void OnPointerOver(UIElement& owner, float x, float y) override;
+        void OnPointerOut(UIElement& owner) override;
+        [[nodiscard]] bool TakesPointer() const override;
         /// Resolves `axisColor`, `gridColor`, `textColor` and the colour of each series
         void ApplyTheme(UIThemes& themes) override;
         void OnRecycled(UIElement& owner) override;
@@ -163,6 +174,8 @@ namespace BECore {
         void AppendLine(float width, const Color& color, float pixelsPerUnit, GeometryDetail detail);
         void AppendMarks(float width, const Color& color);
         void DrawTexts(IRenderer& renderer, float fontSize);
+        /// Makes the marks and the plate again when the pointer or the geometry moved
+        void UpdateReadout(const Frame& frame);
 
         Inputs _inputs;
         Vector<uint64_t> _versions;  ///< of each shown series when the geometry was made
@@ -175,6 +188,8 @@ namespace BECore {
         Vector<UniquePtr<Label>> _labels;  ///< never shrinks: a label keeps its painter
         size_t _labelCount = 0;            ///< of `_labels`, those of the last layout
         UITextPainter _probe;              ///< measures the height of a line
+        float _lineHeight = 0.0f;          ///< of the last layout; 0 with no font
+        UIChartReadout _readout;
         Vector<Swatch> _swatches;
         Vector<Rect> _gridLines;
         Vector<Rect> _axes;

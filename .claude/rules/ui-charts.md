@@ -31,6 +31,7 @@ A script feeds the same store with `bagi.charts.add(name, x, y)`, `limit(name, n
 | `xMin`, `xMax`, `yMin`, `yMax` | fixed ends of the axes, each on its own; an end that is not written follows the data |
 | `xTitle`, `yTitle`, `legend` | the titles (the y one stands above its axis, not turned) and the row of names |
 | `grid`, `axisColor`, `gridColor`, `textColor` | transparent colours are shades of white, made for a dark plate |
+| `readout` | the value under the pointer ("The pointer"); on unless written off |
 
 Every colour may be a theme token. Titles and labels may hold `{#key}` and `{var}`; numbers and data names are shown as they are. The font size is the element's `fontSize`; the box behind the chart is the element's own.
 
@@ -39,6 +40,15 @@ Every colour may be a theme token. Titles and labels may hold `{#key}` and `{var
 - A field written by code or in the inspector shows at the next draw with no `Invalidate()`. A token written into a live colour needs `ResetTheme()` of the element, as everywhere.
 
 `ui_tree` answers `chart` for the element (`ui-control-api.md`): the data and the ranges of the moment, not what was last drawn.
+
+## The pointer
+
+With `readout` the chart takes the pointer, so its element is hit-testable and a press on it does not reach what is below; off, the pointer goes through unless the element takes it by itself. A mouse over the plot, or a finger held on it, shows a mark on one point of each series and a plate with the pointer's x and each value, named as in the legend.
+
+- A line is read at the point whose x is nearest to the pointer's, a `Points` series at the point nearest on screen. Only points inside the shown ranges are read; over the labels and the legend, or with no point, there is nothing.
+- The chart keeps the pointer's place only (`UIChartReadout`), so the answer follows new data under a still pointer. It goes with the hover: another element, a scroll view that takes the drag, a hidden, disabled or covered screen, another list item.
+- Numbers keep two digits more than the step of their axis. The plate stays in the element's rect: a narrow one cuts the names, a low one drops the last series, and with no room for a number only the marks are left.
+- A test reads it with `GetReadout()`.
 
 ## Reduction and cost
 
@@ -50,4 +60,4 @@ Every colour may be a theme token. Titles and labels may hold `{#key}` and `{var
 
 ## What is not there
 
-The value under the pointer, zoom and pan, the heat map, HTML + CSS, bars and pies, a time or a log axis, a turned y title, anti-aliasing of the marks.
+Zoom and pan, the heat map, HTML + CSS, bars and pies, a time or a log axis, a turned y title, anti-aliasing of the marks.

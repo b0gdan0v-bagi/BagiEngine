@@ -62,6 +62,9 @@ namespace BECore::UIChartMath {
     /// The label of a tick into @p out: the shortest exact decimal text, millions and more as `M`, `G`, `T`. @p out keeps its capacity
     void FormatTick(const Ticks& ticks, uint32_t index, String& out);
 
+    /// A value read between the ticks, into @p out as FormatTick writes, rounded two digits finer than the step of @p ticks
+    void FormatValue(double value, const Ticks& ticks, String& out);
+
     /// Data to canvas units: `x.min` is at the left edge of the plot, `y.min` at its bottom edge
     struct Mapping {
         Rect plot;
@@ -70,6 +73,9 @@ namespace BECore::UIChartMath {
 
         [[nodiscard]] float X(double value) const;
         [[nodiscard]] float Y(double value) const;
+
+        /// The data value at @p canvasX, the reverse of X()
+        [[nodiscard]] double XAt(float canvasX) const;
     };
 
     struct Segment {
@@ -94,5 +100,11 @@ namespace BECore::UIChartMath {
 
     /// The places of the marks of @p points inside the plot into @p out (cleared): one for each occupied pixel cell, that of the first point in it
     void ReducePoints(const UIChartPoints& points, const Mapping& map, float pixelsPerUnit, Cells& cells, Vector<Vec2>& out);
+
+    /// The index of the point inside the plot whose x is nearest to @p canvasX on screen, the first of equally near ones; empty when no point is inside
+    [[nodiscard]] Optional<size_t> FindNearestX(const UIChartPoints& points, const Mapping& map, float canvasX);
+
+    /// The same by the distance on screen to @p at
+    [[nodiscard]] Optional<size_t> FindNearest(const UIChartPoints& points, const Mapping& map, Vec2 at);
 
 }  // namespace BECore::UIChartMath

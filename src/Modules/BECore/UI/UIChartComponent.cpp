@@ -18,8 +18,6 @@ namespace BECore {
 
         /// The line measured for the height of the texts
         constexpr StringView kProbeText = "0";
-        /// Added to a measured text, so that the rounding of its draw cuts nothing off
-        constexpr float kTextSlack = 1.0f;
         /// The least plot that texts may leave, in lines of text; what would take more of it is left out
         constexpr float kMinPlotWidth = 3.0f;
         constexpr float kMinPlotHeight = 2.0f;
@@ -52,21 +50,6 @@ namespace BECore {
 
         bool DrawsMarks(UIChartMode mode) {
             return mode != UIChartMode::Line;
-        }
-
-        UITextParams MakeTextParams(StringView text, float fontSize) {
-            UITextParams params;
-            params.text = text;
-            params.fontSize = fontSize;
-            params.wrap = false;
-            params.literal = true;
-            return params;
-        }
-
-        /// The size of @p text in one line, with the slack of a draw; `{0, 0}` when it cannot be drawn
-        Vec2 MeasureText(UITextPainter& painter, StringView text, float fontSize, float pixelsPerUnit) {
-            const Vec2 size = painter.Measure(MakeTextParams(text, fontSize), UIBounds::kMaxExtent, pixelsPerUnit);
-            return size.x > 0.0f ? Vec2{size.x + kTextSlack, size.y + kTextSlack} : Vec2{};
         }
 
         void AppendQuadIndices(Vector<int>& indices, int first) {
@@ -110,6 +93,36 @@ namespace BECore {
 
     void UIChartComponent::OnRecycled(UIElement& /*owner*/) {
         _built = false;
+        _readout.Forget();
+    }
+
+    void UIChartComponent::OnPointerOver(UIElement& /*owner*/, float x, float y) {
+        _readout.MoveTo({x, y});
+    }
+
+    void UIChartComponent::OnPointerOut(UIElement& /*owner*/) {
+        _readout.Forget();
+    }
+
+    bool UIChartComponent::TakesPointer() const {
+        return readout;
+    }
+
+    void UIChartComponent::UpdateReadout(const Frame& frame) {
+        if (!_readout.Begin(_buildCount, _mapping, _xTicks, _yTicks)) {
+            return;
+        }
+        const UIChartData& data = CoreManager::GetUIChartData();
+        for (size_t i = 0; i < _versions.size(); ++i) {
+            const UIChartSeries& entry = series[i];
+            const float width = LineWidth(entry.width);
+            if (width == 0.0f) {
+                continue;
+            }
+            const Color color = entry.color.a > 0 ? Color(entry.color) : GetPaletteColor(i);
+            _readout.Add(data.Read(entry.data), entry.mode == UIChartMode::Points, StringView(_labels[kFirstLegendLabel + i]->shown), color, width * kMarkWidths);
+        }
+        _readout.Place(frame.area, _lineHeight, frame.fontSize, frame.pixelsPerUnit);
     }
 
     size_t UIChartComponent::ShownSeries() const {
@@ -208,7 +221,7 @@ namespace BECore {
             if (!legend || label.shown.empty()) {
                 continue;
             }
-            const float measured = MeasureText(label.painter, StringView(label.shown), frame.fontSize, frame.pixelsPerUnit).x;
+            const float measured = UIChartText::Measure(label.painter, StringView(label.shown), frame.fontSize, frame.pixelsPerUnit).x;
             const float width = std::min(measured, area.w - lead);
             // A name cut to less than a line's height of text says nothing
             if (measured <= 0.0f || width < std::min(measured, line)) {
@@ -237,7 +250,7 @@ namespace BECore {
         for (uint32_t i = 0; i < _yTicks.count; ++i) {
             Label& label = NextLabel(UIChartTextRole::YTick);
             UIChartMath::FormatTick(_yTicks, i, label.shown);
-            const float width = MeasureText(label.painter, StringView(label.shown), frame.fontSize, frame.pixelsPerUnit).x;
+            const float width = UIChartText::Measure(label.painter, StringView(label.shown), frame.fontSize, frame.pixelsPerUnit).x;
             label.area = {0.0f, 0.0f, width, line};
             widest = std::max(widest, width);
         }
@@ -271,7 +284,7 @@ namespace BECore {
         for (uint32_t i = 0; i < _xTicks.count; ++i) {
             Label& label = NextLabel(UIChartTextRole::XTick);
             UIChartMath::FormatTick(_xTicks, i, label.shown);
-            const float width = MeasureText(label.painter, StringView(label.shown), frame.fontSize, frame.pixelsPerUnit).x;
+            const float width = UIChartText::Measure(label.painter, StringView(label.shown), frame.fontSize, frame.pixelsPerUnit).x;
             if (width <= 0.0f || width > area.w) {
                 continue;
             }
@@ -286,8 +299,9 @@ namespace BECore {
 
     void UIChartComponent::LayOut(const Frame& frame, const Ranges& ranges) {
         const Rect& area = frame.area;
-        const float line = MeasureText(_probe, kProbeText, frame.fontSize, frame.pixelsPerUnit).y;  // 0 with no font: then there is no text
+        const float line = UIChartText::Measure(_probe, kProbeText, frame.fontSize, frame.pixelsPerUnit).y;  // 0 with no font: then there is no text
         const size_t names = _versions.size();
+        _lineHeight = line;
         _labelCount = kFirstLegendLabel + names;
         for (size_t i = 0; i < _labelCount; ++i) {
             Label& label = LabelAt(i);
@@ -491,7 +505,7 @@ namespace BECore {
             if (label.area.IsEmpty()) {
                 continue;
             }
-            UITextParams params = MakeTextParams(StringView(label.shown), fontSize);
+            UITextParams params = UIChartText::Params(StringView(label.shown), fontSize);
             params.align = label.role == UIChartTextRole::XTitle ? TextAlign::Center : TextAlign::Left;
             label.painter.Draw(renderer, params, label.area, fill, fill);
         }
@@ -526,6 +540,12 @@ namespace BECore {
             renderer.DrawGeometry(nullptr, _vertices, _indices, 0.0f, 0.0f);
         }
         DrawTexts(renderer, frame.fontSize);
+        if (!readout) {
+            _readout.Forget();
+            return;
+        }
+        UpdateReadout(frame);
+        _readout.Draw(renderer, frame.fontSize, textColor.a > 0 ? Color(textColor) : kWhite);
     }
 
 }  // namespace BECore

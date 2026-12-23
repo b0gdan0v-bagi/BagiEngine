@@ -22,6 +22,9 @@ namespace BECore::UIChartMath {
         /// A multiple of the step that misses an end of the range by this share of a step, a rounding error, is still a tick
         constexpr double kTickSlack = 1.0e-6;
 
+        /// The digits a value read between the ticks has beyond those of the step
+        constexpr int32_t kFinerDigits = 2;
+
         double Clamp(double value) {
             return std::clamp(value, -UIChartData::kMaxMagnitude, UIChartData::kMaxMagnitude);
         }
@@ -67,6 +70,79 @@ namespace BECore::UIChartMath {
 
         bool IsEmptyPlot(const Rect& plot) {
             return !(plot.w > 0.0f && plot.h > 0.0f);
+        }
+
+        /// Whether a mapped point is on the plot, its edges included
+        bool IsInPlot(const Rect& plot, const Vec2& at) {
+            return at.x >= plot.x && at.x <= plot.x + plot.w && at.y >= plot.y && at.y <= plot.y + plot.h;
+        }
+
+        /// The first point inside the plot with the least @p distance of its mapped place
+        template <typename TDistance>
+        Optional<size_t> FindLeast(const UIChartPoints& points, const Mapping& map, TDistance&& distance) {
+            Optional<size_t> found;
+            float least = 0.0f;
+            for (size_t i = 0; i < points.size(); ++i) {
+                const UIChartPoint& point = points[i];
+                if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
+                    continue;
+                }
+                const Vec2 at{map.X(point.x), map.Y(point.y)};
+                if (!IsInPlot(map.plot, at)) {
+                    continue;
+                }
+                const float away = distance(at);
+                if (!found || away < least) {
+                    found = i;
+                    least = away;
+                }
+            }
+            return found;
+        }
+
+        void FormatNumber(double value, int32_t stepExponent, String& out) {
+            struct Unit {
+                int32_t exponent;
+                double size;
+                char suffix;
+            };
+            static constexpr Unit kUnits[] = {{12, 1.0e12, 'T'}, {9, 1.0e9, 'G'}, {6, 1.0e6, 'M'}};
+            constexpr int32_t kMaxDecimals = 17;
+            constexpr size_t kBufferSize = 64;
+
+            int32_t unitExponent = 0;
+            char suffix = '\0';
+            for (const Unit& unit : kUnits) {
+                if (std::abs(value) >= unit.size) {
+                    value /= unit.size;
+                    unitExponent = unit.exponent;
+                    suffix = unit.suffix;
+                    break;
+                }
+            }
+
+            char buffer[kBufferSize];
+            const int32_t decimals = std::clamp(unitExponent - stepExponent, 0, kMaxDecimals);
+            const auto result = std::to_chars(buffer, buffer + kBufferSize, value, std::chars_format::fixed, decimals);
+            if (result.ec != std::errc{} || !std::isfinite(value)) {
+                out.assign("0");
+                return;
+            }
+            char* end = result.ptr;
+            if (std::find(buffer, end, '.') != end) {
+                while (end[-1] == '0') {
+                    --end;
+                }
+                if (end[-1] == '.') {
+                    --end;
+                }
+            }
+            // A negative value that rounds to nothing has no sign
+            const char* begin = end - buffer == 2 && buffer[0] == '-' && buffer[1] == '0' ? buffer + 1 : buffer;
+            out.assign(begin, end);
+            if (suffix != '\0') {
+                out.push_back(suffix);
+            }
         }
 
         struct Corner {
@@ -206,47 +282,11 @@ namespace BECore::UIChartMath {
     }
 
     void FormatTick(const Ticks& ticks, uint32_t index, String& out) {
-        struct Unit {
-            int32_t exponent;
-            double size;
-            char suffix;
-        };
-        static constexpr Unit kUnits[] = {{12, 1.0e12, 'T'}, {9, 1.0e9, 'G'}, {6, 1.0e6, 'M'}};
-        constexpr int32_t kMaxDecimals = 17;
-        constexpr size_t kBufferSize = 64;
+        FormatNumber(ticks.Value(index), ticks.stepExponent, out);
+    }
 
-        double value = ticks.Value(index);
-        int32_t unitExponent = 0;
-        char suffix = '\0';
-        for (const Unit& unit : kUnits) {
-            if (std::abs(value) >= unit.size) {
-                value /= unit.size;
-                unitExponent = unit.exponent;
-                suffix = unit.suffix;
-                break;
-            }
-        }
-
-        char buffer[kBufferSize];
-        const int32_t decimals = std::clamp(unitExponent - ticks.stepExponent, 0, kMaxDecimals);
-        const auto result = std::to_chars(buffer, buffer + kBufferSize, value, std::chars_format::fixed, decimals);
-        if (result.ec != std::errc{} || !std::isfinite(value)) {
-            out.assign("0");
-            return;
-        }
-        char* end = result.ptr;
-        if (std::find(buffer, end, '.') != end) {
-            while (end[-1] == '0') {
-                --end;
-            }
-            if (end[-1] == '.') {
-                --end;
-            }
-        }
-        out.assign(buffer, end);
-        if (suffix != '\0') {
-            out.push_back(suffix);
-        }
+    void FormatValue(double value, const Ticks& ticks, String& out) {
+        FormatNumber(value, ticks.stepExponent - kFinerDigits, out);
     }
 
     float Mapping::X(double value) const {
@@ -255,6 +295,21 @@ namespace BECore::UIChartMath {
 
     float Mapping::Y(double value) const {
         return Place(static_cast<double>(plot.y) + plot.h, -static_cast<double>(plot.h), value, y);
+    }
+
+    double Mapping::XAt(float canvasX) const {
+        return plot.w > 0.0f ? x.min + (static_cast<double>(canvasX) - plot.x) / plot.w * (x.max - x.min) : x.min;
+    }
+
+    Optional<size_t> FindNearestX(const UIChartPoints& points, const Mapping& map, float canvasX) {
+        return FindLeast(points, map, [canvasX](const Vec2& at) { return std::abs(at.x - canvasX); });
+    }
+
+    Optional<size_t> FindNearest(const UIChartPoints& points, const Mapping& map, Vec2 pointer) {
+        return FindLeast(points, map, [pointer](const Vec2& at) {
+            const Vec2 delta = at - pointer;
+            return delta.x * delta.x + delta.y * delta.y;
+        });
     }
 
     void ReduceLine(const UIChartPoints& points, const Mapping& map, float pixelsPerUnit, Vector<Vec2>& out) {
@@ -337,15 +392,13 @@ namespace BECore::UIChartMath {
         constexpr size_t kBits = 64;
         cells.bits.assign((static_cast<size_t>(columns) * static_cast<size_t>(rows) + kBits - 1) / kBits, 0);
 
-        const float right = plot.x + plot.w;
-        const float bottom = plot.y + plot.h;
         for (size_t i = 0; i < points.size(); ++i) {
             const UIChartPoint& point = points[i];
             if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
                 continue;
             }
             const Vec2 at{map.X(point.x), map.Y(point.y)};
-            if (!(at.x >= plot.x && at.x <= right && at.y >= plot.y && at.y <= bottom)) {
+            if (!IsInPlot(plot, at)) {
                 continue;
             }
             const int32_t column = std::min(static_cast<int32_t>((static_cast<double>(at.x) - plot.x) * scaleX), columns - 1);

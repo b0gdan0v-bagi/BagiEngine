@@ -172,6 +172,19 @@
     <item component="UICanvasComponent" field="useSafeArea" text="Lays the content out inside the safe area of the display (Screen and SceneView only)." />
     <item component="UICanvasComponent" field="variants" text="Responsive variants: overrides of elements that apply while their condition holds for the size of the canvas." />
     <item component="UICanvasComponent" field="visible" text="Whether the canvas is drawn and, with input enabled, takes input. A change starts the transition." />
+    <item component="UIChartComponent" field="axisColor" text="The colour of the two axes; transparent is a translucent white." />
+    <item component="UIChartComponent" field="grid" text="Lines across the plot at the ticks." />
+    <item component="UIChartComponent" field="gridColor" text="The colour of the grid lines; transparent is a fainter white." />
+    <item component="UIChartComponent" field="legend" text="A row above the plot that names every series by its colour." />
+    <item component="UIChartComponent" field="readout" text="A mouse over the plot, or a finger held on it, marks the nearest point of each series and names its value on a plate. Off, the pointer goes through the chart to what is below." />
+    <item component="UIChartComponent" field="series" text="The series drawn, in this order: the name of the data the app feeds, and the label, colour, mode and width of each." />
+    <item component="UIChartComponent" field="textColor" text="The colour of the numbers, titles and names; transparent is white." />
+    <item component="UIChartComponent" field="xMax" text="The right end of the x axis; empty follows the data." />
+    <item component="UIChartComponent" field="xMin" text="The left end of the x axis; empty follows the data." />
+    <item component="UIChartComponent" field="xTitle" text="The text under the x axis; may hold {#key} and {var}." />
+    <item component="UIChartComponent" field="yMax" text="The top end of the y axis; empty follows the data." />
+    <item component="UIChartComponent" field="yMin" text="The bottom end of the y axis; empty follows the data." />
+    <item component="UIChartComponent" field="yTitle" text="The text above the y axis; may hold {#key} and {var}." />
     <item component="UISliderComponent" field="action" text="The ActionEvent a press and a drag emit, its value the number under the pointer as text, sent at each change of it while pressed. Empty: the slider does nothing." />
     <item component="UISliderComponent" field="bind" text="The UI variable that holds the number the thumb stands at. The slider never writes it: a binding (ui.SetVar) or a script (bagi.vars.set) does, usually in answer to the action." />
     <item component="UISliderComponent" field="fillColor" text="The colour of the track before the thumb; transparent is a green." />

@@ -250,4 +250,31 @@ namespace BECore::Tests {
         ExpectNoAllocations(build);
     }
 
+    TEST(UIChartMathTest, TheNearestPointIsOneOnThePlotReadByXOrByDistance) {
+        // kPlot spans x 10..110 and y 20..70: with ranges of 0..10 a unit of x is 10 wide and a unit of y 5 high
+        const Mapping map{kPlot, {0.0, 10.0}, {0.0, 10.0}};
+        const Vector<UIChartPoint> points{{2.0, 9.0}, {4.0, 1.0}, {5.0, 50.0}, {std::numeric_limits<double>::quiet_NaN(), 1.0}};
+        const Vec2 pointer{map.X(3.9), map.Y(9.0)};
+
+        EXPECT_EQ(FindNearestX(ViewOf(points), map, pointer.x), Optional<size_t>(1u));
+        EXPECT_EQ(FindNearest(ViewOf(points), map, pointer), Optional<size_t>(0u));
+        EXPECT_EQ(FindNearestX(ViewOf(points), map, map.X(5.0)), Optional<size_t>(1u)) << "the point above the plot is not read";
+        EXPECT_FALSE(FindNearest(ViewOf(Vector<UIChartPoint>{{20.0, 1.0}}), map, pointer).has_value());
+        EXPECT_NEAR(map.XAt(map.X(3.9)), 3.9, 1.0e-4);
+    }
+
+    TEST(UIChartMathTest, AValueBetweenTheTicksKeepsTwoDigitsMoreThanTheStep) {
+        const auto format = [](double value, const Range& range) {
+            String text;
+            FormatValue(value, MakeTicks(range, 400.0f, 100.0f), text);
+            return text;
+        };
+
+        EXPECT_EQ(format(12.3456, {0.0, 20.0}), "12.35") << "a step of 5";
+        EXPECT_EQ(format(12.0, {0.0, 20.0}), "12");
+        EXPECT_EQ(format(-0.001, {0.0, 20.0}), "0") << "no sign for nothing";
+        EXPECT_EQ(format(1234567.0, {0.0, 2000000.0}), "1.235M") << "a step of 500000";
+        EXPECT_EQ(format(1234567.0, {0.0, 20000000.0}), "1.23M");
+    }
+
 }  // namespace BECore::Tests

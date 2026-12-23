@@ -48,6 +48,16 @@ namespace BECore {
         virtual void OnDrag(UIElement& owner, float x, float y);
         virtual void OnClick(UIElement& owner);
 
+        /// The pointer is over the owner, @p x and @p y in canvas units: called at every motion there, with a button held or not, so a finger is here before its press. Only for an owner
+        /// the hit test finds (`TakesPointer` makes it one)
+        virtual void OnPointerOver(UIElement& owner, float x, float y);
+
+        /// The pointer left the owner, or its canvas let go of it: a scroll took the gesture, the screen was hidden, disabled or covered
+        virtual void OnPointerOut(UIElement& owner);
+
+        /// The component reads the pointer over its owner, so the owner is hit-testable also when it takes no click
+        [[nodiscard]] virtual bool TakesPointer() const;
+
         /// The component uses a drag of this direction that begins on its owner, so a scroll view around it leaves such a gesture to it. @p horizontal: the direction the pointer went first
         [[nodiscard]] virtual bool ClaimsDrag(const UIElement& owner, bool horizontal) const;
 
