@@ -329,7 +329,8 @@ namespace BECore {
         [[nodiscard]] const ArtGenRun& GetSingleRun() const {
             return _run.setName.empty() ? _run : _lastSingleRun;
         }
-        /// A run is in work or a set has a job to do: an ordinary run, a request and a setup action are refused meanwhile
+        /// A run is in work, or a set has a job to do that does not wait for a provider the polling service says is not ready: an ordinary run,
+        /// a request and a setup action are refused meanwhile
         [[nodiscard]] bool IsBusy() const;
         /// A run is Queued or Running (a set that only has Pending jobs is busy, but has no run to cancel)
         [[nodiscard]] bool IsRunInWork() const {
@@ -477,6 +478,9 @@ namespace BECore {
         /// an image takes @p plan
         std::expected<ArtGenAcceptAnswer, ControlError> WriteRow(const ArtGenVariant& variant, StringView name, const ArtGenImagePlan& plan) const;
         void StartJob(ArtGenSet& set, ArtGenSetJob& job);
+        [[nodiscard]] bool CanTellProviderOf(const ArtGenSet& set) const;
+        /// @p set has a provider that can be told, and the polling service says it is not ready
+        [[nodiscard]] bool WaitsForProvider(const ArtGenSet& set) const;
         /// The run just ended: the job it was the work of takes its state (Done, Failed, Cancelled with @p cancelReason) and the manifest is written
         void EndSetJob(StringView cancelReason);
         void RecordSetImage(const ArtGenVariant& variant);

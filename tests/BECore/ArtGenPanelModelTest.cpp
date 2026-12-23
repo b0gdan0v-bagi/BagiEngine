@@ -1016,7 +1016,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(RunView().hasSpent);
     }
 
-    TEST_F(ArtGenPanelModelTest, ASetThatWaitsIsSaidToWaitAndWhatItHoldsBack) {
+    TEST_F(ArtGenPanelModelTest, ASetThatWaitsForItsProviderHoldsNothingBack) {
         Call("artgen_poll", kPaidPoll);
         model.Update();
         ArtGenSetRequest request;
@@ -1024,10 +1024,15 @@ namespace BECore::Tests {
         request.subjects = {ArtGenSubject{"queen", "queen"}};
         Require(session.EnqueueSet(std::move(request)));
         Call("artgen_poll", kPaidPoll);
-        EXPECT_TRUE(RunView().setRunning);
-        EXPECT_TRUE(RunView().setWaiting) << "ComfyUI is not installed, so nothing is in work";
+        EXPECT_FALSE(RunView().setRunning) << "ComfyUI is not installed, so the set only waits";
+        EXPECT_FALSE(RunView().setWaiting);
         EXPECT_TRUE(SetupView().notInstalled);
-        EXPECT_TRUE(SetupView().blocked);
+        EXPECT_FALSE(SetupView().blocked) << "it is the setup that lets the set run";
+
+        // A service that goes silent moves no version of the session, and the set holds Generate off again
+        now += ArtGenSession::kServiceTimeoutSeconds + 1.0;
+        EXPECT_TRUE(RunView().setRunning);
+        EXPECT_TRUE(RunView().setWaiting);
 
         Call("artgen_poll", PaidPollWith(R"("state":"not_installed","reason":"no ComfyUI")", R"("state":"ready","reason":"")"));
         EXPECT_TRUE(RunView().setRunning);
