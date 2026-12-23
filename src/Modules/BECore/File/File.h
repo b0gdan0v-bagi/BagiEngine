@@ -214,6 +214,9 @@ namespace BECore {
      * failure after the temp file was opened it is removed and the first error is returned; the old target is untouched until the
      * rename succeeds.
      *
+     * On Windows a target that another program holds open can refuse the rename: it is tried again for a bounded time, so the call
+     * can block that long before it fails. On a file system with a POSIX-semantics rename (NTFS) a File open for reading never blocks it.
+     *
      * The rename itself is not synced. After a power loss or a kernel crash a Synced write leaves the old file or the whole new one.
      * A Flushed write promises nothing there: the file may be old, new or damaged, also when the file it replaced had been synced.
      * A caller that needs a fallback keeps a synced copy under another name.

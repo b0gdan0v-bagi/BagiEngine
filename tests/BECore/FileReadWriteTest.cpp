@@ -1,11 +1,18 @@
 #include <BECore/File/File.h>
 #include <BECore/Memory/ScratchArena.h>
+#include <BECore/Threading/Thread.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/ScopedPipe.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/Wait.h>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_timer.h>
 #include <array>
+#include <atomic>
 #include <cstring>
 
 namespace BECore::Tests {
@@ -173,6 +180,80 @@ namespace BECore::Tests {
             EXPECT_EQ(target->kind, FileKind::Directory);
         }
     }
+
+    TEST_F(FileReadWriteTest, AtomicWriteReplacesAFileThatAReaderOfTheLayerHolds) {
+        const String path = _folder.Write("target.txt", "old");
+        auto held = File::Open(path, FileMode::Read);
+        ASSERT_TRUE(held.has_value()) << held.error();
+
+        const auto written = WriteFileAtomically(path, StringView{"new"});
+
+        ASSERT_TRUE(written.has_value()) << written.error();
+        Array<char, 8> buffer{};
+        const auto count = held->Read(buffer.data(), buffer.size());
+        ASSERT_TRUE(count.has_value()) << count.error();
+        EXPECT_EQ(String(buffer.data(), *count), "old");
+        EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "new");
+        EXPECT_FALSE(Exists(Format("{}{}", path, kAtomicTempSuffix)));
+    }
+
+    // SDL_LoadFile opens with SDL_IOFromFile, which on Windows does not let the file be replaced, like a program that polls it
+    TEST_F(FileReadWriteTest, AtomicWriteGetsThroughAReaderThatOpensTheTargetOverAndOver) {
+        if constexpr (!Thread::kAvailable) {
+            GTEST_SKIP() << "no threads in this build";
+        }
+        constexpr int kWrites = 300;
+        const String first(kScratchBound, 'a');
+        const String second(2 * kScratchBound, 'b');
+        const String path = _folder.Write("target.txt", first);
+
+        std::atomic<bool> stop{false};
+        std::atomic<int> reads{0};
+        std::atomic<int> mixed{0};
+        Thread reader("FileReadWriteTestReader", [&] {
+            while (!stop.load()) {
+                size_t size = 0;
+                if (void* data = SDL_LoadFile(path.c_str(), &size)) {
+                    const StringView content(static_cast<const char*>(data), size);
+                    mixed += content == StringView(first) || content == StringView(second) ? 0 : 1;
+                    ++reads;
+                    SDL_free(data);
+                }
+                SDL_Delay(1);
+            }
+        });
+        const bool readerRuns = WaitUntil([&] { return reads.load() > 0; });
+        String failure;
+        for (int write = 0; write < kWrites && failure.empty(); ++write) {
+            const String& next = write % 2 == 0 ? second : first;
+            if (const auto written = WriteFileAtomically(path, StringView{next}, WriteDurability::Flushed); !written) {
+                failure = written.error();
+            }
+        }
+        stop = true;
+        reader.join();
+
+        ASSERT_TRUE(readerRuns);
+        EXPECT_TRUE(failure.empty()) << failure;
+        EXPECT_EQ(mixed.load(), 0) << "a read saw neither the old nor the new content";
+        EXPECT_FALSE(Exists(Format("{}{}", path, kAtomicTempSuffix)));
+    }
+
+#ifdef _WIN32
+    TEST_F(FileReadWriteTest, AtomicWriteGivesUpOnATargetThatStaysOpenAndKeepsItsContent) {
+        const String path = _folder.Write("target.txt", "old");
+        SDL_IOStream* held = SDL_IOFromFile(path.c_str(), "rb");
+        ASSERT_NE(held, nullptr) << SDL_GetError();
+
+        const auto written = WriteFileAtomically(path, StringView{"new"});
+        SDL_CloseIO(held);
+
+        ASSERT_FALSE(written.has_value());
+        EXPECT_NE(written.error().find(path.c_str()), String::npos) << written.error();
+        EXPECT_EQ(BECore::ReadTextFile(path).value_or(String{"<error>"}), "old");
+        EXPECT_FALSE(Exists(Format("{}{}", path, kAtomicTempSuffix)));
+    }
+#endif
 
     TEST_F(FileReadWriteTest, WriteMakesTheFoldersAboveTheFile) {
         const String path = Format("{}/{}", _folder.PathOf("a"), "b/c/file.txt");

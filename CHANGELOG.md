@@ -111,6 +111,15 @@ Entry: `headless-step-without-drawing`. Bump: minor.
 
 - A headless run on the manual clock updates and lays out a stepped frame but does not rasterise it, so long scenarios run much faster. A `screenshot` still draws its own frame.
 
+## 1.11.1 - 2026-12-23 - Files: an atomic write on Windows replaces a file that another reader has open
+
+Entry: `atomic-write-sharing-violation`. Bump: patch.
+
+### Changed
+
+- On Windows `WriteFileAtomically` replaces a target that is open for reading; before, the write failed with a sharing violation. A refusal by another program that holds the file is tried again for up to 1 s, so such a call can block that long before it fails. Adapt: nothing.
+- On Windows a file opened with `FileMode::Read` can be renamed or removed while it is open, as on the other platforms. Adapt: nothing.
+
 ## 1.11.0 - 2026-12-23 - Scripts keep values between launches: `bagi.store`
 
 Entry: `script-storage`. Bump: minor.
