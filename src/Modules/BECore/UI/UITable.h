@@ -10,6 +10,9 @@ namespace BECore {
      *
      * `children[0]` is the header row, one child per column; `children[1]` is the row template, one child per column too. Both are authored, saved and edited like any element. What is on the screen
      * is the header and a body that the table makes (a `UIListView` whose item template is `children[1]`): `GetShownChildren()` answers these two.
+     *
+     * As a scroll view it moves header and body sideways, over columns wider than itself, and the body alone scrolls the rows, so the header stays on top. `ScrollToItem` brings a row up.
+     * `scrollAxis` and `snap` are the table's own, whatever a file says; `scrollBar` and `thumbColor` are those of both bars.
      */
     class UITable : public UIScrollView {
         BE_CLASS(UITable)
@@ -42,6 +45,13 @@ namespace BECore {
         /// The tree layout calls it once the table has its rect: places the header row, its cells and the body, which makes the rows. The bounds are those the tree was laid out in
         void LayoutParts(const Rect& contentBounds, const Rect& fullBounds);
 
+    protected:
+        /// The width of the columns: the header row and the body are not measured, they are at least as wide as the table
+        [[nodiscard]] float MeasureContentExtent(Span<UIElement* const> visibleChildren) const override;
+        void MoveContent(float delta) override;
+        /// Row @p index, by the body
+        void BringItemToStart(size_t index, bool animated) override;
+
     private:
         /// The height the header row asks for, 0 when it is hidden
         [[nodiscard]] float MeasureHeader() const;
@@ -51,6 +61,7 @@ namespace BECore {
 
         IntrusivePtr<UITableBody> _body;
         Vector<IntrusivePtr<UIElement>> _parts;  ///< the header row, when there is one, and the body
+        float _columnsExtent = 0.0f;             ///< of the last layout
         bool _warnedParts = false;
         bool _warnedCells = false;
     };

@@ -38,9 +38,13 @@ namespace BECore {
         SyncParts();
         WarnAboutParts();
 
+        scrollAxis = UIScrollAxis::Horizontal;
+        snap = UIScrollSnap::None;
+
         UIElement* header = GetHeader();
         const float headerHeight = MeasureHeader();
-        const float width = std::max(rect.w, PlaceColumns());
+        _columnsExtent = PlaceColumns();
+        const float width = std::max(rect.w, _columnsExtent);
         const float gap = headerHeight > 0.0f ? std::max(UIBounds::Bound(active.stack.spacing), 0.0f) : 0.0f;
         const float bodyTop = rect.y + headerHeight + gap;
         if (header) {
@@ -49,6 +53,9 @@ namespace BECore {
         _body->rect = UIBounds::Bound(Rect{rect.x, bodyTop, width, std::max(rect.y + rect.h - bodyTop, 0.0f)});
         _body->bind = bind;
         _body->active.stack.spacing = active.stack.spacing;
+        _body->scrollBar = scrollBar;
+        _body->thumbColor = thumbColor;
+        _body->ResetTheme();  // a token is copied with channels the table may not have resolved yet
 
         UIElement* placed[2];
         size_t count = 0;
@@ -57,6 +64,7 @@ namespace BECore {
         }
         placed[count++] = _body.Get();
         PlaceContent(Span<UIElement* const>(placed, count));
+        _body->SetView(GetShownOffset(), rect.w);
 
         if (header && header->active.visible) {
             const Vector<UITableColumn>& columns = _body->EditColumns();
@@ -69,6 +77,19 @@ namespace BECore {
             UITreeLayout::LayoutSubtree(*header, contentBounds, fullBounds);  // clears the rects
         }
         _body->LayoutItems(contentBounds, fullBounds);
+    }
+
+    float UITable::MeasureContentExtent(Span<UIElement* const> /*visibleChildren*/) const {
+        return _columnsExtent;
+    }
+
+    void UITable::MoveContent(float delta) {
+        UIScrollView::MoveContent(delta);
+        _body->SetView(GetShownOffset(), rect.w);
+    }
+
+    void UITable::BringItemToStart(size_t index, bool animated) {
+        _body->ScrollToItem(index, animated);
     }
 
     float UITable::MeasureHeader() const {

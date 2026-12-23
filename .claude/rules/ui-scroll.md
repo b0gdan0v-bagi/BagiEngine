@@ -53,7 +53,7 @@ How an offset moves is `UIScrollModel`, pure and one axis, held by the view; its
 ## The bar
 
 - A pill thumb over the trailing edge of the content (right of a vertical view, foot of a horizontal one): it takes no room in the layout, and past an end of the range it stays at that end.
-- It is drawn by `UIElement::DrawOverlay`, which the draw list calls once the subtree is drawn and the clip of the view is popped.
+- It is drawn by `UIElement::DrawOverlay`, which the draw list calls once the subtree is drawn and the clip of the view is popped. A view another one cuts may put it at the edge that shows (`GetBarArea`, the rows of a table: `ui-table.md`).
 - An `Auto` bar runs on game time, so a paused game keeps it. The canvas sleeps while it lingers and wakes for the fade.
 - A press on the strip along the edge of a **shown** bar takes the thumb: no slop, no rubber band, nothing below is pressed (so content under the strip of an `Always` bar cannot be clicked). The thumb follows from where it was taken, with no jump to the pointer. A release goes to a snap point with `snap`. Where the strips of nested views meet, the outer one wins.
 

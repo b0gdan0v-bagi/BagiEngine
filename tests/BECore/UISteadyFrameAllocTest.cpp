@@ -9,11 +9,13 @@
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIListView.h>
 #include <BECore/UI/UIScrollView.h>
+#include <BECore/UI/UITable.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UITooltip.h>
 #include <BECore/UI/UIVars.h>
 #include <BECore/UI/UIWindows.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UITestSupport.h>
 #include <gtest/gtest.h>
@@ -290,6 +292,36 @@ namespace BECore::Tests {
                     <components><component type="UITextComponent" text="0"/><component type="UICounterComponent" bind=".gold"/></components>
                   </element>
                   <element type="UIElement" x="180" y="0" width="20" height="20"><components><component type="UIImageComponent" sprite="{.icon}"/></components></element>
+                </children>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        // Columns wider than the table over rows of variables' count: both views of it have somewhere to go
+        constexpr const char* kTableSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UITable" name="Items" x="10" y="10" width="200" height="300" spacing="4">
+            <children>
+              <element type="UIElement" height="30" spacing="2">
+                <children>
+                  <element type="UIElement" name="first" width="150"><components><component type="UITextComponent" text="First" wrap="false"/></components></element>
+                  <element type="UIElement" name="second" width="150"/>
+                </children>
+              </element>
+              <element type="UIElement" height="40" color="40,40,70,255" hoverColor="60,60,90,255">
+                <components><component type="UIInputClicker" action="SteadyRow"/></components>
+                <children>
+                  <element type="UIElement"><components><component type="UITextComponent" text="0" wrap="false"/></components></element>
+                  <element type="UIElement" color="20,20,20,255"/>
                 </children>
               </element>
             </children>
@@ -608,6 +640,59 @@ namespace BECore::Tests {
 
         EXPECT_GT(flung, 0.0f);
         EXPECT_GT(list.GetFirstShown(), 100u);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, DragAndWheelFramesOfATableAllocateNothingOnEitherAxis) {
+        CoreManager::GetTime().Reset();
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kTableSceneXml));
+        ASSERT_TRUE(_canvas);
+        UITable& table = Get<UITable>("Items");
+        table.SetSource(New<NumberSource>());
+        Draw();
+        UIListView& rows = Require(table.GetShownChildren()[1]->AsListView());
+        UIInput& input = CoreManager::GetUIInput();
+
+        const auto frames = [this](int count) {
+            for (int i = 0; i < count; ++i) {
+                CoreManager::GetTime().Advance(kScrollFrame);
+                Draw();
+                FrameArena::Advance();
+            }
+        };
+        const auto drag = [&](Vec2 step) {
+            constexpr Vec2 from{150.0f, 200.0f};
+            input.DispatchMouseButtonDown(Button(from.x, from.y, true));
+            Vec2 at = from;
+            for (int i = 1; i <= kScrollSteps; ++i) {
+                at = {from.x + step.x * static_cast<float>(i), from.y + step.y * static_cast<float>(i)};
+                input.DispatchMouseMotion(Motion(at.x, at.y, SDL_BUTTON_LMASK));
+                frames(1);
+            }
+            input.DispatchMouseButtonUp(Button(at.x, at.y, false));
+            frames(kScrollSteps);
+        };
+        float across = 0.0f;
+        float down = 0.0f;
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+            table.ScrollTo(0.0f);
+            rows.ScrollTo(0.0f);
+            drag({-10.0f, 0.0f});
+            across = table.GetOffset();
+            drag({0.0f, -30.0f});
+            down = rows.GetOffset();
+            input.DispatchMouseWheel(WheelTurn(100.0f, 200.0f, -1.0f, -3.0f));
+            frames(kScrollSteps);
+            table.ScrollToItem(500);
+            frames(2);
+        });
+
+        EXPECT_GT(across, 0.0f);
+        EXPECT_GT(down, 0.0f);
+        EXPECT_EQ(rows.GetFirstShown(), 500u);
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
         }

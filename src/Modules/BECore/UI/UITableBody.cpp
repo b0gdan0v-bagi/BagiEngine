@@ -5,6 +5,12 @@
 
 namespace BECore {
 
+    Rect UITableBody::GetBarArea() const {
+        const float left = std::max(rect.x, rect.x + _viewOffset);
+        const float right = std::min(rect.x + rect.w, rect.x + _viewOffset + _viewWidth);
+        return {left, rect.y, std::max(right - left, 0.0f), rect.h};
+    }
+
     bool UITableBody::ShowsItemPart(size_t index) const {
         return index < _columns.size() && _columns[index].shown;
     }

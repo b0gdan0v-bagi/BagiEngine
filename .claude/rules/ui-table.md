@@ -43,3 +43,10 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; the rows are a virtual
 - The gap between columns is the header row's `spacing`; the gap between rows, the header included, the table's `spacing`.
 - **The table places the direct children of the header row and of each row**, whatever their `layout`: a cell gets its column's place and width and the row's height. Inside a cell layout works as everywhere. `padding` of the table, the header row and the row template moves no column.
 - The header row's height is its own `height`, a row's that of the template; the width of both is the table's, or that of the columns where they are wider.
+
+## Scrolling
+
+- **Two views, one in the other.** The table is a horizontal view over the header row and the body, the body a vertical view over the rows. So a sideways drag, wheel or thumb moves header and rows together, a vertical one the rows alone, and the header stays on top with nothing that pins it (`ui-scroll.md`, "Pointer and wheel", picks the view; on the header, which only the table holds, a vertical wheel turns the columns).
+- The content across is the columns. `ScrollToItem` brings a row up; `GetOffset` and `ScrollTo` of the table are the sideways ones.
+- `scrollAxis` and `snap` of a table are not read; `scrollBar` and `thumbColor` are those of both bars. The bar of the rows sits at the edge the table shows, not at the end of the columns.
+- The validator sees a table as views: a cell is checked across its nearest one (`ui-layout.md`, `OutsideScrollView`), not against the canvas.
