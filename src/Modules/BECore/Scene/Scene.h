@@ -60,6 +60,8 @@ namespace BECore {
          * switches the active scene does not cut the pass. Last registered runs first; a component a handler adds first runs in the next pass,
          * one a handler removes (node or component) or disables and that has not run yet does not run.
          *
+         * The nodes of RemoveNodeLater() leave at its start and after each pass; a nested call removes none.
+         *
          * Reads the frame from CoreManager::GetTime(), so call it once per frame, after Time advanced. First it sends
          * SceneEvents::SceneViewChangedEvent when the active view changed since the last send (decided in Draw(), announced here).
          */
@@ -309,6 +311,26 @@ namespace BECore {
          */
         IntrusivePtr<SceneNode> DuplicateNode(const SceneNode& node);
 
+        /**
+         * @brief Makes a run time copy of @p source under @p parent at @p index (clamped, kAppend is the last)
+         *
+         * Read and wired as a DuplicateNode() copy, with ids that are free in the scope of @p parent, but generated (not saved) and called @p name, or as
+         * the source when @p name is empty: no name is made per copy, so siblings may share it. The ids are numbered as CopiedIdBase::Unnumbered, and
+         * @p intern makes each id and reference text of the copy. Descendants being removed are left out too.
+         *
+         * @return The copy, empty for the root as @p source, for a source or a parent that is not a live node of this scene and for a text that
+         * @p intern refused (nothing changed)
+         */
+        IntrusivePtr<SceneNode> CopyNode(const SceneNode& source, SceneNode& parent, size_t index = kAppend, PoolString name = {}, CopiedTextIntern intern = &InternCopiedText);
+
+        /**
+         * @brief Takes @p node and what is below it out of the scene at the next safe point of Update(), so it may be asked from under any walk or pass
+         *
+         * At the call the subtree is marked (SceneNode::IsPendingRemoval()) and @p node is hidden; a request made while the removals run is served in
+         * the same run. Nothing changes for the root, a node that is not live in this scene and a node that is marked already.
+         */
+        void RemoveNodeLater(SceneNode& node);
+
         /// @p base when no child of @p parent is called so, else `base 2`, `base 3`, ... the first one that is free
         PoolString MakeUniqueSiblingName(const SceneNode& parent, StringView base) const;
 
@@ -386,6 +408,8 @@ namespace BECore {
         /// True when following the parents from @p node ends at the root of this scene
         bool IsInTree(const SceneNode& node) const;
         void ReleaseSubtree(SceneNode& node);
+        /// The removals of RemoveNodeLater(); nothing inside a nested Update(), whose caller may be walking the tree or a list
+        void FlushRemovals();
 
         /**
          * @brief Makes @p node, which has no parent yet, the child of @p parent at @p index (clamped): its references are checked, then its components
@@ -429,7 +453,9 @@ namespace BECore {
         mutable SceneDrawList _rankList;  // where GetDrawRank() orders a scene with a draw group while the ranks are stale
         mutable SceneIdIndex _ids;        // built by the first reference looked up after a change
         uint32_t _referenceCheckHolds = 0;
-        Vector<IntrusivePtr<SceneNode>> _uncheckedNodes;  // inserted under a ReferenceCheckHold
+        Vector<IntrusivePtr<SceneNode>> _uncheckedNodes;   // inserted under a ReferenceCheckHold
+        Vector<IntrusivePtr<SceneNode>> _pendingRemovals;  // of RemoveNodeLater(); keeps its capacity
+        uint32_t _updateDepth = 0;                         // Update() calls on the stack
         SceneUpdateList _frameUpdaters;
         SceneUpdateList _fixedUpdaters;
         SceneUpdateList _simulationUpdaters;

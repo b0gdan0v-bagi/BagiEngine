@@ -51,6 +51,15 @@ namespace BECore {
         return IsTakenOut() ? nullptr : _scene;
     }
 
+    bool SceneNode::IsPendingRemoval() const {
+        for (const SceneNode* node = this; node != nullptr; node = node->_parent) {
+            if (node->_pendingRemoval) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool SceneNode::IsDescendantOf(const SceneNode& ancestor) const {
         for (const SceneNode* node = _parent; node != nullptr; node = node->_parent) {
             if (node == &ancestor) {

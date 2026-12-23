@@ -6,6 +6,7 @@
 #include <BECore/Scripting/ScriptHost.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
+#include <expected>
 
 struct lua_State;
 
@@ -38,6 +39,9 @@ namespace BECore {
 
         /// Pushes the object value of @p handle, one and the same for one handle
         void PushObject(lua_State* state, ScriptHandle handle);
+
+        /// Pushes the node value of @p node, one and the same for one node as long as a script holds it
+        void PushNode(lua_State* state, uint64_t node);
 
         [[nodiscard]] IScriptHost& Host() {
             return _host;
@@ -105,6 +109,28 @@ namespace BECore {
         int VarsGet(lua_State* state);
         /// `bagi.vars.set(name, value)`
         int VarsSet(lua_State* state);
+        /// The metatable, the members and the weak cache of the node values
+        void InstallNodes(lua_State* state);
+        /// `self:node(path)`
+        int SelfNode(lua_State* state);
+        /// `self:spawn(file, parent, name)`
+        int Spawn(lua_State* state);
+        /// `self:clone(source, parent, name)`
+        int Clone(lua_State* state);
+        /// The node a new one came to, or the error of @p made raised
+        int PushNewNode(lua_State* state, const std::expected<uint64_t, ScriptError>& made);
+        int NodeIndex(lua_State* state);
+        int NodeNewIndex(lua_State* state);
+        /// `node:component(type)`
+        int NodeComponent(lua_State* state);
+        /// `node:node(path)`
+        int NodeChild(lua_State* state);
+        /// `node:remove()`
+        int NodeRemove(lua_State* state);
+        /// `node:exists()`
+        int NodeExists(lua_State* state);
+        /// `nil` for none, the error of @p found raised
+        int PushFoundNode(lua_State* state, const std::expected<Optional<uint64_t>, ScriptError>& found);
 
         /// The result of a function that returns @p value
         int Push(lua_State* state, const ScriptValue& value);
@@ -123,6 +149,10 @@ namespace BECore {
         int _metatable = 0;
         /// The names `bagi.vars.set` may still add to the pool, which never frees
         InternBudget _varNames{ScriptHost::kMaxInternedBytes};
+        int _nodeMetatable = 0;
+        int _nodeMembers = 0;
+        /// Node values by the number of their node, held weakly
+        int _nodeValues = 0;
     };
 
 }  // namespace BECore

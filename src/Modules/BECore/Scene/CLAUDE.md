@@ -49,6 +49,8 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 **Leaving** the live tree (removal, replacement, a removed subtree, scene death; not a move) calls `OnDetached()` while node and scene still answer. Nothing calls it outside that tree.
 
+**Deferred removal** (`Scene::RemoveNodeLater`): for code that cannot know what walks the tree or a list above it (a script). The subtree is marked (`IsPendingRemoval()`) and hidden at once, and leaves in `Scene::Update()` at its start and after each pass, so a body removed in a fixed step is gone before the simulation; a nested `Update()` removes nothing. Until then its components still run unless they ask the mark. A scene that is not updated (paused, inactive) keeps them.
+
 **Per-scene state** of a module outside `BECore` is a `SceneSystem` (`Scene::GetOrMakeSystem<T>()`), which outlives the `OnDetached()` calls of a dying scene. `ReportProblems()` (`ComponentProblems.h`) tells `content_validate` what is wrong with a component, in node files too, where nothing is attached.
 
 **Sleeping** (`enabled="false"`, the saved, hidden field). At run time `SetEnabled()` writes it, also for `scene_set`, and calls `OnEnabledChanged()` on a change; a load calls no hook.
@@ -94,7 +96,7 @@ A field that names another object is a reference of `Reflection/ObjectRef.h`: a 
 - **The id index** (`SceneReferences.h`) is per scene, built at the first lookup after an id-bearing subtree joined, left or moved, or an id changed. Ids of a node in a scene are written through `SetRefId` / `SetInstanceId`; a tree in no scene is walked from its top.
 - **A load and an insert** (`Scene::Initialize`, `InsertNode`, so `InstantiateNode` and `DuplicateNode` too) link all the new nodes, check their references (`FindReferenceProblems`) and only then attach, so every id is found from the first `OnAttached`. A target may not be attached yet (no scene, components with no node): read it, add nothing to it and take nothing out of it. Whoever puts back nodes one at a time (undo, a Stop, a changed node file) holds a `Scene::ReferenceCheckHold`, which checks them together at its end.
 - **Hard and soft.** A hard reference that names nothing is one `LOG_ERROR` with the node, the field path and the text, and so is an id written twice in one scope. A hard asset is loaded then and held (`AssetRef::Get()`). A load does not look at a soft reference (`content_validate` reports one that names nothing); `SoftAssetRef::Request()` loads in the background.
-- **A copy** (`DuplicateNode`) gets free ids derived from those of the original (`<id>-2`) in the scope the two share, and its references into the original point into the copy. Ids below an instance stay: the copy of the instance is their scope.
+- **A copy** (`DuplicateNode`) gets free ids derived from those of the original (`<id>-2`) in the scope the two share, and its references into the original point into the copy. Ids below an instance stay: the copy of the instance is their scope. `CopyNode` numbers them from the id without its `-<n>`, else copies of copies grow them without bound, and lets its caller refuse a text (`CopiedTextIntern`): the pool never frees.
 - **`MakeReferenceText`** is how an edit makes a text: it gives the missing ids (random, never from an app's seeded generator, so an edit does not move a replay) and answers nothing when the text would not resolve back.
 
 ## View size

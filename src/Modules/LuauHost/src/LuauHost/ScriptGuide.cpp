@@ -58,6 +58,52 @@ function bagi.store.set(name, value) end
 ---Removes every value.
 function bagi.store.clear() end
 )";
+        constexpr StringView kNodesHead = "\n### Scene nodes (`ScriptSelf` is the `self` of a script)\n\n";
+        /// The annotations of the node calls, the same bytes `tools/schema/schema_to_luals.py` writes
+        constexpr StringView kNodeLibrary = R"(---A node of the scene, from `self:node`, `self:spawn` or `self:clone`. Once it is removed, only `exists` answers.
+---@class ScriptNode
+---@field name string # read-only
+---@field layer integer
+---@field visible boolean
+local ScriptNode = {}
+
+---The component of that type of the node, nil when there is none.
+---@generic T
+---@param type `T`
+---@return T|nil
+function ScriptNode:component(type) end
+
+---The node at the path below this one, this one for "", nil when there is none.
+---@param path string
+---@return ScriptNode|nil
+function ScriptNode:node(path) end
+
+---False once the node is removed, never an error.
+---@return boolean
+function ScriptNode:exists() end
+
+---Removes the node and what is below it: gone for scripts at once.
+function ScriptNode:remove() end
+
+---Its own node, or the one at the path from the scene's root ("" the root), nil when there is none.
+---@param path? string
+---@return ScriptNode|nil
+function ScriptSelf:node(path) end
+
+---A new node of a node file such as "nodes/Bullet", the last child of the parent; it is never saved.
+---@param file string
+---@param parent string|ScriptNode
+---@param name? string
+---@return ScriptNode
+function ScriptSelf:spawn(file, parent, name) end
+
+---The same of a copy of a node of the scene.
+---@param source string|ScriptNode
+---@param parent string|ScriptNode
+---@param name? string
+---@return ScriptNode
+function ScriptSelf:clone(source, parent, name) end
+)";
         /// The paths are here because the type stubs name `style` and a colour as `any`
         constexpr StringView kElementsHead =
             "\n### Elements of a canvas (`UICanvasComponent.elements`, no nodes)\n\n"
@@ -399,6 +445,8 @@ function bagi.vars.set(name, value) end
             text += "\nActions: {}\nAxes: {}\n"_format(NameList(actions), NameList(axes));
             Append(text, kVarsHead);
             Append(text, kVarsLibrary);
+            Append(text, kNodesHead);
+            Append(text, kNodeLibrary);
             if (types.contains(kCanvasType)) {
                 AppendElements(text, schema, types);
             }

@@ -10,7 +10,9 @@
 #include <Events/EventsByName.h>
 #include <LuauHost/LuauRef.h>
 #include <LuauHost/LuauVm.h>
+#include <LuauHost/ScriptNodes.h>
 #include <LuauHost/ScriptProfiler.h>
+#include <LuauHost/ScriptSpawner.h>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -138,6 +140,8 @@ namespace BECore {
         bool hasFixedUpdate = false;
 
     private:
+        friend class ScriptRuntime;
+
         // First, so destroyed last: the references below are released into its VM
         IntrusivePtr<ScriptRuntime> _runtime;
         IntrusivePtr<ScriptClass> _class;
@@ -150,7 +154,7 @@ namespace BECore {
     };
 
     /// The VM of one scene's scripts with the host they reach objects through, their classes and the components they asked for
-    class ScriptRuntime final : public RefCountedNonAtomic, public ILuauInstanceHost {
+    class ScriptRuntime final : public RefCountedNonAtomic, public ILuauInstanceHost, public ILuauNodeHost {
     public:
         ScriptRuntime();
         ~ScriptRuntime() override;
@@ -175,6 +179,10 @@ namespace BECore {
             return _vm;
         }
 
+        [[nodiscard]] ScriptHost& GetHost() {
+            return _host;
+        }
+
         /// Whether the running frame has no script budget left; the first such ask of a frame warns
         [[nodiscard]] bool IsFrameSpent();
 
@@ -184,7 +192,20 @@ namespace BECore {
         std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type) override;
         std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) override;
 
+        ILuauNodeHost* GetNodeHost() override {
+            return this;
+        }
+
+        std::expected<Optional<uint64_t>, ScriptError> FindNode(uint32_t instance, Optional<StringView> path) override;
+        std::expected<Optional<uint64_t>, ScriptError> FindBelow(SceneNode& from, StringView path) override;
+        SceneNode* ResolveNode(uint64_t node) override;
+        std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) override;
+        std::expected<void, ScriptError> RemoveNode(uint64_t node) override;
+        std::expected<uint64_t, ScriptError> SpawnNode(uint32_t instance, StringView file, const ScriptNodeRef& parent, Optional<StringView> name) override;
+        std::expected<uint64_t, ScriptError> CloneNode(uint32_t instance, const ScriptNodeRef& source, const ScriptNodeRef& parent, Optional<StringView> name) override;
+
     private:
+        friend class ScriptCallScope;
         friend class ScriptClass;
         friend class ScriptInstance;
 
@@ -201,6 +222,16 @@ namespace BECore {
         /// The one handle of @p component
         [[nodiscard]] std::expected<ScriptHandle, ScriptError> HandleOf(IComponent& component);
         void PruneHandles();
+        /// `not_callable` while a `stop` hook runs, which is inside a removal, and for the code of an instance that has ended
+        [[nodiscard]] std::expected<void, ScriptError> CheckMayEditTree() const;
+        /// What `spawn` and `clone` check before they look at their arguments: the scene of @p instance, with the call counted
+        [[nodiscard]] std::expected<Scene*, ScriptError> BeginSpawn(uint32_t instance, Optional<StringView> name);
+        /// The node at @p path below @p from, @p from itself for an empty one; null for none and for one being removed
+        [[nodiscard]] std::expected<SceneNode*, ScriptError> NodeAt(SceneNode& from, StringView path);
+        /// The node @p node names, which is in @p scene; @p what says which argument it is
+        [[nodiscard]] std::expected<SceneNode*, ScriptError> NodeNamed(Scene& scene, const ScriptNodeRef& node, StringView what);
+        /// `limit_exceeded` when @p nodes more would be over the spawned nodes a scene may hold
+        [[nodiscard]] std::expected<void, ScriptError> CheckRoom(size_t nodes);
 
         ScriptHost _host;
         LuauVm _vm;
@@ -210,6 +241,12 @@ namespace BECore {
         HashMap<uint32_t, ScriptInstance*> _instances;
         HashMap<const IComponent*, Followed> _followed;
         size_t _pruneAt = kMinPruneSize;
+        ScriptNodes _nodes;
+        ScriptSpawner _spawner;
+        /// The instance whose hook or handler runs, the innermost one; null between calls
+        const ScriptInstance* _current = nullptr;
+        /// The `stop` hooks on the stack
+        uint32_t _stopping = 0;
         uint32_t _lastInstance = 0;
         /// The frame whose spent budget was last warned of
         uint64_t _warnedFrame = 0;

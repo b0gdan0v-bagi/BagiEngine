@@ -11,6 +11,8 @@ namespace BECore {
 
     /// The userdata tag of an object value, which holds its `ScriptHandle`
     inline constexpr int kLuauObjectTag = 1;
+    /// Of a node value, which holds the SceneNode::GetRuntimeId() of its node
+    inline constexpr int kLuauNodeTag = 2;
 
     /**
      * @brief The value in the stack slot @p index as a script host takes it

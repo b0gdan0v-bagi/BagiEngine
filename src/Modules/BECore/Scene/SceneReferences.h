@@ -77,13 +77,29 @@ namespace BECore {
      */
     [[nodiscard]] Optional<PoolString> MakeReferenceText(const SceneNode& from, SceneNode& target, Vector<GivenNodeId>* given = nullptr);
 
+    /// Makes the `PoolString` of an id or a reference text that a copy of a node needs; nothing refuses it, and with it the copy
+    using CopiedTextIntern = FunctionRef<Optional<PoolString>(StringView)>;
+
+    /// The CopiedTextIntern that refuses nothing
+    [[nodiscard]] Optional<PoolString> InternCopiedText(StringView text);
+
+    /// What the free ids of a copy are numbered from
+    CORE_ENUM(CopiedIdBase, uint8_t,
+              Whole,      ///< the id of the original as it is
+              Unnumbered  ///< that id without the `-<n>` of a derived one, so a copy of a copy takes a freed number and its ids do not grow
+    )
+
     /**
-     * @brief Gives every id that @p copy has in the scope it shares with @p original a free one derived from it (`<id>-2`, then `-3`), and points the
+     * @brief Gives every id that @p copy has in the scope around it a free one derived from it (`<id>-2`, then `-3`), and points the
      * references of the copy that name a node of the original at the copy of that node
      *
-     * @p copy is a detached copy of @p original, a node with a parent, without its generated nodes. Ids below an instance stay, being in its own scope.
+     * @p copy is a detached copy of @p original, a node with a parent, without what kNodeCopyOptions (SceneNodeInstance.h) leaves out. It is to be
+     * a child of @p parent, a node of the same tree, or of the parent of @p original when null. Ids below an instance stay, being in its own scope.
+     *
+     * @return False when @p intern refused a text: the copy is then renamed in part and fit only to be dropped
      */
-    void RenameCopiedIds(const SceneNode& original, SceneNode& copy);
+    [[nodiscard]] bool RenameCopiedIds(const SceneNode& original, SceneNode& copy, const SceneNode* parent = nullptr, CopiedIdBase base = CopiedIdBase::Whole,
+                                       CopiedTextIntern intern = &InternCopiedText);
 
     /// What FindReferenceProblems() looks at
     CORE_ENUM(ReferenceCheck, uint8_t,

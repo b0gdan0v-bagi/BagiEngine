@@ -1,0 +1,71 @@
+#pragma once
+
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Scene/SceneNode.h>
+#include <BECore/Scripting/ScriptValue.h>
+#include <BECore/Types/Types.h>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+
+namespace BECore {
+
+    /// A node as a script names it in a call: a node value, or a path from the scene root ("" the root)
+    using ScriptNodeRef = Variant<uint64_t, StringView>;
+
+    /// What answers `self:node` and the node values of a VM, which name a node by SceneNode::GetRuntimeId()
+    class ILuauNodeHost {
+    public:
+        /// The node of @p instance, or the node at @p path from its scene's root when one is given; empty for none and for one being removed
+        [[nodiscard]] virtual std::expected<Optional<uint64_t>, ScriptError> FindNode(uint32_t instance, Optional<StringView> path) = 0;
+
+        /// The node at @p path below @p from, @p from itself for an empty one; empty for none and for one being removed
+        [[nodiscard]] virtual std::expected<Optional<uint64_t>, ScriptError> FindBelow(SceneNode& from, StringView path) = 0;
+
+        /// The node @p node names while it is in its scene and not being removed, else null; asked only of an id this host gave
+        [[nodiscard]] virtual SceneNode* ResolveNode(uint64_t node) = 0;
+
+        /// The object value of the component @p type of @p node; empty for none
+        [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) = 0;
+
+        /// `node:remove()`: takes the node out of its scene at the next safe point of Scene::Update()
+        [[nodiscard]] virtual std::expected<void, ScriptError> RemoveNode(uint64_t node) = 0;
+
+        /// `self:spawn`: a node made of the node file @p file as the last child of @p parent, called @p name when one is given
+        [[nodiscard]] virtual std::expected<uint64_t, ScriptError> SpawnNode(uint32_t instance, StringView file, const ScriptNodeRef& parent, Optional<StringView> name) = 0;
+
+        /// `self:clone`: the same of a copy of the node @p source
+        [[nodiscard]] virtual std::expected<uint64_t, ScriptError> CloneNode(uint32_t instance, const ScriptNodeRef& source, const ScriptNodeRef& parent, Optional<StringView> name) = 0;
+
+    protected:
+        ~ILuauNodeHost() = default;
+    };
+
+    /**
+     * @brief The nodes of a scene as its scripts hold them, by SceneNode::GetRuntimeId()
+     *
+     * A script may keep a value longer than its node lives, and no other node ever gets its number, so the value can only turn stale.
+     * A handed out node is held until a later hand out finds it gone, or Clear().
+     */
+    class ScriptNodes {
+    public:
+        /// The number a script holds for @p node, which is in the live tree
+        [[nodiscard]] uint64_t HandOut(SceneNode& node);
+
+        /// The handed out node @p id while it is in its scene and not being removed, else null
+        [[nodiscard]] SceneNode* Resolve(uint64_t id) const;
+
+        /// Drops every node: a held one keeps its components, and through them the VM
+        void Clear();
+
+    private:
+        /// How many nodes are kept before the dead ones are first looked for
+        static constexpr size_t kMinPruneSize = 64;
+
+        void Prune();
+
+        HashMap<uint64_t, IntrusivePtr<SceneNode>> _nodes;
+        size_t _pruneAt = kMinPruneSize;
+    };
+
+}  // namespace BECore

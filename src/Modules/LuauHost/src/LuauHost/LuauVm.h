@@ -13,6 +13,7 @@ struct lua_State;
 namespace BECore {
 
     class EventView;
+    class ILuauNodeHost;
     class LuauBinding;
 
     /// What a VM has taken from the heap
@@ -35,6 +36,11 @@ namespace BECore {
 
         /// Calls @p handler on each event @p event, a global one or the member @p event of @p object, while @p instance lives
         [[nodiscard]] virtual std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) = 0;
+
+        /// What answers `self:node` and the node values; null for a host with no scene, whose instances then have no `node`
+        [[nodiscard]] virtual ILuauNodeHost* GetNodeHost() {
+            return nullptr;
+        }
 
     protected:
         ~ILuauInstanceHost() = default;
@@ -70,8 +76,8 @@ namespace BECore {
         /**
          * @brief A new table that reads @p scriptClass through `__index`, so that a write to the instance never reaches the class
          *
-         * With an instance host and a non-zero @p id it also has `self:component(type)`, `self:find(path, type)` and
-         * `self:on(...)` (CLAUDE.md), asked of the host under @p id; a member of the class wins over them.
+         * With an instance host and a non-zero @p id it also has `self:component(type)`, `self:find(path, type)`,
+         * `self:on(...)` and, with a node host, `self:node`, `self:spawn` and `self:clone` (CLAUDE.md), asked of the host under @p id; a member of the class wins over them.
          */
         [[nodiscard]] std::expected<LuauRef, String> NewInstance(const LuauRef& scriptClass, uint32_t id = 0);
 
@@ -94,6 +100,10 @@ namespace BECore {
 
         /// Makes the global @p name the object of @p object: how C++ gives a script an object it attached
         [[nodiscard]] std::expected<void, String> SetGlobal(StringView name, ScriptHandle object);
+
+        [[nodiscard]] const LuauLimits& GetLimits() const {
+            return _guard.GetLimits();
+        }
 
         /// Replaces the budgets, between calls
         void SetLimits(const LuauLimits& limits) {
