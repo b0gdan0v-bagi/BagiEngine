@@ -190,8 +190,11 @@ namespace BECore {
     }
 
     void Scene::FlushRemovals() {
-        if (_updateDepth != 1) {
+        if (_updateDepth != 1 || _pendingRemovals.empty()) {
             return;
+        }
+        for (SceneUpdateList* const list : {&_frameUpdaters, &_fixedUpdaters, &_simulationUpdaters}) {
+            list->HoldCompaction();
         }
         // By index: an OnDetached() may ask for more, which grows the queue
         for (size_t i = 0; i < _pendingRemovals.size(); ++i) {
@@ -202,6 +205,9 @@ namespace BECore {
             }
         }
         _pendingRemovals.clear();
+        for (SceneUpdateList* const list : {&_frameUpdaters, &_fixedUpdaters, &_simulationUpdaters}) {
+            list->ReleaseCompaction();
+        }
     }
 
     void Scene::Draw() {

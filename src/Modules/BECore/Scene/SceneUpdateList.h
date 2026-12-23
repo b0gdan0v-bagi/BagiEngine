@@ -26,6 +26,7 @@ namespace BECore {
      * - Remove() inside a run leaves a tombstone (a null component): the entry is skipped if it has not run yet, and the outermost
      *   Run() compacts when it ends. The order of the others never changes, unlike a channel, which moves its last listener into the
      *   freed slot. A nested Run() (a handler that updates the scene) only counts depth.
+     * - Between HoldCompaction() and ReleaseCompaction() Remove() only leaves tombstones, so that many removals compact once.
      * - Add() does not look for a duplicate: the same pair added twice is called twice.
      *
      * One thread only.
@@ -49,22 +50,30 @@ namespace BECore {
                     ++_tombstones;
                 }
             }
-            if (_runDepth == 0 && _tombstones != 0) {
+            if (_holds == 0 && _tombstones != 0) {
+                Compact();
+            }
+        }
+
+        void HoldCompaction() {
+            ++_holds;
+        }
+
+        void ReleaseCompaction() {
+            if (--_holds == 0 && _tombstones != 0) {
                 Compact();
             }
         }
 
         void Run(const void* event) {
-            ++_runDepth;
+            ++_holds;
             for (size_t pos = _entries.size(); pos != 0; --pos) {
                 const Entry entry = _entries[pos - 1];
                 if (entry.component != nullptr) {
                     entry.invoke(entry.component, event);
                 }
             }
-            if (--_runDepth == 0 && _tombstones != 0) {
-                Compact();
-            }
+            ReleaseCompaction();
         }
 
         /// The entries that will be called, a tombstone not counted
@@ -90,7 +99,8 @@ namespace BECore {
 
         Vector<Entry> _entries;
         size_t _tombstones = 0;
-        uint32_t _runDepth = 0;
+        /// The runs and the holds that are going
+        uint32_t _holds = 0;
     };
 
 }  // namespace BECore

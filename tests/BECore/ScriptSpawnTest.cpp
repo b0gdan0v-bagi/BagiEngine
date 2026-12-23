@@ -1,10 +1,23 @@
-// `self:spawn` and `self:clone` of a script (LuauHost): what they make, what they refuse and how much of it there may be
+// `self:spawn` and `self:clone` of a script (LuauHost): what they make, what they refuse, how much of it there may be, and that spawning and removing
+// are safe under the engine's own walks and leave nothing in the edited scene
 
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Input/UIInput.h>
 #include <BECore/Memory/FrameArena.h>
+#include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/SceneLoader.h>
+#include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/ScriptSceneFixture.h>
+#include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/RecordingRenderer.h>
+#include <Common/UIInputEvents.h>
 #include <Events/ConfigEvents.h>
 #include <Events/InputEvents.h>
 #include <LuauHost/LuauLimits.h>
@@ -32,6 +45,8 @@ namespace BECore::Tests {
 
             // FileSystem has no call to take one layer out: the mount point goes and the engine's layers come back in their order
             void TearDown() override {
+                _session.Reset();
+                EngineEnvironment::UseSceneManager({});
                 FileSystem& files = CoreManager::GetFileSystem();
                 files.Unmount(MountPoints::config);
                 for (const Path& layer : _engineLayers) {
@@ -80,6 +95,16 @@ end)";
                 }
                 return count;
             }
+
+            static size_t NodeCount(const SceneNode& node) {
+                size_t count = 1;
+                for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
+                    count += NodeCount(*child);
+                }
+                return count;
+            }
+
+            PlaySession _session;
 
         private:
             Vector<Path> _engineLayers;
@@ -280,6 +305,194 @@ end)");
         ConfigEvents::ConfigChangedEvent::Emit("SpawnBullet"_intern, ConfigEvents::ConfigChangeCause::Reloaded);
         ask();
         EXPECT_EQ(TakeNotes(), "8");
+    }
+
+    TEST_F(ScriptSpawnTest, AClickedNodeRemovesItselfAndSpawnsAnotherFromItsHandler) {
+        const IntrusivePtr<RecordingRenderer> renderer = New<RecordingRenderer>();
+        CoreManager::GetRendererManager().SetRenderer(renderer);
+        constexpr StringView kButton = R"(<component type="RectComponent" width="100" height="100"/><component type="ClickableComponent" actionName="{}"/>)";
+        WriteNodeFile("SpawnButton.xml",
+                      Format(R"(<node contentVersion="{}" name="Next"><components><component type="TransformComponent"/>{}</components></node>)", kContentVersion, Format(kButton, "Next")));
+        WriteSpawnScript("button.luau", R"(
+function S:start()
+    self:on("ActionEvent", function(_, event)
+        self:note(event.action)
+        if event.action == "Hit" then
+            self:spawn("nodes/SpawnButton", "")
+            self:node():remove()
+        end
+    end)
+end)");
+        Load(ScriptNode("Button", "button.luau", Format(kButton, "Hit")));
+        Frame();
+        _manager->DrawAll();
+
+        PressLeftAt(10.0f, 10.0f);
+        // Hidden at once: the next press of the same frame does not reach it
+        PressLeftAt(10.0f, 10.0f);
+
+        EXPECT_EQ(TakeNotes(), "Hit");
+        Frame();
+        EXPECT_EQ(FindNodeBelow(Root(), "Button"), nullptr);
+        EXPECT_EQ(ChildCount(Root(), "Next"), 1u);
+        _manager.Reset();
+        CoreManager::GetRendererManager().SetRenderer({});
+    }
+
+    TEST_F(ScriptSpawnTest, AContactHandlerRemovesTheSensorAndTheBallAndSpawnsABody) {
+        constexpr StringView kBall = R"(<component type="RectComponent" width="40" height="40"/><component type="RigidBodyComponent"/><component type="SphereColliderComponent"/>)";
+        WriteNodeFile("SpawnPebble.xml",
+                      Format(R"(<node contentVersion="{}" name="Pebble"><components><component type="TransformComponent" x="380" y="100"/>{}</components></node>)", kContentVersion, kBall));
+        WriteSpawnScript("zone.luau", R"(
+function S:start()
+    self:on("ActionEvent", function(_, event)
+        if event.action == "Enter" then
+            self:note("entered " .. event.value)
+            self:node(event.value):remove()
+            self:node():remove()
+            self:spawn("nodes/SpawnPebble", "")
+        end
+    end)
+end)");
+        Load(Format(
+            R"(<node name="World"><components><component type="PhysicsWorld2DComponent"/></components></node>{}<node name="Ball"><components><component type="TransformComponent" x="380" y="100"/>{}</components></node>)",
+            ScriptNode(
+                "Zone", "zone.luau",
+                R"(<component type="RectComponent" width="200" height="40"/><component type="RigidBodyComponent" bodyType="Static"/><component type="BoxColliderComponent" sensor="true" enterAction="Enter"/>)",
+                300.0f),
+            kBall));
+        Require(Node("Zone").FindTransform()).SetPosition2D({300.0f, 200.0f});
+
+        for (int i = 0; i < 128 && FindNodeBelow(Root(), "Pebble") == nullptr; ++i) {
+            Frame();
+        }
+
+        EXPECT_EQ(TakeNotes(), "entered Ball");
+        EXPECT_EQ(FindNodeBelow(Root(), "Zone"), nullptr);
+        EXPECT_EQ(FindNodeBelow(Root(), "Ball"), nullptr);
+        const float spawnedAt = Require(Node("Pebble").FindTransform()).GetPosition2D().y;
+        for (int i = 0; i < 16; ++i) {
+            Frame();
+        }
+        EXPECT_GT(Require(Node("Pebble").FindTransform()).GetPosition2D().y, spawnedAt) << "the spawned body falls";
+    }
+
+    TEST_F(ScriptSpawnTest, ARemovalFromAnEventOfAPausedAppLeavesAtTheNextUpdate) {
+        WriteSpawnScript("paused.luau", R"(
+function S:start()
+    self:on("ActionEvent", function()
+        self:node("Board"):remove()
+    end)
+end)");
+        Load(Format("{}{}", ScriptNode("Actor", "paused.luau"), kBoard));
+        Frame();
+        CoreManager::GetPause().SetPaused(true);
+
+        InputEvents::ActionEvent::Emit("Remove"_intern);
+        EXPECT_TRUE(Node("Board").IsPendingRemoval());
+        CoreManager::GetTime().Hold();
+        _manager->UpdateAll();
+
+        EXPECT_EQ(FindNodeBelow(Root(), "Board"), nullptr);
+        CoreManager::GetPause().SetPaused(false);
+    }
+
+    TEST_F(ScriptSpawnTest, AStopOfAPlayLeavesTheEditedSceneAsItWasAndTheNextPlaySpawnsFromZero) {
+        WriteSpawnScript("played.luau", R"(
+function S:start()
+    self:spawn("nodes/SpawnBullet", "")
+    self:spawn("nodes/SpawnBullet", "Board")
+    self:clone("Board/Template", "Board")
+    self:node("Board/Template/Drop"):remove()
+    self:note("spawned")
+end)");
+        Load(Format("{}{}", ScriptNode("Actor", "played.luau"), kBoard));
+        EngineEnvironment::UseSceneManager(_manager);
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        history.Clear();
+        const size_t edited = NodeCount(Root());
+        _session.BeginEditing();
+
+        for (int play = 0; play < 2; ++play) {
+            _session.Play(true);
+            // What one Play spawns: two bullets of two nodes and the template of three
+            Runtime().GetVm().SetLimits(LuauLimits{.spawnedNodes = 7});
+            Frame();
+            EXPECT_EQ(Script("Actor")._error, "") << "play " << play;
+            EXPECT_EQ(TakeNotes(), "spawned");
+            EXPECT_EQ(NodeCount(Root()), edited + 6);
+
+            _session.Stop();
+
+            EXPECT_EQ(NodeCount(Root()), edited);
+            EXPECT_EQ(ChildCount(Node("Board"), "Template"), 1u);
+            EXPECT_EQ(ChildCount(Require(FindNodeBelow(Node("Board"), "Template")), "Drop"), 1u);
+            EXPECT_FALSE(history.IsDirty());
+        }
+        history.Clear();
+    }
+
+    TEST_F(ScriptSpawnTest, ASceneSaveOfARunningAppWritesNoSpawnedNode) {
+        WriteSpawnScript("saved.luau", R"(
+function S:start()
+    self:spawn("nodes/SpawnBullet", "", "SpawnedAtTheRoot")
+    self:clone("Board/Template", "Board", "SpawnedUnderTheBoard")
+    self:note("spawned")
+end)");
+        const Path root = _dir / "root";
+        MakeDirectory(root);
+        MakeDirectory(root / "config");
+        const Path sceneFile = root / "config" / "SceneConfig.xml";
+        WriteFile(sceneFile, Format(R"(<SceneManager contentVersion="{}"><scenes><scene type="Scene" name="Main"><nodes>{}{}{}</nodes></scene></scenes></SceneManager>)", kContentVersion, kLogNode,
+                                    ScriptNode("Actor", "saved.luau"), kBoard));
+        FileSystem files;
+        files.AddContentRoot(root);
+        files.Initialize();
+        ConfigManager configs{files};
+        configs.Initialize();
+        _manager = LoadSceneManager(configs.GetConfig(ConfigNames::scene), MakeFileSystemNodeLoader(files));
+        _manager->Initialize();
+        Scene* const main = _manager->GetSceneByName("Main"_intern);
+        ControlService service;
+        RegisterSceneSaveControl(service, [main] { return main; }, [&configs] { return &configs; });
+        Frame();
+        ASSERT_EQ(TakeNotes(), "spawned");
+
+        const ControlReply reply = CallControlText(service, 1, "scene_save", {});
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const String saved = ReadFile(sceneFile);
+        EXPECT_TRUE(Has(saved, "Template")) << saved.c_str();
+        EXPECT_FALSE(Has(saved, "Spawned")) << saved.c_str();
+        _manager.Reset();
+        service.Shutdown();
+    }
+
+    TEST_F(ScriptSpawnTest, ASteadyFrameAmongSpawnedNodesAllocatesNothing) {
+        constexpr int kSpawned = 300;
+        WriteNodeFile("SpawnMover.xml",
+                      Format(R"(<node contentVersion="{}" name="Mover"><components><component type="TransformComponent"/><component type="ScriptComponent" script="{}"/></components></node>)",
+                             kContentVersion, VirtualPath("mover.luau")));
+        WriteSpawnScript("mover.luau", R"(
+function S:start() self.body = self:component("TransformComponent") end
+function S:update(dt) self.body.x = self.body.x + dt end)");
+        WriteSpawnScript("filler.luau", Format(R"(
+function S:start()
+    self:spawn("nodes/SpawnMover", "")
+    for _ = 1, {} do self:spawn("nodes/SpawnBullet", "") end
+end)",
+                                               kSpawned));
+        Load(ScriptNode("Actor", "filler.luau"));
+        for (int i = 0; i < 3; ++i) {
+            Frame();
+        }
+        ASSERT_EQ(Script("Actor")._error, "");
+        ASSERT_EQ(ChildCount(Root(), "Bullet"), static_cast<size_t>(kSpawned));
+        const float moved = SceneXOf(&Node("Mover"));
+
+        ExpectNoAllocations([this] { Frame(); });
+
+        EXPECT_GT(SceneXOf(&Node("Mover")), moved);
     }
 
 }  // namespace BECore::Tests
