@@ -33,6 +33,27 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. A tree is a list of it
 </element>
 ```
 
+## In HTML
+
+```html
+<div id="Assets" data-widget="tree" data-bind="assets" data-select="assetSel" data-select-action="PickAsset" data-multi data-rename-action="RenameAsset" data-indent="24">
+  <div id="Row">
+    <img src="{.icon}">
+    <div id="Caption"><span>{.name}</span><input data-bind="assetName" hidden></div>
+    <span>{.badge}</span>
+  </div>
+</div>
+```
+
+It compiles to the XML above (the rules of the front-end: `ui-web.md`):
+
+- `data-select` is `selectionBind`, `data-select-action` `selectAction`, `data-rename-action` `renameAction`, `data-indent` `indent`; `data-multi` is `multiSelect` unless it says `false`.
+- The computed `color` of the tree, an inherited one too, is `arrowColor`, as CSS paints a disclosure marker with the text's colour.
+- `:hover`, `:active`, `:disabled` and `:checked` of the row template are its four fills; `:checked` is the chosen row.
+- `gap`, `padding` (both with `display: flex`), `-be-scroll-bar`, `-be-scroll-snap` and `-be-thumb-color` are a list's. What asks for anything but one column that scrolls down (`flex-direction: row`, `flex-wrap`, `align-items`, `overflow-x` alone) is reported.
+- A row template that is a text, a picture or a control of its own is reported: only the children of a row are indented.
+- `data-action` of a row template is not read (it is reported): the click of a tree is its choice. A `UIInputClicker` on the row template is written in XML only.
+
 ## Nodes and rows
 
 - **A node is its key**, a `PoolString`; the empty key is the root, which has no row. The rows are the root's children and, depth first, the children of every expanded node.

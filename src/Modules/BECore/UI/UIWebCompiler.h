@@ -29,6 +29,7 @@ namespace BECore {
      * | any element with `data-widget="pages"` | `UIPages` (`data-bind`; each child is a page and its `id` is the value that shows it) |
      * | any element with `data-widget="list"` | `UIListView` (`ui-virtual-list.md`): `data-bind`; its one element child is the item template |
      * | any element with `data-widget="table"` | `UITable` (`ui-table.md`): `data-bind`, `data-sort`, `data-sort-action`, `data-select`; holds a header row and a row template |
+     * | any element with `data-widget="tree"` | `UITreeView` (`ui-tree-view.md`, "In HTML"); its one plain element child is the row template |
      * | a header cell of a table | also a `UITableColumnComponent` (`data-sort-key`, `data-resizable="false"`) |
      * | the row template of a table with `data-action` | also a `UIInputClicker` (`data-value`; `$index` picks the row) |
      * | any element with `data-widget="windows"` | `UIWindowLayer` (`ui-windows.md`), stretched unless placed: each child is a window, by its `id`; `-be-dim-color`, `data-dim-time`, `data-preview` |
@@ -45,9 +46,8 @@ namespace BECore {
      * UIElementOverride can. The engine-only `-be-track-color`, `-be-fill-color` and `-be-thumb-color` set `trackColor`, `fillColor` and `thumbColor` of the three widgets (the last of a scroll view
      * too), `-be-icon-color` the `tint` of the icon of a button (a toggle's `trackColor` and `thumbColor` that the author left out are written from its text colour, as the migration step does,
      * because the switch cannot see the caption); the states of the widgets are derived, so a state rule on them is reported. `:hover`, `:active`, `:disabled` and `:checked` on a button, a header
-     * cell of a table or a row template with an action set its four fills (`hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`); an `input` takes the first three. `caret-color`,
-     * `-be-placeholder-color`, `-be-selection-color` and
-     * `-be-focus-color` are the colors of its component.
+     * cell of a table, a row template of a table with an action or of a tree set its four fills (`hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`); an `input` takes the first three.
+     * `caret-color`, `-be-placeholder-color`, `-be-selection-color` and `-be-focus-color` are the colors of its component.
      *
      * The box (`UIBoxStyle`): `border-radius` and its longhands, `border` / `border-width` / `border-color` / `border-style` (a border is drawn inside the rect and is not layout), `linear-gradient()`
      * of two colors in `background` or `background-image` (a `url()` beside it is the sprite drawn over it), `box-shadow` of one layer (the shadow) or two (the first is the glow, the second the
