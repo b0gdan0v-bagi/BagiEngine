@@ -66,6 +66,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 `Scene::Draw()` runs the 3D (`Spatial/CLAUDE.md`), then `SceneDrawSystem` over the scene's `SceneDrawList`, rebuilt only when stale. It draws the quad and the sprite from their fields, any other component through `IComponent::OnDraw()`.
 
+- A quad of `shape` `Ellipse` is geometry (`SceneEllipseMesh`) built through `GetWorld2D()`, so every transform takes one path; culling and picking still take the box.
 - A quad or sprite whose box cannot reach the render output is culled; `OnDraw()` is never culled.
 - A lower layer is drawn first (negative = background). On one layer: scene order, parent before children, later siblings on top. A child does not inherit its parent's layer.
 - **Draw groups** (`SortingGroupComponent`): the subtree is one block at the node's own layer and scene order. In it: the node, then those below by layer (a negative one is a shadow pass under its layer 0), `SetDrawKey()` of the group's child they hang from, scene order. Groups nest.
