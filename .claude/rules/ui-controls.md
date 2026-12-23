@@ -107,6 +107,7 @@ A button is no class but a set of components on one `UIElement` (`<components><c
 | `UIBadgeComponent` | `bind`, `kind` (`Dot`, `Count`), `color`, `textColor`, `size`, `offsetX`, `offsetY` | a dot or a count over its element and the subtree, counted from the variables under `bind` (`ui-tabs-badges.md`, "Badges") |
 | `UICounterComponent` | `bind`, `duration` | the `UITextComponent` beside it shows the number of the variable and rolls to a new one (`ui-tabs-badges.md`, "Counters") |
 | `UITextFieldComponent` | `bind`, `action`, `placeholder`, `maxLength`, `filter`, `allowed`, font and colours | a line a person types into; the one control that writes its bound variable (`ui-text-field.md`) |
+| `UITableColumnComponent` | `sortKey`, `resizable` | on a header cell of a `UITable`: a click asks for a sort, a triangle shows its direction (`ui-table.md`) |
 
 - **One component of each type per element:** `GetComponent<T>()` is the first, `AddComponent<T>()` returns the existing one, a second in a file is logged and dropped.
 - **Order:** the element draws its box, then its components in list order, then its children, then what a component draws over the subtree (`DrawOverSubtree`: a badge). `OnClick` / `OnPress` / `OnDrag` and `CheckContent` reach the components with the owner as the argument; a subclass that overrides them is unchanged. A component that uses a drag of one direction says so with `ClaimsDrag`, else a scroll view around it takes it (`ui-scroll.md`). One that keeps state about what its owner shows drops it in `OnRecycled` (`ui-virtual-list.md`).

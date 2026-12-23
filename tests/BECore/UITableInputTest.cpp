@@ -1,6 +1,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Time/Time.h>
+#include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UITable.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/Require.h>
@@ -24,23 +25,25 @@ namespace BECore::Tests {
         constexpr float kMaxAcross = kColumns - kWidth;
         constexpr float kMaxDown = static_cast<float>(kRows) * kRow - (kHeight - kHeader);
 
-        // "Table" at (0, 0, 200 x 300): a header of three columns of 150 over rows of 100, a button in the first and in the last cell of a row
+        // "Table" at (0, 0, 200 x 300): a header of three columns of 150 over rows of 100, a button in the first and in the last cell of a row. A click on a row picks it; the first and the last
+        // column sort
         constexpr const char* kSceneXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
     <node name="Hud" layer="10"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
         <elements>
-          <element type="UITable" name="Table" bind="tableRows" x="0" y="0" width="200" height="300" scrollBar="Always" scrollAxis="Vertical" snap="Start">
+          <element type="UITable" name="Table" bind="tableRows" sortBind="tableSort" sortAction="SortRows" selectionBind="tableRow" x="0" y="0" width="200" height="300" scrollBar="Always" scrollAxis="Vertical" snap="Start">
             <children>
               <element type="UIElement" name="Header" height="50">
                 <children>
-                  <element type="UIElement" name="a" width="150"/>
-                  <element type="UIElement" name="b" width="150"/>
-                  <element type="UIElement" name="c" width="150"/>
+                  <element type="UIElement" name="a" width="150"><components><component type="UITableColumnComponent" sortKey="a"/></components></element>
+                  <element type="UIElement" name="b" width="150"><components><component type="UITableColumnComponent"/></components></element>
+                  <element type="UIElement" name="c" width="150"><components><component type="UITableColumnComponent" sortKey="c" resizable="false"/></components></element>
                 </children>
               </element>
               <element type="UIElement" name="Row" height="100">
+                <components><component type="UIInputClicker" action="Pick" value="$index"/></components>
                 <children>
                   <element type="UIElement" name="First"><components><component type="UIInputClicker" action="First" value="$index"/></components></element>
                   <element type="UIElement" name="Second" color="40,40,40,255"/>
@@ -115,6 +118,25 @@ namespace BECore::Tests {
         static void Click(float x, float y) {
             Input().DispatchMouseButtonDown(Button(x, y, true));
             Input().DispatchMouseButtonUp(Button(x, y, false));
+        }
+
+        /// The click on the header cell @p column, scrolled into view
+        void ClickHeader(size_t column) {
+            const Rect& cell = Header().children[column]->rect;
+            Click(std::clamp(cell.x + cell.w * 0.5f, 0.0f, kWidth - 1.0f), cell.y + cell.h * 0.5f);
+        }
+
+        void SetSort(const char* value) {
+            CoreManager::GetUIVars().Set("tableSort"_intern, value);
+            Frame();
+        }
+
+        /// How many of the draws of the last frame are a filled rect within @p area that is narrower than it: what an arrow is made of
+        size_t ArrowStrips(const Rect& area) const {
+            return static_cast<size_t>(std::count_if(_renderer->calls.begin(), _renderer->calls.end(), [&area](const DrawCall& call) {
+                return call.kind == DrawKind::Rect && call.rect.w < area.w * 0.5f && call.rect.h < area.h * 0.5f && call.rect.x >= area.x && call.rect.x + call.rect.w <= area.x + area.w &&
+                       call.rect.y >= area.y && call.rect.y + call.rect.h <= area.y + area.h;
+            }));
         }
 
         /// The header is where the columns of the rows are, and at the top of the table
@@ -196,6 +218,102 @@ namespace BECore::Tests {
         EXPECT_EQ(log.LastValue(), "0"_intern);
 
         EXPECT_TRUE(_canvas->GetLayout().VisibleRect(*Row(0).children[0]).IsEmpty()) << "the first column is scrolled out";
+    }
+
+    TEST_F(UITableInputTest, AClickOnASortableHeaderAsksForTheOtherWayOfWhatTheVariableSays) {
+        ActionLog log;
+        ClickHeader(0);
+        ASSERT_EQ(log.Total(), 1u);
+        EXPECT_EQ(log.LastAction(), "SortRows"_intern);
+        EXPECT_EQ(log.LastValue(), "a"_intern);
+        ClickHeader(0);
+        EXPECT_EQ(log.LastValue(), "a"_intern) << "the table sorts nothing: the variable says how the rows are";
+
+        SetSort("a");
+        ClickHeader(0);
+        EXPECT_EQ(log.LastValue(), "-a"_intern);
+        SetSort("-a");
+        ClickHeader(0);
+        EXPECT_EQ(log.LastValue(), "a"_intern);
+
+        const size_t asked = log.Total();
+        ClickHeader(1);  // no sort key
+        EXPECT_EQ(log.Total(), asked);
+    }
+
+    TEST_F(UITableInputTest, TheHeaderCellOfTheSortedColumnIsSelectedAndDrawsItsDirection) {
+        const Rect cell = Header().children[0]->rect;
+        EXPECT_FALSE(Header().children[0]->selected);
+        EXPECT_EQ(ArrowStrips(cell), 0u);
+
+        for (const char* sort : {"a", "-a"}) {
+            SCOPED_TRACE(sort);
+            SetSort(sort);
+            EXPECT_TRUE(Header().children[0]->selected);
+            EXPECT_FALSE(Header().children[2]->selected);
+            EXPECT_EQ(ArrowStrips(cell), static_cast<size_t>(UIDropdown::kArrowRows));
+        }
+
+        SetSort("c");
+        EXPECT_FALSE(Header().children[0]->selected);
+        EXPECT_TRUE(Header().children[2]->selected);
+    }
+
+    TEST_F(UITableInputTest, TheRowOfTheVariableIsSelectedThroughRecycling) {
+        ActionLog log;
+        Click(175.0f, kHeader + kRow * 1.5f);  // the second cell, which takes no click of its own
+        ASSERT_EQ(log.Total(), 1u);
+        EXPECT_EQ(log.LastAction(), "Pick"_intern);
+        EXPECT_EQ(log.LastValue(), "1"_intern);
+        Click(50.0f, kHeader + kRow * 0.5f);  // the button of the first cell, not the row under it
+        ASSERT_EQ(log.Total(), 2u);
+        EXPECT_EQ(log.LastAction(), "First"_intern);
+
+        const auto selected = [this] {
+            Vector<uint32_t> indexes;
+            for (size_t k = 0; k < Body().GetShownChildren().size(); ++k) {
+                if (Row(k).selected) {
+                    indexes.push_back(Body().GetFirstShown() + static_cast<uint32_t>(k));
+                }
+            }
+            return indexes;
+        };
+        EXPECT_TRUE(selected().empty());
+
+        CoreManager::GetUIVars().Set("tableRow"_intern, 41);
+        for (const size_t top : {size_t{40}, size_t{0}, size_t{41}}) {
+            SCOPED_TRACE(top);
+            Table().ScrollToItem(top);
+            Frame();
+            EXPECT_EQ(selected(), top == 0 ? Vector<uint32_t>{} : Vector<uint32_t>{41});
+        }
+    }
+
+    namespace {
+
+        /// Gives rows with no `bind` of the table
+        class CountSource : public UIListSource {
+        public:
+            [[nodiscard]] uint32_t GetCount() const override {
+                return 5;
+            }
+            [[nodiscard]] uint64_t GetVersion() const override {
+                return 0;
+            }
+            void BindItem(uint32_t /*index*/, UIElement& /*item*/) override {}
+        };
+
+    }  // namespace
+
+    TEST_F(UITableInputTest, TheRowsOfASourceAreSelectedByTheSameVariable) {
+        Table().bind = {};
+        Table().SetSource(New<CountSource>());
+        _canvas->Invalidate();
+        CoreManager::GetUIVars().Set("tableRow"_intern, 1);
+        Frame();
+
+        EXPECT_FALSE(Row(0).selected);
+        EXPECT_TRUE(Row(1).selected);
     }
 
     TEST_F(UITableInputTest, ScrollToItemBringsARowUp) {

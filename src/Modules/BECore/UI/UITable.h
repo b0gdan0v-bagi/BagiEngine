@@ -13,6 +13,9 @@ namespace BECore {
      *
      * As a scroll view it moves header and body sideways, over columns wider than itself, and the body alone scrolls the rows, so the header stays on top. `ScrollToItem` brings a row up.
      * `scrollAxis` and `snap` are the table's own, whatever a file says; `scrollBar` and `thumbColor` are those of both bars.
+     *
+     * A click on a header cell with a `UITableColumnComponent` asks for a sort (`sortAction`), and the table marks as `selected` the header cell that `sortBind` names and the row that
+     * `selectionBind` names. It changes neither variable and sorts nothing.
      */
     class UITable : public UIScrollView {
         BE_CLASS(UITable)
@@ -22,7 +25,15 @@ namespace BECore {
         UITable();
         ~UITable() override = default;
 
-        BE_REFLECT_FIELD PoolString bind;  ///< `UIListView::bind` of the rows
+        BE_REFLECT_FIELD PoolString bind;           ///< `UIListView::bind` of the rows
+        BE_REFLECT_FIELD PoolString sortBind;       ///< the variable that says how the rows are sorted: a column's `sortKey`, with `-` in front for descending
+        BE_REFLECT_FIELD PoolString sortAction;     ///< emitted by a click on a sortable header cell, with the value `sortBind` is to take
+        BE_REFLECT_FIELD PoolString selectionBind;  ///< the variable that holds the index of the chosen row
+
+        void DrawSelf(IRenderer& renderer) override;
+
+        /// Sets `selected` of the sortable header cells and of the shown rows from the variables. The draw does it; a reader of the flags that draws nothing calls it first
+        void SyncState();
 
         [[nodiscard]] UITable* AsTable() override {
             return this;

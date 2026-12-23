@@ -1,9 +1,12 @@
 #include "UITable.h"
 
 #include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/UI/UIChoice.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UILayout.h>
+#include <BECore/UI/UITableColumnComponent.h>
 #include <BECore/UI/UITreeLayout.h>
+#include <BECore/UI/UIValueText.h>
 #include <Generated/UITable.gen.hpp>
 
 namespace BECore {
@@ -33,6 +36,29 @@ namespace BECore {
         _parts.push_back(_body);
     }
 
+    void UITable::DrawSelf(IRenderer& renderer) {
+        UIElement::DrawSelf(renderer);
+        SyncState();  // before the draw list reaches the header cells and the rows
+    }
+
+    void UITable::SyncState() {
+        if (const UIElement* header = GetHeader()) {
+            for (const auto& cell : header->children) {
+                if (const auto* column = cell->GetComponent<UITableColumnComponent>(); column && !column->sortKey.Empty()) {
+                    cell->selected = column->GetSort() != UITableSort::None;
+                }
+            }
+        }
+        if (selectionBind.Empty()) {
+            return;  // whoever fills the rows says which is selected
+        }
+        const Optional<double> chosen = UIText::ParseFiniteDouble(UIChoice::GetBoundValue(selectionBind));
+        const Span<const IntrusivePtr<UIElement>> rows = _body->GetShownChildren();
+        for (size_t i = 0; i < rows.size(); ++i) {
+            rows[i]->selected = chosen && *chosen == static_cast<double>(_body->GetFirstShown() + i);
+        }
+    }
+
     void UITable::LayoutParts(const Rect& contentBounds, const Rect& fullBounds) {
         BE_PROFILE_SCOPE("UITable::LayoutParts");
         SyncParts();
@@ -42,6 +68,13 @@ namespace BECore {
         snap = UIScrollSnap::None;
 
         UIElement* header = GetHeader();
+        if (header) {
+            for (const auto& cell : header->children) {
+                if (auto* column = cell->GetComponent<UITableColumnComponent>()) {
+                    column->Connect(sortAction, sortBind);
+                }
+            }
+        }
         const float headerHeight = MeasureHeader();
         _columnsExtent = PlaceColumns();
         const float width = std::max(rect.w, _columnsExtent);

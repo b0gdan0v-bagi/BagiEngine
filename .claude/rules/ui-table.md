@@ -44,6 +44,15 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`; the rows are a virtual
 - **The table places the direct children of the header row and of each row**, whatever their `layout`: a cell gets its column's place and width and the row's height. Inside a cell layout works as everywhere. `padding` of the table, the header row and the row template moves no column.
 - The header row's height is its own `height`, a row's that of the template; the width of both is the table's, or that of the columns where they are wider.
 
+## Sort and selection
+
+The table holds neither: **it asks and shows, the app sorts and writes the variable** (`UI/CLAUDE.md`, widgets own no app state).
+
+- A header cell with `<component type="UITableColumnComponent" sortKey="score"/>` and a table with `sortAction`: a click emits `ActionEvent(sortAction, "score")`, or `"-score"` when the variable `sortBind` already says `score`. The app (or through it its `UIListSource`, whose version then moves) sorts and sets the variable.
+- The header cell whose key the variable names, `-` or not, is `selected` and draws a triangle at its right, up for ascending; leave room for it beside a right-aligned caption.
+- The row whose index equals the variable `selectionBind` is `selected`, also for a table that has a source and no `bind`. A click selects nothing by itself: give the row template a `UIInputClicker` with `value="$index"` and set the variable when its action comes. A button in a cell takes its own click, not the row's. With no `selectionBind` the table leaves `selected` of the rows alone.
+- The draw writes both marks (`UITable::SyncState`), so a variable set by code shows at the next frame with no `Invalidate()`.
+
 ## Scrolling
 
 - **Two views, one in the other.** The table is a horizontal view over the header row and the body, the body a vertical view over the rows. So a sideways drag, wheel or thumb moves header and rows together, a vertical one the rows alone, and the header stays on top with nothing that pins it (`ui-scroll.md`, "Pointer and wheel", picks the view; on the header, which only the table holds, a vertical wheel turns the columns).
