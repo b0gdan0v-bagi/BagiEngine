@@ -202,6 +202,8 @@ TEXTS: dict[str, Text] = {
         "Runs frames. The app runs between calls unless editor_command play.pause holds it.",
         {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
     ),
+    "state_dump": Text("Saves the playing app's moment to a file.", {"path": "ends in .state.xml"}),
+    "state_load": Text("Returns the app to a state_dump file."),
     "status": Text("Clock, playState, runMode, window and log counts."),
     "screenshot": Text("Picture of the editor window.", {"max_size": "longer side, default 1024"}),
     "audio_state": Text("Recent sounds, music and levels of the app."),

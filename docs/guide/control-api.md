@@ -122,6 +122,28 @@ python3 docs/guide/scripts/drive_the_demo.py
 
 The app's path is its first argument and defaults to `build/macos-debug/bin/BagiDemo`.
 
+## Save the moment and return to it
+
+When you want to try something several times from the same point, save the moment of the running app and load it again. `state_dump` writes it to a file whose name ends in `.state.xml`, and `state_load` puts the app back:
+
+<!-- source: docs/guide/scripts/return_to_a_moment.py -->
+```python
+            saved = session.call("state_dump", {"path": moment})
+            frame = session.call("status")["frame"]
+            for row in saved["unsaved"]:
+                print(f"not saved: {row['what']} ({row['why']})")
+...
+            session.call("scene_set", {**TITLE, "value": "Changed"})
+            session.step(30, FRAME_SECONDS)
+            session.call("state_load", {"path": moment})
+            assert session.call("scene_get", TITLE)["value"] == title
+            assert session.call("status")["frame"] == frame
+```
+
+The file holds the scenes with the nodes made while the app runs, the clock, the UI variables and the windows. It does not hold everything, and both answers list what is missing under `unsaved`: physics velocities, the state of scripts and random generators among them. Look at that list before you trust a return to a moment.
+
+A dump is not a save of the player's game. Only the build and the app that wrote a file read it, and a file that cannot be taken whole is refused with a sentence that says why, the app left as it was. In the editor you can dump and load only while the app plays.
+
 ## An app you started by hand
 
 You can also talk to an app that is already running. Start the demo with the control port:
@@ -280,6 +302,6 @@ The tools mirror the session's calls: `launch_app`, `step`, `screenshot`, `scene
 
 ## What you did
 
-You started the demo from a script on a clock that stands still, read and changed a node's text, saw the app refuse a write and read why, pressed a button, took a picture and closed the app in a `finally`. You connected to an app started by hand and saw why its clock makes it less repeatable. You recorded the session as a scenario, gave it a reference picture, played it green and then red, and read the two pictures a failure leaves.
+You started the demo from a script on a clock that stands still, read and changed a node's text, saw the app refuse a write and read why, pressed a button, took a picture, saved a moment and returned to it, and closed the app in a `finally`. You connected to an app started by hand and saw why its clock makes it less repeatable. You recorded the session as a scenario, gave it a reference picture, played it green and then red, and read the two pictures a failure leaves.
 
 Next: [Test an app](test-an-app.md), the same calls as a test of your own app.

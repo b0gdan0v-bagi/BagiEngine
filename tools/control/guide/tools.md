@@ -313,6 +313,24 @@ The unsaved changes of the editor panels, and the kind of app: `{anyDirty, docum
 - `appType` is the type of the active app: `ProjectGame` is a data-only app, any other a C++ app (topic `start`, recipe "Which app is open"). Left out when no app is active, which is the editing mode: it is there while the app plays.
 - An app in the Play run mode is an error.
 
+## state_dump
+<!-- keywords: state_dump, save moment, running state, state file -->
+
+Writes the moment of the playing app to a file: `{app, path, unsaved: [{what, why}]}`. It saves no scene and changes nothing.
+
+- The file holds the scenes with the nodes made while playing, the clock, the UI variables and the windows. `unsaved` names what it does not hold, such as physics velocities and script state: none of it comes back.
+- `path` is a file on the editor's machine ending in `.state.xml`, in a folder that exists; an existing file is replaced.
+- Errors: `not_playing`, `no_active_app`, `invalid_params`, `dump_failed`.
+
+## state_load
+<!-- keywords: state_load, load moment, return to moment, state file -->
+
+Loads a file of `state_dump` over the playing app, which goes on from that moment: `{app, unsaved}`. stop() still brings the scenes back as they were at play.
+
+- The nodes are made anew with new ids: list them again with scene_tree.
+- Only the build and the app that wrote a dump read it. A refused file leaves the app as it was.
+- Errors: `not_playing`, `no_active_app`, `invalid_params`, `dump_version`, `dump_invalid`, `dump_failed`.
+
 ## script_list
 <!-- keywords: script_list, scripts, list scripts, luau files -->
 

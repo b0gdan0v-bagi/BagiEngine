@@ -103,12 +103,14 @@ JOB_TOOLS = ("job_status", "job_cancel", "job_list")
 # with `asset_open` by the Asset Inspector widget): none is a scene edit, so none writes the scene or ends a group. Editor-only: the gateway serves no such method
 ASSET_TOOLS = ("asset_list", "asset_import", "asset_delete", "model_check")
 
-# Playing, looking at the app and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
+# Playing, saving and loading a moment of it, looking at the app and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
 # `set_time_scale`, `record_*` or `log_subscribe`: nothing here is safe to hand to an agent without a stop rule or a stream the MCP does not have
 EDITOR_RUN_TOOLS = (
     "play",
     "stop",
     "step",
+    "state_dump",
+    "state_load",
     "status",
     "screenshot",
     "audio_state",
@@ -128,8 +130,8 @@ EDITOR_RUN_TOOLS = (
     "log_since",
 )
 
-# What ends an open edit group of the editor's own chat: a Play commits it, and a command may do the same or move the history
-NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "editor_command")
+# What ends an open edit group of the editor's own chat: a Play commits it, a load of a dump drops the edits of the run, and a command may do either
+NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "state_load", "editor_command")
 
 # What a client of the remote gateway gets: no art tool (the art service of the editor's machine), no file tool, which opens a file on the gateway's own disk
 # at a path the other end names, and no script tool: nothing at the other end of a network writes the editor's code

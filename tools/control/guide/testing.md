@@ -24,6 +24,10 @@ batch makes many calls in one request. run_until runs frames until a condition h
 
 log_mark() before a run, log_since(mark) after it: a clean run is `errors: 0` and `dropped: 0`. status() has the totals, app_log() the program's last lines when it fails. script_log() holds what scripts printed and their errors; log_since keeps warnings and errors only.
 
+## Return to a moment
+
+state_dump(path) writes the moment of the running app to a file ending in `.state.xml`: the scenes with the nodes made while playing, the clock, the UI variables and the windows. state_load(path) puts the running app back to it and the app goes on from there: dump ahead of what you want to try more than once, and load before each try. The `unsaved` rows of both answers name what does not come back, such as physics velocities and script state, so check what you depend on after a load. Only the build and the app that wrote a dump read it.
+
 ## Keep a bug as a test
 
 record_start(path) right after launch_app (or `record` of launch_app) and record_stop() at the end: the file replays from a fresh start of the app. image_diff compares two pictures, a file or the word `screen`.
