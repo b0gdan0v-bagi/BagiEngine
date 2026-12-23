@@ -28,6 +28,8 @@
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISegmented.h>
 #include <BECore/UI/UISliderComponent.h>
+#include <BECore/UI/UITable.h>
+#include <BECore/UI/UITableColumnComponent.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UITextFieldComponent.h>
 #include <BECore/UI/UIToggleComponent.h>
@@ -244,6 +246,77 @@ namespace BECore {
             return answer;
         }
 
+        /// The words of `sort`
+        struct SortNames {
+            static constexpr auto ascending = "asc"_intern;
+            static constexpr auto descending = "desc"_intern;
+        };
+
+        UITableAnswer BuildTable(const UITable& table) {
+            UITableAnswer answer;
+            const UIElement* header = table.GetHeader();
+            if (header == nullptr) {
+                return answer;
+            }
+            answer.columns.reserve(header->children.size());
+            for (size_t i = 0; i < header->children.size(); ++i) {
+                const auto& cell = header->children[i];
+                UITableColumnAnswer column;
+                column.name = cell->name;
+                column.width = table.GetColumnWidthAt(i);
+                if (const auto* component = cell->GetComponent<UITableColumnComponent>()) {
+                    column.resizable = component->resizable && !cell->IsDisabled();
+                    if (!component->sortKey.Empty()) {
+                        column.sortKey = component->sortKey;
+                    }
+                    if (const UITableSort sort = component->GetSort(); sort != UITableSort::None) {
+                        column.sort = sort == UITableSort::Ascending ? PoolString(SortNames::ascending) : PoolString(SortNames::descending);
+                    }
+                }
+                answer.columns.push_back(std::move(column));
+            }
+            return answer;
+        }
+
+        /// Says of each cell of @p row, described in @p out, which column of @p header it stands in
+        void MarkColumns(const UIElement& header, const UIElement& row, UITreeElement& out) {
+            const size_t count = std::min({header.children.size(), row.children.size(), out.children.size()});
+            for (size_t i = 0; i < count; ++i) {
+                out.children[i].column = header.children[i]->name;
+            }
+        }
+
+        /// What only the table knows of the header cells and the rows: the columns of their cells and what it marks as `selected`, for elements with no clicker too. @p out describes the table,
+        /// as deep as the cap let it go
+        void MarkTableParts(const UITable& table, UITreeElement& out) {
+            const UIElement* header = table.GetHeader();
+            if (header == nullptr) {
+                return;
+            }
+            const auto parts = table.GetShownChildren();
+            for (size_t i = 0; i < std::min(parts.size(), out.children.size()); ++i) {
+                const UIElement& part = *parts[i];
+                UITreeElement& described = out.children[i];
+                if (&part == header) {
+                    MarkColumns(*header, *header, described);
+                    for (size_t k = 0; k < std::min(header->children.size(), described.children.size()); ++k) {
+                        const UIElement& cell = *header->children[k];
+                        if (const auto* column = cell.GetComponent<UITableColumnComponent>(); column != nullptr && !column->sortKey.Empty()) {
+                            described.children[k].selected = cell.selected;
+                        }
+                    }
+                    continue;
+                }
+                const auto rows = part.GetShownChildren();
+                for (size_t k = 0; k < std::min(rows.size(), described.children.size()); ++k) {
+                    MarkColumns(*header, *rows[k], described.children[k]);
+                    if (!table.selectionBind.Empty()) {
+                        described.children[k].selected = rows[k]->selected;
+                    }
+                }
+            }
+        }
+
         /// Fills @p out from @p element and its subtree; @p depth is 1 for an element of the canvas, @p focused the element of the canvas that is typed into, @p cut the clip of the scroll
         /// views the element is in (UICanvasLayout::CutBelow)
         void BuildElement(UIElement& element, const UICanvasResolved* resolved, const UIElement* focused, const Optional<Rect>& cut, size_t depth, UITreeElement& out) {
@@ -332,6 +405,15 @@ namespace BECore {
             if (list != nullptr) {
                 out.list = BuildList(*list);
             }
+            UITable* table = element.AsTable();
+            if (table != nullptr) {
+                if (resolved == nullptr) {
+                    table->SyncParts();  // no layout has made the header row and the rows its shown children yet
+                }
+                // Like the group: the header cells and the rows take `selected` at the draw, apply it now
+                table->SyncState();
+                out.table = BuildTable(*table);
+            }
             const auto shown = element.GetShownChildren();
             if (depth >= kMaxElementDepth) {
                 if (!shown.empty()) {
@@ -347,6 +429,9 @@ namespace BECore {
                     out.children.back().index = list->GetFirstShown() + static_cast<uint32_t>(i);
                 }
                 BuildElement(*shown[i], resolved, focused, below, depth + 1, out.children.back());
+            }
+            if (table != nullptr) {
+                MarkTableParts(*table, out);
             }
         }
 
@@ -478,13 +563,19 @@ namespace BECore {
             }
         }
 
-        /// The lists on the screen, @p root or below it, whose item template holds an element named @p searched
-        void CollectListsNaming(UIElement& root, PoolString searched, Vector<UIListView*>& out) {
+        /// The name a message tells an element under @p parent by: the rows of a table are a view with no name of its own, so they go by the table's
+        PoolString ToldName(const UIElement& element, UIElement* parent) {
+            UITable* table = parent != nullptr ? parent->AsTable() : nullptr;
+            return table != nullptr && &element != table->GetHeader() ? table->name : element.name;
+        }
+
+        /// The lists on the screen, @p root (under @p parent) or below it, whose item template holds an element named @p searched, each with its told name
+        void CollectListsNaming(UIElement& root, UIElement* parent, PoolString searched, Vector<Pair<UIListView*, PoolString>>& out) {
             if (UIListView* list = root.AsListView(); list != nullptr && !list->children.empty() && list->children.front()->FindByName(searched) != nullptr) {
-                out.push_back(list);
+                out.push_back({list, ToldName(root, parent)});
             }
             for (const auto& child : root.GetShownChildren()) {
-                CollectListsNaming(*child, searched, out);
+                CollectListsNaming(*child, &root, searched, out);
             }
         }
 
@@ -564,11 +655,11 @@ namespace BECore {
             return {std::clamp(x, left, std::max(left, visible.x + visible.w - kEdgeInset)), visible.y + visible.h * kHalf};
         }
 
-        /// The scroll view to turn the wheel over so that @p path's last element, which none of it shows, comes into view: the innermost view that shows itself and whose axis the element lies
-        /// past it along, else the innermost that shows itself. @p path is from the root down; null when no view is in it
-        const UIScrollView* FindViewToScroll(const UICanvasLayout& layout, const Vector<IntrusivePtr<UIElement>>& path) {
+        /// The told name of the scroll view to turn the wheel over so that @p path's last element, which none of it shows, comes into view: the innermost view that shows itself and whose axis the
+        /// element lies past it along, else the innermost that shows itself. @p path is from the root down; empty when no view is in it
+        PoolString FindViewToScroll(const UICanvasLayout& layout, const Vector<IntrusivePtr<UIElement>>& path) {
             const Rect& rect = path.back()->rect;
-            const UIScrollView* shown = nullptr;
+            Optional<PoolString> shown;
             for (size_t i = path.size() - 1; i-- > 0;) {
                 const UIScrollView* view = path[i]->AsScrollView();
                 const Rect visible = view != nullptr ? layout.VisibleRect(*view) : Rect{};
@@ -578,29 +669,31 @@ namespace BECore {
                 const bool past =
                     view->scrollAxis == UIScrollAxis::Vertical ? rect.y >= visible.y + visible.h || rect.y + rect.h <= visible.y : rect.x >= visible.x + visible.w || rect.x + rect.w <= visible.x;
                 if (past) {
-                    return view;
+                    return ToldName(*path[i], i > 0 ? path[i - 1].Get() : nullptr);
                 }
-                shown = shown != nullptr ? shown : view;
+                if (!shown) {
+                    shown = ToldName(*path[i], i > 0 ? path[i - 1].Get() : nullptr);
+                }
             }
-            return shown;
+            return shown.value_or(PoolString{});
         }
 
-        /// The view of @p path whose shown bar a press at (@p x, @p y) would take, null for none; the outermost wins, as for a pointer
-        const UIScrollView* FindBarAt(const Vector<IntrusivePtr<UIElement>>& path, float x, float y) {
-            for (const auto& element : path) {
-                const UIScrollView* view = element->AsScrollView();
+        /// The told name of the view of @p path whose shown bar a press at (@p x, @p y) would take, nothing for none; the outermost wins, as for a pointer
+        Optional<PoolString> FindBarAt(const Vector<IntrusivePtr<UIElement>>& path, float x, float y) {
+            for (size_t i = 0; i < path.size(); ++i) {
+                const UIScrollView* view = path[i]->AsScrollView();
                 if (view != nullptr && view->TakesScroll() && view->IsOnThumbStrip(x, y)) {
-                    return view;
+                    return ToldName(*path[i], i > 0 ? path[i - 1].Get() : nullptr);
                 }
             }
-            return nullptr;
+            return {};
         }
 
         /// The elements named @p name inside item @p index of the lists of @p entry. A list that has the item and does not show it is the miss of @p target, unless one was found already
         void CollectNamedInItems(const CanvasEntry& entry, PoolString name, uint32_t index, Vector<UIElement*>& named, ClickTarget& target, bool& anyNamed) {
-            Vector<UIListView*> lists;
-            CollectListsNaming(*entry.canvas->GetLayout().root, name, lists);
-            for (const UIListView* list : lists) {
+            Vector<Pair<UIListView*, PoolString>> lists;
+            CollectListsNaming(*entry.canvas->GetLayout().root, nullptr, name, lists);
+            for (const auto& [list, listName] : lists) {
                 if (UIElement* item = FindShownItem(*list, index)) {
                     CollectNamed(*item, name, named);
                     continue;
@@ -617,7 +710,7 @@ namespace BECore {
                 }
                 anyNamed = true;
                 if (target.miss == ClickMiss::None) {
-                    target = {entry.canvas, {}, entry.node, miss, list->name, {}, list->GetFirstShown(), static_cast<uint32_t>(list->GetShownChildren().size())};
+                    target = {entry.canvas, {}, entry.node, miss, listName, {}, list->GetFirstShown(), static_cast<uint32_t>(list->GetShownChildren().size())};
                 }
             }
         }
@@ -653,14 +746,13 @@ namespace BECore {
                         const Rect visible = layout.VisibleRect(*element);
                         if (visible.IsEmpty()) {
                             miss = ClickMiss::ScrolledOut;
-                            const UIScrollView* view = FindViewToScroll(layout, path);
-                            blocker = view != nullptr ? view->name : PoolString{};
+                            blocker = FindViewToScroll(layout, path);
                         } else {
                             point = PointAt(element->rect, visible, at);
                             const auto [x, y] = point;
-                            if (const UIScrollView* bar = FindBarAt(path, x, y)) {
+                            if (const Optional<PoolString> bar = FindBarAt(path, x, y)) {
                                 miss = ClickMiss::UnderScrollBar;
-                                blocker = bar->name;
+                                blocker = *bar;
                             } else if (const UIElement* top = layout.HitTest(x, y); top != element) {
                                 miss = ClickMiss::Covered;
                                 blocker = top != nullptr ? top->name : PoolString{};

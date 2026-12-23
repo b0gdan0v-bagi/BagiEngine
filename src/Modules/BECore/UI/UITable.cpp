@@ -43,13 +43,17 @@ namespace BECore {
         if (!header) {
             return 0.0f;
         }
-        const Vector<UITableColumn>& columns = _body->EditColumns();
-        for (size_t i = 0; i < std::min(header->children.size(), columns.size()); ++i) {
+        for (size_t i = 0; i < header->children.size(); ++i) {
             if (header->children[i]->name == column) {
-                return columns[i].width;
+                return GetColumnWidthAt(i);
             }
         }
         return 0.0f;
+    }
+
+    float UITable::GetColumnWidthAt(size_t index) const {
+        const Vector<UITableColumn>& columns = _body->EditColumns();
+        return index < columns.size() ? columns[index].width : 0.0f;
     }
 
     UITableColumnComponent* UITable::FindColumn(PoolString column) const {

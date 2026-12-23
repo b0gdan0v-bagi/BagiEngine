@@ -61,6 +61,8 @@ namespace BECore {
         void ResetColumnWidth(PoolString column);
         /// The width of the column as the last layout found it; 0 for a hidden or unknown one and before a layout
         [[nodiscard]] float GetColumnWidth(PoolString column) const;
+        /// The same by the place of the header cell, which also tells two columns of one name apart
+        [[nodiscard]] float GetColumnWidthAt(size_t index) const;
 
         /// The canvas asks at every look at its layout, once the table was laid out: places the header row and the rows again when a column was given another width
         void Poll();
