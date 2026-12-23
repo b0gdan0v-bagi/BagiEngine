@@ -21,6 +21,11 @@ namespace BECore {
         RenderBackendChoice backend = RenderBackendChoice::Auto;
         /// The real window is created hidden (`--hidden-window`): a GPU run that nobody watches and that the display does not pace
         bool hiddenWindow = false;
+
+        /// A run whose window nobody sees, headless or hidden: it must make no sound either
+        [[nodiscard]] bool IsUnseen() const {
+            return headless || hiddenWindow;
+        }
     };
 
 }  // namespace BECore

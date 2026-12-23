@@ -1,3 +1,4 @@
+#include <BECore/Application/ApplicationOptions.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/MainWindow/IMainWindow.h>
@@ -113,6 +114,12 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(headlessFirst.IsHidden());
         EXPECT_FALSE(hiddenFirst.IsHidden());
+    }
+
+    TEST(WindowMetricsTest, AHeadlessAndAHiddenRunAreUnseen) {
+        EXPECT_FALSE(ApplicationOptions{}.IsUnseen());
+        EXPECT_TRUE(ApplicationOptions{.headless = true}.IsUnseen());
+        EXPECT_TRUE(ApplicationOptions{.hiddenWindow = true}.IsUnseen());
     }
 
     /// A headless window: the dummy video driver has no notch, no scaling and no high-density mode
