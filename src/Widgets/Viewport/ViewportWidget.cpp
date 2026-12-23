@@ -453,7 +453,11 @@ namespace BECore {
                     touch = StepTouchCamera(panel, zoom, imageActive);
                 } else {
                     _touchCamera.Reset();
-                    panTookPress = _cameraInput.Update(_camera, panel, zoom, imageHovered, editorTarget);
+                    // The tool is offered the wheel before the camera zooms by it, over the image as the camera shows it now
+                    const ViewportFrame wheelFrame = MakeViewportFrame(_camera, imageMin, shown, size, zoom);
+                    const bool wheelTaken = _documentMode.OfferWheel(
+                        {.frame = &wheelFrame, .targetSize = {size.x, size.y}, .scene = activeScene, .hovered = imageHovered, .allowPress = editorTarget && !_cameraInput.IsPanning()});
+                    panTookPress = _cameraInput.Update(_camera, panel, zoom, imageHovered, editorTarget, wheelTaken);
                 }
                 // A letter typed into a field of the game is no key of the viewport
                 const bool typing = TextInput().HasFocus();

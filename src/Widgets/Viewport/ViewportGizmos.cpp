@@ -295,7 +295,7 @@ namespace BECore {
         return ImGui::IsKeyPressed(key, false);
     }
 
-    bool ViewportCameraInput::Update(ViewportCamera& camera, const Rect& panel, float baseZoom, bool hovered, bool enabled) {
+    bool ViewportCameraInput::Update(ViewportCamera& camera, const Rect& panel, float baseZoom, bool hovered, bool enabled, bool wheelTaken) {
         const ImGuiIO& io = ImGui::GetIO();
         if (_panning && (!enabled || !io.MouseDown[_button])) {
             _panning = false;
@@ -317,7 +317,7 @@ namespace BECore {
             _button = kLeftButton;
             return true;
         }
-        if (io.MouseWheel != 0.0f) {
+        if (!wheelTaken && io.MouseWheel != 0.0f) {
             camera.ZoomAt(ViewportCamera::WheelFactor(io.MouseWheel), {io.MousePos.x, io.MousePos.y}, panel, baseZoom);
         }
         return false;

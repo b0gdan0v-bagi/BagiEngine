@@ -72,6 +72,14 @@ namespace BECore::Tests {
                 return {at.x - _imageMin.x, at.y - _imageMin.y};
             }
 
+            /// One wheel turn with the pointer at @p at
+            void Wheel(ImVec2 at, Vec2 notches) {
+                MouseMoveTo(at);
+                ImGui::GetIO().AddMouseWheelEvent(notches.x, notches.y);
+                Drain();
+                Frames(2);
+            }
+
             RecordingDocumentTool& Tool() {
                 return _document->tool;
             }
@@ -212,6 +220,51 @@ namespace BECore::Tests {
         ImGui::SetWindowFocus(kViewport);
         Frames(2);
         EXPECT_TRUE(undo.IsTarget(*_document)) << "the focus arriving";
+    }
+
+    TEST_F(ViewportDocumentToolTest, AWheelTurnTheToolTakesDoesNotZoomTheCamera) {
+        Open();
+        Tool().takesWheel = true;
+        const float before = _toolbar.percent;
+        const ImVec2 at{_imageMin.x + 450.0f, _imageMin.y + 330.0f};
+
+        Wheel(at, {0.5f, 1.0f});
+
+        ASSERT_EQ(Tool().wheels.size(), 1u);
+        EXPECT_EQ(Tool().wheels.front().target, InTarget(at));
+        EXPECT_EQ(Tool().wheels.front().notches, (Vec2{0.5f, 1.0f}));
+        EXPECT_EQ(_toolbar.percent, before);
+    }
+
+    TEST_F(ViewportDocumentToolTest, AWheelTurnTheToolLeavesZoomsTheCamera) {
+        Open();
+        const float before = _toolbar.percent;
+
+        Wheel(_imageCenter, {0.0f, 1.0f});
+
+        EXPECT_EQ(Tool().wheels.size(), 1u);
+        EXPECT_GT(_toolbar.percent, before + kPercentTolerance);
+    }
+
+    TEST_F(ViewportDocumentToolTest, AWheelTurnOutsideTheImageIsNotTheTools) {
+        Open();
+        Tool().takesWheel = true;
+
+        // The window's title bar, above the image
+        Wheel({_imageCenter.x, _imageMin.y * 0.5f}, {0.0f, 1.0f});
+
+        EXPECT_TRUE(Tool().wheels.empty());
+    }
+
+    TEST_F(ViewportDocumentToolTest, InThePlayModeTheWheelIsNotOfferedToTheTool) {
+        CoreManager::GetPlaySession().Reset();
+        _toolbar.mode = ViewportInputMode::Play;
+        Open();
+        Tool().takesWheel = true;
+
+        Wheel(_imageCenter, {0.0f, 1.0f});
+
+        EXPECT_TRUE(Tool().wheels.empty());
     }
 
     TEST_F(ViewportDocumentToolTest, ADocumentWithoutAToolLeavesTheViewportToTheScene) {

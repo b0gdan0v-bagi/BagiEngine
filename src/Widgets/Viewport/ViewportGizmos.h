@@ -92,8 +92,9 @@ namespace BECore {
      */
     class ViewportCameraInput {
     public:
-        /// One frame. @p enabled is false unless the Edit target owns the pointer. @return true on the frame a pan began: that press is not an edit click
-        bool Update(ViewportCamera& camera, const Rect& panel, float baseZoom, bool hovered, bool enabled);
+        /// One frame. @p enabled is false unless the Edit target owns the pointer; @p wheelTaken: something else took this frame's wheel turn.
+        /// @return true on the frame a pan began: that press is not an edit click
+        bool Update(ViewportCamera& camera, const Rect& panel, float baseZoom, bool hovered, bool enabled, bool wheelTaken);
 
         [[nodiscard]] bool IsPanning() const {
             return _panning;

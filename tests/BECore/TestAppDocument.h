@@ -18,6 +18,11 @@ namespace BECore::Tests {
             events.push_back(event);
         }
 
+        [[nodiscard]] bool OnWheel(const AppDocumentWheelEvent& event) override {
+            wheels.push_back(event);
+            return takesWheel;
+        }
+
         void Draw(IRenderer& renderer, const Scene* /*scene*/) override {
             ++draws;
             renderer.DrawFilledRect(10.0f, 10.0f, 20.0f, 20.0f, Color{kMarkRed, 0, 0, 255});
@@ -36,6 +41,8 @@ namespace BECore::Tests {
         }
 
         Vector<AppDocumentPointerEvent> events;
+        Vector<AppDocumentWheelEvent> wheels;
+        bool takesWheel = false;
         int draws = 0;
         bool needsFrames = false;
     };
