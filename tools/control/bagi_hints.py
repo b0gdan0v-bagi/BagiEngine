@@ -74,7 +74,7 @@ HINTS: dict[str, str] = {
     # Edit groups and documents
     "edit_open": f"An edit group is open: end it with edit_commit or edit_rollback ({LOCAL_ONLY}), or wait until its owner does.",
     "no_edit": f"No edit group is open: open one with edit_begin ({LOCAL_ONLY}).",
-    "unknown_document": "List the documents with doc_list and open one with doc_open.",
+    "unknown_document": "List the documents with doc_list; a write takes one that doc_open opened.",
     "not_editable": "This kind takes no edit this way; the message says why (the scene: scene_put and scene_list_*; a material has no list: doc_put its items; a screen's `variants`: edit the file; a file with no document: guide topic content). a panel's read-out is changed by what it shows.",
     "unsupported_kind": "This kind of document has no editor now: doc_list shows what there is.",
     "save_failed": "Nothing was written; the message says why (a check of the document names what to fix; otherwise the program's log).",
@@ -107,7 +107,7 @@ HINTS: dict[str, str] = {
 # its qualifiers are taken out by `hints_for`
 NATIVE_HINTS: dict[str, str] = {
     "not_found": "Nothing has that name: scene_snapshot lists every field and element under a node, describe_type the fields of a type, ui_tree() the UI of the shown scene.",
-    "unknown_document": "Open the file first with doc_open, such as doc_open(path=\"project.xml\"); a scene that is not shown is switched with editor_command(id=\"scene.open\", argument=name).",
+    "unknown_document": "A write takes an open file: doc_open it, such as doc_open(path=\"project.xml\"); a scene that is not shown is switched with editor_command(id=\"scene.open\", argument=name).",
     "not_editable": "A scene is written with the scene_* tools (scene_set, scene_put, scene_list_insert), never doc_put; for another file the message says what it takes.",
     "save_failed": "Nothing was written: while the app plays call stop() first, else the message says why (a check of the document names what to fix).",
     "not_editor": "The program runs in the Play run mode (status.runMode): editor_command(id=\"mode.toggle\") returns to the editor. Use it when you switched yourself, else tell the person.",

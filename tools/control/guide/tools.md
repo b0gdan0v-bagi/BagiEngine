@@ -231,6 +231,7 @@ Opens a content file by its virtual path (the `path` of a `doc_list` row, `confi
 
 Reads one value of a document: `{document, path, value}`.
 
+- A document that `doc_list` shows with `open: false` is opened by the read; a scene that is not shown is not. A write takes `doc_open` first.
 - The address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as `scene_get` does (the scene needs `node`; a node file's is a path below its node, never an id, and none is that node); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `invalid_params`, `not_found`, `not_a_value`, `node_not_found`, `component_not_found`, `invalid_path`.
 
@@ -274,6 +275,7 @@ Removes the element at position `at` (required) of a list of a document as one s
 
 A document as JSON: `{document, value}`: the whole document, or what the address names (`path`, `node`, `component`, `index` as in `doc_get`).
 
+- It opens a listed document that is not open, as `doc_get` does.
 - Errors: those of `doc_get`.
 
 ## doc_save
@@ -499,6 +501,7 @@ Starts the app from the scenes being edited and answers `{paused, playState: "Pl
 - It acts at once, and the app then runs on by itself, between your calls too: `play(paused=true)` holds it, `play(paused=false)` or `stop` releases it, and `editor_command("play.timeScale", argument=4)` speeds it up (see `step`). When `status` already says `Play` the person is playing: leave it.
 - The pause holds from the next frame: on the real clock the first frame of a new Play (a script's `start`) may run before it. On the manual clock the app is always held, and `paused=false` is `manual_clock` with nothing started.
 - Refused with `not_editor` in the Play run mode.
+- `unsaved: [ids]` names documents of the app with unsaved edits (not the scene, which is played as edited): the game reads their files as last saved (a material and the sprite library show their edits all the same). `doc_save` your own before you judge the game; leave the person's.
 - New script errors come as `scriptErrors` (`step`).
 
 ## stop

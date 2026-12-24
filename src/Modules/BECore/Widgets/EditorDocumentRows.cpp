@@ -61,6 +61,16 @@ namespace BECore {
         return IsEditorOwnedDocument(state) ? EditorDocumentScope::Editor : EditorDocumentScope::App;
     }
 
+    Vector<String> CollectUnsavedAppDocuments(const EditorDocuments& documents) {
+        Vector<String> ids;
+        for (EditorDocumentState& state : documents.Collect()) {
+            if (state.dirty && state.kind != EditorDocumentKind::Scene && DocumentScopeOf(state) == EditorDocumentScope::App) {
+                ids.push_back(std::move(state.id));
+            }
+        }
+        return ids;
+    }
+
     EditorDocumentState MakeDocumentRow(EditorDocumentKind kind, StringView name, bool dirty) {
         EditorDocumentState state;
         state.kind = kind;

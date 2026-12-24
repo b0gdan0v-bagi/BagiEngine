@@ -177,12 +177,45 @@ namespace BECore::Tests {
 
     TEST_F(DocumentControlTest, OpenAnswersTheRowAndMakesTheDocumentReachable) {
         AddConfig();
-        ASSERT_EQ(Call("doc_get", R"({"document":"config:App","path":"i32"})").ErrorCode(), "unknown_document");
+        ASSERT_EQ(Call("doc_set", R"({"document":"config:App","path":"i32","value":1})").ErrorCode(), "unknown_document");
 
         const ControlReply reply = Call("doc_open", R"({"path":"config/App.xml"})");
 
         EXPECT_EQ(reply.Result().Raw(), R"({"dirty":false,"file":"/memory/config/App.xml","id":"config:App","kind":"config","name":"App","open":true,"path":"config/App.xml","scope":"app"})");
         EXPECT_TRUE(Call("doc_get", R"({"document":"config:App","path":"i32"})").IsOk());
+    }
+
+    TEST_F(DocumentControlTest, AReadOpensAListedFileAndAWriteDoesNot) {
+        MemoryDocument& document = AddConfig();
+        MemoryDocument& other = _configs.Add("Other", Fuzz::MakeProbeRef(_state));
+        _configs.Add("Text", Fuzz::MakeProbeRef(_state)).openRefusal = MakeControlError(ControlErrors::kNotEditable, "edited as text");
+
+        EXPECT_EQ(Call("doc_set", R"({"document":"config:App","path":"i32","value":1})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_put", R"({"document":"config:App","path":"i32","value":1})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_list_insert", R"({"document":"config:App","path":"leaves"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_list_remove", R"({"document":"config:App","path":"leaves","at":0})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", R"({"document":"config:App"})").ErrorCode(), "unknown_document");
+        EXPECT_FALSE(document.opened);
+
+        EXPECT_EQ(IntOf(Call("doc_get", R"({"document":"config:App","path":"i32"})").Result(), "value"), Optional<int64_t>(_state.i32));
+        EXPECT_TRUE(Call("doc_snapshot", R"({"document":"config:Other"})").IsOk());
+        EXPECT_TRUE(document.opened && other.opened);
+
+        const ControlReply text = Call("doc_get", R"({"document":"config:Text","path":"i32"})");
+        EXPECT_EQ(text.ErrorCode(), "not_editable");
+        EXPECT_EQ(text.ErrorMessage(), "edited as text");
+        EXPECT_EQ(Call("doc_get", R"({"document":"config:Nowhere","path":"i32"})").ErrorCode(), "unknown_document");
+    }
+
+    // Every scene is listed with the file that opens the active one
+    TEST_F(DocumentControlTest, AReadOpensNoScene) {
+        MemoryDocumentSource scenes{EditorDocumentKind::Scene};
+        MemoryDocument& other = scenes.Add("Other", Fuzz::MakeProbeRef(_state));
+        const ContentDocumentsHandle handle = _documents.Add(scenes);
+
+        EXPECT_EQ(Call("doc_get", R"({"document":"scene:Other","path":"i32"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_snapshot", R"({"document":"scene:Other"})").ErrorCode(), "unknown_document");
+        EXPECT_FALSE(other.opened);
     }
 
     TEST_F(DocumentControlTest, ASetAnswersWhatTheDocumentHoldsAndASaveTheFileItWrote) {

@@ -516,11 +516,11 @@ namespace BECore::Tests {
         EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
     }
 
-    TEST_F(ConfigDocumentControlTest, ASelectedConfigIsOpenForAClientOnlyAfterDocOpen) {
+    TEST_F(ConfigDocumentControlTest, ASelectedConfigTakesNoWriteOfAClientUntilItIsOpened) {
         ASSERT_NO_FATAL_FAILURE(Start());
         _model->SelectConfig(kLoggerConfig);
 
-        EXPECT_EQ(Get(kGetLevel), "unknown_document");
+        EXPECT_EQ(Call("doc_set", kSetLevel).ErrorCode(), "unknown_document");
 
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
         _model->SelectConfig(kTextConfig);

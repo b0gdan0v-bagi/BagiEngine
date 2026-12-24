@@ -220,6 +220,7 @@ def play(paused: bool | None = None) -> dict[str, Any]:
 
     Until stop the scene cannot be saved. It acts at once: the next call sees the running app; step to let it move. paused=True holds the app, paused=False
     releases it (manual_clock on the manual clock), also one that plays already. An app in the Play run mode answers not_editor: it always plays.
+    `unsaved` names documents with unsaved edits, which the game reads as saved (doc_save).
     """
     return session.call("play", given(paused=paused))
 
@@ -857,7 +858,8 @@ def doc_get(document: str, path: str, node: OptionalNodeRef = None, component: s
     """Reads one value of a document: {document, path, value}.
 
     The address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as scene_get
-    does (the scene needs `node`); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone. Errors: not_editor, unknown_document,
+    does (the scene needs `node`); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone. A listed document that is not open is
+    opened by the read, a scene that is not shown is not. Errors: not_editor, unknown_document,
     not_editable, invalid_params, not_found, not_a_value, node_not_found, component_not_found, invalid_path.
     """
     return session.call("doc_get", given(document=document, path=path, node=node, component=component, index=index))

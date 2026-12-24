@@ -94,6 +94,7 @@
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
 #include <BECore/Widgets/WidgetManager.h>
@@ -312,7 +313,7 @@ namespace BECore {
         _xmlShapeDocuments = MakeUnique<XmlShapeDocumentSource>(*_fileSystem);
         _xmlShapeDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_xmlShapeDocuments));
         _xmlShapeRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _xmlShapeDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
-        RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); });
+        RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); }, [this] { return CollectUnsavedAppDocuments(*_editorDocuments); });
     }
 
     void CoreManager::OnApplicationInit(PassKey<Application>, RunMode requested) {

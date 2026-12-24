@@ -180,6 +180,11 @@ An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/
 
 A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is skipped with an error in the log.
 
+## A new key for the app
+<!-- keywords: add a key, bind a key, new key, key binding, InputActions.xml -->
+
+`doc_open(path="config/InputActions.xml")`, `doc_list_insert(document="config:InputActions", path="actions", value={"action": "Fire", "key": "F"})`, then `doc_save` before `play`: until then the game reads the file as it was (`play` names it in `unsaved`).
+
 ## A settings screen: the controls
 <!-- keywords: settings screen, toggle, slider, text field, name field, options menu -->
 

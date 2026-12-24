@@ -19,7 +19,7 @@ namespace BECore {
         BE_REFLECT_FIELD TextView id;
         BE_REFLECT_FIELD PoolString kind;
         BE_REFLECT_FIELD TextView name;
-        /// Whether `doc_get` and the other methods that take a document reach it now
+        /// Whether the writes and `doc_save` reach it now; a read opens it itself
         BE_REFLECT_FIELD bool open = false;
         BE_REFLECT_FIELD TextView path;
         /// `game` for the product's content, `editor` for the editor's own files (`IsEditorOwnedDocument`)

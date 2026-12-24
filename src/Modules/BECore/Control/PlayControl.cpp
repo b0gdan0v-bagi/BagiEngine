@@ -19,10 +19,11 @@ namespace BECore {
 
         /// What the handlers of one registration share
         struct PlaySource : RefCounted {
-            PlaySource(PlaySession& played, RunModeProvider provider) : session(played), runMode(std::move(provider)) {}
+            PlaySource(PlaySession& played, RunModeProvider mode, UnsavedDocumentsProvider documents) : session(played), runMode(std::move(mode)), unsaved(std::move(documents)) {}
 
             PlaySession& session;
             RunModeProvider runMode;
+            UnsavedDocumentsProvider unsaved;
         };
 
         /// Answers `not_editor` and returns true where there is nothing to play or stop
@@ -62,6 +63,9 @@ namespace BECore {
             answer.note = FindUndrawn3DNote();
             answer.testValues = CoreManager::GetScriptStore().GetSide() == ScriptStoreSide::Test;
             answer.paused = pause != nullptr && pause->IsPaused();
+            if (Vector<String> unsaved = source.unsaved ? source.unsaved() : Vector<String>{}; !unsaved.empty()) {
+                answer.unsaved = std::move(unsaved);
+            }
             call.ReplyObject(answer);
         }
 
@@ -93,8 +97,8 @@ namespace BECore {
 
     }  // namespace
 
-    void RegisterPlayControl(ControlService& service, PlaySession& session, Time& time, RunModeProvider runMode) {
-        const IntrusivePtr<PlaySource> source = New<PlaySource>(session, std::move(runMode));
+    void RegisterPlayControl(ControlService& service, PlaySession& session, Time& time, RunModeProvider runMode, UnsavedDocumentsProvider unsaved) {
+        const IntrusivePtr<PlaySource> source = New<PlaySource>(session, std::move(runMode), std::move(unsaved));
         service.RegisterHandler("play", [&service, source](ControlCall& call) { HandlePlay(call, service, *source); });
         service.RegisterHandler("stop", [source](ControlCall& call) { HandleStop(call, *source); });
         service.RegisterHandler("set_time_scale", [&service, &time](ControlCall& call) { HandleSetTimeScale(call, service, time); });

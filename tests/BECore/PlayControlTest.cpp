@@ -14,6 +14,8 @@
 #include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -61,7 +63,7 @@ namespace BECore::Tests {
 
                 _service.SetPause(&CoreManager::GetPause());
                 RegisterControlBuiltins(_service);
-                RegisterPlayControl(_service, Session(), CoreManager::GetTime(), [this] { return _runMode; });
+                RegisterPlayControl(_service, Session(), CoreManager::GetTime(), [this] { return _runMode; }, [this] { return CollectUnsavedAppDocuments(_documents); });
                 RegisterSceneSaveControl(_service, [this] { return _scenes->GetActiveScene(); }, [this] { return &_configs; });
                 Session().SetHost(&_host);
                 Session().BeginEditing();
@@ -106,11 +108,24 @@ namespace BECore::Tests {
             IntrusivePtr<SceneManager> _scenes;
             ControlService _service;
             CountingHost _host;
+            EditorDocuments _documents;
             RunMode _runMode = RunMode::Editor;
             int64_t _lastId = 0;
         };
 
     }  // namespace
+
+    TEST_F(PlayControlTest, PlayNamesTheUnsavedDocumentsOfTheAppButNotTheScene) {
+        const EditorDocumentsHandle handle = _documents.Add([](Vector<EditorDocumentState>& out) {
+            out.push_back({.id = "config:App", .kind = EditorDocumentKind::Config, .dirty = true, .path = "config/App.xml"});
+            out.push_back({.id = "config:Saved", .kind = EditorDocumentKind::Config, .dirty = false, .path = "config/Saved.xml"});
+            out.push_back({.id = "config:WidgetsConfig", .kind = EditorDocumentKind::Config, .dirty = true, .path = "config/WidgetsConfig.xml"});
+            out.push_back({.id = "scene:Main", .kind = EditorDocumentKind::Scene, .dirty = true, .path = "config/SceneConfig.xml"});
+        });
+
+        EXPECT_EQ(Call("play").Result().Raw(), StringView(R"({"paused":false,"playState":"Play","testValues":true,"unsaved":["config:App"]})"));
+        EXPECT_EQ(Call("stop").Result().Raw(), StringView(R"({"playState":"Edit"})"));
+    }
 
     TEST_F(PlayControlTest, PlayAndStopActAtOnceAndARepeatIsOk) {
         EXPECT_EQ(StateAfter("status"), "Edit");

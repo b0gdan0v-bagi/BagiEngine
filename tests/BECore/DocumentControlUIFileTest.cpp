@@ -171,14 +171,15 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("doc_open", R"({"path":"assets/ui/DOC_CONTROL_SCREEN.ui.xml"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Call("doc_open", R"({"path":"assets/ui/page.ui.html"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Call("doc_open", R"({"path":"assets/ui/data.xml"})").ErrorCode(), "unknown_document");
-        // A refused open keeps no document
+        // A read opens the listed file and is refused as doc_open is; neither keeps a document
         EXPECT_EQ(Call("doc_open", R"({"path":"assets/ui/broken.ui.xml"})").ErrorCode(), "not_editable");
-        EXPECT_EQ(Call("doc_get", R"({"document":"uiDocument:assets/ui/broken.ui.xml","path":"elements[0].name"})").ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_get", R"({"document":"uiDocument:assets/ui/broken.ui.xml","path":"elements[0].name"})").ErrorCode(), "not_editable");
+        EXPECT_EQ(Call("doc_save", R"({"document":"uiDocument:assets/ui/broken.ui.xml"})").ErrorCode(), "unknown_document");
     }
 
     TEST_F(DocumentControlUIFileTest, AClientReadsWritesAndSavesAScreenIntoTheOverlay) {
         ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
-        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", kDocument).ErrorCode(), "unknown_document");
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
         EXPECT_EQ(Value("doc_get", kGetX), "16.0");
         EXPECT_TRUE(_panels.Collect().empty());
@@ -392,7 +393,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_documents.Close(kId));
 
         EXPECT_EQ(ListedScreens(), (Vector<String>{Format("{} false false", kId)}));
-        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", kDocument).ErrorCode(), "unknown_document");
         EXPECT_FALSE(_documents.Close(kId));
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
         EXPECT_EQ(Value("doc_get", kGetX), "40.0");
