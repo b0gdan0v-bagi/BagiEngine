@@ -30,6 +30,7 @@ Reads a component of a node of the active scene: `{node, id, component, path, va
 
 - The answer has both the path and the id, and `node` is the node's path now when you gave the id.
 - `component` is a type name of the node's components ("TransformComponent"); `index` picks one of several of that type, from 0; `path` is one field ("x", "color.r").
+- A vector, a quaternion or a rect at `path` answers its members (`rotation`: `{x, y, z, w}`), a colour, a UI length and corner radii the text `scene_set` takes. A list or another struct is `not_a_value`.
 - A UI element shows its style in `fields` as flat values (`width`), but a path goes through `style`: `elements[0].style.width.value` and `elements[0].style.width.unit`. A `not_found` message names where a member lies.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, and for `path` `invalid_path`, `not_found`, `not_a_value`.
 
@@ -300,7 +301,7 @@ Lists the reflected types in tiers: the type names a `scene_add_component` `comp
 
 Describes one reflected type: `{name, parent?, bases, purpose, icon, abstract, creatable, factoryBase?, derivedCount, allFields}`.
 
-- An `allFields` entry is `{name, type, owner, attributes}`: range, read only, hidden; the fields of the type itself are those whose `owner` is its name.
+- An `allFields` entry is `{name, type, owner, attributes}`: range, read only, hidden; the fields of the type itself are those whose `owner` is its name. A math value is a `type` of kind `opaque` with its name in `object` and the parts a path reaches in `members` (`size.x`).
 - `fields`: extras to add, any of `methods`, `allEvents`, `derived` (the direct derived types) and `help` (the help text of the fields that have one).
 - Errors: `unknown_type`, `invalid_params` (an unknown argument too).
 

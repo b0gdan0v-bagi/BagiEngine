@@ -37,14 +37,23 @@ namespace BECore {
         };
 
         /// `{component, id, node, path, value}`. By hand: `value` is a `PropertyValue`, written as the bare scalar
-        void WriteFieldAnswer(JsonWriter& writer, StringView component, const NamedSceneNode& node, StringView path, const PropertyValue& value) {
+        void WriteFieldAnswer(JsonWriter& writer, StringView component, const NamedSceneNode& node, StringView path, const SceneReadValue& read) {
             writer.BeginObject();
             writer.Member("component", component);
             writer.Member("id", node.id);
             writer.Member("node", StringView(node.path));
             writer.Member("path", path);
             writer.Key("value");
-            WritePropertyValue(writer, value);
+            if (read.members.empty()) {
+                WritePropertyValue(writer, read.value);
+            } else {
+                writer.BeginObject();
+                for (const SceneReadValue::Member& member : read.members) {
+                    writer.Key(member.name);
+                    WritePropertyValue(writer, member.value);
+                }
+                writer.EndObject();
+            }
             writer.EndObject();
         }
 
@@ -116,7 +125,7 @@ namespace BECore {
                 });
                 return;
             }
-            const auto value = GetProperty(TypedRef::Of(*target->component), *path);
+            const auto value = ReadSceneValue(*target->component, *path);
             if (!value) {
                 call.Fail(MakePropertyControlError(value.error()));
                 return;
@@ -183,7 +192,7 @@ namespace BECore {
                 }
             }
             // The answer is what the field holds now, which the component may have changed
-            const auto readBack = ReadSceneSet(component, *plan);
+            auto readBack = ReadSceneSet(component, *plan);
             if (!readBack) {
                 call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
                 return;
@@ -192,7 +201,8 @@ namespace BECore {
             if (!authored) {
                 SceneEvents::SceneNodeEditedEvent::Emit(target->scene, target->node.node);
             }
-            call.Reply([&](JsonWriter& writer) { WriteFieldAnswer(writer, request->component, target->node, plan->path, *readBack); });
+            const SceneReadValue held{.value = std::move(*readBack)};
+            call.Reply([&](JsonWriter& writer) { WriteFieldAnswer(writer, request->component, target->node, plan->path, held); });
         }
 
     }  // namespace

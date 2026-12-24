@@ -1,5 +1,7 @@
 #include "SceneControlSetPlan.h"
 
+#include <BECore/Reflection/CompiledPath.h>
+#include <BECore/Reflection/MathTypes.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/UI/UIBoxMesh.h>
@@ -17,9 +19,7 @@ namespace BECore {
         /// The members of an element whose own members a client may name without them
         constexpr Array<StringView, 2> kElementOwners = {"style", "box"};
 
-        constexpr Array<StringView, 1> kLengthValue = {"value"};
-        constexpr Array<StringView, 1> kLengthUnit = {"unit"};
-        constexpr Array<StringView, SceneSetPlan::kMaxLeaves> kChannels = {"r", "g", "b", "a"};
+        constexpr Array<StringView, 2> kLengthMembers = {"value", "unit"};
         constexpr Array<StringView, SceneSetPlan::kMaxLeaves> kCornerMembers = {"topLeft", "topRight", "bottomRight", "bottomLeft"};
         constexpr char kTokenSign = '@';
 
@@ -78,13 +78,14 @@ namespace BECore {
 
         /// The whole value at @p path, told by the members it has; Leaf for a struct of another kind
         [[nodiscard]] SceneSetShape ProbeShape(IComponent& component, const String& path) {
-            if (Reads<double>(component, path, kLengthValue) && Reads<String>(component, path, kLengthUnit)) {
+            const Span<const StringView> length(kLengthMembers.data(), kLengthMembers.size());
+            if (Reads<double>(component, path, length.first(1)) && Reads<String>(component, path, length.last(1))) {
                 return SceneSetShape::Length;
             }
             if (Reads<double>(component, path, kCornerMembers)) {
                 return SceneSetShape::Corners;
             }
-            if (Reads<uint64_t>(component, path, kChannels)) {
+            if (Reads<uint64_t>(component, path, MathMemberNames(MathType::Color))) {
                 return SceneSetShape::Color;
             }
             return SceneSetShape::Leaf;
@@ -109,8 +110,8 @@ namespace BECore {
                 return Refuse(plan, kForms);
             }
             // The number goes first: it is the one a write can refuse
-            plan.leaves.push_back({MemberPath(plan.path, kLengthValue.front()), std::move(number)});
-            plan.leaves.push_back({MemberPath(plan.path, kLengthUnit.front()), PropertyValue(std::in_place_type<uint64_t>, static_cast<uint64_t>(unit))});
+            plan.leaves.push_back({MemberPath(plan.path, kLengthMembers[0]), std::move(number)});
+            plan.leaves.push_back({MemberPath(plan.path, kLengthMembers[1]), PropertyValue(std::in_place_type<uint64_t>, static_cast<uint64_t>(unit))});
             return {};
         }
 
@@ -129,8 +130,9 @@ namespace BECore {
                 return Refuse(plan, kForms);
             }
             const Array<unsigned char, SceneSetPlan::kMaxLeaves> channels = {color->r, color->g, color->b, color->a};
+            const Span<const StringView> names = MathMemberNames(MathType::Color);
             for (size_t i = 0; i < channels.size(); ++i) {
-                plan.leaves.push_back({MemberPath(plan.path, kChannels[i]), PropertyValue(std::in_place_type<uint64_t>, channels[i])});
+                plan.leaves.push_back({MemberPath(plan.path, names[i]), PropertyValue(std::in_place_type<uint64_t>, channels[i])});
             }
             return {};
         }
@@ -153,7 +155,76 @@ namespace BECore {
             return {};
         }
 
+        /// The members a whole value is read and written by, in the order of the leaves of its plan; none for a leaf
+        [[nodiscard]] Span<const StringView> ShapeMembers(SceneSetShape shape) {
+            switch (shape) {
+                case SceneSetShape::Leaf:
+                    break;
+                case SceneSetShape::Length:
+                    return {kLengthMembers.data(), kLengthMembers.size()};
+                case SceneSetShape::Color:
+                    return MathMemberNames(MathType::Color);
+                case SceneSetShape::Corners:
+                    return {kCornerMembers.data(), kCornerMembers.size()};
+            }
+            return {};
+        }
+
+        /// The math type of what @p path ends at: a field held by value, or an element of a list or a map of math values
+        [[nodiscard]] Optional<MathType> MathTypeAt(IComponent& component, StringView path) {
+            const auto compiled = CompilePath(*TypedRef::Of(component).type, path);
+            if (!compiled) {
+                return std::nullopt;
+            }
+            // The segments past the field the fixed part ended at: each names an element of what is before it, else the type is not told here
+            const TypeDesc* type = compiled->type;
+            for (size_t i = 1; type != nullptr && i < compiled->tail.segments.size(); ++i) {
+                type = compiled->tail.segments[i].kind != PathSegmentKind::Field ? type->element : nullptr;
+            }
+            return type != nullptr ? MathTypeOf(*type) : std::nullopt;
+        }
+
     }  // namespace
+
+    std::expected<SceneReadValue, PropertyError> ReadSceneValue(IComponent& component, StringView path) {
+        SceneReadValue answer;
+        auto read = GetProperty(TypedRef::Of(component), path);
+        if (read) {
+            answer.value = std::move(*read);
+            return answer;
+        }
+        if (read.error().code != PropertyErrorCode::not_a_value) {
+            return std::unexpected(std::move(read.error()));
+        }
+
+        SceneSetPlan whole;
+        whole.path = String(path);
+        whole.shape = ProbeShape(component, whole.path);
+        if (whole.shape != SceneSetShape::Leaf) {
+            for (const StringView member : ShapeMembers(whole.shape)) {
+                whole.leaves.push_back({MemberPath(whole.path, member), {}});
+            }
+            auto text = ReadSceneSet(component, whole);
+            if (!text) {
+                return std::unexpected(std::move(text.error()));
+            }
+            answer.value = std::move(*text);
+            return answer;
+        }
+
+        const Optional<MathType> math = MathTypeAt(component, path);
+        if (!math) {
+            return std::unexpected(std::move(read.error()));
+        }
+        for (const StringView name : MathMemberNames(*math)) {
+            auto member = GetProperty(TypedRef::Of(component), MemberPath(whole.path, name));
+            if (!member) {
+                return std::unexpected(std::move(member.error()));
+            }
+            answer.members.push_back({name, std::move(*member)});
+        }
+        return answer;
+    }
 
     std::expected<SceneSetPlan, PropertyError> PlanSceneSet(IComponent& component, StringView path, const PropertyValue& value) {
         SceneSetPlan plan;
