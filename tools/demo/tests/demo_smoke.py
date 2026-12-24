@@ -43,16 +43,17 @@ BOARD_BUTTON = "BoardStep"  # an element only the board scene has
 DEMO_BUTTON = "Burst"  # and one only the demo scene has
 STRESS_PREFIX = "Stress"
 STRESS_SCENES_2D = ["StressSprites", "StressEntities", "StressUi", "StressPhysics"]
-STRESS_SCENES_3D = ["StressCube", "StressCubes", "StressCrowd", "StressPhysics3D"]
+STRESS_SCENES_3D = ["StressCube", "StressCubes", "StressCrowd", "StressPhysics3D", "StressVegetation"]
 UNCOUNTED_SCENE = "StressCube"  # shows one cube: its panel is hidden, the state has no count, there is no set_count
 STRESS_PLATE = "StressPlate"  # the plate of the panel, which holds the count slider
 STRESS_PANEL = "StressCount"  # the slider of the count every other stress scene has
-# What a renderer with no 3D logs when a 3D scene shows (tools/stress/tests/stress_smoke.py: CUBE_NO_3D, CUBES_NO_3D, CROWD_NO_3D)
+# What a renderer with no 3D logs when a 3D scene shows (tools/stress/tests/stress_smoke.py: CUBE_NO_3D, CUBES_NO_3D, CROWD_NO_3D, VEGETATION_NO_3D)
 NO_3D_ERRORS = [
     "Scene 'StressCube': cannot draw in 3D",
     "StressCubesComponent: cannot draw in 3D",
     "Scene 'StressCrowd': cannot draw in 3D",
     "Scene 'StressPhysics3D': cannot draw in 3D",  # its `meshes` are set in the demo's copy
+    "Scene 'StressVegetation': cannot draw in 3D",
 ]
 
 

@@ -3,6 +3,7 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/Diff/ReflectedCompare.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
+#include <BECore/Scene/Spatial/ModelScatterComponent.h>
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UISliderComponent.h>
 #include <BECore/UI/UIStrings.h>
@@ -106,6 +107,13 @@ namespace BECore::Demo::Tests {
             }
             if (name == Stress::StressNames::crowd) {
                 return field.GetChildren().size();
+            }
+            if (name == Stress::StressNames::vegetation) {
+                size_t plants = 0;
+                for (const auto& node : field.GetChildren()) {
+                    plants += node->GetComponent<ModelScatterComponent>()->_places.size();
+                }
+                return plants;
             }
             if (name == Stress::StressNames::sprites) {
                 return field.GetComponent<Stress::StressSpritesComponent>()->GetObjectCount();
@@ -380,8 +388,8 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(Control().GetStateVersion(), before);
     }
 
-    TEST_F(DemoStressScenesTest, TheSliderAndSetCountChangeTheBuiltCountOfTheCubesTheCrowdAndThe3DPhysicsObjects) {
-        for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cubes, Stress::StressNames::crowd, Stress::StressNames::physics3d}) {
+    TEST_F(DemoStressScenesTest, TheSliderAndSetCountChangeTheBuiltCountOfTheScenesIn3D) {
+        for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cubes, Stress::StressNames::crowd, Stress::StressNames::physics3d, Stress::StressNames::vegetation}) {
             SCOPED_TRACE(scene.CStr());
             ASSERT_NO_FATAL_FAILURE(Show(scene));
             const DemoStressScene& row = *DemoStressNames::Find(scene);
@@ -489,7 +497,8 @@ namespace BECore::Demo::Tests {
     TEST_F(DemoStressNoThreeDTest, EachThreeDSceneIsNamedOnceHoweverOftenItShowsAndNothingElseIsLogged) {
         const BECore::Tests::LogRecorder log;
         for (int visit = 0; visit < 2; ++visit) {
-            for (const PoolString scene : Vector<PoolString>{Stress::StressNames::cube, Stress::StressNames::cubes, Stress::StressNames::crowd, Stress::StressNames::physics3d}) {
+            for (const PoolString scene :
+                 Vector<PoolString>{Stress::StressNames::cube, Stress::StressNames::cubes, Stress::StressNames::crowd, Stress::StressNames::physics3d, Stress::StressNames::vegetation}) {
                 SCOPED_TRACE(scene.CStr());
                 ASSERT_NO_FATAL_FAILURE(Show(scene));
                 Draw();
@@ -498,12 +507,13 @@ namespace BECore::Demo::Tests {
         }
         LogEvent::Flush();
 
-        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D"}), 4u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"cannot draw in 3D"}), 5u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressCube': cannot draw in 3D"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"StressCubesComponent: cannot draw in 3D"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressCrowd': cannot draw in 3D"}), 1u);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressPhysics3D': cannot draw in 3D"}), 1u) << "its meshes are on in the demo's copy";
-        EXPECT_EQ(log.Count(LogLevel::Error, {}), 4u) << "no other error";
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Scene 'StressVegetation': cannot draw in 3D"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 5u) << "no other error";
         EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
     }
 

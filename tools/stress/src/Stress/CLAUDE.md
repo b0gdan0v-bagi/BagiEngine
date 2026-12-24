@@ -79,6 +79,16 @@ The animated load, made of what an app would use, so a run pays the update and t
 - The joint matrices of all characters share one block of limited size (`Renderer/Gpu/GpuValidation.cpp`): above it the crowd is not drawn and the renderer says so.
 - **No 3D:** the one `LOG_ERROR` of the engine's 3D system, and nothing drawn; the animators still run.
 
+## The `vegetation` scene
+
+The load of the engine's scattered models and its wind, made of real `ModelScatterComponent`s as an app's field is. `VegetationField` derives plant `i` from its index alone, and the field's size is fixed: the count changes how close the plants stand, never how far they reach.
+
+- **The camera stands over one edge** of the field, so every count has meshes close by, flat pictures further out, the fade of grass and flowers and the trees beyond it in one picture. A small count may have no tree.
+- **A run counts draws of what is in view:** the groups of a field are culled, so `primitives` is below what the count alone would give. `--stress-no-culling`, `--stress-no-shadow` and `--stress-post` act as in `cubes`.
+- **The wind** is the scene file's `WindComponent` and moves in the shaders: the picture changes with the game clock while a steady frame does nothing in the component.
+- **The models** (`assets/models/vegetation_*.glb`, written by `assets/make_vegetation_models.py`) are copied into BagiDemo.
+- **No 3D:** the engine's one `LOG_ERROR`, and nothing drawn.
+
 ## In a browser's page
 
 A page has no command line, no stdout a phone can show and nothing to quit to (`StressPage`).
