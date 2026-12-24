@@ -9,7 +9,9 @@ namespace BECore::FieldPresentation {
         result.tooltip = attributes.tooltip;
         result.disabled = attributes.readOnly;
 
-        if (attributes.hasRange && attributes.rangeMin < attributes.rangeMax) {
+        // A side left open (the extreme of a double) leaves no span for a slider
+        const bool isOpen = attributes.rangeMin <= std::numeric_limits<double>::lowest() || attributes.rangeMax >= std::numeric_limits<double>::max();
+        if (attributes.hasRange && !isOpen && attributes.rangeMin < attributes.rangeMax) {
             result.widget = NumberWidget::Slider;
             result.rangeMin = attributes.rangeMin;
             result.rangeMax = attributes.rangeMax;

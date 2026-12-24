@@ -44,6 +44,18 @@ A method may call back into the host: reader and writer are of one call, and the
 
 `Subscribe` is `EventSubscriptions::Subscribe` for the object of a handle, here because no address leaves the host. A `readonly` or const object is `const_object`, a `hidden` handle `hidden`. The binding owns the `EventSubscriptions`; a subscription lasts as long as the object's member does, whatever happens to the handle. Global events need no host.
 
+## Script fields
+
+`ScriptFields.h` holds what a script declares (`ScriptFieldSchema`, ordered, shared by all that use the script and updated in place) and what one owner keeps (`ScriptFieldValues`). No language is in it: a binding reads the declarations.
+
+- **Only what somebody wrote is stored**, as a list of `{name, type, value}` with the value as text, so a changed default reaches every owner that did not override it, and a file holds nothing for an empty list. An entry with no `type` takes the declared one.
+- **A change of the script never converts or drops an entry.** One that is undeclared, of another type, with a text that does not read or is out of bounds, or a second one of a field, is unused: the default applies, it survives loads and saves, and only a removal takes it away. A write of a retyped field adds an entry beside it.
+- **By path** every declared field is a member of the values (`values.speed`, `values.tint.r`) with its effective value and its bounds; a read stores nothing. A colour also crosses whole as a `UIColor`: a theme token is stored as the channels it has at the write, and a whole write of the colour in effect stores nothing. The unused entries are `values.unused`, read-only and taking removals only; no field may be named `unused`.
+- **A load into the object keeps its schema**, but `FieldDesc::load` (undo, an override) replaces the whole value and drops it: the owner attaches it again.
+- A schema is not updated during a property visit, which holds its names and tooltips.
+
+Tests: `tests/BECore/ScriptFieldsTest.cpp`.
+
 ## Allocations
 
 After the first use of a path, `Get` and `Set` of a bool, a number or a math value on a fixed path (by id and by path text) allocate nothing, through a child handle too; so does `Call` of a method with scalar or math arguments and result. Error texts, texts written, members of math values and paths behind a list or an optional may allocate.
