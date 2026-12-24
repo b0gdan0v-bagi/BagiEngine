@@ -221,7 +221,7 @@ namespace BECore {
     }
 
     std::expected<UniquePtr<SeatedView>, ControlError> LeakyDemoCardGame::GetSeatView(int seat) const {
-        if (seat < 0 || seat >= kSeatCount) {
+        if (!IsSeatInRange(seat)) {
             return DemoCardGame::GetSeatView(seat);
         }
         auto view = MakeSeatView<LeakyDemoSeatView>(seat);

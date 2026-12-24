@@ -148,7 +148,7 @@ namespace BECore {
             return std::unexpected(MakeError(RoomErrors::kInternalError, "The game could not be created"));
         }
         if (!options.IsValid()) {
-            _scratchText = "{}";
+            _scratchText = kEmptyRoomDocument;
             if (!_scratchTape.Parse(_scratchText)) {
                 return std::unexpected(MakeError(RoomErrors::kInternalError, "The game could not be created"));
             }
