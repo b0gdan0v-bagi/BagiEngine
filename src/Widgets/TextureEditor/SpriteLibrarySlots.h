@@ -5,6 +5,7 @@
 #include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Types/Types.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
+#include <Widgets/TextureEditor/SpriteRectDrag.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -41,9 +42,7 @@ namespace BECore {
         SpriteLibraryPanelModel& _model;
         ResourceHandle<ITexture> _previewTexture;
         PoolString _previewLoadedPath;
-        bool _isDragging = false;
-        ImVec2 _dragStart{};  // texture pixels
-        ImVec2 _dragEnd{};
+        SpriteRectDrag _drag;
         ImVec2 _imageOrigin{};
         float _imageScaleX = 1.0f;
         float _imageScaleY = 1.0f;

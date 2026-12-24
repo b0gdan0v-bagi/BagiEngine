@@ -9,6 +9,7 @@
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/ArtGen/ArtGenDrag.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/TextureEditor/SpriteAtlasPanel.h>
 #include <Widgets/TextureEditor/SpriteAtlasPreviewPanel.h>
@@ -82,9 +83,11 @@ namespace BECore {
      * library holds). The view is made again only when a key moved (the selection, the entry's name, path, rect and packed flag, the unsaved flag), so a
      * steady `Update` allocates nothing.
      *
-     * The library is also the document `library:sprites` of the `doc_*` methods (`SpriteLibraryDocument`), which edits it for a client and keeps the
-     * client's steps. The library is unsaved while the panel changed it since the last save or the client's history is away from its saved point; a change by
-     * the panel drops the client's steps, a save from either side marks the saved point.
+     * The library is also the document `library:sprites` of the `doc_*` methods (`SpriteLibraryDocument`), which edits it for a client and holds its history:
+     * the client's writes and the drags of a rect on the preview. The library is unsaved while that history is away from its saved point or the panel changed
+     * it past the history since the last save; such a change (any edit of the panel but the drag) drops the steps. A save from either side marks the saved
+     * point. The model is an undo target (`EditorUndoRegistry`) over that history: it takes the focus with its window (but not in the first frame it is drawn
+     * in) and at a drag, gives it back when the panel closes, and runs `edit.undo` and `edit.redo` only while it has it.
      *
      * `texture.save` is taken by a subscription of the model's own, not by `RunCommand`: an asset routes commands only while its panel is open, and the
      * library is saved by the command while the panel is closed too. Commands (`EditorCommandIds`, run only while the panel is open):
@@ -103,7 +106,7 @@ namespace BECore {
      * sprite at once; a drop on the free area opens the dialog. The accept goes through `ArtGenVariantDropEvent` (the Generate panel owns the accept),
      * and its answer is the view's drop message.
      */
-    class SpriteLibraryPanelModel : public IPanelModel, public SubscriptionHolder {
+    class SpriteLibraryPanelModel : public IPanelModel, public IUndoTarget, public SubscriptionHolder {
         BE_CLASS(SpriteLibraryPanelModel)
     public:
         /// Writes the library to its file; true on success
@@ -117,6 +120,23 @@ namespace BECore {
         void Update() override;
         void EndUpdate() override;
         bool RunCommand(StringView id, StringView argument) override;
+        void OnFocusGained() override;
+        void OnOpenChanged(bool open) override;
+
+        [[nodiscard]] const CommandHistory& GetHistory() const override {
+            return _documentSource.GetDocument().GetSteps();
+        }
+
+        /// Also in remote mode: the library is this machine's
+        [[nodiscard]] bool TakesSteps() const override {
+            return true;
+        }
+
+        EditResult JumpTo(size_t position) override;
+
+        [[nodiscard]] StringView GetDocumentName() const override {
+            return "Sprite Library";
+        }
 
         /// Works on @p library and saves it through @p save instead of CoreManager's library and its `Save` (a test over a library of its own; @p library
         /// must outlive the model). Null goes back to CoreManager's
@@ -191,7 +211,7 @@ namespace BECore {
             return _documentSource;
         }
 
-        /// The document a client edits, with the undo and redo of its steps
+        /// The document a client edits, which holds the history
         [[nodiscard]] SpriteLibraryDocument& GetDocument() {
             return _documentSource.GetDocument();
         }
@@ -218,6 +238,7 @@ namespace BECore {
         /// The row of `editor_state` and of the document
         [[nodiscard]] EditorDocumentState DocumentRow() const;
         void OnCommand(const EditorCommandEvent& event);
+        /// A change that no step holds (every edit of the panel but the drag): unsaved until the next save, and the steps are dropped
         void MarkDirty();
         [[nodiscard]] PoolString TextureMount() const;
         /// Makes the texture rows again when the shared list moved, and then forgets the failed textures: the file may be there now
@@ -249,7 +270,8 @@ namespace BECore {
         LibrarySave _save;
         const ConfigManager* _configManager = nullptr;  // null: CoreManager's
         int _selectedIndex = -1;
-        bool _panelDirty = false;      // the panel changed the library since the last save
+        bool _panelDirty = false;      // the panel changed the library past the history since the last save
+        bool _wasDrawn = false;        // a frame of the panel ended
         PoolString _textureMount;      // empty: `assets`
         uint32_t _textureVersion = 0;  // the version of the shared list the `textures` rows were made from; 0: none yet
         /// The text of the name field as the model last saw it: a new typed name clears a refused rename

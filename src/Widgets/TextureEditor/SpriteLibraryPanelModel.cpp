@@ -10,6 +10,7 @@
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/AssetBrowser/TextureAssetList.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
+#include <Widgets/TextureEditor/SpriteLibraryDocumentAccess.h>
 
 namespace BECore {
 
@@ -18,6 +19,8 @@ namespace BECore {
         /// The texture row of an entry with no texture
         constexpr StringView kNoTexture = "(none)";
         constexpr StringView kNewSpriteName = "new_sprite";
+        /// In texture pixels: a dragged rect with a shorter side holds no sprite, and an empty `srcRect` would mean the whole texture
+        constexpr float kMinDraggedSide = 1.0f;
 
         StringView TextureText(PoolString path) {
             return path.Empty() ? kNoTexture : path.ToStringView();
@@ -114,8 +117,25 @@ namespace BECore {
 
     void SpriteLibraryPanelModel::MarkDirty() {
         _panelDirty = true;
-        // The steps are a client's and know nothing of this change
+        // The steps know nothing of this change
         GetDocument().ForgetSteps();
+    }
+
+    EditResult SpriteLibraryPanelModel::JumpTo(size_t position) {
+        return GetDocument().JumpTo(position).value_or(EditResult::NothingToDo);
+    }
+
+    void SpriteLibraryPanelModel::OnFocusGained() {
+        // The editor's start leaves the focus on the last window that appeared, this one: nobody asked for it, so the scene keeps the undo target
+        if (_wasDrawn) {
+            EditorUndoRegistry::GetInstance().Focus(*this);
+        }
+    }
+
+    void SpriteLibraryPanelModel::OnOpenChanged(bool open) {
+        if (!open) {
+            EditorUndoRegistry::GetInstance().Release(*this);
+        }
     }
 
     void SpriteLibraryPanelModel::Select(int index) {
@@ -337,6 +357,7 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::EndUpdate() {
+        _wasDrawn = true;
         // Before a click of the list changes the selection the picker was drawn for
         if (_notedTexture) {
             ApplyTexture(*_notedTexture);
@@ -364,10 +385,15 @@ namespace BECore {
         if (entry == nullptr || IsPackedSprite(*entry)) {
             return;
         }
-        SpriteEntry changed = *entry;
-        changed.srcRect = rect;
-        Library().AddOrUpdate(std::move(changed));
-        MarkDirty();
+        if (rect.w < kMinDraggedSide || rect.h < kMinDraggedSide || SameRect(rect, entry->srcRect)) {
+            return;
+        }
+        SpriteChange change{*entry, *entry};
+        change.after.srcRect = rect;
+        Library().AddOrUpdate(SpriteEntry(change.after));
+        GetDocument().RecordDrag(std::move(change));
+        // A window that had the focus since it appeared is told of no arrival, so the drag itself claims too
+        EditorUndoRegistry::GetInstance().Focus(*this);
     }
 
     void SpriteLibraryPanelModel::ApplyTexture(PoolString texturePath) {
@@ -484,6 +510,17 @@ namespace BECore {
 
     bool SpriteLibraryPanelModel::RunCommand(StringView id, StringView /*argument*/) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
+        if (is(EditorCommandIds::kEditUndo) || is(EditorCommandIds::kEditRedo)) {
+            if (!EditorUndoRegistry::GetInstance().IsTarget(*this)) {
+                return false;
+            }
+            if (is(EditorCommandIds::kEditRedo)) {
+                JumpTo(GetHistory().GetPosition() + 1);
+            } else if (GetHistory().CanUndo()) {
+                JumpTo(GetHistory().GetPosition() - 1);
+            }
+            return true;
+        }
         if (is(EditorCommandIds::kSpriteLibraryRename)) {
             Rename();
             return true;

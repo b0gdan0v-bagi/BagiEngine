@@ -7,6 +7,7 @@
 namespace BECore {
 
     class SpriteLibraryPanelModel;
+    struct SpriteChange;
     struct SpriteEntry;
 
     /// The `<name>` of the one document and `editor_state` row of the sprite library (`library:sprites`)
@@ -15,8 +16,9 @@ namespace BECore {
     /**
      * @brief The sprite library as a document of the `doc_*` methods (`.claude/rules/control-document-api.md`, "The sprite library")
      *
-     * It edits the library of its model, which holds the unsaved flag and saves. A client's write is one step of the history here, which joins no other.
-     * The panel's edits are in no history, so the model drops the steps at one (`ForgetSteps`). A step applies only to the entry as the step left it, so an
+     * It edits the library of its model, which holds the unsaved flag and saves. A client's write is one step of the history here, which joins no other, and
+     * so is a person's drag of a rect on the panel's preview (`RecordDrag`). The panel's other edits are in no history, so the model drops the steps at one
+     * (`ForgetSteps`). A step applies only to the entry as the step left it, so an
      * undo or a redo never overwrites a change made by another writer of the library: the step is dropped (`EditResult::StepDropped`). An added or a removed sprite
      * is one step too: an undo of an add takes the sprite out only while it is exactly as the step left it, and an undo of a removal puts it back at its position,
      * or at the end when the list is shorter now.
@@ -54,6 +56,9 @@ namespace BECore {
         void ForgetSteps() {
             _history.Clear();
         }
+
+        /// The step of a drag the model has written into the library already; it has no author
+        void RecordDrag(SpriteChange change);
 
     private:
         [[nodiscard]] bool Apply(IEditCommand& command, EditSide side);
