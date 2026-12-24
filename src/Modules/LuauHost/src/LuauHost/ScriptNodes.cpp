@@ -24,6 +24,11 @@ namespace BECore {
         return id;
     }
 
+    const SceneNode* ScriptNodes::Held(uint64_t id) const {
+        const auto found = _nodes.find(id);
+        return found != _nodes.end() ? found->second.Get() : nullptr;
+    }
+
     SceneNode* ScriptNodes::Resolve(uint64_t id) const {
         const auto found = _nodes.find(id);
         return found != _nodes.end() && IsLive(*found->second) ? found->second.Get() : nullptr;

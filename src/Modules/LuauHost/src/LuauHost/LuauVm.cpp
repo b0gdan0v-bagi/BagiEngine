@@ -59,7 +59,8 @@ namespace BECore {
             lua_error(state);
         }
 
-        /// The error handler: `chunk:line: message`, then the stack. A message with a position of a running chunk keeps it
+        /// The error handler: `chunk:line: message`, then the stack when @p TTraced. A message with a position of a running chunk keeps it
+        template <bool TTraced>
         int Traceback(lua_State* state) {
             LuauGuard& guard = GuardOf(state);
             const bool enforced = guard.Suspend();
@@ -102,7 +103,7 @@ namespace BECore {
             }
             lua_pushvalue(state, 1);
             // The first line of the trace is this handler
-            const char* trace = std::strchr(lua_debugtrace(state), '\n');
+            const char* trace = TTraced ? std::strchr(lua_debugtrace(state), '\n') : nullptr;
             ++parts;
             if (trace != nullptr && trace[1] != '\0') {
                 const size_t length = std::strlen(trace);
@@ -114,7 +115,8 @@ namespace BECore {
             return 1;
         }
 
-        /// `(object, name, ...)` calls `object[name](object, ...)`, the lookup inside the protected call
+        /// `(object, name, ...)` calls `object[name](object, ...)`, the lookup inside the protected call, and returns @p TResults of it
+        template <int TResults>
         int Trampoline(lua_State* state) {
             const int count = lua_gettop(state);
             lua_pushvalue(state, 2);
@@ -128,8 +130,8 @@ namespace BECore {
             }
             lua_insert(state, 1);
             lua_remove(state, 3);
-            lua_call(state, count - 1, 1);
-            return 1;
+            lua_call(state, count - 1, TResults);
+            return lua_gettop(state);
         }
 
         /// `(object, name)`: whether `object[name]` is a function
@@ -197,8 +199,10 @@ namespace BECore {
         _state = lua_newstate(&LuauVm::Allocate, this);
         luaL_openlibs(_state);
         InstallBoundedLuauLibrary(_state);
-        _traceback = Reference(_state, &Traceback, "bagi.traceback");
-        _trampoline = Reference(_state, &Trampoline, "bagi.call");
+        _traceback = Reference(_state, &Traceback<true>, "bagi.traceback");
+        _trampoline = Reference(_state, &Trampoline<1>, "bagi.call");
+        _position = Reference(_state, &Traceback<false>, "bagi.position");
+        _trampolineAll = Reference(_state, &Trampoline<LUA_MULTRET>, "bagi.callAll");
         _lookup = Reference(_state, &Lookup, "bagi.lookup");
         _define = Reference(_state, &Define, "bagi.define");
         _deliver = Reference(_state, &Deliver, "bagi.deliver");
@@ -387,6 +391,30 @@ namespace BECore {
         return Finish(*frame, Protected(*frame, arguments.count + 1, 0, LuauAllowance::Frame));
     }
 
+    std::expected<int, String> LuauVm::CallForAll(const LuauRef& object, StringView method, LuauArguments arguments) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_State* thread = frame->thread;
+        if (lua_checkstack(thread, arguments.count + kEntrySlots) == 0) {
+            return std::unexpected(String("the script stack is full"));
+        }
+        lua_getref(thread, _trampolineAll);
+        lua_getref(thread, object._id);
+        lua_pushlstring(thread, method.data(), method.size());
+        for (int i = 0; i < arguments.count; ++i) {
+            lua_pushvalue(thread, arguments.first + i);
+        }
+        const int status = Protected(*frame, arguments.count + 2, LUA_MULTRET, LuauAllowance::Frame, false);
+        if (status != LUA_OK) {
+            return std::unexpected(Finish(*frame, status).error());
+        }
+        // The handler stays under the results
+        lua_remove(thread, frame->top + 1);
+        return lua_gettop(thread) - frame->top;
+    }
+
     std::expected<LuauRef, String> LuauVm::CallForValue(const LuauRef& object, StringView method, LuauAllowance allowance) {
         const auto frame = EnterMethod(object, method);
         if (!frame) {
@@ -494,16 +522,17 @@ namespace BECore {
         return frame;
     }
 
-    int LuauVm::Protected(const Frame& frame, int arguments, int results, LuauAllowance allowance) {
+    int LuauVm::Protected(const Frame& frame, int arguments, int results, LuauAllowance allowance, bool traced) {
         lua_State* thread = frame.thread;
-        lua_getref(thread, _traceback);
+        lua_getref(thread, traced ? _traceback : _position);
         lua_insert(thread, -(arguments + 2));
+        const int handler = lua_gettop(thread) - arguments - 1;
         if (_guard.TakeCollectionDue()) {
             CollectGarbage();
         }
         const bool enforced = _guard.Enter(allowance);
         ScriptProfiler::EnterVm();
-        const int status = lua_pcall(thread, arguments, results, lua_gettop(thread) - arguments - 1);
+        const int status = lua_pcall(thread, arguments, results, handler);
         _guard.Leave(enforced);
         if (_guard.Tripped() == LuauLimit::None) {
             return status;
@@ -517,7 +546,7 @@ namespace BECore {
                 return status;
             }
         }
-        lua_pop(thread, status == LUA_OK ? results : 1);
+        lua_settop(thread, handler);
         lua_pushlstring(thread, limit.data(), limit.size());
         return LUA_ERRRUN;
     }

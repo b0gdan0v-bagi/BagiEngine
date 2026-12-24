@@ -3,15 +3,18 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scripting/ScriptFields.h>
+#include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
 #include <LuauHost/ScriptProfiler.h>
 #include <cstdint>
+#include <expected>
 
 namespace BECore {
 
     class EventView;
     class LuauRef;
     class ScriptClass;
+    struct LuauArguments;
     class ScriptInstance;
     struct ScriptMessage;
 
@@ -65,6 +68,14 @@ namespace BECore {
         /// The same for a script event and a listener of @p instance; its error names the sender
         void Hear(ScriptInstance& instance, const LuauRef& function, const ScriptMessage& message);
 
+        /**
+         * @brief `node:call` of the script of this node: started first when nothing runs, a disabled one too
+         *
+         * Calls its function @p method with @p arguments of the running thread and leaves what it returns on top of it, giving the count.
+         * An error of the method is the caller's and does not stop the script.
+         */
+        [[nodiscard]] std::expected<int, ScriptError> CallFromScript(StringView method, LuauArguments arguments);
+
     private:
         struct AppliedField {
             String name;
@@ -83,8 +94,12 @@ namespace BECore {
         void OnFixedUpdate(const SceneEvents::SceneFixedUpdateEvent& event);
         /// Starts the script when nothing runs, then calls the frame hook @p hook when the instance has it
         void Tick(ScriptHook hook, bool ScriptInstance::* has, float deltaTime);
+        /// Starts the script when nothing runs, and replaces the instance by one of a changed file
+        void StartIfNeeded();
         /// Makes an instance and calls `start`, then `restore` with @p state when it is not empty
         void Start(const LuauRef& state);
+        /// The first part of a start: the class of `script` and an instance of it, null when there is none to start
+        [[nodiscard]] IntrusivePtr<ScriptInstance> MakeInstance(const String& path);
         /// Drops the instance, with `stop` when it did not fail
         void StopScript();
         /// Whether a handler of @p instance may be called now; what arrives otherwise is lost
@@ -117,6 +132,8 @@ namespace BECore {
         /// The version of `_class` that was started
         uint32_t _version = 0;
         bool _failed = false;
+        /// While an instance is being made: script code runs then, and a call that comes back here must not make a second one
+        bool _starting = false;
     };
 
 }  // namespace BECore

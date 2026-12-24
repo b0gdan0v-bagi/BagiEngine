@@ -1,4 +1,4 @@
-// How the scripts of one scene talk to each other (LuauHost): script events by `self:listen` and `self:emit`
+// How the scripts of one scene talk to each other (LuauHost): script events by `self:listen` and `self:emit`, a method of the script on a node by `node:call`
 
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/PoolString/PoolString.h>
@@ -78,6 +78,214 @@ function S:heard() self:note(self:node().name) end)");
         };
 
     }  // namespace
+
+    TEST_F(ScriptMessageTest, ACallPassesItsArgumentsAndGivesAllTheResults) {
+        WriteScript("target.luau", R"(
+function S:take(list, place, none, last)
+    list[1] = 'taken'
+    return place.x, nil, last, select('#', list, place, none, last)
+end
+function S:nothing() end
+function S:who() return self:node().name, self:component('TransformComponent').x end)");
+        WriteScript("caller.luau", R"(
+function S:start()
+    local list = { 'one' }
+    local x, none, last, count = self:node('Target'):call('take', list, vector.create(2, 0, 0), nil, 'end')
+    self:note(`{x} {none} {last} {count} {list[1]}`)
+    self:note(tostring(select('#', self:node('Target'):call('nothing'))))
+    local name, at = self:node('Target'):call('who')
+    self:note(`{name} {at}`)
+    self:note((self:node():call('own')))
+end
+function S:own() return 'own' end)");
+        Load(Format("{}{}", ScriptNode("Target", "target.luau", {}, 7.0f), ScriptNode("Caller", "caller.luau")));
+        Frame();
+
+        EXPECT_EQ(Script("Caller")._error, "");
+        EXPECT_EQ(TakeNotes(), "2 nil end 4 taken 0 Target 7 own");
+    }
+
+    TEST_F(ScriptMessageTest, ACallStartsATargetThatHasNotStartedADisabledOrAJustClonedOneToo) {
+        // The whole file: a field is declared only by a table written out in the class that is returned
+        WriteFile(_dir / "target.luau", R"(
+local S = { fields = { word = 'field' } }
+function S:note(text) self:find('Log', 'ScriptProbeComponent'):Note(text) end
+function S:start() self:note('start ' .. self:node().name) end
+function S:answer() return self.word end
+function S:update() self:note('update ' .. self:node().name) end
+return S)");
+        WriteScript("caller.luau", R"(
+function S:start() self:on('ActionEvent', self.act) end
+function S:act()
+    self:note(self:node('Target'):call('answer'))
+    local copy = self:clone('Target', '', 'Copy')
+    self:note(copy:call('answer'))
+end)");
+        Load(Format("{}{}", ScriptNode("Target", "target.luau"), ScriptNode("Caller", "caller.luau")));
+        Script("Target").SetEnabled(false);
+        Frame();
+        EXPECT_EQ(TakeNotes(), "");
+        Poke();
+
+        // The copy is disabled as its source is
+        EXPECT_EQ(TakeNotes(), "start Target field start Copy field");
+        Script("Target").SetEnabled(true);
+        Frame();
+        EXPECT_EQ(TakeNotes(), "update Target");
+    }
+
+    TEST_F(ScriptMessageTest, EachRefusalOfACallSaysItsStatusAndNamesBothSides) {
+        WriteScript("target.luau", "S.value = 5 function S:fine() return 'fine' end");
+        WriteScript("broken.luau", "function S:start() error('no start') end function S:fine() end");
+        WriteMessageScript("caller.luau", R"(
+function S:start() self:on('ActionEvent', self.act) end
+function S:act()
+    local function call(path, name)
+        self:note(code(function() self:node(path):call(name) end))
+    end
+    call('Plain', 'fine')
+    call('Empty', 'fine')
+    call('Target', 'missing')
+    call('Target', 'value')
+    call('Broken', 'fine')
+    call('Broken', 'fine')
+    local gone = self:node('Gone')
+    gone:remove()
+    self:note(code(function() gone:call('fine') end))
+    self:note(code(function() self:node('Target'):call(5) end))
+    local ok, message = pcall(function() self:node('Target'):call('missing') end)
+    self:note(tostring(string.find(message,
+        "method 'missing' of script 'script_message/target.luau' of node 'Target', called by script 'script_message/caller.luau' of node 'Caller': ", 1, true) ~= nil))
+    local _, removed = pcall(function() gone:call('fine') end)
+    self:note(tostring(string.find(removed, "method 'fine' of node 'Gone', called by ", 1, true) ~= nil))
+end)");
+        Load(Format(R"({}{}{}{}<node name="Plain"/><node name="Empty"><components><component type="ScriptComponent"/></components></node>)", ScriptNode("Target", "target.luau"),
+                    ScriptNode("Broken", "broken.luau"), ScriptNode("Gone", "target.luau"), ScriptNode("Caller", "caller.luau")));
+        Script("Broken").SetEnabled(false);
+        Frame();
+        Poke();
+
+        EXPECT_EQ(Script("Caller")._error, "");
+        EXPECT_EQ(TakeNotes(), "not_found not_found unknown_method unknown_method not_callable not_callable stale_handle bad_arguments true true");
+        EXPECT_TRUE(Has(Script("Broken")._error, "no start")) << Script("Broken")._error.c_str();
+    }
+
+    TEST_F(ScriptMessageTest, AnErrorOfACalledMethodIsTheCallersAndTheTargetGoesOn) {
+        WriteScript("target.luau", "function S:boom() error('broken') end\nfunction S:update() self:note('alive') end");
+        WriteMessageScript("catcher.luau", R"(
+function S:start() self:on('ActionEvent', self.act) end
+function S:act()
+    local ok, message = pcall(function() self:node('Target'):call('boom') end)
+    self:note(code(function() self:node('Target'):call('boom') end))
+    self:note(tostring(string.find(message, "called by script 'script_message/catcher.luau' of node 'Catcher': script_message/target.luau:2: broken", 1, true) ~= nil))
+end)");
+        WriteScript("caller.luau", "function S:start() self:on('ActionEvent', self.act) end function S:act() self:node('Target'):call('boom') end");
+        Load(Format("{}{}{}", ScriptNode("Target", "target.luau"), ScriptNode("Catcher", "catcher.luau"), ScriptNode("Caller", "caller.luau")));
+        Frame();
+        TakeNotes();
+        Poke();
+
+        EXPECT_EQ(TakeNotes(), "script_error true");
+        EXPECT_EQ(Script("Catcher")._error, "");
+        const String& error = Script("Caller")._error;
+        EXPECT_TRUE(Has(error, "caller.luau:2: script_error: method 'boom' of script 'script_message/target.luau' of node 'Target'")) << error.c_str();
+        EXPECT_TRUE(Has(error, "target.luau:2: broken")) << error.c_str();
+        EXPECT_EQ(Script("Target")._error, "");
+        Frame();
+        EXPECT_EQ(TakeNotes(), "alive");
+    }
+
+    TEST_F(ScriptMessageTest, ACallRunsAsTheTarget) {
+        WriteScript("target.luau", "function S:join() self:listen('say', self.heard) end function S:heard() self:note(self:node().name) end");
+        WriteScript("caller.luau",
+                    "function S:start() local target = self:node('Target') target:call('join') self:emit('say') self:find('Target', 'ScriptComponent').script = '' self:emit('say') end");
+        Load(Format("{}{}", ScriptNode("Target", "target.luau"), ScriptNode("Caller", "caller.luau")));
+        Frame();
+
+        // The subscription was the target's: it ends with the target's instance, the caller going on
+        EXPECT_EQ(Script("Caller")._error, "");
+        EXPECT_EQ(TakeNotes(), "Target");
+    }
+
+    TEST_F(ScriptMessageTest, ACallDoesNotReloadAScriptThatRuns) {
+        WriteScript("target.luau", "function S:say() return 'old' end");
+        WriteScript("caller.luau", "function S:start() self:on('ActionEvent', self.act) end function S:act() self:note(self:node('Target'):call('say')) end");
+        Load(Format("{}{}", ScriptNode("Target", "target.luau"), ScriptNode("Caller", "caller.luau")));
+        Frame();
+        WriteScript("target.luau", "function S:say() return 'new' end");
+        Reread();
+        Poke();
+        Frame();
+        Poke();
+
+        EXPECT_EQ(TakeNotes(), "old new");
+    }
+
+    TEST_F(ScriptMessageTest, ACallThatComesBackIntoAStartReachesItHalfStarted) {
+        WriteScript("first.luau", R"(
+function S:start()
+    self:note('first starts')
+    self:note(self:node('Second'):call('ask'))
+    self.ready = true
+end
+function S:ready_yet() return tostring(self.ready) end)");
+        WriteScript("second.luau", R"(
+function S:start()
+    self:note('second starts')
+    self.seen = self:node('First'):call('ready_yet')
+end
+function S:ask() return 'ready ' .. self.seen end)");
+        // The script of the node named last starts first
+        Load(Format("{}{}", ScriptNode("Second", "second.luau"), ScriptNode("First", "first.luau")));
+        Frame();
+        Frame();
+
+        EXPECT_EQ(Script("First")._error, "");
+        EXPECT_EQ(Script("Second")._error, "");
+        EXPECT_EQ(TakeNotes(), "first starts second starts ready nil");
+    }
+
+    TEST_F(ScriptMessageTest, ACallWhileAScriptIsBeingLoadedMakesNoSecondInstance) {
+        // The chunk of the target runs while its instance is not made yet, and calls back through the caller
+        WriteScript("target.luau", "if Caller then Caller:call('back') end function S:start() self:note('start') end function S:ping() return 'pong' end");
+        WriteMessageScript("caller.luau", R"(
+function S:start()
+    Caller = self:node()
+    self:note(self:node('Target'):call('ping'))
+end
+function S:back() self:note(code(function() self:node('Target'):call('ping') end)) end)");
+        Load(Format("{}{}", ScriptNode("Target", "target.luau"), ScriptNode("Caller", "caller.luau")));
+        Frame();
+
+        EXPECT_EQ(Script("Caller")._error, "");
+        EXPECT_EQ(TakeNotes(), "not_callable start pong");
+    }
+
+    TEST_F(ScriptMessageTest, CallsWithoutEndRunOutOfStack) {
+        WriteScript("target.luau", "function S:start() self:on('ActionEvent', self.act) end function S:act() self:loop() end function S:loop() self:node():call('loop') end");
+        Load(ScriptNode("Actor", "target.luau"));
+        Frame();
+        Poke();
+
+        const String& error = Script("Actor")._error;
+        EXPECT_TRUE(Has(error, "script_error: method 'loop'")) << error.c_str();
+        EXPECT_TRUE(Has(error, "stack overflow")) << error.c_str();
+    }
+
+    TEST_F(ScriptMessageTest, AStopCallsWhatRunsAndStartsNothing) {
+        WriteScript("target.luau", "function S:start() self:note('start') end function S:answer() return 'answer' end");
+        WriteMessageScript("caller.luau", R"(
+function S:stop()
+    self:note(self:node('Running'):call('answer'))
+    self:note(code(function() self:node('Idle'):call('answer') end))
+end)");
+        Load(Format("{}{}{}", ScriptNode("Running", "target.luau"), ScriptNode("Idle", "target.luau"), ScriptNode("Caller", "caller.luau")));
+        Script("Idle").SetEnabled(false);
+        Frame();
+        Node("Caller").RemoveComponent("ScriptComponent"_intern);
+
+        EXPECT_EQ(TakeNotes(), "start answer not_callable");
+    }
 
     TEST_F(ScriptMessageTest, WhatIsSentArrivesAsItIsAndATableByReference) {
         WriteScript("listener.luau", R"(
@@ -376,6 +584,22 @@ end)",
 
         EXPECT_EQ(Script("Actor")._error, "");
         EXPECT_EQ(TakeNotes(), "listenl emite");
+    }
+
+    TEST_F(ScriptMessageTest, ASteadyFrameThatCallsAMethodAllocatesNothing) {
+        WriteScript("target.luau", "function S:take(a, b) return a + b, a end");
+        WriteScript("caller.luau", "function S:update(dt) local sum, one = self:node('Target'):call('take', 1, dt) self.total = sum + one end");
+        Load(Format("{}{}", ScriptNode("Target", "target.luau"), ScriptNode("Caller", "caller.luau")));
+        for (int i = 0; i < 4; ++i) {
+            Frame();
+        }
+        ASSERT_EQ(Script("Caller")._error, "");
+
+        ExpectNoAllocations([this] {
+            for (int i = 0; i < 16; ++i) {
+                Frame();
+            }
+        });
     }
 
     TEST_F(ScriptMessageTest, ASteadyFrameThatSendsNumbersAllocatesNothing) {

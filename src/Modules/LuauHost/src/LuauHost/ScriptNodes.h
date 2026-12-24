@@ -4,6 +4,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
+#include <LuauHost/LuauVm.h>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -28,6 +29,9 @@ namespace BECore {
         /// The object value of the component @p type of @p node; empty for none
         [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) = 0;
 
+        /// `node:call`: calls @p method of the script of the node with @p arguments of the running thread, on top of which what it returns is left; the count of that
+        [[nodiscard]] virtual std::expected<int, ScriptError> CallScript(uint64_t node, StringView method, LuauArguments arguments) = 0;
+
         /// `node:remove()`: takes the node out of its scene at the next safe point of Scene::Update()
         [[nodiscard]] virtual std::expected<void, ScriptError> RemoveNode(uint64_t node) = 0;
 
@@ -51,6 +55,9 @@ namespace BECore {
     public:
         /// The number a script holds for @p node, which is in the live tree
         [[nodiscard]] uint64_t HandOut(SceneNode& node);
+
+        /// The node @p id as it was handed out, removed or not, for what a message names; null once it has been dropped
+        [[nodiscard]] const SceneNode* Held(uint64_t id) const;
 
         /// The handed out node @p id while it is in its scene and not being removed, else null
         [[nodiscard]] SceneNode* Resolve(uint64_t id) const;

@@ -53,7 +53,7 @@ Every method of `LuauVm` may be called while a script runs (a handler run by a m
 `<component type="ScriptComponent" script="assets/scripts/x.luau"/>` runs a script file on its node; `script` is a virtual path. `values` holds what was written into the fields the script declares. Three members are read only and never saved: `error` (the last error of the instance), `warning` (unused values and bad declarations) and `declared` (hidden), all in `scene_get` (`src/LuauHost/CLAUDE.md`, "Declared fields").
 
 - One `ScriptSystem` per scene owns the VM, the `ScriptHost` over the roots of the control API and the loaded classes. A class is shared by the components of a path and dropped with the last one, so the file is read again when a new one starts (a Stop and a new Play).
-- **Nothing runs at attach:** the first update of a playing scene loads the file and calls `start`, so editing runs no script. Then `fixedUpdate(dt)` and `update(dt)`, which a disabled component and an inactive scene do not get. Which of the two there are is asked once, after `start`.
+- **Nothing runs at attach:** the first update of a playing scene, or an earlier `node:call`, loads the file and calls `start`, so editing runs no script. Then `fixedUpdate(dt)` and `update(dt)`, which a disabled component and an inactive scene do not get. Which of the two there are is asked once, after `start`.
 - `stop` is called when a started instance leaves: its component is detached (the death of the scene too) or `script` is written. It runs inside `OnDetached`, so it **must not edit the tree**. Quitting the application destroys no scene, so no `stop` runs then.
 - **An error** (load or a hook) sets `error`, is one `LOG_ERROR` with path and line, and stops that instance with no further call, `stop` included, until `script` is written, the file changes or the component is attached anew. Others and the frame go on. A failing `stop` of an instance that left is only logged.
 - A write of `script` by name stops the instance and starts the new file at the next update, a script's write of its own too; the same text written again restarts. An inspector write does not name its field, so it restarts only on another path.
@@ -67,7 +67,7 @@ self:component("TransformComponent")               -- of its node; nil when ther
 self:find("Board/Door", "AudioSourceComponent")    -- of another node of the scene, the path from its root
 ```
 
-Scripts talk to each other by `self:emit` and `self:listen`: `src/LuauHost/CLAUDE.md`, "Script events".
+Scripts talk to each other by `self:emit` and `self:listen` and by `node:call`: `src/LuauHost/CLAUDE.md`, "Script events" and "A method of the script on a node".
 
 Nodes (`self:node`, `spawn`, `remove`): `src/LuauHost/CLAUDE.md`, as are the app's sound levels, UI theme and Back (`bagi.audio`, `bagi.theme`, `bagi.takeBack`).
 

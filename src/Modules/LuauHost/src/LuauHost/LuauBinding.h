@@ -144,6 +144,8 @@ namespace BECore {
         int NodeComponent(lua_State* state);
         /// `node:node(path)`
         int NodeChild(lua_State* state);
+        /// `node:call(method, ...)`
+        int NodeCall(lua_State* state);
         /// `node:remove()`
         int NodeRemove(lua_State* state);
         /// `node:exists()`

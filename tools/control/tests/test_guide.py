@@ -305,7 +305,7 @@ def test_a_native_hint_replaces_every_shared_one_that_the_local_server_alone_ser
 
 
 # Script codes whose message says all there is to do
-SELF_EXPLANATORY_SCRIPT_CODES = {"too_long", "no_visitor", "not_fixed", "too_many_paths"}
+SELF_EXPLANATORY_SCRIPT_CODES = {"too_long", "no_visitor", "not_fixed", "too_many_paths", "script_error"}
 
 
 def script_status_names() -> list[str]:

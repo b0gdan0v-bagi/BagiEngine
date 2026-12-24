@@ -1,4 +1,4 @@
-# LuauHost: declared fields, script events, hot reload, profiling, node values and the app calls
+# LuauHost: declared fields, script events and calls, hot reload, profiling, node values and the app calls
 
 The rest of the module is in `../../CLAUDE.md`, whose section names the text below refers to.
 
@@ -55,7 +55,18 @@ function Coin:update(dt) self:emit("scored", 5) end
 - A listener added during a delivery waits for the next `emit`; one whose instance ended meanwhile is skipped.
 - An error of a listener is one of its instance, not of the sender, and names both scripts and nodes. A tripped limit is sticky, so it ends the delivery and reaches the sender too. Listeners that answer each other without end run out of stack.
 
-Tests: `tests/BECore/ScriptMessageTest.cpp`.
+## A method of the script on a node
+
+```lua
+local points, left = self:node("Gold"):call("take", 1)   -- all the results
+```
+
+- `node:call` calls a function of the instance of the node's `ScriptComponent`, inherited and built-in ones too. It runs as the target: what it listens to and `self:component` are the target's.
+- A target not started yet is started first (chunk, fields, `start`), so a node just spawned answers; a disabled one answers too. A pending reload is not taken: the call reaches the instance that is there.
+- Each refusal names the method and both sides: `not_found` (no `ScriptComponent` or `script`), `unknown_method`, `not_callable` (the target failed, in a start this call made too; a start asked from a `stop` hook; a target whose class chunk is running), `stale_handle` (the node is removed) and `script_error` (the method raised: the target goes on, and the message has its `path:line: message` with no stack, a long one cut in the middle).
+- A call that comes back into a script inside its own `start` reaches it half started. Calls without end run out of stack.
+
+Tests: `tests/BECore/ScriptMessageTest.cpp`, script events included.
 
 ## Hot reload
 
@@ -71,7 +82,7 @@ The file of a script is watched while a component that started it, or failed to,
 
 `ScriptProfiler` says what of the scripts is hot, over every VM of the process. Off at start; `script_profile` switches it on, in every build, `ENGINE_PROFILER` or not.
 
-- **Hooks:** each `start`, `update`, `fixedUpdate`, `stop`, `save`, `restore` and event handler is counted per script file (a handler's row is named after the event's type, all the listeners of script events share the row `listen`): calls, total, longest. A time holds all the call did, a hook it caused included.
+- **Hooks:** each `start`, `update`, `fixedUpdate`, `stop`, `save`, `restore` and event handler is counted per script file (a handler's row is named after the event's type, all the listeners of script events share the row `listen`, all the calls of `node:call` the row `call`): calls, total, longest. A time holds all the call did, a hook it caused included.
 - **Functions:** no sampling thread (the web has none). The VM's interrupt, always installed for the budgets, at each safepoint (call, return, loop back edge) charges the time since the last one to the script function on top, so a function's time is its own and an engine call it made is part of it. Engine time between hooks is charged to nothing.
 - **Zones:** with `BE_PROFILER` each call of a hook is a zone `assets/scripts/x.luau:update`, whether `script_profile` is on or not (`Profiler/CLAUDE.md`).
 - **Cost:** off, a hook and a safepoint each pay a check of the flag. On, every safepoint reads the clock and looks the function up, which inflates tight loops: compare the times with each other, not with a run that had profiling off.

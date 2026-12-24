@@ -24,6 +24,34 @@ namespace BECore {
         /// What a rescan of the file watcher names as the consumer of a script
         constexpr StringView kWatchConsumer = "ScriptSystem";
 
+        /// What an error of a called method keeps of its message
+        constexpr size_t kMaxCalledErrorBytes = 1024;
+
+        /// Whether the byte at @p at continues a UTF-8 sequence, so that a text is not to be cut before it
+        bool IsInsideSequence(StringView text, size_t at) {
+            return at < text.size() && (static_cast<unsigned char>(text[at]) & 0xC0U) == 0x80U;
+        }
+
+        /// An error that came up a chain of calls grows at each: its start says where the called method failed, its end what did
+        String Shortened(StringView message) {
+            if (message.size() <= kMaxCalledErrorBytes) {
+                return String(message);
+            }
+            size_t head = kMaxCalledErrorBytes / 2;
+            size_t tail = message.size() - kMaxCalledErrorBytes / 2;
+            while (head > 0 && IsInsideSequence(message, head)) {
+                --head;
+            }
+            while (IsInsideSequence(message, tail)) {
+                ++tail;
+            }
+            return Format("{} ... {}", message.substr(0, head), message.substr(tail));
+        }
+
+        StringView NameOf(const SceneNode* node) {
+            return node != nullptr ? node->GetName().ToStringView() : StringView("<removed>");
+        }
+
         /// The budget a method call of @p hook counts against
         LuauAllowance AllowanceOf(ScriptHook hook) {
             const bool cannotWait = hook == ScriptHook::stop || hook == ScriptHook::save || hook == ScriptHook::restore;
@@ -210,6 +238,16 @@ namespace BECore {
         const ScriptHookScope scope(_class->ProfileOf(ScriptMessageRow::listen));
         const ScriptCallScope running(*_runtime, *this);
         return _runtime->GetVm().CallWithArguments(function, _self, arguments);
+    }
+
+    std::expected<bool, String> ScriptInstance::HasFunction(StringView name) {
+        return _runtime->GetVm().HasMethod(_self, name);
+    }
+
+    std::expected<int, String> ScriptInstance::CallForAll(StringView method, LuauArguments arguments) {
+        const ScriptHookScope scope(_class->ProfileOf(ScriptMessageRow::call));
+        const ScriptCallScope running(*_runtime, *this);
+        return _runtime->GetVm().CallForAll(_self, method, arguments);
     }
 
     bool ScriptInstance::IsFrameSpent() {
@@ -454,6 +492,31 @@ namespace BECore {
             return std::unexpected(ScriptError{ScriptStatus::not_callable, String("the script instance has ended: it edits the scene tree no more")});
         }
         return {};
+    }
+
+    std::expected<int, ScriptError> ScriptRuntime::CallScript(uint64_t node, StringView method, LuauArguments arguments) {
+        // Names are taken now, where they can be: the method may remove either node. A PoolString's text stays
+        const ScriptInstance* const caller = _current;
+        const StringView callerNode = caller != nullptr ? NameOf(caller->GetOwner().TryGetNode()) : StringView();
+        const StringView targetNode = NameOf(_nodes.Held(node));
+        SceneNode* const target = _nodes.Resolve(node);
+        const IntrusivePtr<ScriptComponent> component = target != nullptr ? target->GetComponent<ScriptComponent>() : IntrusivePtr<ScriptComponent>();
+
+        // No message is made before a refusal: it would allocate on every call
+        std::expected<int, ScriptError> called;
+        if (component) {
+            called = component->CallFromScript(method, arguments);
+        } else if (target != nullptr) {
+            called = std::unexpected(ScriptError{ScriptStatus::not_found, String("the node has no ScriptComponent")});
+        } else {
+            called = std::unexpected(ScriptError{ScriptStatus::stale_handle, String("the node has been removed")});
+        }
+        if (!called) {
+            const String to = component && !component->_script.empty() ? Format("script '{}' of node '{}'", component->_script, targetNode) : Format("node '{}'", targetNode);
+            const String from = caller != nullptr ? Format("script '{}' of node '{}'", caller->GetPath(), callerNode) : String("a script chunk");
+            called.error().message = Format("method '{}' of {}, called by {}: {}", ShownName(method), to, from, Shortened(called.error().message));
+        }
+        return called;
     }
 
     std::expected<void, ScriptError> ScriptRuntime::RemoveNode(uint64_t node) {

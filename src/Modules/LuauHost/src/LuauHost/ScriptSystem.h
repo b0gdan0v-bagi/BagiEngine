@@ -124,6 +124,11 @@ namespace BECore {
         /// Calls a listener of `self:listen` with the instance and what was sent
         [[nodiscard]] std::expected<void, String> CallListener(const LuauRef& function, LuauArguments arguments);
 
+        /// Whether `self` has a function @p name, inherited ones too
+        [[nodiscard]] std::expected<bool, String> HasFunction(StringView name);
+        /// `node:call` of this instance; see `LuauVm::CallForAll`
+        [[nodiscard]] std::expected<int, String> CallForAll(StringView method, LuauArguments arguments);
+
         /// Whether the frame has no script budget left, so that no hook or handler is to be called; see `ScriptRuntime`
         [[nodiscard]] bool IsFrameSpent();
         /// Whether the last call of the VM went over its memory cap
@@ -202,6 +207,11 @@ namespace BECore {
         /// Whether the running frame has no script budget left; the first such ask of a frame warns
         [[nodiscard]] bool IsFrameSpent();
 
+        /// Whether a `stop` hook is on the stack
+        [[nodiscard]] bool IsStopping() const {
+            return _stopping != 0;
+        }
+
         /// Ends the handles of the components: a held component holds its instance, which holds this
         void ReleaseHandles();
 
@@ -218,6 +228,7 @@ namespace BECore {
         std::expected<Optional<uint64_t>, ScriptError> FindBelow(SceneNode& from, StringView path) override;
         SceneNode* ResolveNode(uint64_t node) override;
         std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) override;
+        std::expected<int, ScriptError> CallScript(uint64_t node, StringView method, LuauArguments arguments) override;
         std::expected<void, ScriptError> RemoveNode(uint64_t node) override;
         std::expected<uint64_t, ScriptError> SpawnNode(uint32_t instance, StringView file, const ScriptNodeRef& parent, Optional<StringView> name) override;
         std::expected<uint64_t, ScriptError> CloneNode(uint32_t instance, const ScriptNodeRef& source, const ScriptNodeRef& parent, Optional<StringView> name) override;

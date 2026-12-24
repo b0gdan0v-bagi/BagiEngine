@@ -112,6 +112,9 @@ namespace BECore {
         /// `function(self, ...)`, the further arguments being @p arguments of the running thread
         [[nodiscard]] std::expected<void, String> CallWithArguments(const LuauRef& function, const LuauRef& self, LuauArguments arguments);
 
+        /// `object:method(...)` with @p arguments of the running thread. What it returns is left on top of that thread, the count given; an error has no stack trace
+        [[nodiscard]] std::expected<int, String> CallForAll(const LuauRef& object, StringView method, LuauArguments arguments);
+
         /// `object:method()` with its first result kept; empty when it is `nil` or there is none
         [[nodiscard]] std::expected<LuauRef, String> CallForValue(const LuauRef& object, StringView method, LuauAllowance allowance = LuauAllowance::Frame);
 
@@ -161,8 +164,8 @@ namespace BECore {
         [[nodiscard]] std::expected<Frame, String> Enter();
         /// `Enter`, then the call trampoline, @p object and the name: the arguments go on top
         [[nodiscard]] std::expected<Frame, String> EnterMethod(const LuauRef& object, StringView method);
-        /// Calls the function under the @p arguments on top with the traceback handler and takes @p results
-        int Protected(const Frame& frame, int arguments, int results, LuauAllowance allowance);
+        /// Calls the function under the @p arguments on top and takes @p results, which may be all there are; @p traced adds the stack to an error
+        int Protected(const Frame& frame, int arguments, int results, LuauAllowance allowance, bool traced = true);
         /// Takes the outcome of a load or a call off the stack, which is left as high as the frame found it
         std::expected<void, String> Finish(const Frame& frame, int status);
         /// Runs a method entered by `EnterMethod` with @p arguments more values on top
@@ -178,6 +181,8 @@ namespace BECore {
         // Registry references of the functions every call goes through, made once: a closure made per call would allocate
         int _traceback = 0;
         int _trampoline = 0;
+        int _position = 0;
+        int _trampolineAll = 0;
         int _lookup = 0;
         int _define = 0;
         int _deliver = 0;

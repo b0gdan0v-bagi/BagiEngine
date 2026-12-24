@@ -2,8 +2,10 @@
 
 #include <LuauHost/LuauBinding.h>
 #include <LuauHost/LuauCall.h>
+#include <LuauHost/LuauValues.h>
 #include <LuauHost/LuauVm.h>
 #include <LuauHost/ScriptMessages.h>
+#include <LuauHost/ScriptNodes.h>
 #include <lua.h>
 #include <lualib.h>
 
@@ -45,6 +47,21 @@ namespace BECore {
             return PushError(state, kRaise, emitted.error().code, emitted.error().message);
         }
         return 0;
+    }
+
+    int LuauBinding::NodeCall(lua_State* state) {
+        const auto* id = static_cast<const uint64_t*>(lua_touserdatatagged(state, 1, kLuauNodeTag));
+        const Optional<StringView> method = ToText(state, 2);
+        if (id == nullptr || !method) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "node:call takes the name of a function of the node's script, then its arguments: node:call(name, ...)");
+        }
+        constexpr int kFirstSent = 3;
+        const LuauArguments arguments{kFirstSent, lua_gettop(state) - kFirstSent + 1};
+        const auto returned = _instances->GetNodeHost()->CallScript(*id, *method, arguments);
+        if (!returned) {
+            return PushError(state, kRaise, returned.error().code, returned.error().message);
+        }
+        return *returned;
     }
 
 }  // namespace BECore

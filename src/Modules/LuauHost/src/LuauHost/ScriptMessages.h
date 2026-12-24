@@ -19,7 +19,7 @@ namespace BECore {
     inline constexpr size_t kMaxScriptEventNameBytes = 64;
 
     /// The profile rows of what one script takes from another: one of each per file, whatever the names are
-    CORE_ENUM(ScriptMessageRow, uint8_t, listen)
+    CORE_ENUM(ScriptMessageRow, uint8_t, listen, call)
 
     /// What one `self:emit` delivers, and who sent it
     struct ScriptMessage {

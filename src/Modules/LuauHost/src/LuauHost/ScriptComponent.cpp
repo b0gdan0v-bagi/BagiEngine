@@ -133,19 +133,7 @@ namespace BECore {
         if ((!replaced && (_failed || _script.empty())) || GetScene().GetOrMakeSystem<ScriptSystem>().GetRuntime().IsFrameSpent()) {
             return;
         }
-        if (replaced) {
-            Swap();
-            // `save` or `stop` may have removed the component
-            if (TryGetScene() == nullptr) {
-                return;
-            }
-        }
-        if (_failed) {
-            return;
-        }
-        if (!_instance) {
-            Start({});
-        }
+        StartIfNeeded();
         const IntrusivePtr<ScriptInstance> instance = _instance;
         // `start` may have spent the frame's budget or removed the node
         if (_failed || !instance || GetNode().IsPendingRemoval() || !((*instance).*has) || instance->IsFrameSpent()) {
@@ -156,35 +144,91 @@ namespace BECore {
         }
     }
 
-    void ScriptComponent::Start(const LuauRef& state) {
-        // `save` of a reload may have removed the node
-        if (_script.empty() || GetNode().IsPendingRemoval()) {
-            return;
+    std::expected<int, ScriptError> ScriptComponent::CallFromScript(StringView method, LuauArguments arguments) {
+        const auto refused = [](ScriptStatus code, String reason) { return std::unexpected(ScriptError{code, std::move(reason)}); };
+        if (_script.empty()) {
+            return refused(ScriptStatus::not_found, String("its ScriptComponent names no script"));
         }
-        _startedPath = _script;
-        const String path = _script;
+        // The start or the method may remove this component or change its script: both live until the call returns
+        const IntrusivePtr<ScriptComponent> keep(this);
+        if (!_instance && !_starting) {
+            if (GetScene().GetOrMakeSystem<ScriptSystem>().GetRuntime().IsStopping()) {
+                return refused(ScriptStatus::not_callable, String("a script cannot be started while a `stop` hook runs"));
+            }
+            StartIfNeeded();
+        }
+        const IntrusivePtr<ScriptInstance> instance = _instance;
+        if (_failed) {
+            return refused(ScriptStatus::not_callable, String("its script has failed"));
+        }
+        if (!instance) {
+            return refused(ScriptStatus::not_callable, String(_starting ? "its script is being loaded" : "its script did not start"));
+        }
+        const auto has = instance->HasFunction(method);
+        if (!has) {
+            return refused(ScriptStatus::script_error, has.error());
+        }
+        if (!*has) {
+            return refused(ScriptStatus::unknown_method, String("the script has no such function"));
+        }
+        auto returned = instance->CallForAll(method, arguments);
+        if (!returned) {
+            return refused(ScriptStatus::script_error, std::move(returned.error()));
+        }
+        return *returned;
+    }
+
+    void ScriptComponent::StartIfNeeded() {
+        if (_class && _class->GetVersion() != _version) {
+            Swap();
+            // `save` or `stop` may have removed the component
+            if (TryGetScene() == nullptr) {
+                return;
+            }
+        }
+        if (!_failed && !_instance) {
+            Start({});
+        }
+    }
+
+    IntrusivePtr<ScriptInstance> ScriptComponent::MakeInstance(const String& path) {
         // Held: the chunk may remove the scene
         const IntrusivePtr<ScriptRuntime> runtime(&GetScene().GetOrMakeSystem<ScriptSystem>().GetRuntime());
         IntrusivePtr<ScriptClass> scriptClass = runtime->GetClass(path);
         // The chunk may have run: it may have removed the component or changed `script`
         if (TryGetScene() == nullptr || _script != path) {
-            return;
+            return {};
         }
         UseClass(std::move(scriptClass));
         if (!_class->IsLoaded()) {
             Fail(nullptr, path, _class->GetReadError());
-            return;
+            return {};
         }
         auto created = runtime->CreateInstance(*this, _class);
         if (!created) {
             Fail(nullptr, path, created.error());
-            return;
+            return {};
         }
         // The class's `__index` may have run too
         if (TryGetScene() == nullptr || _script != path) {
+            return {};
+        }
+        return std::move(*created);
+    }
+
+    void ScriptComponent::Start(const LuauRef& state) {
+        // `save` of a reload may have removed the node
+        if (_starting || _script.empty() || GetNode().IsPendingRemoval()) {
             return;
         }
-        const IntrusivePtr<ScriptInstance> instance = std::move(*created);
+        _startedPath = _script;
+        const String path = _script;
+        _starting = true;
+        const IntrusivePtr<ScriptInstance> instance = MakeInstance(path);
+        _starting = false;
+        if (!instance) {
+            return;
+        }
         _instance = instance;
         _applied.clear();
         WarnUnusedValues(path);

@@ -619,7 +619,9 @@ namespace BECore {
         _nodeMetatable = lua_ref(state, -1);
         lua_pop(state, 1);
 
-        lua_createtable(state, 0, 4);
+        lua_createtable(state, 0, 5);
+        lua_pushcfunction(state, &Shell<&LuauBinding::NodeCall>, "node.call");
+        lua_setfield(state, -2, "call");
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeComponent>, "node.component");
         lua_setfield(state, -2, "component");
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeChild>, "node.node");
@@ -728,7 +730,8 @@ namespace BECore {
         lua_pushvalue(state, 2);
         lua_rawget(state, -2);
         const bool method = lua_isfunction(state, -1);
-        if (node == nullptr && !(method && key == StringView("exists"))) {
+        // `call` refuses a removed node itself, with a message that names the method and the scripts
+        if (node == nullptr && !(method && (key == StringView("exists") || key == StringView("call")))) {
             return PushStaleNode(state, kRaise);
         }
         if (method) {
