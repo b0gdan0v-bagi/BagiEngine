@@ -43,8 +43,8 @@ namespace BECore {
 
         void WaitForJobs(Barrier* barrier) override;
 
-        JobHandle CreateJob(const char* name, JPH::ColorArg color, const JobFunction& function, JPH::uint32 numDependencies = 0) override;
-        void CreateJobs(const char* name, JPH::ColorArg color, const JobFunction& function, JobHandle* outJobs, JPH::uint32 numJobs, JPH::uint32 numDependencies = 0) override;
+        JobHandle CreateJob(const char* name, JPH::ColorArg color, const JobFunction& function, JPH::uint32 numDependencies) override;
+        void CreateJobs(const char* name, JPH::ColorArg color, const JobFunction& function, JobHandle* outJobs, JPH::uint32 numJobs, JPH::uint32 numDependencies) override;
 
         /// Jobs handed to the pool since the job system was built. Never counts a job that ran inline
         [[nodiscard]] uint64_t GetQueuedJobCount() const {

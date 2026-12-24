@@ -27,11 +27,6 @@ namespace BECore {
             return body != nullptr && !body->IsStatic() && !body->IsActive();
         }
 
-        Vector<PhysicsTouch3D>::iterator FindTouch(Vector<PhysicsTouch3D>& touching, const PhysicsPairKey3D& key) {
-            const auto found = eastl::lower_bound(touching.begin(), touching.end(), key, [](const PhysicsTouch3D& touch, const PhysicsPairKey3D& wanted) { return touch.key < wanted; });
-            return found != touching.end() && found->key == key ? found : touching.end();
-        }
-
         void Add(PhysicsWorld3DState& state, PhysicsContactKind kind, const PhysicsContactSide& a, const PhysicsContactSide& b, const Vec3& point = {}, const Vec3& normal = {},
                  float approachSpeed = 0.0f) {
             PhysicsContact contact;
@@ -86,7 +81,7 @@ namespace BECore {
                 if (noted.kind != PhysicsRawContactKind::Removed) {
                     continue;
                 }
-                const auto found = FindTouch(state.touching, noted.key);
+                const auto found = FindPhysicsTouch3D(state.touching, noted.key);
                 if (found == state.touching.end() || found->ended) {
                     continue;
                 }
@@ -148,7 +143,7 @@ namespace BECore {
                 if (noted.kind == PhysicsRawContactKind::Removed) {
                     continue;
                 }
-                const auto found = FindTouch(state.touching, noted.key);
+                const auto found = FindPhysicsTouch3D(state.touching, noted.key);
                 // A shape of several parts that Jolt lost and found again within the step never ended
                 if (found != state.touching.end() && found->perCollider) {
                     found->ended = false;
@@ -199,7 +194,7 @@ namespace BECore {
         void ReadPlaces(PhysicsWorld3DState& state) {
             const float units = state.built.unitsPerMeter;
             for (const PhysicsRawContact3D& noted : state.places) {
-                const auto found = FindTouch(state.touching, noted.key);
+                const auto found = FindPhysicsTouch3D(state.touching, noted.key);
                 if (found != state.touching.end()) {
                     found->point = ToVec3(noted.point) * units;
                     found->normal = ToVec3(noted.normal);
