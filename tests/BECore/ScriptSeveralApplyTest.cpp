@@ -375,4 +375,48 @@ namespace BECore::Tests {
         EXPECT_EQ(Live("Two"), InFile());
     }
 
+    TEST_F(ScriptSeveralApplyTest, RevertingOneOfTwoRemovedScriptsOfOneFileLeavesTheOtherToBeApplied) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf("One", "ScriptComponent[scripts/b.luau] removed")));
+        ASSERT_EQ(Live("One"), (Scripts{"a=1", "b=2", "c=4"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "c=4"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, ApplyingOneOfTwoRemovedScriptsOfOneFileLeavesTheOtherToBeApplied) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+
+        const PrefabApplyResult first = Apply(PrefabApplyRequest::OfItem(ItemOf("One", "ScriptComponent[scripts/b.luau] removed")));
+        ASSERT_EQ(first.applied, 1u) << Describe(first).c_str();
+        ASSERT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4"}));
+        const PrefabApplyResult second = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(second.applied, 1u) << Describe(second).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "c=4"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, UndoneAppliesGiveBothRemovalsBackAndOneApplyLeavesNoRecord) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        PrefabApplyResult first = Apply(PrefabApplyRequest::OfItem(ItemOf("One", "ScriptComponent[scripts/b.luau] removed")));
+        PrefabApplyResult second = Apply(PrefabApplyRequest::OfNode(Node("One")));
+        ASSERT_TRUE(Undo(second).error.empty());
+        ASSERT_TRUE(Undo(first).error.empty());
+        ASSERT_EQ(InFile(), (Scripts{"a=1", "b=2", "b=3", "c=4"}));
+
+        const PrefabApplyResult both = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(both.applied, 2u) << Describe(both).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "c=4"}));
+        EXPECT_EQ(History().GetJournal().Count(), 0u);
+    }
+
 }  // namespace BECore::Tests

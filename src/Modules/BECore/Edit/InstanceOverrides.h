@@ -87,7 +87,7 @@ namespace BECore {
         // that hold the same
         Optional<PoolString> _identity;
         uint32_t _identityOrdinal = 0;
-        uint32_t _removalOrdinal = 0;  // ComponentRemoved: the ordinal of its removal record
+        uint32_t _removalOrdinal = 0;  // ComponentRemoved: its place among the removal items of its identity; edited while the journal holds more records than that
         Optional<uint32_t> _movedTo;   // ComponentRemoved: the ordinal of the added component that holds the same identity
 
         // Where a revert acts, good while the list that holds the item is: places in the live lists, objects of the prefab

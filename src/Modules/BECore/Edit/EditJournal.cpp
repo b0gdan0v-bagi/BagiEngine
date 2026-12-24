@@ -96,6 +96,36 @@ namespace BECore {
         _version += taken.empty() && added.empty() ? 0u : 1u;
     }
 
+    namespace {
+
+        bool IsRemovalOfSame(const EditKey& key, const EditKey& record) {
+            return key.kind == EditKeyKind::ComponentRemoved && key.node == record.node && key.name == record.name && key.componentType == record.componentType;
+        }
+
+    }  // namespace
+
+    uint32_t EditJournal::CountRemovals(const EditKey& record) const {
+        return static_cast<uint32_t>(eastl::count_if(_keys.begin(), _keys.end(), [&record](const EditKey& key) { return IsRemovalOfSame(key, record); }));
+    }
+
+    Optional<EditKey> EditJournal::ForgetRecord(const EditKey& key) {
+        if (key.kind != EditKeyKind::ComponentRemoved) {
+            return Forget(key) ? Optional<EditKey>(key) : Optional<EditKey>();
+        }
+        if (key.componentOrdinal >= CountRemovals(key)) {
+            return {};
+        }
+        EditKey last = key;
+        last.componentOrdinal = 0;
+        for (const EditKey& held : _keys) {
+            if (IsRemovalOfSame(held, key)) {
+                last.componentOrdinal = eastl::max(last.componentOrdinal, held.componentOrdinal);
+            }
+        }
+        Forget(last);
+        return last;
+    }
+
     uint32_t EditJournal::RemovalOrdinal(uint64_t node, StringView type, PoolString identity, const Vector<EditKey>& pending) const {
         EditKey key = EditKey::OfComponentRemoved(node, type, identity, 0);
         while (Has(key) || eastl::find(pending.begin(), pending.end(), key) != pending.end()) {

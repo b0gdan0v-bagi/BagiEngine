@@ -198,9 +198,10 @@ namespace BECore {
     }
 
     void SceneEditHistory::ForgetEdit(const EditKey& key) {
-        if (_journal.Forget(key) && _group) {
+        const Optional<EditKey> left = _journal.ForgetRecord(key);
+        if (left && _group) {
             // Outside a group the step would hold no edit, which the history does not keep
-            _group->commands.push_back(MakeUnique<EditJournalCommand>(Vector<EditKey>{}, Vector<EditKey>{key}));
+            _group->commands.push_back(MakeUnique<EditJournalCommand>(Vector<EditKey>{}, Vector<EditKey>{*left}));
         }
     }
 

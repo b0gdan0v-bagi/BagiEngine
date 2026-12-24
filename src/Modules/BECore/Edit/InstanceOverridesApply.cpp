@@ -413,12 +413,13 @@ namespace BECore {
             authored.reset();
             size_t applied = 0;
             Vector<uint64_t> appliedFrom;
-            for (const Target& target : _targets) {
-                if (target.done) {
+            // The last first: a record leaves only while the journal holds more of its identity than the item's place among them
+            for (auto target = _targets.rbegin(); target != _targets.rend(); ++target) {
+                if (target->done) {
                     ++applied;
-                    ForgetEdit(target.item);
-                    if (eastl::find(appliedFrom.begin(), appliedFrom.end(), target.base) == appliedFrom.end()) {
-                        appliedFrom.push_back(target.base);
+                    ForgetEdit(target->item);
+                    if (eastl::find(appliedFrom.begin(), appliedFrom.end(), target->base) == appliedFrom.end()) {
+                        appliedFrom.push_back(target->base);
                     }
                 }
             }
@@ -650,8 +651,8 @@ namespace BECore {
                         return;
                     }
                 }
-                if (_journal.Forget(key)) {
-                    _forgotten.push_back(key);
+                if (const Optional<EditKey> left = _journal.ForgetRecord(key)) {
+                    _forgotten.push_back(*left);
                 }
             };
             forget(item.MakeEditKey());

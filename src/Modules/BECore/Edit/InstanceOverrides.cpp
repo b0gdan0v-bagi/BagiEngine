@@ -255,6 +255,9 @@ namespace BECore {
     }
 
     bool InstanceOverrides::IsEdited(const InstanceOverride& item, const EditJournal& journal) {
+        if (item.kind == InstanceOverrideKind::ComponentRemoved && item._identity) {
+            return item._removalOrdinal < journal.CountRemovals(item.MakeEditKey());
+        }
         if (journal.Has(item.MakeEditKey())) {
             return true;
         }
