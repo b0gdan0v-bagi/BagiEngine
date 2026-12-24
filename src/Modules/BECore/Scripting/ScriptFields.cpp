@@ -169,6 +169,15 @@ namespace BECore {
         return std::nullopt;
     }
 
+    ScriptFieldValues& ScriptFieldValues::operator=(ScriptFieldValues&& other) noexcept {
+        if (other._schema) {
+            _schema = eastl::move(other._schema);
+        }
+        _entries = eastl::move(other._entries);
+        _text = eastl::move(other._text);
+        return *this;
+    }
+
     bool ScriptFieldValues::SetEntries(Vector<ScriptFieldEntry> entries) {
         const bool whole = entries.size() <= kMaxScriptFieldEntries;
         if (!whole) {
@@ -199,6 +208,29 @@ namespace BECore {
     bool ScriptFieldValues::IsUsed(size_t index) const {
         const ScriptFieldDecl* const field = _schema ? _schema->Find(StringView(_entries[index].name)) : nullptr;
         return field != nullptr && FindFitting(*field) == index;
+    }
+
+    void ScriptFieldValues::ForEachUnused(FunctionRef<void(StringView)> add) const {
+        for (size_t i = 0; i < _entries.size(); ++i) {
+            if (IsUsed(i)) {
+                continue;
+            }
+            const ScriptFieldEntry& entry = _entries[i];
+            const ScriptFieldDecl* const field = _schema ? _schema->Find(StringView(entry.name)) : nullptr;
+            String reason;
+            if (field == nullptr) {
+                reason = "the script declares no such field";
+            } else if (!entry.type.empty() && StringView(entry.type) != ScriptFieldTypeName(field->type)) {
+                reason = "the field is a {} now"_format(ScriptFieldTypeName(field->type));
+            } else if (!Fits(*field, entry)) {
+                reason = "the value does not fit the field";
+            } else {
+                reason = "another value of the field stands ahead of it";
+            }
+            const String type = entry.type.empty() ? String("no type") : entry.type;
+            const String line = "value '{}' ({}) of field '{}' is kept and not used: {}"_format(entry.value, type, entry.name, reason);
+            add(StringView(line));
+        }
     }
 
     void ScriptFieldValues::Store(const ScriptFieldDecl& field, Optional<size_t> at, const ScriptFieldValue& value) {
@@ -283,6 +315,10 @@ namespace BECore {
     }
 
     bool ScriptFieldValues::VisitUnused(IPropertyVisitor& v) {
+        // Who compares the read-only values of two objects would take every entry of one with no schema for unused
+        if (!_schema) {
+            return false;
+        }
         FixedVector<uint16_t, kMaxScriptFieldEntries> unused;
         for (size_t i = 0; i < _entries.size(); ++i) {
             if (!IsUsed(i)) {
@@ -328,7 +364,70 @@ namespace BECore {
         return changed;
     }
 
+    String FormatScriptFieldProblem(const ScriptFieldProblem& problem) {
+        return "line {}: {}"_format(problem.line, problem.message);
+    }
+
+    void ScriptFieldWarnings::Collect(String& out) const {
+        if (values == nullptr) {
+            return;
+        }
+        const auto add = [&out](StringView line) {
+            if (!out.empty()) {
+                out.push_back('\n');
+            }
+            out.append(line.data(), line.size());
+        };
+        if (const ScriptFieldSchema* const schema = values->GetSchema()) {
+            for (const ScriptFieldProblem& problem : schema->GetProblems()) {
+                const String line = FormatScriptFieldProblem(problem);
+                add(StringView(line));
+            }
+        }
+        values->ForEachUnused(add);
+    }
+
+    namespace PropVisit {
+
+        bool Visit(IPropertyVisitor& v, ScriptFieldWarnings& warnings, StringView key) {
+            warnings.text.clear();
+            warnings.Collect(warnings.text);
+            return !warnings.text.empty() && v.Visit(key, warnings.text);
+        }
+
+    }  // namespace PropVisit
+
     namespace Ser {
+
+        void DataAccessor<ScriptFieldList>::Save(ISerializer& s, const ScriptFieldList& list, StringView key) {
+            const ScriptFieldSchema* const schema = list.values != nullptr ? list.values->GetSchema() : nullptr;
+            if (schema == nullptr || schema->GetFields().empty()) {
+                return;
+            }
+            size_t count = schema->GetFields().size();
+            if (!s.BeginArray(key, kGenericElementName, count)) {
+                return;
+            }
+            for (const ScriptFieldDecl& field : schema->GetFields()) {
+                if (s.BeginArrayElement()) {
+                    s.WriteAttribute("name", field.name);
+                    const StringView type = ScriptFieldTypeName(field.type);
+                    s.WriteAttribute("type", type);
+                    s.WriteAttribute("value", FormatScriptFieldValue(list.values->Effective(field)));
+                    s.WriteAttribute("set", list.values->IsSet(field));
+                    s.EndArrayElement();
+                }
+            }
+            s.EndArray();
+        }
+
+        void DataAccessor<ScriptFieldWarnings>::Save(ISerializer& s, const ScriptFieldWarnings& warnings, StringView key) {
+            String text;
+            warnings.Collect(text);
+            if (!text.empty()) {
+                Ser::Save(s, text, key);
+            }
+        }
 
         void DataAccessor<ScriptFieldValues>::Save(ISerializer& s, const ScriptFieldValues& values, StringView key) {
             // A script with nothing written leaves no trace in a scene file

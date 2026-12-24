@@ -6,8 +6,10 @@
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/DataAccessor.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/TextView.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -102,10 +104,19 @@ namespace BECore {
      * keeps the schema of the object it loads into.
      *
      * A property visit presents every declared field as a member of its own with its effective value, and a write of one stores an entry.
-     * The entries no declared field reads are the member list `unused`, which takes removals only and is left out when empty.
+     * The entries no declared field reads are the member list `unused`, which takes removals only and is left out when empty. With no schema
+     * nothing is known about an entry, so a visit presents none.
      */
     class ScriptFieldValues {
     public:
+        ScriptFieldValues() = default;
+        ScriptFieldValues(const ScriptFieldValues&) = default;
+        ScriptFieldValues(ScriptFieldValues&&) = default;
+        ScriptFieldValues& operator=(const ScriptFieldValues&) = default;
+        /// Keeps the schema held when @p other has none: a load of a field (`FieldDesc::load`) reads into a default-made value and moves it in
+        ScriptFieldValues& operator=(ScriptFieldValues&& other) noexcept;
+        ~ScriptFieldValues() = default;
+
         void SetSchema(IntrusivePtr<ScriptFieldSchema> schema) {
             _schema = eastl::move(schema);
         }
@@ -132,6 +143,9 @@ namespace BECore {
         /// Whether a declared field reads the entry at @p index: false for an undeclared name, a type or text that does not fit and a second entry of a field
         [[nodiscard]] bool IsUsed(size_t index) const;
 
+        /// Calls @p add with a line for each stored entry no field reads: its field, type, value and why
+        void ForEachUnused(FunctionRef<void(StringView)> add) const;
+
         bool VisitProperties(IPropertyVisitor& v);
 
     private:
@@ -147,12 +161,62 @@ namespace BECore {
         String _text;
     };
 
+    /// `line N: message`
+    [[nodiscard]] String FormatScriptFieldProblem(const ScriptFieldProblem& problem);
+
+    /// A report of an owner of values, made at every read: the declared fields as a list of `{name, type, value, set}`
+    struct ScriptFieldList {
+        static constexpr bool kWriteOnly = true;
+
+        const ScriptFieldValues* values = nullptr;
+
+        /// A client reads the values themselves by their own paths
+        bool VisitProperties(IPropertyVisitor& /*v*/) {
+            return false;
+        }
+    };
+
+    /// A report of an owner of values, made at every read: what is wrong with the declarations and the unused entries, a line each, empty when well
+    struct ScriptFieldWarnings {
+        static constexpr bool kWriteOnly = true;
+
+        const ScriptFieldValues* values = nullptr;
+        /// What a visit of the text shows; kept so that a repeated one does not allocate
+        String text;
+
+        /// Appends the lines to @p out
+        void Collect(String& out) const;
+    };
+
+    namespace PropVisit {
+
+        /// The warnings show as one text, and as no member while there is none
+        bool Visit(IPropertyVisitor& v, ScriptFieldWarnings& warnings, StringView key);
+
+    }  // namespace PropVisit
+
     namespace Ser {
 
         template <>
         struct DataAccessor<ScriptFieldValues> {
             static void Save(ISerializer& s, const ScriptFieldValues& values, StringView key);
             static bool Load(IDeserializer& d, ScriptFieldValues& values, StringView key);
+        };
+
+        template <>
+        struct DataAccessor<ScriptFieldList> {
+            static void Save(ISerializer& s, const ScriptFieldList& list, StringView key);
+            static bool Load(IDeserializer& /*d*/, ScriptFieldList& /*list*/, StringView /*key*/) {
+                return false;
+            }
+        };
+
+        template <>
+        struct DataAccessor<ScriptFieldWarnings> {
+            static void Save(ISerializer& s, const ScriptFieldWarnings& warnings, StringView key);
+            static bool Load(IDeserializer& /*d*/, ScriptFieldWarnings& /*warnings*/, StringView /*key*/) {
+                return false;
+            }
         };
 
     }  // namespace Ser

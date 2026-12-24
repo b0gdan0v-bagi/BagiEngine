@@ -15,13 +15,20 @@ namespace BECore {
 
         constexpr StringView kScriptField = "script";
         constexpr StringView kErrorField = "error";
+        constexpr StringView kDeclaredField = "declared";
+        constexpr StringView kWarningField = "warning";
 
     }  // namespace
 
     ScriptComponent::ScriptComponent() = default;
     ScriptComponent::~ScriptComponent() = default;
 
+    void ScriptComponent::Initialize() {
+        AttachSchema();
+    }
+
     void ScriptComponent::OnAttached() {
+        AttachSchema();
         _error.clear();
         _runError.clear();
         _failed = false;
@@ -37,6 +44,7 @@ namespace BECore {
     }
 
     void ScriptComponent::OnPropertyWritten(StringView field) {
+        AttachSchema();
         // An empty name is the inspector's, which does not say what it changed
         if (field.empty() ? _script == _startedPath : field != kScriptField) {
             return;
@@ -65,11 +73,13 @@ namespace BECore {
             problems.Add(ContentSeverity::Error, kScriptField, source.error());
         } else if (const Optional<String> error = LuauVm::CheckSyntax(_script, *source)) {
             problems.Add(ContentSeverity::Error, kScriptField, *error);
+        } else {
+            ReportFieldProblems(*source, problems);
         }
     }
 
     bool ScriptComponent::IsFieldSaved(StringView field) const {
-        return field != kErrorField;
+        return field != kErrorField && field != kDeclaredField && field != kWarningField;
     }
 
     void ScriptComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& event) {

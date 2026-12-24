@@ -2,6 +2,7 @@
 
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scripting/ScriptFields.h>
 #include <BECore/Types/Types.h>
 #include <LuauHost/ScriptProfiler.h>
 #include <cstdint>
@@ -23,6 +24,8 @@ namespace BECore {
      *
      * The script is loaded and started at the first update, never at attach, so editing runs none. An error stops the instance until
      * the script, its file or the component changes. A changed file replaces the instance at the next update.
+     *
+     * The fields the script declares are read from its file without running it, so `values` are edited while no script runs.
      */
     class ScriptComponent : public IComponent {
         BE_CLASS(ScriptComponent, ICON = file - code, CATEGORY = logic)
@@ -32,9 +35,16 @@ namespace BECore {
 
         /// The virtual path of the `.luau` file
         BE_REFLECT_FIELD String _script;
+        /// What was written into the fields the script declares; the other fields follow their defaults
+        BE_REFLECT_FIELD ScriptFieldValues _values;
+        /// Every declared field with what it holds, so that a client reads what it can set
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly, hidden) ScriptFieldList _declared{&_values};
+        /// Stored values that are not used and what is wrong with the declarations; no member while there is none
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) ScriptFieldWarnings _warning{&_values};
         /// The last error of this instance, empty when well; never saved
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) String _error;
 
+        void Initialize() override;
         void OnAttached() override;
         void OnDetached() override;
         void OnPropertyWritten(StringView field) override;
@@ -52,6 +62,10 @@ namespace BECore {
         void Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event);
 
     private:
+        /// Gives `values` the declarations of `script`; nothing while they are those of that path already
+        void AttachSchema();
+        /// What `content_validate` says of the declarations and the stored values, against the text @p source of the script
+        void ReportFieldProblems(StringView source, ComponentProblems& problems) const;
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
         void OnFixedUpdate(const SceneEvents::SceneFixedUpdateEvent& event);
         /// Starts the script when nothing runs, then calls the frame hook @p hook when the instance has it
@@ -80,6 +94,8 @@ namespace BECore {
         IntrusivePtr<ScriptInstance> _instance;
         /// What the last start read, to tell an inspector write of `script` from one of anything else
         String _startedPath;
+        /// The path the schema of `values` was taken for
+        String _schemaPath;
         String _runError;
         /// The version of `_class` that was started
         uint32_t _version = 0;

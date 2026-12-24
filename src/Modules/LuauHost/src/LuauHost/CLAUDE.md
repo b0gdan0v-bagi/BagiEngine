@@ -23,11 +23,17 @@ return Patrol                                          -- or `return { fields = 
 - **One schema per virtual path** (`Get`), alive while somebody holds it and watching its file meanwhile; `Refresh` reads it where nothing watches. A file that does not parse or is gone leaves the fields it had.
 - The parser is Luau's own (`Luau.Ast`), which throws and catches inside itself; a source over `kMaxScriptSourceBytes` is never given to it (`ReadScriptSource`).
 
+`ScriptComponent` takes the schema of `script` when it is loaded or attached and on a write by name, so `values.<name>` reads and writes while a scene is edited (`scene_get`, `scene_set`, `scene_put`, the inspector):
+
+- **`values`** holds what was written, saved as `<values><item name type value/></values>` and left out when empty; the history and a node file's override take it whole.
+- **`declared`** lists every field with what it holds (`{name, type, value, set}`), for a client that asks what it can set. **`warning`** is a text: each declaration problem and each unused value with why. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
+- **`content_validate`** reports the same as warnings, from the text the file holds at the call.
+
 Tests: `tests/BECore/ScriptDeclarationsTest.cpp`.
 
 ## Hot reload
 
-The file of a script is watched while a component that started it, or failed to, holds it (`FileWatcher`, so not on the web nor where watching is off). `script_reload` (`{path?}`) reads the files again in every build: it answers `{scripts: [{path, swapped, error?}]}`. A file a `ScriptComponent` of a loaded scene names but no class holds yet (nothing runs while a scene is edited) gets a row too, with the syntax or read error `content_validate` gives and `swapped` false; the file is read once per path, never at attach. `unknown_script` is a path no component names. A read acts only on a changed text.
+The file of a script is watched while a component that started it, or failed to, holds it (`FileWatcher`, so not on the web nor where watching is off). `script_reload` (`{path?}`) reads the files again in every build: it answers `{scripts: [{path, swapped, error?}]}`. A file a `ScriptComponent` of a loaded scene names but no class holds yet (nothing runs while a scene is edited) gets a row too, with the syntax or read error `content_validate` gives and `swapped` false. `unknown_script` is a path no component names. A read acts only on a changed text.
 
 - The new chunk is compiled and run first. When that fails, or the file is gone, the old code keeps running, `error` of each instance says why and the log gets one line; the running text coming back clears it.
 - New code replaces each instance at its next update (a paused or edited scene takes it when it plays): `save()` of the old one when the new class has `restore`, its `stop()`, then a new instance with `start()` and `restore(state)`. Without both methods, or when `save` gives `nil`, it restarts. Subscriptions are the new instance's own.
