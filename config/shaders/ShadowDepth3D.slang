@@ -4,7 +4,8 @@
 // With CUTOUT besides INSTANCED ("ShadowDepth3DCutoutInstanced") a fragment stage drops the pixels the alpha test of the lit surface drops, so
 // a cutout casts the shadow of what is seen of it. With WIND besides INSTANCED ("ShadowDepth3DWindInstanced", and the cut-out one) the wind
 // bends the casters that carry a bend, as it bends them in the lit pass. With FADE besides CUTOUT, INSTANCED and WIND
-// ("ShadowDepth3DFadeInstanced") the copies of a fading instance set keep the share of their pixels they keep in the lit pass.
+// ("ShadowDepth3DFadeInstanced") the copies of a fading instance set keep the share of their pixels they keep in the lit pass, by the borders
+// the Draw block of this variant holds (LodFade.slangh).
 
 #include "ShaderBindings.slangh"
 #ifdef WIND
@@ -35,7 +36,7 @@ BAGI_FRAME_BLOCK ConstantBuffer<ShadowPassConstants> frame;
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
 #endif
 #ifdef FADE
-BAGI_DRAW_BLOCK ConstantBuffer<LodFadeConstants> lodFade;
+BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> lodFade;
 #endif
 #ifdef SKINNED
 #include "Skinning.slangh"

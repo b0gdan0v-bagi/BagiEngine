@@ -1,6 +1,7 @@
 #include "WebGlPipeline.h"
 
 #include <BECore/Renderer/Gpu/GpuValidation.h>
+#include <BECore/Renderer/Shader/GlslEsProgram.h>
 #include <CoreWebGl/WebGlProgram.h>
 #include <CoreWebGl/WebGlShaderTable.h>
 #include <GLES3/gl3.h>
@@ -12,8 +13,6 @@ namespace BECore {
         // WebGL's limit of a vertex stride
         constexpr uint32_t kMaxStride = 255;
         constexpr GLsizei kNameBytes = 128;
-        // A block is named after the type the shader declares it with: the Draw slot's is DrawConstants, every other block is the Frame slot's
-        constexpr StringView kDrawBlockPrefix = "DrawConstants_";
 
         String Refusal(const PipelineDesc& desc, StringView reason) {
             return Format("WebGL: pipeline '{}' of the shader '{}': {}", desc.debugName.ToStringView(), desc.shader.ToStringView(), reason);
@@ -55,7 +54,7 @@ namespace BECore {
                 GLsizei length = 0;
                 glGetActiveUniformBlockName(program, block, kNameBytes, &length, name.data());
                 const StringView view(name.data(), static_cast<size_t>(length));
-                const ConstantsSlot slot = view.starts_with(kDrawBlockPrefix) ? ConstantsSlot::Draw : ConstantsSlot::Frame;
+                const ConstantsSlot slot = GlslEsBlockSlot(view);
                 GLint size = 0;
                 glGetActiveUniformBlockiv(program, block, GL_UNIFORM_BLOCK_DATA_SIZE, &size);
                 if (static_cast<uint32_t>(size) > desc.ConstantsSize(slot)) {

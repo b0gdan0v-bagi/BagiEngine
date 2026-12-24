@@ -69,7 +69,7 @@ BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
 #endif
 #if defined(FADE) && !defined(SKINNED)
-BAGI_DRAW_BLOCK ConstantBuffer<LodFadeConstants> lodFade;
+BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> lodFade;
 #endif
 #ifdef SKINNED
 #include "Skinning.slangh"

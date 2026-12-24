@@ -5,6 +5,7 @@
 #include <BECore/Assert/AssertHandlers.h>
 #include <BECore/Cook/ContentVerify.h>
 #include <BECore/Logger/LoggerManager.h>
+#include <BECore/Renderer/Shader/GlslEsProgram.h>
 #include <BECore/Renderer/Shader/ShaderCache.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/CookTestSupport.h>
@@ -148,6 +149,23 @@ namespace BECore::Tests {
             return object;
         }
 
+        /// The distinct type names of the uniform blocks in the GLSL ES text of both stages of @p shader
+        Vector<StringView> UniformBlockNames(const CompiledShader& shader) {
+            constexpr StringView kBlock = "layout(std140) uniform ";
+            Vector<StringView> names;
+            for (const ShaderStage stage : {ShaderStage::Vertex, ShaderStage::Fragment}) {
+                const StringView glsl = shader.blobs.Text(ShaderForm::GlslEs, stage);
+                for (size_t at = glsl.find(kBlock); at != StringView::npos; at = glsl.find(kBlock, at + 1)) {
+                    const size_t start = at + kBlock.size();
+                    const StringView name = glsl.substr(start, glsl.find_first_of("\r\n", start) - start);
+                    if (std::find(names.begin(), names.end(), name) == names.end()) {
+                        names.push_back(name);
+                    }
+                }
+            }
+            return names;
+        }
+
     }  // namespace
 
     /// The engine's `config/` copied into layer 0 of a tree of its own, without the files of `kApplicationOnly`, cooked with the registry of the program
@@ -223,6 +241,33 @@ namespace BECore::Tests {
             }
         }
         EXPECT_GT(groups, 0u);
+    }
+
+    // A block that WebGL puts into the wrong slot shows only in a browser. Every cooked shader, so that a new descriptor is covered
+    TEST_F(ContentCookEngineConfigTest, EveryShippedShadersGlslEsBlocksAreFoundInTheirSlots) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        ASSERT_TRUE(_cook.Ok()) << _cook.ToText().c_str();
+        CookedContent cooked(_tree.Out(), CookTestTree::kLayers);
+        ShaderLibrary library;
+        Vector<String> findings;
+        library.LoadCooked(cooked.Files(), findings);
+
+        size_t blocks = 0;
+        for (const ShaderId id : library.GetNames()) {
+            const CompiledShader& shader = Require(library.Find(id));
+            const ShaderInterface declared = shader.reflection.ToInterface();
+            size_t drawBlocks = 0;
+            size_t frameBlocks = 0;
+            testing::Message listed;
+            for (const StringView block : UniformBlockNames(shader)) {
+                ++(GlslEsBlockSlot(block) == ConstantsSlot::Draw ? drawBlocks : frameBlocks);
+                listed << ' ' << String(block).c_str();
+            }
+            EXPECT_EQ(drawBlocks, declared.drawConstantsSize > 0 ? 1u : 0u) << shader.name.c_str() << ": blocks of the Draw slot among" << listed;
+            EXPECT_LE(frameBlocks, declared.frameConstantsSize > 0 ? 1u : 0u) << shader.name.c_str() << ": blocks of the Frame slot among" << listed;
+            blocks += drawBlocks + frameBlocks;
+        }
+        EXPECT_GT(blocks, 0u);
     }
 
     TEST_F(ContentCookEngineConfigTest, EveryShippedShaderIsCookedAndItsSourcesAreLeftOut) {
