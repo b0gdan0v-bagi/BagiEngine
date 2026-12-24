@@ -458,6 +458,16 @@ Copies a picture, sound, font or model of this machine into the app's `assets/`:
 - It never replaces a file, and a failed call leaves the disk and the library as they were. The answer's `path` is what a field takes (`scene_set`, `doc_set`); a field never takes a path of this machine, and `content_validate` calls one an error.
 - Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
 
+## asset_make
+<!-- keywords: asset_make, make a sprite, draw a shape, circle, placeholder art, make a sound, beep, coin sound -->
+
+Makes a simple picture or sound and writes it into the app's `assets/`, answered as `asset_import`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`. For a placeholder or a plain shape or blip; real art and sound are a file of the person's or their Generate panel.
+
+- `kind`: `circle`, `ring`, `square`, `rounded` (a square with round corners), `triangle`, `star` write a square PNG, transparent outside the shape; `beep` (a tone), `hit` (a short falling thud with noise), `coin` (two rising notes) write a 16-bit mono WAV.
+- Of a picture: `color` (`#RRGGBB`, `#RRGGBBAA` or `r,g,b,a`; default white, so a renderer's tint colours it), `size` (the side in pixels, 8 to 1024, default 128). Of a sound: `pitch` (Hz, 40 to 8000), `seconds` (0.02 to 5); each kind has its own defaults. A param of the other sort is `invalid_params`.
+- `name`, `folder` (`assets/textures` or `assets/sounds` by default) and `sprite` are `asset_import`'s. It never replaces a file, and the same params give the same bytes: `asset_delete` one you do not keep.
+- Errors: `invalid_params`, `asset_exists`, `sprite_exists`, `import_failed`.
+
 ## asset_delete
 <!-- keywords: asset_delete, delete a file, remove texture, remove sound, remove script, unused file -->
 

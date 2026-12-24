@@ -89,6 +89,32 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<Vector<uint8_t>, AssetImportError> ReadImportSource(StringView source);
 
+    /// The names of a new file of `assets/`, judged by themselves: what an import and a make check before they look at the disk
+    struct AssetNames {
+        AssetKind kind = AssetKind::None;
+        String folder;    ///< virtual
+        String fileName;  ///< with its extension
+        Optional<String> sprite;
+    };
+
+    /**
+     * @brief The names of a file of @p kind: @p folder (empty: the kind's), the file name @p stem with @p extension and, when not empty, the @p sprite entry of a picture
+     *
+     * Every refusal is `InvalidParams`. @p library is the one the sprite entry would join (null: none).
+     */
+    [[nodiscard]] std::expected<AssetNames, AssetImportError> CheckAssetNames(AssetKind kind, StringView folder, StringView stem, StringView extension, StringView sprite,
+                                                                              const TextureLibrary* library);
+
+    /**
+     * @brief Where the file of @p names lands, writing nothing: refused when the content has a file of the name, the library has the sprite, or the write would leave the assets folder
+     *
+     * The plan holds no bytes yet.
+     */
+    [[nodiscard]] std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library);
+
+    /// Writes the plan's bytes into its target and, when it names a sprite (which needs its width and height), stores and saves the entry
+    [[nodiscard]] std::expected<AssetImported, AssetImportError> WriteAsset(AssetImportPlan plan, const AssetImportServices& services);
+
     /**
      * @brief Decides whether @p request may be imported and where it would land, reading the source and writing nothing
      *

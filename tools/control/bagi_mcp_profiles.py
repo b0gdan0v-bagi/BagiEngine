@@ -334,6 +334,24 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite))
 
     @reports_refusals
+    def asset_make(
+        kind: str,
+        name: str,
+        color: str | None = None,
+        size: int | None = None,
+        pitch: float | None = None,
+        seconds: float | None = None,
+        folder: str | None = None,
+        sprite: str | None = None,
+    ) -> dict[str, Any]:
+        """Draws a simple picture (PNG) or synthesizes a simple sound (16-bit mono WAV) into the app's assets/, answered as asset_import: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+
+        kind: circle, ring, square, rounded, triangle or star (a picture: color "#RRGGBB" or "#RRGGBBAA", size 8 to 1024 pixels); beep, hit or coin (a sound: pitch 40 to 8000 Hz,
+        seconds 0.02 to 5). name: the file name without its extension. Never replaces a file.
+        """
+        return call("asset_make", bagi_mcp.given(kind=kind, name=name, color=color, size=size, pitch=pitch, seconds=seconds, folder=folder, sprite=sprite))
+
+    @reports_refusals
     def asset_delete(path: str) -> dict[str, Any]:
         """Deletes a file of the app's assets/ for good, with no undo: {path, lowerLayerShows}. Delete only a file you made or the person asked you to remove.
 
@@ -350,7 +368,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         """
         return call("model_check", {"source": source})
 
-    return {"asset_list": asset_list, "asset_import": asset_import, "asset_delete": asset_delete, "model_check": model_check}
+    return {"asset_list": asset_list, "asset_import": asset_import, "asset_make": asset_make, "asset_delete": asset_delete, "model_check": model_check}
 
 
 def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:

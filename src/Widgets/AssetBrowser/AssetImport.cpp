@@ -173,6 +173,63 @@ namespace BECore {
         return std::move(*bytes);
     }
 
+    std::expected<AssetNames, AssetImportError> CheckAssetNames(AssetKind kind, StringView folder, StringView stem, StringView extension, StringView sprite, const TextureLibrary* library) {
+        auto chosen = ImportFolder(folder, kind);
+        if (!chosen) {
+            return std::unexpected(std::move(chosen.error()));
+        }
+
+        if (stem.size() > kMaxImportNameLength || !IsAssetStem(stem, true)) {
+            return Refuse(AssetImportCode::InvalidParams, Format("The name '{}' is not a file name: it is made of A-Z a-z 0-9 _ - and single dots between them, at most {} long; give name",
+                                                                 ShownClientText(stem), kMaxImportNameLength));
+        }
+
+        AssetNames names;
+        names.kind = kind;
+        names.folder = std::move(*chosen);
+        names.fileName = Format("{}{}", stem, extension);
+        if (!sprite.empty()) {
+            if (kind != AssetKind::Texture) {
+                return Refuse(AssetImportCode::InvalidParams, Format("A sprite entry is for a picture, and '{}' is a {}", ShownClientText(names.fileName), EnumUtils<AssetKind>::ToString(kind)));
+            }
+            if (library == nullptr) {
+                return Refuse(AssetImportCode::InvalidParams, String("The app has no sprite library to take a sprite entry"));
+            }
+            if (!IsValidSpriteName(sprite)) {
+                return Refuse(AssetImportCode::InvalidParams, Format("The sprite name '{}' is made of A-Z a-z 0-9 _ -, at most {} long", ShownClientText(sprite), kMaxSpriteNameLength));
+            }
+            names.sprite = String(sprite);
+        }
+        return names;
+    }
+
+    std::expected<AssetImportPlan, AssetImportError> PlaceAsset(const FileSystem& fileSystem, AssetNames names, const TextureLibrary* library) {
+        const StringView mountFolder = names.folder.size() > kAssetsMount.size() ? StringView(names.folder).substr(kAssetsMount.size() + 1) : StringView();
+        if (auto free = CheckAssetNameFree(fileSystem, MountPoints::assets.ToPoolString(), mountFolder, names.fileName); !free) {
+            return Refuse(AssetImportCode::AssetExists, Format("{}; a new file does not replace one", free.error()));
+        }
+        if (names.sprite && library->GetSprite(PoolString::Intern(*names.sprite)) != nullptr) {
+            return Refuse(AssetImportCode::SpriteExists, Format("The sprite '{}' is in the library already", ShownClientText(*names.sprite)));
+        }
+
+        String path = Format("{}/{}", names.folder, names.fileName);
+        const Path mountRoot = fileSystem.GetMountedPath(MountPoints::assets.ToPoolString());
+        Path target = fileSystem.PathInTopLayer(path);
+        if (mountRoot.Empty() || target.Empty()) {
+            return Refuse(AssetImportCode::ImportFailed, String("The app has no assets folder to write into"));
+        }
+        if (!target.IsUnder(mountRoot) || IsReachedThroughLink(target, mountRoot)) {
+            return Refuse(AssetImportCode::ImportFailed, Format("'{}' would be written through a symbolic link or outside the assets folder {}", ShownClientText(path), mountRoot.View()));
+        }
+
+        AssetImportPlan plan;
+        plan.target = std::move(target);
+        plan.path = std::move(path);
+        plan.kind = names.kind;
+        plan.sprite = std::move(names.sprite);
+        return plan;
+    }
+
     std::expected<AssetImportPlan, AssetImportError> CheckAssetImport(const FileSystem& fileSystem, const AssetImportRequest& request, const TextureLibrary* library) {
         const StringView source = request.source;
         if (!PathIsAbsolute(source)) {
@@ -190,93 +247,48 @@ namespace BECore {
             return Refuse(AssetImportCode::UnsupportedAsset, UnsupportedSentence(source, extension, kind));
         }
 
-        auto folder = ImportFolder(request.folder, kind);
-        if (!folder) {
-            return std::unexpected(std::move(folder.error()));
+        const StringView stem = request.name.empty() ? StringView(PathStem(PathFilename(source))) : StringView(request.name);
+        auto names = CheckAssetNames(kind, request.folder, stem, extension, request.sprite, library);
+        if (!names) {
+            return std::unexpected(std::move(names.error()));
         }
 
-        const StringView name = request.name.empty() ? StringView(PathStem(PathFilename(source))) : StringView(request.name);
-        if (name.size() > kMaxImportNameLength || !IsAssetStem(name, true)) {
-            return Refuse(AssetImportCode::InvalidParams, Format("The name '{}' is not a file name: it is made of A-Z a-z 0-9 _ - and single dots between them, at most {} long; give name",
-                                                                 ShownClientText(name), kMaxImportNameLength));
-        }
-
-        const bool withSprite = !request.sprite.empty();
-        if (withSprite) {
-            if (kind != AssetKind::Texture) {
-                return Refuse(AssetImportCode::InvalidParams, Format("A sprite entry is for a picture, and '{}' is a {}", ShownClientText(PathFilename(source)), EnumUtils<AssetKind>::ToString(kind)));
-            }
-            if (library == nullptr) {
-                return Refuse(AssetImportCode::InvalidParams, String("The app has no sprite library to take a sprite entry"));
-            }
-            if (!IsValidSpriteName(request.sprite)) {
-                return Refuse(AssetImportCode::InvalidParams, Format("The sprite name '{}' is made of A-Z a-z 0-9 _ -, at most {} long", ShownClientText(request.sprite), kMaxSpriteNameLength));
-            }
-        }
-
-        const Path sourceFile(source);
         auto bytes = ReadImportSource(source);
         if (!bytes) {
             return std::unexpected(std::move(bytes.error()));
         }
-        auto judged = JudgeContent(kind, sourceFile, {bytes->data(), bytes->size()});
+        auto judged = JudgeContent(kind, Path(source), {bytes->data(), bytes->size()});
         if (!judged) {
             return std::unexpected(judged.error());
         }
 
-        const String fileName = Format("{}{}", name, extension);
-        const StringView mountFolder = folder->size() > kAssetsMount.size() ? StringView(*folder).substr(kAssetsMount.size() + 1) : StringView();
-        if (auto free = CheckAssetNameFree(fileSystem, MountPoints::assets.ToPoolString(), mountFolder, fileName); !free) {
-            return Refuse(AssetImportCode::AssetExists, Format("{}; an import does not replace a file", free.error()));
-        }
-        if (withSprite && library->GetSprite(PoolString::Intern(request.sprite)) != nullptr) {
-            return Refuse(AssetImportCode::SpriteExists, Format("The sprite '{}' is in the library already", ShownClientText(request.sprite)));
-        }
-
-        String path = Format("{}/{}", *folder, fileName);
-        const Path mountRoot = fileSystem.GetMountedPath(MountPoints::assets.ToPoolString());
-        Path target = fileSystem.PathInTopLayer(path);
-        if (mountRoot.Empty() || target.Empty()) {
-            return Refuse(AssetImportCode::ImportFailed, String("The app has no assets folder to write into"));
-        }
-        if (!target.IsUnder(mountRoot) || IsReachedThroughLink(target, mountRoot)) {
-            return Refuse(AssetImportCode::ImportFailed, Format("'{}' would be written through a symbolic link or outside the assets folder {}", ShownClientText(path), mountRoot.View()));
-        }
-
-        AssetImportPlan plan;
-        plan.target = std::move(target);
-        plan.path = std::move(path);
-        plan.kind = kind;
-        plan.bytes = std::move(*bytes);
-        plan.width = judged->width;
-        plan.height = judged->height;
-        plan.model = std::move(judged->model);
-        if (withSprite) {
-            plan.sprite = request.sprite;
-        }
-        return plan;
-    }
-
-    std::expected<AssetImported, AssetImportError> ImportAsset(const FileSystem& fileSystem, const AssetImportRequest& request, const AssetImportServices& services) {
-        auto plan = CheckAssetImport(fileSystem, request, services.library);
+        auto plan = PlaceAsset(fileSystem, std::move(*names), library);
         if (!plan) {
             return std::unexpected(std::move(plan.error()));
         }
-        if (auto written = WriteFileAtomically(plan->target.View(), Span<const uint8_t>(plan->bytes.data(), plan->bytes.size())); !written) {
-            return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be written: {}", ShownClientText(plan->path), written.error()));
+        plan->bytes = std::move(*bytes);
+        plan->width = judged->width;
+        plan->height = judged->height;
+        plan->model = std::move(judged->model);
+        return plan;
+    }
+
+    std::expected<AssetImported, AssetImportError> WriteAsset(AssetImportPlan plan, const AssetImportServices& services) {
+        if (auto written = WriteFileAtomically(plan.target.View(), Span<const uint8_t>(plan.bytes.data(), plan.bytes.size())); !written) {
+            return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be written: {}", ShownClientText(plan.path), written.error()));
         }
-        services.evict(plan->path);
+        services.evict(plan.path);
 
         bool savedLibrary = false;
-        if (plan->sprite) {
-            const SpriteEntry entry = AcceptedSpriteEntry(*services.library, PoolString::Intern(*plan->sprite), PoolString::Intern(plan->path), *plan->width, *plan->height);
+        if (plan.sprite) {
+            const SpriteEntry entry = AcceptedSpriteEntry(*services.library, PoolString::Intern(*plan.sprite), PoolString::Intern(plan.path), *plan.width, *plan.height);
             const auto stored = StoreSpriteEntry(*services.library, entry, services.saveLibrary);
             if (!stored) {
-                String message = Format("The sprite entry '{}' was not saved: {}; the library is as it was", ShownClientText(*plan->sprite), stored.error());
-                if (auto removed = RemoveFile(plan->target.View()); removed) {
-                    message += Format("; the copied file {} was removed", ShownClientText(plan->path));
+                String message = Format("The sprite entry '{}' was not saved: {}; the library is as it was", ShownClientText(*plan.sprite), stored.error());
+                if (auto removed = RemoveFile(plan.target.View()); removed) {
+                    message += Format("; the new file {} was removed", ShownClientText(plan.path));
                 } else {
-                    message += Format("; the copied file {} could not be removed: {}", plan->target.View(), removed.error());
+                    message += Format("; the new file {} could not be removed: {}", plan.target.View(), removed.error());
                 }
                 return Refuse(AssetImportCode::ImportFailed, std::move(message));
             }
@@ -284,15 +296,23 @@ namespace BECore {
         }
 
         AssetImported imported;
-        imported.bytes = plan->bytes.size();
-        imported.path = std::move(plan->path);
-        imported.kind = plan->kind;
-        imported.width = plan->width;
-        imported.height = plan->height;
-        imported.sprite = std::move(plan->sprite);
-        imported.model = std::move(plan->model);
+        imported.bytes = plan.bytes.size();
+        imported.path = std::move(plan.path);
+        imported.kind = plan.kind;
+        imported.width = plan.width;
+        imported.height = plan.height;
+        imported.sprite = std::move(plan.sprite);
+        imported.model = std::move(plan.model);
         imported.savedLibrary = savedLibrary;
         return imported;
+    }
+
+    std::expected<AssetImported, AssetImportError> ImportAsset(const FileSystem& fileSystem, const AssetImportRequest& request, const AssetImportServices& services) {
+        auto plan = CheckAssetImport(fileSystem, request, services.library);
+        if (!plan) {
+            return std::unexpected(std::move(plan.error()));
+        }
+        return WriteAsset(std::move(*plan), services);
     }
 
 }  // namespace BECore

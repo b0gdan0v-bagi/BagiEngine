@@ -168,6 +168,10 @@ TEXTS: dict[str, Text] = {
         {"source": "absolute path", "folder": "under assets/", "name": "without extension", "sprite": "picture only: a sprite of this name"},
         next="`path` is what scene_set or doc_set writes into a field.",
     ),
+    "asset_make": Text(
+        "Makes a simple PNG or WAV in assets/; never replaces a file.",
+        {"kind": "circle, ring, square, rounded, triangle, star; beep, hit, coin", "color": "#RRGGBB"},
+    ),
     "asset_delete": Text(
         "Deletes a file of assets/ for good: only one you made or were told to remove.",
     ),

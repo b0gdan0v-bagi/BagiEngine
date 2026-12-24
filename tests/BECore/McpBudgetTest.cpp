@@ -13,10 +13,11 @@ namespace BECore::Tests {
         // `tools/list` before a constant is raised, and a raise states its reason.
         // `paused` of `play` has its bytes: an agent holds the app by it, where the only other way is a toggle whose state it cannot name. `frame_stats`,
         // `script_profile` and `audio_set` have theirs: what a person reads in a panel or sets with a slider had no call of an agent. `old` of
-        // `script_write` has its own: a fix of one line sends one line
-        constexpr size_t kToolsListBudget = 20990;
+        // `script_write` has its own: a fix of one line sends one line. `asset_make` has its own: a shape or a blip a person makes in the Asset
+        // Browser has no other call
+        constexpr size_t kToolsListBudget = 21480;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 22240;
+        constexpr size_t kTotalBudget = 22730;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "
