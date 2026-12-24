@@ -19,6 +19,10 @@ namespace BECore {
 
         constexpr float kHalf = 0.5f;
 
+        constexpr StringView kTracksElement = "tracks";
+        constexpr StringView kTrackElement = "track";
+        constexpr StringView kTrackTime = "time";
+
         bool IsFiniteAndNotNegative(float value) {
             return std::isfinite(value) && value >= 0.0f;
         }
@@ -119,6 +123,7 @@ namespace BECore {
             ReportUnknown(SkeletonNameKind::Clip, clip);
             return false;
         }
+        ForgetKeptTime(*track);
         if (*track == 0) {
             _clip = clip;
             _loop = options.loop;
@@ -141,6 +146,7 @@ namespace BECore {
         if (!track) {
             return false;
         }
+        ForgetKeptTime(*track);
         (*track == 0 ? _clip : _layers[*track - 1].clip) = {};
         MarkChanged();
         if (_player && Bind()) {
@@ -258,7 +264,67 @@ namespace BECore {
         _builder.emplace(data, sprites);
         ApplySkins();
         MakePlayer();
+        SeekKeptTimes();
         return true;
+    }
+
+    void SkeletonComponent::SaveRunState(ISerializer& serializer, RunStateNotes& /*notes*/) {
+        // Before the first update there is no player and the times of a load still wait
+        size_t count = _player ? _player->GetTrackCount() : _keptTimes.size();
+        if (count == 0 || !serializer.BeginArray(kTracksElement, kTrackElement, count)) {
+            return;
+        }
+        for (uint32_t track = 0; track < count; ++track) {
+            if (serializer.BeginArrayElement()) {
+                serializer.WriteAttribute(kTrackTime, _player ? _player->GetTime(track) : _keptTimes[track]);
+                serializer.EndArrayElement();
+            }
+        }
+        serializer.EndArray();
+    }
+
+    bool SkeletonComponent::ReadRunState(IDeserializer& deserializer) {
+        size_t count = 0;
+        if (!deserializer.BeginArray(kTracksElement, kTrackElement, count)) {
+            return false;
+        }
+        bool valid = true;
+        _keptTimes.clear();
+        _keptTimes.reserve(count);
+        for (size_t index = 0; valid && index < count && deserializer.BeginArrayElement(); ++index) {
+            float time = 0.0f;
+            valid = deserializer.ReadAttribute(kTrackTime, time) && IsFiniteAndNotNegative(time);
+            _keptTimes.push_back(time);
+            deserializer.EndArrayElement();
+        }
+        deserializer.EndArray();
+        return valid;
+    }
+
+    void SkeletonComponent::ApplyRunState(const IComponent& dumped) {
+        _keptTimes = static_cast<const SkeletonComponent&>(dumped)._keptTimes;
+        // A write of the load may have made the player already
+        if (_player) {
+            SeekKeptTimes();
+        }
+    }
+
+    void SkeletonComponent::SeekKeptTimes() {
+        const uint32_t count = eastl::min(static_cast<uint32_t>(_keptTimes.size()), _player->GetTrackCount());
+        for (uint32_t track = 0; track < count; ++track) {
+            // At 0 the track has not stepped, and SetTime() would take an event at the very start for passed
+            if (_keptTimes[track] > 0.0f) {
+                _player->SetTime(track, _keptTimes[track]);
+            }
+        }
+        _keptTimes.clear();
+        MarkChanged();
+    }
+
+    void SkeletonComponent::ForgetKeptTime(uint32_t track) {
+        if (track < _keptTimes.size()) {
+            _keptTimes[track] = 0.0f;
+        }
     }
 
     void SkeletonComponent::MakePlayer() {

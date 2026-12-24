@@ -16,8 +16,10 @@ namespace BECore {
     /**
      * @brief Appends to @p body the `<scenes>` part of a dump: the whole tree of every loaded scene of @p scenes, without the nodes pending removal, with what
      * each component says of its run state (IComponent::SaveRunState()); what one cannot write goes to @p unsaved
+     *
+     * @return how many of the tweens that run the components start again from their run states
      */
-    void AppendSceneDump(pugi::xml_node body, const SceneManager& scenes, Vector<StateDumpUnsaved>& unsaved);
+    [[nodiscard]] size_t AppendSceneDump(pugi::xml_node body, const SceneManager& scenes, Vector<StateDumpUnsaved>& unsaved);
 
     /**
      * @brief The scenes of a dump with every node read into a detached one, so that whatever can be refused is refused before a live node is touched
@@ -49,7 +51,7 @@ namespace BECore {
             Vector<Node> children;           ///< the generated ones too, in the order of the dump
         };
 
-        /// A live node that took the dumped values of @c node, which has run states for its components
+        /// A live node that took the dumped values of @c node
         struct Matched {
             IntrusivePtr<SceneNode> live;
             const Node* node = nullptr;
@@ -68,9 +70,10 @@ namespace BECore {
         /// Makes the node of @p node with its authored descendants under @p parent; null when the scene refuses it
         [[nodiscard]] static SceneNode* Insert(Scene& scene, SceneNode& parent, const Node& node);
         /// Gives @p live the dumped values and components, and its subtree the dumped nodes; false when one could not be made
-        [[nodiscard]] static bool Match(Scene& scene, SceneNode& live, const Node& node, Vector<Matched>& withRunState);
+        [[nodiscard]] static bool Match(Scene& scene, SceneNode& live, const Node& node, Vector<Matched>& matched);
         static void MatchComponents(SceneNode& live, const Node& node);
-        static void ApplyRunStates(SceneNode& live, const Node& node);
+        /// True when a component of @p live took over a run state
+        [[nodiscard]] static bool ApplyRunStates(SceneNode& live, const Node& node);
 
         Vector<KeptScene> _scenes;
         PoolString _activeScene;

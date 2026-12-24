@@ -5,6 +5,7 @@
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/RunStateNotes.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameDemand.h>
@@ -162,6 +163,12 @@ namespace BECore {
     void UICanvasComponent::OnAttached() {
         // The scene attaches its nodes one by one while it fills its tree, so this rank may be provisional: OnDraw() settles it
         _input.Register(*this, GetScene().GetInputOrder(*this));
+    }
+
+    void UICanvasComponent::SaveRunState(ISerializer& /*serializer*/, RunStateNotes& notes) {
+        if (!_source.Empty()) {
+            notes.CannotSave("the elements of its source file", "a load takes them from the file again, so what was changed in them since is lost");
+        }
     }
 
     void UICanvasComponent::OnPropertyWritten(StringView field) {

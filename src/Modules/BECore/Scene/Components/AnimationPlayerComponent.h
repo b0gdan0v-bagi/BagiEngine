@@ -37,6 +37,9 @@ namespace BECore {
         void OnDetached() override;
         void OnPropertyWritten(StringView field) override;
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
 
         [[nodiscard]] bool WantsInspectorWrites() const override {
             return true;
@@ -92,6 +95,14 @@ namespace BECore {
             IntrusivePtr<ClipLayer> layer;
         };
 
+        /// What a run state holds of a layer
+        struct KeptLayer {
+            PoolString name;
+            float weight = 0.0f;
+            float time = 0.0f;  ///< `TweenHandle::GetTime`
+            bool primary = false;
+        };
+
         /// The component's own clip, made once and kept: the config read, or the embedded clip sanitized. Null, with one logged error, when there is none
         const AnimationClip* ResolveClip();
         /// Starts @p name as a layer at @p weight in place of the one of that name; null, with one logged error and nothing changed, when it cannot
@@ -106,6 +117,7 @@ namespace BECore {
         Vector<NamedLayer> _layers;
         IntrusivePtr<ClipLayer> _primary;
         Optional<AnimationClip> _resolved;
+        Vector<KeptLayer> _keptLayers;  ///< what a detached component of a dump read
     };
 
 }  // namespace BECore

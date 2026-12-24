@@ -66,6 +66,10 @@ namespace BECore {
         [[nodiscard]] bool IsAlive() const {
             return _alive;
         }
+        /// True while a `ClipMixer::Fade` of the weight runs
+        [[nodiscard]] bool IsFading() const {
+            return _fade && !_fade->IsFinished();
+        }
         /// The number of this layer's start in its mixer: of two equal votes the later layer wins
         [[nodiscard]] uint64_t GetOrder() const {
             return _order;

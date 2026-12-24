@@ -91,10 +91,11 @@ namespace BECore {
             }
         }
 
-        void AppendRunState(const WrittenComponent& written, Vector<StateDumpUnsaved>& unsaved) {
+        /// Returns how many tweens the run state starts again
+        size_t AppendRunState(const WrittenComponent& written, Vector<StateDumpUnsaved>& unsaved) {
             IComponent& component = *written.component;
             if (component.TryGetNode() == nullptr) {
-                return;
+                return 0;
             }
             const StringView type = component.GetTypeMeta().typeName;
             XmlSerializer serializer;
@@ -108,13 +109,14 @@ namespace BECore {
             const SceneNode* const node = component.TryGetNode();
             const Scene* const scene = component.TryGetScene();
             if (notes.GetRows().empty() || node == nullptr || scene == nullptr) {
-                return;
+                return notes.GetRestartedTweens();
             }
             String path;
             AppendSceneNodePath(path, *node);
             for (const RunStateNotes::Row& row : notes.GetRows()) {
                 unsaved.push_back({Format("{} ({} on '{}/{}')", row.what, type, scene->GetName().CStr(), path), row.why});
             }
+            return notes.GetRestartedTweens();
         }
 
         /// False for a value that is there and does not read
@@ -289,7 +291,7 @@ namespace BECore {
 
     }  // namespace
 
-    void AppendSceneDump(pugi::xml_node body, const SceneManager& scenes, Vector<StateDumpUnsaved>& unsaved) {
+    size_t AppendSceneDump(pugi::xml_node body, const SceneManager& scenes, Vector<StateDumpUnsaved>& unsaved) {
         pugi::xml_node scenesEl = body.append_child(kStateDumpScenesPart);
         const Scene* const active = scenes.GetActiveScene();
         scenesEl.append_attribute(kActiveAttribute).set_value(active != nullptr ? active->GetName().CStr() : "");
@@ -303,9 +305,11 @@ namespace BECore {
             }
         }
         // Once every node is written: what a component does here shows in no element of another
+        size_t restartedTweens = 0;
         for (const WrittenComponent& component : written) {
-            AppendRunState(component, unsaved);
+            restartedTweens += AppendRunState(component, unsaved);
         }
+        return restartedTweens;
     }
 
     std::expected<SceneDump::Node, StateDumpError> SceneDump::ReadNode(pugi::xml_node element) {
@@ -474,27 +478,28 @@ namespace BECore {
         }
     }
 
-    void SceneDump::ApplyRunStates(SceneNode& live, const Node& node) {
+    bool SceneDump::ApplyRunStates(SceneNode& live, const Node& node) {
+        bool applied = false;
         for (const pugi::xml_node element : node.element.child(kRunStateElementName).children()) {
             // An earlier one may have taken the node out
             if (live.TryGetScene() == nullptr || live.IsPendingRemoval()) {
-                return;
+                break;
             }
             const StringView type = element.attribute(kComponentTypeAttribute.data()).value();
             const IntrusivePtr<IComponent> component = live.GetComponent(type);
             const IntrusivePtr<IComponent> dumped = node.fields->GetComponent(type);
             if (component && dumped) {
                 component->ApplyRunState(*dumped);
+                applied = true;
             }
         }
+        return applied;
     }
 
-    bool SceneDump::Match(Scene& scene, SceneNode& live, const Node& node, Vector<Matched>& withRunState) {
+    bool SceneDump::Match(Scene& scene, SceneNode& live, const Node& node, Vector<Matched>& matched) {
         MatchNodeValues(live, *node.fields);
         MatchComponents(live, node);
-        if (node.element.child(kRunStateElementName)) {
-            withRunState.push_back({IntrusivePtr<SceneNode>(&live), &node});
-        }
+        matched.push_back({IntrusivePtr<SceneNode>(&live), &node});
 
         // The n-th dumped child of a name and kind takes the n-th live one; one without a partner is made
         Vector<Pair<IntrusivePtr<SceneNode>, const Node*>> partners;
@@ -514,7 +519,7 @@ namespace BECore {
             partners.push_back({eastl::move(partner), &child});
         }
         for (const auto& [partner, child] : partners) {
-            complete = Match(scene, *partner, *child, withRunState) && complete;
+            complete = Match(scene, *partner, *child, matched) && complete;
         }
 
         // What the dump does not hold goes, after the subtrees: their components may have made some of it
@@ -550,7 +555,7 @@ namespace BECore {
             }
         }
 
-        Vector<Matched> withRunState;
+        Vector<Matched> matched;
         {
             // Checked when every node stands, so a reference reaches one that is made after its owner
             Vector<Scene::ReferenceCheckHold> holds;
@@ -570,12 +575,21 @@ namespace BECore {
             }
             for (size_t i = 0; i < _scenes.size(); ++i) {
                 if (targets[i] != nullptr) {
-                    complete = Match(*targets[i], targets[i]->GetRootNode(), _scenes[i].root, withRunState) && complete;
+                    complete = Match(*targets[i], targets[i]->GetRootNode(), _scenes[i].root, matched) && complete;
                 }
             }
         }
-        for (const Matched& matched : withRunState) {
-            ApplyRunStates(*matched.live, *matched.node);
+        bool applied = false;
+        for (const Matched& taken : matched) {
+            applied = ApplyRunStates(*taken.live, *taken.node) || applied;
+        }
+        // A component may write fields as it takes over its run state (the seek of a clip does), of any node: the dumped values are those of the moment
+        if (applied) {
+            for (const Matched& taken : matched) {
+                if (taken.live->TryGetScene() != nullptr) {
+                    MatchComponents(*taken.live, *taken.node);
+                }
+            }
         }
 
         for (Scene* const scene : targets) {

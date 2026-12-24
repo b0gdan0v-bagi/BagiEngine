@@ -140,7 +140,7 @@ When you want to try something several times from the same point, save the momen
             assert session.call("status")["frame"] == frame
 ```
 
-The file holds the scenes with the nodes made while the app runs, the clock, the UI variables and the windows. It does not hold everything, and both answers list what is missing under `unsaved`: physics velocities and the state of scripts among them. Look at that list before you trust a return to a moment.
+The file holds the scenes with the nodes made while the app runs, the clock, the UI variables and the windows. It does not hold everything, and both answers list what is missing under `unsaved`: physics velocities and the state of scripts among them. Animation clips go on from their times, but a fade between them does not. Look at that list before you trust a return to a moment.
 
 A dump is not a save of the player's game. Only the build and the app that wrote a file read it, and a file that cannot be taken whole is refused with a sentence that says why, the app left as it was. In the editor you can dump and load only while the app plays.
 

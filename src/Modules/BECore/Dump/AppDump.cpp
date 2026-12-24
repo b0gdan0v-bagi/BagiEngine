@@ -25,20 +25,20 @@ namespace BECore {
             {"script state", "scripts start again, and what `start` spawns is made a second time"},
             {"script globals and bagi.store", "a dump holds nodes, not what a script or the store keeps"},
             {"component state outside reflected fields",
-             "a component keeps only what it saves beside its reflected fields, so positions of animations and particles start over, and nodes it makes after it is "
-             "attached are made a second time unless it takes them back"},
+             "a component keeps only what it saves beside its reflected fields, so particles start over, and nodes it makes after it is attached are made a second "
+             "time unless it takes them back"},
             {"the app's own state", "nothing asks the app for what it holds outside its nodes"},
             {"held input", "by design: a load releases what is held"},
-            {"canvas elements made by code or from a source file", "a dump holds them only as the component's fields do"},
+            {"canvas elements made by code", "a dump holds them only as the component's fields do"},
         };
 
         void Add(Vector<StateDumpUnsaved>& rows, StringView what, String why) {
             rows.push_back({String(what.data(), what.size()), eastl::move(why)});
         }
 
-        void AppendUnsaved(Vector<StateDumpUnsaved>& rows) {
-            if (const size_t tweens = CoreManager::GetTweens().GetActiveCount(); tweens > 0) {
-                Add(rows, "tweens", Format("by design: a load ends the {} that run", tweens));
+        void AppendUnsaved(Vector<StateDumpUnsaved>& rows, size_t restartedTweens) {
+            if (const size_t tweens = CoreManager::GetTweens().GetActiveCount(); tweens > restartedTweens) {
+                Add(rows, "tweens", Format("by design: a load ends {} of those that run", tweens - restartedTweens));
             }
             const AudioManager& audio = CoreManager::GetAudio();
             const uint32_t sounds = audio.GetPlayingCount();
@@ -61,9 +61,9 @@ namespace BECore {
     StateDump CaptureStateDump(StringView app, const SceneManager& scenes) {
         StateDump dump;
         dump.app.assign(app.data(), app.size());
-        AppendSceneDump(dump.body, scenes, dump.unsaved);
+        const size_t restartedTweens = AppendSceneDump(dump.body, scenes, dump.unsaved);
         AppendRunDump(dump.body);
-        AppendUnsaved(dump.unsaved);
+        AppendUnsaved(dump.unsaved, restartedTweens);
         return dump;
     }
 

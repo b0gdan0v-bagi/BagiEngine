@@ -74,6 +74,9 @@ namespace BECore {
         void OnDetached() override;
         void OnDraw() override;
         void OnPropertyWritten(StringView field) override;
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
         bool WantsInspectorWrites() const override {
             return true;
         }
@@ -132,6 +135,10 @@ namespace BECore {
         /// The player over the pose with a track per layer, set up from the fields; made again when the list of layers changed (a player only gains tracks)
         void MakePlayer();
 
+        /// Moves the tracks of the player to the times a run state gave, once
+        void SeekKeptTimes();
+        void ForgetKeptTime(uint32_t track);
+
         /// The masks and the weights of the layers
         void Configure();
 
@@ -168,6 +175,7 @@ namespace BECore {
         Vector<uint32_t> _skinIndices;
         Vector<SkeletonEvents::SkeletonClipEventFired> _emitting;
         Vector<Unknown> _reported;
+        Vector<float> _keptTimes;  // of a run state: seconds into each track's clip, until a player takes them
         bool _isPoseStale = false;
         bool _hasFailed = false;  // the skeleton did not load: not tried again before a write of `skeleton`
         bool _hasWarnedNoTransform = false;

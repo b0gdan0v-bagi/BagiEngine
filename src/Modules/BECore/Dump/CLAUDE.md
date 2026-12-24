@@ -13,7 +13,7 @@ A dump is a file of one moment of a running app, for a person or an agent to ret
 | `AppDump.{h,cpp}` | `CaptureStateDump()` and `LoadStateDump()`: all parts together and the rows of what is not saved |
 | `RngState.{h,cpp}` | `WriteRng()` / `ReadRng()`: a generator in a run state |
 
-Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`, `tests/BECore/StateDumpControlTest.{h,cpp}`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
+Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`, `tests/BECore/StateDumpPlaybackTest.cpp`, `tests/BECore/StateDumpControlTest.{h,cpp}`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
 
 ## Control methods
 
@@ -51,6 +51,7 @@ Every loaded scene from its root node down, generated nodes included and those p
 - The top-level nodes of the dumped scenes go and the authored ones come from the dump, so components are attached and make their own nodes as at a start.
 - A generated node is **matched**, among the children of one parent, by name, class and ordinal: the node a component has just made takes the dumped values in place, so the pointer its maker holds stays good. One with no match is removed, a dumped one with no match is inserted, and siblings end in the order of the dump.
 - On a matched node a component is written only where its text differs, field by field, with `OnPropertyWritten`; components are added and removed until the node has the dumped ones.
+- Taking over a run state may write fields (a seek of a clip writes its targets), so after the run states the dumped values of the matched nodes are written once more: where the two differ, the field of the dump wins.
 
 **What does not come back:** runtime ids (a load gives new ones), the own fields of a `Scene`, state outside reflected fields that its component has no run state for, pointers into the removed objects, and canvas elements that code made or a `source` file holds. A node a C++ component makes after it is attached (in an update, in a handler) is made a second time unless its run state takes it back: the live component has made none when it is matched, so the dumped one is inserted. A field whose `load` of an empty value keeps what is there (an `Optional`) is not cleared on a matched node. A loaded scene the dump does not have is left as it is.
 
@@ -62,6 +63,9 @@ A component writes it in `SaveRunState()`; the file has it as `<runState><compon
 - **Read on the detached component** (`ReadRunState()`), strictly as a node is, before the live app changes: a run state of a component the node does not have, two of one type, or one the component does not take whole refuses the dump.
 - **Applied on the live one** (`ApplyRunState()`) once every node of every dumped scene stands, so it finds the nodes it made among those of the dump and can take them back.
 - What a component cannot write it names in `RunStateNotes`: a row of `<unsaved>` with the scene, the node path and the type.
+- **Animation player:** each layer's name, weight and time. The layers are started again, then sought, so no clip event, sound or callback before the time fires; a looping clip resumes to the precision of a `float` time. A weight fade is not held (a row).
+- **Skeleton:** the time of each track, applied when the player exists (the first update at the latest). A cross-fade between two clips in progress is not held: the track goes on in its new clip alone.
+- **Canvas with a `source`:** no run state, only a row: the elements come from the file again.
 
 ## Clock, variables and windows
 
@@ -71,4 +75,4 @@ A component writes it in `SaveRunState()`; the file has it as `<runState><compon
 
 ## What is not saved
 
-`CaptureStateDump()` names it in `<unsaved>`: a row with a count for what runs now (tweens, sounds and music, delayed tasks) and a standing row for each kind of state no dump holds (`kStandingUnsaved` in `AppDump.cpp`), whether or not the app has any. A new part that saves one of them removes or narrows its row.
+`CaptureStateDump()` names it in `<unsaved>`: a row with a count for what runs now (tweens that no run state starts again, sounds and music, delayed tasks) and a standing row for each kind of state no dump holds (`kStandingUnsaved` in `AppDump.cpp`), whether or not the app has any. A new part that saves one of them removes or narrows its row.
