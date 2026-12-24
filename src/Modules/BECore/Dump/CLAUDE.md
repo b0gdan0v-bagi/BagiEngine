@@ -13,7 +13,7 @@ A dump is a file of one moment of a running app, for a person or an agent to ret
 | `AppDump.{h,cpp}` | `CaptureStateDump()` and `LoadStateDump()`: all parts together and the rows of what is not saved |
 | `RngState.{h,cpp}` | `WriteRng()` / `ReadRng()`: a generator in a run state |
 
-Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`, `tests/BECore/StateDumpPlaybackTest.cpp`, `tests/BECore/StateDumpControlTest.{h,cpp}`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
+Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`, `tests/BECore/StateDumpPlaybackTest.cpp`, `tests/BECore/StateDumpControlTest.{h,cpp}`, `tests/BECore/Physics/StateDumpPhysicsTest.cpp`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
 
 ## Control methods
 
@@ -66,6 +66,7 @@ A component writes it in `SaveRunState()`; the file has it as `<runState><compon
 - **Animation player:** each layer's name, weight and time. The layers are started again, then sought, so no clip event, sound or callback before the time fires; a looping clip resumes to the precision of a `float` time. A weight fade is not held (a row).
 - **Skeleton:** the time of each track, applied when the player exists (the first update at the latest). A cross-fade between two clips in progress is not held: the track goes on in its new clip alone.
 - **Canvas with a `source`:** no run state, only a row: the elements come from the file again.
+- **Physics bodies and characters:** their velocities (`Physics/CLAUDE.md`, "State dump"). The solver state is not held, and the pose is the transform's: free flight in a world of one unit a metre goes on bit for bit, while resting contacts, a spinning 2D body (Box2D's conversion of a turn is approximate) and other units are close, not bit equal.
 
 ## Clock, variables and windows
 

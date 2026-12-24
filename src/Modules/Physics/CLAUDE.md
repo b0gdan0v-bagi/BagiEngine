@@ -11,7 +11,7 @@ Ropes (`RopeComponent`) are of the 3D world only: `src/Physics/Jolt/Rope/CLAUDE.
 - A physics component registers with the world **only from a node of the live tree** (`SceneNode::TryGetScene()`; the component's own stays set in a removed subtree, which never gets `OnDetached`).
 - Lifetime, settings and units: the headers.
 - Every vector field of a component is 3D (`PhysicsVec3`, which scripts and the schema take as a `Vec3` by its `MathBase`), so both worlds read one content; the 2D world reads x and y of a vector, z of an angular velocity, the sign of z of a hinge's axis and the heading of a rotation.
-- A world built anew is built **from the components**: the transforms as they are, the velocity fields and not what the bodies had reached.
+- A world built anew is built **from the components**: the transforms as they are, the velocity fields and not what the bodies had reached (a load of a state dump excepted: "State dump").
 
 ## Bodies and shapes
 
@@ -77,6 +77,14 @@ The pause and the single step: `PhysicsSimulation.h`. Besides it:
 - The value is the other side's body node name; each side sends its own by the rules of the event, after it.
 - `hitSpeedThreshold` of the world is the floor under `hitActionMinSpeed`; a negative minimum counts as 0, a NaN sends nothing (both are `content_validate` findings).
 - Once per pair of shapes: a remade one sends exit and enter (after an inspector edit of a collider too; a named write of an action field remakes nothing).
+
+## State dump
+
+The run state (`BECore/Dump/CLAUDE.md`) of a body that is enabled and not static is the velocities it has reached, of a character its velocity and a `Jump()` not yet stepped. A load writes no velocity field:
+
+- The component holds the values until the world makes the body or the character, which takes them once, checked as fields are (`Internal/PhysicsRules`); a body that came through the load takes them at once.
+- While they wait, `GetLinearVelocity()` and `GetAngularVelocity()` answer them, so a dump taken right after a load keeps them.
+- A setter, a write of the velocity field or a switch off drops them: a later write wins.
 
 ## Debug draw
 

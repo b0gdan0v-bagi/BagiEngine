@@ -30,6 +30,9 @@ namespace BECore {
     /// The velocities of the fields of the component of @p record into its Jolt body, when it has one
     void ApplyPhysicsBodyVelocities3D(PhysicsWorld3DState& state, PhysicsBodyRecord3D& record);
 
+    /// The velocities a load left in the component of @p record into its Jolt body; kept there while it has none that is switched on
+    void ApplyHeldPhysicsBodyVelocities3D(PhysicsWorld3DState& state, PhysicsBodyRecord3D& record);
+
     /// Takes the Jolt body of @p record out of the simulation, or puts it back with the velocities of the fields of its component
     void SwitchPhysicsBody3D(PhysicsWorld3DState& state, PhysicsBodyRecord3D& record, bool enabled);
 

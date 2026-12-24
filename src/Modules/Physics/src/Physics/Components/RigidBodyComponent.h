@@ -86,7 +86,12 @@ namespace BECore {
         /// Writes the field and the body; switching it off wakes a sleeping one
         void SetSleepAllowed(bool allowed);
 
-        /// The velocity of the body now; the field while there is no body or it is switched off, and a body switched on starts with it
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
+
+        /// The velocity of the body now; the field while there is no body or it is switched off, and a body switched on starts with it. A velocity that a
+        /// load of a state dump left for a body not made yet comes before the field
         [[nodiscard]] Vec3 GetLinearVelocity() const;
         /// Writes the field and the body
         void SetLinearVelocity(const Vec3& velocity);
@@ -100,10 +105,35 @@ namespace BECore {
             return {_bodyType, _linearVelocity, _angularVelocity, _linearDamping, _angularDamping, _gravityScale, _fixedRotation, _bullet, _sleepAllowed};
         }
 
+        // What a load of a state dump left for the body. A world gives it to the body once and drops it; a write of the velocity or a switch off
+        // drops it too
+
+        /// What a body is made of: GetSettings() with the velocities that were left in place of the fields
+        [[nodiscard]] RigidBodySettings GetStartSettings() const;
+        [[nodiscard]] Optional<Vec3> GetHeldLinearVelocity() const {
+            return _heldLinear ? Optional<Vec3>(_heldLinear->velocity) : Optional<Vec3>();
+        }
+        [[nodiscard]] Optional<Vec3> GetHeldAngularVelocity() const {
+            return _heldAngular ? Optional<Vec3>(_heldAngular->velocity) : Optional<Vec3>();
+        }
+        void DropHeldVelocities() {
+            _heldLinear.reset();
+            _heldAngular.reset();
+        }
+
     protected:
         void OnEnabledChanged() override;
 
     private:
+        struct HeldVelocity {
+            Vec3 velocity;
+            Vec3 field;  ///< as it was when the velocity was left: a write that names no field drops the velocity only where the field moved
+        };
+
+        /// Of the live body, else the one left for it
+        [[nodiscard]] Optional<Vec3> FindReachedLinearVelocity() const;
+        [[nodiscard]] Optional<Vec3> FindReachedAngularVelocity() const;
+
         template <typename Record, bool kIn3D>
         friend class PhysicsRecords;
 
@@ -121,6 +151,9 @@ namespace BECore {
         PhysicsWorld3D* _world3D = nullptr;
         uint32_t _physicsRecord = 0;    // its record in _world
         uint32_t _physicsRecord3D = 0;  // and in _world3D
+        // A detached component of a state dump keeps here what it read
+        Optional<HeldVelocity> _heldLinear;
+        Optional<HeldVelocity> _heldAngular;
     };
 
 }  // namespace BECore

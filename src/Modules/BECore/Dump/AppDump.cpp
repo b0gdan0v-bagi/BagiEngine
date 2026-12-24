@@ -21,7 +21,9 @@ namespace BECore {
         };
 
         constexpr Standing kStandingUnsaved[] = {
-            {"physics velocities and solver state", "a load makes the bodies anew from their components"},
+            {"physics solver state",
+             "a load makes the bodies anew: touching pairs begin again, so their contact actions are sent again, sleep and joint zero angles start over, ropes are laid anew and a character "
+             "finds its ground again"},
             {"script state", "scripts start again, and what `start` spawns is made a second time"},
             {"script globals and bagi.store", "a dump holds nodes, not what a script or the store keeps"},
             {"component state outside reflected fields",
