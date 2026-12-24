@@ -102,7 +102,8 @@ namespace BECore {
         TextLayoutCache _layoutCache;
         TextLayoutCache _measureCache;
         TextLayoutCache _checkCache;
-        String _expandedSource;  // the source that _expanded was declared for: a new source declares the reads again
+        String _expandedSource;               // the source that _expanded was declared for: a new source declares the reads again
+        bool _expandedHasReferences = false;  // _expandedSource holds a `{#key}`
         // The reads are the UIVars counter, and the UIStrings counter only for a source that holds a `{#key}`, so a language switch leaves a text with no string alone
         Derived<String> _expanded{DerivedReads{}};
     };

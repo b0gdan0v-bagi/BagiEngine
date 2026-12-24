@@ -43,14 +43,15 @@ namespace BECore {
         const UIVars& variables = CoreManager::GetUIVars();
         UIStrings& strings = CoreManager::GetUIStrings();
         if (StringView(_expandedSource) != source) {
+            _expandedHasReferences = UIStrings::HasReferences(source);
             DerivedReads reads;
-            [[maybe_unused]] const bool added = reads.AddSource(*variables.GetVersionCounter()) && (!UIStrings::HasReferences(source) || reads.AddSource(*strings.GetVersionCounter()));
+            [[maybe_unused]] const bool added = reads.AddSource(*variables.GetVersionCounter()) && (!_expandedHasReferences || reads.AddSource(*strings.GetVersionCounter()));
             ASSERT(added, "UITextPainter: two sources always fit");
             _expanded.Reset(reads);
             _expandedSource.assign(source.data(), source.size());
         }
         const auto build = [&](String& out, const Context& /*view*/) {
-            if (!UIStrings::HasReferences(source)) {
+            if (!_expandedHasReferences) {
                 variables.Expand(source, out);
                 return;
             }

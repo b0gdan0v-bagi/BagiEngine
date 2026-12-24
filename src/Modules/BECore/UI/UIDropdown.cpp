@@ -206,7 +206,8 @@ namespace BECore {
         }
 
         ArenaVector<Rect> rects(shown.size());
-        PlacePopup(rect, Span<const OptionSize>(sizes.data(), sizes.size()), contentBounds, Span<Rect>(rects.data(), rects.size()));
+        // Only the rects of the options are kept here: the list and its side are what GetPopupGeometry() answers
+        static_cast<void>(PlacePopup(rect, Span<const OptionSize>(sizes.data(), sizes.size()), contentBounds, Span<Rect>(rects.data(), rects.size())));
         for (size_t i = 0; i < shown.size(); ++i) {
             shown[i]->rect = rects[i];
         }
