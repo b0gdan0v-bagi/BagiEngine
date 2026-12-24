@@ -213,9 +213,12 @@ namespace BECore::Tests {
         }
 
         TEST(TerminalPtyTest, WriteBeyondTheQueueIsRefused) {
-            // The program never reads, so the queue only grows
-            auto pty = StartShell("sleep 60");
+            // In line mode the terminal takes input that nobody reads and drops what does not fit its line, so the queue can empty: only
+            // non-canonical mode backs it up. The mode is in force once the program says so
+            auto pty = StartShell("stty -icanon -echo; echo ready; sleep 60");
             ASSERT_TRUE(pty.has_value()) << pty.error().c_str();
+            Output output;
+            ASSERT_TRUE(WaitForText(**pty, output, "ready"));
             const String block(kPtyMaxQueuedInputBytes, 'y');
             EXPECT_TRUE((*pty)->Write(block));
             EXPECT_FALSE((*pty)->Write(block));
