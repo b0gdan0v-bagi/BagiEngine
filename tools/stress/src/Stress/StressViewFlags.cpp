@@ -1,0 +1,66 @@
+#include "StressViewFlags.h"
+
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
+#include <BECore/Scene/Spatial/DirectionalLightComponent.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <Stress/StressPost.h>
+#include <Stress/StressSettings.h>
+
+namespace BECore::Stress {
+
+    namespace {
+
+        void DropShadow(Scene& scene) {
+            for (const auto& node : scene.GetRootNode().GetChildren()) {
+                if (const auto light = node->GetComponent<DirectionalLightComponent>()) {
+                    light->_castShadow = false;
+                }
+            }
+        }
+
+        void DropCulling(Scene& scene) {
+            if (SceneSpatialSystem* const spatial = scene.FindSystem<SceneSpatialSystem>()) {
+                spatial->SetCullingEnabled(false);
+            }
+        }
+
+        void ApplyPost(Scene& scene, const StressPost& post, PoolString gradeLut) {
+            if (!post.tonemap) {
+                return;  // no step: the camera keeps what the scene file says
+            }
+            const PostSettings settings = MakePostSettings(post);
+            // The view is not a field of a camera
+            if (SceneSpatialSystem* const spatial = scene.FindSystem<SceneSpatialSystem>()) {
+                spatial->SetPostView(settings.view);
+            }
+            for (const auto& node : scene.GetRootNode().GetChildren()) {
+                if (const auto camera = node->GetComponent<Camera3DComponent>()) {
+                    camera->_tonemap = settings.tonemap;
+                    camera->_exposure = settings.exposure;
+                    camera->_bloomStrength = settings.bloom.strength;
+                    camera->_bloomThreshold = settings.bloom.threshold;
+                    camera->_bloomKnee = settings.bloom.knee;
+                    camera->_bloomLevels = settings.bloom.levels;
+                    camera->_fxaa = settings.ldr.fxaa;
+                    camera->_lutTexture = post.lut ? gradeLut : PoolString();
+                    camera->_lutStrength = settings.ldr.grade.strength;
+                    camera->_vignetteStrength = settings.ldr.vignette.strength;
+                    camera->_vignetteRadius = settings.ldr.vignette.radius;
+                }
+            }
+        }
+
+    }  // namespace
+
+    void ApplyStressViewFlags(Scene& scene, const StressSettings& settings, PoolString gradeLut) {
+        if (settings.noShadow) {
+            DropShadow(scene);
+        }
+        if (settings.noCulling) {
+            DropCulling(scene);
+        }
+        ApplyPost(scene, settings.post, gradeLut);
+    }
+
+}  // namespace BECore::Stress
