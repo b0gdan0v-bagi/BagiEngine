@@ -4,6 +4,19 @@
 
 namespace BECore {
 
+    namespace {
+
+        constexpr char32_t kFirstVisibleAscii = U'!';
+        constexpr char32_t kLastVisibleAscii = U'~';
+
+        /// An icon font maps the letters and digits its ligatures are spelled with to glyphs with no ink and no advance: a visible character that takes
+        /// no room is not in the font
+        bool IsLigatureStub(const Font& font, char32_t codePoint, uint32_t glyph) {
+            return codePoint >= kFirstVisibleAscii && codePoint <= kLastVisibleAscii && font.GetAdvance(glyph, 1.0f) <= 0.0f;
+        }
+
+    }  // namespace
+
     bool FontChain::Add(const Font& font, float baselineShift) {
         if (_size == kMaxFonts || font.GetState() != ResourceState::Loaded) {
             return false;
@@ -30,7 +43,8 @@ namespace BECore {
 
     Optional<FontChain::Glyph> FontChain::Find(char32_t codePoint) const {
         for (size_t i = 0; i < _size; ++i) {
-            if (const uint32_t glyph = _links[i].font->FindGlyph(codePoint); glyph != 0) {
+            const Font& font = *_links[i].font;
+            if (const uint32_t glyph = font.FindGlyph(codePoint); glyph != 0 && !IsLigatureStub(font, codePoint, glyph)) {
                 return Glyph{static_cast<uint8_t>(i), glyph};
             }
         }

@@ -670,13 +670,28 @@ namespace BECore::Tests {
         options.overflow = TextOverflow::Ellipsis;
         options.maxWidth = 80.0f;
 
-        const TextLayoutResult result = TextLayout::Layout(iconsFirst, "A BBBBBBBBBBBBBBBBBBBB", options);  // the icon font has lower case letters
+        const TextLayoutResult result = TextLayout::Layout(iconsFirst, "A BBBBBBBBBBBBBBBBBBBB", options);
 
         ASSERT_GE(result.glyphs.size(), 3u);
         EXPECT_EQ(result.glyphs[1].codePoint, U' ');
         EXPECT_EQ(result.glyphs[1].font, 0);
         EXPECT_EQ(result.glyphs.back().codePoint, kEllipsis);
         EXPECT_EQ(result.glyphs.back().font, 1);
+    }
+
+    TEST_F(TextLayoutChainTest, TheLettersAnIconFontMapsToNothingComeFromTheNextFont) {
+        ASSERT_NE(icons->FindGlyph(U'a'), 0u);
+        EXPECT_FALSE(FontChain(*icons).Find(U'a'));
+        EXPECT_TRUE(FontChain(*icons).Find(U'x'));  // a letter the icon font does draw, as an icon
+        FontChain iconsFirst(*icons);
+        ASSERT_TRUE(iconsFirst.Add(*font));
+
+        const TextLayoutResult result = TextLayout::Layout(iconsFirst, "a1", options);
+
+        ASSERT_EQ(result.glyphs.size(), 2u);
+        EXPECT_EQ(result.glyphs[0].font, 1);
+        EXPECT_EQ(result.glyphs[1].font, 1);
+        EXPECT_GT(result.glyphs[1].x, 0.0f);
     }
 
     TEST_F(TextLayoutChainTest, GlyphsOfTwoFontsAreNotKerned) {

@@ -50,7 +50,8 @@ namespace BECore {
             return GetFont(0);
         }
 
-        /// The glyph of the first font that has @p codePoint; nullopt when none has it
+        /// The glyph of the first font that has @p codePoint; nullopt when none has it. A visible ASCII character whose glyph has no advance (the
+        /// letters an icon font spells its ligatures with) is not had by that font
         [[nodiscard]] Optional<Glyph> Find(char32_t codePoint) const;
 
         /// Find(), and for a code point no font has the placeholder of the primary (Font::ResolveGlyph). The chain must not be empty
