@@ -4,6 +4,7 @@ editor_state and launch(content_overlay=...): the answer of the method, the refu
 """
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -130,3 +131,35 @@ def test_launch_app_tool_takes_the_overlay_folder():
 
     launch = next(tool for tool in bagi_mcp.server._tool_manager.list_tools() if tool.name == "launch_app")  # no public list outside the async protocol
     assert "content_overlay" in launch.parameters["properties"]
+
+
+def editor_dir_seen_by_a_launch(fake_game_exe, tmp_path, monkeypatch, **launch):
+    """Launches the fake game and gives the BAGI_EDITOR_DIR it saw, whether that was a folder while it ran and whether it still is after `quit`."""
+    out = tmp_path / "editor-dir.txt"
+    monkeypatch.setenv("FAKE_GAME_EDITOR_DIR_OUT", str(out))
+    session = AppSession()
+    try:
+        session.launch(str(fake_game_exe), **launch)
+        seen = out.read_text(encoding="utf-8")
+        during = bool(seen) and Path(seen).is_dir()
+        session.quit()
+        return seen, during, bool(seen) and Path(seen).is_dir()
+    finally:
+        session.close()
+
+
+def test_an_editor_in_a_window_gets_an_editor_folder_of_the_session(fake_game_exe, tmp_path, monkeypatch):
+    monkeypatch.delenv("BAGI_EDITOR_DIR", raising=False)
+    seen, during, after = editor_dir_seen_by_a_launch(fake_game_exe, tmp_path, monkeypatch, headless=False, editor=True)
+    assert seen and during and not after
+    assert "BAGI_EDITOR_DIR" not in os.environ
+
+
+def test_a_set_editor_folder_is_kept_and_no_other_launch_sets_one(fake_game_exe, tmp_path, monkeypatch):
+    own = tmp_path / "own"
+    own.mkdir()
+    monkeypatch.setenv("BAGI_EDITOR_DIR", str(own))
+    assert editor_dir_seen_by_a_launch(fake_game_exe, tmp_path, monkeypatch, headless=False, editor=True) == (str(own), True, True)
+    monkeypatch.delenv("BAGI_EDITOR_DIR")
+    assert editor_dir_seen_by_a_launch(fake_game_exe, tmp_path, monkeypatch, editor=True)[0] == ""  # headless: the engine makes a folder itself
+    assert editor_dir_seen_by_a_launch(fake_game_exe, tmp_path, monkeypatch, headless=False)[0] == ""

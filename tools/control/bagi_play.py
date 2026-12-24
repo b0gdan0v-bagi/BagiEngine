@@ -45,6 +45,7 @@ class PlayResult:
     """What a run came to. `failed_step` is the index of the step whose expectation did not hold (HEADER_STEP: the header's app), with its `failure`.
 
     `error` is a problem that is not an expectation (the app did not start, the connection was lost, a bad exit), at `error_step` when a call met it.
+    `exit_code` is not 0 for an app that quit with one after every call was played.
     `steps` are the steps with the expectations rewritten and `changed` the indexes that differ, for an update run.
     """
 
@@ -53,6 +54,7 @@ class PlayResult:
     failure: scenario.Failure | None = None
     error: str | None = None
     error_step: int | None = None
+    exit_code: int = 0
     steps: list[scenario.Step] = field(default_factory=list)
     changed: list[int] = field(default_factory=list)
     reference_notes: list[str] = field(default_factory=list)  # what an update run did to the reference pictures
@@ -121,8 +123,9 @@ def play(
         except SessionError as error:
             result.error = str(error)
             return result
-        if quit_answer.get("exitCode", 0) != 0:
-            result.error = f"the app exited with code {quit_answer['exitCode']} after quit"
+        result.exit_code = quit_answer.get("exitCode", 0)
+        if result.exit_code != 0:
+            result.error = f"the app exited with code {result.exit_code} after quit"
         elif not update:
             _check_log(steps, problems, result)
     finally:

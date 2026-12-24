@@ -8,6 +8,7 @@ Only `load_invariants` reads a file (the app's invariants module, `tools/qa/CLAU
 
 import dataclasses
 import json
+import re
 import sys
 import traceback
 import types
@@ -24,7 +25,9 @@ KIND_UI_ISSUE = "ui_issue"
 KIND_VERSION_BACK = "version_back"
 KIND_ACTION_REFUSED = "action_refused"
 KIND_INVARIANT = "invariant"
-KINDS = (KIND_LOG, KIND_UI_ISSUE, KIND_VERSION_BACK, KIND_ACTION_REFUSED, KIND_INVARIANT)
+KIND_EXIT_CODE = "exit_code"
+KIND_SANITIZER = "sanitizer"
+KINDS = (KIND_LOG, KIND_UI_ISSUE, KIND_VERSION_BACK, KIND_ACTION_REFUSED, KIND_INVARIANT, KIND_EXIT_CODE, KIND_SANITIZER)
 
 NAME_LOG_PREFIX = "generic.log_"  # + the level in lower case: generic.log_warning
 NAME_UI_NOT_LAID_OUT = "generic.ui_not_laid_out"
@@ -32,6 +35,10 @@ NAME_UI_ISSUES = "generic.ui_issues"
 NAME_VERSION_BACK = "generic.version_back"
 NAME_ACTION_REFUSED = "generic.action_refused"
 NAME_MODULE_ERROR = "qa.module_error"
+NAME_EXIT_CODE = "generic.exit_code"
+NAME_THREAD_SANITIZER = "generic.thread_sanitizer"
+# The head line of a report; the process id is left out of the message, so that the same report of another run reads the same
+THREAD_SANITIZER_PATTERN = re.compile(r"WARNING: ThreadSanitizer: (.*?)(?: \(pid=\d+\))?\s*$", re.MULTILINE)
 
 LOG_LEVEL_END = "]"  # a problem line starts with "[Warning]", "[Error]" or "[Fatal]" (app_process.LOG_PROBLEM_PATTERN)
 UNKNOWN_LEVEL = "problem"
@@ -135,6 +142,18 @@ def check_log(problem_lines: Sequence[str], seen: int) -> list[Finding]:
         level = line[1 : line.find(LOG_LEVEL_END)].lower() if line.startswith("[") and LOG_LEVEL_END in line else UNKNOWN_LEVEL
         findings.append(Finding(KIND_LOG, NAME_LOG_PREFIX + level, line, details={"line": line}, expect={"logClean": True}))
     return findings
+
+
+def check_exit_code(exit_code: int | None) -> list[Finding]:
+    """A finding for an app that ended with a code other than 0, None being an app that has not ended. The scenario format has no expectation for it."""
+    if not exit_code:
+        return []
+    return [Finding(KIND_EXIT_CODE, NAME_EXIT_CODE, f"the app ended with exit code {exit_code}", details={"exitCode": exit_code})]
+
+
+def check_sanitizer_log(log: str) -> list[Finding]:
+    """One finding per ThreadSanitizer report in the whole output of an app: its lines have no log level, so `check_log` never sees them."""
+    return [Finding(KIND_SANITIZER, NAME_THREAD_SANITIZER, f"ThreadSanitizer: {report}") for report in THREAD_SANITIZER_PATTERN.findall(log)]
 
 
 def check_ui_tree(tree: Any) -> list[Finding]:

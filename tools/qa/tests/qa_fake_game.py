@@ -18,6 +18,8 @@ Knobs (the number is the 1-based count of `perform_action` calls):
   QA_FAKE_QUIT_AT=N          the Nth action makes the game quit (answers, then drops the connection)
   QA_FAKE_REFUSE_RESET=1     `reset` answers `invalid_params`
   QA_FAKE_CRASH_AT=N         the Nth action makes the game exit at once without an answer
+  QA_FAKE_EXIT_CODE=N        a game that was sent an action exits with N after `quit`
+  QA_FAKE_TSAN=1             `quit` makes the game print a ThreadSanitizer report first (no log level, as a sanitizer writes it)
   QA_FAKE_NO_UI=1            `ui_tree` has a canvas with no elements
   QA_FAKE_WINDOW=1           the game serves `set_window {width, height}` (a size of 0 is `invalid_params`) and `status` shows `window`
   QA_FAKE_EDITOR=1           an editor build: `status.runMode` is `Editor` (else `Play`); `imgui_find` lists the windows `Scene Editor` and `Game Panel` and
@@ -244,6 +246,8 @@ def main() -> int:
         if method == "quit":
             for line in late:
                 print(line, flush=True)
+            if os.environ.get("QA_FAKE_TSAN"):
+                print("==================\nWARNING: ThreadSanitizer: data race (pid=4242)\n  Write of size 4 at 0x7b0400000000 by thread T1:", file=sys.stderr, flush=True)
             raise QuitServer({"quitting": True})
         raise FakeError("unknown_method", method)
 
@@ -255,7 +259,7 @@ def main() -> int:
         time.sleep(0.02)
     time.sleep(0.05)
     server.stop()
-    return 0
+    return knob("QA_FAKE_EXIT_CODE") if state["actions"] else 0
 
 
 if __name__ == "__main__":

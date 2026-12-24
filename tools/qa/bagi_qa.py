@@ -26,6 +26,7 @@ import base64
 import contextlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -54,6 +55,7 @@ SHOT_MAX_SIZE = 640
 HEADLESS_FLAG = "--headless"
 MANUAL_CLOCK_FLAG = "--manual-clock"
 SCENARIO_FILE = "session.jsonl"
+APP_LOG_FILE = "app.log"
 SHOTS_FOLDER = "shots"
 SHOT_LABEL_UNSAFE = re.compile(r"[^A-Za-z0-9_-]+")
 SHOT_NUMBER_DIGITS = 2
@@ -425,6 +427,8 @@ class QaSession:
     def finish(self, content_writes_expected: bool = True) -> Finished:
         """Quits the app, checks the log once more (a Warning may show only now), puts the content files back, writes the recording, the report and the bug drafts. Safe to call twice.
 
+        The app's whole output is kept as `app.log` in the out folder; a ThreadSanitizer report in it and an exit code other than 0 are findings.
+
         The drafts name the recording as their reproduction; `bagi_qa.py shrink` and `bagi_qa.py drafts` replace it by a cut one. A content file the editor
         wrote is restored whatever happens and is the finding `editor.content_file_written`: the editor ran with an overlay, so its Save never has a reason
         to write the checkout. `content_writes_expected` is ignored (an app's charter may still pass it). A file that cannot be put back is a SessionError
@@ -436,6 +440,7 @@ class QaSession:
             try:
                 self._app.quit()
                 self._check_log(late=True)
+                self._check_app_end()
             finally:
                 restored = self._release_guard()
             for path in restored:
@@ -570,6 +575,19 @@ class QaSession:
                 finding.message += LATE_LOG_NOTE
                 finding.details["late"] = True
         self._add(found, self.calls)
+
+    def _check_app_end(self) -> None:
+        """Keeps the output of the app, which has ended by now, in the out folder and checks what only its end shows."""
+        app = self._app.finished_app
+        if app is None:
+            return
+        target = self.out_dir / APP_LOG_FILE
+        try:
+            shutil.copyfile(app.log_path, target)
+            self._add(checks.check_sanitizer_log(target.read_text(errors="replace")), self.calls)
+        except OSError as error:
+            self.session_errors.append(f"cannot keep the app log as {target}: {error}")
+        self._add(checks.check_exit_code(app.exit_code), self.calls)
 
     def _add(self, found: Sequence[Finding], call_index: int) -> None:
         """Keeps the findings with their call; the same name and message again only counts on the first sighting."""

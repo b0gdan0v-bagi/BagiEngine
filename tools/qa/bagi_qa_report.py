@@ -51,6 +51,8 @@ EXPECTED = {
     checks.KIND_VERSION_BACK: "the version of the state never goes back",
     checks.KIND_ACTION_REFUSED: "an action that `list_actions` offers is accepted",
     checks.KIND_INVARIANT: "the app's invariant holds",
+    checks.KIND_EXIT_CODE: "the app exits with code 0",
+    checks.KIND_SANITIZER: "no ThreadSanitizer report in the app's output",
 }
 
 
@@ -430,6 +432,8 @@ def _how(finding: Finding, cut: bool) -> str:
         return "the recording of the session up to the finding; `bagi_qa.py replay` does not show it, the QA script found it with a check of its own (see the message)"
     if not cut:
         return "the recording of the session up to the finding: play it with `bagi_qa.py replay`, and cut it down with `bagi_qa.py shrink`"
+    if finding.kind == checks.KIND_EXIT_CODE:
+        return "play it with `bagi_qa.py replay`; `bagi_play.py` fails on the exit code too"
     if finding.expect is None:
         return "play it with `bagi_qa.py replay`: it has no expectation of its own, so `bagi_play.py` passes it"
     return "play it with `bagi_play.py`: it fails on its last line; `bagi_qa.py replay` shows the finding too"

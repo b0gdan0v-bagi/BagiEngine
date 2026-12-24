@@ -14,6 +14,7 @@ For every app:
 - Every shown `ui_tree` canvas is laid out (`generic.ui_not_laid_out`; a canvas with `visible: false` is skipped) and no canvas has `issues` (`generic.ui_issues`).
 - The version of `get_state`, `list_actions` and action answers never goes back (`generic.version_back`).
 - An action `list_actions` offered is never refused (`generic.action_refused`).
+- The app ends with code 0 (`generic.exit_code`) and its output, kept as `<out>/app.log`, holds no ThreadSanitizer report (`generic.thread_sanitizer`), which has no log level; both are judged by `finish()`, so in a replay and a shrink too.
 
 ## An app's invariants module
 
