@@ -1186,6 +1186,9 @@ namespace BECore::Tests {
                                          Renderer3D::MakeInstancedWindShadowDepthPipelineDesc(),
                                          Renderer3D::MakeInstancedSurfaceLitPipelineDesc(),
                                          Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc(),
+                                         Renderer3D::MakeInstancedFadeLitPipelineDesc(),
+                                         Renderer3D::MakeInstancedShadowedFadeLitPipelineDesc(),
+                                         Renderer3D::MakeInstancedFadeShadowDepthPipelineDesc(),
                                          Renderer3D::MakeSkinnedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedShadowedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedShadowDepthPipelineDesc(),
@@ -1220,9 +1223,14 @@ namespace BECore::Tests {
             bool shadowed;
             bool surface;
         };
-        const Array<Case, 6> cases{Case{ShaderIds::lit3DInstanced, false, false},       Case{ShaderIds::lit3DShadowedInstanced, true, false},
-                                   Case{ShaderIds::lit3DSurfaceInstanced, false, true}, Case{ShaderIds::lit3DSurfaceShadowedInstanced, true, true},
-                                   Case{ShaderIds::lit3DSkinned, false, true},          Case{ShaderIds::lit3DSkinnedShadowed, true, true}};
+        const Array<Case, 8> cases{Case{ShaderIds::lit3DInstanced, false, false},
+                                   Case{ShaderIds::lit3DShadowedInstanced, true, false},
+                                   Case{ShaderIds::lit3DSurfaceInstanced, false, true},
+                                   Case{ShaderIds::lit3DSurfaceShadowedInstanced, true, true},
+                                   Case{ShaderIds::lit3DSkinned, false, true},
+                                   Case{ShaderIds::lit3DSkinnedShadowed, true, true},
+                                   Case{ShaderIds::lit3DSurfaceFadeInstanced, false, true},
+                                   Case{ShaderIds::lit3DSurfaceShadowedFadeInstanced, true, true}};
         for (const Case& test : cases) {
             SCOPED_TRACE(test.shader.CStr());
             const CompiledShader* compiled = CoreManager::GetShaderLibrary().Resolve(test.shader);

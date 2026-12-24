@@ -7,7 +7,9 @@
 // With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh), and the surface is shaded with the
 // metallic-roughness model of Pbr.slangh, whose factors come per instance, and the ambient is the environment of Environment.slangh when the
 // frame has one (else the flat ambient colour) and the fog of the frame is applied last; without INSTANCED the light is Lambert's alone.
-// With INSTANCED and without SKINNED the wind of the frame bends the instances that carry a bend (Wind.slangh).
+// With INSTANCED and without SKINNED the wind of the frame bends the instances that carry a bend (Wind.slangh). With FADE besides SURFACE and
+// INSTANCED ("Lit3DSurfaceFadeInstanced", "Lit3DSurfaceShadowedFadeInstanced") each copy of a fading instance set keeps a share of its pixels
+// by its distance from the camera (LodFade.slangh), which the Draw block says.
 
 #include "ShaderBindings.slangh"
 #if defined(SHADOWED) || defined(INSTANCED)
@@ -20,6 +22,9 @@
 #ifndef SKINNED
 #include "Wind.slangh"
 #endif
+#endif
+#ifdef FADE
+#include "LodFade.slangh"
 #endif
 
 // FrameConstants and DrawConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
@@ -61,6 +66,9 @@ struct FrameBlock {
 BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
 #ifndef INSTANCED
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
+#endif
+#ifdef FADE
+BAGI_DRAW_BLOCK ConstantBuffer<LodFadeConstants> lodFade;
 #endif
 #ifdef SKINNED
 #include "Skinning.slangh"
@@ -143,6 +151,9 @@ struct VertexOutput {
     [[vk::location(7)]] nointerpolation float4 pbr : TEXCOORD6;
     [[vk::location(8)]] nointerpolation float4 emissive : TEXCOORD7;
 #endif
+#ifdef FADE
+    [[vk::location(9)]] nointerpolation float2 fade : TEXCOORD8;  // LodFadeShares()
+#endif
 };
 
 #ifdef SKINNED
@@ -188,6 +199,14 @@ VertexOutput vsMain(VertexInput input) {
     output.lights = input.lights;
     output.pbr = input.pbr;
     output.emissive = input.emissive;
+#ifdef FADE
+    // params.x is the size of the copy and lights its root (InstanceBatches::Fade())
+    output.fade = LodFadeShares(lodFade, input.lights.xyz, input.params.x);
+    // A copy that keeps no pixel fills none: its triangles collapse to a point
+    if (output.fade.x <= output.fade.y) {
+        output.position = float4(0.0, 0.0, 0.0, 0.0);
+    }
+#endif
 #else
     output.normal = mul(draw.model, float4(normal, 0.0)).xyz;
     output.uv = input.uv;
@@ -253,6 +272,12 @@ float4 fsMain(VertexOutput input) : SV_Target {
         }
         alpha = 1.0;
     }
+#ifdef FADE
+    const float noise = LodFadeNoise(input.position.xy);
+    if (noise < input.fade.y || noise >= input.fade.x) {
+        discard;
+    }
+#endif
 #else
     const float3 normal = surface;
 #endif

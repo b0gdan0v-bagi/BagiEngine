@@ -1,0 +1,41 @@
+// Which pixels a copy of a fading instance set keeps (InstanceSet::fade). BECore/Renderer/Render3D/LodFade.h is the same rule on the CPU
+
+static const float kLodFadeMargin = 0.1;
+
+// LodFadeConstants of Renderer3DConstants.h, field by field: the Draw block of a fading set
+struct LodFadeConstants {
+    float4 camera;   // xyz: the place of the camera the picture is seen from, in the shadow pass too
+    float4 borders;  // x: the near border of a copy of size 1, y: its far one, z and w: where the fade to the draw distance starts and ends; 0: none
+};
+
+float LodFadeRamp(float dist, float start, float end) {
+    return saturate((dist - start) / max(end - start, 1e-6));
+}
+
+// x: the share of the copy's pixels switched in past the near border, y: the share gone past the far one or the draw distance. Of a copy whose
+// root is `root` and whose size is `size`, above 0
+float2 LodFadeShares(LodFadeConstants fade, float3 root, float size) {
+    const float dist = length(root - fade.camera.xyz);
+    float2 shares = float2(1.0, 0.0);
+    if (fade.borders.x > 0.0) {
+        const float at = fade.borders.x * size;
+        shares.x = LodFadeRamp(dist, at * (1.0 - kLodFadeMargin), at * (1.0 + kLodFadeMargin));
+    }
+    if (fade.borders.y > 0.0) {
+        const float at = fade.borders.y * size;
+        shares.y = LodFadeRamp(dist, at * (1.0 - kLodFadeMargin), at * (1.0 + kLodFadeMargin));
+    }
+    if (fade.borders.w > 0.0) {
+        shares.y = max(shares.y, LodFadeRamp(dist, fade.borders.z, fade.borders.w));
+    }
+    return shares;
+}
+
+// The value in (0, 1) of the pixel at `position` (of SV_Position): a 4 x 4 Bayer pattern
+float LodFadeNoise(float2 position) {
+    const uint2 pixel = uint2(position);
+    const uint2 low = pixel & 1u;
+    const uint2 high = (pixel >> 1u) & 1u;
+    const uint rank = 4u * (2u * (low.x ^ low.y) + low.y) + 2u * (high.x ^ high.y) + high.y;
+    return (float(rank) + 0.5) / 16.0;
+}

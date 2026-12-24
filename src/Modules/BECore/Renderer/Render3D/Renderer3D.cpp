@@ -32,6 +32,8 @@ namespace BECore {
         constexpr size_t kDoubleSidedVariant = 2;
         constexpr size_t kSkinnedVariant = 3;
         constexpr size_t kSkinnedDoubleSidedVariant = 4;
+        constexpr size_t kFadeVariant = 5;
+        constexpr size_t kFadeDoubleSidedVariant = 6;
         // The places of the shadow variants (Renderer3D::kShadowVariantCount)
         constexpr size_t kPlainShadowVariant = 0;
         constexpr size_t kDoubleSidedShadowVariant = 1;
@@ -41,6 +43,8 @@ namespace BECore {
         constexpr size_t kCutoutDoubleSidedShadowVariant = 5;
         constexpr size_t kWindShadowVariant = 6;
         constexpr size_t kWindDoubleSidedShadowVariant = 7;
+        constexpr size_t kFadeShadowVariant = 8;
+        constexpr size_t kFadeDoubleSidedShadowVariant = 9;
         constexpr Array<Vec2, 4> kBillboardCorners{Vec2{-0.5f, -0.5f}, Vec2{0.5f, -0.5f}, Vec2{0.5f, 0.5f}, Vec2{-0.5f, 0.5f}};
         constexpr Array<uint16_t, 6> kBillboardIndices{0, 1, 2, 0, 2, 3};
         constexpr uint8_t kWhiteByte = 255;
@@ -148,6 +152,9 @@ namespace BECore {
             if (draw.skinned) {
                 return draw.doubleSided ? kSkinnedDoubleSidedVariant : kSkinnedVariant;
             }
+            if (draw.fades) {
+                return draw.doubleSided ? kFadeDoubleSidedVariant : kFadeVariant;
+            }
             if (draw.doubleSided) {
                 return kDoubleSidedVariant;
             }
@@ -163,10 +170,12 @@ namespace BECore {
             }
             if (variant == kSkinnedVariant || variant == kSkinnedDoubleSidedVariant) {
                 desc = shadowed ? Renderer3D::MakeSkinnedShadowedLitPipelineDesc() : Renderer3D::MakeSkinnedLitPipelineDesc();
+            } else if (variant == kFadeVariant || variant == kFadeDoubleSidedVariant) {
+                desc = shadowed ? Renderer3D::MakeInstancedShadowedFadeLitPipelineDesc() : Renderer3D::MakeInstancedFadeLitPipelineDesc();
             } else {
                 desc = shadowed ? Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc() : Renderer3D::MakeInstancedSurfaceLitPipelineDesc();
             }
-            if (variant == kDoubleSidedVariant || variant == kSkinnedDoubleSidedVariant) {
+            if (variant == kDoubleSidedVariant || variant == kSkinnedDoubleSidedVariant || variant == kFadeDoubleSidedVariant) {
                 desc.cullMode = CullMode::None;
             }
             desc.colorFormat = format;
@@ -176,6 +185,10 @@ namespace BECore {
         size_t ShadowVariantOf(const InstanceBatch& draw) {
             if (draw.skinned) {
                 return draw.doubleSided ? kSkinnedDoubleSidedShadowVariant : kSkinnedShadowVariant;
+            }
+            // One depth shader for every fading caster: it cuts out and bends too
+            if (draw.fades) {
+                return draw.doubleSided ? kFadeDoubleSidedShadowVariant : kFadeShadowVariant;
             }
             // The depth shader of the cut-out casters bends them too
             if (draw.cutout) {
@@ -245,14 +258,14 @@ namespace BECore {
         }
 
         /// One instanced draw per group of @p draws from the buffers of @p sets; @p bind sets what a set needs besides its mesh and instances,
-        /// once for the groups of one set
+        /// once for the groups of one set, given the first draw of it
         template <typename Bind>
         void DrawSetGroups(IGpuDevice& device, Span<const InstanceSet> sets, Span<const InstanceSetDraw> draws, Bind bind) {
             const InstanceSet* bound = nullptr;
             for (const InstanceSetDraw& draw : draws) {
                 const InstanceSet& set = sets[draw.set];
                 if (&set != bound) {
-                    bind(draw.set);
+                    bind(draw);
                     device.SetVertexBuffer(set.mesh->GetVertexBuffer());
                     device.SetIndexBuffer(set.mesh->GetIndexBuffer(), Mesh::GetIndexType());
                     bound = &set;
@@ -260,6 +273,12 @@ namespace BECore {
                 device.SetInstanceBuffer(*set.instances, sizeof(InstanceData), draw.firstInstance);
                 device.DrawIndexedInstanced(set.mesh->IndexCount(), 0, 0, draw.instanceCount);
             }
+        }
+
+        /// The Draw block of a fading set, whose pipeline is bound already
+        void SetFadeConstants(IGpuDevice& device, const Vec3& cameraPosition, const LodFadeBorders& borders) {
+            const LodFadeConstants constants = MakeLodFadeConstants(cameraPosition, borders);
+            device.SetConstants(ConstantsSlot::Draw, BytesOf(constants));
         }
 
         /// The sky pass: the full-screen triangle over the open pass, behind everything the pass draws next
@@ -342,6 +361,25 @@ namespace BECore {
 
     PipelineDesc Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc() {
         return MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSurfaceShadowedInstanced);
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedFadeLitPipelineDesc() {
+        PipelineDesc desc = MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DSurfaceFadeInstanced);
+        desc.drawConstantsSize = sizeof(LodFadeConstants);
+        return desc;
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedShadowedFadeLitPipelineDesc() {
+        PipelineDesc desc = MakeInstancedLit(MakeShadowedLitPipelineDesc(), ShaderIds::lit3DSurfaceShadowedFadeInstanced);
+        desc.drawConstantsSize = sizeof(LodFadeConstants);
+        return desc;
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedFadeShadowDepthPipelineDesc() {
+        PipelineDesc desc = MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DFadeInstanced);
+        desc.frameConstantsSize = sizeof(ShadowPassWindConstants);
+        desc.drawConstantsSize = sizeof(LodFadeConstants);
+        return desc;
     }
 
     PipelineDesc Renderer3D::MakeSkinnedLitPipelineDesc() {
@@ -774,6 +812,8 @@ namespace BECore {
         PipelineDesc desc;
         if (draw.skinned) {
             desc = MakeSkinnedShadowDepthPipelineDesc();
+        } else if (draw.fades) {
+            desc = MakeInstancedFadeShadowDepthPipelineDesc();
         } else if (draw.cutout) {
             desc = MakeInstancedCutoutShadowDepthPipelineDesc();
         } else {
@@ -858,8 +898,8 @@ namespace BECore {
         return {};
     }
 
-    void Renderer3D::DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Mat4& lightViewProjection,
-                                   const WindConstants& wind, uint32_t resolution) {
+    void Renderer3D::DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
+                                   const Mat4& lightViewProjection, const WindConstants& wind, uint32_t resolution) {
         PassDesc pass;
         pass.colorAttachment = false;
         pass.depth = PassDepth{_shadowMap.Get(), PassLoadOp::Clear, 1.0f};
@@ -871,12 +911,19 @@ namespace BECore {
             PassPipeline pipeline(device, BytesOf(frame));
             const auto bind = [this, &device, &pipeline](const InstanceBatch& draw) {
                 pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]);
-                if (draw.cutout) {
-                    device.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
+                // The depth shader of the fading casters samples whatever the caster is: a solid one has white, and no cutoff to fall below
+                if (draw.cutout || draw.fades) {
+                    device.SetTexture(kLitTextureSlot, draw.cutout && draw.texture != nullptr ? *draw.texture : *_white);
                 }
             };
             DrawBatches(device, instances, joints, _batches.ShadowDraws(), bind, kDrawUncut);
-            DrawSetGroups(device, sets, _setDraws.ShadowDraws(), [this, &bind](uint32_t set) { bind(_setDraws.Bindings()[set]); });
+            DrawSetGroups(device, sets, _setDraws.ShadowDraws(), [this, &device, &bind, &cameraPosition](const InstanceSetDraw& draw) {
+                const InstanceBatch& binding = _setDraws.Bindings()[draw.set];
+                bind(binding);
+                if (binding.fades) {
+                    SetFadeConstants(device, cameraPosition, draw.fade);
+                }
+            });
         };
         if (_cascades.count == 0) {
             drawCasters(lightViewProjection);
@@ -1052,7 +1099,7 @@ namespace BECore {
                 shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
                 shadowed.shadowParams = Vec4(texel, shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
             }
-            DrawShadowMap(gpu, instances, joints, sets, shadowed.lightViewProjection, wind, shadow->resolution);
+            DrawShadowMap(gpu, instances, joints, sets, scene.camera.position, shadowed.lightViewProjection, wind, shadow->resolution);
         }
 
         PassDesc pass = base;
@@ -1141,7 +1188,13 @@ namespace BECore {
                 }
             }
         };
-        DrawSetGroups(gpu, sets, _setDraws.LitDraws(), [&](uint32_t set) { bindBatch(_setDraws.Bindings()[set], _setBindings[set]); });
+        DrawSetGroups(gpu, sets, _setDraws.LitDraws(), [&](const InstanceSetDraw& draw) {
+            const InstanceBatch& binding = _setDraws.Bindings()[draw.set];
+            bindBatch(binding, _setBindings[draw.set]);
+            if (binding.fades) {
+                SetFadeConstants(gpu, scene.camera.position, draw.fade);
+            }
+        });
         DrawBatches(gpu, instances, joints, draws, bindLit, cutByBillboards);
         drawBillboardsUpTo(billboards.count);
         gpu.EndPass();

@@ -8,6 +8,7 @@
 #include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/Render3D/EnvironmentShading.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
+#include <BECore/Renderer/Render3D/LodFade.h>
 #include <BECore/Types/Types.h>
 #include <algorithm>
 #include <cmath>
@@ -129,7 +130,8 @@ namespace BECore {
     /// a matte surface that emits nothing.
     ///
     /// An instance that bends in the wind (`pbr.w` above 0, InstanceBatches::Bend()) keeps its root in `lights` and takes no local light
-    /// (`params.w` 0). Only the instanced shaders of static meshes and their depth shaders of the wind read the bend.
+    /// (`params.w` 0). Only the instanced shaders of static meshes and their depth shaders of the wind read the bend. So does a copy of a fading
+    /// set (InstanceBatches::Fade()), which names its size in `params.x` besides.
     struct InstanceData {
         Mat4 model;                           ///< model to world
         Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};    ///< linear rgb and the alpha as 0 to 1
@@ -174,6 +176,20 @@ namespace BECore {
         layout.AddAttribute(kInstancePbrLocation, VertexFormat::Float4, offsetof(InstanceData, pbr));
         layout.AddAttribute(kInstanceEmissiveLocation, VertexFormat::Float4, offsetof(InstanceData, emissive));
         return layout;
+    }
+
+    /// ConstantsSlot::Draw of the pipelines of a fading instance set (`Lit3DSurfaceFadeInstanced`, `Lit3DSurfaceShadowedFadeInstanced`,
+    /// `ShadowDepth3DFadeInstanced`), whose Frame block is that of the pass
+    struct LodFadeConstants {
+        Vec4 camera;   ///< xyz: the place of the camera of the picture, in the shadow pass too; w is not read
+        Vec4 borders;  ///< x: LodFadeBorders::nearBorder, y: farBorder, z: endStart, w: end
+    };
+    static_assert(sizeof(LodFadeConstants) == 32 && sizeof(LodFadeConstants) % kConstantsAlignment == 0 && sizeof(LodFadeConstants) <= kMaxDrawConstantsBytes &&
+                      std::is_standard_layout_v<LodFadeConstants> && std::is_trivially_copyable_v<LodFadeConstants>,
+                  "the bytes are copied to the device");
+
+    [[nodiscard]] inline LodFadeConstants MakeLodFadeConstants(const Vec3& camera, const LodFadeBorders& borders) {
+        return {Vec4(camera, 0.0f), Vec4{borders.nearBorder, borders.farBorder, borders.endStart, borders.end}};
     }
 
     /// ConstantsSlot::Draw of the billboard pipelines (the shader `Particle3D`): the camera's basis, along which every quad is laid out, and how

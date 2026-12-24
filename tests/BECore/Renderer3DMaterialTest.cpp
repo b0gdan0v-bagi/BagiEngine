@@ -305,6 +305,26 @@ namespace BECore::Tests {
         EXPECT_EQ(ShaderOf(f.device->draws[0]), kWater);
     }
 
+    TEST(Renderer3DMaterialTest, AFadingSetOfAMaterialsOwnStateKeepsBothTheStateAndTheFade) {
+        MaterialFixture f;
+        const Material glow = f.SurfaceOf(MakeState(CullMode::Back, BlendMode::Add));
+        f.Add(glow);
+        const InstanceData data = InstanceBatches::MakeData(MeshInstance{f.cube.Get(), glow, Mat4::Identity()});
+        const IntrusivePtr<IGpuBuffer> buffer = f.device->CreateBuffer({BufferUsage::Vertex, sizeof(data), {}}, {reinterpret_cast<const std::byte*>(&data), sizeof(data)});
+        const InstanceGroup group{.bounds = Aabb{Vec3{-0.5f, -0.5f, -0.5f}, Vec3{0.5f, 0.5f, 0.5f}}, .count = 1};
+        InstanceSet set{f.cube.Get(), glow, buffer.Get(), {&group, 1}};
+        set.fade = LodFade{.drawDistance = 50.0f};
+        f.scene.instanceSets.push_back(std::move(set));
+        f.Render();
+
+        // The set, then the instance of the list, which is not faded
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().shader, ShaderIds::lit3DSurfaceFadeInstanced);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().blend, BlendMode::Add);
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().shader, ShaderIds::lit3DInstanced);
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().blend, BlendMode::Add);
+    }
+
     TEST(Renderer3DMaterialTest, AShadowedMemberWithoutTheCascadesGivesWayToTheUnshadowedOneWhileTheLightHasThem) {
         MaterialFixture f;
         f.Add(f.SurfaceOf(MakeMaterial(kWater)));

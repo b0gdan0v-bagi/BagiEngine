@@ -3,11 +3,15 @@
 // ("ShadowDepth3DSkinned") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer, so a pose casts its own shadow.
 // With CUTOUT besides INSTANCED ("ShadowDepth3DCutoutInstanced") a fragment stage drops the pixels the alpha test of the lit surface drops, so
 // a cutout casts the shadow of what is seen of it. With WIND besides INSTANCED ("ShadowDepth3DWindInstanced", and the cut-out one) the wind
-// bends the casters that carry a bend, as it bends them in the lit pass.
+// bends the casters that carry a bend, as it bends them in the lit pass. With FADE besides CUTOUT, INSTANCED and WIND
+// ("ShadowDepth3DFadeInstanced") the copies of a fading instance set keep the share of their pixels they keep in the lit pass.
 
 #include "ShaderBindings.slangh"
 #ifdef WIND
 #include "Wind.slangh"
+#endif
+#ifdef FADE
+#include "LodFade.slangh"
 #endif
 
 // ShadowPassConstants (with WIND ShadowPassWindConstants) and DrawConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
@@ -29,6 +33,9 @@ struct DrawConstants {
 BAGI_FRAME_BLOCK ConstantBuffer<ShadowPassConstants> frame;
 #ifndef INSTANCED
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
+#endif
+#ifdef FADE
+BAGI_DRAW_BLOCK ConstantBuffer<LodFadeConstants> lodFade;
 #endif
 #ifdef SKINNED
 #include "Skinning.slangh"
@@ -71,6 +78,9 @@ struct VertexOutput {
     float4 position : SV_Position;
     [[vk::location(0)]] float2 uv : TEXCOORD0;
     [[vk::location(1)]] nointerpolation float2 alpha : TEXCOORD1;  // x: the tint's, y: the cutoff
+#ifdef FADE
+    [[vk::location(2)]] nointerpolation float2 fade : TEXCOORD2;  // LodFadeShares()
+#endif
 };
 #endif
 
@@ -101,6 +111,13 @@ float4 vsMain(VertexInput input) : SV_Position {
     output.position = mul(frame.lightViewProjection, world);
     output.uv = input.uvRect.xy + input.uv * input.uvRect.zw;
     output.alpha = float2(input.tint.a, input.params.z);
+#ifdef FADE
+    // The camera's place, not the light's: the shadow is that of what the picture shows
+    output.fade = LodFadeShares(lodFade, input.lights.xyz, input.params.x);
+    if (output.fade.x <= output.fade.y) {
+        output.position = float4(0.0, 0.0, 0.0, 0.0);
+    }
+#endif
     return output;
 #else
     return mul(frame.lightViewProjection, world);
@@ -113,5 +130,11 @@ void fsMain(VertexOutput input) {
     if (baseColor.Sample(input.uv).a * input.alpha.x < input.alpha.y) {
         discard;
     }
+#ifdef FADE
+    const float noise = LodFadeNoise(input.position.xy);
+    if (noise < input.fade.y || noise >= input.fade.x) {
+        discard;
+    }
+#endif
 }
 #endif
