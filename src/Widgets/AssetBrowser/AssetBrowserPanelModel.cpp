@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureHotReload.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <Generated/AssetBrowserPanelModel.gen.hpp>
@@ -81,7 +82,15 @@ namespace BECore {
         _actionsStale = true;
     }
 
+    void AssetBrowserPanelModel::SetTextureLibrary(TextureLibrary& library, SaveLibrary save) {
+        _library = &library;
+        _saveLibrary = std::move(save);
+    }
+
     void AssetBrowserPanelModel::Update() {
+        if (_view.make.open && _shownMakeKind != _view.make.kind) {
+            ShowMakeKind();
+        }
         if (_catalogStale) {
             RebuildCatalog();
         }
@@ -122,6 +131,7 @@ namespace BECore {
             _slots.ReleaseThumbnails();
             // A question nobody sees must not be confirmed later
             _view.change = AssetChangeView{};
+            _view.make.open = false;
             _pointerOver = false;
         }
     }
@@ -135,10 +145,17 @@ namespace BECore {
             OpenChange(false);
         } else if (IsCommand(id, EditorCommandIds::kAssetBrowserRename)) {
             OpenChange(true);
+        } else if (IsCommand(id, EditorCommandIds::kAssetBrowserMake)) {
+            OpenMake();
         } else if (IsCommand(id, EditorCommandIds::kAssetBrowserConfirm)) {
-            ConfirmChange();
+            if (_view.make.open) {
+                ConfirmMake();
+            } else {
+                ConfirmChange();
+            }
         } else if (IsCommand(id, EditorCommandIds::kAssetBrowserCancel)) {
             _view.change = AssetChangeView{};
+            _view.make.open = false;
         } else {
             return false;
         }
@@ -186,6 +203,12 @@ namespace BECore {
         } else if (!CoreManager::GetTextureHotReload().Takes(virtualPath)) {
             // A texture that reloads in place stays cached: an eviction would leave its holders on an object no later change reaches
             CoreManager::GetResourceManager().Evict(virtualPath);
+        }
+    }
+
+    void AssetBrowserPanelModel::EvictOwnChange(StringView virtualPath) {
+        if (_eviction || !CoreManager::GetTextureHotReload().Reload(virtualPath)) {
+            Evict(virtualPath);
         }
     }
 
@@ -263,7 +286,7 @@ namespace BECore {
     }
 
     void AssetBrowserPanelModel::OpenChange(bool rename) {
-        if (_view.change.deleteOpen || _view.change.renameOpen || !_view.hasSelection) {
+        if (_view.change.deleteOpen || _view.change.renameOpen || _view.make.open || !_view.hasSelection) {
             return;
         }
         _view.hasMessage = false;
@@ -353,9 +376,7 @@ namespace BECore {
             return;
         }
         // The panel's own change takes effect at the call: its notice may come late or never
-        if (_eviction || !CoreManager::GetTextureHotReload().Reload(oldPath)) {
-            Evict(oldPath);
-        }
+        EvictOwnChange(oldPath);
         _catalogStale = true;
         Update();
         if (rename) {
@@ -367,6 +388,66 @@ namespace BECore {
             ShowMessage(Format("'{}' still leads to a file of a lower layer", oldPath));
         }
         AssetMovedEvent::Emit(PoolString::Intern(oldPath), PoolString::Intern(done->newPath));
+    }
+
+    void AssetBrowserPanelModel::OpenMake() {
+        AssetMakeView& make = _view.make;
+        if (make.open || _view.change.deleteOpen || _view.change.renameOpen) {
+            return;
+        }
+        _view.hasMessage = false;
+        _view.message.clear();
+        make.name.clear();
+        make.sprite.clear();
+        make.hasProblem = false;
+        make.problem.clear();
+        make.open = true;
+    }
+
+    void AssetBrowserPanelModel::ShowMakeKind() {
+        AssetMakeView& make = _view.make;
+        make.isSound = IsSoundMake(make.kind);
+        make.isPicture = !make.isSound;
+        if (make.isSound) {
+            make.pitch = GetDefaultMakePitch(make.kind);
+            make.seconds = GetDefaultMakeSeconds(make.kind);
+        }
+        _shownMakeKind = make.kind;
+    }
+
+    void AssetBrowserPanelModel::ConfirmMake() {
+        AssetMakeView& make = _view.make;
+        AssetMakeRequest request;
+        request.kind = String(EnumUtils<AssetMakeKind>::ToString(make.kind));
+        request.name = make.name;
+        request.folder = make.folder;
+        if (IsSoundMake(make.kind)) {
+            // The controls' limits are floats, whose rounding can fall just outside
+            request.pitch = eastl::clamp(make.pitch, kMinMakePitch, kMaxMakePitch);
+            request.seconds = eastl::clamp(make.seconds, kMinMakeSeconds, kMaxMakeSeconds);
+        } else {
+            request.color = make.color;
+            request.size = make.size;
+            request.sprite = make.sprite;
+        }
+
+        TextureLibrary& library = _library != nullptr ? *_library : CoreManager::GetTextureLibrary();
+        const auto save = [this, &library]() { return _saveLibrary ? _saveLibrary() : library.Save(); };
+        const auto evict = [this](StringView path) { EvictOwnChange(path); };
+        const auto made = MakeAsset(Files(), request, AssetImportServices{&library, save, evict});
+        if (!made) {
+            make.problem = made.error().message;
+            make.hasProblem = true;
+            return;
+        }
+        make.open = false;
+        // Nothing the person typed or picked before may hide the new file
+        _view.folder = String(PathParent(made->path));
+        _view.search.clear();
+        _view.typeFilter = AssetTypeFilter::All;
+        _catalogStale = true;
+        Update();
+        SetSelection(_catalog.Find(made->path));
     }
 
     void AssetBrowserPanelModel::ShowProblem(String problem) {

@@ -43,6 +43,10 @@ namespace BECore {
     /// Whether @p kind is synthesized as a WAV; the other kinds are drawn as a PNG
     [[nodiscard]] bool IsSoundMake(AssetMakeKind kind);
 
+    /// The pitch and the length of a sound of @p kind when the request gives none
+    [[nodiscard]] double GetDefaultMakePitch(AssetMakeKind kind);
+    [[nodiscard]] double GetDefaultMakeSeconds(AssetMakeKind kind);
+
     /**
      * @brief Makes the file of @p request and writes it as an import writes its copy: the same names and refusals, never in place of a file
      *

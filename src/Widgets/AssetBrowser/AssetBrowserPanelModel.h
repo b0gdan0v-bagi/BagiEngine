@@ -9,6 +9,7 @@
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Widgets/AssetBrowser/AssetBrowserSlots.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
+#include <Widgets/AssetBrowser/AssetMake.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <cstdint>
 #include <expected>
@@ -16,6 +17,7 @@
 namespace BECore {
 
     class EditorDocuments;
+    class TextureLibrary;
     struct AssetFileTarget;
 
     /// A line of a dialog's list of what uses an asset
@@ -52,6 +54,29 @@ namespace BECore {
         BE_REFLECT_FIELD String problem;
     };
 
+    /// The popup of the New button (`AssetMake.h`). The fields of the sort that `kind` is not are hidden and not sent
+    struct AssetMakeView {
+        BE_CLASS(AssetMakeView)
+
+        BE_REFLECT_FIELD bool open = false;
+        BE_REFLECT_FIELD AssetMakeKind kind = AssetMakeKind::Circle;
+        BE_REFLECT_FIELD String name;
+        /// Empty: the folder of the kind
+        BE_REFLECT_FIELD String folder;
+        BE_REFLECT_FIELD bool isPicture = true;
+        BE_REFLECT_FIELD bool isSound = false;
+        BE_REFLECT_FIELD String color = "#FFFFFF";
+        BE_REFLECT_FIELD int32_t size = static_cast<int32_t>(kDefaultMakeSize);
+        /// Empty: no sprite entry
+        BE_REFLECT_FIELD String sprite;
+        /// Of the kind's defaults again each time another kind is picked
+        BE_REFLECT_FIELD double pitch = 0.0;
+        BE_REFLECT_FIELD double seconds = 0.0;
+        /// Why the last Create did nothing
+        BE_REFLECT_FIELD bool hasProblem = false;
+        BE_REFLECT_FIELD String problem;
+    };
+
     /**
      * @brief What the Asset Browser's asset binds to
      *
@@ -80,6 +105,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasMessage = false;
         BE_REFLECT_FIELD String message;
         BE_REFLECT_FIELD AssetChangeView change;
+        BE_REFLECT_FIELD AssetMakeView make;
     };
 
     /**
@@ -93,12 +119,15 @@ namespace BECore {
      *
      * `assetBrowser.delete` and `assetBrowser.rename` open the dialog about the selected asset, `assetBrowser.confirm` does it after checking
      * everything again, `assetBrowser.cancel` closes it (`AssetBrowser/CLAUDE.md`, "Delete and rename in the panel").
+     *
+     * `assetBrowser.make` opens the popup of a new picture or sound; `confirm` makes it and selects the file, a refusal stays in the popup.
      */
     class AssetBrowserPanelModel : public IPanelModel {
         BE_CLASS(AssetBrowserPanelModel)
     public:
         /// Drops the texture of a virtual path from whatever caches it
         using Eviction = MoveOnlyFunction<void(StringView)>;
+        using SaveLibrary = MoveOnlyFunction<bool()>;
 
         AssetBrowserPanelModel() = default;
 
@@ -118,6 +147,8 @@ namespace BECore {
         void SetEviction(Eviction eviction);
         /// Asks @p documents for unsaved changes instead of CoreManager's; it must outlive the model
         void SetDocuments(const EditorDocuments& documents);
+        /// Adds a new sprite entry to @p library instead of CoreManager's and saves it with @p save; the library must outlive the model
+        void SetTextureLibrary(TextureLibrary& library, SaveLibrary save);
 
         /// Selects a folder of the tree; one the catalog does not have becomes its nearest parent that it has
         void SelectFolder(StringView folder);
@@ -176,6 +207,12 @@ namespace BECore {
         [[nodiscard]] FileWatcher& Watcher() const;
         void OnFileChanged(StringView virtualPath);
         void Evict(StringView virtualPath);
+        /// After the panel's own write or removal of @p virtualPath, which the watch may report late or never
+        void EvictOwnChange(StringView virtualPath);
+        void OpenMake();
+        /// The fields of the picked kind's sort
+        void ShowMakeKind();
+        void ConfirmMake();
         void RebuildCatalog();
         void RebuildShown();
         void SetSelection(const AssetFile* file);
@@ -200,6 +237,10 @@ namespace BECore {
         const FileSystem* _fileSystem = nullptr;
         FileWatcher* _watcher = nullptr;
         Eviction _eviction;
+        TextureLibrary* _library = nullptr;
+        SaveLibrary _saveLibrary;
+        /// The kind the popup's fields are of
+        Optional<AssetMakeKind> _shownMakeKind;
         Vector<FileWatchHandle> _watches;
         AssetBrowserSlots _slots{*this};
         Optional<PoolString> _clickedFolder;  ///< the empty string is the root, so "no click" is the empty optional

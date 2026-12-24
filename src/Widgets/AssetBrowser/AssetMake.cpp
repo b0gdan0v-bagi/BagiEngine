@@ -183,14 +183,6 @@ namespace BECore {
             return image;
         }
 
-        double DefaultPitch(AssetMakeKind kind) {
-            return kind == AssetMakeKind::Hit ? kHitPitch : kind == AssetMakeKind::Coin ? kCoinPitch : kBeepPitch;
-        }
-
-        double DefaultSeconds(AssetMakeKind kind) {
-            return kind == AssetMakeKind::Hit ? kHitSeconds : kind == AssetMakeKind::Coin ? kCoinSeconds : kBeepSeconds;
-        }
-
         /// Mono samples of the sound, at `kMakeSampleRate`
         Vector<float> Synthesize(AssetMakeKind kind, double pitch, double seconds) {
             const auto count = static_cast<size_t>(std::llround(seconds * kMakeSampleRate));
@@ -227,6 +219,14 @@ namespace BECore {
         return kind >= AssetMakeKind::Beep;
     }
 
+    double GetDefaultMakePitch(AssetMakeKind kind) {
+        return kind == AssetMakeKind::Hit ? kHitPitch : kind == AssetMakeKind::Coin ? kCoinPitch : kBeepPitch;
+    }
+
+    double GetDefaultMakeSeconds(AssetMakeKind kind) {
+        return kind == AssetMakeKind::Hit ? kHitSeconds : kind == AssetMakeKind::Coin ? kCoinSeconds : kBeepSeconds;
+    }
+
     std::expected<AssetImported, AssetImportError> MakeAsset(const FileSystem& fileSystem, const AssetMakeRequest& request, const AssetImportServices& services) {
         const auto kind = ReadKind(request.kind);
         if (!kind) {
@@ -246,11 +246,11 @@ namespace BECore {
         if (size < kMinMakeSize || size > kMaxMakeSize) {
             return Refuse(AssetImportCode::InvalidParams, Format("'size' is {} to {} pixels", kMinMakeSize, kMaxMakeSize));
         }
-        const double pitch = request.pitch.value_or(DefaultPitch(*kind));
+        const double pitch = request.pitch.value_or(GetDefaultMakePitch(*kind));
         if (!IsWithin(pitch, kMinMakePitch, kMaxMakePitch)) {
             return Refuse(AssetImportCode::InvalidParams, Format("'pitch' is {} to {} Hz", kMinMakePitch, kMaxMakePitch));
         }
-        const double seconds = request.seconds.value_or(DefaultSeconds(*kind));
+        const double seconds = request.seconds.value_or(GetDefaultMakeSeconds(*kind));
         if (!IsWithin(seconds, kMinMakeSeconds, kMaxMakeSeconds)) {
             return Refuse(AssetImportCode::InvalidParams, Format("'seconds' is {} to {}", kMinMakeSeconds, kMaxMakeSeconds));
         }

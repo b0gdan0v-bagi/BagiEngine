@@ -2,6 +2,7 @@
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
@@ -42,6 +43,7 @@ namespace BECore::Tests {
                 out.push_back(std::move(scene));
             });
             _model.SetDocuments(_documents);
+            _model.SetTextureLibrary(_library, []() { return true; });
         }
 
         void TearDown() override {
@@ -104,6 +106,7 @@ namespace BECore::Tests {
         FileWatcher _watcher{_fileSystem};
         IntrusivePtr<FakeFileWatchBackend> _backend;
         Vector<String> _evicted;
+        TextureLibrary _library;
         AssetBrowserPanelModel _model;
         double _now = 1.0;
     };
@@ -480,6 +483,57 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(View().change.deleteOpen);
         EXPECT_TRUE(OnDisk("assets/board.png"));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, CreateMakesAShapeOrASoundAndSelectsItWhateverTheSearchHid) {
+        Open();
+        View().search = "rook";
+        View().typeFilter = AssetTypeFilter::Sound;
+        ASSERT_TRUE(Command(EditorCommandIds::kAssetBrowserMake));
+        ASSERT_TRUE(View().make.open);
+        View().make.name = "ball";
+        View().make.sprite = "ball";
+
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+
+        EXPECT_FALSE(View().make.open);
+        EXPECT_TRUE(OnDisk("assets/textures/ball.png"));
+        EXPECT_EQ(View().selectedPath, "assets/textures/ball.png");
+        EXPECT_EQ(Shown(), Vector<String>{"assets/textures/ball.png"});
+        EXPECT_NE(_library.GetSprite("ball"_intern), nullptr);
+
+        Command(EditorCommandIds::kAssetBrowserMake);
+        EXPECT_TRUE(View().make.name.empty());
+        View().make.kind = AssetMakeKind::Coin;
+        _model.Update();
+        EXPECT_TRUE(View().make.isSound);
+        EXPECT_FALSE(View().make.isPicture);
+        EXPECT_EQ(View().make.pitch, GetDefaultMakePitch(AssetMakeKind::Coin));
+        View().make.name = "ding";
+
+        // The color and size of the picture made before are not sent with a sound
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+
+        EXPECT_FALSE(View().make.open) << View().make.problem.c_str();
+        EXPECT_TRUE(OnDisk("assets/sounds/ding.wav"));
+        EXPECT_EQ(View().selectedPath, "assets/sounds/ding.wav");
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, ARefusedCreateStaysOpenWithItsSentence) {
+        Open();
+        Command(EditorCommandIds::kAssetBrowserMake);
+        View().make.folder = "assets";
+        View().make.name = "board";
+
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+
+        EXPECT_TRUE(View().make.open);
+        EXPECT_TRUE(View().make.hasProblem);
+        EXPECT_FALSE(View().make.problem.empty());
+        EXPECT_EQ(ReadFile(_dir / "assets/board.png"), "x");
+
+        Command(EditorCommandIds::kAssetBrowserCancel);
+        EXPECT_FALSE(View().make.open);
     }
 
     TEST_F(AssetBrowserPanelModelTest, ASteadyUpdateAllocatesNothing) {
