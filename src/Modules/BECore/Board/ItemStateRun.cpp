@@ -8,6 +8,7 @@
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <EASTL/algorithm.h>
 #include <cmath>
 
@@ -15,29 +16,22 @@ namespace BECore {
 
     namespace {
 
-        constexpr char kNodePathSeparator = '/';
         /// The fields of a SpriteRendererComponent that ItemFaceComponent writes
         constexpr Array<StringView, 3> kFaceSpriteFields{"spriteId", "texturePath", "srcRect"};
         /// Authored data of a prefab: its names may be interned
         constexpr SetOptions kWriteOptions{.allowInterning = true};
 
-        /// The node the child names of @p path lead to from @p root, null when there is none
+        /// The node at the node path @p path (SceneNodePath.h) below @p root, @p root itself for an empty one; null when there is none, also for
+        /// a text that is no node path
         SceneNode* FindByPath(SceneNode& root, StringView path) {
-            SceneNode* node = &root;
-            while (node != nullptr && !path.empty()) {
-                const size_t end = path.find(kNodePathSeparator);
-                const StringView name = path.substr(0, end);
-                path = end == StringView::npos ? StringView{} : path.substr(end + 1);
-                SceneNode* found = nullptr;
-                for (const auto& child : node->GetChildren()) {
-                    if (child->GetName().ToStringView() == name) {
-                        found = child.Get();
-                        break;
-                    }
-                }
-                node = found;
+            if (path.empty()) {
+                return &root;
             }
-            return node;
+            // A `/` after the last name is taken, unless it is an escaped one, which is part of the name
+            if (path.size() > 1 && path.ends_with('/') && !path.ends_with("\\/")) {
+                path.remove_suffix(1);
+            }
+            return FindSceneNodeByPath(root, path).value_or(nullptr);
         }
 
         /// Whether the property at @p path of the component @p type of @p node is one the face of the item writes

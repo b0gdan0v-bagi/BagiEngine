@@ -64,6 +64,24 @@ namespace BECore::ClipBinding {
         }
     };
 
+    /// One `child/<name>` segment of a path
+    struct ChildSegment {
+        StringView name;      ///< may be empty
+        bool closed = false;  ///< a `/` followed the name
+    };
+
+    /// Takes the segment that @p path starts with off it, its `/` included; nothing, and @p path as it was, when it starts with none
+    inline Optional<ChildSegment> TakeChildSegment(StringView& path) {
+        if (!path.starts_with(kChildPrefix)) {
+            return std::nullopt;
+        }
+        path.remove_prefix(kChildPrefix.size());
+        const size_t end = path.find('/');
+        const ChildSegment segment{path.substr(0, end), end != StringView::npos};
+        path.remove_prefix(segment.closed ? end + 1 : path.size());
+        return segment;
+    }
+
     /// The node @p parts names below @p root, or why it is not there
     inline std::expected<const SceneNode*, String> FindNode(const SceneNode& root, const ClipPathParts& parts) {
         const SceneNode* node = &root;
@@ -88,21 +106,15 @@ namespace BECore::ClipBinding {
     inline std::expected<IntrusivePtr<ParticleEmitterBaseComponent>, String> ResolveParticleTarget(const SceneNode& root, StringView target) {
         ClipPathParts parts;
         for (StringView rest = target; !rest.empty();) {
-            if (!rest.starts_with(kChildPrefix)) {
+            const Optional<ChildSegment> segment = TakeChildSegment(rest);
+            if (!segment) {
                 return std::unexpected(String("the target must be empty or 'child/<name>[/child/<name>]*'"));
             }
-            rest.remove_prefix(kChildPrefix.size());
-            const size_t end = rest.find('/');
-            const StringView childName = rest.substr(0, end);
-            if (childName.empty()) {
+            if (segment->name.empty()) {
                 return std::unexpected(String("a child name is empty"));
             }
-            parts.children.push_back(childName);
-            if (end == StringView::npos) {
-                break;
-            }
-            rest.remove_prefix(end + 1);
-            if (rest.empty()) {
+            parts.children.push_back(segment->name);
+            if (segment->closed && rest.empty()) {
                 return std::unexpected(String("the target ends with a '/'"));
             }
         }

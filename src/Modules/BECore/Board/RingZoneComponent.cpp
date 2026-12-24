@@ -1,16 +1,15 @@
 #include "RingZoneComponent.h"
 
+#include <BECore/Math/Angles.h>
 #include <EASTL/algorithm.h>
 #include <Generated/RingZoneComponent.gen.hpp>
 #include <cmath>
-#include <numbers>
 
 namespace BECore {
 
     namespace {
 
         constexpr float kFullTurnDegrees = 360.0f;
-        constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
 
     }  // namespace
 
@@ -19,7 +18,7 @@ namespace BECore {
         const float sweep = eastl::clamp(FiniteOrZero(_sweepDegrees), -kFullTurnDegrees, kFullTurnDegrees);
         const int32_t steps = std::abs(sweep) >= kFullTurnDegrees ? slotQuery.count : slotQuery.count - 1;
         const float along = steps > 0 ? sweep * (static_cast<float>(slotQuery.index) / static_cast<float>(steps)) : 0.0f;
-        const float angle = (FiniteOrZero(_startDegrees) + along) * kRadiansPerDegree;
+        const float angle = (FiniteOrZero(_startDegrees) + along) * kDegreesToRadians;
         const float cosine = std::cos(angle);
         const float sine = std::sin(angle);
         const Vec2 radius = slotQuery.area * 0.5f;

@@ -13,10 +13,6 @@ namespace BECore {
         template <typename T>
         class TypedChannel;
 
-        bool IsValidWeight(float weight) {
-            return std::isfinite(weight) && weight >= 0.0f && weight <= 1.0f;
-        }
-
         template <typename T>
         constexpr ClipTrackKind KindOf() {
             if constexpr (std::is_same_v<T, float>) {
@@ -287,6 +283,10 @@ namespace BECore {
         }
         --_walking;
         Compact();
+    }
+
+    bool ClipMixer::IsValidWeight(float weight) {
+        return std::isfinite(weight) && weight >= 0.0f && weight <= 1.0f;
     }
 
     IntrusivePtr<ClipLayer> ClipMixer::Play(TweenManager& tweens, SceneNode& root, const AnimationClip& clip, ClipPlayOptions options, float weight, ClipBindReport* report) {

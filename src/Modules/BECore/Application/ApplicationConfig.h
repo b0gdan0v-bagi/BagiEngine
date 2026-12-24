@@ -26,6 +26,9 @@ namespace BECore {
     /// The value of `taskFrameBudgetMs` that leaves the default frame budget of TaskManager as it is
     inline constexpr double kNoTaskFrameBudget = -1.0;
 
+    /// The colour a frame is opened with when the config has no `clearColor`
+    inline constexpr Color kDefaultClearColor{20, 20, 100, 255};
+
     /**
      * @brief The root attributes of config/ApplicationConfig.xml, read through the reflection.
      *
@@ -56,7 +59,7 @@ namespace BECore {
         BE_REFLECT_FIELD double _taskFrameBudgetMs = kNoTaskFrameBudget;
         BE_REFLECT_FIELD uint32_t _physicsThreads = 0;
         BE_REFLECT_FIELD FileWatchSetting _fileWatch = FileWatchSetting::Auto;
-        BE_REFLECT_FIELD Color _clearColor{20, 20, 100, 255};
+        BE_REFLECT_FIELD Color _clearColor = kDefaultClearColor;
         BE_REFLECT_FIELD FramePacingSettings _framePacing;
         BE_REFLECT_FIELD AssetSettings _assets;
     };

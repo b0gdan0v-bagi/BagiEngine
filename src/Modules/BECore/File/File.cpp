@@ -704,6 +704,18 @@ namespace BECore {
         return info.has_value() && info->kind == FileKind::Directory;
     }
 
+    std::expected<bool, String> IsEmptyDirectory(StringView path) {
+        bool empty = true;
+        const auto walked = WalkDirectory(path, WalkMode::Folder, [&empty](StringView, FileKind) {
+            empty = false;
+            return false;
+        });
+        if (!walked) {
+            return std::unexpected(walked.error());
+        }
+        return empty;
+    }
+
     std::expected<void, String> CreateDirectories(StringView path) {
         const CPath cPath{path};
         if (!SDL_CreateDirectory(cPath.Get())) {

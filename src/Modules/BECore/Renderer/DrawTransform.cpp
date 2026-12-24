@@ -1,13 +1,11 @@
+#include <BECore/Math/Angles.h>
 #include <BECore/Math/SinCos.h>
 #include <BECore/Renderer/DrawTransform.h>
 #include <BECore/Renderer/ITexture.h>
-#include <numbers>
 
 namespace BECore {
 
-    namespace {
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
-    }  // namespace
+    namespace {}  // namespace
 
     Array<Vec2, 4> MakeTransformedQuad(const Rect& rect, const DrawTransform& transform) {
         const auto [sine, cosine] = MakeSinCos(transform.rotation * kDegreesToRadians);

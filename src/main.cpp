@@ -163,7 +163,7 @@ int RunApplication(int argc, const char* const* argv) {
         SDL_Log("The index of the app's content cannot be read: %s", index.error().c_str());
         return -1;
     }
-    const BECore::Path editLayer = storage / "bagi-edits";
+    const BECore::Path editLayer = storage / BECore::BundleLayout::kEditLayerFolder;
     BECore::SetFolderEditLayer(editLayer, index->stamp);
     const BECore::String overlayArgument = BECore::MakeContentOverlayArgument(editLayer);
     arguments.push_back(overlayArgument.c_str());
