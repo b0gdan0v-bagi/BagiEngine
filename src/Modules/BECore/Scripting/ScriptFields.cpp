@@ -3,6 +3,9 @@
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Reflection/StrictText.h>
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIValueText.h>
 #include <EASTL/algorithm.h>
@@ -15,6 +18,7 @@ namespace BECore {
         constexpr FieldAttributes kReadOnly{.readOnly = true};
 
         constexpr ReferenceInfo kNodeReference{.target = ReferenceTarget::Node};
+        constexpr ReferenceInfo kKeptReference{.target = ReferenceTarget::Node, .dormant = true};
 
         /// Whether the pool takes @p text as a reference
         bool IsReferenceText(StringView text) {
@@ -28,6 +32,63 @@ namespace BECore {
 
         bool IsOption(const ScriptFieldDecl& field, StringView text) {
             return eastl::any_of(field.options.begin(), field.options.end(), [text](const String& option) { return StringView(option) == text; });
+        }
+
+        /// A link no field reads: visited so that a copy repoints it, and it names the right node when its field comes back
+        bool VisitKeptLink(IPropertyVisitor& v, StringView name, String& text) {
+            if (!IsReferenceText(StringView(text))) {
+                return v.Visit(name, text);
+            }
+            PoolString link = InternReference(StringView(text));
+            if (!v.VisitReference(name, kKeptReference, link)) {
+                return false;
+            }
+            text.assign(link.ToStringView().data(), link.ToStringView().size());
+            return true;
+        }
+
+        bool VisitKeptLinks(IPropertyVisitor& v, Vector<String>& links) {
+            if (!v.BeginList("items", ListInfo{links.size(), false, false, false})) {
+                return false;
+            }
+            bool changed = false;
+            ListRequest request;
+            PropVisit::Detail::LabelBuffer label;
+            for (size_t i = 0; i < links.size(); ++i) {
+                changed |= VisitKeptLink(v, PropVisit::Detail::FormatLabel(label, "[{}]", i), links[i]);
+                v.EndListElement(i, request);
+            }
+            v.EndList(request);
+            return changed;
+        }
+
+        /// The node the links of @p owner are read from; null without one
+        const SceneNode* NodeOf(const IComponent* owner) {
+            return owner != nullptr ? owner->TryGetNode() : nullptr;
+        }
+
+        /// The `targets` of a link field in the declared list: what each link of @p field names, seen from @p node
+        void SaveTargets(ISerializer& s, const ScriptFieldValues& values, const ScriptFieldDecl& field, const SceneNode& node) {
+            size_t count = 0;
+            values.ForEachLink(field, [&count](Optional<size_t>, StringView) { ++count; });
+            if (count == 0 || !s.BeginArray("targets", kGenericElementName, count)) {
+                return;
+            }
+            values.ForEachLink(field, [&s, &node](Optional<size_t>, StringView link) {
+                if (!s.BeginArrayElement()) {
+                    return;
+                }
+                s.WriteAttribute("ref", link);
+                if (const SceneNode* const target = FindReferencedNode(node, link)) {
+                    String path;
+                    AppendSceneNodePath(path, *target);
+                    s.WriteAttribute("path", path);
+                } else {
+                    s.WriteAttribute("missing", true);
+                }
+                s.EndArrayElement();
+            });
+            s.EndArray();
         }
 
         Optional<Vec3> ParseVector(StringView text) {
@@ -154,9 +215,11 @@ namespace BECore {
     bool ScriptFieldEntry::VisitProperties(IPropertyVisitor& v) {
         bool changed = PropVisit::VisitField(v, kReadOnly, [&] { return v.Visit("name", name); });
         changed |= PropVisit::VisitField(v, kReadOnly, [&] { return v.Visit("type", type); });
-        changed |= PropVisit::VisitField(v, kReadOnly, [&] { return v.Visit("value", value); });
+        const bool isLink = StringView(type) == ScriptFieldTypeName(ScriptFieldType::Node);
+        changed |= PropVisit::VisitField(v, kReadOnly, [&] { return isLink ? VisitKeptLink(v, "value", value) : v.Visit("value", value); });
         if (!items.empty()) {
-            changed |= PropVisit::VisitField(v, kReadOnly, [&] { return PropVisit::Visit(v, items, "items"); });
+            const bool areLinks = StringView(type) == ScriptFieldTypeName(ScriptFieldType::Nodes);
+            changed |= PropVisit::VisitField(v, kReadOnly, [&] { return areLinks ? VisitKeptLinks(v, items) : PropVisit::Visit(v, items, "items"); });
         }
         return changed;
     }
@@ -302,6 +365,29 @@ namespace BECore {
             const String shown = entry.items.empty() ? entry.value : FormatScriptFieldValue(entry.items);
             const String line = "value '{}' ({}) of field '{}' is kept and not used: {}"_format(shown, type, entry.name, reason);
             add(StringView(line));
+        }
+    }
+
+    void ScriptFieldValues::ForEachLink(const ScriptFieldDecl& field, FunctionRef<void(Optional<size_t>, StringView)> link) const {
+        if (field.type != ScriptFieldType::Node && field.type != ScriptFieldType::Nodes) {
+            return;
+        }
+        // A link has no default, so only a stored entry holds one
+        const Optional<size_t> at = FindFitting(field);
+        if (!at) {
+            return;
+        }
+        const ScriptFieldEntry& entry = _entries[*at];
+        if (field.type == ScriptFieldType::Node) {
+            if (!entry.value.empty()) {
+                link(std::nullopt, StringView(entry.value));
+            }
+            return;
+        }
+        for (size_t i = 0; i < entry.items.size(); ++i) {
+            if (!entry.items[i].empty()) {
+                link(i, StringView(entry.items[i]));
+            }
         }
     }
 
@@ -526,6 +612,21 @@ namespace BECore {
             }
         }
         values->ForEachUnused(add);
+
+        const SceneNode* const node = NodeOf(owner);
+        const ScriptFieldSchema* const schema = values->GetSchema();
+        if (node == nullptr || schema == nullptr) {
+            return;
+        }
+        for (const ScriptFieldDecl& field : schema->GetFields()) {
+            values->ForEachLink(field, [&](Optional<size_t> index, StringView link) {
+                if (FindReferencedNode(*node, link) == nullptr) {
+                    const String place = index ? "{}[{}]"_format(field.name, *index) : field.name;
+                    const String line = "field '{}': no node has the id '{}'"_format(place, link);
+                    add(StringView(line));
+                }
+            });
+        }
     }
 
     namespace PropVisit {
@@ -563,6 +664,9 @@ namespace BECore {
                     s.WriteAttribute("set", list.values->IsSet(field));
                     if (field.type == ScriptFieldType::Choice) {
                         Ser::Save(s, field.options, "options");
+                    }
+                    if (const SceneNode* const node = NodeOf(list.owner)) {
+                        SaveTargets(s, *list.values, field, *node);
                     }
                     s.EndArrayElement();
                 }

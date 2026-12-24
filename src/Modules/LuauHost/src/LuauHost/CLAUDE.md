@@ -20,16 +20,16 @@ local Patrol = {
 return Patrol                                          -- or `return { fields = { ... } }`
 ```
 
-- **A link has no default**, being set on each node. A choice takes a `default` among its `options`, else the first.
+- **A link has no default**, being set on each node; what keeps and breaks it is in `BECore/Scripting/CLAUDE.md`, "Script fields". A choice takes a `default` among its `options`, else the first.
 - **Literals only**: a computed value or a class not written out as a table is not followed. What is not understood is a problem with its line and the others stay; a `fields` of another shape declares nothing.
 - **Taken names**: a field is a member of `self`, so the hooks, `fields`, `unused`, the methods of an instance, and `emit`, `listen` and `element` are refused.
 - **One schema per virtual path** (`Get`), alive while somebody holds it and watching its file meanwhile; `Refresh` reads it where nothing watches. A file that does not parse or is gone leaves the fields it had.
-- The parser is Luau's own (`Luau.Ast`), which throws and catches inside itself; a source over `kMaxScriptSourceBytes` is never given to it (`ReadScriptSource`).
+- The parser is Luau's own (`Luau.Ast`); a source over `kMaxScriptSourceBytes` is never given to it.
 
 `ScriptComponent` takes the schema of `script` when it is loaded or attached and on a write by name, so `values.<name>` reads and writes while a scene is edited (`scene_get`, `scene_set`, `scene_put`, the inspector):
 
 - **`values`** holds what was written, saved as `<values><item name type value/></values>` and left out when empty; the history and a node file's override take it whole.
-- **`declared`** lists every field with what it holds (`{name, type, value, set}`, a choice with its `options`), for a client that asks what it can set. **`warning`** is a text: each declaration problem and each unused value with why. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
+- **`declared`** lists every field with what it holds (`{name, type, value, set}`, a choice with its `options`), for a client that asks what it can set. **`warning`** is a text: each declaration problem, each unused value with why and each link that names no node. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
 - **`content_validate`** reports the same as warnings, from the text the file holds at the call.
 - **`script_write` and `script_reload`** answer the unused values of the loaded scenes per script (`ScriptControl.h`), so that who renames a field hears it at once.
 
@@ -40,7 +40,7 @@ return Patrol                                          -- or `return { fields = 
 - A reload makes the instance anew with the declarations of the text it read (`ScriptRuntime::Read` refreshes the schema, watched or not).
 - Stored values that no field reads are one warning at each start.
 
-Tests: `tests/BECore/ScriptDeclarationsTest.cpp`, `ScriptFieldComponentTest.cpp` (edit time), `ScriptFieldRunTest.cpp`.
+Tests: `tests/BECore/ScriptDeclarationsTest.cpp`, `ScriptFieldComponentTest.cpp` (edit time), `ScriptFieldRunTest.cpp`, `ScriptLinkTest.cpp`.
 
 ## Script events
 
@@ -89,13 +89,11 @@ Tests: `tests/BECore/ScriptElementTest.cpp`.
 
 ## Hot reload
 
-The file of a script is watched while a component that started it, or failed to, holds it (`FileWatcher`, so not on the web nor where watching is off). `script_reload` (`{path?}`) reads the files again in every build: it answers `{scripts: [{path, swapped, error?}]}`. A file a `ScriptComponent` of a loaded scene names but no class holds yet (nothing runs while a scene is edited) gets a row too, with the syntax or read error `content_validate` gives and `swapped` false. `unknown_script` is a path no component names. A read acts only on a changed text.
+The file of a script is watched while a component that started it, or failed to, holds it (`FileWatcher`, so not on the web nor where watching is off: there `script_reload`, or a Stop and a new Play in the editor page, reads it again). `script_reload` (`{path?}`) reads the files again in every build: it answers `{scripts: [{path, swapped, error?}]}`. A file a `ScriptComponent` of a loaded scene names but no class holds yet (nothing runs while a scene is edited) gets a row too, with the syntax or read error `content_validate` gives and `swapped` false. `unknown_script` is a path no component names. A read acts only on a changed text.
 
 - The new chunk is compiled and run first. When that fails, or the file is gone, the old code keeps running, `error` of each instance says why and the log gets one line; the running text coming back clears it.
 - New code replaces each instance at its next update (a paused or edited scene takes it when it plays): `save()` of the old one when the new class has `restore`, its `stop()`, then a new instance with `start()` and `restore(state)`. Without both methods, or when `save` gives `nil`, it restarts. Subscriptions are the new instance's own.
 - An instance that an error stopped is replaced too, and one whose load failed starts: its `save` is tried, its `stop` is not called. A failing `save` or `restore` is an error of the instance, and the old code is still replaced.
-
-**On a web page** nothing watches files: `script_reload` or, in the editor page, a Stop and a new Play read them again.
 
 ## Profiling
 
@@ -168,7 +166,7 @@ place:SetRotationDegrees(45)                          -- the 2D turn; GetRotatio
 ```
 
 - A written number or `vector` becomes the quaternion in the host (`BECore/Scripting/CLAUDE.md`, "Reads and writes"); a read is always the table.
-- `bagi.turn` (`LuauTurnCalls.cpp`) reaches nothing of the engine. A wrong kind or a number that is not finite is `bad_arguments`; `mul` answers a unit quaternion, so a turn composed every frame does not drift.
+- In `bagi.turn` (`LuauTurnCalls.cpp`) a wrong kind or a number that is not finite is `bad_arguments`; `mul` answers a unit quaternion, so a turn composed every frame does not drift.
 
 Tests: `tests/BECore/ScriptTurnTest.cpp`.
 

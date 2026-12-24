@@ -16,6 +16,8 @@
 /// Fields a script declares and the values each owner of the script keeps (BECore/Scripting/CLAUDE.md, "Script fields")
 namespace BECore {
 
+    class IComponent;
+
     CORE_ENUM(ScriptFieldType, uint8_t, Number, Boolean, String, Vector, Color, Node, Nodes, Choice)
 
     /// A text is the value of a string field, the reference text of a node field (Scene/CLAUDE.md, "Object references") and the option of a choice;
@@ -96,7 +98,8 @@ namespace BECore {
 
         void Serialize(ISerializer& s) const;
         void Deserialize(IDeserializer& d);
-        /// Every member is read-only: an entry is written through its field and removed from the list
+        /// Every member is read-only: an entry is written through its field and removed from the list. The links of a `node` or `nodes` entry are
+        /// visited as dormant references
         bool VisitProperties(IPropertyVisitor& v);
     };
 
@@ -156,6 +159,10 @@ namespace BECore {
         /// Calls @p add with a line for each stored entry no field reads: its field, type, value and why
         void ForEachUnused(FunctionRef<void(StringView)> add) const;
 
+        /// Calls @p link with each reference text, empty ones left out, that the node or node list field @p field holds, and with its place in the
+        /// list (none for a node field); nothing for a field of another type. Allocates nothing
+        void ForEachLink(const ScriptFieldDecl& field, FunctionRef<void(Optional<size_t>, StringView)> link) const;
+
         bool VisitProperties(IPropertyVisitor& v);
 
     private:
@@ -178,11 +185,14 @@ namespace BECore {
     [[nodiscard]] String FormatScriptFieldProblem(const ScriptFieldProblem& problem);
 
     /// A report of an owner of values, made at every read: the declared fields as a list of `{name, type, value, set}`, a choice with its `options`.
-    /// The value of a node list is a list
+    /// The value of a node list is a list. With an @p owner that has a node, a node or node list field with links has `targets`: per link its `ref`
+    /// and the `path` of the node it names now, or `missing`
     struct ScriptFieldList {
         static constexpr bool kWriteOnly = true;
 
         const ScriptFieldValues* values = nullptr;
+        /// The component that holds the values, from whose node the links are read
+        const IComponent* owner = nullptr;
 
         /// A client reads the values themselves by their own paths
         bool VisitProperties(IPropertyVisitor& /*v*/) {
@@ -190,11 +200,14 @@ namespace BECore {
         }
     };
 
-    /// A report of an owner of values, made at every read: what is wrong with the declarations and the unused entries, a line each, empty when well
+    /// A report of an owner of values, made at every read: what is wrong with the declarations, the unused entries and the links that name no node
+    /// (only with an @p owner that has a node), a line each, empty when well
     struct ScriptFieldWarnings {
         static constexpr bool kWriteOnly = true;
 
         const ScriptFieldValues* values = nullptr;
+        /// The component that holds the values, from whose node the links are read
+        const IComponent* owner = nullptr;
         /// What a visit of the text shows; kept so that a repeated one does not allocate
         String text;
 

@@ -265,7 +265,7 @@ namespace BECore {
             }
 
             bool VisitReference(StringView name, const ReferenceInfo& info, PoolString& text) override {
-                if (text.Empty() || (info.soft && _check == ReferenceCheck::Load)) {
+                if (text.Empty() || info.dormant || (info.soft && _check == ReferenceCheck::Load)) {
                     return false;
                 }
                 const StringView target = text.ToStringView();
