@@ -264,6 +264,10 @@ namespace BECore {
         }
     }
 
+    bool InstanceOverride::IsRecordedRemoval() const {
+        return kind == InstanceOverrideKind::ChildRemoved || (kind == InstanceOverrideKind::ComponentRemoved && _identity);
+    }
+
     bool InstanceOverride::IsOfComponent(uint64_t nodeId, StringView type, uint32_t ordinal) const {
         if (node != nodeId || componentType != type) {
             return false;
@@ -289,7 +293,7 @@ namespace BECore {
             case InstanceOverrideKind::ChildAdded:
                 return EditKey::OfChildAdded(node, child);
             case InstanceOverrideKind::ChildRemoved:
-                return EditKey::OfChildRemoved(node, name);
+                return EditKey::OfChildRemoved(node, name, _removalOrdinal);
             default:
                 break;
         }
@@ -306,7 +310,7 @@ namespace BECore {
     }
 
     bool InstanceOverrides::IsEdited(const InstanceOverride& item, const EditJournal& journal) {
-        if (item.kind == InstanceOverrideKind::ComponentRemoved && item._identity) {
+        if (item.IsRecordedRemoval()) {
             return item._removalOrdinal < journal.CountRemovals(item.MakeEditKey());
         }
         if (journal.Has(item.MakeEditKey())) {
@@ -511,6 +515,13 @@ namespace BECore {
             return inexact > 1 || (inexact == 1 && removed) ? Optional<PoolString>(name.identity) : Optional<PoolString>();
         }
 
+        /// Marks @p item as hanging on the pairing of the components of @p guessed, when that is one
+        static void Mark(InstanceOverride& item, uint64_t node, StringView type, const Optional<PoolString>& guessed) {
+            if (guessed) {
+                item._guessed.push_back(EditKey::OfComponentRemoved(node, type, *guessed, 0));
+            }
+        }
+
         void Components(SceneNode& node, const SceneNode& prefab, const String& path) {
             const Vector<ListItem> live = ComponentItems(node, prefab);
             const Vector<ListItem> base = ComponentItems(prefab, node);
@@ -525,7 +536,7 @@ namespace BECore {
                 const Optional<PoolString> guessed = component.AllowsSeveral() ? GuessedIdentity(live[i], live, base, pairs, twins) : Optional<PoolString>();
                 if (!pairs.partner[i]) {
                     InstanceOverride item = ItemOf(InstanceOverrideKind::ComponentAdded, site);
-                    item._guessed = guessed;
+                    Mark(item, site.node, site.type, guessed);
                     item.label = Labelled(path, "{} added"_format(name));
                     if (refused) {
                         item.refusal = kSecondOfType;
@@ -549,7 +560,7 @@ namespace BECore {
                 }
                 for (size_t k = start; k < _owner._items.size(); ++k) {
                     NameInFile(_owner._items[k], prefab, partner);
-                    _owner._items[k]._guessed = guessed;
+                    Mark(_owner._items[k], site.node, site.type, guessed);
                 }
             }
             const size_t removals = _owner._items.size();
@@ -569,7 +580,7 @@ namespace BECore {
                 item._prefabComponent = &removed;
                 NameInFile(item, prefab, j);
                 if (item._identity) {
-                    item._guessed = GuessedIdentity(base[j], live, base, pairs, twins);
+                    Mark(item, item.node, item.componentType, GuessedIdentity(base[j], live, base, pairs, twins));
                     item._removalOrdinal =
                         static_cast<uint32_t>(eastl::count_if(_owner._items.begin() + static_cast<ptrdiff_t>(removals), _owner._items.end(),
                                                               [&item](const InstanceOverride& earlier) { return earlier.componentType == item.componentType && earlier._identity == item._identity; }));
@@ -753,9 +764,17 @@ namespace BECore {
             }
         }
 
+        /// The items a paired child gave
+        struct PairedChild {
+            PoolString name;
+            size_t start = 0;
+            size_t end = 0;
+        };
+
         void Children(SceneNode& node, const SceneNode& prefab, const String& path) {
             ChildPairing pairing(node, prefab);
             Vector<Optional<size_t>> liveOf(prefab.GetChildren().size());
+            Vector<PairedChild> paired;
             const auto& children = node.GetChildren();
             for (size_t i = 0; i < children.size(); ++i) {
                 SceneNode& child = *children[i];
@@ -765,12 +784,15 @@ namespace BECore {
                 const String childPath = Below(path, child.GetName());
                 if (const Optional<size_t> partner = pairing.Take(child)) {
                     liveOf[*partner] = i;
+                    const size_t start = _owner._items.size();
                     Node(child, *prefab.GetChildren()[*partner], childPath);
+                    paired.push_back({child.GetName(), start, _owner._items.size()});
                 } else {
                     AddedChild(node, child, childPath);
                     Unpaired(child, childPath);
                 }
             }
+            const size_t removals = _owner._items.size();
             for (size_t j = 0; j < liveOf.size(); ++j) {
                 if (liveOf[j]) {
                     continue;
@@ -785,10 +807,42 @@ namespace BECore {
                 item.label = "child {} removed"_format(Below(path, removed.GetName()));
                 item._at = PlaceBack(liveOf, j, [](size_t at) { return at; });
                 item._prefabNode = &removed;
+                item._removalOrdinal = static_cast<uint32_t>(
+                    eastl::count_if(_owner._items.begin() + static_cast<ptrdiff_t>(removals), _owner._items.end(), [&item](const InstanceOverride& earlier) { return earlier.name == item.name; }));
                 if (CountAuthoredNamed(node, removed.GetName()) >= CountAuthoredNamed(prefab, removed.GetName())) {
                     item.refusal = kChildInTheWay;
                 }
                 _owner._items.push_back(eastl::move(item));
+            }
+            MarkGuessedChildren(node, prefab, paired, removals);
+        }
+
+        /// Children of one name pair by their order alone. Which of the file's each is cannot be told when two or more of the pairs differ, or one does and one
+        /// of the file's has no live one: what they and the removed ones gave is marked. The removed ones are the items from @p removals on
+        void MarkGuessedChildren(const SceneNode& node, const SceneNode& prefab, const Vector<PairedChild>& paired, size_t removals) {
+            Vector<InstanceOverride>& items = _owner._items;
+            for (size_t first = 0; first < paired.size(); ++first) {
+                const PoolString name = paired[first].name;
+                const auto isNamed = [name](const PairedChild& child) { return child.name == name; };
+                if (eastl::any_of(paired.begin(), paired.begin() + static_cast<ptrdiff_t>(first), isNamed) || (CountAuthoredNamed(node, name) < 2 && CountAuthoredNamed(prefab, name) < 2)) {
+                    continue;
+                }
+                const auto inexact = eastl::count_if(paired.begin(), paired.end(), [&isNamed](const PairedChild& child) { return isNamed(child) && child.start != child.end; });
+                const bool removed = eastl::any_of(items.begin() + static_cast<ptrdiff_t>(removals), items.end(), [name](const InstanceOverride& item) { return item.name == name; });
+                if (inexact < 2 && (inexact == 0 || !removed)) {
+                    continue;
+                }
+                const EditKey record = EditKey::OfChildRemoved(node.GetRuntimeId(), name);
+                for (const PairedChild& child : paired) {
+                    for (size_t k = child.start; isNamed(child) && k < child.end; ++k) {
+                        items[k]._guessed.push_back(record);
+                    }
+                }
+                for (size_t k = removals; k < items.size(); ++k) {
+                    if (items[k].name == name) {
+                        items[k]._guessed.push_back(record);
+                    }
+                }
             }
         }
 

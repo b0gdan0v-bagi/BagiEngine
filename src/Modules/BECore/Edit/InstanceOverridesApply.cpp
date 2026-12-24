@@ -36,6 +36,8 @@ namespace BECore {
         constexpr const char* kHoldsComponent = "the node file holds a component of that class: it was moved, so apply its removal first, or revert one of the two";
         constexpr const char* kGuessedPair = "the node differs from the node file in more than one of these scripts, so which of the file's is which cannot be told: undo the change of the one "
                                              "that stays, apply the removal, then make the change again";
+        constexpr const char* kGuessedChild = "the children of this name that stay differ from the node file, so which of the file's is which cannot be told: change the node file itself";
+        constexpr const char* kUntoldRemoval = "the node lacks more of these than were removed here, so which one was removed cannot be told: remove it in the node file";
         constexpr const char* kTakenByAnother = "another instance of the node file removes or moves this script in the same apply, so the change of this one is not written";
         constexpr const char* kHoldsChild = "the node file holds a child of that name: it was moved, so apply its removal first, or revert one of the two";
         constexpr const char* kHoldsElement = "the node file holds an element of that name: it was moved, so apply its removal first, or revert one of the two";
@@ -353,13 +355,27 @@ namespace BECore {
                 return refusal;
             }
             // Only where a person removed or moved one of them: a difference the scene file already had is written as it is read
-            if (item._guessed && _journal.CountRemovals(EditKey::OfComponentRemoved(item.node, item.componentType, *item._guessed, 0)) > 0) {
-                return kGuessedPair;
+            for (const EditKey& record : item._guessed) {
+                if (_journal.CountRemovals(record) > 0) {
+                    return record.kind == EditKeyKind::ChildRemoved ? kGuessedChild : kGuessedPair;
+                }
+            }
+            if (item.IsRecordedRemoval() && IsUntoldRemoval(item)) {
+                return kUntoldRemoval;
             }
             if (!InstanceOverrides::IsEdited(item, _journal)) {
                 return kByCode;
             }
             return nullptr;
+        }
+
+        /// Whether the journal holds removals of the identity or name of @p item, but fewer than the node lacks of it: records say how many went, never which
+        bool IsUntoldRemoval(const InstanceOverride& item) const {
+            const auto ofItsGroup = [&item](const InstanceOverride& other) {
+                return other.kind == item.kind && other.node == item.node && other.componentType == item.componentType && other._identity == item._identity && other.name == item.name;
+            };
+            const auto records = static_cast<ptrdiff_t>(_journal.CountRemovals(item.MakeEditKey()));
+            return records > 0 && records < eastl::count_if(_all.begin(), _all.end(), ofItsGroup);
         }
 
         /// Finds the node file and the node in it for @p item, and adds the target and its group

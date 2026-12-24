@@ -46,6 +46,10 @@ namespace BECore::Tests {
   <node ref="nodes/Twins" name="TwinsTwo"/>
   <node ref="nodes/Panel" name="Panel"/>
   <node ref="nodes/Sourced" name="Sourced"/>
+  <node ref="nodes/Rank" name="Rank"/>
+  <node ref="nodes/Pair" name="Pair"/>
+  <node ref="nodes/Row" name="Row"/>
+  <node ref="nodes/Leaf" name="Host"><patch-add at-path="children[Group]"><node name="Group"><children><node ref="nodes/Rank" name="X"/><node ref="nodes/Rank" name="Y"/></children></node></patch-add></node>
 </nodes></scene></scenes></SceneManager>)";
 
         // By hand: comments and an attribute order of its own, in the form the document's writer lays a file out in
@@ -87,6 +91,11 @@ namespace BECore::Tests {
 </components>)";
         constexpr const char* kSourcedBody = R"(<components><component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize" source="ui/none.ui.xml"/></components>)";
 
+        // Children of one name, which pair by their order alone
+        constexpr const char* kRankBody = R"(<children><node ref="nodes/Leaf" name="K"/><node name="K" layer="2"/><node name="K" layer="3"/><node name="L"/></children>)";
+        constexpr const char* kPairBody = R"(<children><node name="K" layer="1"/><node name="K" layer="2"/></children>)";
+        constexpr const char* kRowBody = R"(<children><node name="K" layer="1"/><node name="K" layer="2"/><node name="K" layer="3"/></children>)";
+
         constexpr float kNewX = 50.0f;
         constexpr float kMineX = 77.0f;
 
@@ -105,6 +114,9 @@ namespace BECore::Tests {
                 WriteNodeFile("Screen", kScreenBody);
                 WriteNodeFile("Twins", kTwinsBody);
                 WriteNodeFile("Sourced", kSourcedBody);
+                WriteNodeFile("Rank", kRankBody);
+                WriteNodeFile("Pair", kPairBody);
+                WriteNodeFile("Row", kRowBody);
                 _fileSystem.AddContentRoot(_folder / "root");
                 _fileSystem.Initialize();
                 ASSERT_TRUE(_config.LoadFromString(kSceneConfig));
@@ -165,6 +177,19 @@ namespace BECore::Tests {
                     names.push_back(String(child->GetName().ToStringView()));
                 }
                 return names;
+            }
+
+            void RemoveChildAt(SceneNode& node, size_t at) {
+                ASSERT_TRUE(CoreManager::GetSceneEditHistory().RemoveNode(*_scene, *At(node.GetChildren(), at)));
+            }
+
+            /// An apply of @p node that writes nothing into the file @p file, since which of its children were changed cannot be told
+            void ExpectNotTold(SceneNode& node, StringView file) {
+                const String before = Text(file);
+                const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(node));
+                EXPECT_EQ(result.applied, 0u) << DescribeResult(result).c_str();
+                EXPECT_TRUE(Mentions(result.skipped, "which of the file's is which cannot be told")) << DescribeResult(result).c_str();
+                EXPECT_EQ(Text(file), before);
             }
 
             static Vector<String> ComponentTypes(const SceneNode& node) {
@@ -528,6 +553,54 @@ namespace BECore::Tests {
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
             EXPECT_EQ(ChildNames(Node("Two")), (Vector<String>{"Dot", "Pin"}));
             EXPECT_TRUE(Has(Text("Badge"), "a dot")) << "the first one, and its comment, stay";
+        }
+
+        TEST_F(PrefabApplyStructureTest, ARemovedChildIsKeptInTheFileWhenItsNamesakesMakeAnotherLookRemoved) {
+            SceneNode& rank = Node("Rank");
+            ASSERT_NO_FATAL_FAILURE(RemoveChildAt(rank, 0));
+
+            ExpectNotTold(rank, "Rank");
+        }
+
+        TEST_F(PrefabApplyStructureTest, TwoInstancesThatRemoveOneOfTheNamesakesWriteNothing) {
+            ASSERT_NO_FATAL_FAILURE(RemoveChildAt(Node("X"), 0));
+            ASSERT_NO_FATAL_FAILURE(RemoveChildAt(Node("Y"), 0));
+
+            ExpectNotTold(Node("Group"), "Rank");
+        }
+
+        TEST_F(PrefabApplyStructureTest, OfTwoNamesakeChildrenThatDifferTheLastOneIsRemovedFromTheFileAndTheFirstIsNot) {
+            SceneNode& pair = Node("Pair");
+            ASSERT_NO_FATAL_FAILURE(RemoveChildAt(pair, 0));
+            ExpectNotTold(pair, "Pair");
+            ASSERT_EQ(CoreManager::GetSceneEditHistory().Undo(*_scene), EditResult::Applied);
+            ASSERT_NO_FATAL_FAILURE(RemoveChildAt(pair, 1));
+
+            const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(pair));
+
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
+            EXPECT_TRUE(Has(Text("Pair"), R"(layer="1")"));
+            EXPECT_FALSE(Has(Text("Pair"), R"(layer="2")"));
+        }
+
+        TEST_F(PrefabApplyStructureTest, BothNamesakeChildrenRemovedLeaveTheFileAndNoRecord) {
+            SceneNode& pair = Node("Pair");
+            ASSERT_NO_FATAL_FAILURE(RemoveChildAt(pair, 0));
+            ASSERT_NO_FATAL_FAILURE(RemoveChildAt(pair, 0));
+
+            const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(pair));
+
+            EXPECT_EQ(result.applied, 2u) << DescribeResult(result).c_str();
+            EXPECT_FALSE(Has(Text("Pair"), R"(name="K")"));
+            EXPECT_EQ(CoreManager::GetSceneEditHistory().GetJournal().Count(), 0u);
+        }
+
+        TEST_F(PrefabApplyStructureTest, AnEditOfANamesakeChildBesideARemovedOneIsNotWritten) {
+            SceneNode& row = Node("Row");
+            ASSERT_NO_FATAL_FAILURE(RemoveChildAt(row, 0));
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().SetNodeLayer(*_scene, *At(row.GetChildren(), 1), 4));
+
+            ExpectNotTold(row, "Row");
         }
 
         TEST_F(PrefabApplyStructureTest, ElementsAddedAtTheFrontInTheMiddleAndBelowAnElementAreWrittenWhereverTheFileHasTheOthers) {
