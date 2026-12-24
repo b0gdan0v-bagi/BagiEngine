@@ -12,6 +12,7 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
+#include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Widgets/WidgetManager.h>
@@ -48,6 +49,8 @@ namespace BECore {
         constexpr const char* kDiscardEditsId = "Discard My Edits###discardEdits";
         // The width of the text of a notice, in the height of the font
         constexpr float kNoticeWrapEm = 32.0f;
+        // A field that is let go of commits in the next frame that draws it, which the panels after this widget do later than it: decide in the one after
+        constexpr int kFramesForCommit = 2;
         // ImGui's own delay is too long for a page, which is reloaded without a clean exit that would write imgui.ini
         constexpr float kBrowserIniSavingSeconds = 1.0f;
         constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
@@ -55,6 +58,12 @@ namespace BECore {
                                                   "editor's preferences, hotkeys and layouts stay.";
         constexpr const char* kDiscardEditsOnPhoneText = "Discard everything you changed and saved in this app? The app closes, and the next start shows the content it came with. The editor's "
                                                          "preferences, hotkeys and layouts stay.";
+
+        /// True while a text or number field holds what was typed into it and has not committed it, so that no document knows of it yet
+        bool IsTypingIntoField() {
+            const ImGuiContext& context = *ImGui::GetCurrentContext();
+            return context.ActiveId != 0 && context.InputTextState.ID == context.ActiveId && context.ActiveIdHasBeenEditedBefore;
+        }
 
         /// The registry of the active game's editor tools; null when there is no game manager
         AppEditorTools* ActiveAppTools() {
@@ -284,20 +293,42 @@ namespace BECore {
         if (_leaveQuestion.IsAsking()) {
             return true;
         }
+        const EditorLeaveAction action = kind == LeaveKind::Quit ? EditorLeaveAction::Quit : EditorLeaveAction::SwitchMode;
+        if (HoldForTypedText(action)) {
+            return true;
+        }
         if (!ShouldAskBeforeLeaving()) {
             return false;
         }
-        _leaveQuestion.Ask(kind == LeaveKind::Quit ? EditorLeaveAction::Quit : EditorLeaveAction::SwitchMode);
+        _leaveQuestion.Ask(action);
         return true;
     }
 
     void EditorLayoutWidget::Leave(EditorLeaveAction action) {
         // `editor_command` has already refused over unsaved edits or was told to discard them, and a question would leave its client waiting
-        if (CoreManager::GetControlService().IsInCall() || !ShouldAskBeforeLeaving()) {
+        if (CoreManager::GetControlService().IsInCall()) {
             RunLeave(action);
-        } else {
-            _leaveQuestion.Ask(action);
+        } else if (!HoldForTypedText(action)) {
+            if (ShouldAskBeforeLeaving()) {
+                _leaveQuestion.Ask(action);
+            } else {
+                RunLeave(action);
+            }
         }
+    }
+
+    bool EditorLayoutWidget::HoldForTypedText(EditorLeaveAction action) {
+        if (_heldLeave) {
+            return true;
+        }
+        if (!IsTypingIntoField()) {
+            return false;
+        }
+        ImGui::ClearActiveID();
+        _heldLeave = action;
+        _heldLeaveFrames = kFramesForCommit;
+        CoreManager::GetFrameDemand().Request();
+        return true;
     }
 
     void EditorLayoutWidget::RunLeave(EditorLeaveAction action) {
@@ -310,6 +341,13 @@ namespace BECore {
     }
 
     void EditorLayoutWidget::DrawLeaveQuestion() {
+        if (_heldLeave) {
+            if (--_heldLeaveFrames > 0) {
+                CoreManager::GetFrameDemand().Request();
+            } else {
+                Leave(*std::exchange(_heldLeave, std::nullopt));
+            }
+        }
         const Optional<EditorLeaveAnswer> answer = _leaveQuestion.Draw();
         if (!answer) {
             return;

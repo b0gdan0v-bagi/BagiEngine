@@ -104,6 +104,9 @@ namespace BECore {
         bool OnLeaveRequest(LeaveKind kind);
         /// A command that leaves: asks first while something is unsaved, unless a control call runs it
         void Leave(EditorLeaveAction action);
+        /// True when @p action has to wait: a field being typed into holds text that no document has yet, so the field is let go of and the action is
+        /// decided once it has committed. Also true while an earlier action waits, which keeps its place
+        bool HoldForTypedText(EditorLeaveAction action);
         /// Does what was asked for, with no question
         void RunLeave(EditorLeaveAction action);
         /// The question of Leave(), the leave guard and Back, and its answer carried out
@@ -178,6 +181,8 @@ namespace BECore {
         Optional<EditorBackAction> _backAction;  // decided by OnBack, carried out by the next Update
         uint32_t _leaveGuard = 0;
         EditorLeaveQuestion _leaveQuestion;
+        Optional<EditorLeaveAction> _heldLeave;  // waits for a typed field to commit
+        int _heldLeaveFrames = 0;
         bool _discardOpenPending = false;
         bool _discardRunning = false;
         String _discardError;

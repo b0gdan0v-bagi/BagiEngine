@@ -24,6 +24,7 @@
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiTextInput.h>
 #include <Widgets/ImGuiTheme.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -135,6 +136,14 @@ namespace BECore::Tests {
             ImGui::NewFrame();
             _widget->Update();
             ImGui::Begin("Owner");
+            if (std::exchange(_focusField, false)) {
+                ImGui::SetKeyboardFocusHere();
+            }
+            if (const Optional<StringView> typed = InputCommittedText("##name", &_name, StringView(_name.c_str(), _name.size()))) {
+                _name.assign(typed->data(), typed->size());
+                _dirty = _dirty || _fieldIsOfTheDocument;
+            }
+            _typing = ImGui::IsItemActive();
             if (_panelWants && !_panelWanted) {
                 ImGui::OpenPopup(kPanelModal);
             }
@@ -155,6 +164,15 @@ namespace BECore::Tests {
             for (int frame = 0; frame < 6; ++frame) {
                 Frame();
             }
+        }
+
+        /// Puts the caret into the field of the panel after the widget and types @p text, which the field has not committed yet
+        void TypeIntoField(const char* text) {
+            _focusField = true;
+            Settle();
+            ASSERT_TRUE(_typing);
+            ImGui::GetIO().AddInputCharactersUTF8(text);
+            Settle();
         }
 
         void Command(PoolString id) {
@@ -210,6 +228,10 @@ namespace BECore::Tests {
         bool _saveWorks = true;
         bool _panelWants = false;
         bool _panelWanted = false;
+        String _name = "old";
+        bool _focusField = false;
+        bool _typing = false;
+        bool _fieldIsOfTheDocument = true;  ///< false: what the field commits makes nothing unsaved, as a search box
     };
 
     TEST_F(EditorLeaveTest, FileQuitAsksWhileSomethingIsUnsavedAndQuitsAtOnceWhenNothingIs) {
@@ -278,6 +300,56 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
         _dirty = false;
         CoreManager::GetLifecycle().RequestQuit();
+        EXPECT_EQ(_recorder.quits, 1);
+    }
+
+    // Such text is in no document until the field is left, and these ways out do not take the focus from the field
+    TEST_F(EditorLeaveTest, TextStillBeingTypedIsAskedAboutAndNotLost) {
+        _dirty = false;
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_NO_FATAL_FAILURE(TypeIntoField("new"));
+        ASSERT_EQ(_name, "old");
+        CoreManager::GetLifecycle().RequestQuit();
+        Settle();
+        EXPECT_EQ(_name, "new");
+        EXPECT_TRUE(IsAsking());
+        EXPECT_TRUE(NothingLeft());
+
+        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
+        _dirty = false;
+        // The field taken again keeps its caret at the end
+        ASSERT_NO_FATAL_FAILURE(TypeIntoField("er"));
+        EXPECT_TRUE(CoreManager::GetLifecycle().OfferLeave(LeaveKind::ModeSwitch));
+        Settle();
+        EXPECT_EQ(_name, "newer");
+        EXPECT_TRUE(IsAsking());
+        EXPECT_TRUE(NothingLeft());
+    }
+
+    TEST_F(EditorLeaveTest, AHeldRequestGoesOnWhenTheTypedTextChangesNothingUnsaved) {
+        _dirty = false;
+        _fieldIsOfTheDocument = false;
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_NO_FATAL_FAILURE(TypeIntoField("new"));
+
+        CoreManager::GetLifecycle().RequestQuit();
+        Settle();
+
+        EXPECT_FALSE(IsAsking());
+        EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
+    }
+
+    TEST_F(EditorLeaveTest, AFieldWithNothingTypedDoesNotHoldARequest) {
+        _dirty = false;
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _focusField = true;
+        Settle();
+        ASSERT_TRUE(_typing);
+
+        EXPECT_FALSE(CoreManager::GetLifecycle().OfferLeave(LeaveKind::ModeSwitch));
+        CoreManager::GetLifecycle().RequestQuit();
+
         EXPECT_EQ(_recorder.quits, 1);
     }
 
