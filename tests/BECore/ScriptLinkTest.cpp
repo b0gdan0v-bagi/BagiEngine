@@ -200,7 +200,9 @@ namespace BECore::Tests {
         const String declared = Declared(button);
         EXPECT_TRUE(Has(declared, R"("targets":[{"ref":"d1","missing":true}])")) << declared.c_str();
         EXPECT_TRUE(Has(declared, R"("targets":[{"ref":"s1","path":"Spot"},{"ref":"d1","missing":true}])")) << declared.c_str();
-        EXPECT_EQ(CheckScene(), (Vector<String>{"Button|ScriptComponent|values.door|no node has the id 'd1'", "Button|ScriptComponent|values.spots[1]|no node has the id 'd1'"}));
+        const String script = Format("ScriptComponent '{}': ", VirtualPath("links.luau"));
+        EXPECT_EQ(CheckScene(),
+                  (Vector<String>{Format("Button|ScriptComponent|values.door|{}no node has the id 'd1'", script), Format("Button|ScriptComponent|values.spots[1]|{}no node has the id 'd1'", script)}));
 
         ASSERT_EQ(history.Undo(*_scene), EditResult::Applied);
         EXPECT_EQ(Target(At("Button"), "door"), &At("Door"));
@@ -224,7 +226,32 @@ namespace BECore::Tests {
         ContentFindings findings;
         ValidateNodeFileContent("nodes/Machine"_intern, StringView(file), sources, findings);
 
-        EXPECT_EQ(Briefs(findings.TakeKept()), (Vector<String>{"|ScriptComponent|values.door|no node has the id 'gone'"}));
+        EXPECT_EQ(Briefs(findings.TakeKept()), (Vector<String>{Format("|ScriptComponent|values.door|ScriptComponent '{}': no node has the id 'gone'", VirtualPath("links.luau"))}));
+    }
+
+    TEST_F(ScriptLinkTest, AnUnsetLinkIsSaidByTheWarningAndTheContentCheckWithItsScript) {
+        WriteFile(_dir / "optional.luau", R"(return { fields = { door = { type = "node", optional = true }, spots = { type = "nodes", optional = true } } })");
+        ASSERT_NO_FATAL_FAILURE(Open(Format("{}{}{}{}<node name=\"Door\" refId=\"d1\"/>", Linker("Bare"), Linker("Holes", Door("") + Spots({"d1", ""})), Linker("Free", {}, {}, "optional.luau"),
+                                            Linker("Broken", Door("gone") + Spots({""}), {}, "optional.luau"))));
+
+        EXPECT_EQ(Warning(At("Bare")), "field 'door': the link is not set\nfield 'spots': the link is not set");
+        EXPECT_EQ(Warning(At("Holes")), "field 'door': the link is not set\nfield 'spots[1]': the link is not set");
+        EXPECT_EQ(Warning(At("Free")), "");
+        EXPECT_EQ(Warning(At("Broken")), "field 'door': no node has the id 'gone'") << "optional silences no broken link";
+
+        ContentCheckSources sources;
+        sources.references.files = &CoreManager::GetFileSystem();
+        ContentFindings findings;
+        ValidateSceneContent(*_scene, sources, findings);
+        Vector<String> unset;
+        for (const ContentFinding& finding : findings.TakeKept()) {
+            if (finding.kind == ContentFindingKind::Component) {
+                unset.push_back(Format("{}|{}|{}", finding.node, finding.field, finding.message));
+            }
+        }
+        const String script = Format("ScriptComponent '{}': ", VirtualPath("links.luau"));
+        EXPECT_EQ(unset, (Vector<String>{Format("Bare|values.door|{}field 'door': the link is not set", script), Format("Bare|values.spots|{}field 'spots': the link is not set", script),
+                                         Format("Holes|values.door|{}field 'door': the link is not set", script), Format("Holes|values.spots|{}field 'spots[1]': the link is not set", script)}));
     }
 
     TEST_F(ScriptLinkTest, ACopyRepointsTheLinksThatNoFieldReadsAndNoCheckReportsThem) {

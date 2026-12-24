@@ -64,11 +64,8 @@ namespace BECore {
             return finding;
         }
 
-        /// Starts the message with which of the node's several components of one class it is of; a node with one needs no name
-        void NameAmongSeveral(ContentFinding& finding, const SceneNode& node, const IComponent& component) {
-            if (!component.AllowsSeveral()) {
-                return;
-            }
+        /// Starts the message with which component it is of: one with an instance label is named by it, and one of several of its class by its index too
+        void NameInstance(ContentFinding& finding, const SceneNode& node, const IComponent& component) {
             const StringView type = component.GetTypeMeta().typeName;
             size_t index = 0;
             size_t count = 0;
@@ -80,8 +77,11 @@ namespace BECore {
                     ++count;
                 }
             }
+            const StringView label = component.GetInstanceLabel();
             if (count > 1) {
-                finding.message = Format("{} at index {}, '{}': {}", type, index, ShownClientText(component.GetInstanceLabel()), finding.message);
+                finding.message = Format("{} at index {}, '{}': {}", type, index, ShownClientText(label), finding.message);
+            } else if (!label.empty()) {
+                finding.message = Format("{} '{}': {}", type, ShownClientText(label), finding.message);
             }
         }
 
@@ -298,7 +298,7 @@ namespace BECore {
                     finding.severity = problem.duplicateId ? ContentSeverity::Error : unresolved;
                     finding.message = eastl::move(problem.message);
                     if (problem.owner != nullptr) {
-                        NameAmongSeveral(finding, *problem.node, *problem.owner);
+                        NameInstance(finding, *problem.node, *problem.owner);
                     }
                     _findings.Add(eastl::move(finding));
                 }
@@ -375,7 +375,7 @@ namespace BECore {
                                          if (component.IsFieldSaved(field.substr(0, field.find_first_of(".[")))) {
                                              ContentFinding finding = AtComponent(place, component, field, ContentFindingKind::Reference, ContentSeverity::Error);
                                              finding.message = String(message);
-                                             NameAmongSeveral(finding, node, component);
+                                             NameInstance(finding, node, component);
                                              _findings.Add(eastl::move(finding));
                                          }
                                      });
@@ -388,7 +388,7 @@ namespace BECore {
                 for (const ComponentProblem& problem : problems.GetAll()) {
                     ContentFinding finding = AtComponent(place, component, StringView(problem.field), ContentFindingKind::Component, problem.severity);
                     finding.message = problem.message;
-                    NameAmongSeveral(finding, node, component);
+                    NameInstance(finding, node, component);
                     _findings.Add(eastl::move(finding));
                 }
             }

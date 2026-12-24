@@ -280,18 +280,20 @@ namespace BECore {
                 const Luau::AstExpr* max = nullptr;
                 const Luau::AstExpr* tooltip = nullptr;
                 const Luau::AstExpr* options = nullptr;
+                const Luau::AstExpr* optional = nullptr;
                 for (const Luau::AstExprTable::Item& item : table.items) {
                     const Optional<StringView> key = TextOf(item.key);
-                    const Luau::AstExpr** slot = !key                ? nullptr
-                                                 : *key == "type"    ? &type
-                                                 : *key == "default" ? &defaultValue
-                                                 : *key == "min"     ? &min
-                                                 : *key == "max"     ? &max
-                                                 : *key == "tooltip" ? &tooltip
-                                                 : *key == "options" ? &options
-                                                                     : nullptr;
+                    const Luau::AstExpr** slot = !key                 ? nullptr
+                                                 : *key == "type"     ? &type
+                                                 : *key == "default"  ? &defaultValue
+                                                 : *key == "min"      ? &min
+                                                 : *key == "max"      ? &max
+                                                 : *key == "tooltip"  ? &tooltip
+                                                 : *key == "options"  ? &options
+                                                 : *key == "optional" ? &optional
+                                                                      : nullptr;
                     if (slot == nullptr) {
-                        return refuse(item.value->location, "a declaration takes 'type', 'default', 'min', 'max', 'options' and 'tooltip' only");
+                        return refuse(item.value->location, "a declaration takes 'type', 'default', 'min', 'max', 'options', 'tooltip' and 'optional' only");
                     }
                     *slot = item.value;
                 }
@@ -353,6 +355,14 @@ namespace BECore {
                     if ((field.min && number < *field.min) || (field.max && number > *field.max)) {
                         return refuse(table.location, "the default is not inside 'min' and 'max'");
                     }
+                }
+
+                if (optional != nullptr) {
+                    const auto* flag = Unwrap(optional)->as<Luau::AstExprConstantBool>();
+                    if (flag == nullptr || (field.type != ScriptFieldType::Node && field.type != ScriptFieldType::Nodes)) {
+                        return refuse(optional->location, "'optional' is true or false, of a node or nodes field");
+                    }
+                    field.optional = flag->value;
                 }
 
                 if (tooltip != nullptr) {

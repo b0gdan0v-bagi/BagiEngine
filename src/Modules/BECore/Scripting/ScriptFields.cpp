@@ -62,6 +62,11 @@ namespace BECore {
             return changed;
         }
 
+        /// How a line names a link: the field, with the place in its list
+        String LinkPlace(const ScriptFieldDecl& field, Optional<size_t> index) {
+            return index ? "{}[{}]"_format(field.name, *index) : field.name;
+        }
+
         /// The node the links of @p owner are read from; null without one
         const SceneNode* NodeOf(const IComponent* owner) {
             return owner != nullptr ? owner->TryGetNode() : nullptr;
@@ -391,6 +396,43 @@ namespace BECore {
         }
     }
 
+    void ScriptFieldValues::ForEachUnsetLink(const ScriptFieldDecl& field, FunctionRef<void(StringView)> add) const {
+        if (field.optional || (field.type != ScriptFieldType::Node && field.type != ScriptFieldType::Nodes)) {
+            return;
+        }
+        const auto unset = [&](Optional<size_t> index) {
+            const String line = "field '{}': the link is not set"_format(LinkPlace(field, index));
+            add(StringView(line));
+        };
+        const Optional<size_t> at = FindFitting(field);
+        if (field.type == ScriptFieldType::Node) {
+            if (!at || _entries[*at].value.empty()) {
+                unset(std::nullopt);
+            }
+            return;
+        }
+        if (!at || _entries[*at].items.empty()) {
+            unset(std::nullopt);
+            return;
+        }
+        const Vector<String>& items = _entries[*at].items;
+        for (size_t i = 0; i < items.size(); ++i) {
+            if (items[i].empty()) {
+                unset(i);
+            }
+        }
+    }
+
+    void ScriptFieldValues::ForEachBrokenLink(const ScriptFieldDecl& field, const SceneNode& node, FunctionRef<void(StringView)> add) const {
+        ForEachLink(field, [&](Optional<size_t> index, StringView link) {
+            const SceneNode* const target = FindReferencedNode(node, link);
+            if (target == nullptr || target->IsPendingRemoval()) {
+                const String line = "field '{}': no node has the id '{}'"_format(LinkPlace(field, index), link);
+                add(StringView(line));
+            }
+        });
+    }
+
     ScriptFieldEntry& ScriptFieldValues::Claim(const ScriptFieldDecl& field, Optional<size_t> at) {
         ScriptFieldEntry& entry = at ? _entries[*at] : _entries.push_back();
         const StringView type = ScriptFieldTypeName(field.type);
@@ -613,19 +655,16 @@ namespace BECore {
         }
         values->ForEachUnused(add);
 
-        const SceneNode* const node = NodeOf(owner);
         const ScriptFieldSchema* const schema = values->GetSchema();
-        if (node == nullptr || schema == nullptr) {
+        if (schema == nullptr) {
             return;
         }
+        const SceneNode* const node = NodeOf(owner);
         for (const ScriptFieldDecl& field : schema->GetFields()) {
-            values->ForEachLink(field, [&](Optional<size_t> index, StringView link) {
-                if (FindReferencedNode(*node, link) == nullptr) {
-                    const String place = index ? "{}[{}]"_format(field.name, *index) : field.name;
-                    const String line = "field '{}': no node has the id '{}'"_format(place, link);
-                    add(StringView(line));
-                }
-            });
+            values->ForEachUnsetLink(field, add);
+            if (node != nullptr) {
+                values->ForEachBrokenLink(field, *node, add);
+            }
         }
     }
 

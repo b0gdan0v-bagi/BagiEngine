@@ -50,7 +50,7 @@ Every method of `LuauVm` may be called while a script runs (a handler run by a m
 
 ## The component
 
-`<component type="ScriptComponent" script="assets/scripts/x.luau"/>` runs a script file on its node; `script` is a virtual path. `values` holds what was written into the fields the script declares. Three members are read only and never saved: `error` (the last error of the instance), `warning` (unused values and bad declarations) and `declared` (hidden), all in `scene_get` (`src/LuauHost/CLAUDE.md`, "Declared fields").
+`<component type="ScriptComponent" script="assets/scripts/x.luau"/>` runs a script file on its node; `script` is a virtual path. `values` holds what was written into the fields the script declares. Three members are read only and never saved: `error` (the last error of the instance), `warning` (unused values, bad declarations, unset and broken links) and `declared` (hidden), all in `scene_get` (`src/LuauHost/CLAUDE.md`, "Declared fields").
 
 - A node holds any number of them, the same file twice too: each has its own instance, `values`, `error`, `enabled` and run, and they start and run their hooks in their order on the node.
 - One `ScriptSystem` per scene owns the VM, the `ScriptHost` over the roots of the control API and the loaded classes. A class is shared by the components of a path and dropped with the last one, so the file is read again when a new one starts (a Stop and a new Play).
