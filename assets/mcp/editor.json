@@ -3744,7 +3744,7 @@
       "inputSchema": {
         "properties": {
           "file": {
-            "description": "assets/...glb",
+            "description": "assets/... path",
             "type": "string"
           },
           "name": {

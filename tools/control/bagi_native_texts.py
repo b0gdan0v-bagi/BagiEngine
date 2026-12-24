@@ -104,7 +104,7 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_import_layout": Text(
         "Makes or updates a layout .glb's nodes by name; read `skipped`.",
-        {"file": "assets/...glb"},
+        {"file": "assets/... path"},
     ),
     "undo": Text("Undoes steps of the scene's history, or of a document's."),
     "redo": Text("Redoes what undo undid."),
