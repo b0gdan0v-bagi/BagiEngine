@@ -121,6 +121,14 @@ namespace BECore::Tests {
 
     class ViewportWidgetHarness : public ::testing::Test {
     protected:
+        /// The scenes of the fixture, "Main" the active one
+        [[nodiscard]] virtual const char* ScenesXml() const {
+            return kScenesXml;
+        }
+
+        /// Widgets that share the frames of the viewport, after it as WidgetsConfig.xml has them
+        virtual void UpdateOtherWidgets() {}
+
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
         }
@@ -129,7 +137,7 @@ namespace BECore::Tests {
             _renderer = New<ViewportRenderer>();
             CoreManager::GetRendererManager().SetRenderer(_renderer);
             XmlDeserializer scenes;
-            ASSERT_TRUE(scenes.LoadFromString(kScenesXml));
+            ASSERT_TRUE(scenes.LoadFromString(ScenesXml()));
             _scenes = New<SceneManager>();
             _scenes->Deserialize(scenes);
             ASSERT_FALSE(scenes.HasErrors());
@@ -173,6 +181,7 @@ namespace BECore::Tests {
             _touch.Update(io);
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             _viewport->Update();
+            UpdateOtherWidgets();
             ImGui::Render();
         }
 

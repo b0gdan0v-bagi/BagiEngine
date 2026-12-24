@@ -894,9 +894,22 @@ namespace BECore {
         // A press that a pan or a gizmo took gets an empty sink: the press is still followed to its release, but no node is picked under the handle
         ViewportPointer::EditClickSink sink;
         if (!pressTaken) {
-            sink = [](const ViewportEditClickEvent& click) { ViewportEditClickEvent::Emit(click.x, click.y, click.button, click.modifiers); };
+            sink = [this, scale = frame.scale](const ViewportEditClickEvent& click) { SendEditClick(click, scale); };
         }
         _pointer.Forward(pointer, inputMode, oneOffModifier, CoreManager::GetUIInput(), sink);
+    }
+
+    void ViewportWidget::SendEditClick(const ViewportEditClickEvent& click, float scale) {
+        const bool plain = click.button == ImGuiMouseButton_Left && click.modifiers == 0;
+        const bool repeat = plain && RepeatsLastClick({click.x, click.y}, scale);
+        if (plain) {
+            _lastClickPoint = Vec2{click.x, click.y};
+        }
+        ViewportEditClickEvent::Emit(click.x, click.y, click.button, click.modifiers, repeat);
+    }
+
+    bool ViewportWidget::RepeatsLastClick(const Vec2& point, float scale) const {
+        return _lastClickPoint && !IsBoxSelectDrag(_lastClickPoint->x, _lastClickPoint->y, point.x, point.y, kBoxSelectMinDrag / scale);
     }
 
 }  // namespace BECore

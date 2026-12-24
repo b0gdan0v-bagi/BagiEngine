@@ -4,6 +4,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/ScenePick.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/Widgets/EditorDocuments.h>
@@ -208,10 +209,14 @@ namespace BECore {
         /// Shows @p element (compared by pointer, so a stale one is safe) of the canvas of @p node in the "UI elements" section, when @p node is the primary selection and has a canvas
         void SelectUIElement(SceneNode& node, const UIElement* element);
 
-        /// Answers a left click of the viewport in the Edit input mode: picks the topmost node or canvas element under it (ScenePick) and applies it with ApplyClick (Ctrl toggles, Shift
-        /// adds, a plain click replaces the selection; a plain click on nothing clears it, with Ctrl or Shift a click on nothing changes nothing). The primary node is revealed like a
-        /// request does, only if it stays selected. A hit on a canvas element also selects that element in the "UI elements" section
+        /// Answers a left click of the viewport in the Edit input mode: applies what FindClickTarget() gives with ApplyClick (Ctrl toggles, Shift adds, a plain click replaces the
+        /// selection; a plain click on nothing clears it, with Ctrl or Shift a click on nothing changes nothing). The primary node is revealed like a request does, only if it stays
+        /// selected. A hit on a canvas element also selects that element in the "UI elements" section
         void OnViewportClick(const ViewportEditClickEvent& event);
+
+        /// The node or canvas element a click means: the topmost under it (ScenePick), a preview item standing for its zone. A repeated plain click, while the node the plain click
+        /// before it gave is the only selected one, means the next node down the stack instead (NextInStack)
+        [[nodiscard]] ScenePick::Hit FindClickTarget(Scene& scene, const ViewportEditClickEvent& event);
 
         /// Answers the Delete key of the viewport: DeleteSelection in the active scene, nothing in remote mode
         void OnViewportDelete(const ViewportDeleteRequestEvent& event);
@@ -344,6 +349,9 @@ namespace BECore {
         NodeFileSync* _nodeFileSync = nullptr;                 // null: the program's
         NodeFileImages* _nodeFileImages = nullptr;             // null: the program's
         Vector<SceneNode*> _boxHits;                           // the nodes of a rubber band, kept for its capacity
+        Vector<ScenePick::Hit> _clickHits;                     // what lies under a click, kept for its capacity
+        Vector<SceneNode*> _clickStack;                        // the nodes a repeated click goes through, the same
+        uint64_t _clickedNodeId = 0;                           // the runtime id of the node the last plain click gave
         Vector<SceneNode*> _pathAncestors;                     // the same for the breadcrumbs
         Vector<SceneNode*> _announcedNodes;                    // what SceneSelectionChangedEvent last told
         const Scene* _announcedNodesScene = nullptr;

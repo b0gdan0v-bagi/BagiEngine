@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Rect.h>
+#include <BECore/Math/Vec2.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
@@ -57,7 +58,8 @@ namespace BECore {
     //
     // The image is covered by an InvisibleButton (an item with an id: a press on it is always seen and never moves the
     // window) and its mouse is the game's input as the window's (ViewportPointer). The input mode (ViewportInputMode) says
-    // whether a press goes to the game (Play) or to the editor as ViewportEditClickEvent (Edit); Alt flips it for one click.
+    // whether a press goes to the game (Play) or to the editor as ViewportEditClickEvent (Edit); Alt flips it for one click. A plain click at the spot of the one before is
+    // marked as a repeat, by which the editor reaches the node below.
     // Selected nodes (SceneSelectionChangedEvent) are outlined over the image, the primary in the accent colour. In Edit the
     // image has an editor camera (ViewportCamera), a drag on empty ground draws a rubber band, and the gizmo
     // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands. The bare keys are
@@ -184,6 +186,12 @@ namespace BECore {
         // press is held back until the release and @p touchTap says this frame's release is a tap (HoldBackTouchClick)
         void ForwardMouse(const ViewportFrame& frame, ViewportInputMode inputMode, bool oneOffModifier, bool hovered, bool pressTaken, bool touchOwnsClick, bool touchTap);
 
+        /// Sends an edit click of the image on, a plain left one marked as a repeat when RepeatsLastClick(). @p scale is that of the frame's image, screen units per target pixel
+        void SendEditClick(const ViewportEditClickEvent& click, float scale);
+
+        /// Whether a plain left click at @p point, in target pixels, lands where the one before it did: within kBoxSelectMinDrag screen units
+        [[nodiscard]] bool RepeatsLastClick(const Vec2& point, float scale) const;
+
         // The badge of the effective input mode in the top-right corner of the image, and in Edit an outline around the image
         void DrawInputModeMark(const ImVec2& imageMin, const ImVec2& imageMax, ViewportInputTarget target) const;
 
@@ -223,7 +231,8 @@ namespace BECore {
         bool _controlRegistered = false;
         ViewportCaptureSlot _capture;  // the hotkey's or a call's capture, taken by the next scene pass
         ViewportBoxSelect _boxSelect;
-        ViewportPointer _pointer;  // the held presses and where each goes
+        ViewportPointer _pointer;        // the held presses and where each goes
+        Optional<Vec2> _lastClickPoint;  // of the last plain left edit click, in target pixels
         RemoteViewportView _remoteView;
         EditorPanelHandle _panelHandle;
         FocusArrival _focusArrival;

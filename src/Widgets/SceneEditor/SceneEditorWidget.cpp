@@ -561,11 +561,11 @@ namespace BECore {
         if (event.button != kLeftButton || !scene || FindRemote() != nullptr) {
             return;
         }
-        ScenePick::Hit hit = ScenePick::PickAt(*scene, event.x, event.y);
-        if (SceneNode* const zone = hit.node ? FindPreviewZoneNode(*hit.node) : nullptr) {
-            hit = {.node = zone};
-        }
+        const ScenePick::Hit hit = FindClickTarget(*scene, event);
         ApplyClick(_selection, hit.node, event.modifiers);
+        if (event.modifiers == 0) {
+            _clickedNodeId = hit.node ? hit.node->GetRuntimeId() : 0;
+        }
         _hierarchy.selected = _selection.Primary();
         if (!hit.node || !_selection.Contains(hit.node)) {
             return;  // a click on nothing, or a Ctrl+click that took the node out of the selection
@@ -576,6 +576,28 @@ namespace BECore {
         _hierarchy.selected = _selection.Primary();
         _focusRequested = true;
         SelectUIElement(*hit.node, hit.element);
+    }
+
+    ScenePick::Hit SceneEditorWidget::FindClickTarget(Scene& scene, const ViewportEditClickEvent& event) {
+        ScenePick::PickStack(scene, event.x, event.y, _clickHits);
+        _clickStack.clear();
+        for (ScenePick::Hit& hit : _clickHits) {
+            if (SceneNode* const zone = FindPreviewZoneNode(*hit.node)) {
+                hit = {.node = zone};
+            }
+            // The items of one zone count once
+            if (eastl::find(_clickStack.begin(), _clickStack.end(), hit.node) == _clickStack.end()) {
+                _clickStack.push_back(hit.node);
+            }
+        }
+        if (_clickStack.empty()) {
+            return {};
+        }
+        SceneNode* node = _clickStack.front();
+        if (event.repeat && event.modifiers == 0 && PruneSelection() && _selection.Count() == 1 && _selection.Primary()->GetRuntimeId() == _clickedNodeId) {
+            node = NextInStack({_clickStack.data(), _clickStack.size()}, _selection.Primary());
+        }
+        return *eastl::find_if(_clickHits.begin(), _clickHits.end(), [node](const ScenePick::Hit& hit) { return hit.node == node; });
     }
 
     void SceneEditorWidget::OnViewportDelete(const ViewportDeleteRequestEvent& /*event*/) {

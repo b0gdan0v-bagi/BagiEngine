@@ -54,4 +54,8 @@ namespace BECore {
      */
     bool ApplyClick(SceneSelection& selection, SceneNode* node, uint32_t modifiers);
 
+    /// The node a repeated click goes on to in @p stack, the nodes under a point with the topmost first: the one below @p current, and the top after the last or when
+    /// @p current is not in it. Null for an empty stack
+    [[nodiscard]] SceneNode* NextInStack(Span<SceneNode* const> stack, const SceneNode* current);
+
 }  // namespace BECore

@@ -252,6 +252,21 @@ namespace BECore::Tests {
         EXPECT_EQ(Pick(350.0f, 350.0f).element, nullptr);
     }
 
+    TEST_F(ScenePickTest, TheStackIsEveryNodeUnderThePointTopFirst) {
+        Vector<ScenePick::Hit> stack{ScenePick::Hit{}};
+        ScenePick::PickStack(GetScene("Main"), 175.0f, 350.0f, stack);
+
+        ASSERT_EQ(stack.size(), 3u);
+        EXPECT_EQ(stack[0].node, &Node("Main", "Over"));
+        EXPECT_EQ(stack[1].node, &Node("Main", "Hud"));
+        EXPECT_EQ(stack[1].element, _panel.Get());
+        EXPECT_EQ(stack[2].node, &Node("Main", "Under"));
+        EXPECT_EQ(stack[2].element, nullptr);
+
+        ScenePick::PickStack(GetScene("Main"), 350.0f, 350.0f, stack);
+        EXPECT_TRUE(stack.empty());
+    }
+
     TEST_F(ScenePickTest, ANodeWithACanvasWithoutAnElementThereFallsBackToItsOwnRect) {
         const ScenePick::Hit hit = Pick(650.0f, 450.0f);
 
