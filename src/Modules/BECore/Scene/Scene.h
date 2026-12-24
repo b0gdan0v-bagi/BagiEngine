@@ -346,6 +346,9 @@ namespace BECore {
         /// Called by SceneNode::RemoveComponent() only, before the component can die: @p component leaves the update lists
         void RemoveUpdaters(IComponent& component, PassKey<SceneNode>);
 
+        /// Called by SceneNode only, to order components of one node: the next run of each list calls @p component first
+        void MoveUpdatersToEnd(const IComponent& component, PassKey<SceneNode>);
+
         /// How many registrations the list of @p kind holds: its next run calls those whose component is enabled
         size_t GetUpdaterCount(SceneUpdateKind kind) const;
 

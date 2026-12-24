@@ -199,6 +199,15 @@ namespace BECore {
         /// The one write of the flag at run time: calls OnEnabledChanged() when it changes. Works on a detached component too
         void SetEnabled(bool enabled);
 
+        /**
+         * @brief Whether a node may hold more than one component of this class
+         *
+         * Those of one node that say true update in their order on the node (SceneNode::GetComponents()). Of any other class a node keeps one.
+         */
+        virtual bool AllowsSeveral() const {
+            return false;
+        }
+
         /// False for a component with nothing to switch off: an editor offers no way to disable it
         virtual bool CanBeDisabled() const {
             return true;

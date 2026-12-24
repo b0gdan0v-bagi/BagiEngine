@@ -27,6 +27,8 @@ namespace BECore {
     /**
      * @brief Runs a Luau script on its node while the scene plays (`LuauHost/CLAUDE.md`, "The component")
      *
+     * A node holds any number of them, each with its own instance, values and error, the same file twice too.
+     *
      * The script is loaded and started at the first update, never at attach, so editing runs none. An error stops the instance until
      * the script, its file or the component changes. A changed file replaces the instance at the next update.
      *
@@ -63,6 +65,10 @@ namespace BECore {
         void ApplyRunState(const IComponent& dumped) override;
 
         [[nodiscard]] bool WantsInspectorWrites() const override {
+            return true;
+        }
+
+        [[nodiscard]] bool AllowsSeveral() const override {
             return true;
         }
 

@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <EASTL/algorithm.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -27,6 +28,7 @@ namespace BECore {
      *   Run() compacts when it ends. The order of the others never changes, unlike a channel, which moves its last listener into the
      *   freed slot. A nested Run() (a handler that updates the scene) only counts depth.
      * - Between HoldCompaction() and ReleaseCompaction() Remove() only leaves tombstones, so that many removals compact once.
+     * - MoveToEnd() inside a run or a hold waits for the outermost one to end: an entry moved under a run would miss its turn.
      * - Add() does not look for a duplicate: the same pair added twice is called twice.
      *
      * One thread only.
@@ -50,7 +52,29 @@ namespace BECore {
                     ++_tombstones;
                 }
             }
+            // A move that waits must not reach a component made later at the same address
+            _moves.erase(eastl::remove(_moves.begin(), _moves.end(), &component), _moves.end());
             if (_holds == 0 && _tombstones != 0) {
+                Compact();
+            }
+        }
+
+        /// Puts the entries of @p component behind all others, keeping their order, so that a run calls them first
+        void MoveToEnd(const IComponent& component) {
+            if (_holds != 0) {
+                _moves.push_back(&component);
+                return;
+            }
+            const size_t count = _entries.size();
+            for (size_t pos = 0; pos != count; ++pos) {
+                if (_entries[pos].component == &component) {
+                    const Entry entry = _entries[pos];  // the push may grow the vector
+                    _entries[pos].component = nullptr;
+                    ++_tombstones;
+                    _entries.push_back(entry);
+                }
+            }
+            if (_tombstones != 0) {
                 Compact();
             }
         }
@@ -60,7 +84,14 @@ namespace BECore {
         }
 
         void ReleaseCompaction() {
-            if (--_holds == 0 && _tombstones != 0) {
+            if (--_holds != 0) {
+                return;
+            }
+            for (const IComponent* const component : _moves) {
+                MoveToEnd(*component);
+            }
+            _moves.clear();
+            if (_tombstones != 0) {
                 Compact();
             }
         }
@@ -99,6 +130,8 @@ namespace BECore {
 
         Vector<Entry> _entries;
         size_t _tombstones = 0;
+        /// What MoveToEnd() asked for while held, in the order asked
+        Vector<const IComponent*> _moves;
         /// The runs and the holds that are going
         uint32_t _holds = 0;
     };

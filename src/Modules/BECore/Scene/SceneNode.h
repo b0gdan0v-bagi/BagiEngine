@@ -99,23 +99,28 @@ namespace BECore {
         /// Gives a node that is in no scene yet the number of the removed node it stands for
         void RestoreRuntimeId(uint64_t id, PassKey<NodeSnapshot>);
 
+        /// Attaches @p component after the others, in place of the one of its type when the type does not allow several (IComponent::AllowsSeveral())
         void AddComponent(IntrusivePtr<IComponent> component);
         /**
          * @brief Puts a component that is initialized already (DeserializeComponent) at @p index among the components, clamped to their number
          *
          * Attached as AddComponent() attaches one, but without a second Initialize(), and it replaces nothing: false, with nothing changed, for an empty
-         * pointer, a component that has a node and a type this node holds already.
+         * pointer, a component that has a node and a second of a type that allows one.
          */
         bool InsertComponent(IntrusivePtr<IComponent> component, size_t index);
         /**
          * @brief Appends a component to a node that was never in a scene, as a load holds one there: Scene::InsertNode() attaches it
          *
-         * The caller has initialized it. False, with nothing changed, for an empty pointer, a component that has a node, a type this node holds already and a
+         * The caller has initialized it. False, with nothing changed, for an empty pointer, a component that has a node, a second of a type that allows one and a
          * node that is in a scene or has a parent.
          */
         bool AppendLoadedComponent(IntrusivePtr<IComponent> component);
-        /// Takes the component of this type out and detaches it (IComponent::TryGetNode() is null afterwards)
+        /// Takes the first component of this type out and detaches it (IComponent::TryGetNode() is null afterwards)
         void RemoveComponent(PoolString typeName);
+        /// Takes this component out, when the node holds it
+        void RemoveComponent(IComponent& component);
+        /// Gives @p component the place @p index among the components, clamped to the last; nothing is detached. False for one this node does not hold
+        bool MoveComponent(IComponent& component, size_t index);
         IntrusivePtr<IComponent> GetComponent(StringView typeName) const;
 
         template <typename T>
@@ -253,6 +258,12 @@ namespace BECore {
         [[nodiscard]] T* SearchComponent() const {
             return static_cast<T*>(SearchComponent(T::GetStaticTypeName()));
         }
+
+        /// Puts the update entries of the components that allow several into their order on the node: after one of them joined or moved
+        void OrderUpdaters();
+
+        /// The place of @p component in the list, or its end
+        [[nodiscard]] ComponentList::iterator FindPlace(const IComponent& component);
 
         /// Reads _transform and _rect from the list again: after every change of it that the node makes itself
         void RefreshGeometry();
