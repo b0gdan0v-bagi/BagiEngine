@@ -16,7 +16,6 @@ namespace BECore {
         constexpr StringView kFileSuffix = ".jsonl";
         constexpr StringView kTruncatedLine = "{\"truncated\":true}\n";
 
-        /// The start of @p text that is @p maxBytes at most and ends between two UTF-8 characters
         bool IsJournalFile(StringView name) {
             return name.size() > kFilePrefix.size() + kFileSuffix.size() && name.starts_with(kFilePrefix) && name.ends_with(kFileSuffix);
         }
