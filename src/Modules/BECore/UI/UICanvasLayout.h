@@ -31,6 +31,9 @@ namespace BECore {
      * **Lists.** Update() asks each `UIListView` of the last layout whether its items are others now (`UIListView::Poll`): another count or source lays the canvas out again, another
      * version binds the shown items in place. Each `UITable` is asked too (`UITable::Poll`): a column of another width places its header row and rows again, with no layout of the canvas.
      *
+     * **Named states.** While a variant of these bounds has a `state:` part, Update() looks at which of those states are on in the tree, only after a state or a UI variable changed, and when it is
+     * another set chooses the variants and lays out again, with no Invalidate().
+     *
      * **Pages.** Right after the variants each `UIPages` hides every child but the one it shows. Update() looks at the variables they are bound to and, when another page
      * is to be shown, chooses the variants and lays out again as after Invalidate(): that is what gives the page that comes back its authored `active`.
      *
@@ -207,6 +210,14 @@ namespace BECore {
             const UIElement* named = nullptr;
         };
 
+        /// A state that is on for an element itself; the element is only compared, never read
+        struct StateOn {
+            const UIElement* element = nullptr;
+            PoolString state;
+
+            [[nodiscard]] bool operator==(const StateOn&) const = default;
+        };
+
         /// Back to the state of a canvas that no Update() ran on
         void ForgetLayout();
 
@@ -215,6 +226,15 @@ namespace BECore {
 
         /// Whether a variable names another page of one of `_pages` than at the last choice. Costs one comparison while no variable changes
         [[nodiscard]] bool HavePagesMoved();
+
+        /// Whether another set of `_variantStates` is on in the tree than at the last choice. Costs two comparisons while no state and no variable changes
+        [[nodiscard]] bool HaveStatesMoved();
+
+        /// Lists in `_variantStates` the states the variants of the bounds name and in `_statesOn` those that are on
+        void FollowStates();
+
+        /// Appends what of `_variantStates` is on in the subtree of @p element, through `children` as UIVariants::Apply walks it
+        void CollectStatesOn(const UIElement& element, Vector<StateOn>& found) const;
 
         /// Whether the windows, or whether the scenes are edited, changed since the last choice
         [[nodiscard]] bool HaveWindowsMoved() const;
@@ -239,6 +259,11 @@ namespace BECore {
         Vector<IntrusivePtr<UIElement>> _scrollPath;               ///< scratch of AdvanceScrolls
         Vector<PagesChoice> _pages;                                ///< found when the variants were last chosen, hidden ones too
         uint64_t _pagesVarsVersion = 0;                            ///< `UIVars::GetVersion()` when `_pages` were last looked at
+        Vector<PoolString> _variantStates;                         ///< the states the variants of the last choice name
+        Vector<StateOn> _statesOn;                                 ///< what of them was on then
+        Vector<StateOn> _statesScratch;                            ///< scratch of HaveStatesMoved
+        uint64_t _stateRevision = 0;                               ///< `UIEnvironment::GetStateRevision()` when the states were last looked at
+        uint64_t _statesVarsVersion = 0;                           ///< `UIVars::GetVersion()` then
         Vector<IntrusivePtr<UIWindowLayer>> _windowLayers;         ///< found when the variants were last chosen, hidden ones too
         uint64_t _windowsVersion = 0;                              ///< `UIWindows::GetVersion()` at that choice
         bool _windowsEditing = false;                              ///< `PlaySession::IsEditing()` at that choice

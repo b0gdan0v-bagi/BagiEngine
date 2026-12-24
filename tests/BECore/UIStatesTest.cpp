@@ -1,0 +1,203 @@
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/UI/UICanvasLayout.h>
+#include <BECore/UI/UITransitionComponent.h>
+#include <BECore/UI/UIVars.h>
+#include <Common/Printers.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        UIVariantCondition Condition(const char* when) {
+            const auto condition = UIVariantCondition::FromText(when);
+            EXPECT_TRUE(condition.has_value()) << when;
+            return condition.value_or(UIVariantCondition{});
+        }
+
+        /// A variant that sets the width of @p element
+        UIVariant Widen(const char* when, const char* element, float width) {
+            UIElementOverride override;
+            override.element = PoolString::Intern(element);
+            override.width = UILength::Px(width);
+            UIVariant variant;
+            variant.when = Condition(when);
+            variant.overrides.push_back(override);
+            return variant;
+        }
+
+        UIVariant Show(const char* when, const char* element, bool visible) {
+            UIElementOverride override;
+            override.element = PoolString::Intern(element);
+            override.visible = visible;
+            UIVariant variant;
+            variant.when = Condition(when);
+            variant.overrides.push_back(override);
+            return variant;
+        }
+
+        // Two cards with a title each, so a state of one card can be told from a state of the other
+        class UIStatesTest : public ::testing::Test {
+        protected:
+            void SetUp() override {
+                _card = AddCard("Card"_intern, _title);
+                _other = AddCard("Other"_intern, _otherTitle);
+                _context.outputWidth = 1280.0f;
+                _context.outputHeight = 720.0f;
+            }
+
+            void TearDown() override {
+                CoreManager::GetUIVars().Clear();
+            }
+
+            UIElement* AddCard(PoolString name, UIElement*& title) {
+                auto card = _layout.root->AddChild(name);
+                auto child = card->AddChild("Title"_intern);
+                child->style.rect.width = UILength::Px(10.0f);
+                title = child.Get();
+                return card.Get();
+            }
+
+            /// The width the title has in the layout that the next Update() leaves
+            float TitleWidth() {
+                _layout.Update(_context);
+                return _title->rect.w;
+            }
+
+            UICanvasLayout _layout;
+            UILayoutContext _context;
+            UIElement* _card = nullptr;
+            UIElement* _title = nullptr;
+            UIElement* _other = nullptr;
+            UIElement* _otherTitle = nullptr;
+        };
+
+    }  // namespace
+
+    TEST(UIStatesConditionTest, StatePartsRoundTripAndKeepTheirCase) {
+        const UIVariantCondition condition = Condition(" State : Hinted ; orientation:portrait; state:low ");
+
+        ASSERT_EQ(condition.states.size(), 2u);
+        EXPECT_EQ(condition.states[0], "Hinted"_intern);
+        EXPECT_EQ(condition.ToText(), "orientation:portrait;state:Hinted;state:low");
+        EXPECT_EQ(Condition(condition.ToText().c_str()), condition);
+    }
+
+    TEST(UIStatesConditionTest, AStateWithoutANameAndTooManyStatesAreErrors) {
+        EXPECT_FALSE(UIVariantCondition::FromText("state:").has_value());
+        EXPECT_FALSE(UIVariantCondition::FromText("state: ;orientation:portrait").has_value());
+
+        String text;
+        for (size_t i = 0; i < UIVariantCondition::kMaxStates; ++i) {
+            text += "state:on;";
+        }
+        EXPECT_TRUE(UIVariantCondition::FromText(StringView(text)).has_value());
+        text += "state:on";
+        EXPECT_FALSE(UIVariantCondition::FromText(StringView(text)).has_value());
+    }
+
+    TEST_F(UIStatesTest, AStateOfAnAncestorHoldsForTheNamedDescendantAndNotForItsCousin) {
+        _layout.variants.push_back(Widen("state:hinted", "Title", 40.0f));
+        ASSERT_FLOAT_EQ(TitleWidth(), 10.0f);
+
+        _card->SetState("hinted"_intern, true);
+
+        EXPECT_FLOAT_EQ(TitleWidth(), 40.0f);
+        EXPECT_FLOAT_EQ(_otherTitle->rect.w, 10.0f);
+
+        _card->SetState("hinted"_intern, false);
+        EXPECT_FLOAT_EQ(TitleWidth(), 10.0f);
+    }
+
+    TEST_F(UIStatesTest, AllStatesAndTheSizeMustHoldAndALaterVariantWins) {
+        _layout.variants.push_back(Widen("state:hinted", "Title", 20.0f));
+        _layout.variants.push_back(Widen("state:hinted;state:low;orientation:landscape", "Title", 30.0f));
+        _layout.variants.push_back(Widen("state:low", "Title", 40.0f));
+
+        _title->SetState("hinted"_intern, true);
+        EXPECT_FLOAT_EQ(TitleWidth(), 20.0f);
+
+        // The third one is later than the two-state one
+        _card->SetState("low"_intern, true);
+        EXPECT_FLOAT_EQ(TitleWidth(), 40.0f);
+
+        _layout.variants.pop_back();
+        _layout.Invalidate();
+        EXPECT_FLOAT_EQ(TitleWidth(), 30.0f);
+
+        _context.outputWidth = 720.0f;
+        _context.outputHeight = 1280.0f;
+        EXPECT_FLOAT_EQ(TitleWidth(), 20.0f);
+    }
+
+    TEST_F(UIStatesTest, AVisibleOverrideShowsAndHidesAndTheLeaveRuns) {
+        _title->style.visible = false;
+        _title->AddComponent<UITransitionComponent>().duration = 1.0f;
+        _layout.variants.push_back(Show("state:hinted", "Title", true));
+        _layout.Update(_context);
+        ASSERT_FALSE(_title->active.visible);
+
+        _card->SetState("hinted"_intern, true);
+        _layout.time = 1.0;
+        _layout.Update(_context);
+        EXPECT_TRUE(_title->active.visible);
+
+        _layout.time = 3.0;
+        _layout.AdvanceTransitions(_layout.time);
+        _layout.Update(_context);
+        _card->SetState("hinted"_intern, false);
+        _layout.Update(_context);
+        EXPECT_TRUE(_title->active.visible) << "on its way out";
+        EXPECT_TRUE(_layout.IsTransitioning(3.5));
+
+        _layout.time = 4.5;
+        EXPECT_TRUE(_layout.AdvanceTransitions(_layout.time));
+        _layout.Update(_context);
+        EXPECT_FALSE(_title->active.visible);
+    }
+
+    TEST_F(UIStatesTest, RecycleTurnsTheStatesOff) {
+        _layout.variants.push_back(Widen("state:hinted", "Title", 40.0f));
+        _title->SetState("hinted"_intern, true);
+        ASSERT_FLOAT_EQ(TitleWidth(), 40.0f);
+
+        _title->Recycle();
+
+        EXPECT_FALSE(_title->IsStateOn("hinted"_intern));
+        EXPECT_FLOAT_EQ(TitleWidth(), 10.0f);
+    }
+
+    TEST_F(UIStatesTest, VariantsAreChosenAgainOnlyWhenAStateTheyNameChanges) {
+        _layout.variants.push_back(Widen("state:hinted", "Title", 40.0f));
+        _layout.Update(_context);
+        const uint32_t runs = _layout.GetVariantRuns();
+
+        CoreManager::GetUIVars().Set("score"_intern, 1);
+        _card->SetState("unnamed"_intern, true);
+        _layout.Update(_context);
+        EXPECT_EQ(_layout.GetVariantRuns(), runs);
+
+        _card->SetState("hinted"_intern, true);
+        _layout.Update(_context);
+        _layout.Update(_context);
+        EXPECT_EQ(_layout.GetVariantRuns(), runs + 1);
+    }
+
+    TEST_F(UIStatesTest, SourcesNameAStateVariantOnlyForAnElementThatHasTheState) {
+        const Vector<UIVariant> variants = {Widen("state:hinted", "Title", 40.0f)};
+        Vector<IntrusivePtr<UIElement>> path;
+        ASSERT_TRUE(_layout.root->FindPathTo(*_title, path));
+        const Rect bounds{0.0f, 0.0f, 1280.0f, 720.0f};
+        Vector<UIVariantSource> sources;
+        _card->SetState("hinted"_intern, true);
+
+        UIVariants::Sources(variants, bounds, "Title"_intern, sources, path);
+        EXPECT_EQ(sources.size(), 1u);
+
+        path.clear();
+        ASSERT_TRUE(_layout.root->FindPathTo(*_otherTitle, path));
+        UIVariants::Sources(variants, bounds, "Title"_intern, sources, path);
+        EXPECT_TRUE(sources.empty());
+    }
+
+}  // namespace BECore::Tests

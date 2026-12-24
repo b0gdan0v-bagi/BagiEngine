@@ -17,6 +17,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 | `ui_tree` / `ui_click` / `ui_type` of the control API | `.claude/rules/ui-control-api.md` |
 | A screen in HTML + CSS | `.claude/rules/ui-web.md` |
 | Opacity, show / hide transitions, the smooth hover and press | `.claude/rules/ui-transitions.md` |
+| Named states of an element (`state:hinted`) | `.claude/rules/ui-states.md` |
 | Rounded boxes, borders, gradients, shadows | `.claude/rules/ui-shapes.md` |
 | A text field | `.claude/rules/ui-text-field.md` |
 | A scroll view (`UIScrollView`) | `.claude/rules/ui-scroll.md` |

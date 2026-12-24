@@ -114,6 +114,10 @@ namespace BECore {
         hovered = false;
         pressed = false;
         _lookBlend.Reset();
+        if (!_states.empty()) {
+            _states.clear();
+            CoreManager::GetUIEnvironment().NoteStatesChanged();
+        }
         if (HasPopupChildren()) {
             ClosePopup();
         }
@@ -123,6 +127,24 @@ namespace BECore {
         for (const auto& component : components) {
             component->OnRecycled(*this);
         }
+    }
+
+    void UIElement::SetState(PoolString state, bool on) {
+        const auto it = eastl::find(_states.begin(), _states.end(), state);
+        if (state.Empty() || (it != _states.end()) == on) {
+            return;
+        }
+        if (on) {
+            _states.push_back(state);
+        } else {
+            _states.erase(it);
+        }
+        CoreManager::GetUIEnvironment().NoteStatesChanged();
+        CoreManager::GetFrameDemand().Request();
+    }
+
+    bool UIElement::IsStateOn(PoolString state) const {
+        return eastl::find(_states.begin(), _states.end(), state) != _states.end();
     }
 
     void UIElement::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {

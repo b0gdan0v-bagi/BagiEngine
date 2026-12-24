@@ -88,18 +88,20 @@ namespace BECore {
          * @brief Puts into `active` of every element of the tree under @p root the authored `style` with the matching variants applied.
          *
          * Variants apply in the order of the list, so a later one wins where two set the same property, like CSS. An override names an element;
-         * one that names none is ignored. Always starts from `style`, so a shape that no variant matches any more comes back.
-         * @return how many variants matched
+         * one that names none is ignored. Always starts from `style`, so a shape that no variant matches any more comes back. A variant with states
+         * overrides only an element that has each of them on, itself or through an ancestor.
+         * @return how many variants matched: the bounds, and for one with states some element its overrides name
          */
         static size_t Apply(UIElement& root, Span<const UIVariant> variants, const Rect& bounds);
 
         /**
          * @brief The variants that Apply() would let override the element named @p element, in the order of the list, with the properties each sets. Empty: the style is authored.
          *
-         * A variant counts when its `when` holds for @p bounds (UIVariantCondition::Matches, the test Apply() uses) and one of its overrides names @p element. It reads no tree, so it is
-         * the same for every element of that name, as Apply() is. @p sources is cleared first and keeps its capacity.
+         * A variant counts when its `when` holds for @p bounds (UIVariantCondition::Matches, the test Apply() uses) and one of its overrides names @p element. A variant with states also needs
+         * each of them on for one of @p path, the element asked about and its ancestors (UIElement::FindPathTo); with no path it never counts. The others read no tree, so they are the same for
+         * every element of that name, as Apply() is. @p sources is cleared first and keeps its capacity.
          */
-        static void Sources(Span<const UIVariant> variants, const Rect& bounds, PoolString element, Vector<UIVariantSource>& sources);
+        static void Sources(Span<const UIVariant> variants, const Rect& bounds, PoolString element, Vector<UIVariantSource>& sources, Span<const IntrusivePtr<UIElement>> path = {});
 
         /// The one-line text of Sources() for a tooltip: `authored`, or `variant 2: width, anchor` per variant (the index of the list, from 0; properties in the files' spelling), joined by `; `.
         /// @p text is cleared first and keeps its capacity.

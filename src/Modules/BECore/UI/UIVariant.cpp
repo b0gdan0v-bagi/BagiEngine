@@ -70,13 +70,35 @@ namespace BECore {
             }
         }
 
-        void ApplyOverride(UIElement& element, const UIElementOverride& override) {
-            if (element.name == override.element) {
+        /// An element and its ancestors, on the stack of a walk
+        struct Lineage {
+            const UIElement& element;
+            const Lineage* parent = nullptr;
+        };
+
+        bool AreAllOn(const Lineage& lineage, const Vector<PoolString>& states) {
+            return std::all_of(states.begin(), states.end(), [&lineage](PoolString state) {
+                for (const Lineage* at = &lineage; at; at = at->parent) {
+                    if (at->element.IsStateOn(state)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+
+        /// @return whether some element took the override
+        bool ApplyOverride(UIElement& element, const UIElementOverride& override, const Vector<PoolString>& states, const Lineage* parent) {
+            const Lineage lineage{element, parent};
+            bool applied = false;
+            if (element.name == override.element && AreAllOn(lineage, states)) {
                 override.ApplyTo(element.active);
+                applied = true;
             }
             for (const auto& child : element.children) {
-                ApplyOverride(*child, override);
+                applied = ApplyOverride(*child, override, states, &lineage) || applied;
             }
+            return applied;
         }
 
     }  // namespace
@@ -229,19 +251,24 @@ namespace BECore {
             if (!variant.when.Matches(bounds)) {
                 continue;
             }
-            ++matched;
+            bool applied = false;
             for (const UIElementOverride& override : variant.overrides) {
-                ApplyOverride(root, override);
+                applied = ApplyOverride(root, override, variant.when.states, nullptr) || applied;
+            }
+            if (applied || variant.when.states.empty()) {
+                ++matched;
             }
         }
         return matched;
     }
 
-    void UIVariants::Sources(Span<const UIVariant> variants, const Rect& bounds, PoolString element, Vector<UIVariantSource>& sources) {
+    void UIVariants::Sources(Span<const UIVariant> variants, const Rect& bounds, PoolString element, Vector<UIVariantSource>& sources, Span<const IntrusivePtr<UIElement>> path) {
         sources.clear();
         for (size_t index = 0; index < variants.size(); ++index) {
             const UIVariant& variant = variants[index];
-            if (!variant.when.Matches(bounds)) {
+            const bool statesOn = std::all_of(variant.when.states.begin(), variant.when.states.end(),
+                                              [path](PoolString state) { return std::any_of(path.begin(), path.end(), [state](const auto& step) { return step->IsStateOn(state); }); });
+            if (!statesOn || !variant.when.Matches(bounds)) {
                 continue;
             }
             UIOverrideMask properties = 0;

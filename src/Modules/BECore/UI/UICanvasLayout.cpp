@@ -3,6 +3,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
+#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIListView.h>
 #include <BECore/UI/UITable.h>
 #include <BECore/UI/UITreeLayout.h>
@@ -249,6 +250,8 @@ namespace BECore {
         _scrollViews.clear();
         _pages.clear();
         _windowLayers.clear();
+        _variantStates.clear();
+        _statesOn.clear();
         _context = {};
         _resolved = {};
         _hasContext = false;
@@ -266,6 +269,54 @@ namespace BECore {
         }
         _pagesVarsVersion = version;
         return std::any_of(_pages.begin(), _pages.end(), [](const PagesChoice& choice) { return choice.pages->FindNamedPage() != choice.named; });
+    }
+
+    void UICanvasLayout::CollectStatesOn(const UIElement& element, Vector<StateOn>& found) const {
+        for (const PoolString state : _variantStates) {
+            if (element.IsStateOn(state)) {
+                found.push_back({&element, state});
+            }
+        }
+        for (const auto& child : element.children) {
+            CollectStatesOn(*child, found);
+        }
+    }
+
+    bool UICanvasLayout::HaveStatesMoved() {
+        if (_variantStates.empty()) {
+            return false;
+        }
+        const uint64_t revision = CoreManager::GetUIEnvironment().GetStateRevision();
+        const uint64_t varsVersion = CoreManager::GetUIVars().GetVersion();
+        if (revision == _stateRevision && varsVersion == _statesVarsVersion) {
+            return false;
+        }
+        _stateRevision = revision;
+        _statesVarsVersion = varsVersion;
+        _statesScratch.clear();
+        CollectStatesOn(*root, _statesScratch);
+        return _statesScratch != _statesOn;
+    }
+
+    void UICanvasLayout::FollowStates() {
+        _variantStates.clear();
+        for (const UIVariant& variant : variants) {
+            if (!variant.when.Matches(_resolved.bounds)) {
+                continue;
+            }
+            for (const PoolString state : variant.when.states) {
+                if (eastl::find(_variantStates.begin(), _variantStates.end(), state) == _variantStates.end()) {
+                    _variantStates.push_back(state);
+                }
+            }
+        }
+        _statesOn.clear();
+        if (_variantStates.empty()) {
+            return;
+        }
+        _stateRevision = CoreManager::GetUIEnvironment().GetStateRevision();
+        _statesVarsVersion = CoreManager::GetUIVars().GetVersion();
+        CollectStatesOn(*root, _statesOn);
     }
 
     bool UICanvasLayout::HaveWindowsMoved() const {
@@ -339,7 +390,7 @@ namespace BECore {
     bool UICanvasLayout::Update(const UILayoutContext& context) {
         BE_PROFILE_SCOPE("UICanvasLayout::Update");
         BE_MEM_TAG(UI);
-        if (HavePagesMoved() || HaveWindowsMoved() || (_valid && PollViews())) {
+        if (HavePagesMoved() || HaveWindowsMoved() || HaveStatesMoved() || (_valid && PollViews())) {
             _valid = false;
         }
         if (_valid && _hasContext && context == _context && params == _params && regions == _regions) {
@@ -356,6 +407,7 @@ namespace BECore {
         bool variantsChosen = false;
         if (!_valid || !_variantsChosen || _resolved.bounds != _variantBounds) {
             UIVariants::Apply(*root, variants, _resolved.bounds);
+            FollowStates();
             _pages.clear();
             _windowLayers.clear();
             _windowsVersion = CoreManager::GetUIWindows().GetVersion();

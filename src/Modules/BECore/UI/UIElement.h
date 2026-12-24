@@ -50,6 +50,8 @@ namespace BECore {
      * the pointer hooks `OnPointerOver` / `OnPointerOut` reach the components of every element, and a component that takes clicks makes the element `IsInteractive()`: use that, not the field
      * `interactive`, to ask whether it takes clicks.
      *
+     * **Named states** are words of the app (`hinted`), no part of the visual state below: a variant with `state:<name>` holds while one is on for the element or an ancestor (`SetState`, UIVariants).
+     *
      * **State.** `hovered` and `pressed` are set by the canvas, `selected` and `groupDisabled` by whoever owns a choice; `GetVisualState()` is what they add up to and `UIStateLook` (the pure
      * rules) turns it into a look. The element's own box takes that look (the fills `hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`, or the derived shifts) only when a
      * component says `GivesStateLook()` or the element is a `stateOwner`; a panel that merely `blocksInput` is hovered too and must not light up. A control that is its own class (`UIDropdown`) draws
@@ -189,6 +191,13 @@ namespace BECore {
         /// The element shows something else from now on (a list gave it another index): forgets what belonged to what it showed before (the pointer, the state blend, an open popup, the scroll
         /// offset of a view, what the components keep) and moves `recycleStamp`. This element alone, not its children
         void Recycle();
+
+        /// Turns the named state @p state of this element on or off. Runtime: not saved, `Recycle` turns it off. A canvas notices at its next layout, with no `Invalidate()`; a change asks for a
+        /// frame. An empty name is ignored
+        BE_FUNCTION void SetState(PoolString state, bool on);
+
+        /// Whether @p state is on for this element itself; what its ancestors have is not looked at
+        [[nodiscard]] bool IsStateOn(PoolString state) const;
 
         /// This element is in a list's item: writes the fields that hold an item token, its own and its components', from those of @p from, the element of the list's template it copies. This
         /// element alone, not its children. A control with such a field overrides it and calls the base
@@ -401,6 +410,7 @@ namespace BECore {
         float _inheritedDuration = 0.0f;        ///< runtime: the owner's `GetStateDuration()`, passed down with it
         UIBlend<UIStateLook::Look> _lookBlend;  ///< runtime: the box as it is shown while a state change eases; not saved, not copied with the element
         uint64_t _themeVersion = 0;             ///< UIThemes::GetVersion() at the last resolve; 0: never (the table starts at 1)
+        Vector<PoolString> _states;             ///< runtime: the named states code turned on
     };
 
 }  // namespace BECore

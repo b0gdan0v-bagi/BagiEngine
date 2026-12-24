@@ -1,0 +1,18 @@
+---
+paths:
+  - "src/Modules/BECore/UI/UIState*"
+  - "src/Modules/BECore/UI/UIVariant*"
+  - "tests/BECore/UIStates*"
+---
+
+# Named states of UI elements
+
+The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. Variants: `ui-layout.md`, "Layout".
+
+A named state is a word of the app (`hinted`) that is on or off for one element. It is no part of the visual state (`hovered`, `pressed`, `selected`, disabled, checked), which the canvas and the controls set and `UIStateLook` draws. A variant depends on it through `when="state:hinted"`, which takes size parts beside it (`state:hinted;orientation:portrait`).
+
+- **Who has it.** `state:S` holds for the element an override names when S is on for it **or for an ancestor** of it (CSS `.card.hinted .title`). A state on one card leaves the title of the next card alone.
+- **On.** `UIElement::SetState(S, on)` (also from a script or a bindings document). Runtime: not saved, turned off by `Recycle`, no `Invalidate()`.
+- **Several states.** All parts of one `when` hold, each by the element or any ancestor. Variants apply in list order, size and state variants alike, a later one wins.
+- A state variant that sets `visible` shows or hides the element through its `UITransitionComponent`, like any variant. No state name is special.
+- A view variant of a scene (`SceneViewVariant`) takes no state: it is a load error.
