@@ -103,6 +103,17 @@ namespace BECore::Tests {
         EXPECT_EQ(_phases.back(), ColliderEditPhase::Commit);
     }
 
+    TEST_F(ViewportColliderGizmosTest, AHandlePressThatNeverMovedWritesNoSizeWithTheSnapOn) {
+        _settings.snap.position = true;
+        _settings.snap.positionStep = 7.0f;  // the fitted box is no multiple of it
+        ASSERT_TRUE(Press(kOnRight));
+        Frame(kOnRight, true);
+        Frame(kOnRight, false);
+
+        EXPECT_EQ(Width(), 0.0f);
+        EXPECT_EQ(_phases.back(), ColliderEditPhase::Cancel);
+    }
+
     TEST_F(ViewportColliderGizmosTest, AnotherToolOrEscapeEndsADragAndGivesTheSizeBack) {
         ASSERT_TRUE(Press(kOnRight));
         Frame(kDragged, true);

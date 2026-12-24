@@ -77,6 +77,7 @@ namespace BECore {
         ColliderEditSession _session;
         RopeEditSession _ropeSession;
         SceneNode* _dragNode = nullptr;  // of the drag; dereferenced only after its session found it in the tree
+        ViewportDragLatch _latch;        // of the drag: no size is written before the pointer moves
         Vector<ShownCollider> _shown;    // of this frame
         Vector<ShownRopePin> _pins;      // of this frame
         String _pathBuffer;

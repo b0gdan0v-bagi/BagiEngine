@@ -518,10 +518,20 @@ namespace BECore {
                 // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node and collider gizmos, which stay out of a
                 // drag of theirs and of a pointer over one of them
                 const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
-                const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered});
+                // A finger pans and taps: it drags no node by its body and owes no click (directPointer)
+                const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered, !touchPointer});
                 const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
-                const ViewportGizmoContext gizmoContext{
-                    activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings(), _uiGizmos.ShowsReason() ? 1 : 0};
+                const Vec2 pointerTarget = frame.ToTarget(io.MousePos);
+                const ViewportGizmoContext gizmoContext{.scene = activeScene,
+                                                        .selection = {_liveSelection.data(), _liveSelection.size()},
+                                                        .frame = &frame,
+                                                        .editMode = editing,
+                                                        .enabled = nodeGizmoFree,
+                                                        .hovered = imageHovered,
+                                                        .settings = toolbar.GetGizmoSettings(),
+                                                        .noticeRow = _uiGizmos.ShowsReason() ? 1 : 0,
+                                                        .directPointer = !touchPointer,
+                                                        .repeat = RepeatsLastClick(pointerTarget, frame.scale)};
                 const bool nodeTookPress = _gizmos.Update(gizmoContext);
                 const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
                 gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
@@ -531,6 +541,11 @@ namespace BECore {
 
             // Hand the mouse to the scene with target-pixel coordinates, so it can map them to scene units (Scene::ScreenToSceneX/Y) with the fit of its last draw
             ForwardMouse(frame, inputMode, oneOffModifier, imageHovered, panTookPress || gizmoTookPress || documentMode, touchPointer, touch.tap);
+            // A press a gizmo had taken and that never moved is a click after all
+            const Optional<Vec2> uiStillClick = _uiGizmos.GetStillClick();
+            if (const Optional<Vec2> still = uiStillClick ? uiStillClick : _gizmos.GetStillClick()) {
+                SendEditClick(ViewportEditClickEvent(still->x, still->y, ImGuiMouseButton_Left), frame.scale);
+            }
             DrawGameMarks(frame.imageMin, frame.imageMax);
             DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
             _documentMode.EndBadge();

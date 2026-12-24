@@ -55,6 +55,10 @@ namespace BECore::Tests {
             return mode;
         }
 
+        [[nodiscard]] ViewportGizmoSettings GetGizmoSettings() const override {
+            return gizmo;
+        }
+
         void PublishCamera(float zoomPercent, bool isMoved) override {
             percent = zoomPercent;
             moved = isMoved;
@@ -65,6 +69,7 @@ namespace BECore::Tests {
         }
 
         Optional<Gizmo::Tool> tool;  ///< the last one a key asked for
+        ViewportGizmoSettings gizmo;
         ViewportInputMode mode = ViewportInputMode::Edit;
         float percent = 0.0f;
         bool moved = false;

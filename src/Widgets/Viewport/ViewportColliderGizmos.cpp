@@ -151,7 +151,9 @@ namespace BECore {
                 _session.Abort(context.scene);
                 return false;
             }
-            _session.Update(*context.scene, ScenePointOf(context, io.MousePos), io.KeyShift);
+            if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
+                _session.Update(*context.scene, ScenePointOf(context, io.MousePos), io.KeyShift);
+            }
             if (!io.MouseDown[kLeftButton]) {
                 _session.Finish(*context.scene);
             }
@@ -166,7 +168,9 @@ namespace BECore {
                 _ropeSession.Abort(context.scene);
                 return false;
             }
-            _ropeSession.Update(*context.scene, ScenePointOf(context, io.MousePos));
+            if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
+                _ropeSession.Update(*context.scene, ScenePointOf(context, io.MousePos));
+            }
             if (!io.MouseDown[kLeftButton]) {
                 _ropeSession.Finish(*context.scene);
             }
@@ -212,6 +216,7 @@ namespace BECore {
             return false;
         }
         _dragNode = node;
+        _latch.Press({io.MousePos.x, io.MousePos.y});
         if (pin) {
             return _ropeSession.Begin(*context.scene, *pin->rope, pin->handle.end, point);
         }

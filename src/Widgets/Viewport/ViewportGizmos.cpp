@@ -1,5 +1,6 @@
 #include "ViewportGizmos.h"
 
+#include <BECore/Board/BoardPreview.h>
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Components/RectComponent.h>
@@ -8,7 +9,6 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
-#include <BECore/Scene/ScenePick.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Events/SceneEvents.h>
@@ -516,50 +516,146 @@ namespace BECore {
 
     bool ViewportGizmos::Update(const ViewportGizmoContext& context) {
         _hover = Gizmo::Handle::None;
+        _stillClick.reset();
         if (!context.scene || !context.frame) {
-            _session.Abort(context.scene);
+            AbortDrag(context.scene);
             return false;
         }
-        const ImGuiIO& io = ImGui::GetIO();
-        const Vec2 point = ScenePointOf(context, io.MousePos);
-
         if (_session.IsActive()) {
-            if (!context.editMode || !_session.CanContinue(context.scene) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-                _session.Abort(context.scene);
-                return false;
-            }
-            _session.Update(*context.scene, point, io.KeyCtrl, io.KeyShift);
-            if (!io.MouseDown[kLeftButton]) {
-                _session.Finish(*context.scene);
-            }
-            if (_session.IsActive()) {
-                Draw(context, Gizmo::MakeFrame(_session.Current(), context.settings.space), UnitsPerScreenPixel(context));
-            }
+            StepDrag(context);
             return false;
         }
 
-        if (!context.enabled) {
+        bool tookPress = false;
+        if (context.enabled) {
+            const ImGuiIO& io = ImGui::GetIO();
+            CollectMovable(context.selection, _nodes, _items);
+            if (!_items.empty()) {
+                const Vec2 point = ScenePointOf(context, io.MousePos);
+                const float unitsPerScreenPixel = UnitsPerScreenPixel(context);
+                const Gizmo::Frame gizmoFrame = Gizmo::MakeFrame({_items.data(), _items.size()}, context.settings.space);
+                if (context.hovered) {
+                    _hover = Gizmo::HitTest(gizmoFrame, context.settings.tool, point, unitsPerScreenPixel);
+                }
+                Draw(context, gizmoFrame, unitsPerScreenPixel);
+
+                if (_hover != Gizmo::Handle::None && ImGui::IsMouseClicked(kLeftButton)) {
+                    if (!_session.Begin(*context.scene, {_nodes.data(), _nodes.size()}, {_items.data(), _items.size()}, context.settings.tool, context.settings.space, _hover, point,
+                                        context.settings.snap)) {
+                        return false;
+                    }
+                    // The handles sit where the click before was, so a press on one that never moves is still that click again
+                    const bool owesClick = context.directPointer && context.repeat && !io.KeyCtrl && !io.KeyShift;
+                    _press = Press{.scene = context.scene, .owesClick = owesClick, .target = context.frame->ToTarget(io.MousePos)};
+                    _latch.Press({io.MousePos.x, io.MousePos.y});
+                    return true;
+                }
+            }
+            tookPress = PressBody(context);
+        }
+        StepPress(context);
+        return tookPress;
+    }
+
+    bool ViewportGizmos::PressBody(const ViewportGizmoContext& context) {
+        const ImGuiIO& io = ImGui::GetIO();
+        if (!context.directPointer || !context.hovered || context.settings.tool != Gizmo::Tool::Translate || io.KeyCtrl || io.KeyShift || !ImGui::IsMouseClicked(kLeftButton)) {
             return false;
         }
-        CollectMovable(context.selection, _nodes, _items);
-        if (_items.empty()) {
+        const Vec2 target = context.frame->ToTarget(io.MousePos);
+        const auto [grabbed, onSelection] = FindGrabbed(context, target);
+        if (grabbed == nullptr) {
             return false;
         }
+        _press = Press{.scene = context.scene, .node = grabbed->GetRuntimeId(), .owesClick = onSelection, .target = target, .point = ScenePointOf(context, io.MousePos), .settings = context.settings};
+        _latch.Press({io.MousePos.x, io.MousePos.y});
+        return onSelection;
+    }
 
-        const float unitsPerScreenPixel = UnitsPerScreenPixel(context);
-        const Gizmo::Frame gizmoFrame = Gizmo::MakeFrame({_items.data(), _items.size()}, context.settings.space);
-        if (context.hovered) {
-            _hover = Gizmo::HitTest(gizmoFrame, context.settings.tool, point, unitsPerScreenPixel);
+    Pair<const SceneNode*, bool> ViewportGizmos::FindGrabbed(const ViewportGizmoContext& context, Vec2 press) {
+        ScenePick::PickStack(*context.scene, press.x, press.y, _hits);
+        // A preview item stands for its zone, as for a click
+        for (ScenePick::Hit& hit : _hits) {
+            if (SceneNode* const zone = FindPreviewZoneNode(*hit.node)) {
+                hit = {.node = zone};
+            }
         }
-        Draw(context, gizmoFrame, unitsPerScreenPixel);
+        const auto canDrag = [](const ScenePick::Hit& hit) { return hit.element == nullptr && IsMovable(*hit.node); };
+        // A node that a repeated click reached lies under others: it is what is dragged, not the one over it
+        if (context.repeat && !context.selection.empty()) {
+            const SceneNode* const primary = context.selection.back();
+            const auto found = eastl::find_if(_hits.begin(), _hits.end(), [primary](const ScenePick::Hit& hit) { return hit.node == primary; });
+            if (found != _hits.end() && canDrag(*found)) {
+                return {primary, true};
+            }
+        }
+        if (_hits.empty() || !canDrag(_hits.front())) {
+            return {nullptr, false};
+        }
+        const SceneNode* const top = _hits.front().node;
+        return {top, eastl::find(context.selection.begin(), context.selection.end(), top) != context.selection.end()};
+    }
 
-        if (_hover != Gizmo::Handle::None && ImGui::IsMouseClicked(kLeftButton)) {
-            return _session.Begin(*context.scene, {_nodes.data(), _nodes.size()}, {_items.data(), _items.size()}, context.settings.tool, context.settings.space, _hover, point, context.settings.snap);
+    void ViewportGizmos::StepPress(const ViewportGizmoContext& context) {
+        if (!_press) {
+            return;
         }
-        return false;
+        // No drag is going, so one that began from this press was called off and owes nothing
+        if (_press->node == 0) {
+            _press.reset();
+            return;
+        }
+        if (!context.editMode || context.scene != _press->scene || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            _press.reset();
+            return;
+        }
+        // The button and not the image's ActiveId, which the Scene Editor takes away when a pick gives it the focus
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool moved = _latch.Follow({io.MousePos.x, io.MousePos.y});
+        const uint64_t id = _press->node;
+        if (moved && eastl::any_of(context.selection.begin(), context.selection.end(), [id](const SceneNode* node) { return node->GetRuntimeId() == id; })) {
+            CollectMovable(context.selection, _nodes, _items);
+            if (_session.Begin(*context.scene, {_nodes.data(), _nodes.size()}, {_items.data(), _items.size()}, Gizmo::Tool::Translate, _press->settings.space, Gizmo::Handle::Free, _press->point,
+                               _press->settings.snap)) {
+                _press->node = 0;  // the drag is the session's now
+                StepDrag(context);
+            } else {
+                _press.reset();
+            }
+            return;
+        }
+        if (!io.MouseDown[kLeftButton]) {
+            if (!moved && _press->owesClick) {
+                _stillClick = _press->target;
+            }
+            _press.reset();
+        }
+    }
+
+    void ViewportGizmos::StepDrag(const ViewportGizmoContext& context) {
+        const ImGuiIO& io = ImGui::GetIO();
+        if (!context.editMode || !_session.CanContinue(context.scene) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            AbortDrag(context.scene);
+            return;
+        }
+        if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
+            _session.Update(*context.scene, ScenePointOf(context, io.MousePos), io.KeyCtrl, io.KeyShift);
+        }
+        if (!io.MouseDown[kLeftButton]) {
+            if (!_latch.IsOpen() && _press && _press->owesClick) {
+                _stillClick = _press->target;
+            }
+            _press.reset();
+            _session.Finish(*context.scene);
+        }
+        if (_session.IsActive()) {
+            Draw(context, Gizmo::MakeFrame(_session.Current(), context.settings.space), UnitsPerScreenPixel(context));
+        }
     }
 
     void ViewportGizmos::AbortDrag(Scene* activeScene) {
+        _press.reset();
+        _stillClick.reset();
         _session.Abort(activeScene);
     }
 

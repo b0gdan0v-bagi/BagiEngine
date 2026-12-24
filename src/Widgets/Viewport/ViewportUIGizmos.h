@@ -144,9 +144,10 @@ namespace BECore {
         Scene* scene = nullptr;              ///< the active scene
         const SceneNode* primary = nullptr;  ///< the primary selected node of the scene editor, compared only
         const ViewportFrame* frame = nullptr;
-        bool editMode = false;  ///< the input mode is Edit: handles are drawn and a drag in progress ends cleanly when it is not
-        bool enabled = false;   ///< the Edit target owns the pointer, no pan and no node gizmo drag is going: a press may grab
-        bool hovered = false;   ///< the pointer is over the image
+        bool editMode = false;       ///< the input mode is Edit: handles are drawn and a drag in progress ends cleanly when it is not
+        bool enabled = false;        ///< the Edit target owns the pointer, no pan and no node gizmo drag is going: a press may grab
+        bool hovered = false;        ///< the pointer is over the image
+        bool directPointer = false;  ///< a mouse or a pen: a press on the body that did not move is a click after all
     };
 
     /// The element selected in the "UI elements" section, found alive in the active scene
@@ -162,6 +163,8 @@ namespace BECore {
 
     /**
      * @brief The handles and the anchor widget of the selected canvas element over the viewport, and the drag that moves, resizes or re-anchors it. An element that takes no drag is only outlined.
+     *
+     * A drag writes nothing before the pointer has moved (ViewportDragLatch), and a press on the body that never did is owed as a click (GetStillClick()).
      *
      * The maths are UIElementDrag, the writes and the events UIElementEditSession; this is the ImGui layer. The element comes from UIElementSelectedEvent (raw pointers, compared and looked up
      * in the tree of the active scene every frame, never dereferenced before they are found) and must be the primary selection. Update() runs before the node gizmo, which is
@@ -184,6 +187,11 @@ namespace BECore {
             return _session.IsActive();
         }
 
+        /// The click that the last Update() owes: where, in target pixels, a press on the body was let go without moving
+        [[nodiscard]] Optional<Vec2> GetStillClick() const {
+            return _stillClick;
+        }
+
         /// The last Update() drew the line that says why the element takes no drag
         [[nodiscard]] bool ShowsReason() const {
             return _showsReason;
@@ -204,6 +212,9 @@ namespace BECore {
         const SceneNode* _node = nullptr;     // compared, then found in the tree of the active scene
         const UIElement* _element = nullptr;  // compared, then found in the canvas of the node
         UIElementEditSession _session;
+        ViewportDragLatch _latch;   // of the press that began the session
+        Optional<Vec2> _bodyPress;  // target pixels, set for a press on the body that would be a click if it never moved
+        Optional<Vec2> _stillClick;
         bool _overHandle = false;
         bool _showsReason = false;
     };

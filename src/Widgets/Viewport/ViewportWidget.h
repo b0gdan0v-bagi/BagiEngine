@@ -59,7 +59,8 @@ namespace BECore {
     // The image is covered by an InvisibleButton (an item with an id: a press on it is always seen and never moves the
     // window) and its mouse is the game's input as the window's (ViewportPointer). The input mode (ViewportInputMode) says
     // whether a press goes to the game (Play) or to the editor as ViewportEditClickEvent (Edit); Alt flips it for one click. A plain click at the spot of the one before is
-    // marked as a repeat, by which the editor reaches the node below.
+    // marked as a repeat, by which the editor reaches the node below. Under Move a mouse or a pen drags a node by its body (ViewportGizmos): a press on the selection, a handle or
+    // an element's body is then a click only at the release, when it never moved.
     // Selected nodes (SceneSelectionChangedEvent) are outlined over the image, the primary in the accent colour. In Edit the
     // image has an editor camera (ViewportCamera), a drag on empty ground draws a rubber band, and the gizmo
     // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands. The bare keys are
@@ -72,7 +73,7 @@ namespace BECore {
     // While the scenes are edited the item boards of the active scene stand in their preview (SyncBoardPreviews, synced before the scene pass and ended with the
     // editing or with the widget), and a selected board or zone node has its zones and slots outlined (ViewportZoneGizmos), a selected emitter its area, cone and reach (DrawEmitterOutlines).
     // Under a finger (Edit input mode, the Edit target owns the pointer) one finger pans the camera, two pinch it, and a tap is the edit click, sent at the release so a pan that starts on a
-    // node selects nothing (ViewportTouchCamera; the second finger's place is from SDL's events, ViewportFingers). A mouse is unchanged: its edit click is at the press.
+    // node selects nothing (ViewportTouchCamera; the second finger's place is from SDL's events, ViewportFingers). The edit click of a mouse is at the press, unless a gizmo holds it back.
     // While an app document with a tool is open and the input mode is Edit, the Viewport is the document's (ViewportDocumentMode): the tool gets the pointer and draws in the pass, after the
     // scenes; no gizmo, rubber band, edit click, selection outline or content drop; F resets the camera; one finger is the tool's and two are the camera's; the window's focus and the tool's
     // presses make the document the undo target; a badge in the bottom-left corner closes it.

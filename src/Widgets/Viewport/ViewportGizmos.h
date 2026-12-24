@@ -2,11 +2,13 @@
 
 #include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Scene/ScenePick.h>
 #include <BECore/Types/Types.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/Viewport/GizmoDrag.h>
 #include <Widgets/Viewport/ViewportCamera.h>
 #include <Widgets/Viewport/ViewportEvents.h>
+#include <Widgets/Viewport/ViewportInput.h>
 #include <Widgets/Viewport/ViewportToolbarState.h>
 #include <imgui.h>
 
@@ -126,6 +128,8 @@ namespace BECore {
         bool hovered = false;            ///< the pointer is over the image
         ViewportGizmoSettings settings;  ///< the tool, the space and the snap the toolbar holds this frame
         int noticeRow = 0;               ///< the lines DrawViewportNotice already drew in this frame
+        bool directPointer = false;      ///< a mouse or a pen, not a finger: a press may drag a node by its body, and one that did not move may still be a click
+        bool repeat = false;             ///< a plain click at the pointer would repeat the one before (ViewportEditClickEvent::repeat)
     };
 
     /// The scene point under the screen position @p screen
@@ -209,7 +213,13 @@ namespace BECore {
      *
      * The maths are Gizmo::GizmoDrag and GizmoGeometry, the writes and the events are GizmoEditSession; this is the ImGui layer: it hit-tests, draws, starts a drag on a press and
      * ends it at the release, on Esc, or when the session cannot go on (another scene, a node that is gone, the input mode left Edit, AbortDrag()). It holds no choice: the tool,
-     * the space and the snap belong to the toolbar's model (`IViewportToolbar`), which draws their buttons; a drag takes the snap at its press.
+     * the space and the snap belong to the toolbar's model (`IViewportToolbar`), which draws their buttons; a drag takes the snap at its press. No drag writes before the pointer
+     * has moved (ViewportDragLatch).
+     *
+     * **The body drag** (Translate, a mouse or a pen, no Ctrl or Shift, no handle under the pointer). A press on the selection, meaning that the topmost node under it is selected or
+     * that it repeats the click before and the primary lies under it, is taken: moving drags the selection as the Free handle does, and a release that never moved is the click after
+     * all (GetStillClick()). A press on another node is not taken, so it selects that node at once; moving drags it once the selection holds it. A canvas element, a locked node and
+     * a node without a transform are pressed as if there were no body drag.
      */
     class ViewportGizmos {
     public:
@@ -226,13 +236,40 @@ namespace BECore {
             return _session.IsActive();
         }
 
+        /// The click that the last Update() owes: where, in target pixels, a press it had taken was let go without moving
+        [[nodiscard]] Optional<Vec2> GetStillClick() const {
+            return _stillClick;
+        }
+
     private:
+        /// What is kept of a held left press, from the press to its release
+        struct Press {
+            const Scene* scene = nullptr;    ///< compared only
+            uint64_t node = 0;               ///< the runtime id of the node whose body drag waits; 0 once a drag is the session's, as for a press on a handle
+            bool owesClick = false;          ///< the press was kept from the click: one that never moves is sent as it at the release
+            Vec2 target;                     ///< target pixels, where the click is
+            Vec2 point;                      ///< scene units, where the body drag starts
+            ViewportGizmoSettings settings;  ///< of the press, for the body drag
+        };
+
+        /// Keeps the press, when it is one on a node's body that may drag it. @return true when it is taken: it is no edit click
+        bool PressBody(const ViewportGizmoContext& context);
+        /// The node a body drag would hold under @p press, and whether its press is on the selection
+        [[nodiscard]] Pair<const SceneNode*, bool> FindGrabbed(const ViewportGizmoContext& context, Vec2 press);
+        /// Starts the body drag once the pointer has moved and the pressed node is selected, and lets a press go that ended without one
+        void StepPress(const ViewportGizmoContext& context);
+        /// The frames of a drag after its press: the writes, the release and the ways it is called off
+        void StepDrag(const ViewportGizmoContext& context);
         void Draw(const ViewportGizmoContext& context, const Gizmo::Frame& gizmoFrame, float unitsPerScreenPixel) const;
 
         GizmoEditSession _session;
         Gizmo::Handle _hover = Gizmo::Handle::None;
         Vector<SceneNode*> _nodes;  // the movable selected nodes of the last hit test
         Vector<Gizmo::Item> _items;
+        Vector<ScenePick::Hit> _hits;  // what lies under a body press, kept for its capacity
+        Optional<Press> _press;
+        ViewportDragLatch _latch;  // of the press
+        Optional<Vec2> _stillClick;
     };
 
     /// The rubber band: a left drag that began on empty ground of the image ends in a ViewportBoxSelectEvent. The press itself already went out as an edit click (it cleared the selection), so a drag

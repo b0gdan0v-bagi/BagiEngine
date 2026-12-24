@@ -247,12 +247,15 @@ namespace BECore {
     }
 
     void ViewportUIGizmos::AbortDrag(Scene* activeScene) {
+        _bodyPress.reset();
+        _stillClick.reset();
         _session.Abort(activeScene);
     }
 
     bool ViewportUIGizmos::Update(const ViewportUIGizmoContext& context) {
         _overHandle = false;
         _showsReason = false;
+        _stillClick.reset();
         if (!context.frame) {
             return false;
         }
@@ -262,14 +265,20 @@ namespace BECore {
 
         if (_session.IsActive()) {
             if (!_session.CanContinue(context.scene, context.editMode) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-                _session.Abort(context.scene);
+                AbortDrag(context.scene);
                 return false;
             }
             UICanvasComponent& canvas = *_session.GetCanvas();
             const float unitsPerOutputPixel = canvas.GetLayout().GetResolved().scale;
             const float threshold = unitsPerOutputPixel > 0.0f ? kSnapThresholdScreen / (frame.scale * unitsPerOutputPixel) : 0.0f;
-            _session.Update({pointer, io.KeyShift, !io.KeyCtrl, threshold});
+            if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
+                _session.Update({pointer, io.KeyShift, !io.KeyCtrl, threshold});
+            }
             if (!io.MouseDown[kLeftButton]) {
+                if (!_latch.IsOpen()) {
+                    _stillClick = _bodyPress;
+                }
+                _bodyPress.reset();
                 _session.Finish();
             }
             if (_session.IsActive()) {
@@ -338,13 +347,14 @@ namespace BECore {
                 grab.handle = UIDragHandle::Body;
             }
         }
-        if (grab.corner) {
-            return _session.BeginAnchor(*context.scene, *node, *canvas, *element, *grab.corner);
+        const bool began = grab.corner                         ? _session.BeginAnchor(*context.scene, *node, *canvas, *element, *grab.corner)
+                           : grab.handle != UIDragHandle::None ? _session.BeginHandle(*context.scene, *node, *canvas, *element, grab.handle, pointer)
+                                                               : false;
+        if (began) {
+            _latch.Press({io.MousePos.x, io.MousePos.y});
+            _bodyPress = context.directPointer && grab.handle == UIDragHandle::Body ? Optional<Vec2>(pointer) : Optional<Vec2>();
         }
-        if (grab.handle != UIDragHandle::None) {
-            return _session.BeginHandle(*context.scene, *node, *canvas, *element, grab.handle, pointer);
-        }
-        return false;
+        return began;
     }
 
     void ViewportUIGizmos::DrawOutline(const ViewportFrame& frame, const UICanvasComponent& canvas, const UIElement& element) const {
