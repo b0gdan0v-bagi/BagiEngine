@@ -112,7 +112,7 @@ def test_the_ranges_are_the_seeds_played_with_judged_and_unjudged_ones_joined_ap
 def test_the_pack_of_a_run_of_cases_holds_its_journal_and_takes_no_seed(sweeping):
     folder = played_run(sweeping, sweep_task())
     pack = arena_pack.pack(folder)
-    assert sorted(contents(pack)) == FULL
+    assert sorted(contents(pack)) == sorted(FULL + ["cases.csv"])
     assert unpacked(pack, "journal.jsonl") == (folder / "journal.jsonl").read_bytes()
     assert json.loads((pack / "seed_ranges.json").read_bytes()) == {"ranges": []}
 

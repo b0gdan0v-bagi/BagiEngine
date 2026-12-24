@@ -102,7 +102,7 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`, executed by **on
 
 **After it is made a run reads nothing of the checkout**, so no branch switch, rebuild or edit reaches it, and seeds the game adds to its list afterwards do not hold against it. It works on copies, the runner's own included (with `tools/alltests/alltests_host.py`). A copy that changed or went fails the run, so a program writes nothing into its own files.
 
-**The result pack** (`arena_pack.py`): nothing reads its seed ranges back; the game's file in git stays the only seed list the PCs share. A run of cases takes no seed, so the ranges of its pack are empty.
+**The result pack** (`arena_pack.py`): nothing reads its seed ranges back; the game's file in git stays the only seed list the PCs share. A run of cases takes no seed, so the ranges of its pack are empty; it holds `cases.csv` instead ("Export and rerun").
 
 **The journal** answers a portion it holds: of seeds, or of a case (its name and params). Bytes after the last line end are a line that was being written when the run ended: they are cut off and that portion is played again. A broken whole line is an error, never skipped.
 
@@ -111,6 +111,16 @@ A run is a folder `<home>/<game>/<task>-<yyyymmdd-hhmmss>[-n]`, executed by **on
 **A report is a function of the task, the scale and the cells:** no time, duration, thread count, run id or path, so an interrupted run ends with the bytes of an uninterrupted one.
 
 **Scale** `0 < s <= 1`. Below 1 the run is a rehearsal on fewer seeds, `scaleShift` above the declared ones: nothing is checked against the register or written to it, and a portion below `scaleShift` fails the run. A rehearsal of cases plays fewer of them, spread evenly over the task's order.
+
+## Export and rerun
+
+For a run of any kind that plays cases; neither is a call of "Contract 1". Both read the run alone and write nothing into its journal, report or register, so a run may be in any state.
+
+`export <run>` writes `<run>/cases.csv` and prints its path: a row per played case and participant in the journal's order. Columns: `case`, `player`, the params, the metrics (both in the order first seen), `commit`, `engine_commit`, `dirty`, `program_sha256` (of the run's copy of the program), `command`, `rerun`. A param or metric whose name is a column already is `param:<name>` or `metric:<name>`; a value that is not there is empty.
+
+`command` is the program's own line for that case, without the runner: run it from the run's `files` folder. It asks for 1 thread (a case has one answer whatever the threads) and holds no path of the PC, so the CSV of a result pack can be taken elsewhere. It is empty when the run's copy of the adapter cannot tell it. `rerun` is the runner's line for the same.
+
+`rerun <run> <case>` plays that case from the run's copies and compares each participant's values with the journal's; a difference is a result, not an error. A case the journal does not hold (the one that failed the run) is played with the task's `players`, so a kind of a game's own without them cannot.
 
 ## The worker
 
