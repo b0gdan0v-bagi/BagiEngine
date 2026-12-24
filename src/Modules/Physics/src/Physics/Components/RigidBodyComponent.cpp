@@ -8,6 +8,7 @@
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
+#include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <Physics/PhysicsWorld3D.h>
 
@@ -23,6 +24,7 @@ namespace BECore {
     }
 
     void RigidBodyComponent::OnDetached() {
+        _pushes.reset();
         if (_world != nullptr) {
             _world->RemoveBody(*this, {});
             _world = nullptr;
@@ -34,6 +36,7 @@ namespace BECore {
     }
 
     void RigidBodyComponent::OnPropertyWritten(StringView field) {
+        _pushRefused = false;
         if (_world != nullptr) {
             _world->ApplyField(*this, field, {});
         }
@@ -129,6 +132,47 @@ namespace BECore {
         if (_world3D != nullptr) {
             _world3D->ApplyAngularVelocity(*this, {});
         }
+    }
+
+    void RigidBodyComponent::AddForce(const Vec3& force) {
+        // Held over the paused passes it would launch the body on resume
+        if (!PhysicsSimulation::GetInstance().IsPaused()) {
+            Push(&RigidBodyPushes::force, force, "a force");
+        }
+    }
+
+    void RigidBodyComponent::AddImpulse(const Vec3& impulse) {
+        Push(&RigidBodyPushes::impulse, impulse, "an impulse");
+    }
+
+    void RigidBodyComponent::AddTorque(const Vec3& torque) {
+        if (!PhysicsSimulation::GetInstance().IsPaused()) {
+            Push(&RigidBodyPushes::torque, torque, "a torque");
+        }
+    }
+
+    void RigidBodyComponent::Push(Vec3 RigidBodyPushes::* part, const Vec3& value, StringView what) {
+        // Out of the live tree no world takes it
+        if (_world == nullptr) {
+            return;
+        }
+        if (!IsUsablePush(value)) {
+            if (!_pushRefused) {
+                _pushRefused = true;
+                LOG_ERROR("Physics: {} on the node '{}' is not a number: it is ignored", what, PhysicsNodePath(GetNode()));
+            }
+            return;
+        }
+        // A push of nothing is none: it wakes no body
+        if (value == Vec3{}) {
+            return;
+        }
+        if (!_pushes) {
+            _pushes.emplace();
+        }
+        Vec3& sum = (*_pushes).*part;
+        constexpr float kMost = PhysicsLimits::kMaxPush;
+        sum = {eastl::clamp(sum.x + value.x, -kMost, kMost), eastl::clamp(sum.y + value.y, -kMost, kMost), eastl::clamp(sum.z + value.z, -kMost, kMost)};
     }
 
     void RigidBodyComponent::SetSleepAllowed(bool allowed) {

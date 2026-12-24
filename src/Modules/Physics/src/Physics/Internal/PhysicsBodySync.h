@@ -14,6 +14,9 @@ namespace BECore {
     /// Makes, removes, teleports and drives the Box2D bodies of a built world so that they are what their nodes say, ahead of a step of @p deltaTime
     void SyncPhysicsBodies(PhysicsWorld2DState& state, float deltaTime);
 
+    /// Gives the bodies what their components were pushed with, ahead of a step of @p deltaTime, after the shapes, which give a body its mass, are made
+    void PushPhysicsBodies(PhysicsWorld2DState& state, float deltaTime);
+
     /// What a step leaves to do before its result is read: driven bodies get their own velocity back, and what touches a changed body wakes
     void SettlePhysicsBodies(PhysicsWorld2DState& state);
 

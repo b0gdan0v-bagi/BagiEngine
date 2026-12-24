@@ -18,6 +18,9 @@ namespace BECore {
     /// the body of one left with no shape that no joint names
     void SyncPhysicsBodyShapes3D(PhysicsWorld3DState& state);
 
+    /// Gives the bodies what their components were pushed with, ahead of a step of @p deltaTime, after the bodies of this step are made
+    void PushPhysicsBodies3D(PhysicsWorld3DState& state, float deltaTime);
+
     /// What a step leaves to do before its result is read: driven bodies get their own velocity back, and what touches a changed body wakes
     void SettlePhysicsBodies3D(PhysicsWorld3DState& state);
 

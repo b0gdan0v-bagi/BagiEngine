@@ -4,6 +4,7 @@
 #include <BECore/Memory/Pooled.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Physics/PhysicsVec3.h>
 #include <cstdint>
@@ -29,6 +30,13 @@ namespace BECore {
         bool sleepAllowed = true;
     };
 
+    /// What was pushed at the centre of mass of a body since the last step, in scene units of length
+    struct RigidBodyPushes {
+        Vec3 force;    // kg unit/s^2
+        Vec3 impulse;  // kg unit/s
+        Vec3 torque;   // kg unit^2/s^2
+    };
+
     /**
      * @brief Makes its node a body of the physics world of the scene (PhysicsWorld2DComponent); the colliders of the node, and of those below it
      * down to the next body, are its shapes
@@ -41,6 +49,10 @@ namespace BECore {
      * Velocities are in scene units per second, the angular one in radians per second; a 2D world reads x and y of the first and z of the second,
      * a 3D one all three components of both. A 3D world makes the Jolt body once the node has a collider with a shape, takes it out of the simulation
      * while the component is disabled, and gives a body whose shapes have no density (`density` 0) a mass of 1 kg and no gravity.
+     *
+     * The velocity fields are what was written last; what a body has reached is read by the velocity getters. AddForce(), AddImpulse() and AddTorque()
+     * push at the centre of mass of a dynamic body: they wait in the component for the next step of the world, a 2D one reading x and y of a force
+     * and of an impulse and z of a torque (`Physics/CLAUDE.md`, "A step").
      */
     class RigidBodyComponent : public IComponent {
         BE_CLASS(RigidBodyComponent, ICON = weight, CATEGORY = physics)
@@ -87,14 +99,28 @@ namespace BECore {
         void SetSleepAllowed(bool allowed);
 
         /// The velocity of the body now; the field while there is no body or it is switched off, and a body switched on starts with it
-        [[nodiscard]] Vec3 GetLinearVelocity() const;
+        BE_FUNCTION [[nodiscard]] Vec3 GetLinearVelocity() const;
         /// Writes the field and the body
-        void SetLinearVelocity(const Vec3& velocity);
-        [[nodiscard]] Vec3 GetAngularVelocity() const;
-        void SetAngularVelocity(const Vec3& velocity);
+        BE_FUNCTION void SetLinearVelocity(const Vec3& velocity);
+        BE_FUNCTION [[nodiscard]] Vec3 GetAngularVelocity() const;
+        BE_FUNCTION void SetAngularVelocity(const Vec3& velocity);
 
         /// False without a body, and for one that sleeps
-        [[nodiscard]] bool IsAwake() const;
+        BE_FUNCTION [[nodiscard]] bool IsAwake() const;
+
+        /// Acts for the next step alone, and is dropped while the physics is paused
+        BE_FUNCTION void AddForce(const Vec3& force);
+        /// Changes the velocity at the next step; one given while the physics is paused waits for it
+        BE_FUNCTION void AddImpulse(const Vec3& impulse);
+        /// As AddForce(), about the axes through the centre of mass
+        BE_FUNCTION void AddTorque(const Vec3& torque);
+
+        /// What waits for a step, which the call forgets; for the step of the running world
+        [[nodiscard]] Optional<RigidBodyPushes> TakePushes() {
+            Optional<RigidBodyPushes> pushes = _pushes;
+            _pushes.reset();
+            return pushes;
+        }
 
         [[nodiscard]] RigidBodySettings GetSettings() const {
             return {_bodyType, _linearVelocity, _angularVelocity, _linearDamping, _angularDamping, _gravityScale, _fixedRotation, _bullet, _sleepAllowed};
@@ -106,6 +132,9 @@ namespace BECore {
     private:
         template <typename Record, bool kIn3D>
         friend class PhysicsRecords;
+
+        /// Adds @p value to the @p part of the waiting pushes; @p what names it in the log
+        void Push(Vec3 RigidBodyPushes::* part, const Vec3& value, StringView what);
 
         BE_REFLECT_FIELD RigidBodyType _bodyType = RigidBodyType::Dynamic;
         BE_REFLECT_FIELD PhysicsVec3 _linearVelocity;
@@ -121,6 +150,8 @@ namespace BECore {
         PhysicsWorld3D* _world3D = nullptr;
         uint32_t _physicsRecord = 0;    // its record in _world
         uint32_t _physicsRecord3D = 0;  // and in _world3D
+        Optional<RigidBodyPushes> _pushes;
+        bool _pushRefused = false;  // a push that is no number was logged
     };
 
 }  // namespace BECore

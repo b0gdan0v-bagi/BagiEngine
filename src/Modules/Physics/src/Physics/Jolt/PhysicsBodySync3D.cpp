@@ -322,6 +322,42 @@ namespace BECore {
         }
     }
 
+    void PushPhysicsBodies3D(PhysicsWorld3DState& state, float deltaTime) {
+        const double units = state.built.unitsPerMeter;
+        JPH::BodyInterface& bodies = Bodies(state);
+        for (PhysicsBodyRecord3D& record : state.bodies.GetAll()) {
+            const Optional<RigidBodyPushes> pushes = record.component->TakePushes();
+            if (!pushes || record.body.IsInvalid() || !bodies.IsAdded(record.body)) {
+                continue;
+            }
+            const JPH::Body* const body = FindJoltBody(state, record);
+            if (!body->IsDynamic()) {
+                continue;
+            }
+            const JPH::MotionProperties& motion = *body->GetMotionProperties();
+            const double perImpulse = motion.GetInverseMass();
+            // The easiest axis to turn about bounds what a torque does about any
+            const double perAngularImpulse = motion.GetInverseInertiaDiagonal().ReduceMax();
+            const PhysicsPush force = CheckPush(pushes->force, units, perImpulse * deltaTime, PhysicsLimits::kMaxSpeed);
+            const PhysicsPush impulse = CheckPush(pushes->impulse, units, perImpulse, PhysicsLimits::kMaxSpeed);
+            const PhysicsPush torque = CheckPush(pushes->torque, units * units, perAngularImpulse * deltaTime, PhysicsLimits::kMaxAngularSpeed);
+            if (force.value != Vec3{}) {
+                bodies.AddForce(record.body, ToJolt(force.value), JPH::EActivation::Activate);
+            }
+            if (impulse.value != Vec3{}) {
+                bodies.AddImpulse(record.body, ToJolt(impulse.value));
+            }
+            if (torque.value != Vec3{}) {
+                bodies.AddTorque(record.body, ToJolt(torque.value), JPH::EActivation::Activate);
+            }
+            if ((force.cut || impulse.cut || torque.cut) && !record.reported) {
+                ComponentProblems problems;
+                ReportPushCut(problems);
+                Report(record, problems);
+            }
+        }
+    }
+
     void SettlePhysicsBodies3D(PhysicsWorld3DState& state) {
         JPH::BodyInterface& bodies = Bodies(state);
         for (PhysicsBodyRecord3D& record : state.bodies.GetAll()) {

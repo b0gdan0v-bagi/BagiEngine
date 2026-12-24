@@ -114,6 +114,7 @@ namespace BECore {
         SyncPhysicsBodies(*_state, deltaTime);
         SyncPhysicsColliders(*_state);
         SyncPhysicsJoints(*_state);
+        PushPhysicsBodies(*_state, deltaTime);
         {
             BE_PROFILE_SCOPE("b2World_Step");
             b2World_Step(_state->world, deltaTime, _state->subSteps);
