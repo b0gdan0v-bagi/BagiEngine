@@ -13,7 +13,7 @@ A dump is a file of one moment of a running app, for a person or an agent to ret
 | `AppDump.{h,cpp}` | `CaptureStateDump()` and `LoadStateDump()`: all parts together and the rows of what is not saved |
 | `RngState.{h,cpp}` | `WriteRng()` / `ReadRng()`: a generator in a run state |
 
-Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`, `tests/BECore/StateDumpPlaybackTest.cpp`, `tests/BECore/StateDumpControlTest.{h,cpp}`, `tests/BECore/Physics/StateDumpPhysicsTest.cpp`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
+Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`, `tests/BECore/StateDumpPlaybackTest.cpp`, `tests/BECore/StateDumpScriptTest.cpp`, `tests/BECore/StateDumpControlTest.{h,cpp}`, `tests/BECore/Physics/StateDumpPhysicsTest.cpp`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
 
 ## Control methods
 
@@ -50,6 +50,7 @@ Every loaded scene from its root node down, generated nodes included and those p
 
 - The top-level nodes of the dumped scenes go and the authored ones come from the dump, so components are attached and make their own nodes as at a start.
 - A generated node is **matched**, among the children of one parent, by name, class and ordinal: the node a component has just made takes the dumped values in place, so the pointer its maker holds stays good. One with no match is removed, a dumped one with no match is inserted, and siblings end in the order of the dump.
+- Matching is a work list: each matched node takes its values and components and its components **start** (`StartRunState()`), then what a start made is matched, and only when nothing new appears are the missing nodes inserted, which repeats it for them. The dumped values are then written once more, since a start may write over them.
 - On a matched node a component is written only where its text differs, field by field, with `OnPropertyWritten`; components are added and removed until the node has the dumped ones.
 - Taking over a run state may write fields (a seek of a clip writes its targets), so after the run states the dumped values of the matched nodes are written once more: where the two differ, the field of the dump wins.
 
@@ -57,7 +58,7 @@ Every loaded scene from its root node down, generated nodes included and those p
 
 ## Run state
 
-A component writes it in `SaveRunState()`; the file has it as `<runState><component type=".."/></runState>` under the `<node>`, so the `<components>` elements stay the content form. The contract of the three virtuals is in `Scene/IComponent.h`.
+A component writes it in `SaveRunState()`; the file has it as `<runState><component type=".."/></runState>` under the `<node>`, so the `<components>` elements stay the content form. The contract of the four virtuals is in `Scene/IComponent.h`.
 
 - **Written after every node**, so what a component does while it writes shows in no element of another.
 - **Read on the detached component** (`ReadRunState()`), strictly as a node is, before the live app changes: a run state of a component the node does not have, two of one type, or one the component does not take whole refuses the dump.
@@ -65,6 +66,7 @@ A component writes it in `SaveRunState()`; the file has it as `<runState><compon
 - What a component cannot write it names in `RunStateNotes`: a row of `<unsaved>` with the scene, the node path and the type.
 - **Animation player:** each layer's name, weight and time. The layers are started again, then sought, so no clip event, sound or callback before the time fires; a looping clip resumes to the precision of a `float` time. A weight fade is not held (a row).
 - **Skeleton:** the time of each track, applied when the player exists (the first update at the latest). A cross-fade between two clips in progress is not held: the track goes on in its new clip alone.
+- **Scripts:** whether the instance runs or an error stopped it, what `save` gave (`LuauHost`, `src/LuauHost/CLAUDE.md`, "State as data") and the state of `math.random`. A load calls `start` and then `restore`, outside the budgets of a frame, so what `start` does happens again: sounds, tweens, writes to `bagi.store`, the nodes it spawns (which take the dumped ones). Components of one node may be updated in another order than before. Rows name by script and node: no `save` and `restore`, a `save` that failed, a value left out, a script an error stopped.
 - **Canvas with a `source`:** no run state, only a row: the elements come from the file again.
 - **Physics bodies and characters:** their velocities (`Physics/CLAUDE.md`, "State dump"). The solver state is not held, and the pose is the transform's: free flight in a world of one unit a metre goes on bit for bit, while resting contacts, a spinning 2D body (Box2D's conversion of a turn is approximate) and other units are close, not bit equal.
 

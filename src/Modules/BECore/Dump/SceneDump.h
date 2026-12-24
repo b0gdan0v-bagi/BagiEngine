@@ -51,12 +51,6 @@ namespace BECore {
             Vector<Node> children;           ///< the generated ones too, in the order of the dump
         };
 
-        /// A live node that took the dumped values of @c node
-        struct Matched {
-            IntrusivePtr<SceneNode> live;
-            const Node* node = nullptr;
-        };
-
         struct KeptScene {
             PoolString name;
             Node root;
@@ -69,11 +63,8 @@ namespace BECore {
         static void CopyRunValues(SceneNode& fresh, const Node& node);
         /// Makes the node of @p node with its authored descendants under @p parent; null when the scene refuses it
         [[nodiscard]] static SceneNode* Insert(Scene& scene, SceneNode& parent, const Node& node);
-        /// Gives @p live the dumped values and components, and its subtree the dumped nodes; false when one could not be made
-        [[nodiscard]] static bool Match(Scene& scene, SceneNode& live, const Node& node, Vector<Matched>& matched);
-        static void MatchComponents(SceneNode& live, const Node& node);
-        /// True when a component of @p live took over a run state
-        [[nodiscard]] static bool ApplyRunStates(SceneNode& live, const Node& node);
+        /// The pairing of dumped and live nodes of one Apply()
+        class Matching;
 
         Vector<KeptScene> _scenes;
         PoolString _activeScene;

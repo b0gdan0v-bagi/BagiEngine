@@ -19,7 +19,7 @@ All are optional.
 - `start()`: at the first update of a playing scene. Nothing runs when a script is attached, so editing runs no script.
 - `fixedUpdate(dt)`, then `update(dt)`: every frame after that, `dt` in seconds. Not while the component is disabled or its scene inactive. Which of the two the class has is asked once, after `start`.
 - `stop()`: when a started instance leaves (the component is detached, `script` is written). It must not add, remove or move nodes: `spawn`, `clone` and `remove` are refused in it (`not_callable`). Quitting calls no `stop`.
-- `save()` and `restore(state)`: keep state when the file is changed while it runs. The old instance's `save` gives a table, the new one gets it in `restore` after its `start`. Without both, or when `save` gives `nil`, the new code just starts. They serve a reload only: what must outlive the program goes into `bagi.store` (recipe "Save a best score and settings").
+- `save()` and `restore(state)`: keep state when the file is changed while it runs, and over `state_dump` / `state_load`. The old instance's `save` gives a table, the new one gets it in `restore` after its `start`. Without both, or when `save` gives `nil`, it just starts. A dump takes plain data only, and its `save` may not spawn or remove. To outlive the program use `bagi.store` (recipe "Save a best score and settings").
 
 ## Its own node and others
 <!-- keywords: script node, self, self:find, other node, component field -->

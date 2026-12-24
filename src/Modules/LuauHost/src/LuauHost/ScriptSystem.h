@@ -111,8 +111,12 @@ namespace BECore {
         [[nodiscard]] std::expected<void, String> Call(ScriptHook hook);
         [[nodiscard]] std::expected<void, String> Call(ScriptHook hook, double argument);
         [[nodiscard]] std::expected<void, String> Call(ScriptHook hook, const LuauRef& argument);
-        /// The first result of the method, empty for `nil`
-        [[nodiscard]] std::expected<LuauRef, String> CallForValue(ScriptHook hook);
+        /// The first result of the method, empty for `nil`. With @p sealed the script may not edit the tree from it, as in `stop`
+        [[nodiscard]] std::expected<LuauRef, String> CallForValue(ScriptHook hook, bool sealed = false);
+
+        [[nodiscard]] ScriptRuntime& GetRuntime() const {
+            return *_runtime;
+        }
 
         /// Calls a handler of `self:on` with the instance and the fields of the event
         [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const EventView& event);
@@ -208,6 +212,7 @@ namespace BECore {
         friend class ScriptCallScope;
         friend class ScriptClass;
         friend class ScriptInstance;
+        friend class ScriptLoadScope;
 
         struct Followed {
             ScriptHandle handle;
@@ -222,7 +227,9 @@ namespace BECore {
         /// The one handle of @p component
         [[nodiscard]] std::expected<ScriptHandle, ScriptError> HandleOf(IComponent& component);
         void PruneHandles();
-        /// `not_callable` while a `stop` hook runs, which is inside a removal, and for the code of an instance that has ended
+        /// The budget a method call of @p hook counts against
+        [[nodiscard]] LuauAllowance AllowanceOf(ScriptHook hook) const;
+        /// `not_callable` while a `stop` hook runs, which is inside a removal, while a state dump calls `save`, and for the code of an instance that has ended
         [[nodiscard]] std::expected<void, ScriptError> CheckMayEditTree() const;
         /// What `spawn` and `clone` check before they look at their arguments: the scene of @p instance, with the call counted
         [[nodiscard]] std::expected<Scene*, ScriptError> BeginSpawn(uint32_t instance, Optional<StringView> name);
@@ -245,13 +252,33 @@ namespace BECore {
         ScriptSpawner _spawner;
         /// The instance whose hook or handler runs, the innermost one; null between calls
         const ScriptInstance* _current = nullptr;
-        /// The `stop` hooks on the stack
-        uint32_t _stopping = 0;
+        /// The calls on the stack whose code may not edit the tree: a `stop`, and a `save` of a state dump
+        uint32_t _sealed = 0;
+        /// The ScriptLoadScope objects alive
+        uint32_t _loading = 0;
         uint32_t _lastInstance = 0;
         /// The frame whose spent budget was last warned of
         uint64_t _warnedFrame = 0;
         /// The names of the last node path, kept so that `find` allocates nothing
         String _segment;
+    };
+
+    /// While one lives, the runtime is starting scripts for a load of a state dump: many start in one frame, so neither budget of a frame counts them
+    class ScriptLoadScope {
+    public:
+        explicit ScriptLoadScope(ScriptRuntime& runtime) : _runtime(runtime) {
+            ++_runtime._loading;
+        }
+
+        ~ScriptLoadScope() {
+            --_runtime._loading;
+        }
+
+        ScriptLoadScope(const ScriptLoadScope&) = delete;
+        ScriptLoadScope& operator=(const ScriptLoadScope&) = delete;
+
+    private:
+        ScriptRuntime& _runtime;
     };
 
     /// The scripts of one scene

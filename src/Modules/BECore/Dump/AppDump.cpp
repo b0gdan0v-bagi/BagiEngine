@@ -24,8 +24,7 @@ namespace BECore {
             {"physics solver state",
              "a load makes the bodies anew: touching pairs begin again, so their contact actions are sent again, sleep and joint zero angles start over, ropes are laid anew and a character "
              "finds its ground again"},
-            {"script state", "scripts start again, and what `start` spawns is made a second time"},
-            {"script globals and bagi.store", "a dump holds nodes, not what a script or the store keeps"},
+            {"script globals and bagi.store", "a dump holds nodes and what `save` gives, so these stay as they are at the load"},
             {"component state outside reflected fields",
              "a component keeps only what it saves beside its reflected fields, so particles start over, and nodes it makes after it is attached are made a second "
              "time unless it takes them back"},

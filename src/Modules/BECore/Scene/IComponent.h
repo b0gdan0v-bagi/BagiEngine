@@ -115,6 +115,15 @@ namespace BECore {
         }
 
         /**
+         * @brief Starts again on the live component what @p dumped, of the same class, read as running
+         *
+         * Called once its node holds the dumped values and before the generated nodes below that node are matched, so a node made here
+         * takes the place of a dumped one. Only with a run state in the dump, and before ApplyRunState(). It may edit the tree as the
+         * component may in a playing scene.
+         */
+        virtual void StartRunState(const IComponent& /*dumped*/) {}
+
+        /**
          * @brief Takes over on the live component what @p dumped, of the same class, read; once every node of every dumped scene stands, in tree order
          *
          * Called only when the dump holds a run state of the component: one that has to learn that there is nothing writes it so.

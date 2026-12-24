@@ -452,7 +452,75 @@ namespace BECore {
         return scene.InsertNode(eastl::move(fresh), &parent) ? inserted : nullptr;
     }
 
-    void SceneDump::MatchComponents(SceneNode& live, const Node& node) {
+    /**
+     * @brief Gives the nodes of the dumped scenes their live ones, as a work list: what a component makes when it starts has to be there before
+     * the nodes that are still missing are inserted
+     */
+    class SceneDump::Matching {
+    public:
+        /// The root of @p scene stands for @p root
+        void AddScene(Scene& scene, const Node& root) {
+            _roots.push_back(Add(scene, scene.GetRootNode(), root));
+        }
+
+        /// Matches, starts and inserts until each dumped node has a live one; false when one is not there
+        bool Run();
+
+        /// After Run(): the dumped values again where a start changed them, the nodes the dump does not hold gone, the siblings in its order
+        void Settle();
+
+        /// After Settle(): the run states, and the dumped values once more
+        void ApplyRunStates();
+
+    private:
+        static constexpr size_t kUnmatched = std::numeric_limits<size_t>::max();
+        /// A dumped node the scene refused
+        static constexpr size_t kRefused = kUnmatched - 1;
+
+        /// A live node that stands for @c node
+        struct Matched {
+            Scene* scene = nullptr;
+            IntrusivePtr<SceneNode> live;
+            const Node* node = nullptr;
+            /// Per child of @c node, the place in `_matched` of the one that stands for it, else kUnmatched or kRefused
+            Vector<size_t> children;
+        };
+
+        /// False once a component took the node out, or asked for that
+        static bool IsThere(const SceneNode& node) {
+            return node.TryGetScene() != nullptr && !node.IsPendingRemoval();
+        }
+
+        static void MatchComponents(SceneNode& live, const Node& node);
+        /// Calls @p call for each component of @p live that has a run state in @p node; true when there was one
+        static bool ForEachRunState(SceneNode& live, const Node& node, FunctionRef<void(IComponent& live, const IComponent& dumped)> call);
+
+        size_t Add(Scene& scene, SceneNode& live, const Node& node);
+        /// Gives the live node of @p at its dumped values and components, and starts them
+        void Take(size_t at);
+        /// A live child for each dumped one that has none and finds one; true when one did
+        bool Partner(size_t at);
+        /// Makes each dumped node that still has no live one under a node that stands; true when one was made
+        bool InsertMissing();
+        /// The places in `_matched`, each before those below it, the siblings as the dump has them
+        [[nodiscard]] Vector<size_t> TreeOrder() const;
+
+        Vector<Matched> _matched;
+        Vector<size_t> _roots;
+        /// The live nodes that stand for one
+        HashSet<const SceneNode*> _taken;
+        /// A component has started something, which may have written over dumped values
+        bool _started = false;
+        bool _complete = true;
+    };
+
+    size_t SceneDump::Matching::Add(Scene& scene, SceneNode& live, const Node& node) {
+        _taken.insert(&live);
+        _matched.push_back({&scene, IntrusivePtr<SceneNode>(&live), &node, Vector<size_t>(node.children.size(), kUnmatched)});
+        return _matched.size() - 1;
+    }
+
+    void SceneDump::Matching::MatchComponents(SceneNode& live, const Node& node) {
         Vector<PoolString> extra;
         for (const IntrusivePtr<IComponent>& component : live.GetComponents()) {
             if (!node.fields->GetComponent(component->GetTypeMeta().typeName)) {
@@ -478,63 +546,180 @@ namespace BECore {
         }
     }
 
-    bool SceneDump::ApplyRunStates(SceneNode& live, const Node& node) {
-        bool applied = false;
+    bool SceneDump::Matching::ForEachRunState(SceneNode& live, const Node& node, FunctionRef<void(IComponent& live, const IComponent& dumped)> call) {
+        bool called = false;
         for (const pugi::xml_node element : node.element.child(kRunStateElementName).children()) {
             // An earlier one may have taken the node out
-            if (live.TryGetScene() == nullptr || live.IsPendingRemoval()) {
+            if (!IsThere(live)) {
                 break;
             }
             const StringView type = element.attribute(kComponentTypeAttribute.data()).value();
             const IntrusivePtr<IComponent> component = live.GetComponent(type);
             const IntrusivePtr<IComponent> dumped = node.fields->GetComponent(type);
             if (component && dumped) {
-                component->ApplyRunState(*dumped);
-                applied = true;
+                call(*component, *dumped);
+                called = true;
             }
         }
-        return applied;
+        return called;
     }
 
-    bool SceneDump::Match(Scene& scene, SceneNode& live, const Node& node, Vector<Matched>& matched) {
-        MatchNodeValues(live, *node.fields);
-        MatchComponents(live, node);
-        matched.push_back({IntrusivePtr<SceneNode>(&live), &node});
+    void SceneDump::Matching::Take(size_t at) {
+        // Held apart: what starts here may grow the list
+        const IntrusivePtr<SceneNode> live = _matched[at].live;
+        const Node& node = *_matched[at].node;
+        if (!IsThere(*live)) {
+            return;
+        }
+        MatchNodeValues(*live, *node.fields);
+        MatchComponents(*live, node);
+        _started = ForEachRunState(*live, node, [](IComponent& component, const IComponent& dumped) { component.StartRunState(dumped); }) || _started;
+    }
 
-        // The n-th dumped child of a name and kind takes the n-th live one; one without a partner is made
-        Vector<Pair<IntrusivePtr<SceneNode>, const Node*>> partners;
-        HashSet<const SceneNode*> taken;
-        bool complete = true;
-        for (const Node& child : node.children) {
-            IntrusivePtr<SceneNode> partner = FindPartner(live, *child.fields, taken);
-            if (!partner) {
-                partner = IntrusivePtr<SceneNode>(Insert(scene, live, child));
-            }
-            if (!partner) {
-                LOG_ERROR("SceneDump: scene '{}': node '{}' cannot be made under '{}'", scene.GetName().CStr(), child.fields->GetName().CStr(), live.GetName().CStr());
-                complete = false;
+    bool SceneDump::Matching::Partner(size_t at) {
+        const IntrusivePtr<SceneNode> live = _matched[at].live;
+        Scene& scene = *_matched[at].scene;
+        const Node& node = *_matched[at].node;
+        bool found = false;
+        // The n-th dumped child of a name and kind takes the n-th live one
+        for (size_t i = 0; i < node.children.size() && IsThere(*live); ++i) {
+            if (_matched[at].children[i] != kUnmatched) {
                 continue;
             }
-            taken.insert(partner.Get());
-            partners.push_back({eastl::move(partner), &child});
+            if (const IntrusivePtr<SceneNode> partner = FindPartner(*live, *node.children[i].fields, _taken)) {
+                const size_t added = Add(scene, *partner, node.children[i]);
+                _matched[at].children[i] = added;
+                found = true;
+            }
         }
-        for (const auto& [partner, child] : partners) {
-            complete = Match(scene, *partner, *child, matched) && complete;
+        return found;
+    }
+
+    bool SceneDump::Matching::InsertMissing() {
+        bool inserted = false;
+        // Those made here are looked at in a later round, once their components have started
+        const size_t count = _matched.size();
+        for (size_t at = 0; at < count; ++at) {
+            const IntrusivePtr<SceneNode> live = _matched[at].live;
+            Scene& scene = *_matched[at].scene;
+            const Node& node = *_matched[at].node;
+            for (size_t i = 0; i < node.children.size() && IsThere(*live); ++i) {
+                if (_matched[at].children[i] != kUnmatched) {
+                    continue;
+                }
+                SceneNode* const made = Insert(scene, *live, node.children[i]);
+                if (made == nullptr) {
+                    LOG_ERROR("SceneDump: scene '{}': node '{}' cannot be made under '{}'", scene.GetName().CStr(), node.children[i].fields->GetName().CStr(), live->GetName().CStr());
+                    _matched[at].children[i] = kRefused;
+                    _complete = false;
+                    continue;
+                }
+                const size_t added = Add(scene, *made, node.children[i]);
+                _matched[at].children[i] = added;
+                inserted = true;
+            }
+        }
+        return inserted;
+    }
+
+    bool SceneDump::Matching::Run() {
+        size_t next = 0;
+        do {
+            bool found = true;
+            while (found) {
+                for (; next < _matched.size(); ++next) {
+                    Take(next);
+                    (void)Partner(next);
+                }
+                // What a start made under a node that was looked at before it
+                found = false;
+                for (size_t at = 0; at < _matched.size(); ++at) {
+                    found = Partner(at) || found;
+                }
+            }
+        } while (InsertMissing());
+
+        for (const Matched& matched : _matched) {
+            if (!IsThere(*matched.live)) {
+                LOG_ERROR("SceneDump: scene '{}': node '{}' was removed by what started on it or near it", matched.scene->GetName().CStr(), matched.live->GetName().CStr());
+                _complete = false;
+            }
+        }
+        return _complete;
+    }
+
+    Vector<size_t> SceneDump::Matching::TreeOrder() const {
+        Vector<size_t> order;
+        order.reserve(_matched.size());
+        Vector<size_t> open(_roots.rbegin(), _roots.rend());
+        while (!open.empty()) {
+            const size_t at = open.back();
+            open.pop_back();
+            order.push_back(at);
+            const Vector<size_t>& children = _matched[at].children;
+            for (size_t i = children.size(); i-- > 0;) {
+                if (children[i] < kRefused) {
+                    open.push_back(children[i]);
+                }
+            }
+        }
+        return order;
+    }
+
+    void SceneDump::Matching::Settle() {
+        const Vector<size_t> order = TreeOrder();
+        if (_started) {
+            for (const size_t at : order) {
+                const Matched& matched = _matched[at];
+                if (IsThere(*matched.live)) {
+                    MatchNodeValues(*matched.live, *matched.node->fields);
+                    MatchComponents(*matched.live, *matched.node);
+                }
+            }
         }
 
         // What the dump does not hold goes, after the subtrees: their components may have made some of it
-        for (size_t i = live.GetChildren().size(); i-- > 0;) {
-            if (i < live.GetChildren().size() && taken.find(live.GetChildren()[i].Get()) == taken.end()) {
-                const IntrusivePtr<SceneNode> extra = live.GetChildren()[i];
-                live.RemoveChild(extra.Get());
+        for (size_t place = order.size(); place-- > 0;) {
+            const Matched& matched = _matched[order[place]];
+            SceneNode& live = *matched.live;
+            if (!IsThere(live)) {
+                continue;
+            }
+            for (size_t i = live.GetChildren().size(); i-- > 0;) {
+                if (i < live.GetChildren().size() && _taken.find(live.GetChildren()[i].Get()) == _taken.end()) {
+                    const IntrusivePtr<SceneNode> extra = live.GetChildren()[i];
+                    live.RemoveChild(extra.Get());
+                }
+            }
+            size_t next = 0;
+            for (const size_t child : matched.children) {
+                if (child >= kRefused || !IsThere(*_matched[child].live)) {
+                    continue;
+                }
+                SceneNode& partner = *_matched[child].live;
+                if (next >= live.GetChildren().size() || live.GetChildren()[next].Get() != &partner) {
+                    (void)matched.scene->MoveNode(partner, &live, next);
+                }
+                ++next;
             }
         }
-        for (size_t i = 0; i < partners.size(); ++i) {
-            if (i >= live.GetChildren().size() || live.GetChildren()[i] != partners[i].first) {
-                (void)scene.MoveNode(*partners[i].first, &live, i);
+    }
+
+    void SceneDump::Matching::ApplyRunStates() {
+        const Vector<size_t> order = TreeOrder();
+        bool applied = false;
+        for (const size_t at : order) {
+            const Matched& matched = _matched[at];
+            applied = ForEachRunState(*matched.live, *matched.node, [](IComponent& component, const IComponent& dumped) { component.ApplyRunState(dumped); }) || applied;
+        }
+        // A component may write fields as it takes over its run state (the seek of a clip does), of any node: the dumped values are those of the moment
+        if (applied) {
+            for (const size_t at : order) {
+                if (_matched[at].live->TryGetScene() != nullptr) {
+                    MatchComponents(*_matched[at].live, *_matched[at].node);
+                }
             }
         }
-        return complete;
     }
 
     bool SceneDump::Apply(SceneManager& scenes) const {
@@ -555,7 +740,7 @@ namespace BECore {
             }
         }
 
-        Vector<Matched> matched;
+        Matching matching;
         {
             // Checked when every node stands, so a reference reaches one that is made after its owner
             Vector<Scene::ReferenceCheckHold> holds;
@@ -575,22 +760,13 @@ namespace BECore {
             }
             for (size_t i = 0; i < _scenes.size(); ++i) {
                 if (targets[i] != nullptr) {
-                    complete = Match(*targets[i], targets[i]->GetRootNode(), _scenes[i].root, matched) && complete;
+                    matching.AddScene(*targets[i], _scenes[i].root);
                 }
             }
+            complete = matching.Run() && complete;
+            matching.Settle();
         }
-        bool applied = false;
-        for (const Matched& taken : matched) {
-            applied = ApplyRunStates(*taken.live, *taken.node) || applied;
-        }
-        // A component may write fields as it takes over its run state (the seek of a clip does), of any node: the dumped values are those of the moment
-        if (applied) {
-            for (const Matched& taken : matched) {
-                if (taken.live->TryGetScene() != nullptr) {
-                    MatchComponents(*taken.live, *taken.node);
-                }
-            }
-        }
+        matching.ApplyRunStates();
 
         for (Scene* const scene : targets) {
             if (scene != nullptr) {

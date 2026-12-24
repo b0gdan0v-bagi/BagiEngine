@@ -28,6 +28,21 @@ namespace BECore::Fuzz {
   <children><node name="Box"/></children>
 </node></scene></scenes>)";
 
+        /// Scripts that ran, with each kind of value `save` can give, and one that an error had stopped
+        constexpr StringView kScriptBody = R"(<scenes active="Main"><scene name="Main"><node name="root">
+  <components><component type="ScriptComponent" script="assets/scripts/player.luau"/></components>
+  <runState><component type="ScriptComponent" random="18446744073709551615"><state type="Table"><entries>
+    <entry index="1" type="Number" value="-0.5"/>
+    <entry key="alive" type="Boolean" value="true"/>
+    <entry key="at" type="Float3" x="1" y="-2" z="0.25"/>
+    <entry key="bag" type="Table"><entries><entry index="-3" type="Text" value="key&#10;of &lt;gold&gt;"/></entries></entry>
+  </entries></state></component></runState>
+  <children><node name="Stopped">
+    <components><component type="ScriptComponent" script="assets/scripts/door.luau"/></components>
+    <runState><component type="ScriptComponent" error="assets/scripts/door.luau:3: boom"/></runState>
+  </node></children>
+</node></scene></scenes>)";
+
         /// The parts of the run: a clock in the middle of a fixed step, variables, open windows and a queue
         constexpr StringView kRunBody = R"(<clock totalTime="12.5" frameCount="750" accumulator="0.005" fixedDeltaTime="0.016666666666666666" timeScale="2"/>
 <uiVars><var name="coins" value="120"/><var name="title" value="Level &lt;1&gt;&#10;"/></uiVars>
@@ -84,6 +99,7 @@ namespace BECore::Fuzz {
         seeds.push_back({kDumpFolder, "dump-scene.xml", TextBytes(good)});
         seeds.push_back({kDumpFolder, "dump-generated.xml", TextBytes(DumpText(kGeneratedBody))});
         seeds.push_back({kDumpFolder, "dump-run-state.xml", TextBytes(DumpText(kRunStateBody))});
+        seeds.push_back({kDumpFolder, "dump-script-state.xml", TextBytes(DumpText(kScriptBody))});
 
         // Refused, each for one stamp: no build has a format, an engine or a content version of zero
         seeds.push_back({kDumpFolder, "other-format.xml", TextBytes(With(good, "<stateDump version=\"1\"", "<stateDump version=\"0\""))});

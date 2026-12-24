@@ -1,0 +1,249 @@
+// Scripts in a state dump (ScriptComponent's run state, the matching of SceneDump): a script that ran is started again, what its `start` spawns
+// takes the dumped node, `restore` gets what `save` gave and `math.random` goes on; what cannot come back is a row of the dump
+
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Dump/AppDump.h>
+#include <BECore/Dump/StateDumpFile.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Memory/FrameArena.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/ScriptSceneFixture.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <LuauHost/LuauLimits.h>
+#include <LuauHost/ScriptSystem.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        class StateDumpScriptTest : public ScriptSceneTest {
+        protected:
+            StateDumpScriptTest() : ScriptSceneTest("state_dump_script") {}
+
+            void SetUp() override {
+                ScriptSceneTest::SetUp();
+                FileSystem& files = CoreManager::GetFileSystem();
+                _engineLayers = files.GetMountLayers(MountPoints::config);
+                MakeDirectory(_dir / "config");
+                MakeDirectory(_dir / "config" / "nodes");
+                ASSERT_TRUE(files.Mount(MountPoints::config, _dir / "config"));
+                CoreManager::GetSceneEditHistory().Clear();
+            }
+
+            // FileSystem has no call to take one layer out: the mount point goes and the engine's layers come back in their order
+            void TearDown() override {
+                _session.Reset();
+                CoreManager::GetSceneEditHistory().Clear();
+                EngineEnvironment::UseSceneManager({});
+                FileSystem& files = CoreManager::GetFileSystem();
+                files.Unmount(MountPoints::config);
+                for (const Path& layer : _engineLayers) {
+                    EXPECT_TRUE(files.Mount(MountPoints::config, layer));
+                }
+                ScriptSceneTest::TearDown();
+            }
+
+            void Play(StringView nodes) {
+                Load(nodes);
+                EngineEnvironment::UseSceneManager(_manager);
+            }
+
+            void Frames(int32_t count) {
+                for (int32_t i = 0; i < count; ++i) {
+                    FrameArena::Advance();
+                    Frame();
+                }
+            }
+
+            String Dump() {
+                const auto text = SerializeStateDump(CaptureStateDump("TestApp", *_manager));
+                EXPECT_TRUE(text.has_value());
+                return text.value_or(String{});
+            }
+
+            std::expected<Vector<StateDumpUnsaved>, StateDumpError> TryLoadDump(const String& text) {
+                const auto dump = ParseStateDump({reinterpret_cast<const uint8_t*>(text.data()), text.size()}, "TestApp");
+                if (!dump) {
+                    return std::unexpected(dump.error());
+                }
+                return LoadStateDump(*dump, _session);
+            }
+
+            void LoadDump(const String& text) {
+                const auto loaded = TryLoadDump(text);
+                ASSERT_TRUE(loaded.has_value()) << loaded.error().detail.c_str();
+                EXPECT_TRUE(loaded->empty()) << loaded->front().why.c_str();
+            }
+
+            static size_t CountNodes(const SceneNode& node) {
+                size_t count = 1;
+                for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
+                    count += CountNodes(*child);
+                }
+                return count;
+            }
+
+            /// Every row of the dump that names a script, one after the other
+            String ScriptRows() {
+                String rows;
+                for (const StateDumpUnsaved& row : CaptureStateDump("TestApp", *_manager).unsaved) {
+                    if (Has(row.what, ".luau")) {
+                        rows += row.what + ": " + row.why + "\n";
+                    }
+                }
+                return rows;
+            }
+
+            /// Two node files and two scripts that spawn in `start`, one of them from a spawned node
+            void WriteSpawners() {
+                const auto node = [this](const char* file, StringView components) {
+                    WriteFile(_dir / "config" / "nodes" / file,
+                              Format(R"(<node contentVersion="{}" name="Made"><components><component type="TransformComponent"/>{}</components></node>)", kContentVersion, components));
+                };
+                node("DumpTip.xml", {});
+                node("DumpBullet.xml", Format(R"(<component type="ScriptComponent" script="{}"/>)", VirtualPath("bullet.luau")));
+                WriteScript("bullet.luau", R"(
+function S:start() self.age = 0 self.tip = self:spawn("nodes/DumpTip", self:node()) end
+function S:update() self.age = self.age + 1 self.tip:component("TransformComponent").y = self.age + math.random(1, 1000) end
+function S:save() return { age = self.age } end
+function S:restore(state) self.age = state.age end
+)");
+                WriteScript("spawner.luau", R"(
+function S:start()
+    self.count = 0
+    self.roll = math.random(1, 1000000)
+    self:component("TransformComponent").x = 0
+    -- One under a node a load looks at before this one, one under a node it looks at after
+    self.early = self:spawn("nodes/DumpBullet", "Before")
+    self.late = self:spawn("nodes/DumpTip", "After")
+end
+function S:update()
+    self.count = self.count + 1
+    self:component("TransformComponent").x = self.count
+    self.early:component("TransformComponent").x = self.roll + self.count
+    self.late:component("TransformComponent").x = math.random(1, 1000)
+    -- Made by no start: a load inserts it
+    if self.count == 2 then self:spawn("nodes/DumpBullet", "") end
+end
+function S:save() return { count = self.count, roll = self.roll } end
+function S:restore(state) self.count = state.count self.roll = state.roll end
+)");
+            }
+
+            String SpawnerScene() {
+                return Format(R"(<node name="Before"/>{}<node name="After"/>)", ScriptNode("Spawner", "spawner.luau"));
+            }
+
+            Vector<Path> _engineLayers;
+            PlaySession _session;
+        };
+
+    }  // namespace
+
+    TEST_F(StateDumpScriptTest, ARunThatGoesOnFromALoadIsTheRunThatWentOn) {
+        WriteSpawners();
+        Play(SpawnerScene());
+        Frames(5);
+        const String a = Dump();
+        EXPECT_TRUE(ScriptRows().empty()) << ScriptRows().c_str();
+        Frames(5);
+        const String b = Dump();
+        const size_t nodes = CountNodes(Root());
+
+        LoadDump(a);
+        // The moment itself, the spawned nodes and what `start` wrote over included
+        EXPECT_EQ(Dump(), a);
+        Frames(5);
+        EXPECT_EQ(Dump(), b);
+        EXPECT_EQ(CountNodes(Root()), nodes);
+        LoadDump(b);
+        EXPECT_EQ(CountNodes(Root()), nodes);
+    }
+
+    TEST_F(StateDumpScriptTest, AStartOfALoadIsOutsideTheBudgetsOfAFrame) {
+        WriteSpawners();
+        Play(SpawnerScene());
+        Frames(3);
+        const String a = Dump();
+        const size_t nodes = CountNodes(Root());
+
+        LuauVm& vm = Require(_manager->GetSceneByName("Main"_intern)).GetOrMakeSystem<ScriptSystem>().GetRuntime().GetVm();
+        LuauLimits limits = vm.GetLimits();
+        limits.frameSpawns = 1;
+        limits.frameSteps = 1;
+        vm.SetLimits(limits);
+        LoadDump(a);
+        EXPECT_EQ(Dump(), a);
+        EXPECT_EQ(CountNodes(Root()), nodes);
+        EXPECT_TRUE(Script("Spawner")._error.empty()) << Script("Spawner")._error.c_str();
+    }
+
+    TEST_F(StateDumpScriptTest, WhatOfAScriptALoadDoesNotBringBackIsARow) {
+        WriteScript("plain.luau", "function S:start() self:note('plain') end");
+        WriteScript("broken.luau", "function S:start() self:note('broken') end function S:update() error('boom') end");
+        WriteScript("odd.luau", R"(
+function S:start() self.n = 1 end
+function S:save() return { n = self.n + 1, f = print } end
+function S:restore(state) self:note('odd ' .. state.n .. ' ' .. tostring(state.f)) end
+)");
+        WriteScript("editing.luau", R"(
+function S:save() self:node():remove() return {} end
+function S:restore() end
+)");
+        Play(Format("{}{}{}{}", ScriptNode("Plain", "plain.luau"), ScriptNode("Broken", "broken.luau"), ScriptNode("Odd", "odd.luau"), ScriptNode("Editing", "editing.luau")));
+        Frames(2);
+        TakeNotes();
+
+        const String rows = ScriptRows();
+        EXPECT_TRUE(Has(rows, "plain.luau' (ScriptComponent on 'Main/Plain'): it has no `save` and `restore`")) << rows.c_str();
+        EXPECT_TRUE(Has(rows, "broken.luau' (ScriptComponent on 'Main/Broken'): it stopped with an error")) << rows.c_str();
+        EXPECT_TRUE(Has(rows, "state.f: a function")) << rows.c_str();
+        EXPECT_TRUE(Has(rows, "editing.luau' (ScriptComponent on 'Main/Editing'): `save` failed") && Has(rows, "not_callable")) << rows.c_str();
+        const String error = Script("Broken")._error;
+        ASSERT_FALSE(error.empty());
+
+        const String a = Dump();
+        ASSERT_TRUE(TryLoadDump(a).has_value());
+        // Stopped as it was: not started, and its error kept
+        EXPECT_EQ(TakeNotes(), "plain odd 2 nil");
+        EXPECT_EQ(Script("Broken")._error, error);
+        Frames(1);
+        EXPECT_EQ(TakeNotes(), "");
+        EXPECT_EQ(Script("Broken")._error, error);
+    }
+
+    TEST_F(StateDumpScriptTest, AStartThatFailsAtALoadIsTheErrorOfItsComponent) {
+        // A global outlives the load, which does not touch it
+        WriteScript("once.luau", "function S:start() runs = (runs or 0) + 1 if runs > 1 then error('a second start') end end");
+        Play(ScriptNode("Once", "once.luau"));
+        Frames(1);
+        const String a = Dump();
+
+        ASSERT_TRUE(TryLoadDump(a).has_value());
+        // The dumped error is empty, and the one of the load stands over it
+        EXPECT_TRUE(Has(Script("Once")._error, "a second start")) << Script("Once")._error.c_str();
+    }
+
+    TEST_F(StateDumpScriptTest, AStateThatDoesNotReadRefusesTheDumpAndTheScriptsRunOn) {
+        WriteSpawners();
+        Play(SpawnerScene());
+        Frames(3);
+        String bad = Dump();
+        const size_t at = bad.find("<state type=\"Table\"");
+        ASSERT_NE(at, String::npos) << bad.c_str();
+        bad.replace(at, strlen("<state type=\"Table\""), "<state type=\"Thread\"");
+        const float before = Require(Node("Spawner").GetComponent<TransformComponent>()).GetPosition().x;
+
+        const auto loaded = TryLoadDump(bad);
+        ASSERT_FALSE(loaded.has_value());
+        EXPECT_EQ(loaded.error().kind, StateDumpErrorKind::Invalid);
+        Frames(1);
+        EXPECT_EQ(Require(Node("Spawner").GetComponent<TransformComponent>()).GetPosition().x, before + 1.0f);
+    }
+
+}  // namespace BECore::Tests

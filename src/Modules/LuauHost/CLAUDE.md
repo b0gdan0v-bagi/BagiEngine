@@ -17,7 +17,7 @@ The one code that includes a header of the vendored Luau (`src/Modules/Luau`). I
 
 **In a scene** a limit error is an error of the instance like any other ("The component").
 
-- **A spent frame** calls no `start`, `update`, `fixedUpdate` or handler until the next one, with one warning and no error: the call that spent it got the error, and an event that arrives meanwhile is lost. `stop`, `save` and `restore` belong to a removal or a reload, which cannot wait, so they are outside the frame budget.
+- **A spent frame** calls no `start`, `update`, `fixedUpdate` or handler until the next one, with one warning and no error: the call that spent it got the error, and an event that arrives meanwhile is lost. `stop`, `save` and `restore` belong to a removal, a reload or a state dump, which cannot wait, so they are outside the frame budget.
 - **A memory error also drops the instance** (no `stop` or `save` later), so that its `self` can be collected. What it put into globals or the class table stays until the class is released or the scene dies, and the cap is shared: the script that allocates next gets the error, which need not be the one that holds the memory.
 - **What the engine keeps for a script** is not in the cap and is bounded apart: `self:on` subscriptions per instance (`limit_exceeded`) and the new texts interned into the `PoolString` pool, by writes (`BECore/Scripting/CLAUDE.md`) and by the names of `bagi.vars.set`, each with a budget.
 
@@ -39,7 +39,7 @@ A script file is a chunk that returns a table, the class:
 local Spin = { speed = 90 }                 -- the class: defaults
 function Spin:start() end
 function Spin:update(dt) end                -- also fixedUpdate(dt), stop()
-function Spin:save() return {} end          -- optional, with restore: state kept over a reload
+function Spin:save() return {} end          -- optional, with restore: state kept over a reload and a state dump
 function Spin:restore(state) end
 return Spin
 ```
