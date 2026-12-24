@@ -1,6 +1,6 @@
 # Plants in the wind
 
-You will build a small field of plants that sway in the wind and let the sunlight through their leaves, see what in a model and in a scene makes them do it, and learn how to make such a plant of your own.
+You will build a small field of plants that sway in the wind and let the sunlight through their leaves, see what in a model and in a scene makes them do it, set what the far plants look like, and learn how to make such a plant of your own.
 
 You need the build from [Run the demo](run-the-demo.md), and a GPU window: 3D is drawn only by the Vulkan, the SDL GPU, the WebGPU and the WebGL renderers.
 
@@ -12,7 +12,7 @@ cmake --build --preset macos-debug --target BagiDemo
 python3 docs/guide/scripts/vegetation.py
 ```
 
-The script copies `docs/guide/examples/vegetation/` into a new temporary folder and writes a small plant model there. It then starts the demo without a window, adds the wind, sets the two numbers this page is about, and saves. It ends with the folder it made and the command that opens it:
+The script copies `docs/guide/examples/vegetation/` into a new temporary folder and writes a small plant model there. It then starts the demo without a window, adds the wind, sets the numbers this page is about, and saves. It ends with the folder it made and the command that opens it:
 
 <!-- illustration: what the script printed on the writer's machine; the folder and the path differ on your computer -->
 ```
@@ -128,13 +128,41 @@ The sun of the example stands behind the plants, so you see the difference: set 
 </node>
 ```
 
+## Far away
+
+A plant that covers a few pixels does not need all its leaves. Three settings cut that work. All of them change over a fine pattern of pixels: for a moment some pixels show the old look and the rest the new one, so nothing pops.
+
+**Levels of detail in the model.** A `.glb` can carry coarser copies of a node with the glTF extension `MSFT_lod`. `MSFT_screencoverage`, in the node's `extras`, says at which size each takes over: the share of the picture's height that the model covers. Each copy of a field picks its level by its own size on screen. A model on a node of its own changes levels the same way. The engine does not make the coarse levels for you, and the plant of this page has none.
+
+**The flat picture.** Below the size `flatSize`, a copy is drawn as two crossed flat cards with a picture of the model on them. The engine takes the picture itself, from two sides, the first time the field is drawn. At 0.05, the default, a copy lower than a twentieth of the picture's height is flat. 0 turns it off. With a flat picture the coarsest level lasts down to `flatSize`, whatever the last value of `MSFT_screencoverage` says.
+
+**The draw distance.** `drawDistance` is in metres from the camera. Near it the copies fade out, and none is drawn past it. 0, the default, is no limit.
+
+<!-- source: docs/guide/scripts/vegetation.py -->
+```python
+session.call("scene_set", {"node": "Grass", "component": "ModelScatterComponent", "path": "flatSize", "value": 0.08})
+session.call("scene_set", {"node": "Grass", "component": "ModelScatterComponent", "path": "drawDistance", "value": 40})
+```
+
+Both can be changed while the app runs. The example is too small to show them: its whole field stands a few metres from the camera. Set `flatSize` to 1 to see the flat plants up close, and `drawDistance` to 6 to see the far half of the field go.
+
+What does not change this way:
+
+- A model on a node of its own has no flat picture and no draw distance.
+- A model renderer whose material has a shader of its own switches from one level to the next at once.
+- The flat picture holds the colour of the model and no light: it is lit as two upright planes, not as every leaf.
+
 ## When it does not look right
 
 - **Nothing moves.** The scene needs a `WindComponent` with a `strength` above 0, and the field a `bend` above 0.
 - **Only the top of a plant moves, or nothing of it.** The origin of the model is above its foot.
 - **The leaves are whole rectangles.** The alpha mode of their material is not Mask.
 - **A leaf is gone when seen from one side.** Its material is not double-sided.
-- **Far leaves look thinner.** The smaller copies of a picture that are used far away average its alpha, so less of it passes the cutoff.
+- **Far leaves look thinner.** The smaller copies of a picture that are used far away average its alpha, so less of it passes the cutoff. A higher `flatSize` hands those plants to the flat picture sooner, which keeps more of them.
+- **Plants turn flat too near the camera.** Lower `flatSize`.
+- **Far plants are gone.** They are past `drawDistance`. Or `flatSize` is 0 and the last value of `MSFT_screencoverage` is above 0, which fades the model to nothing.
+- **A far plant seen from above is a cross.** The flat picture stands on two upright planes. For a camera that looks straight down, set `flatSize` to 0.
+- **A field never turns flat.** A model with no height or no width has no flat picture. The log says why.
 - **Nothing is drawn at all.** A run without a window draws no 3D.
 
 The contracts behind this page are in `src/Modules/BECore/Scene/Spatial/CLAUDE.md` and in the part on wind of `.claude/rules/rendering-module.md`.

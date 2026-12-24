@@ -4,7 +4,7 @@
     python3 docs/guide/scripts/vegetation.py [path of BagiDemo] [--cleanup]
 
 It copies docs/guide/examples/vegetation/ into a new temporary folder, writes the plant model of the page there, starts BagiDemo headless in the editor over
-that folder, adds the wind, sets the bend and the translucency of the field and saves. Without --cleanup the folder stays, so that it can be opened in an
+that folder, adds the wind, sets the bend, the translucency, the flat size and the draw distance of the field and saves. Without --cleanup the folder stays, so that it can be opened in an
 editor with a window; with it (what ctest passes to every script) the folder is removed after a pass, so a failed run leaves it to look at.
 
 A headless app draws no 3D: what is checked is what the scene says and that Play moves the app's time, not the picture.
@@ -168,6 +168,14 @@ def add_the_wind(session: AppSession) -> None:
     session.call("scene_set", {"node": "Grass", "component": "ModelScatterComponent", "path": "translucency", "value": 0.6})
 
 
+def set_the_far_look(session: AppSession) -> None:
+    grass = fields_of(session, "Grass", "ModelScatterComponent")
+    assert abs(grass["flatSize"] - 0.05) < 1e-6 and grass["drawDistance"] == 0, "a flat picture by default, and no limit of distance"
+
+    session.call("scene_set", {"node": "Grass", "component": "ModelScatterComponent", "path": "flatSize", "value": 0.08})
+    session.call("scene_set", {"node": "Grass", "component": "ModelScatterComponent", "path": "drawDistance", "value": 40})
+
+
 def play_the_wind(session: AppSession) -> None:
     """The wind runs on the app's time, which Play moves on."""
     assert session.call("status")["playState"] == "Edit", "the editor is not before Play, where the wind stands"
@@ -197,6 +205,12 @@ def build_the_field(exe: Path, folder: Path) -> None:
         rocks = fields_of(session, "Rocks", "ModelScatterComponent")
         assert rocks["bend"] == 0 and rocks["translucency"] == 0, "the stones stand still and are opaque"
 
+        set_the_far_look(session)
+        session.step(2, FRAME_SECONDS)
+        grass = fields_of(session, "Grass", "ModelScatterComponent")
+        print("grass:", grass)
+        assert abs(grass["flatSize"] - 0.08) < 1e-6 and grass["drawDistance"] == 40
+
         report = session.call("content_validate")
         print("validate:", report)
         assert report["ok"] and not report["findings"]
@@ -205,6 +219,7 @@ def build_the_field(exe: Path, folder: Path) -> None:
         session.call("scene_save")
         saved = (folder / SCENE_FILE).read_text(encoding="utf-8")
         assert 'type="WindComponent"' in saved and 'bend="0.15"' in saved
+        assert 'flatSize="0.08"' in saved and 'drawDistance="40"' in saved
 
         session.quit()  # the app's stdout is block-buffered: a Warning is in its log for sure only after it has exited
         problems = [line for line in session.log_problems() if not any(expected in line for expected in EXPECTED_LINES)]
