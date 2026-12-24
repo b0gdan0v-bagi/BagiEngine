@@ -151,8 +151,8 @@ TEXTS: dict[str, Text] = {
     "script_list": Text("Lists the Luau script files."),
     "script_read": Text("Reads a Luau script file.", {"path": "assets/...luau"}),
     "script_write": Text(
-        'Writes a whole Luau script file, with no undo; first guide("scripts") and script_guide.',
-        {"path": "assets/...luau", "text": "the whole file"},
+        'Writes a Luau script, with no undo; first guide("scripts") and script_guide.',
+        {"path": "assets/...luau", "text": "the file, or the new piece", "old": "found once"},
     ),
     "script_reload": Text("Reloads changed script files into the running code."),
     "script_log": Text("Reads what scripts printed and their errors.", {"mark": "the `next` of a script_log answer"}),

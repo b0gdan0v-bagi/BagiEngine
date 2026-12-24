@@ -1046,16 +1046,17 @@ def script_guide(type: str = "") -> str:
 
 @server.tool()
 @reports_errors
-def script_write(path: str, text: str) -> dict[str, Any]:
-    """Writes a whole Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}. Read guide("scripts") and script_guide first.
+def script_write(path: str, text: str, old: str | None = None) -> dict[str, Any]:
+    """Writes a Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}. Read guide("scripts") and script_guide first.
 
-    path: assets/...luau (folders are made). text: the whole file, at most 64 KiB; script_read first when the file exists. The file is on disk at once:
+    path: assets/...luau (folders are made). text: the whole file, at most 64 KiB; script_read first when the file exists. old: change one piece instead:
+    text replaces the single place of the existing file that holds old, and the rest stays. The file is on disk at once:
     it is no edit of the scene, so no undo takes it back. created: there was no such file. swapped: a running or loaded script took
     the new code. error: why the text does not compile or cannot replace the running code ("path:line: message"); the file is written all the same, so
     fix it and write again. A script runs only when a ScriptComponent's field `script` names it (scene_add_component, scene_set) and the scene plays.
-    Errors: invalid_params (the path or the size; nothing is written), write_failed.
+    Errors: invalid_params (the path, the size, or an old that is not in the file exactly once; nothing is written), write_failed.
     """
-    return session.call("script_write", {"path": path, "text": text})
+    return session.call("script_write", given(path=path, text=text, old=old))
 
 
 @server.tool()

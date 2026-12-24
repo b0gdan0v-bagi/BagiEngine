@@ -329,13 +329,14 @@ The text of a script file: `{path, text}`.
 ## script_write
 <!-- keywords: script_write, write script, create script, save script, errors -->
 
-Writes a whole Luau script file, new or over the old one, and answers `{path, file, created, swapped, error?}`. Read `script_guide` first.
+Writes a Luau script file, new or over the old one, and answers `{path, file, created, swapped, error?}`. Read guide("scripts") and `script_guide` first.
 
 - `path` is `assets/...luau` (folders are made). `text` is the whole file, at most 64 KiB; `script_read` first when the file exists.
+- With `old`, only that piece of an existing file changes: `text` replaces it and the rest stays. `old` is copied from the file as it is, indents and line ends included, and has to be in it exactly once: take more lines around it when it is not.
 - The file is on disk at once: it is no edit of the scene, so no undo takes it back.
 - `created`: there was no such file. `swapped`: a running or loaded script took the new code. `error`: why the text does not compile or cannot replace the running code ("path:line: message"); the file is written all the same, so fix it and write again.
 - A script runs only when a ScriptComponent's field `script` names it (`scene_add_component`, `scene_set`) and the scene plays.
-- Errors: `invalid_params` (the path or the size; nothing is written), `write_failed`.
+- Errors: `invalid_params` (the path, the size, no file for `old`, or `old` not found exactly once; nothing is written), `write_failed`.
 
 ## script_reload
 <!-- keywords: script_reload, reload script, run script again -->

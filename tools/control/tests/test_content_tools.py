@@ -155,6 +155,8 @@ ROWS = [
     ("script_write", {"path": "assets/scripts/door.luau", "text": "return {}\n"}, "script_write", {"path": "assets/scripts/door.luau", "text": "return {}\n"}),
     # an empty text is a file too: it is sent, not left out
     ("script_write", {"path": "assets/a.luau", "text": ""}, "script_write", {"path": "assets/a.luau", "text": ""}),
+    # an empty `old` is sent too, for the engine to refuse
+    ("script_write", {"path": "assets/a.luau", "text": "b", "old": ""}, "script_write", {"path": "assets/a.luau", "text": "b", "old": ""}),
     ("script_reload", {}, "script_reload", {}),
     ("script_reload", {"path": "assets/scripts/door.luau"}, "script_reload", {"path": "assets/scripts/door.luau"}),
     ("script_log", {}, "script_log", {}),

@@ -12,11 +12,12 @@ namespace BECore {
      *
      * - `script_list` to `{scripts: [path]}`: every script file of the `assets` mount, sorted, a file of several layers once.
      * - `script_read {path}` to `{path, text}`; `unknown_script` when there is no file to read.
-     * - `script_write {path, text}` to `{path, file, created, swapped, error?}`: writes the file to disk, making its folders, where a write
+     * - `script_write {path, text, old?}` to `{path, file, created, swapped, error?}`: writes the file to disk, making its folders, where a write
      *   of the content goes (FileSystem::WriteTarget), then reads it again as `script_reload` does. A file exists when it lies in a layer of
      *   `assets`: one that FileSystem::ResolvePath finds elsewhere is left alone, and the write makes the file in the top layer. `file` is the real
      *   path, `error` why the text does not compile or cannot replace the running code: the file is written all the same. A text over the size
-     *   limit is `invalid_params`, a failed write `write_failed`. A refused call writes nothing.
+     *   limit is `invalid_params`, a failed write `write_failed`. A refused call writes nothing. With `old`, `text` replaces that piece of an
+     *   existing file: `invalid_params` when there is no file or `old` is not in it exactly once (the message says how often).
      * - `script_reload {path?}` to `{scripts: [{path, swapped, error?}]}`: reads the scripts of every scene again. A script here is a file some
      *   ScriptComponent has started, or failed to start, or that a ScriptComponent of a loaded scene names while none has run yet (not played):
      *   its row has the syntax or read error `content_validate` gives and `swapped` false. With `path` only that one, else `unknown_script`.
