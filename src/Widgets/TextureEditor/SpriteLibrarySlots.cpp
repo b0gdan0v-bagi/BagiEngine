@@ -74,7 +74,7 @@ namespace BECore {
         if (entry->texturePath != _previewLoadedPath || evicted) {
             _previewTexture = resources.Load<ITexture>(entry->texturePath.ToStringView());
             _previewLoadedPath = entry->texturePath;
-            _isDragging = false;
+            _drag.Cancel();
         }
         if (!_previewTexture || _previewTexture->GetState() != ResourceState::Loaded) {
             _model.NoteSheet({}, 0, 0);
@@ -122,7 +122,7 @@ namespace BECore {
 
         // A packed sprite's rect points into its atlas: it waits for Unpack
         if (packed) {
-            _isDragging = false;
+            _drag.Cancel();
             return;
         }
         DrawDrag(*drawList, textureWidth, textureHeight);
@@ -141,32 +141,31 @@ namespace BECore {
     }
 
     void SpriteLibrarySlots::DrawDrag(ImDrawList& drawList, float textureWidth, float textureHeight) {
+        const ImVec2 mouse = ImGui::GetMousePos();
+        const Vec2 point(mouse.x - _imageOrigin.x, mouse.y - _imageOrigin.y);
         if (ImGui::IsItemActivated()) {
-            _isDragging = true;
-            const ImVec2 mouse = ImGui::GetMousePos();
-            _dragStart = ImVec2((mouse.x - _imageOrigin.x) * _imageScaleX, (mouse.y - _imageOrigin.y) * _imageScaleY);
-            _dragEnd = _dragStart;
+            _drag.Press(point, Vec2(_imageScaleX, _imageScaleY), Vec2(textureWidth, textureHeight));
         }
-        if (!_isDragging) {
+        if (!_drag.IsPressed()) {
             return;
         }
-        const ImVec2 mouse = ImGui::GetMousePos();
-        _dragEnd.x = std::clamp((mouse.x - _imageOrigin.x) * _imageScaleX, 0.0f, textureWidth);
-        _dragEnd.y = std::clamp((mouse.y - _imageOrigin.y) * _imageScaleY, 0.0f, textureHeight);
+        // A lost focus takes the pointer away: that is no move of it, so a held press does not turn into a drag
+        if (ImGui::IsMousePosValid()) {
+            _drag.Move(point, ImGui::GetIO().MouseDragThreshold);
+        }
 
-        const float minX = std::min(_dragStart.x, _dragEnd.x);
-        const float minY = std::min(_dragStart.y, _dragEnd.y);
-        const float maxX = std::max(_dragStart.x, _dragEnd.x);
-        const float maxY = std::max(_dragStart.y, _dragEnd.y);
-        const ImVec2 screenMin(_imageOrigin.x + minX / _imageScaleX, _imageOrigin.y + minY / _imageScaleY);
-        const ImVec2 screenMax(_imageOrigin.x + maxX / _imageScaleX, _imageOrigin.y + maxY / _imageScaleY);
-        const ImVec4& accent = GetImGuiPalette().accent;
-        drawList.AddRectFilled(screenMin, screenMax, ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, kDragFillAlpha)));
-        drawList.AddRect(screenMin, screenMax, ImGui::GetColorU32(accent), 0.0f, 0, kRectThickness);
+        if (const Optional<Rect> rect = _drag.GetRect()) {
+            const ImVec2 screenMin(_imageOrigin.x + rect->x / _imageScaleX, _imageOrigin.y + rect->y / _imageScaleY);
+            const ImVec2 screenMax(screenMin.x + rect->w / _imageScaleX, screenMin.y + rect->h / _imageScaleY);
+            const ImVec4& accent = GetImGuiPalette().accent;
+            drawList.AddRectFilled(screenMin, screenMax, ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, kDragFillAlpha)));
+            drawList.AddRect(screenMin, screenMax, ImGui::GetColorU32(accent), 0.0f, 0, kRectThickness);
+        }
 
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-            _isDragging = false;
-            _model.NoteDraggedRect(Rect(minX, minY, maxX - minX, maxY - minY));
+            if (const Optional<Rect> rect = _drag.Release()) {
+                _model.NoteDraggedRect(*rect);
+            }
         }
     }
 

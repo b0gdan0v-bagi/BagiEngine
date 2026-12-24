@@ -18,6 +18,8 @@ namespace BECore {
         /// The texture row of an entry with no texture
         constexpr StringView kNoTexture = "(none)";
         constexpr StringView kNewSpriteName = "new_sprite";
+        /// In texture pixels: a dragged rect with a shorter side holds no sprite, and an empty `srcRect` would mean the whole texture
+        constexpr float kMinDraggedSide = 1.0f;
 
         StringView TextureText(PoolString path) {
             return path.Empty() ? kNoTexture : path.ToStringView();
@@ -362,6 +364,9 @@ namespace BECore {
     void SpriteLibraryPanelModel::ApplyDraggedRect(const Rect& rect) {
         const SpriteEntry* entry = GetSelected();
         if (entry == nullptr || IsPackedSprite(*entry)) {
+            return;
+        }
+        if (rect.w < kMinDraggedSide || rect.h < kMinDraggedSide || SameRect(rect, entry->srcRect)) {
             return;
         }
         SpriteEntry changed = *entry;

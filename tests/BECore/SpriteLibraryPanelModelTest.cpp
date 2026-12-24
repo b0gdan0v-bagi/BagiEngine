@@ -412,6 +412,27 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().dirty);
     }
 
+    TEST_F(SpriteLibraryPanelModelTest, ADraggedRectWithNoWidthOrHeightIsNotWritten) {
+        SelectAndUpdate("rook");
+
+        for (const Rect& rect : {Rect(2, 3, 0, 20), Rect(2, 3, 10, 0), Rect(2, 3, 0.5f, 20)}) {
+            _model->NoteDraggedRect(rect);
+            EndFrame();
+        }
+
+        EXPECT_EQ(Entry("rook").srcRect, Rect(1, 2, 3, 4));
+        EXPECT_FALSE(View().dirty);
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, ADragToTheRectTheEntryHasLeavesTheLibraryClean) {
+        SelectAndUpdate("rook");
+
+        _model->NoteDraggedRect(Rect(1, 2, 3, 4));
+        EndFrame();
+
+        EXPECT_FALSE(View().dirty);
+    }
+
     TEST_F(SpriteLibraryPanelModelTest, ADragOverAPackedEntryChangesNothing) {
         Pack("rook");
         SelectAndUpdate("rook");
