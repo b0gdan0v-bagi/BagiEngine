@@ -55,3 +55,22 @@ The engine's skills and agents are linked into the app's `.claude/`, not copied:
 - **In a browser:** [docs/guide/web-build.md](docs/guide/web-build.md). Deploying a page: `engine/tools/web/DEPLOY.md`.
 - **Android:** `engine/tools/mobile/CLAUDE.md`, "Build targets".
 - **A prototype from a web editor page** moves into the app with the skill [`script-port`](.claude/skills/script-port/SKILL.md).
+
+## Permissions and usage texts
+
+What an app needs beyond the engine's own it declares in `permissions.json` of its root (UTF-8; every key but an entry's `name` is optional):
+
+```json
+{
+  "android": {
+    "permissions": [{"name": "android.permission.BLUETOOTH", "maxSdkVersion": 30},
+                    {"name": "android.permission.BLUETOOTH_SCAN", "neverForLocation": true}],
+    "features": [{"name": "android.hardware.bluetooth_le", "required": false}]
+  },
+  "apple": {"usage": {"NSBluetoothAlwaysUsageDescription": "BagiBike connects to your sensors."}}
+}
+```
+
+A feature without `required` is required. A usage key is `NS...UsageDescription` or `NFC...UsageDescription`, its text one line. Anything unknown, misspelled, repeated or of a wrong type refuses the package.
+
+- `apple.usage` goes into the `Info.plist` of the app's macOS app and of the editor's macOS app of the app.
