@@ -55,16 +55,16 @@ While the program is authored, a client's new names may go into the `PoolString`
 
 | Method | Params | Result |
 |--------|--------|--------|
-| `scene_tree` | `{node?, limit?}` | `{nodes: [{components: [type], id, layer, name, path}], scene, truncated}` |
-| `scene_find` | `{name?, component?, field?, value?, limit?}` | as `scene_tree` |
+| `scene_tree` | `{node?, limit?}` | `{nodes: [{components: [type], id, layer, name, path}], scene, truncated, view?: {width, height}}` |
+| `scene_find` | `{name?, component?, field?, value?, limit?}` | as `scene_tree`, without `view` |
 | `scene_get` | `{node, component, index?, path?}` | with `path`: `{component, id, node, path, value}`; without: `{component, fields, id, node}` |
 | `scene_set` | `{node, component, index?, path, value}` | `{component, id, node, path, value}`: what the field holds after the write |
 | `scene_set_node` | `{node, layer}` | `{id, layer, node}` |
-| `scene_add_node` | `{name, parent?, index?}` | `{id, node}` |
+| `scene_add_node` | `{name, parent?, index?, layer?, components?}` | `{id, node}` |
 | `scene_remove_node` | `{node}` | `{id, node}` |
 | `scene_move_node` | `{node, parent, index?}` | `{id, node}` |
 | `scene_rename_node` | `{node, name}` | `{id, node}` |
-| `scene_duplicate_node` | `{node, name?}` | `{id, node}` of the copy |
+| `scene_duplicate_node` | `{node, name?, count?, step?, columns?, rowStep?}` | `{id, node}` of the first copy; with `count` also `copies: [{id, node}]` |
 | `scene_add_component` | `{node, type}` | `{component, id, node}` |
 | `scene_remove_component` | `{node, component, index?}` | `{component, id, node}` |
 | `scene_list_insert` | `{node, component, index?, path, at?, type?, value?}` | `{at, component, id, node, path, size}` |
@@ -84,7 +84,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 
 `scene_tree`, `scene_find`, `scene_get`, `scene_snapshot`, `history` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, the node, component and list methods, `scene_put`, `scene_import_layout`, `undo`, `redo`, `scene_save`), the three `edit_*` and `scene_click` are not.
 
-- `scene_tree` lists depth first, a parent before its children; with `node` that node and what is below it. `limit` is 1 to `kMaxTreeNodes` (default `kDefaultTreeNodes`). `truncated` says nodes are left out: the limit, or a node deeper or longer than a path may be (so is a `node` given by id that is one). Every listed `path` and `id` names its node.
+- `scene_tree` lists depth first, a parent before its children; with `node` that node and what is below it. `limit` is 1 to `kMaxTreeNodes` (default `kDefaultTreeNodes`). `truncated` says nodes are left out: the limit, or a node deeper or longer than a path may be (so is a `node` given by id that is one). Every listed `path` and `id` names its node. `view` is the **default** view of the scene in scene units, whatever variant is active; a scene with none has no member.
 - `scene_find` lists the nodes of the whole active scene that meet **every** criterion given, with the entries, the order, `limit` and `truncated` of `scene_tree` (one listing, `SceneTreeListing`); generated nodes are searched too (a read), and a node with no match is no entry while its children are still looked at. `name` is a text the node's name contains (case-sensitive, compared as text, nothing interned); `component` is a type name the node holds (exact, as `scene_get` takes it); `field` with `value` (both, and `component`) is a property path of one component of that type whose value equals `value`: a number equals a number of any width (`3` finds a float `3.0`), a string a string, a bool a bool, with no coercion between kinds, and a component without that path does not match. No criterion, `field` without `value` or `component`, a member that is none of the five, or a `value` that is no scalar is `invalid_params` (the first points at `scene_tree`), a malformed `field` `invalid_path`.
 - `component` is a type name (`TransformComponent`); `index` picks among several of that type on one node, from 0.
 - `path` of `scene_get` and `scene_set` is a property path as in `get_property` (`color.r`, `viewWidth`; a transform's `rotation` is a quaternion, an object of `x y z w` written a leaf at a time) with its rules (`Reflection/CLAUDE.md`, "Reflection methods"); `fields` is every reflected field of the component as saved. The saved form may name a member flat that a path nests: a UI element saves its style as attributes (`width`), and the path goes through `style` (`elements[0].style.width.value`, `.unit`). To `scene_get` the flat name is `not_found`, whose message names the path; `scene_set` takes it ("Writing").
@@ -121,7 +121,9 @@ While the program is authored, a client's new names may go into the `PoolString`
 - `generated_node`: the node, the new parent, or a node above one of them is generated (`SceneNode::IsGenerated()`), so a save would leave the edit out.
 - A move into the node itself or below it, and a change that would make the tree deeper than `SceneNodePathLimits::kMaxSegments`, are `invalid_params`.
 - The `node` of the answer is the node's path after the change; for a removal, the one the request named it by (as `scene_get` answers `node`).
-- `scene_duplicate_node` copies the node with everything below it right after it (`SceneEditHistory::DuplicateNode`, `Scene.h`) and answers the **copy**; one step labelled `Duplicate <name>` that an undo takes back and a redo restores with the same ids. The copy is called `Name (copy)`, `Name (copy 2)` and so on (a name the engine makes from the original's, so it may enter the pool in the Play mode too). With `name` (the rules of `scene_rename_node`) the copy is renamed inside the same step. Refused with no trace: the root and a node not found `node_not_found`, a generated node or one below it `generated_node`, a missing `node` `invalid_params`. It is a write of the gate of "Edit groups" and joins the group of its owner.
+- `scene_add_node` with `layer` (an `int32`, else `invalid_params`) and `components` (entries as `scene_snapshot` writes them) makes the node with them as **one step** labelled `Add <name>`. The components are read as `scene_put` reads those of a new node ("Putting a snapshot back"), with its codes (`bad_snapshot`, `unknown_type`, `component_exists`, `read_only`, `hidden`, `interning`; the place in a message starts at `components[n]`); a refused one leaves no node. Only the authoring mode interns the names they bring, after everything else passed.
+- `scene_duplicate_node` copies the node with everything below it right after it (`SceneEditHistory::DuplicateNode`, `Scene.h`) and answers the **copy**; one step labelled `Duplicate <name>` that an undo takes back and a redo restores with the same ids. The copy is called `Name (copy)`, `Name (copy 2)` and so on (a name the engine makes from the original's, so it may enter the pool in the Play mode too). With `name` (the rules of `scene_rename_node`) every copy is renamed to it inside the same step. Refused with no trace: the root and a node not found `node_not_found`, a generated node or one below it `generated_node`, a missing `node` `invalid_params`. It is a write of the gate of "Edit groups" and joins the group of its owner.
+- `count` (1 to `SceneControlLimits::kMaxCopies`) makes that many copies, which stand after the node in their order, all in the one step, with a touch each. `step` `{x, y, z?}` is added to the `TransformComponent` position of the node for each next copy, so the node is the first of the row; a node without that component is `invalid_params`. `columns` with `step` and `rowStep` (all three or neither of the last two) fill a grid row by row, the node in the first cell. The answer's `id` and `node` are the first copy's, and `copies` (only with `count`) lists all, by the paths they have once all are made.
 
 ## Components (`scene_add_component`, `scene_remove_component`)
 

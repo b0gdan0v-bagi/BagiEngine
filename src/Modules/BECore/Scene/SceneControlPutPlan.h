@@ -15,6 +15,9 @@
 
 namespace BECore {
 
+    class Scene;
+    class SceneEditHistory;
+
     /// What a put writes into one node that is in the scene
     struct NodePut {
         SceneNode* node = nullptr;
@@ -79,5 +82,14 @@ namespace BECore {
      * SkipUnknown, whose plan is not one to apply
      */
     [[nodiscard]] std::expected<ScenePutPlan, ControlError> PlanScenePut(SceneNode& target, bool isRoot, JsonView live, JsonView given, PoolNameMode names);
+
+    /**
+     * @brief The components that the `components` member @p entries of a new node gives, each loaded and not initialized, under the rules of a new node of
+     * a put; changes nothing. @p names as PlanScenePut() takes it
+     */
+    [[nodiscard]] std::expected<Vector<IntrusivePtr<IComponent>>, ControlError> LoadNewNodeComponents(JsonView entries, PoolNameMode names);
+
+    /// Puts the new node of @p placed with its components below @p parent at @p at, as a step of @p history
+    [[nodiscard]] bool InsertNewNode(Scene& scene, SceneEditHistory& history, PlacedNode& placed, SceneNode& parent, size_t at);
 
 }  // namespace BECore

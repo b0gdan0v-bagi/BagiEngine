@@ -5,8 +5,9 @@ One section per tool: the answer, the rules of its arguments and the errors it c
 ## scene_tree
 <!-- keywords: scene_tree, list nodes, scene nodes, paths, tree -->
 
-Answers `{scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}`, depth first.
+Answers `{scene, nodes: [{path, id, layer, name, components: [type names]}], truncated, view?}`, depth first.
 
+- `view` is `{width, height}`, the default view of the scene in scene units; none for a scene without one (a unit is then an output pixel). Topic `scenes`, "The size of the view and the camera".
 - A path names a place, not an object: after a node was added, removed or renamed it may name another node, so list the tree again.
 - An id names one node and stays through adds, removes, moves and renames; the id of a removed node is `node_not_found` and goes to no other node. Ids are not saved and belong to this run of the app, so a recording that must replay uses paths.
 - Pass a listed path (a string) or id (a number) as the `node` of the scene tools; a string is always a path.
@@ -57,11 +58,12 @@ Sets the draw layer of a node (an int32) through `SceneNode::SetLayer`, as one s
 ## scene_add_node
 <!-- keywords: scene_add_node, add node, new node, create node, child -->
 
-Adds an empty node named `name` below `parent` at `index`. Answers `{id, node}`.
+Adds a node named `name` below `parent` at `index`, with `layer` and `components` when given. Answers `{id, node}`.
 
 - `parent` is a path or id (none: the scene root); `index` counts among all its children (none: the last).
+- `components` are entries as `scene_snapshot` writes them (`[{"type": "TransformComponent", "x": 10}]`, a field left out has its default), read as `scene_put` reads a new node: all of it or nothing.
 - One step of the scene edit history; `undo` takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor.
-- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`.
+- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`, `bad_snapshot`, `unknown_type`, `component_exists`, `read_only`, `hidden`.
 
 ## scene_remove_node
 <!-- keywords: scene_remove_node, remove node, delete node -->
@@ -94,10 +96,12 @@ Renames a node and answers `{id, node}`: the path after the change.
 
 Copies a node with its components and everything below it, right after it. Answers `{id, node}` of the **copy**.
 
-- The copy is called `Name (copy)`, `Name (copy 2)` and so on; `name` gives it that name instead (the rules of `scene_rename_node`), inside the same step.
-- One step of the scene edit history: `undo` removes the copy, `redo` brings it back with the same ids. It replaces `scene_add_node`, `scene_add_component` and a `scene_set` per field.
+- The copy is called `Name (copy)`, `Name (copy 2)` and so on; `name` gives every copy that name instead (the rules of `scene_rename_node`).
+- `count`: that many copies (1 to 256), in order after the node; the answer then has `copies: [{id, node}]`, and `id`, `node` are the first.
+- `step` `{x, y, z?}` is added to the `TransformComponent` place for each next copy, the node itself being the first of the row. `columns` with `step` and `rowStep` fill a grid row by row: `{count: 11, step: {x: 40, y: 0}, columns: 4, rowStep: {x: 0, y: 40}}` makes 4 by 3 from one tile.
+- One step of the scene edit history: `undo` removes the copies, `redo` brings them back with the same ids. It replaces `scene_add_node`, `scene_add_component` and a `scene_set` per field.
 - The scene root cannot be copied.
-- Errors: `no_scene`, `node_not_found` (also the root), `generated_node`, `interning`, `invalid_params`.
+- Errors: `no_scene`, `node_not_found` (also the root), `generated_node`, `interning`, `invalid_params` (also `step` for a node with no `TransformComponent`).
 
 ## scene_add_component
 <!-- keywords: scene_add_component, add component, attach component, new component -->

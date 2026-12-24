@@ -91,7 +91,7 @@ def test_a_profile_serves_the_tools_it_names_and_each_content_tool_is_a_tool_of_
 def test_the_schema_of_a_tool_is_the_one_of_bagi_mcp():
     schema = next(tool.input_schema for tool in listed(bagi_mcp_profiles.APP) if tool.name == "scene_add_node")
 
-    assert set(schema["properties"]) == {"name", "parent", "index"}
+    assert set(schema["properties"]) == {"name", "parent", "index", "layer", "components"}
     assert schema["required"] == ["name"]
 
 

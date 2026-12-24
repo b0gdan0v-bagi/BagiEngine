@@ -65,9 +65,9 @@ namespace BECore::Tests {
             }
 
             /// The scene `Main` of @p nodes, given to the registered methods
-            void Load(StringView nodes) {
+            void Load(StringView nodes, StringView sceneAttributes = {}) {
                 XmlDeserializer deserializer;
-                const String xml = SceneConfigText(nodes);
+                const String xml = SceneConfigText(nodes, sceneAttributes);
                 ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
                 _manager = New<SceneManager>();
                 _manager->Deserialize(deserializer);
@@ -141,6 +141,14 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(first, "name"), "Board");
         EXPECT_EQ(IntOf(first, "layer"), 2);
         EXPECT_EQ(RawOf(first, "components"), R"(["TransformComponent","RectComponent","QuadRendererComponent"])");
+    }
+
+    TEST_F(SceneControlTest, TheTreeAnswersTheSizeOfTheViewOfASceneThatHasOne) {
+        EXPECT_TRUE(RawOf(Call("scene_tree").Result(), "view").empty());
+
+        Load(kNodes, R"(viewWidth="840" viewHeight="600")");
+
+        EXPECT_EQ(RawOf(Call("scene_tree").Result(), "view"), R"({"height":600.0,"width":840.0})");
     }
 
     TEST_F(SceneControlTest, EveryPathAndIdOfTheTreeNamesItsNode) {

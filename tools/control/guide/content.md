@@ -17,7 +17,7 @@
 ## Write
 <!-- keywords: write, edit scene, set field, add node, remove node, move node, undo -->
 
-- Nodes: scene_add_node, scene_rename_node, scene_move_node, scene_remove_node. scene_duplicate_node copies a node with its components and children as one step (and names the copy): use it instead of add_node, add_component and a scene_set per field. scene_set_node sets the draw layer: a higher one is drawn above.
+- Nodes: scene_add_node (`components` too), scene_rename_node, scene_move_node, scene_remove_node. scene_duplicate_node copies a node with all below it: `count` copies in a row or grid by `step`. scene_set_node sets the draw layer: higher is above.
 - Components: scene_add_component adds one with default values, scene_set writes a field, scene_remove_component takes one away.
 - Where a node is drawn: `x`, `y` of its `TransformComponent` are the top left corner of its box, not the middle, and `width`, `height` of its `RectComponent` the size. `pivotX`, `pivotY` of that component (0 to 1 of the box, 0.5 the middle) are the point a rotation and a scale turn about: they do not move the box.
 - scene_set takes a colour whole (`path="color"`, `value="#C82828"` or "r,g,b,a") or one leaf (`color.r`, 200), a UI length or corner radius too (`elements[0].width`, "90%" or 240). In scene_put a component's colour is `{"r": 200, "g": 40, "b": 40, "a": 255}`; every colour inside a canvas, `textColor` too, is the string "r,g,b,a".
@@ -29,7 +29,7 @@
 ## UI screens and elements
 <!-- keywords: ui, screen, canvas, UICanvasComponent, element, text, image, button -->
 
-A screen is a `UICanvasComponent` on a node, and its `elements` are a tree. Its `space` is `Screen` (over the window) or `SceneView` (inside the scene's view). Sizes are units of a reference resolution (`referenceWidth`, `referenceHeight`) that is scaled to the screen.
+A screen is a `UICanvasComponent` on a node, and its `elements` are a tree. Its `space` is `Screen` (over the window: a HUD at its edges; sizes are units of `referenceWidth` x `referenceHeight`, scaled to the window) or `SceneView` (inside the scene's view, in scene units: what lines up with the level).
 
 An element (`UIElement`, or a subclass: list_types(base="UIElement")) is a box with a name. What it shows or does comes from its `components` (list_types(base="UIComponent")): `UITextComponent` draws `text`, `UIImageComponent` a `sprite`, `UIInputClicker` makes it a button that emits `action` with `value`; toggles, sliders and text fields have components of their own.
 

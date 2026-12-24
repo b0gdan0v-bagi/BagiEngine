@@ -23,6 +23,14 @@ namespace BECore {
         BE_REFLECT_FIELD ArenaString path;
     };
 
+    /// The size of the default view of a scene, in scene units
+    struct SceneViewSizeAnswer {
+        BE_CLASS(SceneViewSizeAnswer)
+
+        BE_REFLECT_FIELD float width = 0.0f;
+        BE_REFLECT_FIELD float height = 0.0f;
+    };
+
     struct SceneTreeAnswer {
         BE_CLASS(SceneTreeAnswer)
 
@@ -31,6 +39,8 @@ namespace BECore {
         BE_REFLECT_FIELD TextView scene;
         /// True when nodes are left out: the limit was reached, or a node is past the limits of a path
         BE_REFLECT_FIELD bool truncated = false;
+        /// Of `scene_tree`, for a scene that has one
+        BE_REFLECT_FIELD Optional<SceneViewSizeAnswer> view;
     };
 
 }  // namespace BECore

@@ -506,8 +506,9 @@ def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | 
 @server.tool()
 @reports_errors
 def scene_tree(node: OptionalNodeRef = None, limit: int | None = None) -> dict[str, Any]:
-    """The nodes of the active scene, depth first: {scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}.
+    """The nodes of the active scene, depth first: {scene, nodes: [{path, id, layer, name, components: [type names]}], truncated, view?}.
 
+    view is {width, height}: the default view of the scene in scene units, absent for a scene with none (then a unit is an output pixel).
     A path is the names from below the scene root joined by '/' ("Board/Cell[2]"): a segment that ends in [n] is the n-th (from 0) child of that name, without
     it the first; inside a name write \\/, \\[ and \\\\ for the character. A path names a place, not an object: after a node was added, removed or renamed it
     may name another node, so list the tree again.
@@ -599,13 +600,16 @@ def scene_set_node(node: NodeRef, layer: int) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_add_node(name: str, parent: OptionalNodeRef = None, index: int | None = None) -> dict[str, Any]:
-    """Adds an empty node named `name` below `parent` (a path or id; none: the scene root) at `index` (among all its children; none: the last). Answers {id, node}.
+def scene_add_node(
+    name: str, parent: OptionalNodeRef = None, index: int | None = None, layer: int | None = None, components: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """Adds a node named `name` below `parent` (a path or id; none: the scene root) at `index` (among all its children; none: the last). Answers {id, node}.
 
+    layer is its draw layer; components are entries as scene_snapshot writes them ({type, ...fields}; a field left out has its default), all or nothing.
     One step of the scene edit history; undo takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor.
-    Errors: no_scene, node_not_found, generated_node, interning, invalid_params.
+    Errors: no_scene, node_not_found, generated_node, interning, invalid_params, bad_snapshot, unknown_type, component_exists, read_only, hidden.
     """
-    return session.call("scene_add_node", given(name=name, parent=parent, index=index))
+    return session.call("scene_add_node", given(name=name, parent=parent, index=index, layer=layer, components=components))
 
 
 @server.tool()
@@ -643,14 +647,23 @@ def scene_rename_node(node: NodeRef, name: str) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_duplicate_node(node: NodeRef, name: str | None = None) -> dict[str, Any]:
+def scene_duplicate_node(
+    node: NodeRef,
+    name: str | None = None,
+    count: int | None = None,
+    step: dict[str, float] | None = None,
+    columns: int | None = None,
+    rowStep: dict[str, float] | None = None,
+) -> dict[str, Any]:
     """Copies a node with its components and everything below it, right after it, and answers {id, node} of the COPY.
 
-    The copy is called "<name> (copy)", "<name> (copy 2)" and so on; `name` gives it that name instead (the rules of scene_rename_node), inside the same step.
-    One step of the scene edit history: undo removes the copy, redo brings it back with the same ids. Instead of scene_add_node, scene_add_component and
-    scene_set for each field. The root cannot be copied. Errors: no_scene, node_not_found (also the root), generated_node, interning, invalid_params.
+    The copy is called "<name> (copy)", "<name> (copy 2)" and so on; `name` gives every copy that name instead (the rules of scene_rename_node).
+    count: that many copies (1 to 256), in order after the node; the answer adds copies: [{id, node}]. step {x, y, z?} is added to the place of the
+    TransformComponent for each next copy. columns with step and rowStep fill a grid, the node itself in its first cell.
+    One step of the scene edit history: undo removes the copies, redo brings them back with the same ids. The root cannot be copied.
+    Errors: no_scene, node_not_found (also the root), generated_node, interning, invalid_params (also a step for a node with no TransformComponent).
     """
-    return session.call("scene_duplicate_node", given(node=node, name=name))
+    return session.call("scene_duplicate_node", given(node=node, name=name, count=count, step=step, columns=columns, rowStep=rowStep))
 
 
 @server.tool()

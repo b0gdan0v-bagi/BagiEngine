@@ -29,6 +29,8 @@ namespace BECore {
         inline constexpr size_t kDefaultTreeNodes = 500;
         /// The largest `limit` of `scene_tree`
         inline constexpr size_t kMaxTreeNodes = 5000;
+        /// The largest `count` of `scene_duplicate_node`
+        inline constexpr size_t kMaxCopies = 256;
     }  // namespace SceneControlLimits
 
     /// The scene the methods work on, asked on every request; null while there is none

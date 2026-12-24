@@ -67,15 +67,16 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_set_node": Text("Sets a node's draw layer; higher draws above."),
     "scene_add_node": Text(
-        "Adds an empty node; without `parent`, below the scene root.",
-        {"index": CHILD_INDEX},
-        next="scene_add_component gives the new node its components.",
+        "Adds a node; without `parent`, below the scene root.",
+        {"index": CHILD_INDEX, "components": "as in scene_snapshot"},
+        next="scene_set changes a field, scene_add_component adds one more component.",
     ),
     "scene_remove_node": Text("Removes a node and what is below it."),
     "scene_move_node": Text("Moves a node below another.", {"parent": "null is the scene root", "index": CHILD_INDEX}),
     "scene_rename_node": Text("Renames a node; its path changes."),
     "scene_duplicate_node": Text(
         "Copies a node with all below it and answers the copy.",
+        {"step": "{x,y}", "columns": "a grid, with rowStep"},
         next="scene_set or scene_rename_node changes the copy.",
     ),
     "scene_add_component": Text(

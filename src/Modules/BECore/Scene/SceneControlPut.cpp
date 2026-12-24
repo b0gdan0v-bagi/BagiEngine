@@ -289,7 +289,7 @@ namespace BECore {
                     }
                     if (placed.isNew) {
                         NoteNode(placed.node->GetRuntimeId());
-                        Insert(parent, placed, at);
+                        Check(InsertNewNode(_scene, _history, placed, parent, at));
                     } else if (next < siblings.size() && siblings[next] == placed.node) {
                         at = next;
                     } else {
@@ -298,14 +298,6 @@ namespace BECore {
                     }
                     ++at;
                 }
-            }
-
-            void Insert(SceneNode& parent, PlacedNode& placed, size_t at) {
-                for (IntrusivePtr<IComponent>& component : placed.components) {
-                    component->Initialize();
-                    Check(placed.node->AppendLoadedComponent(eastl::move(component)));
-                }
-                Check(_scene.InsertNode(placed.node, &parent, at) && _history.RecordAddedNode(_scene, *placed.node));
             }
 
             Scene& _scene;
