@@ -9,8 +9,9 @@ namespace BECore {
 
     class IComponent;
 
-    /// What the path of a `scene_set` ends at: one leaf, a value a UI file writes as one text, or a `Quat` given as a turn in degrees
-    CORE_ENUM(SceneSetShape, uint8_t, Leaf, Length, Color, Corners, Turn)
+    /// What the path of a `scene_set` ends at: one leaf, a value a UI file writes as one text, a `Quat` given as a turn in degrees, or a reference to a
+    /// node or a component
+    CORE_ENUM(SceneSetShape, uint8_t, Leaf, Length, Color, Corners, Turn, Reference)
 
     /// The leaves one `scene_set` writes
     struct SceneSetPlan {
@@ -25,6 +26,8 @@ namespace BECore {
         /// The path of the request, with `style` or `box` where a canvas element has the member there
         String path;
         SceneSetShape shape = SceneSetShape::Leaf;
+        /// Of a `Reference` alone
+        PropertyReference reference;
         FixedVector<Leaf, kMaxLeaves> leaves;
     };
 
@@ -54,6 +57,9 @@ namespace BECore {
      * A path that ends at a length, a colour or the corners of a box takes it whole, as the text a UI file holds (`UIValueText.h`); a length and the corners
      * also take a number. A path that ends at a `Quat` takes a turn in degrees (`Control/DegreeTurn.h`). Refused (`type_mismatch`) is only a value such a path
      * cannot take; anything else is left for the write of the leaf to refuse.
+     *
+     * The leaf of a `Reference` holds the value as given: the caller makes the reference text of it, which takes the scene. A reference that cannot be
+     * written is refused here (`read_only`, `hidden`), before an id is given for it.
      */
     [[nodiscard]] std::expected<SceneSetPlan, PropertyError> PlanSceneSet(IComponent& component, StringView path, const PropertyValue& value);
 

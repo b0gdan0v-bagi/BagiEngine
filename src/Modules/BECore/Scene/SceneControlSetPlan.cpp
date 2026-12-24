@@ -196,6 +196,7 @@ namespace BECore {
         [[nodiscard]] Span<const StringView> ShapeMembers(SceneSetShape shape) {
             switch (shape) {
                 case SceneSetShape::Leaf:
+                case SceneSetShape::Reference:
                     break;
                 case SceneSetShape::Length:
                     return {kLengthMembers.data(), kLengthMembers.size()};
@@ -317,10 +318,22 @@ namespace BECore {
                                            MathMemberNames(*math).front()));
             }
         }
+        // A reference reads as the text it holds
+        if (read && std::holds_alternative<String>(*read)) {
+            auto reference = FindWritableReference(TypedRef::Of(component), StringView(plan.path));
+            if (!reference) {
+                return std::unexpected(std::move(reference.error()));
+            }
+            if (*reference) {
+                plan.shape = SceneSetShape::Reference;
+                plan.reference = **reference;
+            }
+        }
 
         std::expected<void, PropertyError> planned;
         switch (plan.shape) {
             case SceneSetShape::Leaf:
+            case SceneSetShape::Reference:
                 plan.leaves.push_back({plan.path, value});
                 break;
             case SceneSetShape::Length:
@@ -343,7 +356,7 @@ namespace BECore {
     }
 
     std::expected<PropertyValue, PropertyError> ReadSceneSet(IComponent& component, const SceneSetPlan& plan) {
-        if (plan.shape == SceneSetShape::Leaf) {
+        if (plan.shape == SceneSetShape::Leaf || plan.shape == SceneSetShape::Reference) {
             return GetProperty(TypedRef::Of(component), StringView(plan.path));
         }
         Array<PropertyValue, SceneSetPlan::kMaxLeaves> held;
@@ -360,6 +373,7 @@ namespace BECore {
         String text;
         switch (plan.shape) {
             case SceneSetShape::Leaf:
+            case SceneSetShape::Reference:
                 break;
             case SceneSetShape::Length:
                 text = UIText::FormatLength({number(0), EnumUtils<UIUnit>::FromString(StringView(std::get<String>(held[1])))});

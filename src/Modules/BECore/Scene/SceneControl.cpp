@@ -6,6 +6,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/LeafConvert.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlAnswers.h>
@@ -14,6 +15,7 @@
 #include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Scene/SceneReferences.h>
 #include <BECore/Scene/SceneTreeListing.h>
 #include <Events/SceneEvents.h>
 
@@ -139,6 +141,98 @@ namespace BECore {
             call.Reply([&](JsonWriter& writer) { WriteFieldAnswer(writer, request->component, target->node, *path, *value); });
         }
 
+        std::unexpected<ControlError> RefuseReference(const SceneSetPlan& plan, PropertyErrorCode code, StringView reason) {
+            return std::unexpected(MakePropertyControlError({code, Format("path '{}': {}", plan.path, reason)}));
+        }
+
+        /**
+         * @brief The node the value of a `scene_set` names for the reference of @p plan held on @p from: a reference text that resolves from there, a
+         * node path, or a node id. Null for `""`, which names none
+         */
+        std::expected<SceneNode*, ControlError> FindReferenceTarget(const SceneSetPlan& plan, Scene& scene, const SceneNode& from) {
+            const PropertyValue& value = plan.leaves.front().value;
+            if (const String* const text = std::get_if<String>(&value)) {
+                if (text->empty()) {
+                    return nullptr;
+                }
+                // Ahead of the path, so that a reference text means what it meant before a node path was taken
+                if (SceneNode* const node = FindReferencedNode(from, StringView(*text))) {
+                    return node;
+                }
+                if (const auto named = RequireSceneNode(scene, SceneNodeRef{.path = *text})) {
+                    return named->node;
+                }
+                return RefuseReference(plan, PropertyErrorCode::not_found, Format("no node has the path or the reference '{}'", ShownClientText(StringView(*text))));
+            }
+            uint64_t id = 0;
+            if (const int64_t* const signedId = std::get_if<int64_t>(&value)) {
+                if (*signedId < 0) {
+                    return RefuseReference(plan, PropertyErrorCode::not_found, Format("no node of the scene has the id {}", *signedId));
+                }
+                id = static_cast<uint64_t>(*signedId);
+            } else if (const uint64_t* const unsignedId = std::get_if<uint64_t>(&value)) {
+                id = *unsignedId;
+            } else {
+                return RefuseReference(plan, PropertyErrorCode::type_mismatch, Format("a reference takes a node path, a node id or \"\"; got {}", PropertyValueKindName(value)));
+            }
+            if (id == scene.GetRootNode().GetRuntimeId()) {
+                return RefuseReference(plan, PropertyErrorCode::not_found, "the scene root cannot be referenced");
+            }
+            // 0 is no node's id, and as a SceneNodeRef it would read the path
+            if (id != 0) {
+                if (const auto named = RequireSceneNode(scene, SceneNodeRef{.id = id})) {
+                    return named->node;
+                }
+            }
+            return RefuseReference(plan, PropertyErrorCode::not_found, Format("no node of the scene has the id {}", id));
+        }
+
+        /**
+         * @brief The text a `scene_set` writes into the reference of @p plan held on @p from
+         *
+         * A node that lacks an id gets one, as part of the edit of @p capture when @p history has one open, with no step when @p history is null.
+         */
+        std::expected<String, ControlError> MakeReferenceValue(const SceneSetPlan& plan, Scene& scene, const SceneNode& from, SceneEditHistory* history, SceneEditCapture& capture) {
+            const auto found = FindReferenceTarget(plan, scene, from);
+            if (!found) {
+                return std::unexpected(found.error());
+            }
+            SceneNode* const target = *found;
+            if (target == nullptr) {
+                return String();
+            }
+            NamedSceneNode named{target, target->GetRuntimeId(), {}};
+            AppendSceneNodePath(named.path, *target);
+            if (plan.reference.target == ReferenceTarget::Component && !target->GetComponent(plan.reference.typeName)) {
+                return RefuseReference(plan, PropertyErrorCode::not_found, Format("the node '{}' has no {}", ShownClientText(StringView(named.path)), plan.reference.typeName));
+            }
+            const String* const given = std::get_if<String>(&plan.leaves.front().value);
+            if (given != nullptr && FindReferencedNode(from, StringView(*given)) == target) {
+                // Content, as at a load: only texts that resolve get here
+                static_cast<void>(PoolString::Intern(StringView(*given)));
+                return *given;
+            }
+            Optional<PoolString> text;
+            if (history != nullptr) {
+                if (const auto authored = RequireAuthoredNode(named); !authored) {
+                    return std::unexpected(authored.error());
+                }
+                if (target->HasEditorFlag(EditorFlags::Locked)) {
+                    return RefuseReference(plan, PropertyErrorCode::read_only, Format("the node '{}' is locked in the editor", ShownClientText(StringView(named.path))));
+                }
+                text = history->MakeReference(scene, capture, from, *target);
+            } else {
+                text = MakeReferenceText(from, *target);
+            }
+            if (!text) {
+                return RefuseReference(
+                    plan, PropertyErrorCode::not_found,
+                    Format("no reference can name '{}' from here: a locked node on the way would need an id, or a nearer id shadows the way", ShownClientText(StringView(named.path))));
+            }
+            const StringView made = text->ToStringView();
+            return String(made.data(), made.size());
+        }
+
         void HandleSceneSet(ControlCall& call, ControlService& service, SceneSource& source) {
             const auto request = ReadComponentRequest(call.Params());
             if (!request) {
@@ -166,7 +260,7 @@ namespace BECore {
             SceneEditHistory& history = source.GetHistory();
             Scene& scene = *target->scene;
             IComponent& component = *target->component;
-            const auto plan = PlanSceneSet(component, *path, *value);
+            auto plan = PlanSceneSet(component, *path, *value);
             if (!plan) {
                 call.Fail(MakePropertyControlError(plan.error()));
                 return;
@@ -176,6 +270,15 @@ namespace BECore {
             IComponent* const edited[] = {&component};
             if (authored) {
                 history.BeginEdit(scene, capture, edited);
+            }
+            // After BeginEdit: an id the target takes is part of the step
+            if (plan->shape == SceneSetShape::Reference) {
+                auto text = MakeReferenceValue(*plan, scene, *target->node.node, authored ? &history : nullptr, capture);
+                if (!text) {
+                    call.Fail(text.error());
+                    return;
+                }
+                plan->leaves.front().value = PropertyValue(std::in_place_type<String>, std::move(*text));
             }
             // The leaves of a plan hold what it parsed, so only the first write can be refused: a refusal leaves the whole value as it was
             for (const SceneSetPlan::Leaf& leaf : plan->leaves) {
@@ -237,6 +340,7 @@ namespace BECore {
                                               {"path", "string", true, "The field, as in set_property; an element of a canvas takes x, anchor, cornerRadius without style or box"},
                                               {"value", "any", true,
                                                "A boolean, a number or a string (a length, a colour or corner radii whole, as a UI file writes them; a rotation in degrees, about Z or \"x,y,z\"); "
+                                               "a field that names a node or a component takes the node's path or its id (an integer), \"\" clears it; "
                                                "outside the editor run mode a name field takes only "
                                                "a text the program knows"}}});
     }

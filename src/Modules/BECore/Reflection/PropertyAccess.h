@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Reflection/FieldTypeId.h>
+#include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Types/Types.h>
@@ -86,6 +87,21 @@ namespace BECore {
      * not called for a refused access.
      */
     [[nodiscard]] std::expected<void, PropertyError> AccessValue(TypedRef root, StringView path, FieldTypeId type, bool write, FunctionRef<void(void* value)> access);
+
+    /// The reference to a node or to a component that a path ends at
+    struct PropertyReference {
+        ReferenceTarget target = ReferenceTarget::Node;
+        /// The class of the component; empty for a node
+        StringView typeName;
+    };
+
+    /**
+     * @brief The node or component reference @p path ends at, empty for a path that ends at another value. Changes and interns nothing
+     *
+     * The path is followed and refused as a write of it would be (a const root, `readonly`, `hidden`), so that a caller that changes something else
+     * for the write, such as giving a node an id, asks first.
+     */
+    [[nodiscard]] std::expected<Optional<PropertyReference>, PropertyError> FindWritableReference(TypedRef root, StringView path);
 
     /// What an edit of a list did: the position the element went in at or came out of, and the elements the list holds after it
     struct ListEditResult {
