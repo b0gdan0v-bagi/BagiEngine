@@ -92,13 +92,35 @@ namespace BECore {
     }
 
     bool XmlDocument::LoadFromFile(const Path& filepath) {
-        // One read: the file that cannot be opened (missing, a folder) or is over the limit does not load, and the byte-order
-        // mark comes from the same bytes the parser sees
-        const Optional<String> bytes = ReadFileBytes(filepath);
-        if (!bytes) {
+        // One read, into the block the document parses in place: a file that cannot be opened (missing, a folder) or is over the
+        // limit does not load, and the byte-order mark and the lines come from the same bytes the parser sees
+        auto file = File::Open(filepath, FileMode::Read);
+        if (!file) {
             return false;
         }
-        return Parse(*bytes, pugi::encoding_auto);
+        const auto fileSize = file->Size();
+        // The size of a file is untrusted: it is checked before the block is asked for
+        if (!fileSize || *fileSize > ReaderLimits::kMaxXmlDocumentBytes) {
+            return false;
+        }
+        const size_t size = static_cast<size_t>(*fileSize);
+        char* data = static_cast<char*>(pugi::get_memory_allocation_function()(size + 1));
+        if (data == nullptr) {
+            return false;
+        }
+        if (size != 0) {
+            const auto read = file->Read(data, size);
+            if (!read || *read != size) {
+                pugi::get_memory_deallocation_function()(data);
+                return false;
+            }
+        }
+        data[size] = '\0';
+
+        const StringView text(data, size);
+        _lines.Assign(text);
+        const bool startsWithMark = StartsWithByteOrderMark(text);
+        return FinishLoad(LoadXmlKeepingOuterTextInPlace(_doc, data, size, pugi::encoding_auto, kParseFlags), startsWithMark);
     }
 
     bool XmlDocument::LoadFromString(StringView xmlContent) {
@@ -106,22 +128,22 @@ namespace BECore {
             return false;
         }
 
+        _lines.Assign(xmlContent);
+        const bool startsWithMark = StartsWithByteOrderMark(xmlContent);
         // A StringView is not NUL-terminated: load_string(data()) would read past its end
-        return Parse(xmlContent, pugi::encoding_utf8);
+        return FinishLoad(LoadXmlKeepingOuterText(_doc, xmlContent.data(), xmlContent.size(), pugi::encoding_utf8, kParseFlags), startsWithMark);
     }
 
-    bool XmlDocument::Parse(StringView text, pugi::xml_encoding encoding) {
-        const pugi::xml_parse_result result = LoadXmlKeepingOuterText(_doc, text.data(), text.size(), encoding, kParseFlags);
+    bool XmlDocument::FinishLoad(const pugi::xml_parse_result& result, bool startsWithByteOrderMark) {
         // The text a fragment keeps is no document without an element
         if (result.status == pugi::status_no_document_element) {
             _doc.reset();
         }
-        _lines.Clear();
         // The offsets of a text of another encoding are those of its conversion
-        if (result && result.encoding == pugi::encoding_utf8) {
-            _lines.Assign(text);
+        if (!result || result.encoding != pugi::encoding_utf8) {
+            _lines.Clear();
         }
-        _hasByteOrderMark = result && StartsWithByteOrderMark(text);
+        _hasByteOrderMark = result && startsWithByteOrderMark;
         return result;
     }
 

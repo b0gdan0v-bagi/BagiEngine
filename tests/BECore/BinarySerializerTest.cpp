@@ -45,10 +45,10 @@ namespace BECore::Tests {
             EXPECT_TRUE(BinaryFormat::ParsePoolSection(bytes.data(), ParseTable(bytes).end, bytes.size(), parsed.section, parsed.end));
             size_t at = parsed.section.entriesOffset;
             for (uint32_t i = 0; i < parsed.section.count; ++i) {
-                const size_t size = BinaryFormat::Load<uint32_t>(bytes.data() + at + offsetof(Details::PoolStringEntry, size));
-                parsed.texts.emplace_back(reinterpret_cast<const char*>(bytes.data() + at + offsetof(Details::PoolStringEntry, data)), size);
-                parsed.hashes.push_back(BinaryFormat::Load<uint64_t>(bytes.data() + at + offsetof(Details::PoolStringEntry, hash)));
-                at += Details::PoolEntryBytes(size);
+                const BinaryFormat::PoolEntryView entry = BinaryFormat::PoolEntryAt(bytes.data(), at);
+                parsed.texts.emplace_back(entry.text);
+                parsed.hashes.push_back(entry.hash);
+                at = entry.next;
             }
             return parsed;
         }

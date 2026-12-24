@@ -241,9 +241,9 @@ namespace BECore::Fuzz::BinaryWalk {
             Vector<StringView> pool;
             size_t at = section.entriesOffset;
             for (uint32_t i = 0; i < section.count; ++i) {
-                const size_t textBytes = BinaryFormat::Load<uint32_t>(data + at + offsetof(Details::PoolStringEntry, size));
-                pool.emplace_back(reinterpret_cast<const char*>(data + at + offsetof(Details::PoolStringEntry, data)), textBytes);
-                at += Details::PoolEntryBytes(textBytes);
+                const BinaryFormat::PoolEntryView entry = BinaryFormat::PoolEntryAt(data, at);
+                pool.emplace_back(entry.text);
+                at = entry.next;
             }
             DocumentWalker walker(reader, data, &table, &pool);
             walker.WalkScope(sectionEnd, size, 0);
