@@ -19,6 +19,7 @@ A model or layout file is content from anywhere: a bad one is a refusal with a s
 | File | Does |
 |------|------|
 | `GltfImport.h` | `ImportGlb()`: the whole file into `ModelData`; the materials and images in its `.cpp`, the meshes in `GltfMeshes.cpp`, nodes and skins in `GltfSkeleton.cpp`, levels of detail in `GltfLods.cpp`, clips in `GltfAnimations.cpp`, collision parts in `GltfCollision.cpp` |
+| `ModelImpostor.h` | `BakeModelImpostor()`: a flat picture of a model and its card ("Flat picture") |
 | `GltfLayout.h` | `ReadGlbLayout()`: where the nodes, cameras and lights of a file stand ("Layouts") |
 | `GlbContainer.h` | Splits the file into its JSON and BIN chunks; a chunk of an unknown type is skipped |
 | `GltfJson.h` | Checked reads of a member: absent is the default of glTF, a wrong kind is a refusal |
@@ -96,6 +97,15 @@ Given a camera, `AppendInstances()` draws of a node with levels the one its **sc
 - One image named by a normal, metallic-roughness or occlusion map (the glTF ORM image) is one linear texture; the base colour and the emissive map are sRGB, and an image both a data and a colour map name becomes one texture of each kind.
 - Images: at most `kMaxModelImageSide` a side and `kMaxModelTexels` together. One that fails or does not fit is a logged warning and its material goes without it; after one that does not fit nothing more is decoded.
 - A node whose matrix mirrors (a negative determinant) shows its rigid mesh inside out: neither the import nor the renderer turns the winding round.
+
+## Flat picture (`ModelImpostor.h`)
+
+`BakeModelImpostor()` draws level 0 at rest from two sides, along -Z and along -X, on the CPU and gives the card that shows the two views: two crossed planes through the middle of the box. It needs no renderer and no device, so it is the same on every backend and headless; the caller decodes the base colour images.
+
+- **No light is in the picture**, only the base colour: the card is lit as any mesh, its normals leaning up so that a high sun reaches it.
+- A plane shows one picture to both its sides, so no triangle is culled by its winding. Seen from above a card is a cross.
+- Skinned primitives, lower levels and collision parts are not in it.
+- The model is untrusted: the work is counted before anything is drawn, and past the limit the answer is a reason, not a partial picture.
 
 ## Tests and the sample
 
