@@ -101,11 +101,11 @@ namespace BECore {
                 }
             }
             for (const ComponentListPut& list : plan.componentLists) {
-                for (const StringView type : list.removed) {
+                for (const IntrusivePtr<IComponent>& component : list.removed) {
                     RemovedComponent& removed = removals.components.emplace_back();
                     removed.id = list.node->GetRuntimeId();
                     AppendSceneNodePath(removed.path, *list.node);
-                    removed.type = type;
+                    removed.type = component->GetTypeMeta().typeName;
                 }
             }
             return removals;
@@ -262,9 +262,9 @@ namespace BECore {
 
             void ChangeComponents(ComponentListPut& list) {
                 const uint64_t node = list.node->GetRuntimeId();
-                for (const StringView type : list.removed) {
-                    _components.push_back({node, type, {}});
-                    Check(_history.RemoveComponent(_scene, *list.node, type));
+                for (const IntrusivePtr<IComponent>& component : list.removed) {
+                    _components.push_back({node, component->GetTypeMeta().typeName, {}});
+                    Check(_history.RemoveComponent(_scene, *list.node, *component));
                 }
                 for (AddedComponent& added : list.added) {
                     _components.push_back({node, added.component->GetTypeMeta().typeName, {}});

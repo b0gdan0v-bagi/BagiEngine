@@ -21,8 +21,8 @@ namespace BECore {
         /// could change the scene under another's open group. `doc_set`, `doc_put`, `doc_list_insert` and `doc_list_remove` are not here: they write the scene only for a document of kind `scene`,
         /// which RuleOf reads
         constexpr StringView kWriteMethods[] = {
-            "scene_set",         "scene_set_node",    "scene_add_node", "scene_remove_node", "scene_move_node",      "scene_rename_node",   "scene_add_component", "scene_remove_component",
-            "scene_list_insert", "scene_list_remove", "scene_put",      "artgen_accept",     "scene_duplicate_node", "scene_import_layout",
+            "scene_set",         "scene_set_node",    "scene_add_node", "scene_remove_node", "scene_move_node",      "scene_rename_node",   "scene_add_component",  "scene_remove_component",
+            "scene_list_insert", "scene_list_remove", "scene_put",      "artgen_accept",     "scene_duplicate_node", "scene_import_layout", "scene_move_component",
         };
 
         /// The methods no client may call while a group is open, its owner included: an undo would take back what the group's commands address, and a save

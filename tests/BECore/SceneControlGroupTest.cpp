@@ -351,6 +351,7 @@ namespace BECore::Tests {
                                      "scene_rename_node",
                                      "scene_add_component",
                                      "scene_remove_component",
+                                     "scene_move_component",
                                      "scene_list_insert",
                                      "scene_list_remove",
                                      "scene_put",

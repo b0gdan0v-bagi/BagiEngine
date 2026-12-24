@@ -81,7 +81,87 @@ namespace BECore::Tests {
             }
         };
 
+        /// A node with several of a type that allows it: three scripts, two of one file
+        class SceneControlPutScriptsTest : public ScenePutFixture {
+        protected:
+            void SetUp() override {
+                LoadScene(R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node name="Actor"><components>
+    <component type="TransformComponent" />
+    <component type="ScriptComponent" script="a.luau" />
+    <component type="ScriptComponent" script="b.luau" />
+    <component type="ScriptComponent" script="a.luau" />
+  </components></node>
+</nodes></scene></scenes></SceneManager>
+)");
+            }
+
+            String PutOfActor(StringView list) {
+                return Format(R"({{"components":{}}})", list);
+            }
+
+            /// The components of the node as objects, to tell the ones that stayed from new ones
+            Vector<const IComponent*> Objects() {
+                Vector<const IComponent*> objects;
+                for (const auto& component : Node("Actor").GetComponents()) {
+                    objects.push_back(component.Get());
+                }
+                return objects;
+            }
+        };
+
     }  // namespace
+
+    TEST_F(SceneControlPutScriptsTest, AnEntryStandsForTheScriptOfItsFileAndAnyOfThemIsRemoved) {
+        const Vector<String> loaded = ComponentsOf("Actor");
+        const Vector<const IComponent*> objects = Objects();
+        const uint64_t id = Node("Actor").GetRuntimeId();
+
+        // The middle one, then the first of the two of one file: what stays is the objects it was
+        const ControlReply middle = PutStructure("Actor", PutOfActor(ListOf(loaded[0], loaded[1], loaded[3])));
+        EXPECT_EQ(Objects(), (Vector<const IComponent*>{objects[0], objects[1], objects[3]}));
+        EXPECT_EQ(RawOf(middle.Result(), "removedComponents"), Format(R"([{{"id":{},"path":"Actor","type":"ScriptComponent"}}])", id));
+        EXPECT_TRUE(IsTouched(id, "ScriptComponent"));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        _history.Clear();
+
+        const Vector<const IComponent*> restored = Objects();
+        PutStructure("Actor", PutOfActor(ListOf(loaded[0], loaded[2], loaded[3])));
+        EXPECT_EQ(Objects(), (Vector<const IComponent*>{restored[0], restored[2], restored[3]}));
+    }
+
+    TEST_F(SceneControlPutScriptsTest, ScriptsAreAddedAtTheirPlacesAndAChangedFileIsAWriteOfTheFieldThatStays) {
+        const Vector<String> loaded = ComponentsOf("Actor");
+        const Vector<const IComponent*> objects = Objects();
+        const String other = With(loaded[2], "b.luau", "c.luau");
+
+        PutStructure("Actor", PutOfActor(ListOf(loaded[0], loaded[1], other, loaded[3])));
+        EXPECT_EQ(Objects(), objects);
+        EXPECT_EQ(ComponentsOf("Actor")[2], other);
+
+        // One before all and a second of a file that is there, with every other entry left
+        PutStructure("Actor", PutOfActor(ListOf(loaded[0], With(loaded[2], "b.luau", "d.luau"), loaded[1], other, loaded[3], loaded[3])));
+        const Vector<const IComponent*> added = Objects();
+        ASSERT_EQ(added.size(), 6u);
+        EXPECT_EQ(added[2], objects[1]);
+        EXPECT_EQ(added[3], objects[2]);
+        EXPECT_EQ(added[4], objects[3]);
+    }
+
+    TEST_F(SceneControlPutScriptsTest, AChangedOrderIsRefusedWithTheMethodThatMakesIt) {
+        const Vector<String> loaded = ComponentsOf("Actor");
+
+        ExpectRefused("Actor", PutOfActor(ListOf(loaded[0], loaded[2], loaded[1], loaded[3])), "bad_snapshot", "scene_move_component");
+    }
+
+    TEST_F(SceneControlPutScriptsTest, ANewNodeTakesSeveralScripts) {
+        const Vector<String> loaded = ComponentsOf("Actor");
+
+        PutStructure("", Format(R"({{"children":{}}})", ListOf(Snapshot("Actor"), NewNode("Twin", "[]", ListOf(loaded[1], loaded[1], loaded[2])))));
+
+        const Vector<String> twin = ComponentsOf("Twin");
+        EXPECT_EQ(twin, (Vector<String>{loaded[1], loaded[1], loaded[2]}));
+    }
 
     TEST_F(SceneControlPutStructureTest, NewNodesTakeTheirPlacesAndTheAnswerNamesThemParentsFirst) {
         SceneNode& group = Node("Group");

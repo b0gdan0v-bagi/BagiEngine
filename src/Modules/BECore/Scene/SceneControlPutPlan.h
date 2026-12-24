@@ -34,8 +34,8 @@ namespace BECore {
     /// What a put takes from the components of a node that is in the scene and what it gives it; those that stay keep their order
     struct ComponentListPut {
         IntrusivePtr<SceneNode> node;
-        SmallVector<StringView, 4> removed;  ///< class names (static storage)
-        Vector<AddedComponent> added;        ///< in the order of their places
+        SmallVector<IntrusivePtr<IComponent>, 4> removed;
+        Vector<AddedComponent> added;  ///< in the order of their places
     };
 
     /// A node as it stands among the children of another after the put
