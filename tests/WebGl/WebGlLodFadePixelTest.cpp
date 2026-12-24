@@ -25,4 +25,8 @@ namespace BECore::Tests {
         WithWebGlBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](WebGlRendererBackend& backend) { GpuLodFade::ExpectAPairOfInstancesToCoverASkinnedShapeOnce(backend); });
     }
 
+    TEST(WebGlLodFadePixelTest, AFlatPictureShowsWhatTheMeshShows) {
+        WithWebGlBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](WebGlRendererBackend& backend) { GpuLodFade::ExpectAFlatPictureToShowWhatTheMeshShows(backend); });
+    }
+
 }  // namespace BECore::Tests

@@ -24,4 +24,8 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](VulkanRendererBackend& backend) { GpuLodFade::ExpectAPairOfInstancesToCoverASkinnedShapeOnce(backend); });
     }
 
+    TEST(VulkanGpuLodFadePixelTest, AFlatPictureShowsWhatTheMeshShows) {
+        ForEachOffscreenBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](VulkanRendererBackend& backend) { GpuLodFade::ExpectAFlatPictureToShowWhatTheMeshShows(backend); });
+    }
+
 }  // namespace BECore::Tests

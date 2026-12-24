@@ -31,4 +31,8 @@ namespace BECore::Tests {
         ForEachLodFadeBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](SdlGpuRendererBackend& backend) { GpuLodFade::ExpectAPairOfInstancesToCoverASkinnedShapeOnce(backend); });
     }
 
+    TEST(SdlGpuLodFadePixelTest, AFlatPictureShowsWhatTheMeshShows) {
+        ForEachLodFadeBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](SdlGpuRendererBackend& backend) { GpuLodFade::ExpectAFlatPictureToShowWhatTheMeshShows(backend); });
+    }
+
 }  // namespace BECore::Tests
