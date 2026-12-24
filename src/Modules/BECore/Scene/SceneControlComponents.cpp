@@ -26,10 +26,10 @@ namespace BECore {
             SceneEditHistory& history;
         };
 
-        /// Announces the change, then reports the touch and answers. @p type is the registry's name, which outlives the component
-        void FinishChange(ControlCall& call, ControlService& service, Scene& scene, const NamedSceneNode& named, StringView type) {
+        /// Announces the change, then reports the touch and answers. @p type is the registry's name, which outlives the component that stood at @p ordinal
+        void FinishChange(ControlCall& call, ControlService& service, Scene& scene, const NamedSceneNode& named, StringView type, uint32_t ordinal) {
             SceneEvents::SceneStructureEditedEvent::Emit(&scene);
-            ReportNodeTouched(service, *named.node, type);
+            ReportNodeTouched(service, *named.node, type, {}, ordinal);
             SceneComponentAnswer answer;
             answer.component = TextView(type);
             answer.id = named.id;
@@ -43,11 +43,12 @@ namespace BECore {
             if (changed) {
                 SceneEvents::SceneStructureEditedEvent::Emit(&scene);
             }
-            ReportNodeTouched(service, *named.node, type);
+            const uint32_t ordinal = ComponentOrdinalOf(*named.node, component);
+            ReportNodeTouched(service, *named.node, type, {}, ordinal);
             SceneComponentPlaceAnswer answer;
             answer.component = TextView(type);
             answer.id = named.id;
-            answer.index = ComponentOrdinalOf(*named.node, component);
+            answer.index = ordinal;
             answer.node = TextView(StringView(named.path));
             call.ReplyObject(answer);
         }
@@ -117,11 +118,12 @@ namespace BECore {
                 return;
             }
             const StringView type = target->component->GetTypeMeta().typeName;
+            const uint32_t ordinal = ComponentOrdinalOf(*target->node.node, *target->component);
             if (!source.history.RemoveComponent(*target->scene, *target->node.node, *target->component)) {
                 call.Fail(ControlErrors::kInternalError, "the component was not removed");
                 return;
             }
-            FinishChange(call, service, *target->scene, target->node, type);
+            FinishChange(call, service, *target->scene, target->node, type, ordinal);
         }
 
         void HandleSceneMoveComponent(ControlCall& call, ControlService& service, ComponentsSource& source) {

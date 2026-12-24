@@ -53,8 +53,9 @@ PALETTE_ESCAPES = 2  # the first Escape leaves the focused query field, the seco
 FIELD_LABEL_FORMAT = "##{}"
 ICON_ROW = re.compile("^[\ue000-\uf8ff] (?P<name>[^#]+)$")  # a hierarchy row is a Lucide glyph, a space and the node's name
 FIELD_LABEL = re.compile(r"^##\d+$")
-# the header of a component's card in the inspector: a Lucide glyph, a space, the type name and `##card`
-COMPONENT_TYPE = re.compile("^[\ue000-\uf8ff] (?P<type>[A-Za-z_][A-Za-z0-9_]*)##card$")
+# the header of a component's card in the inspector: a Lucide glyph, a space, the type name and `##card`; of a type a node holds several of,
+# the file it is of in parentheses (a script) and `###card`
+COMPONENT_TYPE = re.compile("^[\ue000-\uf8ff] (?P<type>[A-Za-z_][A-Za-z0-9_]*)(?: \\((?P<instance>.*)\\))?#?##card$")
 CARD_MENU_MARK = "##card_menu"  # ends the label of the "..." button on a card's header, which is neither a header nor a field
 CARD_ENABLED_MARK = "##card_enabled"  # ends the label of the checkbox on a card's header, neither of those either
 

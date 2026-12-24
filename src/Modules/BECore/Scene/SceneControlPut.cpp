@@ -8,6 +8,7 @@
 #include <BECore/Edit/ComponentEditCommand.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlNode.h>
@@ -58,7 +59,7 @@ namespace BECore {
         /// A field of a component that was written, or a component that was added or removed, for the touch record
         struct ComponentTouch {
             uint64_t node = 0;
-            StringView component;  // the registry's name, which outlives the component
+            IntrusivePtr<IComponent> component;  // its place among its class is known once the whole plan is written
             StringView field;
         };
 
@@ -178,7 +179,9 @@ namespace BECore {
                     service.ReportTouch(node);
                 }
                 for (const ComponentTouch& touch : _components) {
-                    service.ReportTouch(touch.node, touch.component, touch.field);
+                    const SceneNode* const node = touch.component->TryGetNode();
+                    const uint32_t ordinal = node != nullptr ? ComponentOrdinalOf(*node, *touch.component) : 0;
+                    service.ReportTouch(touch.node, touch.component->GetTypeMeta().typeName, touch.field, ordinal);
                 }
             }
 
@@ -208,17 +211,17 @@ namespace BECore {
             /// A canvas is touched at `elements` once, whatever was written or replaced in its tree
             void NoteWritten(const ComponentPut& put) {
                 const uint64_t node = put.component->GetNode().GetRuntimeId();
-                const StringView type = put.component->GetTypeMeta().typeName;
+                const IntrusivePtr<IComponent> component(put.component);
                 bool wroteElements = !put.lists.empty();
                 for (const EditedField& change : put.edit.fields) {
                     if (change.element) {
                         wroteElements = true;
                     } else {
-                        _components.push_back({node, type, change.field->name});
+                        _components.push_back({node, component, change.field->name});
                     }
                 }
                 if (wroteElements) {
-                    _components.push_back({node, type, kElementsField});
+                    _components.push_back({node, component, kElementsField});
                 }
             }
 
@@ -263,11 +266,11 @@ namespace BECore {
             void ChangeComponents(ComponentListPut& list) {
                 const uint64_t node = list.node->GetRuntimeId();
                 for (const IntrusivePtr<IComponent>& component : list.removed) {
-                    _components.push_back({node, component->GetTypeMeta().typeName, {}});
+                    _components.push_back({node, component, {}});
                     Check(_history.RemoveComponent(_scene, *list.node, *component));
                 }
                 for (AddedComponent& added : list.added) {
-                    _components.push_back({node, added.component->GetTypeMeta().typeName, {}});
+                    _components.push_back({node, added.component, {}});
                     added.component->Initialize();
                     Check(_history.InsertComponent(_scene, *list.node, eastl::move(added.component), added.at));
                 }

@@ -169,13 +169,13 @@ namespace BECore {
          *
          * The record goes into Touches() under the call's client, and the first node a call reports is also written into its journal entry, so
          * report before the answer. Nothing is recorded outside a call, for a call with no client and for the id 0. The texts may be client
-         * data: they are kept shortened, never interned. Main thread
+         * data: they are kept shortened, never interned. @p index tells apart components of a type that a node holds several of. Main thread
          */
-        void ReportTouch(uint64_t nodeId, StringView component = {}, StringView field = {});
+        void ReportTouch(uint64_t nodeId, StringView component = {}, StringView field = {}, uint32_t index = 0);
 
         /// ReportTouch() for a change made after its call, as by a game that applies a request in a later frame: it keeps GetCurrentClient() in an
         /// IntrusivePtr and names it here. Goes into Touches() only, into no journal entry; nothing for a null @p client. Main thread
-        void ReportTouch(ControlClient* client, uint64_t nodeId, StringView component = {}, StringView field = {});
+        void ReportTouch(ControlClient* client, uint64_t nodeId, StringView component = {}, StringView field = {}, uint32_t index = 0);
 
         /// Says what @p method does and which parameters it reads (for list_methods and the completion of a console). Kept apart from the handler: registering the
         /// method again keeps it, and a description of a name that has no handler is kept but not listed. Main thread

@@ -259,7 +259,7 @@ namespace BECore {
             const InstanceOverride& item = _items[*_requested];
             // The value is the person's choice now, as after an edit of the field
             if (item.kind == InstanceOverrideKind::ComponentField) {
-                TouchHighlights::GetInstance().Dismiss(item.node, item.componentType, item.field->name);
+                TouchHighlights::GetInstance().Dismiss(item.node, item.componentType, item.field->name, item.componentOrdinal);
             }
             _overrides.Revert(scene, item);
         } else if (_applyAllRequested || _applyRequested) {

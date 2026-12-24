@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/TypeInfo.h>
@@ -741,7 +742,8 @@ namespace BECore {
                 return;
             }
             if (request->write) {
-                service.ReportTouch(named->id, kComponentName);
+                const SceneNode* const node = component->TryGetNode();
+                service.ReportTouch(named->id, kComponentName, {}, node != nullptr ? ComponentOrdinalOf(*node, *component) : 0);
             }
 
             call.Reply([&](JsonWriter& writer) {

@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <cstddef>
 #include <cstdint>
 
 namespace BECore {
@@ -26,6 +27,8 @@ namespace BECore {
         bool remove = false;
         /// "Apply to prefab" was chosen; the caller applies, the card writes nothing
         bool applyToPrefab = false;
+        /// "Move up" or "Move down" was chosen: the index SceneNode::MoveComponent takes; the card moves nothing
+        Optional<size_t> moveTo;
     };
 
     /// The "Apply to prefab" item of the card's menu: shown for a component the node file has, enabled while a field of it was edited
@@ -38,12 +41,14 @@ namespace BECore {
      * @brief Draws the card of one component: a framed header (the category stripe, the class icon and name, the flash of a touched component, a checkbox and a
      * "..." menu) and, while it is open, what @p body draws
      *
-     * The header's item label is `<glyph> <type name>##card`, the checkbox's ends with `##card_enabled` and the menu button's with `##card_menu`
+     * The header's item label is `<glyph> <type name>##card`; of a component whose class AllowsSeveral() it is `<glyph> <type name> (<instance label>)###card`,
+     * without the parentheses when the label is empty. The checkbox's ends with `##card_enabled` and the menu button's with `##card_menu`
      * (`tools/qa/bagi_qa_editor.py` reads them). The checkbox is there when the component CanBeDisabled(); a click calls SetEnabled() and
      * OnPropertyWritten("enabled") and drops the touch mark of that field. The header text of a disabled component is dimmed. The menu has
      * "Reset" (every differing field, `ComponentDefaults::ResetAll`, disabled while none can be reset; the component's marks are dropped), "Copy" (the element a
      * scene file would hold, to the engine's clipboard, with a toast that says whether it went), "Apply to prefab" (item label ends `##card_apply_prefab`; only when
-     * @p apply is shown, disabled unless it is enabled) and "Remove". Needs a frame in progress; under `BeginDisabled` the
+     * @p apply is shown, disabled unless it is enabled), "Move up" and "Move down" (only while the node holds several of the class; each disabled at its end)
+     * and "Remove". Needs a frame in progress; under `BeginDisabled` the
      * whole card is disabled. Allocates nothing in a frame with no click.
      *
      * @param index Tells the cards of one window apart: the ImGui ids of the card and of its body are under it

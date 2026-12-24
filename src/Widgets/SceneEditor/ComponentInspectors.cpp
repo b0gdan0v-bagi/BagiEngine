@@ -70,13 +70,16 @@ namespace BECore {
 
         /// The marks of the fields no control of the inspector marks where it stands, a line each, flashing with its field; @p needsLine says which those are
         void DrawMarkLines(const ComponentTouches& touches, FunctionRef<bool(StringView field)> needsLine) {
-            touches.highlights.ForEachMark(touches.nodeId, touches.component, [&touches, needsLine](StringView field, const ControlClient& client) {
-                if (!needsLine(field)) {
-                    return;
-                }
-                DrawTouchMark(client, field, field);
-                FillItemWithTouchFlash(touches.highlights.FieldAlpha(touches.nodeId, touches.component, field));
-            });
+            touches.highlights.ForEachMark(
+                touches.nodeId, touches.component,
+                [&touches, needsLine](StringView field, const ControlClient& client) {
+                    if (!needsLine(field)) {
+                        return;
+                    }
+                    DrawTouchMark(client, field, field);
+                    FillItemWithTouchFlash(touches.highlights.FieldAlpha(touches.nodeId, touches.component, field, touches.index));
+                },
+                touches.index);
         }
 
         /**
@@ -316,10 +319,10 @@ namespace BECore {
             changed = custom.draw(component);
             if (changed && touches) {
                 if (custom.ownedFields.empty()) {
-                    touches->highlights.DismissComponent(touches->nodeId, touches->component);
+                    touches->highlights.DismissComponent(touches->nodeId, touches->component, touches->index);
                 }
                 for (const StringView field : custom.ownedFields) {
-                    touches->highlights.Dismiss(touches->nodeId, touches->component, field);
+                    touches->highlights.Dismiss(touches->nodeId, touches->component, field, touches->index);
                 }
             }
             if (!custom.ownedFields.empty()) {
@@ -348,7 +351,7 @@ namespace BECore {
         if (!reset.empty() && baseline->Reset(*component, reset)) {
             changed = true;
             if (touches) {
-                touches->highlights.Dismiss(touches->nodeId, touches->component, reset);
+                touches->highlights.Dismiss(touches->nodeId, touches->component, reset, touches->index);
             }
         }
         return changed;

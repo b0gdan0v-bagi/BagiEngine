@@ -162,6 +162,15 @@ namespace BECore::Tests {
         EXPECT_TRUE(_service.Touches().At(1).field.empty());
     }
 
+    TEST_F(SceneControlComponentsTest, TheTouchOfAScriptNamesWhichOneOfTheNodeItWas) {
+        ASSERT_TRUE(Call("scene_move_component", R"({"node":"Actor","component":"ScriptComponent","index":2,"to":1})").IsOk());
+        ASSERT_TRUE(Call("scene_set", R"({"node":"Actor","component":"ScriptComponent","index":2,"path":"script","value":"d.luau"})").IsOk());
+
+        ASSERT_EQ(_service.Touches().Size(), 2u);
+        EXPECT_EQ(_service.Touches().At(0).index, 1u);
+        EXPECT_EQ(_service.Touches().At(1).index, 2u);
+    }
+
     TEST_F(SceneControlComponentsTest, ARefusedCallChangesNothingAndInternsNothing) {
         SceneNode& spawned = Require(_scene->CreateNode("Spawned"_intern, &Node("Thing")));
         spawned.AddComponent(AbstractFactory<IComponent>::GetInstance().Create(StringView("TransformComponent")));

@@ -59,9 +59,9 @@ namespace BECore {
      * ControlService::ReportTouch, so outside a call and for a call with no client nothing is recorded; a change made after the call takes the
      * overload of ReportTouch() that names the client, with SceneNode::GetRuntimeId().
      */
-    void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component = {}, StringView field = {});
+    void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component = {}, StringView field = {}, uint32_t index = 0);
 
     /// ReportNodeTouched() over the service of CoreManager
-    void ReportNodeTouched(const SceneNode& node, StringView component = {}, StringView field = {});
+    void ReportNodeTouched(const SceneNode& node, StringView component = {}, StringView field = {}, uint32_t index = 0);
 
 }  // namespace BECore

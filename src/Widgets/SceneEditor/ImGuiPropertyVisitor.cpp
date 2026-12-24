@@ -155,7 +155,7 @@ namespace BECore {
             return;
         }
         if (_fieldEdited) {
-            _touches->highlights.Dismiss(_touches->nodeId, _touches->component, _fieldName);
+            _touches->highlights.Dismiss(_touches->nodeId, _touches->component, _fieldName, _touches->index);
         }
         ShowTouch();
     }
@@ -247,9 +247,9 @@ namespace BECore {
 
     void ImGuiPropertyVisitor::ShowTouch() const {
         const float bottom = ImGui::GetCursorScreenPos().y - ImGui::GetStyle().ItemSpacing.y;
-        const float alpha = _touches->highlights.FieldAlpha(_touches->nodeId, _touches->component, _fieldName);
+        const float alpha = _touches->highlights.FieldAlpha(_touches->nodeId, _touches->component, _fieldName, _touches->index);
         FillRectWithTouchFlash({_fieldLeft, _fieldTop}, {_fieldLeft + _fieldWidth, bottom}, alpha);
-        if (const ControlClient* client = _touches->highlights.FindMark(_touches->nodeId, _touches->component, _fieldName)) {
+        if (const ControlClient* client = _touches->highlights.FindMark(_touches->nodeId, _touches->component, _fieldName, _touches->index)) {
             DrawTouchMark(*client, _fieldName);
         }
     }
