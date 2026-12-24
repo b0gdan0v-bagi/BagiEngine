@@ -1,10 +1,15 @@
 #include "AssetInspectorText.h"
 
+#include <EASTL/algorithm.h>
 #include <Widgets/ImGuiTheme.h>
 #include <cfloat>
 #include <imgui.h>
 
 namespace BECore {
+
+    int AssetNameLength(StringView name) {
+        return static_cast<int>(eastl::min(name.size(), kAssetNameInLabel));
+    }
 
     void DrawAssetLine(const ImVec4& color, StringView text) {
         ImGui::PushStyleColor(ImGuiCol_Text, color);
