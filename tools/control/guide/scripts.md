@@ -583,7 +583,7 @@ return Ball
 - In 3D the same calls take `z` too, and y grows upwards.
 
 ## Sound, themes, Back
-<!-- keywords: bagi.audio, bagi.theme, bagi.quality, graphics quality, BackEvent, back button, mute, sound volume, switch theme -->
+<!-- keywords: bagi.audio, bagi.theme, bagi.quality, graphics quality, BackEvent, back button, mute, sound volume -->
 
 ```lua
 bagi.audio.setVolume("music", 0.5)     -- "master", "sfx", "music" or "ui": the slider position, 0 to 1
