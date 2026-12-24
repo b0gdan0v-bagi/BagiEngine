@@ -95,13 +95,13 @@ namespace BECore::Tests {
     }
 
     TEST_F(NodeFileStructureTest, ARemovedComponentTakesItsListWhenItWasTheLast) {
-        ASSERT_TRUE(RemoveComponent(Node(), "RectComponent"));
+        ASSERT_TRUE(RemoveComponent(Node(), "RectComponent", 0));
         EXPECT_EQ(Node().child("components").select_nodes("component").size(), 1U);
-        ASSERT_TRUE(RemoveComponent(Node(), "TransformComponent"));
+        ASSERT_TRUE(RemoveComponent(Node(), "TransformComponent", 0));
         EXPECT_FALSE(Node().child("components"));
         EXPECT_TRUE(Node().child("children"));
 
-        const std::expected<void, String> missing = RemoveComponent(Node(), "TransformComponent");
+        const std::expected<void, String> missing = RemoveComponent(Node(), "TransformComponent", 0);
         ASSERT_FALSE(missing);
         EXPECT_NE(missing.error().find("TransformComponent"), String::npos);
     }
@@ -109,12 +109,30 @@ namespace BECore::Tests {
     TEST_F(NodeFileStructureTest, AReplacedComponentKeepsItsPlace) {
         const IntrusivePtr<SceneNode> live = Live(R"(<node name="Live"><components><component type="TransformComponent" x="9"/></components></node>)");
 
-        ASSERT_TRUE(ReplaceComponent(Node(), *live->GetComponents().front()));
+        ASSERT_TRUE(ReplaceComponent(Node(), *live->GetComponents().front(), 0));
         EXPECT_EQ(Text(), Text(R"(<node name="F"><components><component type="TransformComponent" x="9"/><component type="RectComponent" width="30" height="40"/></components>
             <children><node name="A"/><node name="B"/><node name="A" layer="3"/></children></node>)"));
 
         const IntrusivePtr<SceneNode> other = Live(R"(<node name="Live"><components><component type="ClickableComponent"/></components></node>)");
-        EXPECT_FALSE(ReplaceComponent(Node(), *other->GetComponents().front()));
+        EXPECT_FALSE(ReplaceComponent(Node(), *other->GetComponents().front(), 0));
+    }
+
+    TEST_F(NodeFileStructureTest, AComponentOfAClassThatAllowsSeveralIsAddedAndChosenByItsOrdinal) {
+        const IntrusivePtr<SceneNode> live = Live(R"(<node name="Live"><components><component type="ScriptComponent" script="a"/><component type="ScriptComponent" script="b"/></components></node>)");
+        pugi::xml_document bare;
+        ASSERT_TRUE(bare.load_string(R"(<node name="F"/>)"));
+        const pugi::xml_node node = bare.document_element();
+
+        ASSERT_TRUE(InsertComponent(node, *live->GetComponents()[0], 0));
+        ASSERT_TRUE(InsertComponent(node, *live->GetComponents()[1], 1));
+        const IntrusivePtr<SceneNode> other = Live(R"(<node name="Live"><components><component type="ScriptComponent" script="c"/></components></node>)");
+        ASSERT_TRUE(ReplaceComponent(node, *other->GetComponents().front(), 1));
+        EXPECT_EQ(XmlFieldDiff::CompactText(node),
+                  Text(R"(<node name="F"><components><component type="ScriptComponent" script="a"/><component type="ScriptComponent" script="c"/></components></node>)"));
+
+        EXPECT_FALSE(RemoveComponent(node, "ScriptComponent", 2));
+        ASSERT_TRUE(RemoveComponent(node, "ScriptComponent", 1));
+        EXPECT_EQ(XmlFieldDiff::CompactText(node), Text(R"(<node name="F"><components><component type="ScriptComponent" script="a"/></components></node>)"));
     }
 
     TEST_F(NodeFileStructureTest, AChildIsInsertedAtItsPlaceWithItsOwnSubtree) {

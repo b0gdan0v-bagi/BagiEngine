@@ -553,10 +553,10 @@ namespace BECore {
                     return FindComponentElement(edit.node, item.componentType, 0) ? Refused(kHoldsComponent) : InsertComponent(edit.node, *live, PlaceAfterPartner(edit.node, node, *live));
                 }
                 case InstanceOverrideKind::ComponentRemoved:
-                    return RemoveComponent(edit.node, item.componentType);
+                    return RemoveComponent(edit.node, item.componentType, item.componentOrdinal);
                 case InstanceOverrideKind::WholeComponent: {
                     IComponent* const live = FindComponentOf(node, item.componentType, item.componentOrdinal);
-                    return live != nullptr ? ReplaceComponent(edit.node, *live) : Refused(kNotInScene);
+                    return live != nullptr ? ReplaceComponent(edit.node, *live, item.componentOrdinal) : Refused(kNotInScene);
                 }
                 case InstanceOverrideKind::ChildAdded: {
                     SceneNode* const child = FindNodeByRuntimeId(_scene.GetRootNode(), item.child);

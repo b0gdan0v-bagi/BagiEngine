@@ -135,7 +135,7 @@ namespace BECore {
 
     StructureEdit InsertComponent(pugi::xml_node node, const IComponent& live, size_t at) {
         const StringView type = TypeNameOf(live);
-        if (FindByAttribute(node.child(kComponentsElementName.data()), kComponentElementName, kComponentTypeAttribute, type, 0).element) {
+        if (!live.AllowsSeveral() && FindComponentElement(node, type, 0)) {
             return std::unexpected(Format("a component of the class '{}' is there", type));
         }
         const pugi::xml_document written = ElementOf(live);
@@ -143,9 +143,9 @@ namespace BECore {
         return {};
     }
 
-    StructureEdit RemoveComponent(pugi::xml_node node, StringView type) {
+    StructureEdit RemoveComponent(pugi::xml_node node, StringView type, size_t ordinal) {
         pugi::xml_node list = node.child(kComponentsElementName.data());
-        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, 0);
+        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, ordinal);
         if (!found.element) {
             return std::unexpected(Format("there is no component of the class '{}'", type));
         }
@@ -154,10 +154,10 @@ namespace BECore {
         return {};
     }
 
-    StructureEdit ReplaceComponent(pugi::xml_node node, const IComponent& live) {
+    StructureEdit ReplaceComponent(pugi::xml_node node, const IComponent& live, size_t ordinal) {
         const StringView type = TypeNameOf(live);
         pugi::xml_node list = node.child(kComponentsElementName.data());
-        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, 0);
+        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, ordinal);
         if (!found.element) {
             return std::unexpected(Format("there is no component of the class '{}'", type));
         }

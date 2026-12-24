@@ -30,14 +30,15 @@ namespace BECore {
     // that loses its last entry goes and one that gets its first is made in its place. A place `at` is the number of entries of that list that stand
     // before the new one; past the end it is the end.
 
-    /// Inserts the element of @p live, which the form writes without its defaults, at @p at among the `<component>` elements; refused when one of its class is there
+    /// Inserts the element of @p live, which the form writes without its defaults, at @p at among the `<component>` elements; refused when one of its class
+    /// is there and the class does not allow several (IComponent::AllowsSeveral())
     [[nodiscard]] StructureEdit InsertComponent(pugi::xml_node node, const IComponent& live, size_t at);
 
-    /// Removes the `<component>` of the class @p type; refused when there is none
-    [[nodiscard]] StructureEdit RemoveComponent(pugi::xml_node node, StringView type);
+    /// Removes the @p ordinal-th (from 0) `<component>` of the class @p type; refused when there are not that many
+    [[nodiscard]] StructureEdit RemoveComponent(pugi::xml_node node, StringView type, size_t ordinal);
 
-    /// Replaces the `<component>` of the class of @p live by its element, in the same place; refused when there is none
-    [[nodiscard]] StructureEdit ReplaceComponent(pugi::xml_node node, const IComponent& live);
+    /// Replaces the @p ordinal-th (from 0) `<component>` of the class of @p live by its element, in the same place; refused when there are not that many
+    [[nodiscard]] StructureEdit ReplaceComponent(pugi::xml_node node, const IComponent& live, size_t ordinal);
 
     /**
      * @brief Inserts @p live at @p at among the `<node>` elements of `<children>`, as a file keeps a node below another: an instance of a node file stays

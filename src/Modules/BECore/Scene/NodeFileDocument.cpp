@@ -288,7 +288,7 @@ namespace BECore {
                         return refusal.Refuse(PropertyErrorCode::out_of_range, Format("the list 'components' takes a position up to {}", size));
                     }
                     position = at.value_or(size);
-                    if (FindComponentElement(edit.node, name, 0)) {
+                    if (!(*component)->AllowsSeveral() && FindComponentElement(edit.node, name, 0)) {
                         return refusal.Refuse(PropertyErrorCode::component_exists, Format("the node holds a component of the class '{}' already", name));
                     }
                     return InsertComponent(edit.node, **component, position);
@@ -351,7 +351,12 @@ namespace BECore {
                         return refusal.Refuse(PropertyErrorCode::out_of_range, Format("the list '{}' holds {} entries", list, size));
                     }
                     if (components) {
-                        return RemoveComponent(edit.node, entry.attribute(kComponentTypeAttribute.data()).value());
+                        const StringView type = entry.attribute(kComponentTypeAttribute.data()).value();
+                        size_t ordinal = 0;
+                        for (pugi::xml_node before = holder.child(kComponentElementName.data()); before != entry; before = before.next_sibling(kComponentElementName.data())) {
+                            ordinal += StringView(before.attribute(kComponentTypeAttribute.data()).value()) == type ? 1 : 0;
+                        }
+                        return RemoveComponent(edit.node, type, ordinal);
                     }
                     const StringView name = entry.attribute(kNameKey.data()).value();
                     if (name.empty()) {
