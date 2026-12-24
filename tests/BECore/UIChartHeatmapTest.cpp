@@ -16,7 +16,7 @@ namespace BECore::Tests {
         /// The colours of the scale make the red of a cell its level
         constexpr const char* kXml = R"(
 <SceneManager><scenes>
-  <scene type="Scene" name="Main"><nodes>
+  <scene type="Scene" name="Main" viewWidth="640" viewHeight="480"><nodes>
     <node name="Hud" layer="10"><components>
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
         <elements>
@@ -35,8 +35,8 @@ namespace BECore::Tests {
 
         constexpr Color kGridLine{1, 2, 3, 255};
         constexpr Color kAxis{4, 5, 6, 255};
-        /// A snapped edge is this far at most from the place the mapping gives it
-        constexpr float kPixel = 0.5f + kRectTolerance;
+        /// A snapped edge is this far at most from the place the mapping gives it: half a pixel, and the hair a rect reaches past its edges
+        constexpr float kPixel = 0.5f + 1.0f / 128.0f + kRectTolerance;
 
         const PoolString kHeat = "heat"_intern;
 
@@ -49,6 +49,27 @@ namespace BECore::Tests {
 
         bool IsCellColor(const Color& color) {
             return color.g == 0 && color.b == 0 && color.a == 255 && color.r < UIChartHeatmap::kLevels;
+        }
+
+        struct FilledPixels {
+            int left = 0;
+            int top = 0;
+            int right = 0;
+            int bottom = 0;
+        };
+
+        /// What SDL's software renderer fills for a rect in output pixels: x, y, w and h are each cut to a whole number
+        FilledPixels Filled(const Rect& area) {
+            const int left = static_cast<int>(area.x);
+            const int top = static_cast<int>(area.y);
+            return {left, top, left + static_cast<int>(area.w), top + static_cast<int>(area.h)};
+        }
+
+        /// The cut loses no pixel of @p area, whose sides are whole numbers give or take a float's error
+        void ExpectKeepsItsPixels(const Rect& area) {
+            for (const float side : {area.x, area.y, area.w, area.h}) {
+                EXPECT_EQ(static_cast<long>(side), std::lround(side)) << side;
+            }
         }
 
     }  // namespace
@@ -156,11 +177,7 @@ namespace BECore::Tests {
             const double column = static_cast<double>(i % 3);
             const double row = static_cast<double>(i / 3);
             ExpectCellAt(cells[i], column, column + 1.0, row, row + 1.0);
-            EXPECT_EQ(cells[i].area.x, std::round(cells[i].area.x)) << "on an edge between output pixels";
-            EXPECT_EQ(cells[i].area.w, std::round(cells[i].area.w));
         }
-        EXPECT_NEAR(cells[0].area.x + cells[0].area.w, cells[1].area.x, kRectTolerance);
-        EXPECT_NEAR(cells[3].area.y + cells[3].area.h, cells[0].area.y, kRectTolerance);
         // Values 0 to 5 on a scale of their own: the ends take the colours of the ends
         EXPECT_EQ(cells[0].level, 0);
         EXPECT_EQ(cells[5].level, UIChartHeatmap::kLevels - 1);
@@ -173,6 +190,46 @@ namespace BECore::Tests {
         ASSERT_TRUE(gridLine && axis && cell);
         EXPECT_LT(*gridLine, *cell);
         EXPECT_LT(*cell, *axis);
+    }
+
+    TEST_F(UIChartHeatmapTest, NeighbouringCellsAndScaleLevelsLeaveNoSeamAtAFractionalScale) {
+        constexpr uint32_t kColumns = 23;
+        constexpr uint32_t kRows = 17;
+        Make(kColumns, kRows);
+        for (uint32_t i = 0; i < kColumns * kRows; ++i) {
+            // Two levels in turn, so that every cell is a rect of its own
+            Set(i % kColumns, i / kColumns, i % 2);
+        }
+        _canvas->_space = CanvasSpace::SceneView;
+
+        // The view of 640 x 480 fitted into these: a scale of 1.25 with half a pixel left of the view, and one of 1.5 with half a pixel above it
+        for (const Vec2 output : {Vec2{801.0f, 600.0f}, Vec2{960.0f, 721.0f}}) {
+            _renderer->width = output.x;
+            _renderer->height = output.y;
+            Draw();
+
+            Vector<Rect> drawn;
+            for (const DrawCall& call : _renderer->calls) {
+                if (call.kind == DrawKind::Rect && IsCellColor(call.color)) {
+                    drawn.push_back(call.rect);
+                }
+            }
+            ASSERT_EQ(drawn.size(), kColumns * kRows + UIChartHeatmap::kLevels) << "the cells, then the levels of the scale";
+            for (const Rect& area : drawn) {
+                ExpectKeepsItsPixels(area);
+            }
+            for (size_t i = 0; i < kColumns * kRows; ++i) {
+                if (i % kColumns + 1 < kColumns) {
+                    EXPECT_EQ(Filled(drawn[i]).right, Filled(drawn[i + 1]).left) << output.x << ": cell " << i;
+                }
+                if (i + kColumns < kColumns * kRows) {
+                    EXPECT_EQ(Filled(drawn[i + kColumns]).bottom, Filled(drawn[i]).top) << output.x << ": cell " << i;
+                }
+            }
+            for (size_t i = kColumns * kRows; i + 1 < drawn.size(); ++i) {
+                EXPECT_EQ(Filled(drawn[i + 1]).bottom, Filled(drawn[i]).top) << output.x << ": level " << i - kColumns * kRows;
+            }
+        }
     }
 
     TEST_F(UIChartHeatmapTest, NeighboursOfOneLevelAreOneRectAndAnUnsetCellIsNone) {

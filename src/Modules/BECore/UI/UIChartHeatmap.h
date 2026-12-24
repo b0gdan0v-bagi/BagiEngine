@@ -16,7 +16,8 @@ namespace BECore {
      * @brief The heat map of a chart: the cells of a grid as filled rects, and the bar of its colour scale.
      *
      * A value is cut into kLevels colours from the low one to the high one, and neighbours of one level in a row are one rect: flat rects are what the software renderer draws
-     * cheaply. Edges are snapped to output pixels, so neighbours share one edge and leave neither seam nor overlap. Only cells on the plot are walked, and they are cut to it.
+     * cheaply. Edges are snapped to output pixels and a rect reaches a hair past its own, so that neighbours leave neither seam nor overlap, also in a renderer that cuts a rect down to
+     * whole pixels. Only cells on the plot are walked, and they are cut to it.
      * Cells smaller than an output pixel are merged into blocks of at least one, aligned to the grid so that a pan does not regroup them, that show the mean of their set cells.
      * The colours are applied at the draw. Once built for a grid of one size, building it again allocates nothing, whatever the view and the values.
      */
@@ -77,7 +78,7 @@ namespace BECore {
     private:
         Vector<Cell> _cells;
         Vector<Cell> _bar;
-        Vector<float> _edges;  ///< scratch of a build: where the blocks of columns meet, snapped
+        Vector<float> _edges;  ///< scratch of a build: where the blocks of columns meet, in the whole pixels they are snapped to
     };
 
 }  // namespace BECore

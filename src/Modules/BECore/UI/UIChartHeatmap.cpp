@@ -39,9 +39,19 @@ namespace BECore {
             return min + (max - min) * cell / cells;
         }
 
-        /// @p at moved to the nearest edge between output pixels
+        /// How far, in output pixels, a rect reaches past its edges: SDL's software renderer cuts x, y, w and h down to whole pixels, and a whole one taken through canvas units and back can
+        /// end a float's error short of it
+        constexpr float kPastEdge = 1.0f / 256.0f;
+
+        /// The edge between output pixels that is nearest to @p at, in whole output pixels from the fraction canvas 0 is at
         float Snap(float at, float perUnit, float phase) {
-            return (std::round(at * perUnit + phase) - phase) / perUnit;
+            return std::round(at * perUnit + phase);
+        }
+
+        /// The rect in canvas units over the pixels between edges of Snap()
+        Rect Between(float left, float top, float right, float bottom, const UIChartHeatmap::Pixels& pixels) {
+            return {(left + kPastEdge - pixels.phase.x) / pixels.perUnit, (top + kPastEdge - pixels.phase.y) / pixels.perUnit, (right - left + kPastEdge) / pixels.perUnit,
+                    (bottom - top + kPastEdge) / pixels.perUnit};
         }
 
         /// @p pixels with numbers an edge can be snapped by
@@ -197,7 +207,7 @@ namespace BECore {
                     const float left = _edges[runStart - across.first];
                     const float right = _edges[block - across.first];
                     if (right > left) {
-                        _cells.push_back({{left, top, right - left, bottom - top}, *runLevel});
+                        _cells.push_back({Between(left, top, right, bottom, pixels), *runLevel});
                     }
                 }
                 runStart = block;
@@ -221,7 +231,7 @@ namespace BECore {
             const float bottom = edge(level);
             const float top = edge(level + 1);
             if (bottom > top && right > left) {
-                _bar.push_back({{left, top, right - left, bottom - top}, static_cast<uint8_t>(level)});
+                _bar.push_back({Between(left, top, right, bottom, pixels), static_cast<uint8_t>(level)});
             }
         }
     }

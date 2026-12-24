@@ -47,6 +47,8 @@ Every colour may be a theme token. Titles and labels may hold `{#key}` and `{var
 - **No room, no text.** The plot keeps a least size; the height goes to the numbers, then to the legend, then to the titles, and a number or a name that would lie on its neighbour is left out. A test reads what was placed with `ForEachText`.
 - A field written by code or in the inspector shows at the next draw with no `Invalidate()`. A token written into a live colour needs `ResetTheme()` of the element, as everywhere.
 
+`ui_tree` answers `chart` for the element (`ui-control-api.md`): the data and the ranges of the moment, not what was last drawn, and what the pointer reads (`ReadPointer`, which the drawing asks too).
+
 ## The heat map
 
 The grid of `heatmap` lies on the same axes as the series: its area is a part of their data, so it sets the automatic ranges with them, and zoom and pan apply. It is drawn over the grid lines and under the axes and the series; an unset cell is not drawn, a value outside the scale takes the end colour, and a scale of one value gives one colour. Fixed ends the wrong way round are swapped.
@@ -54,8 +56,6 @@ The grid of `heatmap` lies on the same axes as the series: its area is a part of
 - With `legend` a bar beside the plot shows the colours from low to high with the numbers of its ends; with no room it is left out like the other texts.
 - The readout names the value of the cell under the pointer, the cell itself however small it is drawn, under the grid's name; over an unset cell there is none.
 - `UIChartHeatmap` holds the cells, the scale and the finding; a test reads the rects with `GetHeatmap()`.
-
-`ui_tree` answers `chart` for the element (`ui-control-api.md`): the data and the ranges of the moment, not what was last drawn, and what the pointer reads (`ReadPointer`, which the drawing asks too).
 
 ## The pointer
 

@@ -32,11 +32,13 @@ namespace BECore {
      * | any element with `data-widget="tree"` | `UITreeView` (`ui-tree-view.md`, "In HTML"); its one plain element child is the row template |
      * | a header cell of a table | also a `UITableColumnComponent` (`data-sort-key`, `data-resizable="false"`) |
      * | the row template of a table with `data-action` | also a `UIInputClicker` (`data-value`; `$index` picks the row) |
-     * | any element with `data-widget="chart"` | `UIElement` with a `UIChartComponent` (`ui-charts.md`); each child `<div data-series>` is a series, its `background` the colour; `data-zoom`,
-     * `data-heatmap`... | | any element with `data-widget="windows"` | `UIWindowLayer` (`ui-windows.md`), stretched unless placed: each child is a window, by its `id`; `-be-dim-color`,
-     * `data-dim-time`, `data-preview` | | `data-open`, `data-close` on a `button` or a plain element | a `UIWindowButtonComponent` | | `data-badge` on any element | a `UIBadgeComponent`
-     * (`data-badge-kind="dot\|count"`, `-be-badge-color`) | | `data-counter` on an element with a text, also an empty one | a `UICounterComponent` beside the `UITextComponent` (`data-counter-time` in
-     * seconds is its `duration`) | | a container with `overflow: auto` or `scroll` | `UIScrollView` (`ui-scroll.md`); `-be-scroll-snap` is `snap`, `-be-scroll-bar` is `scrollBar` | | `id` | `name` |
+     * | any element with `data-widget="chart"` | `UIElement` with a `UIChartComponent` (`ui-charts.md`); a `<div data-series>` child is a series, its `background` the colour |
+     * | any element with `data-widget="windows"` | `UIWindowLayer` (`ui-windows.md`), stretched unless placed: each child is a window, by its `id`; `-be-dim-color`, `data-dim-time`, `data-preview` |
+     * | `data-open`, `data-close` on a `button` or a plain element | a `UIWindowButtonComponent` |
+     * | `data-badge` on any element | a `UIBadgeComponent` (`data-badge-kind="dot\|count"`, `-be-badge-color`) |
+     * | `data-counter` on an element with a text, also an empty one | a `UICounterComponent` beside the `UITextComponent` (`data-counter-time` in seconds is its `duration`) |
+     * | a container with `overflow: auto` or `scroll` | `UIScrollView` (`ui-scroll.md`); `-be-scroll-snap` is `snap`, `-be-scroll-bar` is `scrollBar` |
+     * | `id` | `name` |
      *
      * Styles come from `<style>`, `<link rel="stylesheet" href>` (read through the loader function) and `style=""`, in the order of the document, and the cascade is the CSS one: specificity (ids,
      * classes, tags), then source order,

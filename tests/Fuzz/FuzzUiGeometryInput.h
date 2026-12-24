@@ -162,7 +162,7 @@ namespace BECore::Fuzz::UiGeometryInput {
         float zoomShare = 0.0f;
         float zoomFactor = 1.0f;
         float panShare = 0.0f;
-        uint8_t viewBits = 0;  ///< bits: zoom, pan, on y too; then: the data grew to the other range
+        uint8_t viewBits = 0;  ///< bits: zoom, pan, on y instead of x; then: the data grew to the other range
 
         // The heat map over the same plot
         uint8_t gridColumns = 0;
