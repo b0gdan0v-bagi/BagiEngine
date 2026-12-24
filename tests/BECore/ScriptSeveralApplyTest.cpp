@@ -1,0 +1,378 @@
+// An instance of a node file that holds several scripts: each change of one is an item of its own, which a revert takes back and an apply to the prefab
+// writes into the node file without touching the others
+
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/InstanceOverrides.h>
+#include <BECore/Edit/NodeFileSync.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/NodeFileDocumentSource.h>
+#include <BECore/Scene/NodeFileImages.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneLoader.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <EASTL/sort.h>
+#include <LuauHost/ScriptComponent.h>
+#include <gtest/gtest.h>
+#include <initializer_list>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        // Lacking holds no script b from the start, which no person did in the session
+        constexpr const char* kSceneConfig = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
+  <node ref="nodes/Actor" name="One"/>
+  <node ref="nodes/Actor" name="Two"/>
+  <node ref="nodes/Actor" name="Lacking"><patch-remove at-path="components[script=scripts/b.luau]"/></node>
+</nodes></scene></scenes></SceneManager>)";
+
+        class ScriptSeveralApplyTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                _folder = TestTempDirectory("BagiEngineScriptSeveralApplyTest");
+                RemoveDirectory(_folder);
+                WriteActor({"a", "b", "c"});
+                _fileSystem.AddContentRoot(_folder / "root");
+                _fileSystem.Initialize();
+                ASSERT_TRUE(_config.LoadFromString(kSceneConfig));
+                ASSERT_NO_FATAL_FAILURE(LoadScene());
+                _nodes = MakeUnique<NodeFileDocumentSource>(_fileSystem, []() -> ConfigManager* { return nullptr; }, [this]() -> Scene* { return _scene; });
+                _handle = _documents.Add(*_nodes);
+            }
+
+            void LoadScene() {
+                const NodeFileLoader loader = _images.MakeLoader();
+                _manager = LoadSceneManager(_config.GetRoot(), loader);
+                _manager->Initialize();
+                _scene = _manager->GetSceneByName("Main"_intern);
+                ASSERT_NE(_scene, nullptr);
+                EngineEnvironment::UseSceneManager(_manager);
+                CoreManager::GetSceneEditHistory().Clear();
+                CoreManager::GetPlaySession().Reset();
+                CoreManager::GetPlaySession().BeginEditing();
+            }
+
+            /// The node file with these scripts, in this order; the speed of each is its place, from 1
+            void WriteActor(std::initializer_list<const char*> scripts) const {
+                String components = R"(<component type="TransformComponent"/>)";
+                size_t place = 0;
+                for (const char* script : scripts) {
+                    components += Format(R"(<component type="ScriptComponent" script="scripts/{}.luau"><values><item name="speed" type="number" value="{}"/></values></component>)", script, ++place);
+                }
+                WriteFile(NodeFile(), Format(R"(<node name="Actor" contentVersion="{}"><components>{}</components></node>)", kContentVersion, components));
+            }
+
+            /// Starts the scene again over a node file of @p scripts
+            void ReloadWith(std::initializer_list<const char*> scripts) {
+                WriteActor(scripts);
+                Vector<NodeFileImages::Change> changes;
+                _images.CollectChanges(changes);
+                _images.Take(eastl::move(changes));
+                LoadScene();
+            }
+
+            void TearDown() override {
+                _handle.Reset();
+                _nodes.reset();
+                CoreManager::GetPlaySession().Reset();
+                CoreManager::GetSceneEditHistory().Clear();
+                EngineEnvironment::UseSceneManager({});
+                _manager.Reset();
+                RemoveDirectory(_folder);
+            }
+
+            Path NodeFile() const {
+                return _folder / "root" / "config" / "nodes" / "Actor.xml";
+            }
+
+            static SceneEditHistory& History() {
+                return CoreManager::GetSceneEditHistory();
+            }
+
+            SceneNode& Node(StringView name) const {
+                return Require(FindNodeBelow(_scene->GetRootNode(), name));
+            }
+
+            /// The script @p name of @p node: scripts/<name>.luau
+            ScriptComponent& Script(StringView node, StringView name) const {
+                const String file = Format("scripts/{}.luau", name);
+                for (const IntrusivePtr<IComponent>& component : Node(node).GetComponents()) {
+                    if (component->GetInstanceLabel() == StringView(file.data(), file.size())) {
+                        return static_cast<ScriptComponent&>(*component);
+                    }
+                }
+                ADD_FAILURE() << "no script " << file.c_str();
+                static const IntrusivePtr<ScriptComponent> none = New<ScriptComponent>();
+                return *none;
+            }
+
+            static String Described(StringView file, StringView speed, bool enabled) {
+                const StringView name = file.substr(file.find('/') + 1);
+                return Format("{}={}{}", name.substr(0, name.find('.')), speed, enabled ? "" : " off");
+            }
+
+            /// The scripts of @p node in their order, as `name=speed`, with ` off` for a disabled one
+            Vector<String> Live(StringView node) const {
+                Vector<String> scripts;
+                for (const IntrusivePtr<IComponent>& component : Node(node).GetComponents()) {
+                    if (component->AllowsSeveral()) {
+                        const ScriptComponent& script = static_cast<const ScriptComponent&>(*component);
+                        const auto& values = script._values.GetEntries();
+                        const StringView speed = values.empty() ? StringView() : StringView(values.front().value.data(), values.front().value.size());
+                        scripts.push_back(Described(component->GetInstanceLabel(), speed, script.IsEnabled()));
+                    }
+                }
+                return scripts;
+            }
+
+            /// The same of the node file
+            Vector<String> InFile() const {
+                const String text = ReadFile(NodeFile());
+                pugi::xml_document document;
+                EXPECT_TRUE(document.load_buffer(text.data(), text.size()));
+                Vector<String> scripts;
+                for (const pugi::xml_node component : document.document_element().child("components").children("component")) {
+                    if (component.attribute("script")) {
+                        scripts.push_back(
+                            Described(component.attribute("script").value(), component.child("values").child("item").attribute("value").value(), component.attribute("enabled").as_bool(true)));
+                    }
+                }
+                return scripts;
+            }
+
+            void SetSpeed(StringView node, StringView script, const char* speed) {
+                ScriptComponent& component = Script(node, script);
+                SceneEditCapture capture;
+                IComponent* const components[] = {&component};
+                History().BeginEdit(*_scene, capture, components);
+                component._values.SetEntries({{.name = "speed", .type = "number", .value = speed}});
+                EXPECT_TRUE(History().CommitEdit(*_scene, capture, "Edit"));
+            }
+
+            void Disable(StringView node, StringView script) {
+                ScriptComponent& component = Script(node, script);
+                SceneEditCapture capture;
+                IComponent* const components[] = {&component};
+                History().BeginEdit(*_scene, capture, components);
+                component.SetEnabled(false);
+                EXPECT_TRUE(History().CommitEdit(*_scene, capture, "Edit"));
+            }
+
+            void SetFile(StringView node, StringView script, StringView file) {
+                ScriptComponent& component = Script(node, script);
+                SceneEditCapture capture;
+                IComponent* const components[] = {&component};
+                History().BeginEdit(*_scene, capture, components);
+                component._script = Format("scripts/{}.luau", file);
+                EXPECT_TRUE(History().CommitEdit(*_scene, capture, "Edit"));
+            }
+
+            void Add(StringView node, StringView script) {
+                IntrusivePtr<ScriptComponent> component = New<ScriptComponent>();
+                component->_script = Format("scripts/{}.luau", script);
+                ASSERT_TRUE(History().AddComponent(*_scene, Node(node), eastl::move(component)));
+            }
+
+            void Remove(StringView node, StringView script) {
+                ASSERT_TRUE(History().RemoveComponent(*_scene, Node(node), Script(node, script)));
+            }
+
+            Vector<String> Labels(StringView node) {
+                Vector<String> labels;
+                for (const InstanceOverride& item : _overrides.Of(Node(node))) {
+                    if (item.label != "name") {
+                        labels.push_back(item.label);
+                    }
+                }
+                eastl::sort(labels.begin(), labels.end());
+                return labels;
+            }
+
+            InstanceOverride ItemOf(StringView node, StringView label) {
+                for (const InstanceOverride& item : _overrides.Of(Node(node))) {
+                    if (StringView(item.label.data(), item.label.size()) == label) {
+                        return item;
+                    }
+                }
+                ADD_FAILURE() << "no item " << String(label).c_str();
+                return {};
+            }
+
+            PrefabApplyResult Apply(const PrefabApplyRequest& request) {
+                return _overrides.ApplyToPrefab(*_scene, request, History().GetJournal(), _documents, _sync);
+            }
+
+            PrefabUndoResult Undo(PrefabApplyResult& applied) {
+                return InstanceOverrides::UndoApplyToPrefab(*_scene, applied.undo, History().GetJournal(), _documents, _sync);
+            }
+
+            static String Describe(const PrefabApplyResult& result) {
+                String text = result.error;
+                for (const String& line : result.skipped) {
+                    text += "; " + line;
+                }
+                return text;
+            }
+
+            Path _folder;
+            FileSystem _fileSystem;
+            NodeFileImages _images{_fileSystem};
+            NodeFileSync _sync{_images};
+            XmlDocument _config;
+            IntrusivePtr<SceneManager> _manager;
+            Scene* _scene = nullptr;
+            InstanceOverrides _overrides{_images};
+            ContentDocuments _documents;
+            UniquePtr<NodeFileDocumentSource> _nodes;
+            ContentDocumentsHandle _handle;
+        };
+
+        using Scripts = Vector<String>;
+
+    }  // namespace
+
+    TEST_F(ScriptSeveralApplyTest, ARevertTakesBackOneScriptAsOneStepAndLeavesTheOthers) {
+        SetSpeed("One", "b", "7");
+        ASSERT_NO_FATAL_FAILURE(Add("One", "d"));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "c"));
+        ASSERT_EQ(Labels("One"), (Scripts{"ScriptComponent[scripts/b.luau].values", "ScriptComponent[scripts/c.luau] removed", "ScriptComponent[scripts/d.luau] added"}));
+
+        ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf("One", "ScriptComponent[scripts/b.luau].values")));
+        EXPECT_EQ(Live("One"), (Scripts{"a=1", "b=2", "d="}));
+        ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf("One", "ScriptComponent[scripts/c.luau] removed")));
+        EXPECT_EQ(Live("One"), (Scripts{"a=1", "b=2", "c=3", "d="}));
+        ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf("One", "ScriptComponent[scripts/d.luau] added")));
+        EXPECT_EQ(Live("One"), (Scripts{"a=1", "b=2", "c=3"}));
+        EXPECT_TRUE(Labels("One").empty());
+
+        ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Live("One"), (Scripts{"a=1", "b=2", "c=3", "d="}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, RevertingAnAddedScriptLeavesTheOneAddedBehindItAsAPersonsEdit) {
+        ASSERT_NO_FATAL_FAILURE(Add("One", "d"));
+        ASSERT_NO_FATAL_FAILURE(Add("One", "e"));
+        ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf("One", "ScriptComponent[scripts/d.luau] added")));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "c=3", "e="}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, ApplyingTheCardOfOneScriptWritesThatOneAndItsUndoGivesTheFileBack) {
+        Disable("One", "a");
+        Disable("One", "c");
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        const String before = ReadFile(NodeFile());
+
+        PrefabApplyResult result = Apply(PrefabApplyRequest::OfComponent(Node("One"), Script("One", "c")));
+
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "c=3 off"}));
+        EXPECT_EQ(Live("Two"), (Scripts{"a=1", "b=2", "c=3 off"}));
+        EXPECT_EQ(Live("One"), (Scripts{"a=1 off", "c=3 off"}));
+        EXPECT_EQ(Labels("One"), (Scripts{"ScriptComponent[scripts/a.luau].enabled", "ScriptComponent[scripts/b.luau] removed"}));
+
+        const PrefabUndoResult undone = Undo(result);
+        EXPECT_TRUE(undone.error.empty()) << undone.error.c_str();
+        EXPECT_EQ(ReadFile(NodeFile()), before);
+        EXPECT_EQ(Live("Two"), (Scripts{"a=1", "b=2", "c=3"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, ARemovedAndAnAddedScriptGoIntoTheFileAndEveryInstanceFollows) {
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_NO_FATAL_FAILURE(Add("One", "d"));
+
+        PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "c=3", "d="}));
+        EXPECT_EQ(Live("Two"), (Scripts{"a=1", "c=3", "d="}));
+        EXPECT_TRUE(Labels("One").empty());
+
+        EXPECT_TRUE(Undo(result).error.empty());
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "c=3"}));
+        EXPECT_EQ(Live("One"), (Scripts{"a=1", "c=3", "d="}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, ARemovalInTheSessionDoesNotStandForOneTheSceneFileAlreadyHad) {
+        ASSERT_NO_FATAL_FAILURE(Remove("Lacking", "c"));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Lacking")));
+
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AMovedScriptIsAppliedAsItsCardSays) {
+        ASSERT_TRUE(History().MoveComponent(*_scene, Node("One"), Script("One", "c"), 1));
+        ASSERT_EQ(Live("One"), (Scripts{"c=3", "a=1", "b=2"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), Live("One"));
+        EXPECT_EQ(Live("Two"), Live("One"));
+        EXPECT_TRUE(Labels("One").empty());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AMoveAcrossTwoScriptsOfOneFileIsAppliedWhole) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_TRUE(History().MoveComponent(*_scene, Node("One"), Script("One", "c"), 1));
+        ASSERT_EQ(Live("One"), (Scripts{"c=4", "a=1", "b=2", "b=3"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), Live("One"));
+        EXPECT_EQ(Live("Two"), Live("One"));
+        EXPECT_TRUE(Labels("One").empty());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, TwoScriptsOfOneFileGivenAnotherInOneEditAreAppliedWhole) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ScriptComponent& first = static_cast<ScriptComponent&>(*Node("One").GetComponents()[2]);
+        ScriptComponent& second = static_cast<ScriptComponent&>(*Node("One").GetComponents()[3]);
+        SceneEditCapture capture;
+        IComponent* const components[] = {&first, &second};
+        History().BeginEdit(*_scene, capture, components);
+        first._script = "scripts/d.luau";
+        second._script = "scripts/d.luau";
+        ASSERT_TRUE(History().CommitEdit(*_scene, capture, "Edit"));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "d=2", "d=3", "c=4"}));
+        EXPECT_EQ(Live("Two"), InFile());
+        EXPECT_TRUE(Labels("One").empty());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnotherFileOfAScriptIsAppliedAsTheOldOneGoneAndTheNewOneIn) {
+        SetFile("One", "b", "d");
+        ASSERT_EQ(Labels("One"), (Scripts{"ScriptComponent[scripts/b.luau] removed", "ScriptComponent[scripts/d.luau] added"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "d=2", "c=3"}));
+        EXPECT_EQ(Live("Two"), InFile());
+    }
+
+}  // namespace BECore::Tests

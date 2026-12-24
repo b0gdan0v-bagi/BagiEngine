@@ -1,6 +1,8 @@
 #include "SceneElementPatch.h"
 
+#include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
+#include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Overrides/NodeOverridePatch.h>
 #include <BECore/Scene/Overrides/NodeOverridePath.h>
 #include <BECore/Scene/SceneNodeFiles.h>
@@ -231,10 +233,14 @@ namespace BECore {
             return removed;
         }
 
+        StringView TypeOf(pugi::xml_node component) {
+            return component.attribute(kComponentTypeAttribute.data()).value();
+        }
+
         /// The `<component>` number @p index (from 0) of type @p type among @p components, empty when there are not that many
         pugi::xml_node NthOfType(Span<const pugi::xml_node> components, StringView type, size_t index) {
             for (const pugi::xml_node component : components) {
-                if (StringView{component.attribute(kComponentTypeAttribute.data()).value()} == type && index-- == 0) {
+                if (TypeOf(component) == type && index-- == 0) {
                     return component;
                 }
             }
@@ -243,8 +249,56 @@ namespace BECore {
 
         /// How many components of the type of components[@p index] stand before it
         size_t OrdinalOfType(Span<const pugi::xml_node> components, size_t index) {
-            return static_cast<size_t>(
-                eastl::count_if(components.begin(), components.begin() + index, [&](pugi::xml_node earlier) { return SameAttribute(earlier, components[index], kComponentTypeAttribute.data()); }));
+            return static_cast<size_t>(eastl::count_if(components.begin(), components.begin() + index, [&](pugi::xml_node earlier) { return TypeOf(earlier) == TypeOf(components[index]); }));
+        }
+
+        size_t CountOfType(Span<const pugi::xml_node> components, StringView type) {
+            return static_cast<size_t>(eastl::count_if(components.begin(), components.end(), [&](pugi::xml_node component) { return TypeOf(component) == type; }));
+        }
+
+        /// One type and, for a type that allows several, one identity: the others of both sides hold no such field
+        bool SameComponentIdentity(pugi::xml_node left, pugi::xml_node right) {
+            return TypeOf(left) == TypeOf(right) && SameAttribute(left, right, kSeveralIdentityAttribute.data());
+        }
+
+        /**
+         * @brief For each component of @p wanted the index in @p loaded of the one it was, kUnpaired for a new one
+         *
+         * Those of one identity pair in order. One left over pairs with one of its type: any when both sides hold at most one of it,
+         * else one that stands between the places of its neighbours, so that a changed identity is a write of a field.
+         */
+        Vector<size_t> PairComponents(Span<const pugi::xml_node> wanted, Span<const pugi::xml_node> loaded) {
+            Vector<size_t> pairs(wanted.size(), kUnpaired);
+            Vector<bool> taken(loaded.size(), false);
+            const auto take = [&](size_t i, size_t j) {
+                pairs[i] = j;
+                taken[j] = true;
+            };
+            for (size_t i = 0; i < wanted.size(); ++i) {
+                for (size_t j = 0; pairs[i] == kUnpaired && j < loaded.size(); ++j) {
+                    if (!taken[j] && SameComponentIdentity(wanted[i], loaded[j])) {
+                        take(i, j);
+                    }
+                }
+            }
+            size_t from = 0;
+            for (size_t i = 0; i < wanted.size(); ++i) {
+                const StringView type = TypeOf(wanted[i]);
+                const bool single = CountOfType(wanted, type) <= 1 && CountOfType(loaded, type) <= 1;
+                size_t end = loaded.size();
+                for (size_t later = i + 1; later < wanted.size(); ++later) {
+                    end = pairs[later] != kUnpaired ? eastl::min(end, pairs[later]) : end;
+                }
+                for (size_t j = single ? 0 : from; pairs[i] == kUnpaired && j < (single ? loaded.size() : end); ++j) {
+                    if (!taken[j] && TypeOf(loaded[j]) == type) {
+                        take(i, j);
+                    }
+                }
+                if (pairs[i] != kUnpaired) {
+                    from = eastl::max(from, pairs[i] + 1);
+                }
+            }
+            return pairs;
         }
 
         /// Patches the `<components>` of an inline node; true when a component was removed
@@ -253,22 +307,21 @@ namespace BECore {
             const Vector<pugi::xml_node> loaded = ElementsNamed(base, kComponentElementName);
             const Vector<pugi::xml_node> wanted = ElementsNamed(current, kComponentElementName);
 
+            const Vector<size_t> pairs = PairComponents(wanted, loaded);
             Vector<Slot> slots(wanted.size());
             // A component of a type this build does not know loads as a plain one, which no element of the file has by type: it stands for the next such element
             size_t unloaded = 0;
             for (size_t i = 0; i < wanted.size(); ++i) {
-                const StringView type = wanted[i].attribute(kComponentTypeAttribute.data()).value();
-                const size_t ordinal = OrdinalOfType(wanted, i);
-                const pugi::xml_node was = NthOfType(loaded, type, ordinal);
-                const pugi::xml_node element = NthOfType(file, type, ordinal);
-                if (was && element) {
+                const pugi::xml_node was = pairs[i] == kUnpaired ? pugi::xml_node{} : loaded[pairs[i]];
+                const pugi::xml_node element = was ? NthOfType(file, TypeOf(was), OrdinalOfType(loaded, pairs[i])) : pugi::xml_node{};
+                if (element) {
                     XmlFieldDiff::PatchChangedFields(wanted[i], was, element);
                     slots[i].kept = element;
                     continue;
                 }
                 if (was && SameText(wanted[i], was)) {
                     for (; unloaded < file.size(); ++unloaded) {
-                        if (!NthOfType(loaded, file[unloaded].attribute(kComponentTypeAttribute.data()).value(), OrdinalOfType(file, unloaded))) {
+                        if (!NthOfType(loaded, TypeOf(file[unloaded]), OrdinalOfType(file, unloaded))) {
                             slots[i].kept = file[unloaded++];
                             break;
                         }
@@ -287,7 +340,7 @@ namespace BECore {
                     continue;
                 }
                 // One that does not load is not in the base: it is nothing the current scene could have removed
-                if (NthOfType(loaded, file[i].attribute(kComponentTypeAttribute.data()).value(), OrdinalOfType(file, i))) {
+                if (NthOfType(loaded, TypeOf(file[i]), OrdinalOfType(file, i))) {
                     RemoveBlock(target, WithCommentsAbove(file[i]));
                     removed = true;
                 }
@@ -729,10 +782,141 @@ namespace BECore {
             return removed;
         }
 
+        bool AllowsSeveral(StringView type) {
+            const IntrusivePtr<IComponent> component = AbstractFactory<IComponent>::GetInstance().Create(type);
+            return component && component->AllowsSeveral();
+        }
+
+        /// The groups of the patches of a reference that name a component of its node by its identity, each once
+        Vector<String> IdentityGroups(Span<const PatchEntry> entries) {
+            const String prefix = Format("{}{}{}{}", kComponentsElementName, kOverrideSelectorOpen, kSeveralIdentityAttribute, kOverrideSelectorAssign);
+            Vector<String> groups;
+            for (const PatchEntry& entry : entries) {
+                if (StringView{entry.group}.starts_with(StringView{prefix})) {
+                    AddOnce(groups, entry.group);
+                }
+            }
+            return groups;
+        }
+
+        /// Whether @p set, a `patch-set`, writes the fields of @p override, a `<component>`, and no others
+        bool SameFields(pugi::xml_node override, pugi::xml_node set) {
+            const Vector<String> names = XmlFieldDiff::FieldNames(override, set);
+            return eastl::all_of(names.begin(), names.end(), [&](const String& name) {
+                return StringView{name} == kComponentTypeAttribute || StringView{name} == kPatchPathAttribute ||
+                       XmlFieldDiff::ReadField(override, name.c_str()) == XmlFieldDiff::ReadField(set, name.c_str());
+            });
+        }
+
+        /**
+         * @brief Gives a `<component>` override of @p form the spelling of @p other where both say the same change: there it is a
+         * `patch-set` that names the component by its identity
+         *
+         * A second component of the type that comes or goes changes how the change is spelled and not the change, so the element
+         * of the file stays as it is.
+         *
+         * @param held Whether the file has the spelling to keep, for the override of the type and the `patch-set` that says the same
+         */
+        void RespellOverrides(pugi::xml_node form, pugi::xml_node other, FunctionRef<bool(const char* type, const PatchEntry& set)> held) {
+            pugi::xml_node list = form.child(kComponentsElementName.data());
+            if (!list || !IdentityGroups(PatchEntries(form, PatchPlace::Node)).empty()) {
+                return;
+            }
+            const Vector<PatchEntry> others = PatchEntries(other, PatchPlace::Node);
+            const Vector<String> groups = IdentityGroups(others);
+            for (const pugi::xml_node override : ElementsNamed(list, kComponentElementName)) {
+                const char* type = override.attribute(kComponentTypeAttribute.data()).value();
+                if (FindOverride(other.child(kComponentsElementName.data()), type) || !AllowsSeveral(type)) {
+                    continue;
+                }
+                const auto said = eastl::find_if(others.begin(), others.end(), [&](const PatchEntry& entry) {
+                    return IsNamed(entry.element, kPatchSetElementName) && entry.path == entry.group && Contains(groups, entry.group) && SameFields(override, entry.element) && held(type, entry);
+                });
+                if (said != others.end()) {
+                    form.append_copy(said->element);
+                    list.remove_child(override);
+                }
+            }
+            if (!list.first_child()) {
+                form.remove_child(list);
+            }
+        }
+
+        /**
+         * @brief Takes out of @p target, a reference, what says a change of a component of a type that allows several another way than the forms do
+         *
+         * A writer says such a change by a `<component>` override while the node and its file hold one of the type, and by patches that
+         * name its identity while either holds several. The node file changes on its own, so the file of a scene can hold the other form,
+         * which would write over the new value.
+         *
+         * @return The groups of the patches that are written whole in the place of a removed override
+         */
+        Vector<String> DropOtherSpelling(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base) {
+            const Vector<PatchEntry> now = PatchEntries(current, PatchPlace::Node);
+            const Vector<PatchEntry> was = PatchEntries(base, PatchPlace::Node);
+            const Vector<PatchEntry> held = PatchEntries(target, PatchPlace::Node);
+            const pugi::xml_node currentList = current.child(kComponentsElementName.data());
+            const pugi::xml_node baseList = base.child(kComponentsElementName.data());
+            pugi::xml_node targetList = target.child(kComponentsElementName.data());
+
+            Vector<String> groups = IdentityGroups(now);
+            for (const String& group : IdentityGroups(was)) {
+                AddOnce(groups, group);
+            }
+            if (groups.empty()) {
+                // An override changed that the file does not hold: patches by identity of the file may be what it spells it by
+                const Vector<String> spelled = IdentityGroups(held);
+                const auto saidElsewhere = [&](pugi::xml_node override) {
+                    const char* type = override.attribute(kComponentTypeAttribute.data()).value();
+                    const pugi::xml_node is = FindOverride(currentList, type);
+                    const pugi::xml_node old = FindOverride(baseList, type);
+                    return !FindOverride(targetList, type) && !(is && old && SameText(is, old)) && AllowsSeveral(type);
+                };
+                const Vector<pugi::xml_node> ours = ElementsNamed(currentList, kComponentElementName);
+                const Vector<pugi::xml_node> theirs = ElementsNamed(baseList, kComponentElementName);
+                if (!spelled.empty() && (eastl::any_of(ours.begin(), ours.end(), saidElsewhere) || eastl::any_of(theirs.begin(), theirs.end(), saidElsewhere))) {
+                    for (const PatchEntry& entry : held) {
+                        if (Contains(spelled, entry.group)) {
+                            RemoveWithComments(entry.element);
+                        }
+                    }
+                }
+                return {};
+            }
+
+            const bool spelledByOverride = eastl::any_of(was.begin(), was.end(), [&](const PatchEntry& old) {
+                const PatchEntry* same = FindEntry(now, old.key);
+                return Contains(groups, old.group) && !(same && SameText(same->element, old.element)) && !FindEntry(held, old.key);
+            });
+            bool dropped = false;
+            for (const pugi::xml_node override : ElementsNamed(targetList, kComponentElementName)) {
+                const char* type = override.attribute(kComponentTypeAttribute.data()).value();
+                if (spelledByOverride && !FindOverride(currentList, type) && !FindOverride(baseList, type) && AllowsSeveral(type)) {
+                    targetList.remove_child(override);
+                    dropped = true;
+                }
+            }
+            if (!dropped) {
+                return {};
+            }
+            if (!targetList.first_child()) {
+                target.remove_child(targetList);
+            }
+            return groups;
+        }
+
         /// The overrides of @p target, a reference, from the normal form @p base to @p current
-        void PatchReference(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base, NodeNormalFormRef normalFormOf) {
+        void PatchReference(pugi::xml_node target, pugi::xml_node currentForm, pugi::xml_node baseForm, NodeNormalFormRef normalFormOf) {
+            pugi::xml_document copies;
+            const pugi::xml_node current = copies.append_copy(currentForm);
+            const pugi::xml_node base = copies.append_copy(baseForm);
+            const Vector<PatchEntry> inFile = PatchEntries(target, PatchPlace::Node);
+            const pugi::xml_node overrides = target.child(kComponentsElementName.data());
+            RespellOverrides(base, currentForm, [&](const char* type, const PatchEntry& /*set*/) { return !FindOverride(overrides, type).empty(); });
+            RespellOverrides(current, baseForm, [&](const char* /*type*/, const PatchEntry& set) { return FindEntry(inFile, set.key) != nullptr; });
+            Vector<String> respelled = DropOtherSpelling(target, current, base);
             PatchListOf(target, current, base, kComponentsElementName, &PatchOverrideList);
-            PatchPatches(target, current, base, PatchPlace::Node, {}, normalFormOf);
+            PatchPatches(target, current, base, PatchPlace::Node, eastl::move(respelled), normalFormOf);
         }
 
         /// Edits @p target, the element of a node paired with @p current, whose normal form was @p base
@@ -747,21 +931,37 @@ namespace BECore {
                         [&](pugi::xml_node list, pugi::xml_node currentList, pugi::xml_node /*baseList*/) { return PatchNodeList(list, currentList, normalFormOf, keepUnloaded); });
         }
 
+        /// The component of @p file, which another writer may have changed, that loaded[@p at] stands for: the one of its type when each
+        /// holds one at most, else the one of its identity, in order among namesakes
+        pugi::xml_node CounterpartIn(Span<const pugi::xml_node> file, Span<const pugi::xml_node> loaded, size_t at) {
+            const StringView type = TypeOf(loaded[at]);
+            if (CountOfType(file, type) <= 1 && CountOfType(loaded, type) <= 1) {
+                return NthOfType(file, type, 0);
+            }
+            const auto alike = [&](pugi::xml_node component) { return SameComponentIdentity(component, loaded[at]); };
+            size_t ordinal = static_cast<size_t>(eastl::count_if(loaded.begin(), loaded.begin() + at, alike));
+            for (const pugi::xml_node component : file) {
+                if (alike(component) && ordinal-- == 0) {
+                    return component;
+                }
+            }
+            return {};
+        }
+
         /// PatchComponentList for a file that may differ from @p base: only a component that differs between the normal forms is touched, and none is removed
         bool MergeComponentList(pugi::xml_node target, pugi::xml_node current, pugi::xml_node base) {
             const Vector<pugi::xml_node> file = ElementsNamed(target, kComponentElementName);
             const Vector<pugi::xml_node> loaded = ElementsNamed(base, kComponentElementName);
             const Vector<pugi::xml_node> wanted = ElementsNamed(current, kComponentElementName);
 
+            const Vector<size_t> pairs = PairComponents(wanted, loaded);
             for (size_t i = 0; i < wanted.size(); ++i) {
-                const StringView type = wanted[i].attribute(kComponentTypeAttribute.data()).value();
-                const size_t ordinal = OrdinalOfType(wanted, i);
-                const pugi::xml_node was = NthOfType(loaded, type, ordinal);
+                const pugi::xml_node was = pairs[i] == kUnpaired ? pugi::xml_node{} : loaded[pairs[i]];
                 if (was && SameText(wanted[i], was)) {
                     continue;
                 }
-                const pugi::xml_node element = NthOfType(file, type, ordinal);
-                if (was && element) {
+                const pugi::xml_node element = was ? CounterpartIn(file, loaded, pairs[i]) : pugi::xml_node{};
+                if (element) {
                     XmlFieldDiff::PatchChangedFields(wanted[i], was, element);
                 } else {
                     target.append_copy(wanted[i]);

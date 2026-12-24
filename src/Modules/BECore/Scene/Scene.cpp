@@ -702,6 +702,12 @@ namespace BECore {
         DropUpdaters(component);
     }
 
+    void Scene::MoveUpdatersToEnd(const IComponent& component, PassKey<SceneNode>) {
+        _frameUpdaters.MoveToEnd(component);
+        _fixedUpdaters.MoveToEnd(component);
+        _simulationUpdaters.MoveToEnd(component);
+    }
+
     void Scene::DropUpdaters(IComponent& component) {
         // The lists scan every entry: a scene with no updating component pays nothing for an edit
         if (_frameUpdaters.IsEmpty() && _fixedUpdaters.IsEmpty() && _simulationUpdaters.IsEmpty()) {

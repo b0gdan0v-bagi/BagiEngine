@@ -108,18 +108,27 @@ Copies a node with its components and everything below it, right after it. Answe
 ## scene_add_component
 <!-- keywords: scene_add_component, add component, attach component, new component -->
 
-Adds a component of a factory type (`list_types` with `creatable`) with its default fields; `scene_set` then writes them. Answers `{component, id, node}`.
+Adds a component of a factory type (`list_types` with `creatable`) with its default fields; `scene_set` then writes them. Answers `{component, id, index, node}`.
 
 - `component` is the type name, as in `scene_remove_component` and `scene_set` (the control method's own param is `type`).
-- A node that holds the type already is `component_exists`.
+- A node that holds the type already is `component_exists`, unless the type allows several (`ScriptComponent`): the new one comes after those, `index` being its place among them.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `unknown_type`, `component_exists`, `invalid_params`.
 
 ## scene_remove_component
 <!-- keywords: scene_remove_component, remove component, delete component -->
 
-Removes the first component of a type from a node. Answers `{component, id, node}`.
+Removes a component from a node: the one `index` names among those of its type (from 0; none: the first). Answers `{component, id, node}`.
 
-- An `index` that names a later one of the type is `invalid_params`.
+- Only a type that allows several (`ScriptComponent`) takes another `index` than 0 (`invalid_params`).
+- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `invalid_params`.
+
+## scene_move_component
+<!-- keywords: scene_move_component, reorder scripts, script order, move component -->
+
+Moves a component to the place `to` (from 0) among those of its type on a node, as one step of the history. Answers `{component, id, index, node}`.
+
+- The scripts of a node `start` and update in this order. `index` names the one that moves (from 0; none: the first).
+- Only a type that allows several (`ScriptComponent`) has a place but 0 (`invalid_params`, also past the last); the place it holds already is no step.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `invalid_params`.
 
 ## scene_list_insert
@@ -580,6 +589,7 @@ Where the time of scripts goes: `{enabled, functions: [{path, name, line, selfMs
 
 What the running script of `node` keeps in `self`, read and set while the app plays: `{id, node, script, error?, state, truncated?}`.
 
+- A node with several scripts takes `index` (from 0, their order on the node) or `script` (the file, the first of two), not both; with neither it is `invalid_params`, the message listing the files in order.
 - `state` holds the values of `self` and the defaults of its class that it has not written; functions are left out. A node reads `{"node": path}`, a component or object `{"object": type}`, a vector `{x, y, z}`, a table with keys 1..n an array. Depth, entries and text are bounded (`truncated`).
 - `member` reads one value: `score`, `dir.x`, `turns[1]` (a list counted from 1), as `bagi.get` takes a path.
 - With `value` the member is written into `self` of this instance alone (a default table of the class is copied first), and the next frame runs with it. `{x, y, z}` over a vector stays a vector. `created: true` says that nothing was there before, which is how a misspelt name shows.

@@ -30,14 +30,15 @@ namespace BECore {
     // that loses its last entry goes and one that gets its first is made in its place. A place `at` is the number of entries of that list that stand
     // before the new one; past the end it is the end.
 
-    /// Inserts the element of @p live, which the form writes without its defaults, at @p at among the `<component>` elements; refused when one of its class is there
+    /// Inserts the element of @p live, which the form writes without its defaults, at @p at among the `<component>` elements; refused when one of its class
+    /// is there and the class does not allow several (IComponent::AllowsSeveral())
     [[nodiscard]] StructureEdit InsertComponent(pugi::xml_node node, const IComponent& live, size_t at);
 
-    /// Removes the `<component>` of the class @p type; refused when there is none
-    [[nodiscard]] StructureEdit RemoveComponent(pugi::xml_node node, StringView type);
+    /// Removes the @p ordinal-th (from 0) `<component>` of the class @p type; refused when there are not that many
+    [[nodiscard]] StructureEdit RemoveComponent(pugi::xml_node node, StringView type, size_t ordinal);
 
-    /// Replaces the `<component>` of the class of @p live by its element, in the same place; refused when there is none
-    [[nodiscard]] StructureEdit ReplaceComponent(pugi::xml_node node, const IComponent& live);
+    /// Replaces the @p ordinal-th (from 0) `<component>` of the class of @p live by its element, in the same place; refused when there are not that many
+    [[nodiscard]] StructureEdit ReplaceComponent(pugi::xml_node node, const IComponent& live, size_t ordinal);
 
     /**
      * @brief Inserts @p live at @p at among the `<node>` elements of `<children>`, as a file keeps a node below another: an instance of a node file stays
@@ -52,7 +53,7 @@ namespace BECore {
 
     /**
      * @brief The place, in `<components>` of @p node as it stands now, right behind the element that pairs the nearest earlier component of @p liveNode
-     * that has one (by class, the n-th of a class with the n-th of the file), else 0
+     * that has one (by class, the n-th of a class with the n-th of the file; of a class that either holds several of, by identity too), else 0
      *
      * Asked when the write is made, so that an item written before it counts. @p live is a component of @p liveNode.
      */
@@ -63,6 +64,10 @@ namespace BECore {
 
     /// The `<component>` of the class @p type of @p node, the @p ordinal-th (from 0) of that class; null when there is none
     [[nodiscard]] pugi::xml_node FindComponentElement(pugi::xml_node node, StringView type, size_t ordinal);
+
+    /// The ordinal FindComponentElement() takes for the @p nth (from 0) `<component>` of the class @p type that holds @p identity in kSeveralIdentityAttribute;
+    /// none when there are not that many
+    [[nodiscard]] Optional<size_t> FindIdentityOrdinal(pugi::xml_node node, StringView type, StringView identity, size_t nth);
 
     // The same for the lists of a canvas, on the `<component type="UICanvasComponent">` element @p canvas. The elements of the file are found by their names
     // down from `<elements>` (the first of a name at each step), not by the places of the live list, which may differ. @p ownerNames names the element

@@ -84,7 +84,8 @@ TEXTS: dict[str, Text] = {
         {"component": "from list_types"},
         next="scene_set writes its fields, scene_get reads them.",
     ),
-    "scene_remove_component": Text("Removes a node's component by type."),
+    "scene_remove_component": Text("Removes a node's component."),
+    "scene_move_component": Text("Reorders a node's scripts, which run in order.", {"to": "new place, from 0"}),
     "scene_list_insert": Text(
         "Adds a default element, or `value`, to a component's list.",
         {"path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several", "value": "as scene_snapshot shows one"},
@@ -214,7 +215,10 @@ TEXTS: dict[str, Text] = {
     "status": Text("Clock, playState, runMode, window and log counts."),
     "frame_stats": Text("Cost of the last frames: times, draws, allocations.", {"frames": "1 to 240"}),
     "script_profile": Text("Where scripts spend time, while enabled."),
-    "script_state": Text("Reads or sets a running script's self.", {"member": "a path: score, dir.x, turns[1]"}),
+    "script_state": Text(
+        "Reads or sets a running script's self.",
+        {"member": "a path: score, dir.x, turns[1]", "script": "its file; with several, this or index"},
+    ),
     "screenshot": Text("Picture of the editor window.", {"max_size": "longer side, default 1024"}),
     "audio_state": Text("Recent sounds, music and levels of the app."),
     "audio_set": Text("Sets a volume or mute.", {"bus": "master, sfx, music or ui", "volume": "0 to 1"}),

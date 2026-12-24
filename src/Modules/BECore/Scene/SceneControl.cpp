@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/LeafConvert.h>
 #include <BECore/Reflection/PropertyAccess.h>
@@ -306,7 +307,7 @@ namespace BECore {
                 call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
                 return;
             }
-            ReportNodeTouched(service, *target->node.node, type, field);
+            ReportNodeTouched(service, *target->node.node, type, field, ComponentOrdinalOf(*target->node.node, component));
             if (!authored) {
                 SceneEvents::SceneNodeEditedEvent::Emit(target->scene, target->node.node);
             }
@@ -345,12 +346,12 @@ namespace BECore {
                                                "a text the program knows"}}});
     }
 
-    void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component, StringView field) {
-        service.ReportTouch(node.GetRuntimeId(), component, field);
+    void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component, StringView field, uint32_t index) {
+        service.ReportTouch(node.GetRuntimeId(), component, field, index);
     }
 
-    void ReportNodeTouched(const SceneNode& node, StringView component, StringView field) {
-        ReportNodeTouched(CoreManager::GetControlService(), node, component, field);
+    void ReportNodeTouched(const SceneNode& node, StringView component, StringView field, uint32_t index) {
+        ReportNodeTouched(CoreManager::GetControlService(), node, component, field, index);
     }
 
 }  // namespace BECore

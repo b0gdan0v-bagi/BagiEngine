@@ -10,6 +10,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneControlNode.h>
@@ -199,7 +200,7 @@ namespace BECore {
             SceneEvents::SceneStructureEditedEvent::Emit(target.scene);
             const StringView type = target.component->GetTypeMeta().typeName;
             // A path starts with the name of a field of the component: what an edit succeeded through
-            ReportNodeTouched(service, *target.node.node, type, path.substr(0, path.find_first_of(".[")));
+            ReportNodeTouched(service, *target.node.node, type, path.substr(0, path.find_first_of(".[")), ComponentOrdinalOf(*target.node.node, *target.component));
             SceneListAnswer answer;
             answer.at = result->at;
             answer.component = TextView(type);

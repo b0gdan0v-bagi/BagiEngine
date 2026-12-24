@@ -20,7 +20,7 @@ namespace BECore {
      *   With `old`, `text` replaces that piece of an existing file: `invalid_params` when there is no file or `old` is not in it exactly once (the
      *   message says how often).
      * - `script_reload {path?}` to `{scripts: [{path, swapped, error?, warnings?}]}`: reads the scripts of every scene again. A script here is a file some
-     *   ScriptComponent has started, or failed to start, or that a ScriptComponent of a loaded scene names while none has run yet (not played):
+     *   ScriptComponent has started, or failed to start, or that any ScriptComponent of a node of a loaded scene names while none has run yet (not played):
      *   its row has the syntax or read error `content_validate` gives and `swapped` false. With `path` only that one, else `unknown_script`.
      *   `swapped` says the call replaced the code, which the components take up at their next update; `error` why the file cannot be used.
      *   `warnings` has a line with the scene, the node and the field for every value a ScriptComponent of the script stores in a loaded scene and

@@ -4,13 +4,14 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
 #include <cstdint>
 
 namespace BECore {
 
     /// What an EditKey is the key of
-    CORE_ENUM(EditKeyKind, uint8_t, Field, Component, ElementList, ChildAdded, ChildRemoved)
+    CORE_ENUM(EditKeyKind, uint8_t, Field, Component, ElementList, ChildAdded, ChildRemoved, ComponentRemoved)
 
     /**
      * @brief What a person or a control client edited through the history of a scene, named as the items of `InstanceOverrides` name it
@@ -18,7 +19,10 @@ namespace BECore {
      * - `Field`: a node, a component by its class and its place among those of the class, the names of the canvas elements down to the one with the field,
      *   the UI component of that element and the serialized field. A node's own field (`layer`) has no component. The names are those the elements had at
      *   the edit: a later rename makes another element of it to a node file, so the keys of the old name are never asked for again.
-     * - `Component`: a component added, removed or replaced on a node, by its class (the history can address the first of a class only: ordinal 0).
+     * - `Component`: a component added, removed or replaced on a node, by its class and its place among those of the class.
+     * - `ComponentRemoved`: the removal of a component of a class that allows several (IComponent::AllowsSeveral()), by its identity (SeveralIdentityOf())
+     *   in `name`, so it names the one the node file holds whatever leaves or joins beside it. Its ordinal counts the removals of that identity before it.
+     *   A change of the identity and a move are removals too: the node file then holds what the node no longer has at that place.
      * - `ElementList`: an element or a UI component of an element added or removed in a canvas component. By the component, not by element name: an element is
      *   renamed after it is added, and a key by name would miss it.
      * - `ChildAdded`: the node is the parent, `child` the runtime id of the new child. `ChildRemoved`: the node is the parent, `name` the name of what went.
@@ -37,13 +41,14 @@ namespace BECore {
         EditKeyKind kind = EditKeyKind::Field;
         /// ChildAdded: the runtime id of the child
         uint64_t child = 0;
-        /// ChildRemoved: the name of the child
+        /// ChildRemoved: the name of the child. ComponentRemoved: the identity of the component
         PoolString name;
 
         [[nodiscard]] static EditKey OfComponent(uint64_t node, StringView type, uint32_t ordinal = 0);
         [[nodiscard]] static EditKey OfElementList(uint64_t node, StringView type, uint32_t ordinal);
         [[nodiscard]] static EditKey OfChildAdded(uint64_t parent, uint64_t child);
         [[nodiscard]] static EditKey OfChildRemoved(uint64_t parent, PoolString name);
+        [[nodiscard]] static EditKey OfComponentRemoved(uint64_t node, StringView type, PoolString identity, uint32_t ordinal);
 
         [[nodiscard]] bool operator==(const EditKey& other) const;
     };
@@ -86,6 +91,17 @@ namespace BECore {
             _keys.clear();
         }
 
+        /**
+         * @brief Gives the keys of the components of @p type on @p node the ordinals @p renumber answers for theirs, and drops those it answers none for
+         *
+         * Removal records stay: their ordinals count what is gone too. The keys that left the set go to @p taken, those new in it to @p added.
+         */
+        void Renumber(uint64_t node, StringView type, FunctionRef<Optional<uint32_t>(uint32_t)> renumber, Vector<EditKey>& taken, Vector<EditKey>& added);
+
+        /// The ordinal of the next removal record of a component of @p type and @p identity on @p node, past those held here and those of @p pending, which are yet
+        /// to be added: two of one identity that leave in one step are two records
+        [[nodiscard]] uint32_t RemovalOrdinal(uint64_t node, StringView type, PoolString identity, const Vector<EditKey>& pending) const;
+
         /// Moves whenever the set changes, for a reader that keeps what it made of Has()
         [[nodiscard]] uint64_t GetVersion() const {
             return _version;
@@ -105,13 +121,14 @@ namespace BECore {
      *
      * `added` are the keys that were new to the journal when the step was made: an undo forgets them, a redo adds them again, so a key an earlier step put
      * there stays when a later one is undone. `forgotten` are the keys a revert took out: a redo forgets them again, and an undo does not bring them back
-     * (the value it restores may be one the code wrote). It changes no scene, so it never counts as an edit: `HasNoChange()` is true.
+     * (the value it restores may be one the code wrote). `taken` are the keys a new numbering of components left no place for: an undo adds them again.
+     * It changes no scene, so it never counts as an edit: `HasNoChange()` is true.
      */
     class EditJournalCommand : public IEditCommand {
     public:
-        EditJournalCommand(Vector<EditKey> added, Vector<EditKey> forgotten) : _added(eastl::move(added)), _forgotten(eastl::move(forgotten)) {}
+        EditJournalCommand(Vector<EditKey> added, Vector<EditKey> forgotten, Vector<EditKey> taken = {}) : _added(eastl::move(added)), _forgotten(eastl::move(forgotten)), _taken(eastl::move(taken)) {}
 
-        /// Joins the keys of a newer one of the same step
+        /// Joins the keys of a newer one of the same step; never a new numbering, whose keys hold only in its place among the commands
         [[nodiscard]] bool Absorb(IEditCommand& newer) override;
 
         [[nodiscard]] bool HasNoChange() const override {
@@ -123,6 +140,7 @@ namespace BECore {
     private:
         Vector<EditKey> _added;
         Vector<EditKey> _forgotten;
+        Vector<EditKey> _taken;
     };
 
 }  // namespace BECore

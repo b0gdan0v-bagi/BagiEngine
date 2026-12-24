@@ -373,6 +373,51 @@ namespace BECore::Tests {
         EXPECT_EQ(Remove(At("components", {}, "Lid"), 0), "0 of 0");
     }
 
+    TEST_F(NodeFileDocumentEditTest, SeveralScriptsOfANodeAreAddedReachedAndTakenOutByTheirPlacesAndASaveKeepsTheirComments) {
+        WriteFile(File("Actor"), Format(R"(<node name="Actor" contentVersion="{}">
+  <components>
+    <!-- walks -->
+    <component type="ScriptComponent" script="walk" />
+    <!-- hurts -->
+    <component type="ScriptComponent" script="hurt" />
+  </components>
+</node>
+)",
+                                        kContentVersion));
+        ASSERT_NO_FATAL_FAILURE(Start("nodes/Actor"));
+        const auto script = [](size_t index) {
+            ContentAddress address = At("script", "ScriptComponent");
+            address.index = index;
+            return address;
+        };
+
+        EXPECT_EQ(Insert(At("components"), 1, "ScriptComponent", R"({"script":"talk"})"), "1 of 3");
+        EXPECT_EQ(Read(script(0)), R"("walk")");
+        EXPECT_EQ(Read(script(1)), R"("talk")");
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(Put(script(2), R"("bite")"), "changed");
+        EXPECT_EQ(Read(script(2)), R"("bite")");
+        EXPECT_TRUE(Save().empty());
+        String saved = ReadFile(File("Actor"));
+        EXPECT_LT(saved.find("<!-- walks -->"), saved.find("script=\"talk\"")) << saved.c_str();
+        EXPECT_LT(saved.find("script=\"talk\""), saved.find("<!-- hurts -->")) << saved.c_str();
+        EXPECT_LT(saved.find("<!-- hurts -->"), saved.find("script=\"bite\"")) << saved.c_str();
+
+        EXPECT_EQ(Remove(At("components"), 1), "1 of 2");
+        EXPECT_EQ(Read(script(1)), R"("bite")");
+        EXPECT_EQ(Remove(At("components"), 0), "0 of 1");
+        EXPECT_TRUE(Save().empty());
+        saved = ReadFile(File("Actor"));
+        EXPECT_EQ(saved.find("walk"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("<!-- hurts -->"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("script=\"bite\""), String::npos) << saved.c_str();
+
+        EXPECT_EQ(Insert(At("children"), {}, {}, R"({"name":"Arm","components":[{"type":"ScriptComponent","script":"a"},{"type":"ScriptComponent","script":"b"}]})"), "0 of 1");
+        ContentAddress second = script(1);
+        second.node = SceneNodeRef{"Arm", 0};
+        EXPECT_EQ(Read(second), R"("b")");
+    }
+
     TEST_F(NodeFileDocumentEditTest, TheComponentsOfANodeUndoAndRedoAsOneStepEach) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_EQ(Insert(At("components"), {}, "RectComponent"), "3 of 4");

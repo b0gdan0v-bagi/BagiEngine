@@ -69,7 +69,7 @@ def test_the_module_needs_no_mcp():
 def test_the_content_tools_are_these_and_no_more():
     expected = (
         "scene_tree scene_find scene_get scene_set scene_set_node scene_add_node scene_remove_node scene_move_node scene_rename_node scene_duplicate_node "
-        "scene_add_component scene_remove_component scene_list_insert scene_list_remove scene_snapshot scene_put scene_import_layout undo redo history "
+        "scene_add_component scene_remove_component scene_move_component scene_list_insert scene_list_remove scene_snapshot scene_put scene_import_layout undo redo history "
         "scene_save content_validate doc_list doc_open doc_get doc_set doc_put doc_list_insert doc_list_remove doc_snapshot doc_save list_types describe_type schema editor_state "
         "script_list script_read script_write script_reload script_log"
     ).split()
@@ -85,7 +85,7 @@ def test_the_model_has_no_group_tools():
 def test_the_tools_that_write_the_scene_and_the_ones_that_end_a_group_are_these():
     assert list(SCENE_WRITE_TOOLS) == (
         "scene_set scene_set_node scene_add_node scene_remove_node scene_move_node scene_rename_node scene_duplicate_node scene_add_component "
-        "scene_remove_component scene_list_insert scene_list_remove scene_put scene_import_layout doc_set doc_put doc_list_insert doc_list_remove"
+        "scene_remove_component scene_move_component scene_list_insert scene_list_remove scene_put scene_import_layout doc_set doc_put doc_list_insert doc_list_remove"
     ).split()
     assert set(SCENE_WRITE_TOOLS) <= set(CONTENT_TOOLS) and set(GROUP_ENDING_TOOLS) <= set(CONTENT_TOOLS + SCRIPT_TOOLS)
     assert GROUP_ENDING_TOOLS == ("undo", "redo", "scene_save", "doc_save", "script_run")

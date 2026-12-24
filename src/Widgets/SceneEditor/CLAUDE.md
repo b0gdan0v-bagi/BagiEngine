@@ -7,15 +7,16 @@ The rest of the Scene Editor (selection, hierarchy, dialogs, Save, the viewport)
 `DrawComponentCard` (`ComponentCard.h`) draws one component of the inspected node.
 
 - The enabled checkbox writes the saved flag through `SetEnabled`, not through the inspector, which skips the hidden field: "Reset" leaves it, "Copy" holds it. A click calls `OnPropertyWritten("enabled")`.
-- The card changes no node: "Remove" and "Apply to prefab" are answers the widget acts on after the loop over the components.
+- The card changes no node: "Remove", "Move up" / "Move down" and "Apply to prefab" are answers the widget acts on after the loop over the components.
+- **A node with several scripts** has a card per script, named by `IComponent::GetInstanceLabel()` (no name of a script class is in `Widgets`). Everything a card does is of its own component: the menu, the body, the undo step, the marks. The move items stand only while the node holds several of the class and move among those (`SceneEditHistory::MoveComponent`). A card's ImGui id is its place, so whether it is open stays with the place after a move.
 - "Reset" (`ComponentDefaults::ResetAll`) drops every mark of the component and never touches a canvas's elements. "Copy" puts the scene file's `<component>` element on the clipboard; there is no paste.
-- `tools/qa/bagi_qa_editor.py` finds a card and its controls by the labels `<glyph> <type name>##card`, `...##card_enabled` and `...##card_menu`.
+- `tools/qa/bagi_qa_editor.py` finds a card and its controls by the labels `<glyph> <type name>##card` (`<glyph> <type name> (<instance label>)###card` for a class that allows several), `...##card_enabled` and `...##card_menu`.
 
 ## Undo and redo
 
 What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src/Modules/BECore/Edit/CLAUDE.md`), recorded through `SceneEditorEdits`.
 
-- **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name or layer, as no file holds them.
+- **A card is captured ahead of its draw and committed when it answers `changed`**; each card keeps its capture from frame to frame, so a settled frame allocates nothing. "Remove", the card moves, the name (`RenameNode`) and the layer (`SetNodeLayer`) go through the history; the root takes no name or layer, as no file holds them.
 - **A gesture is one step.** Changes with one merge target join the open step until the widget's `Update` finds the gesture over (`Edit/CLAUDE.md`, "Gestures").
 - **A custom inspector gets undo for free** for what it writes into reflected fields, the "UI elements" rect included. Other state is neither a step nor a mark of an unsaved scene; an element a card adds or removes only marks the scene unsaved.
 - **A drag in the viewport** is one step too: the widget captures ahead of the first write (`Widgets/Viewport/ViewportEvents.h`).

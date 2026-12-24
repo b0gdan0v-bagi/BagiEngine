@@ -18,7 +18,7 @@
 <!-- keywords: write, edit scene, set field, add node, remove node, move node, undo -->
 
 - Nodes: scene_add_node (`components` too), scene_rename_node, scene_move_node, scene_remove_node. scene_duplicate_node copies a node with all below it: `count` copies in a row or grid by `step`. scene_set_node sets the draw layer: higher is above.
-- Components: scene_add_component adds one with default values, scene_set writes a field, scene_remove_component takes one away.
+- Components: scene_add_component adds one with default values, scene_set writes a field, scene_remove_component takes one away. Only ScriptComponent repeats on a node: `index` picks one.
 - Where a node is drawn: `x`, `y` of its `TransformComponent` are the top left corner of its box, not the middle, and `width`, `height` of its `RectComponent` the size. `pivotX`, `pivotY` of that component (0 to 1 of the box, 0.5 the middle) are the point a rotation and a scale turn about: they do not move the box.
 - scene_set takes a colour whole (`path="color"`, `value="#C82828"` or "r,g,b,a") or one leaf (`color.r`, 200), a UI length or corner radius too (`elements[0].width`, "90%" or 240). In scene_put a component's colour is `{"r": 200, "g": 40, "b": 40, "a": 255}`; every colour inside a canvas, `textColor` too, is the string "r,g,b,a".
 - A Blender level: scene_import_layout(file) takes its layout .glb in assets/.

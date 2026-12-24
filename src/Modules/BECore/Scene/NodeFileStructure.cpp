@@ -135,7 +135,7 @@ namespace BECore {
 
     StructureEdit InsertComponent(pugi::xml_node node, const IComponent& live, size_t at) {
         const StringView type = TypeNameOf(live);
-        if (FindByAttribute(node.child(kComponentsElementName.data()), kComponentElementName, kComponentTypeAttribute, type, 0).element) {
+        if (!live.AllowsSeveral() && FindComponentElement(node, type, 0)) {
             return std::unexpected(Format("a component of the class '{}' is there", type));
         }
         const pugi::xml_document written = ElementOf(live);
@@ -143,9 +143,9 @@ namespace BECore {
         return {};
     }
 
-    StructureEdit RemoveComponent(pugi::xml_node node, StringView type) {
+    StructureEdit RemoveComponent(pugi::xml_node node, StringView type, size_t ordinal) {
         pugi::xml_node list = node.child(kComponentsElementName.data());
-        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, 0);
+        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, ordinal);
         if (!found.element) {
             return std::unexpected(Format("there is no component of the class '{}'", type));
         }
@@ -154,10 +154,10 @@ namespace BECore {
         return {};
     }
 
-    StructureEdit ReplaceComponent(pugi::xml_node node, const IComponent& live) {
+    StructureEdit ReplaceComponent(pugi::xml_node node, const IComponent& live, size_t ordinal) {
         const StringView type = TypeNameOf(live);
         pugi::xml_node list = node.child(kComponentsElementName.data());
-        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, 0);
+        const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, ordinal);
         if (!found.element) {
             return std::unexpected(Format("there is no component of the class '{}'", type));
         }
@@ -200,10 +200,20 @@ namespace BECore {
             ++position;
         }
         for (size_t before = position; before-- > 0;) {
-            const StringView type = TypeNameOf(*components[before]);
-            size_t ordinal = 0;
-            for (size_t earlier = 0; earlier < before; ++earlier) {
-                ordinal += TypeNameOf(*components[earlier]) == type ? 1 : 0;
+            const IComponent& partner = *components[before];
+            const StringView type = TypeNameOf(partner);
+            const auto isOfType = [type](const IntrusivePtr<IComponent>& other) { return TypeNameOf(*other) == type; };
+            size_t ordinal = static_cast<size_t>(eastl::count_if(components.begin(), components.begin() + static_cast<ptrdiff_t>(before), isOfType));
+            // As InstanceOverrides pairs them
+            if (partner.AllowsSeveral() && (eastl::count_if(components.begin(), components.end(), isOfType) > 1 || FindComponentElement(node, type, 1))) {
+                const PoolString identity = SeveralIdentityOf(partner);
+                const size_t nth = static_cast<size_t>(eastl::count_if(components.begin(), components.begin() + static_cast<ptrdiff_t>(before),
+                                                                       [&](const IntrusivePtr<IComponent>& other) { return isOfType(other) && SeveralIdentityOf(*other) == identity; }));
+                const Optional<size_t> held = FindIdentityOrdinal(node, type, identity.ToStringView(), nth);
+                if (!held) {
+                    continue;
+                }
+                ordinal = *held;
             }
             if (const Found found = FindByAttribute(list, kComponentElementName, kComponentTypeAttribute, type, ordinal); found.element) {
                 return found.place + 1;
@@ -237,6 +247,18 @@ namespace BECore {
 
     pugi::xml_node FindComponentElement(pugi::xml_node node, StringView type, size_t ordinal) {
         return FindByAttribute(node.child(kComponentsElementName.data()), kComponentElementName, kComponentTypeAttribute, type, ordinal).element;
+    }
+
+    Optional<size_t> FindIdentityOrdinal(pugi::xml_node node, StringView type, StringView identity, size_t nth) {
+        for (size_t ordinal = 0;; ++ordinal) {
+            const pugi::xml_node component = FindComponentElement(node, type, ordinal);
+            if (!component) {
+                return {};
+            }
+            if (StringView(component.attribute(kSeveralIdentityAttribute.data()).value()) == identity && nth-- == 0) {
+                return ordinal;
+            }
+        }
     }
 
     pugi::xml_node FindCanvasElement(pugi::xml_node canvas, Span<const PoolString> names) {

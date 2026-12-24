@@ -74,8 +74,10 @@ namespace BECore {
         };
 
         void CollectAttachedPaths(const SceneNode& node, Vector<String>& paths) {
-            if (const IntrusivePtr<ScriptComponent> script = node.GetComponent<ScriptComponent>(); script && !script->_script.empty()) {
-                paths.push_back(script->_script);
+            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+                if (const ScriptComponent* const script = AsScript(*component); script != nullptr && !script->_script.empty()) {
+                    paths.push_back(script->_script);
+                }
             }
             for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
                 CollectAttachedPaths(*child, paths);
@@ -108,21 +110,29 @@ namespace BECore {
             }
         }
 
+        /// Gives the row of the file of @p script the values of its own that no declared field reads
+        void CollectWarningsOf(const ScriptComponent& script, const SceneNode& node, StringView scene, Vector<ReloadedScript>& scripts) {
+            const StringView path(script._script);
+            const auto row = eastl::lower_bound(scripts.begin(), scripts.end(), path, [](const ReloadedScript& a, StringView b) { return a.path < b; });
+            if (row == scripts.end() || row->path != path || !row->error.empty()) {
+                return;
+            }
+            String nodePath;
+            AppendSceneNodePath(nodePath, node);
+            script._values.ForEachUnused([&](StringView line) {
+                if (row->warnings.size() < kMaxScriptWarnings) {
+                    row->warnings.push_back("scene '{}', node '{}': {}"_format(scene, nodePath, line));
+                } else {
+                    ++row->omittedWarnings;
+                }
+            });
+        }
+
         /// Gives the rows their warnings from @p node and what is below it; @p scripts is sorted by path. A row with an error gets none: its text is not in force
         void CollectWarnings(const SceneNode& node, StringView scene, Vector<ReloadedScript>& scripts) {
-            if (const IntrusivePtr<ScriptComponent> script = node.GetComponent<ScriptComponent>()) {
-                const StringView path(script->_script);
-                const auto row = eastl::lower_bound(scripts.begin(), scripts.end(), path, [](const ReloadedScript& a, StringView b) { return a.path < b; });
-                if (row != scripts.end() && row->path == path && row->error.empty()) {
-                    String nodePath;
-                    AppendSceneNodePath(nodePath, node);
-                    script->_values.ForEachUnused([&](StringView line) {
-                        if (row->warnings.size() < kMaxScriptWarnings) {
-                            row->warnings.push_back("scene '{}', node '{}': {}"_format(scene, nodePath, line));
-                        } else {
-                            ++row->omittedWarnings;
-                        }
-                    });
+            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+                if (const ScriptComponent* const script = AsScript(*component)) {
+                    CollectWarningsOf(*script, node, scene, scripts);
                 }
             }
             for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {

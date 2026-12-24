@@ -32,6 +32,16 @@ namespace BECore {
             return at < text.size() && (static_cast<unsigned char>(text[at]) & 0xC0U) == 0x80U;
         }
 
+        /// The first component of @p node in node order that runs the file @p script, null for none
+        ScriptComponent* ScriptOf(const SceneNode& node, StringView script) {
+            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+                if (ScriptComponent* const found = AsScript(*component); found != nullptr && StringView(found->_script) == script) {
+                    return found;
+                }
+            }
+            return nullptr;
+        }
+
         /// An error that came up a chain of calls grows at each: its start says where the called method failed, its end what did
         String Shortened(StringView message) {
             if (message.size() <= kMaxCalledErrorBytes) {
@@ -419,7 +429,7 @@ namespace BECore {
         }
     }
 
-    std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::FindComponent(uint32_t instance, Optional<StringView> path, StringView type) {
+    std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::FindComponent(uint32_t instance, Optional<StringView> path, StringView type, Optional<StringView> script) {
         const auto found = _instances.find(instance);
         if (found == _instances.end()) {
             return InstanceGone();
@@ -439,11 +449,22 @@ namespace BECore {
         if (node == nullptr || node->IsPendingRemoval()) {
             return Optional<ScriptHandle>{};
         }
-        return ComponentOf(*node, type);
+        // Its own, which need not be the first script of its node
+        if (!path && !script && type == ScriptComponent::GetStaticTypeName()) {
+            auto own = HandleOf(found->second->GetOwner());
+            if (!own) {
+                return std::unexpected(std::move(own.error()));
+            }
+            return Optional<ScriptHandle>(*own);
+        }
+        return ComponentOf(*node, type, script);
     }
 
-    std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::ComponentOf(SceneNode& node, StringView type) {
-        const IntrusivePtr<IComponent> component = node.GetComponent(type);
+    std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::ComponentOf(SceneNode& node, StringView type, Optional<StringView> script) {
+        if (script && type != ScriptComponent::GetStaticTypeName()) {
+            return std::unexpected(ScriptError{ScriptStatus::bad_arguments, Format("a script file picks a {} only", ScriptComponent::GetStaticTypeName())});
+        }
+        const IntrusivePtr<IComponent> component = script ? IntrusivePtr<IComponent>(ScriptOf(node, *script)) : node.GetComponent(type);
         if (!component) {
             return Optional<ScriptHandle>{};
         }
@@ -537,25 +558,79 @@ namespace BECore {
         return {};
     }
 
-    std::expected<int, ScriptError> ScriptRuntime::CallScript(uint64_t node, StringView method, LuauArguments arguments) {
+    std::expected<int, ScriptError> ScriptRuntime::CallScript(uint64_t node, Optional<StringView> script, StringView method, LuauArguments arguments) {
         // Names are taken now, where they can be: the method may remove either node. A PoolString's text stays
         const ScriptInstance* const caller = _current;
         const StringView callerNode = caller != nullptr ? NameOf(caller->GetOwner().TryGetNode()) : StringView();
         const StringView targetNode = NameOf(_nodes.Held(node));
         SceneNode* const target = _nodes.Resolve(node);
-        const IntrusivePtr<ScriptComponent> component = target != nullptr ? target->GetComponent<ScriptComponent>() : IntrusivePtr<ScriptComponent>();
+
+        // A start may add and remove components, so they are taken before the first one
+        const size_t first = _called.size();
+        if (target != nullptr) {
+            for (const IntrusivePtr<IComponent>& component : target->GetComponents()) {
+                ScriptComponent* const found = AsScript(*component);
+                if (found != nullptr && (!script || StringView(found->_script) == *script)) {
+                    _called.push_back(IntrusivePtr<ScriptComponent>(found));
+                    if (script) {
+                        break;
+                    }
+                }
+            }
+        }
+        const size_t end = _called.size();
 
         // No message is made before a refusal: it would allocate on every call
         std::expected<int, ScriptError> called;
-        if (component) {
-            called = component->CallFromScript(method, arguments);
-        } else if (target != nullptr) {
-            called = std::unexpected(ScriptError{ScriptStatus::not_found, String("the node has no ScriptComponent")});
-        } else {
+        // The script whose answer `called` is; none when no one of several is to blame
+        IntrusivePtr<ScriptComponent> answering;
+        if (first != end) {
+            const bool only = end - first == 1;
+            // Empty while no script asked has the function
+            std::expected<Optional<int>, ScriptError> answer = Optional<int>{};
+            IntrusivePtr<ScriptComponent> failed;
+            for (size_t i = first; i < end; ++i) {
+                // A copy: a call inside this one grows the list
+                const IntrusivePtr<ScriptComponent> component = _called[i];
+                // The start of an earlier one may have removed it, or the node; one of several that names no file has nothing to be asked
+                if (component->TryGetScene() == nullptr || (i != first && component->TryGetNode()->IsPendingRemoval()) || (!only && component->_script.empty())) {
+                    continue;
+                }
+                auto next = component->CallFromScript(method, arguments);
+                if (only || (next ? next->has_value() : next.error().code == ScriptStatus::script_error)) {
+                    answer = std::move(next);
+                    answering = component;
+                    break;
+                }
+                if (!next && !failed) {
+                    answer = std::move(next);
+                    failed = component;
+                }
+                // A tripped limit is sticky: it would fail the start of every later one
+                if (_vm.GetTrippedLimit() != LuauLimit::None) {
+                    break;
+                }
+            }
+            _called.erase(_called.begin() + static_cast<ptrdiff_t>(first), _called.end());
+            if (!answering) {
+                answering = failed;
+            }
+            if (!answer) {
+                called = std::unexpected(std::move(answer.error()));
+            } else if (*answer) {
+                called = **answer;
+            } else {
+                called = std::unexpected(ScriptError{ScriptStatus::unknown_method, String(answering ? "the script has no such function" : "no script of the node has such a function")});
+            }
+        } else if (target == nullptr) {
             called = std::unexpected(ScriptError{ScriptStatus::stale_handle, String("the node has been removed")});
+        } else if (script) {
+            called = std::unexpected(ScriptError{ScriptStatus::not_found, Format("the node has no script '{}'", ShownName(*script))});
+        } else {
+            called = std::unexpected(ScriptError{ScriptStatus::not_found, String("the node has no ScriptComponent")});
         }
         if (!called) {
-            const String to = component && !component->_script.empty() ? Format("script '{}' of node '{}'", component->_script, targetNode) : Format("node '{}'", targetNode);
+            const String to = answering && !answering->_script.empty() ? Format("script '{}' of node '{}'", answering->_script, targetNode) : Format("node '{}'", targetNode);
             const String from = caller != nullptr ? Format("script '{}' of node '{}'", caller->GetPath(), callerNode) : String("a script chunk");
             called.error().message = Format("method '{}' of {}, called by {}: {}", ShownName(method), to, from, Shortened(called.error().message));
         }

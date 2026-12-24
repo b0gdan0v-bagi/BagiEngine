@@ -109,11 +109,12 @@ namespace BECore {
 
     /// A reference that names nothing, or an id that two nodes of one scope have
     struct ReferenceProblem {
-        const SceneNode* node = nullptr;  ///< the owner of the reference; for an id written twice, the node references do not find
-        String nodePath;                  ///< of `node`, from below the top of its tree (SceneNodePath.h)
-        StringView component;             ///< the class of the component that holds the field, empty for a field of the node itself
-        String field;                     ///< the property path below the component or the node, `targets[2]`
-        PoolString text;                  ///< what names the missing target, or the id written twice
+        const SceneNode* node = nullptr;    ///< the owner of the reference; for an id written twice, the node references do not find
+        String nodePath;                    ///< of `node`, from below the top of its tree (SceneNodePath.h)
+        StringView component;               ///< the class of the component that holds the field, empty for a field of the node itself
+        const IComponent* owner = nullptr;  ///< that component itself, null for a field of the node
+        String field;                       ///< the property path below the component or the node, `targets[2]`
+        PoolString text;                    ///< what names the missing target, or the id written twice
         String message;
         bool duplicateId = false;  ///< an id written twice, else a reference that names nothing
     };

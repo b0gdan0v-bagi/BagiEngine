@@ -56,7 +56,7 @@ Before any C++. A scenario file (by hand, or `launch_app(record=...)`) that driv
 
 Keep the script and the content as they are. The second side gets the component by one of:
 
-- **a setup file** (`--b-setup`): `scene_remove_component` of `ScriptComponent`, `scene_add_component` of the new type, `scene_set` for values the node needs, for every node that runs the script (`tools/demo/tests/equivalence/gem_cpp_setup.jsonl`);
+- **a setup file** (`--b-setup`): `scene_remove_component` of `ScriptComponent` (on a node with several, with the `index` of the ported one), `scene_add_component` of the new type, `scene_set` for values the node needs, for every node that runs the script (`tools/demo/tests/equivalence/gem_cpp_setup.jsonl`);
 - **a content overlay** (`--b-flag=--content-overlay=<dir>`) with a changed copy of the content, for a node the scene methods cannot reach (a generated one) or content already switched over.
 
 ```bash
@@ -67,7 +67,7 @@ It exits 0 when every call answered the same. A difference names the line, the p
 
 ## 5. Switch over
 
-1. Change the content through the control API (skill `content-edit`): remove the `ScriptComponent`, add the component, set its values.
+1. Change the content through the control API (skill `content-edit`): remove the `ScriptComponent` (by `index` where the node has several), add the component, set its values.
 2. Delete the script when no content names it, and the setup file and the equivalence test with it.
 3. Keep the scenario: it goes to the app's scenario folder (`be_add_app_scenario_tests`), where its expectations hold the C++ version to what the script did. Run it.
 

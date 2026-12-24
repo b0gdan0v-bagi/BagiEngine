@@ -48,20 +48,28 @@ namespace BECore {
                 return false;
             }
         } else {
-            const IComponent* const component = FindComponentAt(scene, _address);
+            IComponent* const component = FindComponentAt(scene, _address);
             if (component == nullptr) {
                 return false;
             }
-            SceneNode& node = component->GetNode();
-            // A node removes by the type, the first one: with two of a type (a file may say so) the other would go
-            if (node.GetComponent(_address.type).Get() != component) {
-                return false;
-            }
             _snapshot = ComponentSnapshot::Of(*component);
-            node.RemoveComponent(PoolString::Intern(_address.type));
+            component->GetNode().RemoveComponent(*component);
         }
         effect = {_address.node, true};
         return true;
+    }
+
+    SceneComponentMoveCommand::SceneComponentMoveCommand(const IComponent& component, size_t before) : _after(AddressOf(component)), _before(before) {}
+
+    bool SceneComponentMoveCommand::Apply(Scene& scene, EditSide side, SceneEditEffect& effect) {
+        ComponentAddress from = _after;
+        from.index = side == EditSide::Before ? _after.index : _before;
+        IComponent* const component = FindComponentAt(scene, from);
+        if (component == nullptr) {
+            return false;
+        }
+        effect = {_after.node, true};
+        return component->GetNode().MoveComponent(*component, side == EditSide::Before ? _before : _after.index);
     }
 
     bool SceneNodeMoveCommand::Apply(Scene& scene, EditSide side, SceneEditEffect& effect) {

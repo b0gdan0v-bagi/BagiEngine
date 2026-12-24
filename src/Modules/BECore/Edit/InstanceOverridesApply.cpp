@@ -14,6 +14,7 @@
 #include <BECore/Scene/NodeFileWrites.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/SceneReferences.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -45,6 +46,16 @@ namespace BECore {
         IComponent* FindComponentOf(const SceneNode& node, StringView type, uint32_t ordinal) {
             for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
                 if (component->GetTypeMeta().typeName == type && ordinal-- == 0) {
+                    return component.Get();
+                }
+            }
+            return nullptr;
+        }
+
+        /// The component of @p node, a node of the node file, that stands where the file holds the one of a class that allows several; null when there is none
+        IComponent* FindByIdentity(const SceneNode& node, StringView type, PoolString identity, uint32_t ordinal) {
+            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+                if (component->GetTypeMeta().typeName == type && SeveralIdentityOf(*component) == identity && ordinal-- == 0) {
                     return component.Get();
                 }
             }
@@ -304,7 +315,7 @@ namespace BECore {
                 }
                 case PrefabApplyScope::Component:
                     for (const InstanceOverride& item : items) {
-                        if (item.node == anchor.node && item.componentType == anchor.componentType && item.componentOrdinal == anchor.componentOrdinal) {
+                        if (item.IsOfComponent(anchor.node, anchor.componentType, anchor.componentOrdinal)) {
                             scope.push_back(item);
                         }
                     }
@@ -550,13 +561,18 @@ namespace BECore {
                     if (live == nullptr) {
                         return Refused(kNotInScene);
                     }
-                    return FindComponentElement(edit.node, item.componentType, 0) ? Refused(kHoldsComponent) : InsertComponent(edit.node, *live, PlaceAfterPartner(edit.node, node, *live));
+                    return IsHeld(edit.node, node, *live) ? Refused(kHoldsComponent) : InsertComponent(edit.node, *live, PlaceAfterPartner(edit.node, node, *live));
                 }
-                case InstanceOverrideKind::ComponentRemoved:
-                    return RemoveComponent(edit.node, item.componentType);
+                case InstanceOverrideKind::ComponentRemoved: {
+                    if (!item._identity) {
+                        return RemoveComponent(edit.node, item.componentType, item.componentOrdinal);
+                    }
+                    const Optional<size_t> held = FindIdentityOrdinal(edit.node, item.componentType, item._identity->ToStringView(), item._identityOrdinal);
+                    return held ? RemoveComponent(edit.node, item.componentType, *held) : Refused(kNotInFile);
+                }
                 case InstanceOverrideKind::WholeComponent: {
                     IComponent* const live = FindComponentOf(node, item.componentType, item.componentOrdinal);
-                    return live != nullptr ? ReplaceComponent(edit.node, *live) : Refused(kNotInScene);
+                    return live != nullptr ? ReplaceComponent(edit.node, *live, item.componentOrdinal) : Refused(kNotInScene);
                 }
                 case InstanceOverrideKind::ChildAdded: {
                     SceneNode* const child = FindNodeByRuntimeId(_scene.GetRootNode(), item.child);
@@ -573,6 +589,19 @@ namespace BECore {
                 default:
                     return SpliceCanvas(item, node, edit);
             }
+        }
+
+        /// Whether the node file holds @p live, added to @p node, already: a component of its class, or of a class that allows several as many of its identity
+        /// as the node does
+        static bool IsHeld(pugi::xml_node file, const SceneNode& node, const IComponent& live) {
+            const StringView type = live.GetTypeMeta().typeName;
+            if (!live.AllowsSeveral()) {
+                return static_cast<bool>(FindComponentElement(file, type, 0));
+            }
+            const PoolString identity = SeveralIdentityOf(live);
+            const auto isSame = [&](const IntrusivePtr<IComponent>& other) { return other->GetTypeMeta().typeName == type && SeveralIdentityOf(*other) == identity; };
+            const size_t count = static_cast<size_t>(eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), isSame));
+            return FindIdentityOrdinal(file, type, identity.ToStringView(), count - 1).has_value();
         }
 
         /// The lists of a canvas: its elements and the UI components of an element
@@ -646,15 +675,19 @@ namespace BECore {
                 return false;
             }
             std::expected<Vector<ContentWrite>, String> writes;
+            uint32_t fileOrdinal = 0;
             if (group.componentType.empty()) {
                 writes = NodeFileWrites::CollectNodeWrites(**fileNode, *liveNode);
             } else {
                 IComponent* const live = FindComponentOf(*liveNode, group.componentType, group.ordinal);
-                IComponent* const file = FindComponentOf(**fileNode, group.componentType, group.ordinal);
+                const InstanceOverride& first = _targets[group.targets.front()].item;
+                IComponent* const file =
+                    first._identity ? FindByIdentity(**fileNode, group.componentType, *first._identity, first._identityOrdinal) : FindComponentOf(**fileNode, group.componentType, group.ordinal);
                 if (live == nullptr || file == nullptr) {
                     SkipGroup(group, Format("the {} is not in {}", group.componentType, live == nullptr ? "the scene" : "the node file"));
                     return false;
                 }
+                fileOrdinal = ComponentOrdinalOf(**fileNode, *file);
                 writes = CollectComponent(group, *file, *live);
             }
             if (!writes) {
@@ -662,7 +695,7 @@ namespace BECore {
                 return false;
             }
             if (!writes->empty()) {
-                const ContentAddress address = AddressOf(group.path, group.componentType, group.ordinal);
+                const ContentAddress address = AddressOf(group.path, group.componentType, fileOrdinal);
                 const auto set = [&] { return document.SetMany(address, Span<const ContentWrite>(writes->data(), writes->size())); };
                 const auto written = WriteResolved(document, false, set);
                 if (!written) {

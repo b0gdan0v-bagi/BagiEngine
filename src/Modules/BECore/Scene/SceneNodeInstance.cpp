@@ -499,6 +499,12 @@ namespace BECore {
         AppendComponentElementWith(parent, component, options, defaults);
     }
 
+    PoolString SeveralIdentityOf(const IComponent& component) {
+        pugi::xml_document written;
+        AppendComponentElement(written, component);
+        return PoolString::Intern(written.first_child().attribute(kSeveralIdentityAttribute.data()).value());
+    }
+
     bool IsLeftOut(const SceneNode& descendant, const NodeWriteOptions& options) {
         return (options.skipGenerated && descendant.IsGenerated()) || (options.skipPendingRemoval && descendant.IsPendingRemoval());
     }
