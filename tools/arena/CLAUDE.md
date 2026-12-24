@@ -80,6 +80,8 @@ A task is `<tasks>/<name>.json`; its name is the stem (`[A-Za-z0-9._-]+`). A rep
 {"title": "Setups", "kind": "sweep", "players": ["rk4"], "cases": [{"name": "stiff", "k": 1000, "dt": 0.001}]}
 ```
 
+**`charts`** of a sweep are text inside the report, which is all a reader of it gets: no image file. A list of `{"metric", "x", "y"?, "where"?, "log"?}`: over `x` alone bars in a code block, over `x` and `y` a shaded table per participant; `where` (a param to a value) keeps only those cases, `log` scales over the values above 0. Params other than `x` and `y` that differ make a chart per combination, and nothing is pooled over them. Without the key a grid with one or two axes of 2 or more values draws every metric over them, `x` the last axis; more axes, or named cases, need `charts`. `[]` draws none. A chart is thinned or left out past a size, and says so.
+
 **The validator** is the runner's own, a part of draft-07 (`arena_schema.py`): any other keyword or form in a game's fields is refused, so that nobody believes a constraint is checked when it is not.
 
 A task **cannot start** when its schema or a later check fails (`arena_tasks.py`; a judged range overlaps no other range of the task), for what the register holds against it, or when the adapter's program is not built.

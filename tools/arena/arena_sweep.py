@@ -8,6 +8,7 @@ import itertools
 import json
 import math
 
+import arena_charts
 import arena_compare
 from arena_api import Case, Cells, Kind, Range, Table
 
@@ -120,7 +121,7 @@ def _table(players: tuple[str, ...], reference: str | None, done: list[tuple[Cas
     return Table("cases", columns, rows)
 
 
-def _report(task: dict, scale: float, done: int, count: int, table: Table) -> str:
+def _report(task: dict, scale: float, done: list[tuple[Case, Cells]], count: int, table: Table) -> str:
     lines = [f"# {' '.join(task['title'].split())}", ""]
     if task.get("description"):
         lines += [task["description"], ""]
@@ -129,7 +130,12 @@ def _report(task: dict, scale: float, done: int, count: int, table: Table) -> st
     if "reference" in task:
         lines += [f"A `vs` column is the value minus that of `{task['reference']}` on the same case.", ""]
     shown = dataclasses.replace(table, rows=[[f"{value:.8g}" if isinstance(value, float) else value for value in row] for row in table.rows])
-    lines += [f"## Cases: {done} of {count}", "", *arena_compare.markdown(shown), ""]
+    lines += ["`arena.py export <run>` writes the cases as CSV; `arena.py rerun <run> <case>` plays one of them again.", ""]
+    # Before the table: what reads a report may cut its end off.
+    charts = arena_charts.lines(task, done)
+    if charts:
+        lines += ["## Charts", "", *charts]
+    lines += [f"## Cases: {len(done)} of {count}", "", *arena_compare.markdown(shown), ""]
     return "\n".join(lines)
 
 
@@ -139,14 +145,17 @@ class Sweep(Kind):
                                "reference": {"type": "string", "description": "the player the others are compared with, case by case"},
                                "cases": {"type": "array", "items": {"type": "object"}, "minItems": 1,
                                          "description": "each a 'name' and its params"},
-                               "grid": {"type": "object", "description": "a param to its values: a list, or {'from', 'to', 'count'}"}},
+                               "grid": {"type": "object", "description": "a param to its values: a list, or {'from', 'to', 'count'}"},
+                               "charts": arena_charts.FIELD},
                 "required": ["players"]}
 
     def check(self, task: dict) -> list[str]:
         problems = _reference_problems(task)
         if ("cases" in task) == ("grid" in task):
             return problems + ["give 'cases' or 'grid', one of the two"]
-        return problems + (_grid_problems(task["grid"]) if "grid" in task else _named_problems(task["cases"]))
+        problems += _grid_problems(task["grid"]) if "grid" in task else _named_problems(task["cases"])
+        params = set(task["grid"]) if "grid" in task else {key for case in task["cases"] for key in case} - {"name"}
+        return problems + arena_charts.problems(task, params)
 
     def ranges(self, task: dict) -> list[Range]:
         return []
@@ -172,4 +181,4 @@ class Sweep(Kind):
             if number % every == 0 or number == len(cases):
                 table = _table(players, task.get("reference"), done)
                 context.tables([table])
-                context.report(_report(task, context.scale, number, len(cases), table))
+                context.report(_report(task, context.scale, done, len(cases), table))
