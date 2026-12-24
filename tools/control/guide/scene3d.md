@@ -28,6 +28,13 @@
 - To animate a size, change the node's scale: a changed `size` builds a new mesh.
 - A `.glb` model is a `ModelRendererComponent` (`model`).
 
+## Many copies: grass, rocks, trees
+<!-- keywords: scatter, grass, vegetation, instances, density, seed, density map, forest -->
+
+- One `ModelScatterComponent` places many copies of `.glb` models with no node each: `models` (each a `model` and a `weight`), then `places` written by hand, or else `area` (x by z around the node, `area.y` is z), `spacing`, `seed` and, if wanted, `densityMap` (a PNG: white grows, black stays bare). `minScale`, `maxScale` and `maxTurn` vary them.
+- Fill a list with `scene_list_insert` (`path` `models` or `places`), then `scene_set` on `models[0].model`; or write the component whole with `scene_put`.
+- `density` (0 to 1) thins the copies while the app runs, `shadowDistance` limits their shadows. The copies take no click and no collision.
+
 ## Clicks on a 3D node
 <!-- keywords: click 3d, Clickable3DComponent, press, pick, collider, hit -->
 

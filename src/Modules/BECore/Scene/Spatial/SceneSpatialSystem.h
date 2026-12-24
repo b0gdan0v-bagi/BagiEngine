@@ -10,6 +10,7 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Scene/SceneSystem.h>
+#include <BECore/Scene/Spatial/ScatterSets.h>
 #include <BECore/Scene/Spatial/SpatialMeshKey.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -29,6 +30,7 @@ namespace BECore {
     class LocalLightComponent;
     class MeshRendererComponent;
     class ModelRendererComponent;
+    class ModelScatterComponent;
     class ParticleEmitter3DComponent;
     class PointerTarget3DComponent;
     class Scene;
@@ -45,7 +47,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The 3D of one scene: its mesh and model renderers, particle emitters, cameras, lights and pointer targets, and what they hold on the renderer
+     * @brief The 3D of one scene: its mesh and model renderers, scattered models, particle emitters, cameras, lights and pointer targets, and what they hold on the renderer
      * (`Scene/Spatial/CLAUDE.md`)
      *
      * A spatial component makes it as it is attached, and Scene::Draw() runs it before the 2D draws. What it made on a renderer goes, after
@@ -80,7 +82,7 @@ namespace BECore {
         /// Whether the component takes part in the picture: enabled, on a node that is visible and not hidden by the editor, up to the root
         [[nodiscard]] static bool IsShown(const IComponent& component);
 
-        /// Whether a shown mesh, model or particle emitter is here: what a renderer with no GPU device leaves out of the picture
+        /// Whether a shown mesh, model, scattered model or particle emitter is here: what a renderer with no GPU device leaves out of the picture
         [[nodiscard]] bool ShowsDrawable() const;
 
         /// The camera the pass and the pick look through: the first shown one in registration order, empty without one
@@ -125,6 +127,8 @@ namespace BECore {
         void RemoveModel(const ModelRendererComponent& component, PassKey<ModelRendererComponent>);
         /// A model renderer took another model or material, or none
         void OnModelChanged(PassKey<ModelRendererComponent>);
+        void AddScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>);
+        void RemoveScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>);
         /// A mesh renderer took other textures or material files
         void OnMaterialChanged(PassKey<MeshRendererComponent>);
         void AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>);
@@ -201,6 +205,7 @@ namespace BECore {
         Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;
         Vector<SharedModel> _models;
+        ScatterSets _scatter;
         Renderer3D _renderer3D;
         Scene3D _scene3D;
         IntrusivePtr<ITexture> _lut;           // of _lutPath, a data texture of the renderer of _rendererId

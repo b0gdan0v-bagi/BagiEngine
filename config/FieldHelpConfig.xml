@@ -93,6 +93,18 @@
     <item component="ModelRendererComponent" field="exactBounds" text="Cull the animated parts by where they are in this frame, not by a box made at its first draw around every clip. Costs more each frame; turn it on when layers, fades or a pose set by code take the model past that box and it disappears at the edge of the view." />
     <item component="ModelRendererComponent" field="materialPath" text="A material file every part of the model is drawn with; textures it does not name stay the model&apos;s. Empty draws the model&apos;s own materials." />
     <item component="ModelRendererComponent" field="model" text="The .glb file to show, in its rest pose until code or an AnimatorComponent moves it; empty shows nothing." />
+    <item component="ModelScatterComponent" field="area" text="The sides of the area the copies are placed over, along the X and Z of the node (y here), centred on it. Not read with a list of places." />
+    <item component="ModelScatterComponent" field="density" text="The share of the copies that is drawn, from 0 to 1, spread evenly. A lower value takes copies away and moves none of those that stay." />
+    <item component="ModelScatterComponent" field="densityMap" text="A picture whose red channel says where copies grow: white keeps all of them, black none. Its left edge is at -X and its top edge at -Z. Empty keeps all." />
+    <item component="ModelScatterComponent" field="groupSize" text="The side of the square cells the copies are grouped into. A group is culled and casts its shadow as a whole." />
+    <item component="ModelScatterComponent" field="maxScale" text="The largest factor a copy is scaled by." />
+    <item component="ModelScatterComponent" field="maxTurn" text="A copy is turned about the vertical axis by up to this many degrees to either side; 180 turns it any way." />
+    <item component="ModelScatterComponent" field="minScale" text="The smallest factor a copy is scaled by." />
+    <item component="ModelScatterComponent" field="models" text="The model files (.glb) to copy, each with a weight: how often it is chosen next to the others." />
+    <item component="ModelScatterComponent" field="places" text="Copies written by hand: position, turn, scale and the index of the model (-1 lets the weights choose). Not empty: these are all there is." />
+    <item component="ModelScatterComponent" field="seed" text="Which random field this is: the same seed places the same copies on every computer, another one places others." />
+    <item component="ModelScatterComponent" field="shadowDistance" text="Groups farther than this from the camera cast no shadow; 0: the copies cast none." />
+    <item component="ModelScatterComponent" field="spacing" text="One candidate is placed in every square of this side, at a random point of it: smaller means denser." />
     <item component="ParticleEmitter3DComponent" field="lit" text="The scene's light (the sky or the ambient, the sun, the local lights) falls on the particles; off, they show the effect's colour. The fog covers them either way." />
     <item component="ParticleEmitterBaseComponent" field="burstAction" text="An action of this name fires a burst of the effect's burst count at the centre of the node; empty means none." />
     <item component="ParticleEmitterBaseComponent" field="effect" text="The particle effect as data: how many particles, where they are born, how they move and look. A 3D emitter reads its lengths in world units." />

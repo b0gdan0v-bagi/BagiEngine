@@ -1,12 +1,9 @@
 #include "ScatterPlacement.h"
 
-#include <BECore/Format/Format.h>
 #include <BECore/Math/SinCos.h>
 #include <BECore/Random/SplitMix64.h>
-#include <BECore/Utils/EnumUtils.h>
 #include <EASTL/sort.h>
 #include <Generated/ScatterPlacement.gen.hpp>
-#include <algorithm>
 #include <cmath>
 #include <numbers>
 

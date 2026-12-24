@@ -1,0 +1,384 @@
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/ComponentProblems.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlLists.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/ModelScatterComponent.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/GlbBuilder.h>
+#include <Common/LogRecorder.h>
+#include <Common/MathTestSupport.h>
+#include <Common/Printers.h>
+#include <Common/RecordingGpuDevice.h>
+#include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <CoreSDL/ImageFile.h>
+#include <CoreSDL/SDLScreenshot.h>
+#include <Events/ApplicationEvents.h>
+#include <Events/ModelEvents.h>
+#include <algorithm>
+#include <cstring>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        // The camera, the sun and a field of two hand-written copies, one on each side of the node; the {} is the model
+        constexpr const char* kScenesXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Space"><nodes>
+    <node name="Eye"><components>
+      <component type="TransformComponent" y="1" z="6"/><component type="Camera3DComponent"/>
+    </components></node>
+    <node name="Sun"><components>
+      <component type="TransformComponent"/><component type="DirectionalLightComponent" castShadow="true"/>
+    </components></node>
+    <node name="Field"><components>
+      <component type="TransformComponent" x="10"/>
+      <component type="ModelScatterComponent" shadowDistance="50">
+        <models><item model="{}"/></models>
+        <places><item turn="90" scale="2"><position x="1"/></item><item><position x="-1"/></item></places>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+    }  // namespace
+
+    /// The model is a square about its origin, on a node one unit up
+    class ModelScatterComponentTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            CoreManager::GetResourceManager().ClearCache();
+            GlbBuilder builder;
+            const uint32_t square = builder.Accessor<float>("VEC3", {-0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f, 0.5f, 0.5f, 0.0f, -0.5f, 0.5f, 0.0f});
+            const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 2, 3});
+            const Vector<uint8_t> file =
+                builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}}],"nodes":[{{"mesh":0,"translation":[0,1,0]}}])", square, indices));
+            _model = _folder.Write("square.glb", String(reinterpret_cast<const char*>(file.data()), file.size()));
+            UseNewRenderer();
+            Load();
+        }
+
+        void TearDown() override {
+            _manager.Reset();
+            CoreManager::GetRendererManager().SetRenderer({});
+            CoreManager::GetResourceManager().ClearCache();
+        }
+
+        void UseNewRenderer() {
+            _renderer = New<RecordingRenderer>();
+            _device = New<RecordingGpuDevice>();
+            _renderer->SetGpuDevice(_device);
+            _renderer->SetImageDecoder(&DecodePngOrJpegImage);
+            CoreManager::GetRendererManager().SetRenderer(_renderer);
+        }
+
+        void Load() {
+            XmlDeserializer deserializer;
+            const String xml = Format(kScenesXml, _model);
+            ASSERT_TRUE(deserializer.LoadFromString(xml.c_str()));
+            _manager = New<SceneManager>();
+            _manager->Deserialize(deserializer);
+            ASSERT_FALSE(deserializer.HasErrors());
+            _manager->Initialize();
+        }
+
+        Scene& GetScene() const {
+            return *_manager->GetSceneByName("Space"_intern);
+        }
+
+        SceneNode& Node(StringView name) const {
+            return Require(FindNodeBelow(GetScene().GetRootNode(), name));
+        }
+
+        ModelScatterComponent& Field() const {
+            return Require(Node("Field").GetComponent<ModelScatterComponent>());
+        }
+
+        SceneSpatialSystem& System() const {
+            return *GetScene().FindSystem<SceneSpatialSystem>();
+        }
+
+        /// The instance sets of the next frame
+        const Vector<InstanceSet>& Fill() {
+            System().Fill(*_renderer);
+            return System().GetFilledScene().instanceSets;
+        }
+
+        /// Replaces the hand-written copies with an area of 8 x 8 at a spacing of 1
+        void UseArea() {
+            Field()._places.clear();
+            Field()._area = {8.0f, 8.0f};
+            Field().OnPropertyWritten("places");
+        }
+
+        /// What the buffer of @p set holds
+        static Vector<InstanceData> Instances(const InstanceSet& set) {
+            const Vector<std::byte>& bytes = static_cast<const RecordedGpuBuffer*>(set.instances)->GetBytes();
+            Vector<InstanceData> instances(bytes.size() / sizeof(InstanceData));
+            std::memcpy(static_cast<void*>(instances.data()), bytes.data(), instances.size() * sizeof(InstanceData));
+            return instances;
+        }
+
+        static uint32_t CountOf(const InstanceSet& set) {
+            uint32_t count = 0;
+            for (const InstanceGroup& group : set.groups) {
+                count += group.count;
+            }
+            return count;
+        }
+
+        /// The buffer of the first set of the next frame, held, so that another one cannot take its address
+        IntrusivePtr<IGpuBuffer> Buffer() {
+            const Vector<InstanceSet>& sets = Fill();
+            EXPECT_FALSE(sets.empty());
+            return IntrusivePtr<IGpuBuffer>(sets.empty() ? nullptr : sets[0].instances);
+        }
+
+        /// The problems content_validate would list, one "field: message" each
+        Vector<String> Problems() const {
+            ComponentProblems problems;
+            Field().ReportProblems(Node("Field"), problems);
+            Vector<String> lines;
+            for (const ComponentProblem& problem : problems.GetAll()) {
+                lines.push_back(Format("{}: {}", problem.field, problem.message));
+            }
+            return lines;
+        }
+
+        TestTempFolder _folder{"model_scatter"};
+        String _model;
+        IntrusivePtr<RecordingRenderer> _renderer;
+        IntrusivePtr<RecordingGpuDevice> _device;
+        IntrusivePtr<SceneManager> _manager;
+    };
+
+    TEST_F(ModelScatterComponentTest, AFieldOfTheFileIsWrittenIntoABufferOnceAndDrawnFromIt) {
+        const Vector<InstanceSet>& sets = Fill();
+
+        ASSERT_EQ(sets.size(), 1u);
+        EXPECT_EQ(At(sets, 0).density, 1.0f);
+        EXPECT_EQ(At(sets, 0).shadowDistance, 50.0f);
+        // A group on each side of the node, in the order of their cells: the node, then the place, then the node of the model
+        ASSERT_EQ(At(sets, 0).groups.size(), 2u);
+        const Vector<InstanceData> instances = Instances(sets[0]);
+        ASSERT_EQ(instances.size(), 2u);
+        ExpectVecNear(instances[0].model.TransformPoint({1.0f, 0.0f, 0.0f}), {10.0f, 1.0f, 0.0f});
+        ExpectVecNear(instances[1].model.TransformPoint({1.0f, 0.0f, 0.0f}), {11.0f, 2.0f, -2.0f});
+        ExpectVecNear(At(sets, 0).groups[0].bounds.min, {8.5f, 0.5f, 0.0f});
+        ExpectVecNear(At(sets, 0).groups[0].bounds.max, {9.5f, 1.5f, 0.0f});
+
+        GetScene().Draw();
+        EXPECT_TRUE(_device->errors.empty()) << _device->errors.front().c_str();
+        EXPECT_TRUE(std::any_of(_device->draws.begin(), _device->draws.end(), [&sets](const RecordedDraw& draw) { return draw.instanceBuffer == At(sets, 0).instances; }));
+    }
+
+    TEST_F(ModelScatterComponentTest, TheDensityAndTheShadowDistanceChangeWithoutPlacingAgain) {
+        const IntrusivePtr<IGpuBuffer> buffer = Buffer();
+        const uint32_t made = _device->buffersCreated;
+
+        Field()._density = 0.5f;
+        Field().OnPropertyWritten("density");
+        EXPECT_EQ(At(Fill(), 0).density, 0.5f);
+        // The inspector names no field
+        Field()._shadowDistance = 0.0f;
+        Field().OnPropertyWritten("");
+        EXPECT_EQ(At(Fill(), 0).shadowDistance, 0.0f);
+
+        EXPECT_EQ(At(Fill(), 0).instances, buffer.Get());
+        EXPECT_EQ(_device->buffersCreated, made);
+    }
+
+    TEST_F(ModelScatterComponentTest, AWrittenInputAMovedNodeAndACallOfRebuildPlaceAgain) {
+        UseArea();
+        const IntrusivePtr<IGpuBuffer> first = Buffer();
+        const Vector<InstanceData> placed = Instances(At(Fill(), 0));
+        ASSERT_EQ(placed.size(), 64u);
+
+        Field()._seed = 2;
+        Field().OnPropertyWritten("");
+        const IntrusivePtr<IGpuBuffer> reseeded = Buffer();
+        EXPECT_NE(reseeded.Get(), first.Get());
+        EXPECT_NE(Instances(At(Fill(), 0))[0].model, placed[0].model);
+
+        Require(Node("Field").FindTransform()).SetPosition({10.0f, 5.0f, 0.0f});
+        const IntrusivePtr<IGpuBuffer> moved = Buffer();
+        EXPECT_NE(moved.Get(), reseeded.Get());
+        EXPECT_NEAR(Instances(At(Fill(), 0))[0].model.TransformPoint({}).y, 6.0f, 1.0e-5f);
+
+        Field().Rebuild();
+        EXPECT_NE(Buffer(), moved.Get());
+    }
+
+    TEST_F(ModelScatterComponentTest, AHiddenFieldKeepsItsBufferAndARemovedOneTakesItsSetsAlong) {
+        const IntrusivePtr<IGpuBuffer> buffer = Buffer();
+
+        Node("Field").SetVisible(false);
+        EXPECT_TRUE(Fill().empty());
+        Node("Field").SetVisible(true);
+        EXPECT_EQ(Buffer(), buffer);
+        Field().SetEnabled(false);
+        EXPECT_TRUE(Fill().empty());
+        Field().SetEnabled(true);
+        EXPECT_EQ(Buffer(), buffer);
+
+        Node("Field").RemoveComponent("ModelScatterComponent"_intern);
+        EXPECT_TRUE(System().GetFilledScene().instanceSets.empty()) << "they span the groups of the field";
+        EXPECT_TRUE(Fill().empty());
+
+        const IntrusivePtr<ModelScatterComponent> made = New<ModelScatterComponent>();
+        Node("Field").AddComponent(made);
+        ModelScatterComponent& added = *made;
+        EXPECT_TRUE(Fill().empty()) << "no model yet";
+        added._models.emplace_back().model = PoolString::Intern(StringView(_model));
+        added.Rebuild();
+        ASSERT_EQ(Fill().size(), 1u);
+        EXPECT_EQ(CountOf(At(Fill(), 0)), 100u) << "the default area and spacing";
+    }
+
+    TEST_F(ModelScatterComponentTest, ADensityMapThinsTheAreaByItsRedAndAMissingOneIsOneErrorAndNothing) {
+        // Black on the -X half, white on the other
+        const std::expected<PngImage, String> png = EncodePng(PixelBuffer{2, 1, {0, 0, 0, 255, 255, 255, 255, 255}}, 0);
+        ASSERT_TRUE(png);
+        const String map = _folder.Write("map.png", String(reinterpret_cast<const char*>(png->bytes.data()), png->bytes.size()));
+        UseArea();
+        Field()._densityMap = PoolString::Intern(StringView(map));
+        Field().OnPropertyWritten("densityMap");
+
+        ASSERT_EQ(Fill().size(), 1u);
+        EXPECT_EQ(CountOf(At(Fill(), 0)), 32u);
+        for (const InstanceData& instance : Instances(At(Fill(), 0))) {
+            EXPECT_GE(instance.model.TransformPoint({}).x, 10.0f);
+        }
+
+        const LogRecorder log;
+        Field()._densityMap = "no/such/map.png"_intern;
+        Field().OnPropertyWritten("densityMap");
+        EXPECT_TRUE(Fill().empty());
+        EXPECT_TRUE(Fill().empty());
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"density map", "no/such/map.png"}), 1u);
+    }
+
+    TEST_F(ModelScatterComponentTest, ASteadyFrameAllocatesNothingAndMakesNoBuffer) {
+        UseArea();
+        Fill();
+        const uint32_t made = _device->buffersCreated;
+
+        ExpectNoAllocations([&] { System().Fill(*_renderer); });
+        EXPECT_EQ(_device->buffersCreated, made);
+    }
+
+    TEST_F(ModelScatterComponentTest, TheModelIsTheOneOfTheModelRenderersAndIsKeptWhileAFieldDrawsIt) {
+        const IntrusivePtr<ModelRendererComponent> renderer = New<ModelRendererComponent>();
+        Node("Eye").AddComponent(renderer);
+        renderer->_model = PoolString::Intern(StringView(_model));
+        renderer->ReloadModel();
+
+        Fill();
+        const Mesh* const mesh = Require(System().GetFilledScene().instances.data()).mesh;
+        EXPECT_EQ(Require(Fill().data()).mesh, mesh);
+
+        Node("Eye").RemoveComponent("ModelRendererComponent"_intern);
+        const uint32_t waits = _renderer->waitIdleCalls;
+        EXPECT_EQ(Require(Fill().data()).mesh, mesh);
+        EXPECT_EQ(_renderer->waitIdleCalls, waits);
+    }
+
+    TEST_F(ModelScatterComponentTest, TheSkinnedPartsOfAModelAreLeftOutWithOneWarning) {
+        const LogRecorder log;
+        Field()._models[0].model = PoolString::Intern(AbsoluteNormalPath(Path(__FILE__).Parent() / "ModelData" / "sample_rig.glb").View());
+        Field().OnPropertyWritten("models");
+
+        ASSERT_EQ(Fill().size(), 1u) << "the rigid plate";
+        EXPECT_EQ(At(Fill(), 0).mesh->JointCount(), 0u);
+        Field().Rebuild();
+        Fill();
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"skinned"}), 1u);
+    }
+
+    TEST_F(ModelScatterComponentTest, AReloadedModelAndAnotherRendererPlaceAgain) {
+        const IntrusivePtr<IGpuBuffer> first = Buffer();
+
+        ModelEvents::ModelReloadedEvent::Emit(PoolString::Intern(StringView(_model)));
+        const IntrusivePtr<IGpuBuffer> reloaded = Buffer();
+        EXPECT_NE(reloaded.Get(), first.Get());
+
+        UseNewRenderer();
+        const IntrusivePtr<IGpuBuffer> other = Buffer();
+        EXPECT_NE(other.Get(), reloaded.Get());
+        EXPECT_EQ(reloaded->GetRefCount(), 1u);
+
+        ApplicationEvents::ApplicationCleanUpEvent::Emit();
+        EXPECT_EQ(other->GetRefCount(), 1u);
+    }
+
+    TEST_F(ModelScatterComponentTest, AFieldWrittenThroughTheControlApiChangesThePicture) {
+        ControlService service;
+        SceneEditHistory history;
+        RegisterSceneControl(service, [this] { return &GetScene(); });
+        RegisterSceneListsControl(service, [this] { return &GetScene(); }, history, {});
+        RegisterSceneComponentsControl(service, [this] { return &GetScene(); }, history);
+        const auto call = [&service](StringView method, const String& params) {
+            const ControlReply reply = CallControlText(service, 1, method, params);
+            EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        };
+
+        call("scene_list_remove", R"({"node":"Field","component":"ModelScatterComponent","path":"places","at":1})");
+        call("scene_set", R"({"node":"Field","component":"ModelScatterComponent","path":"places[0].position.x","value":3})");
+        ASSERT_EQ(Fill().size(), 1u);
+        ASSERT_EQ(CountOf(At(Fill(), 0)), 1u);
+        ExpectVecNear(Instances(At(Fill(), 0))[0].model.TransformPoint({}), {13.0f, 2.0f, 0.0f});
+
+        call("scene_add_component", R"({"node":"Sun","type":"ModelScatterComponent"})");
+        call("scene_list_insert", R"({"node":"Sun","component":"ModelScatterComponent","path":"models"})");
+        call("scene_set", Format(R"({{"node":"Sun","component":"ModelScatterComponent","path":"models[0].model","value":"{}"}})", _model));
+        ASSERT_EQ(Fill().size(), 2u);
+        EXPECT_EQ(CountOf(At(Fill(), 1)), 100u);
+    }
+
+    TEST_F(ModelScatterComponentTest, WhatDrawsNothingOrIsNotReadIsAProblem) {
+        EXPECT_TRUE(Problems().empty());
+
+        Field()._densityMap = "maps/grass.png"_intern;
+        Field()._minScale = 2.0f;
+        EXPECT_EQ(Problems().size(), 2u);
+
+        Field()._places.clear();
+        Field()._spacing = 0.0f;
+        const Vector<String> spacing = Problems();
+        EXPECT_TRUE(std::any_of(spacing.begin(), spacing.end(), [](const String& line) { return StringView{line}.find("spacing") != StringView::npos; }));
+
+        Field()._models.clear();
+        const Vector<String> none = Problems();
+        ASSERT_EQ(none.size(), 1u);
+        EXPECT_TRUE(StringView{none[0]}.starts_with("models:"));
+    }
+
+    TEST_F(ModelScatterComponentTest, ARendererWithoutADeviceSaysTheScatteredModelsAreInNoPicture) {
+        _renderer->SetGpuDevice({});
+        EXPECT_TRUE(MakeUndrawn3DNote(*_renderer, GetScene()).has_value());
+    }
+
+}  // namespace BECore::Tests
