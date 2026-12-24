@@ -79,7 +79,7 @@ return Gun
 
 - `self:spawn(file, parent, name?)` makes the node of the file `config/<file>.xml` (a node of the scene becomes one by the editor's New Node File: topic `nodefiles` of the editor's own server). The parent is a path from the root or a node; `self:node(path?)` gives one.
 - A node has `:component(type)`, `:node(path)`, `:exists()`, `:remove()`, and `name` (read only), `layer`, `visible`. It is there at once, its script starts at its first update, it is never saved.
-- After `remove` scripts see it gone at once; it leaves before the next physics step or frame. `stop` can neither spawn, clone nor remove.
+- After `remove` scripts see it gone at once; it leaves before the next physics step or frame. A second `remove` does nothing. `stop` can neither spawn, clone nor remove.
 - At most 4096 spawned nodes in a scene, children counted, and 1024 spawns and clones a frame (`limit_exceeded`).
 
 ## Many spawned nodes: clone and pool
@@ -282,7 +282,7 @@ local first = bagi.get(app, "items[1].name")     -- a path with indexes and keys
 bagi.set(app, "slots[0]", 3)
 ```
 
-The block shows the form only: the roots and their fields differ from app to app, and `script_guide` with no type lists the ones this app has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle` (a removed node still answers `:exists()`).
+The block shows the form only: the roots and their fields differ from app to app, and `script_guide` with no type lists the ones this app has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle` (a removed node still answers `:exists()`, and `:remove()`, which does nothing).
 
 ## Errors
 <!-- keywords: script error, path:line, code, message, script log -->
@@ -291,6 +291,7 @@ The block shows the form only: the roots and their fields differ from app to app
 - An error while running is one error line with path and line, is kept in the component's `error`, and stops that instance: no more calls until `script` is written, the file changes or the component is attached anew. Other scripts go on.
 - An engine refusal inside it reads `path:line: code: message`; `pcall` catches it.
 - `print` writes to the log, which `script_log` gives back.
+- The call that moves the game next (`step`, a click, a key) answers with `scriptErrors`: topic `tools`, "step".
 
 ## Limits
 <!-- keywords: limits, script limit, memory, too long, read-only, _G -->

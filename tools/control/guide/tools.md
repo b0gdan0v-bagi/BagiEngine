@@ -499,6 +499,7 @@ Starts the app from the scenes being edited and answers `{paused, playState: "Pl
 - It acts at once, and the app then runs on by itself, between your calls too: `play(paused=true)` holds it, `play(paused=false)` or `stop` releases it, and `editor_command("play.timeScale", argument=4)` speeds it up (see `step`). When `status` already says `Play` the person is playing: leave it.
 - The pause holds from the next frame: on the real clock the first frame of a new Play (a script's `start`) may run before it. On the manual clock the app is always held, and `paused=false` is `manual_clock` with nothing started.
 - Refused with `not_editor` in the Play run mode.
+- New script errors come as `scriptErrors` (`step`).
 
 ## stop
 <!-- keywords: stop, stop, stop app, back to edit -->
@@ -506,6 +507,7 @@ Starts the app from the scenes being edited and answers `{paused, playState: "Pl
 Stops the app and brings the scenes back as they were at `play`, dropping what the app did to them. Answers `{playState}`.
 
 - Refused with `not_editor` in the Play run mode.
+- New script errors come as `scriptErrors` (`step`).
 
 ## step
 <!-- keywords: step, step, frames, advance, run frames -->
@@ -515,6 +517,7 @@ Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock aft
 - The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The app also runs between calls; while `play(paused=true)` holds it, `step` runs exactly its frames.
 - A client gives up on a call after about 60 seconds and the frames still run: one `step` is at most about 1800 frames (30 s at 60 fps).
 - For a longer run speed the app up: after `play`, `editor_command("play.timeScale", argument=4)` makes each second 4 seconds of game time (0.05 to 8); `stop` sets 1 again.
+- A script that stopped with an error since your last call that moved the game is in the answer: `scriptErrors`, the first line of each, oldest first, the newest 5 (`moreScriptErrors`: how many older ones are left out; `script_log` has them all). Each is told once, by the next `step`, `play`, `stop`, click, drag, key or text call, whichever comes first; no member means no new error. A handler that fails inside a click is in that click's answer.
 
 ## status
 <!-- keywords: status, status, run mode, frame, app state -->
@@ -589,6 +592,7 @@ Presses the visible button, toggle or slider called `name` of the playing app, a
 - With `node`, one of these instead of the press: `expand` (`true` or `false`), `select` (`add`, `remove`, `toggle`, `range`: what a modified click asks), `rename` (`true`; then `step()` and `ui_type` with no `name`).
 - A node the tree does not have is `not_found`; a hidden or disabled tree, and a node that cannot be renamed, is `not_clickable`.
 - Errors: `invalid_params`, `no_active_app`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
+- New script errors come as `scriptErrors` (`step`).
 
 ## ui_back
 <!-- keywords: ui_back, back, escape, close window, close pop-up, dismiss -->
@@ -597,6 +601,7 @@ Presses Back in the playing app, as a phone does, and answers `{taken}`.
 
 - A focused text field takes it first and loses the focus, then the top window closes, else the app's Back handlers are asked. A Back nobody takes quits nothing.
 - While the scenes are edited it is refused with `no_active_app`.
+- New script errors come as `scriptErrors` (`step`).
 
 ## ui_type
 <!-- keywords: ui_type, type text, text field, enter a name, submit, keyboard input -->
@@ -608,6 +613,7 @@ Types into a text field of the playing app as a person does and answers `{canvas
 - The field's filter and length limit apply, so compare `text`. A key after the focus was lost is dropped.
 - `play()` and a `step()` first, so the elements have rects; `ui_tree()` shows the text fields (`bind`, `focused`).
 - Errors: `invalid_params`, `no_scene`, `not_found`, `not_clickable` (hidden, covered, disabled; the message says which), `not_text_field`, `no_focus`.
+- New script errors come as `scriptErrors` (`step`).
 
 ## click_at
 <!-- keywords: click_at, click a point, scene object, board cell, right click -->
@@ -618,6 +624,7 @@ Moves the pointer to a point of the playing app, presses and releases, and answe
 - `space` "scene": scene units of the active scene, as the `x` and `y` of a node, with no `outputRect` needed. `step` first: the fit of the last drawn frame maps them (`no_scene` without one).
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params`, `no_active_app` while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
 
 ## drag_at
 <!-- keywords: drag_at, drag, slider, drag a piece, press move release, swipe -->
@@ -628,6 +635,7 @@ Presses at (`x`, `y`) of the playing app, moves with the button held to (`to_x`,
 - The whole drag is one call with no frame between the moves: `step()` afterwards, then look.
 - `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params` (nothing is pressed), `no_active_app` while the scenes are edited, `no_scene` for `space` "scene" with no scene.
+- New script errors come as `scriptErrors` (`step`).
 
 ## scene_click
 <!-- keywords: scene_click, click a 3d node, 3d click, mesh, model, clickable 3d -->
@@ -639,6 +647,7 @@ Clicks a 3D node of the playing app by name, at a point of the screen where its 
 - `play()` and a `step()` first: the camera and the screen are those of the last drawn frame.
 - A mesh is hit at its shape, a model at boxes around its joints; a solid collider of a static body on its node gives a model its exact shape (topic `scene3d`).
 - Errors: `invalid_params`, `no_scene`, `node_not_found`, `not_clickable` (no mesh or model, hidden, no camera, never drawn, off screen, covered; the message says which). Nothing is pressed then.
+- New script errors come as `scriptErrors` (`step`).
 
 ## scene_pick
 <!-- keywords: scene_pick, what is at a point, which node, pick, under the pointer -->
@@ -659,11 +668,13 @@ Holds a key of the playing app as the keyboard does: its bindings of `InputActio
 - The key stays down, through a pause too, until `key_up` or `stop()`. `step` runs the frames that read it.
 - No text is typed and the editor's own windows do not see the key.
 - Errors: `invalid_params` (no such key), `no_active_app` while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
 
 ## key_up
 <!-- keywords: key_up, release a key, let go -->
 
 Releases a key that `key_down` holds, by the same `key`, and answers the action map. Allowed while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
 
 ## input_action
 <!-- keywords: input_action, press an action, hold an action, axis, gamepad, stick -->
@@ -674,6 +685,7 @@ Acts on the map by name, with no key: the way to test what a gamepad button or a
 - For an action, `state`: "press" (default: its `ActionEvent` once, nothing held), "down" or "up".
 - For an axis, `value`: -1 to 1, held until another; 0 releases. No `state`.
 - Errors: `invalid_params` (an unknown name, a member the name does not take), `no_active_app` for a press while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
 
 ## input_state
 <!-- keywords: input_state, action map, mapped actions, what is held -->

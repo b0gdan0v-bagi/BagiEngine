@@ -150,14 +150,18 @@ namespace BECore {
     void RegisterInputMapControl(ControlService& service, InputMap& map) {
         service.RegisterHandler("key_down", [&map](ControlCall& call) { HandleKey(call, map, true); });
         service.DescribeMethod("key_down", {"Holds a key as the keyboard does: its bindings act and the app hears the key; no text is typed",
-                                            {{"key", "string", true, "An SDL scancode name, as InputActions.xml takes: \"Space\", \"Left\", \"A\""}}});
+                                            {{"key", "string", true, "An SDL scancode name, as InputActions.xml takes: \"Space\", \"Left\", \"A\""}},
+                                            /*quiet=*/false,
+                                            /*movesApp=*/true});
         service.RegisterHandler("key_up", [&map](ControlCall& call) { HandleKey(call, map, false); });
-        service.DescribeMethod("key_up", {"Releases a key that key_down holds", {{"key", "string", true, "The name given to key_down"}}});
+        service.DescribeMethod("key_up", {"Releases a key that key_down holds", {{"key", "string", true, "The name given to key_down"}}, /*quiet=*/false, /*movesApp=*/true});
         service.RegisterHandler("input_action", [&map](ControlCall& call) { HandleInputAction(call, map); });
         service.DescribeMethod("input_action", {"Presses or holds an action, or sets an axis, by its name, with no key",
                                                 {{"name", "string", true, "An action or axis of InputActions, or an action a button sends"},
                                                  {"state", "string", false, "For an action: \"press\" (default), \"down\" or \"up\""},
-                                                 {"value", "number", false, "For an axis: from -1 to 1, 0 releases"}}});
+                                                 {"value", "number", false, "For an axis: from -1 to 1, 0 releases"}},
+                                                /*quiet=*/false,
+                                                /*movesApp=*/true});
         service.RegisterHandler("input_state", [&map](ControlCall& call) { ReplyState(call, map); });
         service.DescribeMethod("input_state", {"The mapped actions and axes with what is held now", {}, true});
     }

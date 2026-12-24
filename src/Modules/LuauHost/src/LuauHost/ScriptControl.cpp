@@ -495,6 +495,7 @@ namespace BECore {
     }  // namespace
 
     void RegisterScriptControl(ControlService& service, FileSystem& files) {
+        service.SetScriptErrorCategory(ScriptLog::kCategory);
         service.RegisterHandler("script_list", [&files](ControlCall& call) { HandleList(call, files); });
         service.RegisterHandler("script_read", [&files](ControlCall& call) { HandleRead(call, files); });
         service.RegisterHandler("script_write", [&files](ControlCall& call) { HandleWrite(call, files); });

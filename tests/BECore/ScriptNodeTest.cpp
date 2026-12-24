@@ -115,7 +115,8 @@ end
 function S:update() self:report() end)");
         Load(Format("{}{}", ScriptNode("Actor", "remove.luau"), kTarget));
         const IntrusivePtr<SceneNode> target(&Node("Target"));
-        const String stale = "false false stale_handle stale_handle stale_handle stale_handle stale_handle stale_handle nil nil";
+        // The `ok` is `remove`: a node that is gone, a second time in the same hook too, is nothing to remove
+        const String stale = "false false stale_handle stale_handle stale_handle stale_handle ok stale_handle nil nil";
 
         Frame();
 

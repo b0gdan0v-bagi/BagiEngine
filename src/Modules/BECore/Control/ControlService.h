@@ -106,6 +106,12 @@ namespace BECore {
             return *_roots;
         }
 
+        /// Names the log category whose errors the answers of the methods that move the app carry (ControlScriptErrors.h): the module that runs scripts
+        /// gives its own, since BECore names no module. None by default, and then no answer carries any. Main thread only
+        void SetScriptErrorCategory(StringView category) {
+            _scriptErrorCategory.assign(category.data(), category.size());
+        }
+
         /// The warnings and errors of the log, counted and kept for the log methods; starts listening when RegisterControlBuiltins runs. Main thread only
         [[nodiscard]] ControlLog& Log() {
             return *_log;
@@ -387,6 +393,9 @@ namespace BECore {
         void SendOk(ControlCall& call, WriteResultFn writeResult);
         void SendError(ControlReplyFn& reply, StringView id, const ControlError& error);
 
+        /// Whether @p method was described as one that moves the app. Main thread
+        [[nodiscard]] bool MovesApp(const String& method) const;
+
         /// Puts the answer of @p call into the journal, unless its method is quiet; @p error is empty for a success. Main thread
         void RecordCall(const ControlCall& call, StringView error);
 
@@ -445,7 +454,8 @@ namespace BECore {
         ControlServerStatus _mcpStatus;
         EventSink _eventSink;               // empty while the sink runs (Publish moves it out)
         uint64_t _eventSinkGeneration = 0;  // the registration of the current sink; a running sink goes back only if no other was set
-        String _replyScratch;               // the text of the response being sent on the main thread; a reply from the posting thread (Post) uses a local String
+        String _scriptErrorCategory;
+        String _replyScratch;  // the text of the response being sent on the main thread; a reply from the posting thread (Post) uses a local String
         bool _replyScratchBusy = false;
         JsonTape _observedTape;  // the data of the event the observers are called with; one is enough, a Publish from inside an observer reaches no observer
         String _publishScratch;  // the text of the event being published, apart from the replies: a sink may answer a request

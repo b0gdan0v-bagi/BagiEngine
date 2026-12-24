@@ -420,7 +420,7 @@ namespace BECore {
         }
         SceneNode* const target = _nodes.Resolve(node);
         if (target == nullptr) {
-            return std::unexpected(ScriptError{ScriptStatus::stale_handle, String("the node has been removed already")});
+            return {};  // removed already, by this script or by anyone
         }
         Scene& scene = *target->TryGetScene();
         if (target == &scene.GetRootNode()) {

@@ -28,7 +28,7 @@ namespace BECore {
         /// The object value of the component @p type of @p node; empty for none
         [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) = 0;
 
-        /// `node:remove()`: takes the node out of its scene at the next safe point of Scene::Update()
+        /// `node:remove()`: takes the node out of its scene at the next safe point of Scene::Update(); nothing for a node that is gone already
         [[nodiscard]] virtual std::expected<void, ScriptError> RemoveNode(uint64_t node) = 0;
 
         /// `self:spawn`: a node made of the node file @p file as the last child of @p parent, called @p name when one is given

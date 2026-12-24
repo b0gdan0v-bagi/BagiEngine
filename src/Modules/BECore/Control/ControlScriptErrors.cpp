@@ -1,0 +1,69 @@
+#include "ControlScriptErrors.h"
+
+#include <BECore/Control/ControlActivity.h>
+#include <BECore/Control/ControlLog.h>
+#include <BECore/Control/JsonWriter.h>
+#include <BECore/Logger/LogEvent.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// How a successful answer ends when its result is an object: the result's brace and the envelope's
+        constexpr StringView kObjectResultEnd = "}}";
+
+        /// A script error is its message and a stack trace; the message alone says what failed and where
+        StringView FirstLine(StringView message) {
+            return CutControlText(message.substr(0, message.find_first_of("\r\n")), kMaxScriptErrorBytes);
+        }
+
+    }  // namespace
+
+    void AppendScriptErrors(String& response, const ControlLog& log, StringView category, uint64_t& mark) {
+        if (!StringView(response).ends_with(kObjectResultEnd)) {
+            return;
+        }
+        LogEvent::Flush();
+
+        const LogHistory& history = log.History();
+        const uint64_t next = history.GetNextSequence();
+        const uint64_t oldest = next - history.Size();  // the kept sequences are consecutive
+        const uint64_t from = std::max(mark, oldest);
+        mark = next;
+
+        const auto isScriptError = [&history, category](const LogRecord& record) { return record.level >= LogLevel::Error && history.GetCategoryName(record.category) == category; };
+        size_t count = 0;
+        for (uint64_t sequence = from; sequence < next; ++sequence) {
+            count += isScriptError(history.At(static_cast<size_t>(sequence - oldest))) ? 1 : 0;
+        }
+        if (count == 0) {
+            return;
+        }
+
+        response.resize(response.size() - kObjectResultEnd.size());
+        if (response.back() != '{') {
+            response += ',';
+        }
+        size_t left = count > kMaxAnswerScriptErrors ? count - kMaxAnswerScriptErrors : 0;
+        if (left > 0) {
+            AppendFormat(response, R"("moreScriptErrors":{},)", left);
+        }
+        response += R"("scriptErrors":)";
+        JsonWriter writer(response);
+        writer.BeginArray();
+        for (uint64_t sequence = from; sequence < next; ++sequence) {
+            const LogRecord& record = history.At(static_cast<size_t>(sequence - oldest));
+            if (!isScriptError(record)) {
+                continue;
+            }
+            if (left > 0) {
+                --left;
+                continue;
+            }
+            writer.Value(FirstLine(StringView(record.message.data(), record.message.size())));
+        }
+        writer.EndArray();
+        response.append(kObjectResultEnd.data(), kObjectResultEnd.size());
+    }
+
+}  // namespace BECore

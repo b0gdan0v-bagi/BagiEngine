@@ -1,5 +1,6 @@
 // The script files and the script log over the control API (LuauHost/ScriptControl); `script_reload` is in ScriptReloadTest.cpp
 
+#include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -423,6 +424,27 @@ namespace BECore::Tests {
         EXPECT_TRUE(StringView(lines[1]).starts_with("error ") && Has(lines[1], "assets/say.luau:2: boom")) << lines[1].c_str();
         EXPECT_EQ(IntOf(reply.Result(), "next"), Optional<int64_t>(*mark + 2));
         EXPECT_EQ(IntOf(reply.Result(), "dropped"), Optional<int64_t>(0));
+    }
+
+    // The registration names this module's log category, so the service finds the errors of scripts
+    TEST_F(ScriptControlTest, AScriptErrorStandsInTheAnswerOfTheStepAfterIt) {
+        RegisterControlBuiltins(_service);
+        WriteScript("bad.luau", "function S:update() print('said') error('boom') end");
+        Load(ScriptNode("Actor", "bad.luau"));
+        Frame();
+
+        String reply;
+        _service.Post(MakeRequestText(1, "step"), [&reply](const String& text) { reply = text; }, _service.OpenLocalClient("agent"));
+        _service.Drain();
+        _service.EndFrame();
+
+        const ControlReply answer(reply);
+        Vector<String> messages;
+        for (const JsonView message : MemberOf(answer.Result(), "scriptErrors").Items()) {
+            message.ReadText(messages.emplace_back());
+        }
+        ASSERT_EQ(messages.size(), 1U) << reply.c_str();
+        EXPECT_TRUE(Has(messages.front(), "assets/bad.luau:2: boom")) << messages.front().c_str();
     }
 
     TEST_F(ScriptFilesControlTest, TheLogSaysHowManyLinesItNoLongerKeeps) {

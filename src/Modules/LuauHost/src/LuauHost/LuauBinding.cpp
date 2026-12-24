@@ -718,7 +718,8 @@ namespace BECore {
         lua_pushvalue(state, 2);
         lua_rawget(state, -2);
         const bool method = lua_isfunction(state, -1);
-        if (node == nullptr && !(method && key == StringView("exists"))) {
+        // Removing has one meaning and `exists` never errs, so both answer for a node that is gone
+        if (node == nullptr && !(method && (key == StringView("exists") || key == StringView("remove")))) {
             return PushStaleNode(state, kRaise);
         }
         if (method) {

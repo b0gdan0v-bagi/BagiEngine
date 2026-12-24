@@ -576,7 +576,10 @@ namespace BECore {
         service.DescribeMethod("reset", {"Starts the active app again; the parameters are the app's own", {}});
         service.DescribeMethod("get_state", {"The state of the active app and its version", {}, /*quiet=*/true});
         service.DescribeMethod("list_actions", {"The actions the active app accepts now", {}, /*quiet=*/true});
-        service.DescribeMethod("perform_action", {"Plays an action of the active app; the parameters are the app's (see list_actions and its control header)", {}});
+        service.DescribeMethod("perform_action", {"Plays an action of the active app; the parameters are the app's (see list_actions and its control header)",
+                                                  {},
+                                                  /*quiet=*/false,
+                                                  /*movesApp=*/true});
         service.DescribeMethod("set_state", {"Sets the state of the active app; the parameters are the app's (see its control header)", {}});
 
         service.DescribeMethod(
@@ -586,7 +589,8 @@ namespace BECore {
                "Exactly one of {pointer, equals} (a JSON pointer into the answer of get_state), {versionMoved: true} or {event: {name, equal?}} (a pushed event whose data has these members)"},
               {"maxFrames", "integer", false, Format("Most frames to wait, 1 to {} (default {})", kMaxStepFrames, kDefaultRunUntilFrames)},
               {"dt", "number", false, Format("Seconds each frame lasts on the manual clock, 0 to {} (default 1/60)", Time::kMaxFrameTime)}},
-             /*quiet=*/true});
+             /*quiet=*/true,
+             /*movesApp=*/true});
 
         RegisterReplayControl(service);
 

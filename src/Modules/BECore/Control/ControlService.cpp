@@ -7,6 +7,7 @@
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlRoots.h>
+#include <BECore/Control/ControlScriptErrors.h>
 #include <BECore/Control/ControlTouches.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Memory/Pooled.h>
@@ -257,6 +258,8 @@ namespace BECore {
         const std::expected<void, ControlError> written = TryAppendOkResponse(lease.Text(), call._id, writeResult);
         if (!written) {
             AppendErrorResponse(lease.Text(), call._id, written.error());
+        } else if (call._client && !_scriptErrorCategory.empty() && MovesApp(call.GetMethod())) {
+            AppendScriptErrors(lease.Text(), *_log, _scriptErrorCategory, call._client->_scriptErrorMark);
         }
         RecordCall(call, written ? StringView() : StringView(written.error().code));  // before the reply: whoever gets the answer finds the entry
         call._reply(lease.Text());
@@ -266,6 +269,11 @@ namespace BECore {
         ScratchLease lease(_replyScratch, _replyScratchBusy);
         AppendErrorResponse(lease.Text(), id, error);
         reply(lease.Text());
+    }
+
+    bool ControlService::MovesApp(const String& method) const {
+        const auto description = _descriptions.find(method);
+        return description != _descriptions.end() && description->second.movesApp;
     }
 
     void ControlService::RecordCall(const ControlCall& call, StringView error) {

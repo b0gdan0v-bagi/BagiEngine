@@ -233,7 +233,9 @@ namespace BECore {
                                {"Clicks a 3D node of the active scene by name, as a person does, at a point where one of its meshes or models is the nearest; a screen point is click_at",
                                 {{"node", "any", true, "The node: its path (a string) or its id (an integer, as scene_tree lists it)"},
                                  {"button", "string", false, "\"left\" (default), \"right\" or \"middle\""},
-                                 {"which", "number", false, "The pointer id, default 0"}}});
+                                 {"which", "number", false, "The pointer id, default 0"}},
+                                /*quiet=*/false,
+                                /*movesApp=*/true});
     }
 
 }  // namespace BECore
