@@ -64,7 +64,7 @@ namespace BECore {
     // read also while the Scene Editor has the focus, where a pick leaves it (ViewportKeyPressed). Under the Collider tool the handles of the primary node's colliders
     // take its place (ViewportColliderGizmos), or a line in the corner says why there are none.
     // The selected canvas element (UIElementSelectedEvent) gets eight handles and an anchor widget (ViewportUIGizmos): a drag writes its style.rect and tells UIRectDragEvent. One
-    // that takes no drag is only outlined.
+    // that takes no drag is only outlined. Delete and Backspace on the focused window ask the editor to delete the selection (ViewportDeleteRequestEvent).
     // While the scenes are edited (PlaySession) the input mode is Edit whatever the toolbar's choice; a mark says that a Play's changes are discarded at its Stop,
     // and before a Stop replaces the nodes (ScenesWillRestoreEvent) the drags end and every node, canvas and element kept of the scene is let go.
     // While the scenes are edited the item boards of the active scene stand in their preview (SyncBoardPreviews, synced before the scene pass and ended with the

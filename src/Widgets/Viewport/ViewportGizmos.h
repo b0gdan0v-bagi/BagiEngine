@@ -85,6 +85,10 @@ namespace BECore {
     /// key held (a bare letter is never a hotkey of the command table, so the viewport reads it itself)
     [[nodiscard]] bool ViewportKeyPressed(ImGuiKey key);
 
+    /// True when Delete or Backspace (a Mac laptop has no forward Delete) went down in this frame with no modifier held, no text being typed and the left button up, as a drag holds it. Whose
+    /// focus counts is the caller's to ask
+    [[nodiscard]] bool DeleteKeyPressed();
+
     /// Draws @p text in the bottom-left corner of the image, the line that says why something is not to be had there; @p row counts the lines below it, so that two never overlap
     void DrawViewportNotice(const ViewportFrame& frame, const char* text, int row);
 

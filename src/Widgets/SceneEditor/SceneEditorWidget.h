@@ -213,6 +213,15 @@ namespace BECore {
         /// request does, only if it stays selected. A hit on a canvas element also selects that element in the "UI elements" section
         void OnViewportClick(const ViewportEditClickEvent& event);
 
+        /// Answers the Delete key of the viewport: DeleteSelection in the active scene, nothing in remote mode
+        void OnViewportDelete(const ViewportDeleteRequestEvent& event);
+
+        /**
+         * @brief Deletes every selected node that may be deleted (not the root, not locked, not below another such node) as one step of the edit history, then drops the selection and the UI
+         * element and announces both. With nothing to delete a toast says why
+         */
+        void DeleteSelection(Scene& scene);
+
         /// Answers the end of a rubber-band drag: the nodes the box touches (ScenePick::PickInRect) replace the selection, or are added to it with Ctrl or Shift
         void OnViewportBoxSelect(const ViewportBoxSelectEvent& event);
 

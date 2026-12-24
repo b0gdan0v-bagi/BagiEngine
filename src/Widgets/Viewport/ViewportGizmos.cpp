@@ -302,6 +302,14 @@ namespace BECore {
         return ImGui::IsKeyPressed(key, false);
     }
 
+    bool DeleteKeyPressed() {
+        const ImGuiIO& io = ImGui::GetIO();
+        if (io.WantTextInput || io.KeyCtrl || io.KeyAlt || io.KeyShift || io.KeySuper || io.MouseDown[kLeftButton]) {
+            return false;
+        }
+        return ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false);
+    }
+
     void DrawViewportNotice(const ViewportFrame& frame, const char* text, int row) {
         const ImGuiPalette& palette = GetImGuiPalette();
         const ImGuiStyle& style = ImGui::GetStyle();

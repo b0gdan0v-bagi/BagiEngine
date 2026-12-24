@@ -52,6 +52,7 @@
 #include <Widgets/SceneEditor/SceneEditorDocuments.h>
 #include <Widgets/SceneEditor/UIEditEvents.h>
 #include <Widgets/SceneEditor/UIRectInspector.h>
+#include <Widgets/Viewport/ViewportGizmos.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -155,6 +156,7 @@ namespace BECore {
         Subscribe<ViewportEditClickEvent, &SceneEditorWidget::OnViewportClick>(this);
         Subscribe<ViewportBoxSelectEvent, &SceneEditorWidget::OnViewportBoxSelect>(this);
         Subscribe<ViewportAssetDropEvent, &SceneEditorWidget::OnViewportAssetDrop>(this);
+        Subscribe<ViewportDeleteRequestEvent, &SceneEditorWidget::OnViewportDelete>(this);
         Subscribe<NodeTransformEditEvent, &SceneEditorWidget::OnTransformEdit>(this);
         Subscribe<ColliderEditEvent, &SceneEditorWidget::OnColliderEdit>(this);
         Subscribe<RopeEditEvent, &SceneEditorWidget::OnRopeEdit>(this);
@@ -574,6 +576,54 @@ namespace BECore {
         _hierarchy.selected = _selection.Primary();
         _focusRequested = true;
         SelectUIElement(*hit.node, hit.element);
+    }
+
+    void SceneEditorWidget::OnViewportDelete(const ViewportDeleteRequestEvent& /*event*/) {
+        if (Scene* const scene = FindActiveScene()) {
+            DeleteSelection(*scene);
+        }
+    }
+
+    void SceneEditorWidget::DeleteSelection(Scene& scene) {
+        // False also in remote mode and for a scene that is not adopted yet, where nothing is selected to speak of
+        if (!PruneSelection()) {
+            return;
+        }
+        const SceneNode* const root = &scene.GetRootNode();
+        const auto deletable = [root](const SceneNode* node) { return node != root && !node->HasEditorFlag(EditorFlags::Locked); };
+        const Span<SceneNode* const> selected = _selection.Nodes();
+        Vector<SceneNode*> targets;
+        for (SceneNode* const node : selected) {
+            // A node below another one that goes, goes with it
+            const bool goesWithAncestor =
+                eastl::any_of(selected.begin(), selected.end(), [&](const SceneNode* other) { return other != node && deletable(other) && HierarchyModel::IsSelfOrAncestorOf(other, node); });
+            if (deletable(node) && !goesWithAncestor) {
+                targets.push_back(node);
+            }
+        }
+        if (targets.empty()) {
+            EditorToastEvent::Emit(ToastLevel::Info, selected.empty() ? "Nothing is selected to delete" : "Nothing was deleted: the root and locked nodes stay");
+            return;
+        }
+
+        SceneEditHistory& history = History();
+        const bool grouped = targets.size() > 1;
+        if (grouped) {
+            history.BeginGroup(scene, "Delete {} nodes"_format(targets.size()));
+        }
+        for (SceneNode* const node : targets) {
+            HierarchyModel::ApplyOperation(scene, {.kind = HierarchyModel::OperationKind::Delete, .node = node}, &history);
+        }
+        if (grouped) {
+            history.EndGroup();
+        }
+
+        // A node made later may take the address of a deleted one: nothing kept of the tree is used again
+        ForgetTreePointers();
+        _selection.Clear();
+        _hierarchy.selected = nullptr;
+        AnnounceSelection(&scene);
+        AnnounceUIElement(&scene);
     }
 
     void SceneEditorWidget::OnSelectUIElementRequest(const SelectUIElementRequestEvent& event) {
@@ -1042,6 +1092,11 @@ namespace BECore {
         }
 
         PanelBarsRegistry::Draw(kToolbarAsset);
+
+        // The window itself, where a pick in the viewport leaves the focus: the hierarchy's child has a key of its own
+        if (ImGui::IsWindowFocused() && DeleteKeyPressed()) {
+            DeleteSelection(*scene);
+        }
 
         ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), true);
 

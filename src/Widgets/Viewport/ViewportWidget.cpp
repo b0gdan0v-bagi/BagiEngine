@@ -337,6 +337,7 @@ namespace BECore {
         _documentMode.Refresh(inputMode);
         const bool documentMode = _documentMode.IsInForce();
         bool closeDocument = false;
+        bool deleteSelection = false;
 
         // The target is the shape's size (the largest rect of a preset's ratio that fits what is left of the panel, or the exact size
         // of a device or custom size) and is shown at `zoom`, centered in the panel
@@ -467,6 +468,8 @@ namespace BECore {
                 if ((!typing && ViewportKeyPressed(ImGuiKey_F)) || _frameRequested) {
                     FrameSelection(activeScene, shown, zoom);
                 }
+                // The focus and not the hover, and no popup of the window: a destructive key goes only where it was aimed
+                deleteSelection = !documentMode && !typing && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows | ImGuiFocusedFlags_NoPopupHierarchy) && DeleteKeyPressed();
             } else {
                 _cameraInput.Cancel();
                 _touchCamera.Reset();
@@ -543,6 +546,10 @@ namespace BECore {
         // After the window's end: the question about unsaved changes is a dialog of its own
         if (closeDocument) {
             EditorCommandEvent::Emit(EditorCommandIds::kDocumentClose);
+        }
+        // After the last use of _liveSelection: the nodes die in the handler
+        if (deleteSelection) {
+            ViewportDeleteRequestEvent::Emit();
         }
     }
 

@@ -36,6 +36,10 @@ namespace BECore {
         ViewportEditClickEvent(float clickX, float clickY, uint8_t clickButton, uint32_t clickModifiers = 0) : x(clickX), y(clickY), button(clickButton), modifiers(clickModifiers) {}
     };
 
+    /// Delete or Backspace was pressed with the focus on the "Viewport" window in the Edit input mode: the editor deletes the selected nodes. Emitted outside the window's draw, which holds
+    /// pointers to them
+    struct ViewportDeleteRequestEvent : public EventBase<ViewportDeleteRequestEvent> {};
+
     /// Switches the viewport's outlines of the elements of the active scene whose text does not fit, a cut one too, with their tooltips; they show with every overlay of
     /// the toolbar off. A switch of the running editor and no stored preference: the String Table panel sends it while it is open with its box checked
     struct ViewportTextFitHighlightEvent : public EventBase<ViewportTextFitHighlightEvent> {
