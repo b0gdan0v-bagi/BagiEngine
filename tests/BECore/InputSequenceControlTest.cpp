@@ -6,6 +6,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/InputActions.h>
 #include <BECore/Input/InputMap.h>
+#include <BECore/Input/InputMapControl.h>
 #include <BECore/Input/InputSequenceControl.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Logger/LogSite.h>
@@ -168,6 +169,22 @@ namespace BECore::Tests {
             EXPECT_EQ(BoolOf(_reply.Result(), "paused"), Optional<bool>(true));
             EXPECT_EQ(RawOf(_reply.Result(), "stoppedAt"), "");
         }
+    }
+
+    TEST_F(InputSequenceControlTest, AKeyHeldBeforeItStaysHeldAcrossUnlessAStepPlaysIt) {
+        SetControlKey(_map, SDL_SCANCODE_RIGHT, true);  // what key_down does
+
+        Post(R"({"steps":[{"key":"Space"}]})");
+        const String across = Run(SequenceClock::Manual);
+
+        EXPECT_EQ(across, "JR -R");
+        EXPECT_EQ(Held(), "-R");
+
+        _reply = {};
+        Post(R"({"steps":[{"key":"Right"}]})");
+        Run(SequenceClock::Manual);
+
+        EXPECT_EQ(Held(), "--");
     }
 
     TEST_F(InputSequenceControlTest, ABadStepOrTheEditedScenesPressNothing) {

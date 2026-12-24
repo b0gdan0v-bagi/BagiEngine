@@ -99,7 +99,7 @@ Renames a node and answers `{id, node}`: the path after the change.
 
 Copies a node with its components and everything below it, right after it. Answers `{id, node}` of the **copy**.
 
-- The copy is called `Name (copy)`, `Name (copy 2)` and so on; `name` gives every copy that name instead (the rules of `scene_rename_node`).
+- The copy is called `Name (copy)`, `Name (copy 2)` and so on, and `node` is its path; `name` gives every copy that name instead (the rules of `scene_rename_node`).
 - `count`: that many copies (1 to 256), in order after the node; the answer then has `copies: [{id, node}]`, and `id`, `node` are the first.
 - `step` `{x, y, z?}` is added to the `TransformComponent` place for each next copy, the node itself being the first of the row. `columns` with `step` and `rowStep` fill a grid row by row: `{count: 11, step: {x: 40, y: 0}, columns: 4, rowStep: {x: 0, y: 40}}` makes 4 by 3 from one tile.
 - One step of the scene edit history: `undo` removes the copies, `redo` brings them back with the same ids. It replaces `scene_add_node`, `scene_add_component` and a `scene_set` per field.
@@ -559,6 +559,7 @@ Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock aft
 - A client gives up on a call after about 60 seconds and the frames still run: one `step` is at most about 1800 frames (30 s at 60 fps).
 - For a longer run speed the app up: after `play`, `editor_command("play.timeScale", argument=4)` makes each second 4 seconds of game time (0.05 to 8); `stop` sets 1 again.
 - A script that stopped with an error since your last call that moved the game is in the answer: `scriptErrors`, the first line of each, oldest first, the newest 5 (`moreScriptErrors`: how many older ones are left out; `script_log` has them all). Each is told once, by the next `step`, `play`, `stop`, click, drag, key or text call, whichever comes first; no member means no new error. A handler that fails inside a click is in that click's answer.
+- Warnings of scripts (`warn`, and the engine's own) come the same way as `scriptWarnings` (`moreScriptWarnings`); they stop nothing.
 
 ## status
 <!-- keywords: status, status, run mode, frame, app state -->
@@ -752,7 +753,9 @@ Presses keys and actions and runs frames in one call, in place of a call per pre
 - `steps`: 1 to 256, in order. A step holds one `key` (as `key_down`) or one `name` (as `input_action`; an axis takes `value`, -1 to 1) or neither, for `hold` frames (default 1), releases it, runs `wait` frames (default 1, 0 allowed) and does that `times` times (default 1). At most 1800 frames in all, `(hold + wait) * times` summed. `dt` as in `step`.
 - Every step is checked before anything is pressed: a bad one is `invalid_params` naming `steps[i]`.
 - A script error or the end of the Play stops it: `done: false`, `stoppedAt` (the index of the step) and `scriptErrors`. `played` counts the steps played to their end.
+- `scriptWarnings` come in the answer too (`step`) and stop nothing.
 - Nothing it pressed stays held, and a key or name it plays is released even if you held it before.
+- It clicks nothing: `ui_click` or `click_at` between calls. To hold a key across it, `key_down` before and `key_up` after, with no step that plays that key.
 - It presses and runs frames, nothing else: look at the result with a read afterwards.
 - Errors: `invalid_params`, `no_active_app` while the scenes are edited.
 
