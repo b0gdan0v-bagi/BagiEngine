@@ -2,6 +2,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
+#include <Widgets/EditorLayout/EditorCommandAccess.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 
 namespace BECore::Tests {
@@ -122,6 +123,16 @@ namespace BECore::Tests {
                 EXPECT_FALSE(found.front()->defaultChord.has_value());
                 EXPECT_FALSE(found.front()->rebindable);
             }
+        }
+    }
+
+    // Enter on a palette just opened runs the first row
+    TEST(CommandFilterTest, TheFirstRowOfTheEmptyQueryNeverEndsTheEditorOnAnyHost) {
+        for (const EditorHostKind host : {EditorHostKind::Desktop, EditorHostKind::Browser, EditorHostKind::Phone}) {
+            const ScopedEditorHost scoped(host);
+            const Vector<const EditorCommand*> found = FilterCommands("", GetEditorCommands());
+            ASSERT_FALSE(found.empty());
+            EXPECT_EQ(FindEndingRow(found.front()->id.ToStringView(), {}), nullptr) << found.front()->title.data();
         }
     }
 

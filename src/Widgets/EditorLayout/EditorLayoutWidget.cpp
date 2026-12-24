@@ -9,6 +9,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
+#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Time/PlayPause.h>
@@ -45,7 +46,6 @@ namespace BECore {
         // The ids of the two modals; the visible title of the notice depends on what is kept, and "###" makes the id independent of it
         constexpr const char* kReloadNoticeId = "###reloadNotice";
         constexpr const char* kDiscardEditsId = "Discard My Edits###discardEdits";
-        constexpr const char* kQuitId = "Quit with unsaved changes?###quitUnsaved";
         // The width of the text of a notice, in the height of the font
         constexpr float kNoticeWrapEm = 32.0f;
         // ImGui's own delay is too long for a page, which is reloaded without a clean exit that would write imgui.ini
@@ -123,6 +123,9 @@ namespace BECore {
     }  // namespace
 
     EditorLayoutWidget::~EditorLayoutWidget() {
+        if (_leaveGuard != 0) {
+            CoreManager::GetLifecycle().RemoveLeaveGuard(_leaveGuard);
+        }
         if (_backHandler != 0) {
             CoreManager::GetLifecycle().RemoveBackHandler(_backHandler);
             CoreManager::GetLifecycle().RemoveBackHandler(_backGuard);
@@ -224,6 +227,7 @@ namespace BECore {
         _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(EditorBackAction::ClosePopup); });
         // A guard, so that a script played with unsaved edits hears Back before the question
         _backGuard = CoreManager::GetLifecycle().AddBackGuard([this] { return OnBack(EditorBackAction::AskToQuit); });
+        _leaveGuard = CoreManager::GetLifecycle().SetLeaveGuard([this](LeaveKind kind) { return OnLeaveRequest(kind); });
         return true;
     }
 
@@ -262,33 +266,71 @@ namespace BECore {
             return;
         }
         if (*action == EditorBackAction::AskToQuit) {
-            _quitOpenPending = true;
+            _leaveQuestion.Ask(EditorLeaveAction::Quit);
             return;
         }
-        const ImGuiContext& context = *ImGui::GetCurrentContext();
-        if (context.OpenPopupStack.Size == 0) {
-            return;
+        DismissTopPopup();
+    }
+
+    bool EditorLayoutWidget::OnLeaveRequest(LeaveKind kind) {
+        if (kind == LeaveKind::Quit) {
+            // Nobody can answer a question of a window no person sees or of an app in the background: a signal that ends such a run must not hang
+            const IntrusivePtr<IMainWindow>& window = CoreManager::GetMainWindow();
+            if ((window && window->IsUnattended()) || CoreManager::GetLifecycle().IsInBackground()) {
+                return false;
+            }
         }
-        const ImGuiPopupData& top = context.OpenPopupStack.back();
-        // A modal whose owner drew it is closed by the owner, which has a state to clear; anything else is ImGui's alone
-        if (top.Window != nullptr && top.Window->WasActive && (top.Window->Flags & ImGuiWindowFlags_Modal) != 0) {
-            RequestBackDismiss(top.PopupId);
+        // A second request leaves the question as it is: a repeated click must not lose edits
+        if (_leaveQuestion.IsAsking()) {
+            return true;
+        }
+        if (!ShouldAskBeforeLeaving()) {
+            return false;
+        }
+        _leaveQuestion.Ask(kind == LeaveKind::Quit ? EditorLeaveAction::Quit : EditorLeaveAction::SwitchMode);
+        return true;
+    }
+
+    void EditorLayoutWidget::Leave(EditorLeaveAction action) {
+        // `editor_command` has already refused over unsaved edits or was told to discard them, and a question would leave its client waiting
+        if (CoreManager::GetControlService().IsInCall() || !ShouldAskBeforeLeaving()) {
+            RunLeave(action);
         } else {
-            ImGui::ClosePopupToLevel(context.OpenPopupStack.Size - 1, true);
+            _leaveQuestion.Ask(action);
         }
+    }
+
+    void EditorLayoutWidget::RunLeave(EditorLeaveAction action) {
+        if (action == EditorLeaveAction::SwitchMode) {
+            PlayOnTestValuesBeforeClientModeSwitch();
+            CoreManager::GetWidgetManager().RequestToggle();
+        } else {
+            ApplicationEvents::EndEditorRequestEvent::Emit(action == EditorLeaveAction::Restart);
+        }
+    }
+
+    void EditorLayoutWidget::DrawLeaveQuestion() {
+        const Optional<EditorLeaveAnswer> answer = _leaveQuestion.Draw();
+        if (!answer) {
+            return;
+        }
+        // The quit leaves a page that stops and is reloaded by hand, which must not ask about the same edits again. Not after a restart, which can fail
+        if (answer->discarded && answer->action == EditorLeaveAction::Quit && GetEditorHost() == EditorHostKind::Browser) {
+            SetPageLeaveAllowed(true);
+        }
+        RunLeave(answer->action);
     }
 
     void EditorLayoutWidget::OnCommand(const EditorCommandEvent& event) {
         using namespace EditorCommandIds;
         if (event.commandId == kFileQuit) {
-            ApplicationEvents::EndEditorRequestEvent::Emit(false);
+            Leave(EditorLeaveAction::Quit);
         } else if (event.commandId == kFileRestart) {
             if (IsEditorCommandAvailable(PoolString(kFileRestart).ToStringView())) {
-                ApplicationEvents::EndEditorRequestEvent::Emit(true);
+                Leave(EditorLeaveAction::Restart);
             }
         } else if (event.commandId == kModeToggle) {
-            PlayOnTestValuesBeforeClientModeSwitch();
-            CoreManager::GetWidgetManager().RequestToggle();
+            Leave(EditorLeaveAction::SwitchMode);
         } else if (event.commandId == kViewResetLayout) {
             _workspaces->Reset();
         } else if (const Optional<EditorLayoutChoice> choice = LayoutChoiceOfCommand(event.commandId)) {
@@ -412,7 +454,7 @@ namespace BECore {
         _gameRunner.Draw();
         DrawReloadNotice();
         DrawDiscardEditsModal();
-        DrawQuitModal();
+        DrawLeaveQuestion();
 
         if (!paged) {
             // It takes what the status bar leaves; the bars are children of the host, so no dock node can overlap them
@@ -609,28 +651,6 @@ namespace BECore {
             if (ImGui::Button(_discardError.empty() ? "Cancel" : "Close") || TakeBackDismiss()) {
                 ImGui::CloseCurrentPopup();
             }
-        }
-        ImGui::EndPopup();
-    }
-
-    void EditorLayoutWidget::DrawQuitModal() {
-        if (_quitOpenPending) {
-            _quitOpenPending = false;
-            ImGui::OpenPopup(kQuitId);
-        }
-        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-        ConstrainNextPopup();
-        if (!ImGui::BeginPopupModal(kQuitId, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-            return;
-        }
-        ImGui::TextUnformatted("What is not saved will be lost.");
-        if (ImGui::Button("Quit")) {
-            ImGui::CloseCurrentPopup();
-            ApplicationEvents::QuitEvent::Emit();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel") || TakeBackDismiss()) {
-            ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
     }

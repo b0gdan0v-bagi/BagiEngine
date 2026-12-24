@@ -575,7 +575,8 @@ namespace BECore {
     }
 
     void StringTablePanelModel::AppendDocuments(Vector<EditorDocumentState>& out) const {
-        if (_document.IsDirty() && !_saving) {
+        // A cell still being typed in is unsaved work too: a way out of the editor has to see it, and the saver writes it
+        if ((_document.IsDirty() || _slot.HasPendingChange()) && !_saving) {
             out.push_back(MakeConfigDocument(*_configs, EditorDocumentKind::Config, PoolString(Names::config).ToStringView(), true, Names::config));
         }
     }

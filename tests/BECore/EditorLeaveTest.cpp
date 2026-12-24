@@ -1,0 +1,426 @@
+#include <BECore/Control/ControlService.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/ImGuiItemIndex.h>
+#include <BECore/Lifecycle/AppLifecycle.h>
+#include <BECore/MainWindow/MainWindowManager.h>
+#include <BECore/RefCounted/New.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/ScopedEditorHost.h>
+#include <BECore/ScopedEditorVariable.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/WidgetManager.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/RecordingTextWindow.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Events/ApplicationEvents.h>
+#include <Events/RenderEvents.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/EditorLayout/EditorBack.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorLayoutWidget.h>
+#include <Widgets/EditorLayout/PageLeaveGuard.h>
+#include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiTheme.h>
+#include <gtest/gtest.h>
+#include <imgui.h>
+#include <imgui_internal.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr StringView kQuestion = "###quitUnsaved";
+        constexpr const char* kPanelModal = "Panel question###panelQuestion";
+
+        /// What the application is asked to do
+        class LeaveRecorder : public SubscriptionHolder {
+        public:
+            LeaveRecorder() {
+                Subscribe<ApplicationEvents::EndEditorRequestEvent, &LeaveRecorder::OnEndRequest>(this);
+                Subscribe<ApplicationEvents::QuitEvent, &LeaveRecorder::OnQuit>(this);
+            }
+
+            Vector<bool> ends;  ///< `relaunch` of each EndEditorRequestEvent
+            int quits = 0;
+
+        private:
+            void OnEndRequest(const ApplicationEvents::EndEditorRequestEvent& event) {
+                ends.push_back(event.relaunch);
+            }
+
+            void OnQuit() {
+                ++quits;
+            }
+        };
+
+        class UnattendedWindow : public RecordingTextWindow {
+        public:
+            bool IsUnattended() const override {
+                return true;
+            }
+        };
+
+    }  // namespace
+
+    /// The real layout widget in an ImGui context with no backend, over one document of its own that is unsaved as the case says
+    class EditorLeaveTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            _directory = TestTempDirectory("EditorLeave");
+            MakeEmptyDirectory(_directory);
+            _variable.emplace();
+            ScopedEditorVariable::Set(_directory.CStr());
+            EngineEnvironment::UseSceneManager(New<SceneManager>());
+
+            ImGui::CreateContext();
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = ImVec2(1280.0f, 720.0f);
+            io.IniFilename = nullptr;
+            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            _fonts = LoadImGuiFonts(io, _buffers);
+            SetActiveImGuiFonts(_fonts);
+            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            _index.Arm(*ImGui::GetCurrentContext());
+
+            _document = CoreManager::GetEditorDocuments().Add(
+                [this](Vector<EditorDocumentState>& documents) {
+                    EditorDocumentState& row = documents.emplace_back();
+                    row.id = "config:Test";
+                    row.kind = EditorDocumentKind::Config;
+                    row.dirty = _dirty;
+                },
+                [this](StringView) {
+                    ++_saves;
+                    _dirty = !_saveWorks;
+                });
+            _window = CoreManager::GetMainWindow();
+        }
+
+        void TearDown() override {
+            _widget.Reset();
+            _document.Reset();
+            CoreManager::GetMainWindowManager().SetMainWindow(_window);
+            WidgetManager& widgets = CoreManager::GetWidgetManager();
+            widgets.RequestMode(widgets.GetMode());
+            SetPageLeaveAllowed(false);
+            _index.Disarm();
+            EngineEnvironment::UseSceneManager({});
+            ImGui::DestroyContext();
+            SetActiveImGuiFonts({});
+            _variable.reset();
+            RemoveDirectory(_directory);
+        }
+
+        /// Made by the case, so that it may set the host first
+        void Start() {
+            _widget = New<EditorLayoutWidget>();
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(_widget->Initialize(deserializer));
+            Settle();
+        }
+
+        /// The widget, then what a panel that comes after it draws: a modal that opens when its owner starts to want it and is closed by it
+        void Frame() {
+            ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+            RenderEvents::ImGuiNewFrameEvent::Emit();
+            ImGui::NewFrame();
+            _widget->Update();
+            ImGui::Begin("Owner");
+            if (_panelWants && !_panelWanted) {
+                ImGui::OpenPopup(kPanelModal);
+            }
+            _panelWanted = _panelWants;
+            if (ImGui::BeginPopupModal(kPanelModal)) {
+                if (TakeBackDismiss()) {
+                    _panelWants = false;
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
+            }
+            ImGui::End();
+            ImGui::Render();
+        }
+
+        /// Enough frames for popups to close, the question to open and take its size
+        void Settle() {
+            for (int frame = 0; frame < 6; ++frame) {
+                Frame();
+            }
+        }
+
+        void Command(PoolString id) {
+            EditorCommandEvent::Emit(id);
+            Settle();
+        }
+
+        static bool IsAsking() {
+            const ImGuiContext& context = *ImGui::GetCurrentContext();
+            if (context.OpenPopupStack.Size != 1) {
+                return false;
+            }
+            const ImGuiWindow* const popup = context.OpenPopupStack.back().Window;
+            return popup != nullptr && popup->Active && StringView(popup->Name).ends_with(kQuestion);
+        }
+
+        const ImGuiItemRecord* FindButton(StringView label) const {
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.MatchesLabel(label) && StringView(item.window).ends_with(kQuestion)) {
+                    return &item;
+                }
+            }
+            return nullptr;
+        }
+
+        void Click(StringView label) {
+            const ImGuiItemRecord* const item = FindButton(label);
+            ASSERT_NE(item, nullptr) << String(label).c_str();
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(item->CenterX(), item->CenterY());
+            Frame();
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+            Frame();
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            Settle();
+        }
+
+        [[nodiscard]] bool NothingLeft() const {
+            return _recorder.ends.empty() && _recorder.quits == 0 && !CoreManager::GetWidgetManager().HasPendingMode();
+        }
+
+        Path _directory;
+        Optional<ScopedEditorVariable> _variable;
+        ImGuiFontBuffers _buffers;
+        ImGuiFonts _fonts;
+        ImGuiItemIndex _index;
+        IntrusivePtr<EditorLayoutWidget> _widget;
+        IntrusivePtr<IMainWindow> _window;
+        EditorDocumentsHandle _document;
+        LeaveRecorder _recorder;
+        int _saves = 0;
+        bool _dirty = true;
+        bool _saveWorks = true;
+        bool _panelWants = false;
+        bool _panelWanted = false;
+    };
+
+    TEST_F(EditorLeaveTest, FileQuitAsksWhileSomethingIsUnsavedAndQuitsAtOnceWhenNothingIs) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        Command(EditorCommandIds::kFileQuit);
+        EXPECT_TRUE(IsAsking());
+        EXPECT_TRUE(NothingLeft());
+
+        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
+        _dirty = false;
+        Command(EditorCommandIds::kFileQuit);
+        EXPECT_FALSE(IsAsking());
+        EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
+    }
+
+    TEST_F(EditorLeaveTest, FileRestartAsksWhileSomethingIsUnsavedAndRestartsAtOnceWhenNothingIs) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        Command(EditorCommandIds::kFileRestart);
+        EXPECT_TRUE(IsAsking());
+        EXPECT_TRUE(NothingLeft());
+
+        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
+        _dirty = false;
+        Command(EditorCommandIds::kFileRestart);
+        EXPECT_FALSE(IsAsking());
+        EXPECT_EQ(_recorder.ends, (Vector<bool>{true}));
+    }
+
+    TEST_F(EditorLeaveTest, ModeToggleAsksWhileSomethingIsUnsavedAndSwitchesAtOnceWhenNothingIs) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        Command(EditorCommandIds::kModeToggle);
+        EXPECT_TRUE(IsAsking());
+        EXPECT_TRUE(NothingLeft());
+
+        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
+        _dirty = false;
+        Command(EditorCommandIds::kModeToggle);
+        EXPECT_FALSE(IsAsking());
+        EXPECT_TRUE(CoreManager::GetWidgetManager().HasPendingMode());
+    }
+
+    // What Application does with Ctrl+Shift+E: the switch is its own unless the offer is taken
+    TEST_F(EditorLeaveTest, TheChordsModeSwitchIsTakenOnlyWhileSomethingIsUnsaved) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_TRUE(CoreManager::GetLifecycle().OfferLeave(LeaveKind::ModeSwitch));
+        Settle();
+        EXPECT_TRUE(IsAsking());
+
+        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
+        _dirty = false;
+        EXPECT_FALSE(CoreManager::GetLifecycle().OfferLeave(LeaveKind::ModeSwitch));
+    }
+
+    TEST_F(EditorLeaveTest, TheCloseButtonsAndTheSystemsQuitAsksWhileSomethingIsUnsaved) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        CoreManager::GetLifecycle().RequestQuit();
+        Settle();
+        EXPECT_TRUE(IsAsking());
+        EXPECT_TRUE(NothingLeft());
+
+        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
+        _dirty = false;
+        CoreManager::GetLifecycle().RequestQuit();
+        EXPECT_EQ(_recorder.quits, 1);
+    }
+
+    TEST_F(EditorLeaveTest, CancelKeepsEverything) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Command(EditorCommandIds::kFileQuit);
+
+        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
+
+        EXPECT_FALSE(IsAsking());
+        EXPECT_TRUE(NothingLeft());
+        EXPECT_EQ(_saves, 0);
+        EXPECT_TRUE(_dirty);
+    }
+
+    TEST_F(EditorLeaveTest, DiscardRunsTheActionThatWasAskedForWithoutSaving) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        Command(EditorCommandIds::kFileQuit);
+        ASSERT_NO_FATAL_FAILURE(Click("Discard"));
+        Command(EditorCommandIds::kFileRestart);
+        ASSERT_NO_FATAL_FAILURE(Click("Discard"));
+        EXPECT_EQ(_recorder.ends, (Vector<bool>{false, true}));
+        EXPECT_TRUE(ShouldAskBeforeLeaving()) << "only a browser's page lets a discarded quit go";
+
+        Command(EditorCommandIds::kModeToggle);
+        EXPECT_EQ(FindButton("Discard"), nullptr) << "the scene's edits are not lost at a switch";
+        ASSERT_NO_FATAL_FAILURE(Click("Don't Save"));
+        EXPECT_TRUE(CoreManager::GetWidgetManager().HasPendingMode());
+        EXPECT_EQ(_saves, 0);
+    }
+
+    TEST_F(EditorLeaveTest, SaveWritesWhatIsUnsavedAndThenRunsTheAction) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Command(EditorCommandIds::kFileQuit);
+
+        ASSERT_NO_FATAL_FAILURE(Click("Save"));
+
+        EXPECT_EQ(_saves, 1);
+        EXPECT_FALSE(IsAsking());
+        EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
+    }
+
+    TEST_F(EditorLeaveTest, ASaveThatLeavesSomethingUnsavedKeepsTheQuestion) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _saveWorks = false;
+        Command(EditorCommandIds::kFileQuit);
+
+        ASSERT_NO_FATAL_FAILURE(Click("Save"));
+
+        EXPECT_TRUE(IsAsking());
+        EXPECT_TRUE(NothingLeft());
+
+        _saveWorks = true;
+        ASSERT_NO_FATAL_FAILURE(Click("Save"));
+        EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
+    }
+
+    // `editor_command` refused over unsaved edits or was told to discard them; a dialog here would hang its client
+    TEST_F(EditorLeaveTest, ACommandOfAControlCallAsksNothing) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ControlService& service = CoreManager::GetControlService();
+
+        ControlReply reply;
+        service.Post(MakeRequestText(1, "editor_command", R"({"id":"file.quit","discard":true})"), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });
+        service.Drain();
+        service.EndFrame();
+        Settle();
+
+        EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_FALSE(IsAsking());
+        EXPECT_EQ(_recorder.ends, (Vector<bool>{false}));
+    }
+
+    // A signal that ends a headless or hidden run becomes a quit request, and nobody can answer a question there
+    TEST_F(EditorLeaveTest, AQuitOfAWindowNobodySeesIsNotHeld) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        CoreManager::GetMainWindowManager().SetMainWindow(New<UnattendedWindow>());
+
+        CoreManager::GetLifecycle().RequestQuit();
+
+        EXPECT_EQ(_recorder.quits, 1);
+    }
+
+    TEST_F(EditorLeaveTest, ASecondRequestLeavesTheQuestionAsItIs) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Command(EditorCommandIds::kModeToggle);
+
+        CoreManager::GetLifecycle().RequestQuit();
+        CoreManager::GetLifecycle().RequestQuit();
+        Settle();
+
+        EXPECT_EQ(_recorder.quits, 0);
+        ASSERT_NO_FATAL_FAILURE(Click("Don't Save"));
+        EXPECT_TRUE(CoreManager::GetWidgetManager().HasPendingMode());
+        EXPECT_TRUE(_recorder.ends.empty());
+    }
+
+    TEST_F(EditorLeaveTest, AQuitRequestedUnderThePaletteStillShowsTheQuestion) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Command(EditorCommandIds::kViewCommandPalette);
+        ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+
+        CoreManager::GetLifecycle().RequestQuit();
+        Settle();
+
+        EXPECT_TRUE(IsAsking());
+    }
+
+    // Opening over a modal would drop it and leave its owner saying it is open, so it is closed by its owner first
+    TEST_F(EditorLeaveTest, AModalThatIsUpIsClosedByItsOwnerBeforeTheQuestion) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _panelWants = true;
+        Settle();
+        ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+
+        CoreManager::GetLifecycle().RequestQuit();
+        Settle();
+
+        EXPECT_FALSE(_panelWants);
+        EXPECT_TRUE(IsAsking());
+    }
+
+    TEST_F(EditorLeaveTest, AModalThatOpensOverTheQuestionGivesWayToIt) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Command(EditorCommandIds::kFileQuit);
+
+        _panelWants = true;
+        Settle();
+
+        EXPECT_FALSE(_panelWants);
+        EXPECT_TRUE(IsAsking());
+    }
+
+    // The quit leaves the page stopped until a reload, which would ask about the same edits again
+    TEST_F(EditorLeaveTest, ADiscardedQuitLetsABrowsersPageGo) {
+        const ScopedEditorHost host(EditorHostKind::Browser);
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        Command(EditorCommandIds::kFileQuit);
+        ASSERT_NO_FATAL_FAILURE(Click("Discard"));
+
+        EXPECT_FALSE(ShouldAskBeforeLeaving());
+    }
+
+}  // namespace BECore::Tests
