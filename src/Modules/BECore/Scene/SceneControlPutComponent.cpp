@@ -19,7 +19,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kTypeKey = "type";
-        constexpr StringView kEnabledField = "enabled";
         constexpr StringView kElementsKey = "elements";
         constexpr StringView kChildrenKey = "children";
         constexpr StringView kComponentsKey = "components";
@@ -242,7 +241,7 @@ namespace BECore {
                 }
                 for (const ReflectedFieldChange& change : changes) {
                     // The one hidden field a client writes
-                    if (component != nullptr && change.field->name == kEnabledField) {
+                    if (component != nullptr && change.field->name == IComponent::kEnabledFieldName) {
                         continue;
                     }
                     if (const auto writable = RequireWritable(*change.field, baseline, wanted, path); !writable) {

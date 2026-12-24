@@ -8,13 +8,6 @@
 
 namespace BECore {
 
-    namespace {
-
-        /// The serialized name of IComponent::_enabled
-        constexpr StringView kEnabledPath = "enabled";
-
-    }  // namespace
-
     std::expected<size_t, ControlError> ReadParamCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest) {
         if (!FindParam(params, key)) {
             return fallback;
@@ -72,16 +65,16 @@ namespace BECore {
 
     std::expected<void, PropertyError> RequireMayDisable(const IComponent& component, bool wasEnabled, bool enabled) {
         if (wasEnabled && !enabled && !component.CanBeDisabled()) {
-            return std::unexpected(PropertyError{PropertyErrorCode::read_only, Format("{}: a {} cannot be switched off", kEnabledPath, component.GetTypeMeta().typeName)});
+            return std::unexpected(PropertyError{PropertyErrorCode::read_only, Format("{}: a {} cannot be switched off", IComponent::kEnabledFieldName, component.GetTypeMeta().typeName)});
         }
         return {};
     }
 
     std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value, bool authoring) {
-        if (path == kEnabledPath) {
+        if (path == IComponent::kEnabledFieldName) {
             const bool* const enabled = std::get_if<bool>(&value);
             if (enabled == nullptr) {
-                return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("'{}' takes true or false", kEnabledPath)});
+                return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("'{}' takes true or false", IComponent::kEnabledFieldName)});
             }
             if (auto allowed = RequireMayDisable(component, component.IsEnabled(), *enabled); !allowed) {
                 return allowed;

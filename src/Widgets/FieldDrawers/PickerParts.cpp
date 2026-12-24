@@ -69,13 +69,13 @@ namespace BECore {
         Optional<PoolString> name;
         if (withPicker) {
             char id[kLabelSize];
-            snprintf(id, sizeof(id), "%.*s_pick%d", static_cast<int>(context.name.size()), context.name.data(), context.id);
+            WritePickerButtonId(id, context.name, context.id);
             const float width = ImGui::CalcItemWidth();
             name = pick(id);
             ContinueFieldAfterPicker(width);
         }
         char label[kLabelSize];
-        snprintf(label, sizeof(label), "%.*s##%d", static_cast<int>(context.name.size()), context.name.data(), context.id);
+        WriteFieldLabel(label, context);
         const StringView shown = name ? name->ToStringView() : current;
         if (const Optional<StringView> typed = InputCommittedText(label, value, shown)) {
             name = PoolString::Intern(*typed);

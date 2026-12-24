@@ -21,7 +21,7 @@ namespace BECore {
 
         constexpr size_t kButtonIdSize = 32;
         constexpr const char* kRevertAllTooltip = "Revert every override of this node and below; the name of this node stays";
-        constexpr const char* kApplyAllTooltip = "Write the fields of this node and below that were edited here into the node file, so every instance follows. A value the code wrote is left out";
+        constexpr const char* kApplyAllTooltip = "Write what was edited here on this node and below into the node file, so every instance follows. What code wrote is left out";
         constexpr const char* kByCodeTooltip = "Written by code, not edited: only what was edited here is applied";
         constexpr const char* kNoUndoTooltip = "Nothing to take back: an apply to a prefab made in this editor can be taken back here";
         constexpr size_t kToastLines = 2;

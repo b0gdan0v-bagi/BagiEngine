@@ -45,4 +45,7 @@ namespace BECore {
     /// Appends to @p path the path of @p node from below the root of its tree; nothing for the root itself
     void AppendSceneNodePath(String& path, const SceneNode& node);
 
+    /// The path of @p node as an answer about it names it; nullopt for a node no path can name: the root, and one past SceneNodePathLimits
+    [[nodiscard]] Optional<String> TryGetSceneNodePath(const SceneNode& node);
+
 }  // namespace BECore
