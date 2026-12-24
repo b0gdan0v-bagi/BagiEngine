@@ -61,7 +61,7 @@ TEXTS: dict[str, Text] = {
         {"path": "x, color.r; none: every saved field"},
     ),
     "scene_set": Text(
-        "Writes a field, unsaved; rotation takes degrees or 'x,y,z'.",
+        "Writes a field, unsaved; vector 'x,y,z', rotation also degrees.",
         {"path": "x, color, elements[0].width"},
         next="Several fields or a whole element: edit scene_snapshot's JSON and give it to scene_put.",
     ),

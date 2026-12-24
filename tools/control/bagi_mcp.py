@@ -577,8 +577,8 @@ def scene_set(node: NodeRef, component: str, path: str, value: bool | int | floa
 
     node, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,
     component or list element is added or removed, and a node's name and layer cannot be written.
-    A rotation takes degrees: a number about Z or "x,y,z". A field that names a node (a NodeRef, a script's node field) takes the node's path or id,
-    "" clears it.
+    A vector of three (a script's vector field too) takes "x,y,z"; a rotation takes degrees: a number about Z or "x,y,z". A field that names a node (a
+    NodeRef, a script's node field) takes the node's path or id, "" clears it.
     A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode "Editor"); in the
     Play mode only a text the app already knows, or "". A refused text is the error interning.
     Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, type_mismatch,

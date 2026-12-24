@@ -281,9 +281,18 @@ namespace BECore {
                 }
                 plan->leaves.front().value = PropertyValue(std::in_place_type<String>, std::move(*text));
             }
-            // The leaves of a plan hold what it parsed, so only the first write can be refused: a refusal leaves the whole value as it was
-            for (const SceneSetPlan::Leaf& leaf : plan->leaves) {
+            // A refusal leaves the whole value as it was. The leaves hold what the plan parsed, but a `range` can still refuse a later member of a vector,
+            // so those written before it are put back
+            Array<std::expected<PropertyValue, PropertyError>, SceneSetPlan::kMaxLeaves> replaced;
+            for (size_t i = 0; i < plan->leaves.size(); ++i) {
+                const SceneSetPlan::Leaf& leaf = plan->leaves[i];
+                replaced[i] = GetProperty(TypedRef::Of(component), StringView(leaf.path));
                 if (const auto written = WriteComponentField(component, leaf.path, leaf.value, authoring); !written) {
+                    for (size_t back = 0; back < i; ++back) {
+                        if (replaced[back]) {
+                            static_cast<void>(WriteComponentField(component, plan->leaves[back].path, *replaced[back], authoring));
+                        }
+                    }
                     call.Fail(MakePropertyControlError(written.error()));
                     return;
                 }

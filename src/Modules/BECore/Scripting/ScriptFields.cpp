@@ -98,19 +98,8 @@ namespace BECore {
 
         Optional<Vec3> ParseVector(StringView text) {
             Vec3 result;
-            float* const components[] = {&result.x, &result.y, &result.z};
-            size_t start = 0;
-            for (size_t i = 0; i < 3; ++i) {
-                const size_t comma = text.find(',', start);
-                // The last component takes the rest, so a fourth one makes it malformed
-                if (i < 2 && comma == StringView::npos) {
-                    return std::nullopt;
-                }
-                const StringView part = text.substr(start, i < 2 ? comma - start : StringView::npos);
-                if (StrictText::ParseNumber(part, *components[i]) != StrictText::Status::Ok) {
-                    return std::nullopt;
-                }
-                start = comma + 1;
+            if (!StrictText::ParseTriple(text, result.x, result.y, result.z)) {
+                return std::nullopt;
             }
             return result;
         }
@@ -213,6 +202,7 @@ namespace BECore {
     void ScriptFieldEntry::Deserialize(IDeserializer& d) {
         Ser::Load(d, name, "name");
         Ser::Load(d, type, "type");
+        d.ExpectForm("a text, such as \"80\" or \"true\": every value is written as a text");
         Ser::Load(d, value, "value");
         Ser::Load(d, items, "items");
     }
@@ -701,6 +691,18 @@ namespace BECore {
                         s.WriteAttribute("value", FormatScriptFieldValue(value));
                     }
                     s.WriteAttribute("set", list.values->IsSet(field));
+                    if (field.min) {
+                        s.WriteAttribute("min", *field.min);
+                    }
+                    if (field.max) {
+                        s.WriteAttribute("max", *field.max);
+                    }
+                    if (!field.tooltip.empty()) {
+                        s.WriteAttribute("tooltip", field.tooltip);
+                    }
+                    if (field.optional) {
+                        s.WriteAttribute("optional", true);
+                    }
                     if (field.type == ScriptFieldType::Choice) {
                         Ser::Save(s, field.options, "options");
                     }
@@ -730,6 +732,7 @@ namespace BECore {
 
         bool DataAccessor<ScriptFieldValues>::Load(IDeserializer& d, ScriptFieldValues& values, StringView key) {
             Vector<ScriptFieldEntry> entries;
+            d.ExpectForm("a list of values, such as [{\"name\": \"speed\", \"value\": \"80\"}]");
             if (!Ser::Load(d, entries, key)) {
                 return false;
             }

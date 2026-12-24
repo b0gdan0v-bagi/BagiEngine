@@ -44,6 +44,7 @@ Writes one field of a component of a node, as an edit in the editor's inspector 
 - `node`, `component`, `index` and `path` as in `scene_get`. The editor shows the user the node you changed, and the scene is unsaved until it is saved there.
 - No node, component or list element is added or removed, and a node's name and layer cannot be written (`scene_rename_node`, `scene_set_node`).
 - A colour, a UI length or the corner radii are written whole, as one step: `path="color"` with "#RRGGBB", "#RRGGBBAA" or "r,g,b,a"; a length with "90%", "240" or a number; radii with a number or "8,8,0,0". `value` in the answer is that text. A leaf works too (`color.r`, 200). A theme token "@name" needs scene_put.
+- A vector of three (`size`, a script's `values.<field>` of type vector) is written whole the same way: "x,y,z", one step; `value` answers that text.
 - A `rotation` (any quaternion field) is written in degrees the same way: a number turns about Z (clockwise on a 2D screen), "x,y,z" are the angles the inspector shows; `value` answers "x,y,z". `scene_get` and `scene_snapshot` show the quaternion, and a leaf of it works too (`rotation.w`).
 - On a canvas element `x`, `width`, `anchor`, `fontSize`, `cornerRadius` and the like need no `style.` or `box.` (`elements[0].width`); the answer's `path` is the full one.
 - A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` "Editor"); in the Play mode only a text the app already knows, or "". A refused text is the error `interning`.

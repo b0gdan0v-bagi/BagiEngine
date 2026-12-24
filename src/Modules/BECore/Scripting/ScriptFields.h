@@ -194,7 +194,8 @@ namespace BECore {
     /// `line N: message`
     [[nodiscard]] String FormatScriptFieldProblem(const ScriptFieldProblem& problem);
 
-    /// A report of an owner of values, made at every read: the declared fields as a list of `{name, type, value, set}`, a choice with its `options`.
+    /// A report of an owner of values, made at every read: the declared fields as a list of `{name, type, value, set}`, a choice with its `options`,
+    /// and `min`, `max`, `tooltip` and `optional` where the declaration has them.
     /// The value of a node list is a list. With an @p owner that has a node, a node or node list field with links has `targets`: per link its `ref`
     /// and the `path` of the node it names now, or `missing`
     struct ScriptFieldList {
