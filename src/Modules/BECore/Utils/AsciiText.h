@@ -63,6 +63,11 @@ namespace BECore::AsciiText {
         return text.size() >= prefix.size() && EqualsIgnoreCase(text.substr(0, prefix.size()), prefix);
     }
 
+    /// True when @p text ends with @p suffix in any case
+    [[nodiscard]] constexpr bool EndsWithIgnoreCase(StringView text, StringView suffix) noexcept {
+        return text.size() >= suffix.size() && EqualsIgnoreCase(text.substr(text.size() - suffix.size()), suffix);
+    }
+
     /// True when @p text holds @p part in any case; every text holds an empty @p part
     [[nodiscard]] constexpr bool ContainsIgnoreCase(StringView text, StringView part) noexcept {
         for (size_t start = 0; start + part.size() <= text.size(); ++start) {

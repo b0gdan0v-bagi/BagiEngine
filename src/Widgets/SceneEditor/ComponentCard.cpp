@@ -30,10 +30,8 @@ namespace BECore {
         constexpr float kBodyPadding = 3.0f;
         constexpr const char* kMenuPopup = "##card_actions";
         constexpr const char* kEnabledTooltip = "Component enabled";
-        /// The serialized name of the flag the checkbox writes: what OnPropertyWritten() and the touch marks know it by
-        constexpr StringView kEnabledField = "enabled";
         constexpr StringView kCopiedText = "Component copied";
-        constexpr const char* kApplyDisabledTooltip = "No field of this component was edited here; a row of the Prefab overrides section applies one written by code";
+        constexpr const char* kApplyDisabledTooltip = "Nothing of this component was edited here; what code wrote is never applied";
         constexpr StringView kCopyFailedText = "The component was not copied: the clipboard refused it";
 
         void CopyToClipboard(const IComponent& component) {
@@ -129,8 +127,8 @@ namespace BECore {
             bool enabled = component.IsEnabled();
             if (ImGui::Checkbox("##card_enabled", &enabled)) {
                 component.SetEnabled(enabled);
-                component.OnPropertyWritten(kEnabledField);
-                context.highlights.Dismiss(context.nodeId, component.GetTypeMeta().typeName, kEnabledField, OrdinalOf(component));
+                component.OnPropertyWritten(IComponent::kEnabledFieldName);
+                context.highlights.Dismiss(context.nodeId, component.GetTypeMeta().typeName, IComponent::kEnabledFieldName, OrdinalOf(component));
                 answer.changed = true;
             }
             ItemTooltip(kEnabledTooltip);

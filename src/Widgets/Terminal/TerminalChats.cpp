@@ -119,10 +119,11 @@ namespace BECore {
     }
 
     Vector<TerminalLauncherInfo> TerminalChats::DescribeLaunchers() {
-        if (_programFinder) {
-            return DescribeTerminalLaunchers(_programFinder);
-        }
-        return DescribeTerminalLaunchers([](StringView name) { return FindProgram(name); });
+        return DescribeTerminalLaunchers([this](StringView name) { return LookUpProgram(name); });
+    }
+
+    Optional<String> TerminalChats::LookUpProgram(StringView name) {
+        return _programFinder ? _programFinder(name) : FindProgram(name);
     }
 
     McpServerState TerminalChats::GetServerState() {
@@ -179,8 +180,7 @@ namespace BECore {
         if (!GetServerState().listening) {
             return TerminalBeginResult::NeedsMcp;
         }
-        const TerminalLauncherInfo info =
-            _programFinder ? DescribeTerminalLauncher(chat.view.kind, _programFinder) : DescribeTerminalLauncher(chat.view.kind, [](StringView name) { return FindProgram(name); });
+        const TerminalLauncherInfo info = DescribeTerminalLauncher(chat.view.kind, [this](StringView name) { return LookUpProgram(name); });
         if (!info.available) {
             chat.view.message = info.whyNot;
             return TerminalBeginResult::Unavailable;

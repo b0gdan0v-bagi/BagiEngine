@@ -6,6 +6,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -54,13 +55,9 @@ namespace BECore {
 
         constexpr StringView kXmlExtension = ".xml";
         constexpr StringView kUiXmlSuffix = ".ui.xml";
-        constexpr StringView kSidecarSuffix = ".artgen.json";
+        constexpr Array<StringView, 2> kSidecarSuffixes = {".artgen.json", ".blendsource.json"};
         /// The engine reads the scenes from the file of this name
         constexpr StringView kSceneFileName = "SceneConfig.xml";
-
-        char ToLowerAscii(char c) {
-            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-        }
 
         /// The extensions of `AddAssetExtension`. A function-local static: additions come from static initializers of other files
         Vector<String>& AddedExtensions() {
@@ -69,7 +66,7 @@ namespace BECore {
         }
 
         bool IsAddedExtension(StringView extension) {
-            return eastl::any_of(AddedExtensions().begin(), AddedExtensions().end(), [extension](const String& added) { return EqualsIgnoreAsciiCase(extension, added); });
+            return eastl::any_of(AddedExtensions().begin(), AddedExtensions().end(), [extension](const String& added) { return AsciiText::EqualsIgnoreCase(extension, added); });
         }
 
         /// What the file of the top layer says a `.xml` under `config` is
@@ -82,30 +79,14 @@ namespace BECore {
 
     }  // namespace
 
-    bool EqualsIgnoreAsciiCase(StringView left, StringView right) {
-        return left.size() == right.size() && eastl::equal(left.begin(), left.end(), right.begin(), [](char a, char b) { return ToLowerAscii(a) == ToLowerAscii(b); });
-    }
-
-    bool EndsWithIgnoreAsciiCase(StringView text, StringView suffix) {
-        return text.size() >= suffix.size() && EqualsIgnoreAsciiCase(text.substr(text.size() - suffix.size()), suffix);
-    }
-
-    bool ContainsIgnoreAsciiCase(StringView text, StringView part) {
-        for (size_t start = 0; start + part.size() <= text.size(); ++start) {
-            if (EqualsIgnoreAsciiCase(text.substr(start, part.size()), part)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     Span<const PoolString> GetAssetMounts() {
         static const Array<PoolString, 2> mounts = {MountPoints::assets, MountPoints::config};
         return {mounts.data(), mounts.size()};
     }
 
     bool IsAssetSidecar(StringView virtualPath) {
-        return EndsWithIgnoreAsciiCase(PathFilename(virtualPath), kSidecarSuffix);
+        const StringView name = PathFilename(virtualPath);
+        return eastl::any_of(kSidecarSuffixes.begin(), kSidecarSuffixes.end(), [name](StringView suffix) { return AsciiText::EndsWithIgnoreCase(name, suffix); });
     }
 
     Span<const StringView> GetTextureExtensions() {
@@ -117,15 +98,15 @@ namespace BECore {
         if (IsAssetSidecar(name)) {
             return AssetKind::None;
         }
-        if (EndsWithIgnoreAsciiCase(name, kUiXmlSuffix)) {
+        if (AsciiText::EndsWithIgnoreCase(name, kUiXmlSuffix)) {
             return AssetKind::UiDocument;
         }
-        if (EndsWithIgnoreAsciiCase(name, kMaterialFileSuffix)) {
+        if (AsciiText::EndsWithIgnoreCase(name, kMaterialFileSuffix)) {
             return AssetKind::Material;
         }
         const StringView extension = PathExtension(name);
         for (const AssetExtension& listed : kAssetExtensions) {
-            if (!EqualsIgnoreAsciiCase(extension, listed.extension)) {
+            if (!AsciiText::EqualsIgnoreCase(extension, listed.extension)) {
                 continue;
             }
             if (listed.extension == kXmlExtension && PathIsUnder(virtualPath, MountPoints::config.ToPoolString().ToStringView())) {
@@ -138,7 +119,7 @@ namespace BECore {
 
     void AddAssetExtension(StringView extension) {
         const bool listed =
-            eastl::any_of(eastl::begin(kAssetExtensions), eastl::end(kAssetExtensions), [extension](const AssetExtension& row) { return EqualsIgnoreAsciiCase(extension, row.extension); });
+            eastl::any_of(eastl::begin(kAssetExtensions), eastl::end(kAssetExtensions), [extension](const AssetExtension& row) { return AsciiText::EqualsIgnoreCase(extension, row.extension); });
         if (!listed && !IsAddedExtension(extension)) {
             AddedExtensions().push_back(String(extension));
         }
@@ -225,7 +206,7 @@ namespace BECore {
                 if (filter != AssetTypeFilter::All && !IsSameValue(filter, _files[i].kind)) {
                     continue;
                 }
-                if (!ContainsIgnoreAsciiCase(PathFilename(path), search)) {
+                if (!AsciiText::ContainsIgnoreCase(PathFilename(path), search)) {
                     continue;
                 }
             }

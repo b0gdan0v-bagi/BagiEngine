@@ -95,7 +95,7 @@ namespace BECore {
             defaults.Capture(fresh, layouts);
             for (const ReflectedFieldChange& change : defaults.Diff(loaded)) {
                 // The one hidden field a client writes
-                if (component != nullptr && change.field->name == kEnabledKey) {
+                if (component != nullptr && change.field->name == IComponent::kEnabledFieldName) {
                     continue;
                 }
                 if (const auto writable = RequireWritable(*change.field, fresh, loaded, path); !writable) {

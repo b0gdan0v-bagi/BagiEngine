@@ -132,6 +132,9 @@ namespace BECore::Tests {
             WriteFile(provenance, StockRecord(licence));
             EXPECT_FALSE(WriteModelIntoAssets(source, provenance, folder / "assets", "rook").has_value()) << String(licence).c_str();
         }
+        const auto refused = ReadArtGenAttribution(JsonDoc(R"({"title": "a", "author": "b", "source": "c", "licence": "MIT"})"));
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_EQ(refused.error(), "the licence 'MIT' is not taken: CC0-1.0, CC-BY-3.0 and CC-BY-4.0 are");
         WriteFile(provenance, R"({"attribution": {"title": "a`b", "author": "c", "source": "d", "licence": "CC-BY-4.0"}})");
         EXPECT_FALSE(WriteModelIntoAssets(source, provenance, folder / "assets", "rook").has_value());
         EXPECT_FALSE(PathExists(folder / "assets" / "artgen"));

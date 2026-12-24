@@ -27,7 +27,7 @@ namespace BECore {
             float units[] = {ToUnit(color.r), ToUnit(color.g), ToUnit(color.b), ToUnit(color.a)};
             // The picker, which opens over the swatch, takes its title from the label
             char label[kLabelSize];
-            snprintf(label, sizeof(label), "%.*s##%d", static_cast<int>(context.name.size()), context.name.data(), context.id);
+            WriteFieldLabel(label, context);
             bool edited = false;
             {
                 const ScopedMonoFont mono;

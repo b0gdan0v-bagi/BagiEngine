@@ -49,12 +49,7 @@ namespace BECore {
     }  // namespace
 
     const ArtGenWorkflowInput* ArtGenWorkflow::FindInput(StringView input) const {
-        for (const auto& candidate : inputs) {
-            if (ViewOf(candidate.name) == input) {
-                return &candidate;
-            }
-        }
-        return nullptr;
+        return FindArtGenWorkflowInput(inputs, input);
     }
 
     bool ArtGenWorkflow::HasSize() const {

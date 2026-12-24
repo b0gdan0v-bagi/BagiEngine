@@ -25,23 +25,15 @@ namespace BECore {
             return static_cast<float>(*value);
         }
 
-        /// Makes @p answer a hit of @p node, unless no path can name it: the root, and a node past the limits of a path
+        /// Makes @p answer a hit of @p node, unless no path can name it
         void AnswerHit(const SceneNode& node, ScenePickAnswer& answer) {
-            size_t depth = 0;
-            for (const SceneNode* at = &node; at->GetParent() != nullptr; at = at->GetParent()) {
-                ++depth;
-            }
-            if (depth == 0 || depth > SceneNodePathLimits::kMaxSegments) {
-                return;
-            }
-            String path;
-            AppendSceneNodePath(path, node);
-            if (path.size() > SceneNodePathLimits::kMaxPathBytes) {
+            Optional<String> path = TryGetSceneNodePath(node);
+            if (!path) {
                 return;
             }
             answer.hit = true;
             answer.id = node.GetRuntimeId();
-            answer.node = std::move(path);
+            answer.node = std::move(*path);
         }
 
         void HandleScenePick(ControlCall& call, SceneProvider& activeScene, SceneOnScreenProvider& sceneIsOnScreen) {

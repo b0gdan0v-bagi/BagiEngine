@@ -60,8 +60,9 @@ namespace BECore {
      *
      * **A popup** (`PanelPopup`) is a modal window the model opens with a bool: the walk calls `OpenPopup` when `open` turns true (and the popup is
      * not open in ImGui), and `CloseCurrentPopup` as soon as it reads false (its children are drawn disabled that frame, so nothing can be clicked while it
-     * goes). A popup whose `visible` reads false counts as not wanted and is still walked: one that was only skipped would stay in ImGui's stack and block
-     * the panel. Unlike every other condition, one that cannot be read counts as closed: a modal opened by a broken file would block the editor. A click inside
+     * goes). A popup the walk does not reach (hidden by its `visible` or a parent's, in a collapsed section or an unselected tab) is taken off ImGui's stack
+     * after the walk and counts as not wanted, so it opens again when it is reached: one left on the stack would come back over a bool that had turned false
+     * meanwhile. Unlike every other condition, one that cannot be read counts as closed: a modal opened by a broken file would block the editor. A click inside
      * is noted like any other, so the command that clears the bool takes effect on the next frame. The modal opens on the rising edge of `open` only. ImGui never closes a modal on Esc, so
      * a popup with a `closeCommand` does it: Esc in the focused popup closes it and notes the command, so the model clears the bool; the popup does not reopen while the bool still
      * reads true. A popup with no `closeCommand` ignores Esc. Android's Back (`EditorBack.h`) does the same as Esc.
@@ -154,7 +155,7 @@ namespace BECore {
         /// A number with `stepper`: a typed field with - and + buttons, written (clamped) at every change
         void DrawStepperNumber(const PreparedElement& prepared, double value, bool integer);
         /// The combo of an enum with no `items`: its names, the index of the value held
-        void DrawEnumCombo(const PanelCombo& combo, const PreparedElement& prepared);
+        void DrawEnumCombo(const PreparedElement& prepared);
         /// The combo over a list: the value is an index into it or the text of one of its rows
         void DrawListCombo(const PanelCombo& combo, const PreparedElement& prepared);
         /// Writes the enumerator @p name into an enum field, which reads as its name and takes only an index; nothing when it names none
@@ -169,6 +170,8 @@ namespace BECore {
         void DrawSlot(const PreparedElement& prepared);
         void DrawChild(const PreparedElement& prepared);
         void DrawPopup(const PreparedElement& prepared);
+        /// Takes the popups this frame's walk did not reach off ImGui's stack
+        void CloseUnreachedPopups();
         void DrawDropdown(const PreparedElement& prepared);
         void DrawProgress(const PreparedElement& prepared);
         void DrawTabs(const PreparedElement& prepared);
@@ -199,11 +202,15 @@ namespace BECore {
         /// What a combo shows closed: the text of its `previewBind` when it reads, else @p chosen
         [[nodiscard]] const char* ComboPreview(const PreparedElement& prepared, const String& chosen);
         void NoteClick(StringView command, StringView argument);
+        /// Makes `_label` from @p glyph (may be null), @p text and `###` @p id: the text may change with the data and the control keeps its ImGui id
+        void BuildStableLabel(const char* glyph, StringView text, StringView id);
         /// The chord text of @p command in `_chordScratch`, null when there is none or no provider
         [[nodiscard]] const char* ChordOf(StringView command);
 
         IntrusivePtr<PanelAsset> _asset;
         Vector<PreparedElement> _elements;
+        /// The popups of `_elements`, found at `Prepare` so the frame does not search the tree for them
+        Vector<const PreparedElement*> _popups;
         PanelBindingReader _reader;
         PanelBindingWriter _writer{_reader};
         /// Capacity survives frames: the text of a bound value, of a cell's style and of a button cell, and of a label

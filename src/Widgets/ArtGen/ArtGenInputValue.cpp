@@ -55,6 +55,15 @@ namespace BECore {
         return read;
     }
 
+    const ArtGenWorkflowInput* FindArtGenWorkflowInput(const Vector<ArtGenWorkflowInput>& inputs, StringView name) {
+        for (const ArtGenWorkflowInput& input : inputs) {
+            if (StringView(input.name) == name) {
+                return &input;
+            }
+        }
+        return nullptr;
+    }
+
     ArtGenInputValue ArtGenInputValue::FromBool(bool value) {
         ArtGenInputValue result;
         result.kind = ArtGenInputKind::Bool;

@@ -43,19 +43,8 @@ namespace BECore {
             return maxSize == 0 ? String("original size") : Format("{} px", maxSize);
         }
 
-        const ArtGenWorkflowInput* FindInput(const Vector<ArtGenWorkflowInput>* inputs, StringView name) {
-            if (inputs != nullptr) {
-                for (const ArtGenWorkflowInput& input : *inputs) {
-                    if (StringView(input.name) == name) {
-                        return &input;
-                    }
-                }
-            }
-            return nullptr;
-        }
-
         int32_t DefaultSideOf(const Vector<ArtGenWorkflowInput>* inputs, StringView name) {
-            const ArtGenWorkflowInput* input = FindInput(inputs, name);
+            const ArtGenWorkflowInput* input = inputs != nullptr ? FindArtGenWorkflowInput(*inputs, name) : nullptr;
             return input != nullptr && input->defaultValue.kind == ArtGenInputKind::Integer ? static_cast<int32_t>(input->defaultValue.integer) : 0;
         }
 
@@ -367,7 +356,8 @@ namespace BECore {
         if (view.usesWorkflows) {
             view.hasSize = workflow != nullptr && workflow->HasSize();
         } else {
-            view.hasSize = !_form.IsEmpty() && provider != nullptr && (listed || (FindInput(inputs, "width") != nullptr && FindInput(inputs, "height") != nullptr));
+            view.hasSize = !_form.IsEmpty() && provider != nullptr &&
+                           (listed || (inputs != nullptr && FindArtGenWorkflowInput(*inputs, "width") != nullptr && FindArtGenWorkflowInput(*inputs, "height") != nullptr));
         }
         view.width = _form.width > 0 ? _form.width : DefaultSideOf(inputs, "width");
         view.height = _form.height > 0 ? _form.height : DefaultSideOf(inputs, "height");

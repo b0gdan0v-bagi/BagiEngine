@@ -1,11 +1,15 @@
 // What the Viewport does with no picture to show: a render target that cannot be made, and input held while it is away. An ImGui context with no backend.
 
+#include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputActions.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Time/PlayPause.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
 #include <Events/SDLEvents.h>
@@ -63,15 +67,20 @@ namespace BECore::Tests {
         public:
             GameMouse() {
                 Subscribe<SDLEvents::MouseButtonDownEvent, &GameMouse::OnDown>(this);
+                Subscribe<SDLEvents::MouseButtonUpEvent, &GameMouse::OnUp>(this);
                 Subscribe<SDLEvents::MouseMotionEvent, &GameMouse::OnMotion>(this);
             }
 
             int downs = 0;
+            int ups = 0;
             int motions = 0;
 
         private:
             void OnDown(const SDLEvents::MouseButtonDownEvent&) {
                 ++downs;
+            }
+            void OnUp(const SDLEvents::MouseButtonUpEvent&) {
+                ++ups;
             }
             void OnMotion(const SDLEvents::MouseMotionEvent&) {
                 ++motions;
@@ -106,6 +115,8 @@ namespace BECore::Tests {
         void TearDown() override {
             _viewport.Reset();
             ImGui::DestroyContext();
+            CoreManager::GetPause().SetPaused(false);
+            CoreManager::GetInputMap().Reload();
             CoreManager::GetPlaySession().Reset();
             EngineEnvironment::UseSceneManager({});
             _scenes.Reset();
@@ -123,6 +134,32 @@ namespace BECore::Tests {
         void MouseAt(ImVec2 position) {
             ImGui::GetIO().AddMousePosEvent(position.x, position.y);
             Frame();
+        }
+
+        /// Holds the left button down on the image, in the game
+        void PressOnImage() {
+            Frame();
+            const ImGuiWindow* const window = ImGui::FindWindowByName(kViewport);
+            ASSERT_NE(window, nullptr);
+            const ImVec2 onImage = window->ContentRegionRect.GetCenter();
+            MouseAt(onImage);
+            MouseAt(onImage);  // hovered: the first frame at a place only finds the window under the pointer
+            LeftButton(true);
+        }
+
+        void LeftButton(bool down) {
+            ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+            Frame();
+        }
+
+        /// The action held by the left button
+        static PoolString BindLeftButton() {
+            InputActions bindings;
+            InputActionRow& row = bindings._actions.emplace_back();
+            row._action = "ViewportTestFire"_intern;
+            row._mouse = "left";
+            CoreManager::GetInputMap().SetBindings(bindings);
+            return row._action;
         }
 
         IntrusivePtr<SwitchableRenderer> _renderer;
@@ -145,22 +182,13 @@ namespace BECore::Tests {
 
     TEST_F(ViewportWidgetTest, AGamePressHeldWhileThePanelIsClosedIsForgotten) {
         const GameMouse game;
-        Frame();
-        const ImGuiWindow* const window = ImGui::FindWindowByName(kViewport);
-        ASSERT_NE(window, nullptr);
-        const ImVec2 onImage = window->ContentRegionRect.GetCenter();
         const ImVec2 offImage{kDisplaySize.x - 1.0f, kDisplaySize.y - 1.0f};
-
-        MouseAt(onImage);
-        MouseAt(onImage);  // hovered: the first frame at a place only finds the window under the pointer
-        ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-        Frame();
+        ASSERT_NO_FATAL_FAILURE(PressOnImage());
         ASSERT_EQ(game.downs, 1);
 
         _viewport->SetOpen(false);
         Frame();
-        ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-        Frame();
+        LeftButton(false);
         _viewport->SetOpen(true);
         Frame();
 
@@ -168,6 +196,36 @@ namespace BECore::Tests {
         MouseAt(offImage);
         MouseAt({offImage.x - 1.0f, offImage.y});
         EXPECT_EQ(game.motions, motionsBefore);
+    }
+
+    TEST_F(ViewportWidgetTest, AGamePressHeldWhenTheGameIsPausedDoesNotStayDown) {
+        const GameMouse game;
+        const PoolString fire = BindLeftButton();
+        ASSERT_NO_FATAL_FAILURE(PressOnImage());
+        ASSERT_TRUE(CoreManager::GetInputMap().IsDown(fire));
+
+        CoreManager::GetPause().SetPaused(true);
+        Frame();
+        LeftButton(false);
+        CoreManager::GetPause().SetPaused(false);
+        Frame();
+
+        EXPECT_FALSE(CoreManager::GetInputMap().IsDown(fire));
+        EXPECT_EQ(game.ups, 1);
+    }
+
+    TEST_F(ViewportWidgetTest, AGamePressOutlivesScenesReplacedWithNoStop) {
+        const GameMouse game;
+        const PoolString fire = BindLeftButton();
+        ASSERT_NO_FATAL_FAILURE(PressOnImage());
+
+        ScenesWillRestoreEvent::Emit();
+        Frame();
+        ASSERT_TRUE(CoreManager::GetInputMap().IsDown(fire));
+        LeftButton(false);
+
+        EXPECT_FALSE(CoreManager::GetInputMap().IsDown(fire));
+        EXPECT_EQ(game.ups, 1);
     }
 
     TEST_F(ViewportWidgetTest, ThePassOfTheViewportLeavesTheCameraOutWhileTheScenesAreEdited) {

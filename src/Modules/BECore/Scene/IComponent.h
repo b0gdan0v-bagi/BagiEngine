@@ -29,6 +29,9 @@ namespace BECore {
     class IComponent : public RefCounted, public SubscriptionHolder {
         BE_CLASS(IComponent, FACTORY_BASE)
     public:
+        /// The name `_enabled` is saved, loaded and written by name under
+        static constexpr StringView kEnabledFieldName = "enabled";
+
         IComponent() = default;
         ~IComponent() override = default;
 

@@ -7,8 +7,6 @@
 
 namespace BECore {
 
-    struct ProfilerPanelView;
-
     /// The preset budgets of the plot; `Custom` is a field of its own
     CORE_ENUM(ProfilerBudget, uint8_t, Fps60, Fps30, Custom)
 
@@ -29,7 +27,7 @@ namespace BECore {
     public:
         static constexpr double kBudget30Ms = 1000.0 / 30.0;
 
-        /// How the bars are read; the panel asset's controls write them into the model's view (`PlotSettingsOf`)
+        /// How the bars are read; the panel asset's controls write them into the model's view
         struct Settings {
             double budgetMs = kFrameBudgetMs;
             ProfilerBarMode barMode = ProfilerBarMode::FrameTime;
@@ -64,17 +62,12 @@ namespace BECore {
         Vector<float> _counterValues;
         uint64_t _counterNamesFrame = 0;
 
-        // The summary line, formatted again only when the newest frame moves
+        // The summary line, formatted again only when the newest frame or the number of frames moves
         static constexpr size_t kSummaryCapacity = 64;
         Array<char, kSummaryCapacity> _summaryText{};
         uint64_t _summaryFrame = 0;
         size_t _summaryFrameCount = 0;
         bool _summaryBuilt = false;
     };
-
-    /// The budget the view's combo (and its custom field) says, in ms
-    [[nodiscard]] double BudgetMs(const ProfilerPanelView& view);
-
-    [[nodiscard]] ProfilerFramePlot::Settings PlotSettingsOf(const ProfilerPanelView& view);
 
 }  // namespace BECore

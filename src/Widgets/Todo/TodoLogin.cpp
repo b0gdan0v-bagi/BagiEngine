@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/Utils/AsciiText.h>
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <Widgets/Todo/TodoText.h>
@@ -13,92 +14,36 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kHttps = "https://";
-        constexpr StringView kHttp = "http://";
         constexpr StringView kLoginFileVariable = "TODO_LOGIN_FILE";
         constexpr StringView kXdgConfigVariable = "XDG_CONFIG_HOME";
         constexpr StringView kHomeVariable = "HOME";
         constexpr StringView kWindowsHomeVariable = "USERPROFILE";
         constexpr StringView kCliLoginFolder = ".config";
         constexpr StringView kCliLoginPath = "bagitodo/login.json";
-        constexpr int kMaxPort = 65535;
-        constexpr size_t kMaxPortDigits = 5;
         constexpr int kWriteIndent = 2;
 
         constexpr StringView kAddressRule = "the address must be https://host[:port], or http://localhost for a store on this machine, with no path";
 
-        bool StartsWithNoCase(StringView text, StringView lowerPrefix) {
-            for (size_t i = 0; i < lowerPrefix.size(); ++i) {
-                if (LowerTodoAscii(text[i]) != lowerPrefix[i]) {
-                    return false;
-                }
-            }
-            return true;
+        bool IsUrlHostCharacter(char symbol) {
+            return AsciiText::IsHostCharacter(symbol) || symbol == '_';
         }
 
-        bool IsHostCharacter(char symbol) {
-            return (symbol >= 'a' && symbol <= 'z') || (symbol >= '0' && symbol <= '9') || symbol == '-' || symbol == '.' || symbol == '_';
+        bool IsIpv6Character(char symbol) {
+            return AsciiText::IsHexDigit(symbol) || symbol == ':' || symbol == '.';
         }
 
-        bool IsPort(StringView text) {
-            if (text.empty() || text.size() > kMaxPortDigits) {
-                return false;
-            }
-            int value = 0;
-            for (const char symbol : text) {
-                if (symbol < '0' || symbol > '9') {
-                    return false;
-                }
-                value = value * 10 + (symbol - '0');
-            }
-            return value >= 1 && value <= kMaxPort;
-        }
-
-        /// The authority of an address as the host (lower case, brackets of an IPv6 literal kept) and an optional port; false for a text that is neither
-        bool SplitAuthority(StringView authority, String& host, StringView& port) {
-            host.clear();
-            port = {};
-            StringView name = authority;
+        /// The length of the host that starts @p authority; 0 when it starts with none
+        size_t MeasureHost(StringView authority) {
             if (authority.starts_with('[')) {
                 const size_t close = authority.find(']');
                 if (close == StringView::npos) {
-                    return false;
+                    return 0;
                 }
-                for (const char symbol : authority.substr(1, close - 1)) {
-                    const bool hex = (symbol >= '0' && symbol <= '9') || (LowerTodoAscii(symbol) >= 'a' && LowerTodoAscii(symbol) <= 'f');
-                    if (!hex && symbol != ':' && symbol != '.') {
-                        return false;
-                    }
-                }
-                name = authority.substr(0, close + 1);
-                const StringView rest = authority.substr(close + 1);
-                if (!rest.empty()) {
-                    if (rest.size() < 2 || rest.front() != ':') {
-                        return false;
-                    }
-                    port = rest.substr(1);
-                }
-                for (const char symbol : name) {
-                    host += LowerTodoAscii(symbol);
-                }
-                return name.size() > 2 && (port.empty() || IsPort(port));
+                const StringView literal = authority.substr(1, close - 1);
+                return !literal.empty() && std::all_of(literal.begin(), literal.end(), IsIpv6Character) ? close + 1 : 0;
             }
-            const size_t colon = authority.find(':');
-            if (colon != StringView::npos) {
-                name = authority.substr(0, colon);
-                port = authority.substr(colon + 1);
-            }
-            for (const char symbol : name) {
-                if (!IsHostCharacter(LowerTodoAscii(symbol))) {
-                    return false;
-                }
-                host += LowerTodoAscii(symbol);
-            }
-            return !name.empty() && (colon == StringView::npos || IsPort(port));
-        }
-
-        bool IsThisMachine(StringView host) {
-            return host == "localhost" || host == "127.0.0.1";
+            const StringView name = authority.substr(0, authority.find(':'));
+            return std::all_of(name.begin(), name.end(), IsUrlHostCharacter) ? name.size() : 0;
         }
 
         std::expected<void, String> CheckToken(StringView token, StringView fileName) {
@@ -175,41 +120,54 @@ namespace BECore {
         return true;
     }
 
-    std::expected<String, String> CheckTodoAddress(StringView url) {
-        constexpr StringView kBlanks = " \t\r\n";
-        const size_t first = url.find_first_not_of(kBlanks);
-        if (first == StringView::npos) {
-            return std::unexpected(String(kAddressRule));
+    Optional<TodoOrigin> SplitTodoOrigin(StringView text) {
+        TodoOrigin origin;
+        if (AsciiText::StartsWithIgnoreCase(text, kTodoHttps)) {
+            origin.scheme = kTodoHttps;
+        } else if (AsciiText::StartsWithIgnoreCase(text, kTodoHttp)) {
+            origin.scheme = kTodoHttp;
+        } else {
+            return std::nullopt;
         }
-        url = url.substr(first, url.find_last_not_of(kBlanks) - first + 1);
+        const StringView rest = text.substr(origin.scheme.size());
+        origin.authority = rest.substr(0, rest.find_first_of("/?#"));
+        origin.tail = rest.substr(origin.authority.size());
+        const size_t hostLength = MeasureHost(origin.authority);
+        if (hostLength == 0) {
+            return std::nullopt;
+        }
+        origin.host = origin.authority.substr(0, hostLength);
+        if (const StringView after = origin.authority.substr(hostLength); !after.empty()) {
+            if (after.front() != ':' || !AsciiText::IsPort(after.substr(1))) {
+                return std::nullopt;
+            }
+            origin.port = after.substr(1);
+        }
+        return origin;
+    }
+
+    bool IsTodoThisMachine(StringView host) {
+        return AsciiText::EqualsIgnoreCase(host, "localhost") || host == "127.0.0.1";
+    }
+
+    std::expected<String, String> CheckTodoAddress(StringView url) {
+        url = AsciiText::TrimWhitespace(url);
         while (url.ends_with('/')) {
             url.remove_suffix(1);
         }
-
-        StringView scheme;
-        StringView rest;
-        for (const StringView candidate : {kHttps, kHttp}) {
-            if (url.size() > candidate.size() && StartsWithNoCase(url, candidate)) {
-                scheme = candidate;
-                rest = url.substr(candidate.size());
-                break;
-            }
-        }
-        // A path, query, fragment or user name would let the address say one host and mean another; a control character or blank is no address
-        const auto forbidden = [](char symbol) { return symbol == '/' || symbol == '?' || symbol == '#' || symbol == '@' || symbol == '\\' || symbol <= ' ' || symbol >= 0x7F; };
-        String host;
-        StringView port;
-        if (scheme.empty() || std::any_of(rest.begin(), rest.end(), forbidden) || !SplitAuthority(rest, host, port)) {
+        const Optional<TodoOrigin> origin = SplitTodoOrigin(url);
+        // A path, query or fragment would let the address say one host and mean another
+        if (!origin || !origin->tail.empty()) {
             return std::unexpected(String(kAddressRule));
         }
-        if (scheme == kHttp && !IsThisMachine(host)) {
+        if (origin->scheme == kTodoHttp && !IsTodoThisMachine(origin->host)) {
             return std::unexpected(String("a token must not cross a network in clear text: use https://, or http://localhost for a store on this machine"));
         }
-        String address(scheme);
-        address += host;
-        if (!port.empty()) {
+        String address(origin->scheme);
+        address += AsciiText::ToLowerString(origin->host);
+        if (!origin->port.empty()) {
             address += ':';
-            address.append(port.data(), port.size());
+            address.append(origin->port.data(), origin->port.size());
         }
         return address;
     }

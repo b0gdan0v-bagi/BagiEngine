@@ -48,16 +48,6 @@ namespace BECore {
             return {origin.x + direction.x * length, origin.y + direction.y * length};
         }
 
-        /// The transform the position of @p node is measured from: that of the nearest node above that has one, or null
-        const TransformComponent* FindTransformAbove(const SceneNode& node) {
-            for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
-                if (const TransformComponent* const transform = above->FindTransform()) {
-                    return transform;
-                }
-            }
-            return nullptr;
-        }
-
         /// True when @p map turns a clockwise turn into a counter-clockwise one
         bool IsMirroring(const Affine2D& map) {
             return map.axisX.x * map.axisY.y - map.axisY.x * map.axisX.y < 0.0f;

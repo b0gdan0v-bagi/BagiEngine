@@ -171,6 +171,8 @@ namespace BECore {
         void RebuildCard();
         void RebuildHistory();
         [[nodiscard]] const TodoEntry* FindEntry(StringView id) const;
+        /// The selected entry, null when there is none. It is asked for every frame, so it is searched for only after its place moved
+        [[nodiscard]] const TodoEntry* FindSelected();
         void AskForHistory();
         void PollWhenDue();
 
@@ -190,6 +192,8 @@ namespace BECore {
 
         /// The entry the card shows; it survives a rebuild and is dropped when the session no longer holds it
         String _selectedId;
+        /// Where FindSelected() last found it in the session's entries
+        size_t _selectedIndex = 0;
         /// The person selected a row (again): the history is asked for even when a failed read of the same version is there
         bool _historyWanted = false;
 

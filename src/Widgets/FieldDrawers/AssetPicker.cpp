@@ -2,6 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetBrowser/AssetKindIcon.h>
@@ -173,7 +174,7 @@ namespace BECore {
                     _libraryKey = key;
                     _shown.clear();
                     for (size_t i = 0; i < sprites.size(); ++i) {
-                        if (ContainsIgnoreAsciiCase(sprites[i].name.ToStringView(), StringView(_search))) {
+                        if (AsciiText::ContainsIgnoreCase(sprites[i].name.ToStringView(), StringView(_search))) {
                             _shown.push_back(static_cast<uint32_t>(i));
                         }
                     }

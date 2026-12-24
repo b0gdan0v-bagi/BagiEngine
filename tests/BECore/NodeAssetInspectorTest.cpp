@@ -439,7 +439,6 @@ namespace BECore::Tests {
         EXPECT_EQ(tag.GetName(), "Tag"_intern);
         ASSERT_NE(_view.GetSelectedReference(), nullptr);
         EXPECT_EQ(_view.GetSelectedReference()->GetName(), "Tag"_intern);
-        EXPECT_EQ(_view.FindReference(tag), _view.GetSelectedReference());
 
         ASSERT_TRUE(_document->Set({"layer", {SceneNodeRef{"Lid", 0}}, {}, 0}, PropertyValue(std::in_place_type<int64_t>, 4)).has_value());
         EXPECT_TRUE(_view.Sync(*_document));

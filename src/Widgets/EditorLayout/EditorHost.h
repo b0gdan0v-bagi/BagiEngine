@@ -25,7 +25,7 @@ namespace BECore {
     /// Says whether the engine's Python tools are there, for a test; nothing (the default) has the content roots asked for each script
     void SetEditorEngineTools(Optional<bool> shipped);
 
-    /// Whether the program is a packaged editor or an app bundle, which a developer's checkout is not; read once, the executable's folder does not move
+    /// Whether the program is a package of the editor or a release package of an app, which a developer's checkout is not; read once, the executable's folder does not move
     [[nodiscard]] bool IsEditorSealedPackage();
 
     /// Says whether the program is such a package, for a test; nothing (the default) has the marker beside the executable asked

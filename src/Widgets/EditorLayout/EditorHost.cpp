@@ -7,6 +7,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Utils/EngineTools.h>
 #include <Widgets/ArtGen/ArtGenLaunch.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Export/ExportLaunch.h>
 
 #ifdef __APPLE__
@@ -139,7 +140,8 @@ namespace BECore {
             return false;
         }
         const EditorHostKind host = GetEditorHost();
-        if (IsListed(kOnlyWithoutProjects, commandId) && ((host == EditorHostKind::Desktop && !IsEditorSealedPackage()) || IsEditorCommandAvailable("project.new"))) {
+        if (IsListed(kOnlyWithoutProjects, commandId) &&
+            ((host == EditorHostKind::Desktop && !IsEditorSealedPackage()) || IsEditorCommandAvailable(PoolString(EditorCommandIds::kProjectNew).ToStringView()))) {
             return false;
         }
         if (host == EditorHostKind::Desktop) {

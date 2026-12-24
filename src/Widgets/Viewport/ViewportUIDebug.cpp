@@ -109,22 +109,22 @@ namespace BECore {
             }
         }
 
-    }  // namespace
+        void AddDashedLine(ImDrawList& drawList, const ImVec2& from, const ImVec2& to, ImU32 color) {
+            const float dx = to.x - from.x;
+            const float dy = to.y - from.y;
+            const float length = std::sqrt(dx * dx + dy * dy);
+            if (length <= 0.0f) {
+                return;
+            }
+            const float stepX = dx / length;
+            const float stepY = dy / length;
+            for (float at = 0.0f; at < length; at += kDashLength + kDashGap) {
+                const float end = std::min(at + kDashLength, length);
+                drawList.AddLine({from.x + stepX * at, from.y + stepY * at}, {from.x + stepX * end, from.y + stepY * end}, color);
+            }
+        }
 
-    static void AddDashedLine(ImDrawList& drawList, const ImVec2& from, const ImVec2& to, ImU32 color) {
-        const float dx = to.x - from.x;
-        const float dy = to.y - from.y;
-        const float length = std::sqrt(dx * dx + dy * dy);
-        if (length <= 0.0f) {
-            return;
-        }
-        const float stepX = dx / length;
-        const float stepY = dy / length;
-        for (float at = 0.0f; at < length; at += kDashLength + kDashGap) {
-            const float end = std::min(at + kDashLength, length);
-            drawList.AddLine({from.x + stepX * at, from.y + stepY * at}, {from.x + stepX * end, from.y + stepY * end}, color);
-        }
-    }
+    }  // namespace
 
     void AddDashedRect(ImDrawList& drawList, const ImVec2& min, const ImVec2& max, ImU32 color) {
         AddDashedLine(drawList, min, {max.x, min.y}, color);

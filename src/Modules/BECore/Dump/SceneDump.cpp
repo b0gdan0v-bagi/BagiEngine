@@ -40,7 +40,6 @@ namespace BECore {
         constexpr const char* kEditorFlagsAttribute = "run-editorFlags";
         constexpr const char* kRunAttributes[] = {kGeneratedAttribute, kVisibleAttribute, kDrawKeyAttribute, kEditorFlagsAttribute};
 
-        constexpr StringView kEnabledField = "enabled";
         constexpr StringView kContext = "state dump";
 
         /// Everything a live node would be made of again
@@ -259,7 +258,7 @@ namespace BECore {
         /// The fields that are not taken by value: those of SceneNode have setters, and `enabled` has SetEnabled()
         bool HasSetter(const FieldRef& field) {
             const uint64_t owner = field.owner->Hash();
-            return owner == SceneNode::GetStaticTypeMeta().typeHash || (owner == IComponent::GetStaticTypeMeta().typeHash && field.field->name == kEnabledField);
+            return owner == SceneNode::GetStaticTypeMeta().typeHash || (owner == IComponent::GetStaticTypeMeta().typeHash && field.field->name == IComponent::kEnabledFieldName);
         }
 
         /// Loads into @p live each field that @p dumped, an object of the same type, saves otherwise, and answers their names
@@ -304,7 +303,7 @@ namespace BECore {
             }
             if (live.IsEnabled() != dumped.IsEnabled()) {
                 live.SetEnabled(dumped.IsEnabled());
-                live.OnPropertyWritten(kEnabledField);
+                live.OnPropertyWritten(IComponent::kEnabledFieldName);
             }
         }
 

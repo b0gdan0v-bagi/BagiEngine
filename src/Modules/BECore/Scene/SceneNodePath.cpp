@@ -179,4 +179,21 @@ namespace BECore {
         AppendSceneNodeSegment(path, node);
     }
 
+    Optional<String> TryGetSceneNodePath(const SceneNode& node) {
+        size_t depth = 0;
+        for (const SceneNode* at = &node; at->GetParent() != nullptr; at = at->GetParent()) {
+            ++depth;
+        }
+        // The depth is checked ahead of the walk that writes the path, which recurses once per level
+        if (depth == 0 || depth > SceneNodePathLimits::kMaxSegments) {
+            return {};
+        }
+        String path;
+        AppendSceneNodePath(path, node);
+        if (path.size() > SceneNodePathLimits::kMaxPathBytes) {
+            return {};
+        }
+        return path;
+    }
+
 }  // namespace BECore

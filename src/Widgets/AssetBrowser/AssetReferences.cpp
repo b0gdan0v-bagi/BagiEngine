@@ -4,6 +4,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
@@ -29,7 +30,7 @@ namespace BECore {
         };
 
         /// A script names a file in a string literal, so it is read as markup with no links of its own folder
-        constexpr SourceExtension kScriptSource = {".luau", SourceSyntax::Markup, false};
+        constexpr SourceExtension kScriptSource = {kScriptExtension, SourceSyntax::Markup, false};
 
         /// The Generate panel's presets and sets, below the content root and in no mount point
         constexpr StringView kArtGenFolder = "artgen";
@@ -86,18 +87,6 @@ namespace BECore {
             /// The reference a scene names a node file by; empty for a file that can have none
             String nodeRef;
         };
-
-        char ToLowerAscii(char c) {
-            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-        }
-
-        String ToLowerAscii(StringView text) {
-            String lower(text);
-            for (char& c : lower) {
-                c = ToLowerAscii(c);
-            }
-            return lower;
-        }
 
         bool IsSpace(char c) {
             return c == ' ' || c == '\t' || c == '\r' || c == '\n';
@@ -203,7 +192,7 @@ namespace BECore {
 
         /// Blanks the comments of the style elements of a document, which are no comments of its markup
         void BlankEmbeddedStyleComments(String& text) {
-            const String lower = ToLowerAscii(StringView(text));
+            const String lower = AsciiText::ToLowerString(text);
             for (size_t at = lower.find(kStyleElementOpen.data()); at != String::npos;) {
                 const size_t open = lower.find('>', at);
                 if (open == String::npos) {
@@ -244,7 +233,7 @@ namespace BECore {
             }
             uint32_t value = 0;
             for (const char c : digits) {
-                const char lower = ToLowerAscii(c);
+                const char lower = AsciiText::ToLower(c);
                 uint32_t digit = base;
                 if (lower >= '0' && lower <= '9') {
                     digit = static_cast<uint32_t>(lower - '0');
@@ -275,7 +264,7 @@ namespace BECore {
                 return 0;
             }
             // `&#X..;` is not XML, but a HTML file may say it
-            const bool hex = end >= kHexReference.size() && ToLowerAscii(text[kHexReference.size() - 1]) == kHexReference.back();
+            const bool hex = end >= kHexReference.size() && AsciiText::ToLower(text[kHexReference.size() - 1]) == kHexReference.back();
             const size_t start = hex ? kHexReference.size() : kNumericReference.size();
             const Optional<uint32_t> codePoint = ParseCodePoint(text.substr(start, end - start), hex ? 16 : 10);
             if (!codePoint) {
@@ -449,7 +438,7 @@ namespace BECore {
         }
 
         const SourceExtension* FindSource(StringView name) {
-            const String extension = ToLowerAscii(PathExtension(name));
+            const String extension = AsciiText::ToLowerString(PathExtension(name));
             for (const SourceExtension& source : kSourceExtensions) {
                 if (source.extension == extension) {
                     return &source;
@@ -548,19 +537,15 @@ namespace BECore {
         };
 
         SearchedSource MakeSearchedSource(StringView name, const SourceExtension& source, StringView readable) {
-            return {String(name), source.linksFromFolder ? ToLowerAscii(PathParent(name)) : String(), ToLowerAscii(readable)};
+            return {String(name), source.linksFromFolder ? AsciiText::ToLowerString(PathParent(name)) : String(), AsciiText::ToLowerString(readable)};
         }
 
         Target MakeTarget(StringView assetPath) {
             Target target;
-            target.path = ToLowerAscii(assetPath);
+            target.path = AsciiText::ToLowerString(assetPath);
             target.fileName = String(PathFilename(target.path));
-            const StringView mount = kNodeFilesMountPoint;
-            if (PathIsUnder(assetPath, mount) && assetPath.size() > mount.size() + 1 + kNodeFileExtension.size() && StringView(target.path).ends_with(kNodeFileExtension)) {
-                const StringView ref = assetPath.substr(mount.size() + 1, assetPath.size() - mount.size() - 1 - kNodeFileExtension.size());
-                if (IsValidNodeRef(ref)) {
-                    target.nodeRef = ToLowerAscii(ref);
-                }
+            if (const StringView ref = NodeRefOfPath(assetPath); IsValidNodeRef(ref)) {
+                target.nodeRef = AsciiText::ToLowerString(ref);
             }
             return target;
         }
@@ -577,7 +562,7 @@ namespace BECore {
             ContentFiles(const FileSystem& fileSystem, const Vector<String>& files) : _fileSystem(fileSystem) {
                 _lowered.reserve(files.size());
                 for (const String& file : files) {
-                    _lowered.push_back(ToLowerAscii(StringView(file)));
+                    _lowered.push_back(AsciiText::ToLowerString(file));
                 }
                 eastl::sort(_lowered.begin(), _lowered.end());
             }
@@ -588,14 +573,14 @@ namespace BECore {
                     return true;
                 }
                 const StringView extension = PathExtension(path);
-                return PathIsUnder(ToLowerAscii(path), MountPoints::config.ToPoolString().ToStringView()) && EqualsIgnoreAsciiCase(extension, kNodeFileExtension) &&
+                return PathIsUnder(AsciiText::ToLowerString(path), MountPoints::config.ToPoolString().ToStringView()) && AsciiText::EqualsIgnoreCase(extension, kNodeFileExtension) &&
                        HasFile(Format("{}{}", path.substr(0, path.size() - extension.size()), kNodeBinaryExtension));
             }
 
         private:
             [[nodiscard]] bool HasFile(StringView path) const {
                 // The listing enters no linked folder, a path through one loads all the same
-                return eastl::binary_search(_lowered.begin(), _lowered.end(), ToLowerAscii(path)) || _fileSystem.Exists(path);
+                return eastl::binary_search(_lowered.begin(), _lowered.end(), AsciiText::ToLowerString(path)) || _fileSystem.Exists(path);
             }
 
             const FileSystem& _fileSystem;
@@ -649,7 +634,7 @@ namespace BECore {
         /// Whether the path @p name leads nowhere; a path whose `..` steps leave the mount points is a relative one and not judged
         bool IsMissing(const ContentFiles& files, StringView name) {
             const Path normal = Path(name).LexicallyNormal();
-            const String lower = ToLowerAscii(normal.View());
+            const String lower = AsciiText::ToLowerString(normal.View());
             const bool mounted = eastl::any_of(GetAssetMounts().begin(), GetAssetMounts().end(), [&lower](PoolString mount) { return PathIsUnder(lower, mount.ToStringView()); });
             return mounted && !files.Has(normal.View());
         }
@@ -679,7 +664,7 @@ namespace BECore {
             for (size_t start = 0; start < readable.size(); ++number) {
                 const size_t end = readable.find('\n', start);
                 const StringView line = readable.substr(start, end == StringView::npos ? StringView::npos : end - start);
-                const String lower = ToLowerAscii(line);
+                const String lower = AsciiText::ToLowerString(line);
                 for (const PoolString mount : GetAssetMounts()) {
                     const StringView folder = mount.ToStringView();
                     for (size_t at = StringView(lower).find(folder); at != StringView::npos; at = StringView(lower).find(folder, at + 1)) {
@@ -740,20 +725,93 @@ namespace BECore {
             return left.use.line != right.use.line ? left.use.line < right.use.line : left.name < right.name;
         }
 
-        bool IsUsed(StringView assetPath, const Vector<SearchedSource>& sources) {
-            const Target target = MakeTarget(assetPath);
-            Vector<uint32_t> lines;
-            for (const SearchedSource& source : sources) {
-                // Every use holds the file's name or the node reference, so most files are done with here
-                const bool mayName = source.text.find(target.fileName) != String::npos || (!target.nodeRef.empty() && source.text.find(target.nodeRef) != String::npos);
-                if (mayName && source.name != assetPath) {
-                    CollectLines(source.text, source.folder, target, lines);
-                    if (!lines.empty()) {
-                        return true;
+        /// Orders names by their byte at `at`, as a sort of whole texts does: unsigned, also where `char` is signed
+        struct ByteAt {
+            size_t at = 0;
+
+            bool operator()(StringView name, uint8_t byte) const {
+                return static_cast<uint8_t>(name[at]) < byte;
+            }
+
+            bool operator()(uint8_t byte, StringView name) const {
+                return byte < static_cast<uint8_t>(name[at]);
+            }
+        };
+
+        /**
+         * @brief Which sources may name which file: those whose text holds the file name or the node reference of a target, which every use does
+         *
+         * One pass over each source for all the names at once, because a search of every source for every file stalls the frame of a large project.
+         * The names are views into the targets.
+         */
+        class NameIndex {
+        public:
+            NameIndex(const Vector<Target>& targets, const Vector<SearchedSource>& sources) {
+                for (const Target& target : targets) {
+                    _names.push_back(target.fileName);
+                    if (!target.nodeRef.empty()) {
+                        _names.push_back(target.nodeRef);
+                    }
+                }
+                eastl::sort(_names.begin(), _names.end());
+                _names.erase(eastl::unique(_names.begin(), _names.end()), _names.end());
+
+                _sources.resize(_names.size());
+                for (size_t i = 0; i < sources.size(); ++i) {
+                    Note(sources[i].text, static_cast<uint32_t>(i));
+                }
+            }
+
+            /// The indices of the sources whose text holds @p name, a name of one of the targets
+            [[nodiscard]] const Vector<uint32_t>& SourcesWith(StringView name) const {
+                return _sources[eastl::lower_bound(_names.begin(), _names.end(), name) - _names.begin()];
+            }
+
+        private:
+            void Note(StringView text, uint32_t source) {
+                for (size_t start = 0; start < text.size(); ++start) {
+                    // [first, last) are the names that begin with the `length` characters of the text at `start`
+                    auto first = _names.begin();
+                    auto last = _names.end();
+                    for (size_t length = 0; first != last; ++length) {
+                        // A name that ends here sorts before the longer ones
+                        if (first->size() == length) {
+                            Vector<uint32_t>& found = _sources[first - _names.begin()];
+                            if (found.empty() || found.back() != source) {
+                                found.push_back(source);
+                            }
+                            ++first;
+                        }
+                        if (start + length == text.size()) {
+                            break;
+                        }
+                        const auto range = eastl::equal_range(first, last, static_cast<uint8_t>(text[start + length]), ByteAt{length});
+                        first = range.first;
+                        last = range.second;
                     }
                 }
             }
-            return false;
+
+            Vector<StringView> _names;  ///< sorted
+            /// By the index of the name
+            Vector<Vector<uint32_t>> _sources;
+        };
+
+        bool IsUsed(StringView assetPath, const Target& target, const Vector<SearchedSource>& sources, const NameIndex& index) {
+            Vector<uint32_t> lines;
+            const auto isNamedWith = [&](StringView name) {
+                for (const uint32_t at : index.SourcesWith(name)) {
+                    const SearchedSource& source = sources[at];
+                    if (source.name != assetPath) {
+                        CollectLines(source.text, source.folder, target, lines);
+                        if (!lines.empty()) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            };
+            return isNamedWith(target.fileName) || (!target.nodeRef.empty() && isNamedWith(target.nodeRef));
         }
 
     }  // namespace
@@ -791,7 +849,7 @@ namespace BECore {
         }
         const auto search = [&references, &target](StringView name, const SourceExtension&, String text) {
             Vector<uint32_t> lines;
-            CollectLines(ToLowerAscii(StringView(text)), {}, target, lines);
+            CollectLines(AsciiText::ToLowerString(text), {}, target, lines);
             for (const uint32_t line : lines) {
                 references.uses.push_back({String(name), line});
             }
@@ -833,13 +891,24 @@ namespace BECore {
             sources.push_back(MakeSearchedSource(name, source, ReadableText(std::move(text), source.syntax)));
         });
 
+        // Only a file that may be deleted can be reported as unused
+        eastl::sort(nodeFiles.begin(), nodeFiles.end());
+        Vector<String> candidates;
+        Vector<Target> targets;
         for (const String& file : files) {
             AssetKind kind = AssetKindOfName(file);
-            if (kind == AssetKind::Config && eastl::find(nodeFiles.begin(), nodeFiles.end(), file) != nodeFiles.end()) {
+            if (kind == AssetKind::Config && eastl::binary_search(nodeFiles.begin(), nodeFiles.end(), file)) {
                 kind = AssetKind::Node;
             }
-            if (IsChangeableAssetKind(kind) && ResolveContentRootFile(fileSystem, file) && !IsUsed(file, sources)) {
-                check.unused.push_back(file);
+            if (IsChangeableAssetKind(kind) && ResolveContentRootFile(fileSystem, file)) {
+                candidates.push_back(file);
+                targets.push_back(MakeTarget(file));
+            }
+        }
+        const NameIndex index(targets, sources);
+        for (size_t i = 0; i < candidates.size(); ++i) {
+            if (!IsUsed(candidates[i], targets[i], sources, index)) {
+                check.unused.push_back(candidates[i]);
             }
         }
 

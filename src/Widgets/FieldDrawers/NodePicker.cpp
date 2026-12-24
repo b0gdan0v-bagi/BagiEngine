@@ -4,6 +4,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/FieldDrawers/BuiltInFieldDrawers.h>
 #include <Widgets/FieldDrawers/PickerParts.h>
@@ -78,7 +79,7 @@ namespace BECore {
                 const StringView name = child->GetName().ToStringView();
                 // A name is all a name field has, so it cannot name an unnamed node
                 const bool offered = (rows.isReference || !name.empty()) && (rows.componentType.empty() || child->GetComponent(rows.componentType));
-                if (offered && ContainsIgnoreAsciiCase(name, rows.search)) {
+                if (offered && AsciiText::ContainsIgnoreCase(name, rows.search)) {
                     // A search and a component filter leave rows out, and an indent would hang a match under a row that is not there
                     const float indent = rows.search.empty() && rows.componentType.empty() ? static_cast<float>(depth) * ImGui::GetStyle().IndentSpacing : 0.0f;
                     char label[kRowLabelSize];

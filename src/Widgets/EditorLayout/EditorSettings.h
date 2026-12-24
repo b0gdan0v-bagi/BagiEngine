@@ -11,8 +11,10 @@
 
 namespace BECore {
 
+    inline constexpr float kDefaultFontScale = 1.0f;
     inline constexpr float kMinFontScale = 0.75f;
     inline constexpr float kMaxFontScale = 2.0f;
+    inline constexpr int32_t kDefaultViewportGridStep = 32;
     inline constexpr int32_t kMinViewportGridStep = 4;
     inline constexpr int32_t kMaxViewportGridStep = 256;
     /// Byte limits of the command template that opens a file and of the Console's saved commands
@@ -22,9 +24,9 @@ namespace BECore {
 
     /// The per-user preferences of the editor
     struct EditorPreferences {
-        float fontScale = 1.0f;
+        float fontScale = kDefaultFontScale;
         bool viewportGrid = false;
-        int32_t viewportGridStep = 32;
+        int32_t viewportGridStep = kDefaultViewportGridStep;
         /// The viewport's size, rotation, safe area and overlays: the user's choice, kept between runs (never part of a scene)
         PreviewSettings viewportPreview;
         /// Whether a press in the viewport goes to the game (Play) or to the editor (Edit); stored as "play" or "edit"

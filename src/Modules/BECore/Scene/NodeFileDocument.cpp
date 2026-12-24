@@ -39,7 +39,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kTypeKey = "type";
-        constexpr StringView kEnabledKey = "enabled";
         constexpr StringView kNameKey = "name";
         constexpr StringView kLayerKey = "layer";
 
@@ -100,7 +99,7 @@ namespace BECore {
                 return Refuse(PropertyErrorCode::type_mismatch, Format("'{}': an object or a list is put at a field of the component: put that field whole, or write the leaves below it", path));
             }
             const StringView name(parsed->segments.front().text);
-            if (name == kTypeKey || name == kEnabledKey) {
+            if (name == kTypeKey || name == IComponent::kEnabledFieldName) {
                 return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes a single value", name));
             }
             const TypedRef live = TypedRef::Of(component);

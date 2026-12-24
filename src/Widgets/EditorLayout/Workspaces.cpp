@@ -239,6 +239,18 @@ namespace BECore {
         return *state;
     }
 
+    void Workspaces::OpenUnlistedDocumentPanels(WorkspaceId workspace, WorkspaceState& state) const {
+        if (_catalog.IsDeclared(workspace)) {
+            return;
+        }
+        // An engine workspace lists no document panel, so one an app's workspace closed would stay closed there and be noted as this one's choice
+        for (const PoolString panel : _catalog.GetNamedPanels()) {
+            if (_catalog.IsDocumentPanel(panel)) {
+                state.open.insert(MakePair(panel, true));
+            }
+        }
+    }
+
     WorkspaceState Workspaces::Answer(WorkspaceId workspace) const {
         const WorkspaceState* const stored = FindStored(workspace);
         if (stored != nullptr && !stored->layout.empty()) {
@@ -254,6 +266,7 @@ namespace BECore {
                     shown.open.insert(MakePair(panel, open));
                 }
             }
+            OpenUnlistedDocumentPanels(workspace, shown);
             return shown;
         }
         WorkspaceState state = _catalog.MakeReadyState(workspace);
@@ -262,6 +275,7 @@ namespace BECore {
                 state.open[panel] = open;
             }
         }
+        OpenUnlistedDocumentPanels(workspace, state);
         return state;
     }
 

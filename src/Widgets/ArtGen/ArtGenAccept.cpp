@@ -43,7 +43,6 @@ namespace BECore {
         }
 
         constexpr StringView kWavExtension = ".wav";
-        constexpr StringView kGlbExtension = ".glb";
         constexpr StringView kAssetsPrefix = "assets/";
         constexpr int kProvenanceIndent = 2;
 
@@ -56,7 +55,7 @@ namespace BECore {
                 return kWavExtension;
             }
             if (kind == kKindModel) {
-                return kGlbExtension;
+                return kArtGenModelExtension;
             }
             return std::nullopt;
         }

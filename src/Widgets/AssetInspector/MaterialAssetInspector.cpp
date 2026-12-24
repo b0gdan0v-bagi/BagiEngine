@@ -27,8 +27,11 @@ namespace BECore {
     namespace {
 
         constexpr const char* kLitSurface = "(lit surface)";
-        /// The texture of a sprite shader that the engine binds to what is drawn (Sprite2D.slangh), so a material picks nothing for it
-        constexpr StringView kDrawnTexture = "sprite";
+        struct Ids {
+            /// The texture of a sprite shader that the engine binds to what is drawn (Sprite2D.slangh), so a material picks nothing for it
+            static constexpr auto drawnTexture = "sprite"_intern;
+        };
+
         constexpr float kValueRange = 1.0f;  // of a slider of a per-sprite value; a typed one may leave it
         constexpr float kDragSpeed = 0.01f;
         constexpr size_t kIdSize = 128;
@@ -281,7 +284,7 @@ namespace BECore {
         const bool isSprite = _preview->IsSpriteMaterial();
         for (const MaterialEdits::TextureRow& row : _view.GetTextures()) {
             // A file that sets the drawn texture all the same keeps its row, for the button that takes it out
-            const bool isTheEngines = isSprite && !row.set && row.item.name.ToStringView() == kDrawnTexture;
+            const bool isTheEngines = isSprite && !row.set && row.item.name == Ids::drawnTexture;
             if (!row.unknown && !isTheEngines) {
                 DrawTexture(row);
             }

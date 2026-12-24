@@ -21,9 +21,6 @@ namespace BECore {
         constexpr float kClipsHeightLines = 7.0f;
         /// The picture keeps this much height in a window whose rest leaves it less
         constexpr float kPictureHeightEm = 18.0f;
-        /// A name of a file may be of any length; this much of it is a clip's label
-        constexpr size_t kClipNameInLabel = 96;
-        constexpr size_t kClipLabelCapacity = kClipNameInLabel + 32;
 
     }  // namespace
 
@@ -78,8 +75,8 @@ namespace BECore {
             for (uint32_t i = 0; i < data.clips.size(); ++i) {
                 const ModelClip& clip = data.clips[i];
                 const StringView name = clip.name.ToStringView();
-                char label[kClipLabelCapacity];
-                snprintf(label, sizeof(label), "%.*s (%.2f s)###clip", static_cast<int>(eastl::min(name.size(), kClipNameInLabel)), name.data(), clip.duration);
+                char label[kAssetLabelCapacity];
+                snprintf(label, sizeof(label), "%.*s (%.2f s)###clip", AssetNameLength(name), name.data(), clip.duration);
                 // Two clips may share a name
                 ImGui::PushID(static_cast<int>(i));
                 if (ImGui::Selectable(label, selected == i)) {

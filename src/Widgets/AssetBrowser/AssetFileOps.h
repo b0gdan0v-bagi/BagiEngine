@@ -16,6 +16,9 @@ namespace BECore {
 
     class FileSystem;
 
+    /// The extension of a script of the content
+    inline constexpr StringView kScriptExtension = ".luau";
+
     /// A file that may be deleted or renamed
     struct AssetFileTarget {
         Path file;  ///< real

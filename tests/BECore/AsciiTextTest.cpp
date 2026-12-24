@@ -40,6 +40,13 @@ namespace BECore::Tests {
         EXPECT_FALSE(StartsWithIgnoreCase("wss://host", "ws://"));
     }
 
+    TEST(AsciiTextTest, EndsWithIgnoreCase) {
+        EXPECT_TRUE(EndsWithIgnoreCase("Panel.UI.XML", ".ui.xml"));
+        EXPECT_TRUE(EndsWithIgnoreCase("a", ""));
+        EXPECT_FALSE(EndsWithIgnoreCase("xml", ".xml"));
+        EXPECT_FALSE(EndsWithIgnoreCase("a.xml.bak", ".xml"));
+    }
+
     TEST(AsciiTextTest, TrimBlanksKeepsInnerBlanksAndLineBreaks) {
         EXPECT_EQ(TrimBlanks("  \tvalue with  space \t "), "value with  space");
         EXPECT_EQ(TrimBlanks("\r\nvalue\r\n"), "\r\nvalue\r\n");

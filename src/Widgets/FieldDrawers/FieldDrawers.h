@@ -6,6 +6,8 @@
 #include <BECore/Reflection/FieldTypeId.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <cstddef>
+#include <cstdio>
 #include <type_traits>
 #include <utility>
 
@@ -23,6 +25,23 @@ namespace BECore {
         /// for a place that hover does not reach, such as a popup: a drawer that shows it over its own items shows it twice
         const char* tooltip = nullptr;
     };
+
+    /// `<name>##<id>`, the label of the widget of a value, the inspector's own and a drawer's: the QA helpers find a field by it
+    template <size_t Size>
+    void WriteFieldLabel(char (&label)[Size], StringView name, int id) {
+        snprintf(label, Size, "%.*s##%d", static_cast<int>(name.size()), name.data(), id);
+    }
+
+    template <size_t Size>
+    void WriteFieldLabel(char (&label)[Size], const FieldDrawerContext& context) {
+        WriteFieldLabel(label, context.name, context.id);
+    }
+
+    /// The id of the button of the picker that stands before the field of the same @p name and @p id
+    template <size_t Size>
+    void WritePickerButtonId(char (&button)[Size], StringView name, int id) {
+        snprintf(button, Size, "%.*s_pick%d", static_cast<int>(name.size()), name.data(), id);
+    }
 
     /// Draws one value in place of the inspector's own editor and answers whether it changed it
     template <typename T>

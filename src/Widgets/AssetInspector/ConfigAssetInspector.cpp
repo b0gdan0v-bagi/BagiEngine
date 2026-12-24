@@ -174,7 +174,7 @@ namespace BECore {
             ImGui::TextColored(GetImGuiPalette().warning, "(unsaved changes)");
         }
         if (session.ShowsChangedOnDiskNotice()) {
-            DrawAssetLine(GetImGuiPalette().warning, "changed on disk, unsaved edits dropped");
+            DrawAssetWarning("changed on disk, unsaved edits dropped");
         }
         if (!session.GetTextModeNote().empty()) {
             DrawAssetLine(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), session.GetTextModeNote());
@@ -205,7 +205,7 @@ namespace BECore {
         ConfigDocumentStore* const store = FindStore();
         if (store == nullptr) {
             GiveBackUndoTarget();
-            DrawAssetLine(GetImGuiPalette().warning, _refusal);
+            DrawAssetWarning(_refusal);
             return;
         }
         // Every frame: a store that is new since the window opened has to hear of it

@@ -1,5 +1,6 @@
 #include "ViewportInput.h"
 
+#include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <EASTL/algorithm.h>
 #include <SDL3/SDL.h>
@@ -8,6 +9,9 @@
 namespace BECore {
 
     namespace {
+
+        // Where a press is released that nobody let go of: left of and above everything, so no element and no shape is under it
+        constexpr float kOffTheOutput = -1.0e6f;
 
         // The ImGui button index (0 left, 1 right, 2 middle) to the SDL button
         constexpr Uint8 kSDLButtons[kViewportButtonCount] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE};
@@ -57,8 +61,34 @@ namespace BECore {
         return eastl::any_of(std::begin(_held), std::end(_held), [](ViewportPressTarget held) { return held == ViewportPressTarget::Game; });
     }
 
+    void ViewportPointer::Release(UIInput& uiInput) {
+        for (int i = 0; i < kViewportButtonCount; ++i) {
+            const bool game = _held[i] == ViewportPressTarget::Game;
+            _held[i] = ViewportPressTarget::None;  // ahead of the dispatch, whose handlers may come back here
+            if (game) {
+                SDL_MouseButtonEvent button{};
+                button.type = SDL_EVENT_MOUSE_BUTTON_UP;
+                button.which = _which[i];
+                button.button = kSDLButtons[i];
+                button.down = false;
+                button.x = kOffTheOutput;
+                button.y = kOffTheOutput;
+                uiInput.DispatchMouseButtonUp(button);
+            }
+        }
+    }
+
     void ViewportPointer::Reset() {
         eastl::fill(std::begin(_held), std::end(_held), ViewportPressTarget::None);
+    }
+
+    void ViewportPointer::Abandon(InputMap& inputMap) {
+        for (int i = 0; i < kViewportButtonCount; ++i) {
+            if (_held[i] == ViewportPressTarget::Game) {
+                inputMap.SetMouseButton(kSDLButtons[i], _which[i], false);
+            }
+        }
+        Reset();
     }
 
     void ViewportPointer::Forward(const ViewportPointerFrame& frame, ViewportInputMode mode, bool oneOffModifier, UIInput& uiInput, const EditClickSink& editClickSink) {
@@ -88,6 +118,7 @@ namespace BECore {
                 const ViewportInputTarget target = ResolveTarget(mode, oneOffModifier);
                 if (target == ViewportInputTarget::Game) {
                     _held[i] = ViewportPressTarget::Game;
+                    _which[i] = which;
                     SDL_MouseButtonEvent button{};
                     button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
                     button.which = which;
