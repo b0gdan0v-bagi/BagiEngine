@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Model/GltfAccessor.h>
 #include <BECore/Model/GltfAnimations.h>
+#include <BECore/Model/GltfCollision.h>
 #include <BECore/Model/GltfJson.h>
 #include <BECore/Model/GltfLods.h>
 #include <BECore/Model/GltfMeshes.h>
@@ -315,6 +316,9 @@ namespace BECore {
             return std::unexpected(imported.error());
         }
         if (const auto imported = ImportGltfAnimations(document, *buffers, *nodeOfFile, model); !imported) {
+            return std::unexpected(imported.error());
+        }
+        if (const auto imported = ImportGltfCollision(model); !imported) {
             return std::unexpected(imported.error());
         }
         return model;

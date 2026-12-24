@@ -115,6 +115,9 @@ namespace BECore {
         Optional<uint32_t> mesh;    ///< into ModelData::meshes
         Optional<uint32_t> skin;    ///< into ModelData::skins; moves the skinned primitives of `mesh`
         Optional<uint32_t> lod;     ///< into ModelData::lods: this node is level 0 of them
+        /// Into ModelData::meshes: the node is a collision part (GltfCollision.h), whose points are one convex shape. Never set together with
+        /// `mesh`, `skin` or `lod`, so whatever draws or picks the model does not see it
+        Optional<uint32_t> collision;
         /// A level of another node, or below one: it is not drawn, picked or collided with on its own
         bool isLowerLevel = false;
     };
