@@ -16,7 +16,8 @@ namespace BECore {
     /// What the program has written and the main thread has not taken yet; past this the thread stops reading and the program waits on its full tty
     inline constexpr size_t kPtyMaxBufferedOutputBytes = 256 * 1024;
 
-    /// What `Write` has queued and the program has not read yet; past this `Write` refuses
+    /// What `Write` has queued and the terminal has not taken yet; past this `Write` refuses. A terminal in line mode takes input past its line limit
+    /// and drops it, so what a program leaves unread does not always stay here
     inline constexpr size_t kPtyMaxQueuedInputBytes = 4 * 1024 * 1024;
 
     /// The time between the hang-up and the kill, by default

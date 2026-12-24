@@ -33,8 +33,9 @@ namespace BECore {
     namespace {
 
         constexpr size_t kReadChunkBytes = 16 * 1024;
-        /// The most a write to the master takes at once, so one pass does not hold the lock while the kernel copies a megabyte
+        /// The most one write to the master takes: each piece is copied out of the queue under the lock, so this bounds how long `Write` waits for it
         constexpr size_t kWriteChunkBytes = 16 * 1024;
+        static_assert(kWriteChunkBytes <= kReadChunkBytes, "a piece to write is copied into the buffer of the reads");
         /// How often the thread looks whether the program ended while nothing else wakes it: a program that closed its terminal but still runs, or a
         /// grandchild that keeps the slave open after the program ended, gives the master no hang-up
         constexpr int kExitPollMs = 100;
@@ -348,26 +349,40 @@ namespace BECore {
             return ended;
         };
 
+        // Writes the queue until the terminal takes no more. Without the lock, so from a copy: `Write` appends meanwhile and may move `_input`
         const auto writeMaster = [&]() {
-            LockGuard lock(_mutex);
-            while (_inputOffset < _input.size()) {
-                const size_t count = std::min(_input.size() - _inputOffset, kWriteChunkBytes);
-                const ssize_t written = ::write(_master, _input.data() + _inputOffset, count);
-                if (written > 0) {
-                    _inputOffset += static_cast<size_t>(written);
-                } else if (written < 0 && errno == EINTR) {
+            for (;;) {
+                size_t count = 0;
+                {
+                    LockGuard lock(_mutex);
+                    count = std::min(_input.size() - _inputOffset, kWriteChunkBytes);
+                    std::memcpy(chunk, _input.data() + _inputOffset, count);
+                }
+                if (count == 0) {
+                    break;
+                }
+                const ssize_t written = ::write(_master, chunk, count);
+                if (written < 0 && errno == EINTR) {
                     continue;
-                } else {
-                    if (written < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+                }
+                // Read before the lock is taken, which may change `errno`
+                const bool gone = written < 0 && errno != EAGAIN && errno != EWOULDBLOCK;
+                {
+                    LockGuard lock(_mutex);
+                    if (written > 0) {
+                        _inputOffset += static_cast<size_t>(written);
+                    } else if (gone) {
                         // The terminal is gone: what is left can never be read
                         _inputOffset = _input.size();
                     }
+                    if (_inputOffset == _input.size()) {
+                        _input.clear();
+                        _inputOffset = 0;
+                    }
+                }
+                if (written <= 0) {
                     break;
                 }
-            }
-            if (_inputOffset == _input.size()) {
-                _input.clear();
-                _inputOffset = 0;
             }
         };
 

@@ -60,7 +60,8 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 ## PtyProcess
 
 - **Why not `ChildProcess`** (`BECore/Utils`): that is two pipes and no standard input; a PTY gives the program a controlling terminal and a window size.
-- **The main thread never waits:** one thread per process reads and writes the master, and the output buffer is bounded, so a program nobody drains blocks.
+- **The main thread never waits:** one thread per process reads and writes the master, and the output buffer is bounded, so a program nobody drains blocks. The thread writes to the master outside the lock, from a copy, so `Write` does not wait for the terminal.
+- **The input bound** holds what the terminal has not taken, not what the program has not read: in line mode the terminal drops unread input past its line limit instead of pushing back, so a test of the bound puts the terminal in non-canonical mode first.
 - **Exit.** The thread polls `waitpid(WNOHANG)`, because a grandchild may keep the terminal open after the program has ended.
 - **After the fork.** The child of a threaded process may call only async-signal-safe functions, so everything is made before the fork and the child only calls `chdir`, `sigaction`, `close`, `execve` and `_exit(127)`; signals are blocked across the fork and the child resets the handlers it copied (SDL ignores `SIGPIPE`). `TERM` and `COLORTERM` are the caller's `environment`.
 - **Platforms.** Only macOS and Linux can start one (`forkpty`); elsewhere `Start` is an error.
