@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/SceneDepth.h>
 #include <BECore/Renderer/Render3D/ShadowCascades.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <bit>
@@ -1034,7 +1035,8 @@ namespace BECore {
         drawBillboardsUpTo(billboards.count);
         gpu.EndPass();
         if (tonemapped) {
-            _post.Resolve(gpu, base);
+            const SceneDepth depth{_depth.Get(), scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height};
+            _post.Resolve(gpu, base, &depth);
         }
         return {};
     }

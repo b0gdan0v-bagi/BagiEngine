@@ -51,6 +51,17 @@ namespace BECore {
         Array<float, 3> padding{};
     };
 
+    /// What a shader needs to read a depth texture: the struct of that name of `config/shaders/SceneDepth.slangh`, for a Frame block to hold, and
+    /// the whole Frame block of the depth views (`SceneDepthView`, `SceneNormalView`)
+    struct SceneDepthConstants {
+        float nearPlane = 0.0f;    ///< of the camera that wrote the depth, as SceneDepth has it
+        float farPlane = 1.0f;     ///< the same
+        float tanHalfFovY = 1.0f;  ///< the same
+        float aspect = 1.0f;       ///< the same
+        Vec2 texelSize;            ///< one texel of the depth texture in UV
+        Array<float, 2> padding{};
+    };
+
     /// ConstantsSlot::Frame of the pipeline `BloomThreshold`: one row, as a Frame block is a multiple of 16 bytes
     struct BloomThresholdConstants {
         Vec2 texelSize;          ///< one texel of the source (the HDR target) in UV

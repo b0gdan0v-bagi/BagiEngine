@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Renderer/Render3D/SceneDepth.h>
 
 namespace BECore {
 
@@ -13,11 +14,42 @@ namespace BECore {
             return static_cast<size_t>(tonemap) - static_cast<size_t>(Tonemap::Aces);
         }
 
+        size_t ViewIndex(PostView view) {
+            return static_cast<size_t>(view) - static_cast<size_t>(PostView::Depth);
+        }
+
     }  // namespace
 
     PipelineDesc PostChain::MakeTonemapPipelineDesc(Tonemap tonemap) {
         return MakeFullScreenPipelineDesc(tonemap == Tonemap::Agx ? PoolString(ShaderIds::tonemapAgx) : PoolString(ShaderIds::tonemapAces), sizeof(TonemapConstants), ColorFormat::Output,
                                           BlendMode::Alpha);
+    }
+
+    PipelineDesc PostChain::MakeViewPipelineDesc(PostView view) {
+        return MakeFullScreenPipelineDesc(view == PostView::Normals ? PoolString(ShaderIds::sceneNormalView) : PoolString(ShaderIds::sceneDepthView), sizeof(SceneDepthConstants), ColorFormat::Output,
+                                          BlendMode::Alpha);
+    }
+
+    void PostChain::PrepareView(IGpuDevice& device, PostView view) {
+        _view = PostView::Picture;
+        if (view == PostView::Picture) {
+            _viewFailureReported = false;
+            return;
+        }
+        IntrusivePtr<IGpuPipeline>& pipeline = _viewPipelines[ViewIndex(view)];
+        if (!pipeline) {
+            std::expected<IntrusivePtr<IGpuPipeline>, String> made = device.CreatePipeline(MakeViewPipelineDesc(view));
+            if (!made) {
+                if (!_viewFailureReported) {
+                    _viewFailureReported = true;
+                    LOG_WARNING("PostChain: the view {} is not drawn, the picture is: {}", EnumUtils<PostView>::ToString(view), made.error());
+                }
+                return;
+            }
+            pipeline = std::move(*made);
+        }
+        _viewFailureReported = false;
+        _view = view;
     }
 
     void PostChain::PrepareBloom(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const BloomSettings& settings) {
@@ -89,12 +121,35 @@ namespace BECore {
         }
         _tonemap = settings.tonemap;
         _exposure = settings.exposure;
-        PrepareBloom(renderer, device, width, height, settings.bloom);
-        PrepareLdr(renderer, device, width, height, settings.ldr);
+        PrepareView(device, settings.view);
+        const PostSettings off;  // a view replaces the picture, so no step of it is made
+        const PostSettings& steps = _view == PostView::Picture ? settings : off;
+        PrepareBloom(renderer, device, width, height, steps.bloom);
+        PrepareLdr(renderer, device, width, height, steps.ldr);
         return {};
     }
 
-    void PostChain::Resolve(IGpuDevice& device, const PassDesc& outputPass) {
+    void PostChain::DrawView(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth& depth) {
+        IGpuPipeline& pipeline = *_viewPipelines[ViewIndex(_view)];
+        PassDesc pass;
+        pass.target = outputPass.target;
+        pass.colorLoadOp = PassLoadOp::Clear;
+        pass.clearColor = outputPass.clearColor;
+        pass.debugName = pipeline.GetDesc().shader;
+        device.BeginPass(pass);
+        device.SetPipeline(pipeline);
+        device.SetDepthTexture(0, *depth.texture);
+        const Vec2 texelSize{1.0f / static_cast<float>(depth.texture->GetWidth()), 1.0f / static_cast<float>(depth.texture->GetHeight())};
+        SetFrameConstants(device, SceneDepthConstants{depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, texelSize, {}});
+        DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
+        device.EndPass();
+    }
+
+    void PostChain::Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth) {
+        if (_view != PostView::Picture && depth != nullptr) {
+            DrawView(device, outputPass, *depth);
+            return;
+        }
         if (_bloomActive) {
             _bloom.Record(device, *_target);
         }
@@ -115,11 +170,17 @@ namespace BECore {
         for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
             RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
         }
+        for (IntrusivePtr<IGpuPipeline>& pipeline : _viewPipelines) {
+            RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
+        }
     }
 
     void PostChain::Reset() {
         _target = {};
         _pipelines = {};
+        _viewPipelines = {};
+        _view = PostView::Picture;
+        _viewFailureReported = false;
         _bloom.Reset();
         _bloomActive = false;
         _bloomFailureReported = false;
