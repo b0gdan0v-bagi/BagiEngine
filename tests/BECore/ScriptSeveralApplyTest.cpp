@@ -24,6 +24,7 @@
 #include <EASTL/sort.h>
 #include <LuauHost/ScriptComponent.h>
 #include <gtest/gtest.h>
+#include <initializer_list>
 
 namespace BECore::Tests {
 
@@ -45,16 +46,16 @@ namespace BECore::Tests {
             void SetUp() override {
                 _folder = TestTempDirectory("BagiEngineScriptSeveralApplyTest");
                 RemoveDirectory(_folder);
-                String components = R"(<component type="TransformComponent"/>)";
-                constexpr const char* kScripts[] = {"a", "b", "c"};
-                for (size_t i = 0; i < eastl::size(kScripts); ++i) {
-                    components +=
-                        Format(R"(<component type="ScriptComponent" script="scripts/{}.luau"><values><item name="speed" type="number" value="{}"/></values></component>)", kScripts[i], i + 1);
-                }
-                WriteFile(NodeFile(), Format(R"(<node name="Actor" contentVersion="{}"><components>{}</components></node>)", kContentVersion, components));
+                WriteActor({"a", "b", "c"});
                 _fileSystem.AddContentRoot(_folder / "root");
                 _fileSystem.Initialize();
                 ASSERT_TRUE(_config.LoadFromString(kSceneConfig));
+                ASSERT_NO_FATAL_FAILURE(LoadScene());
+                _nodes = MakeUnique<NodeFileDocumentSource>(_fileSystem, []() -> ConfigManager* { return nullptr; }, [this]() -> Scene* { return _scene; });
+                _handle = _documents.Add(*_nodes);
+            }
+
+            void LoadScene() {
                 const NodeFileLoader loader = _images.MakeLoader();
                 _manager = LoadSceneManager(_config.GetRoot(), loader);
                 _manager->Initialize();
@@ -64,8 +65,25 @@ namespace BECore::Tests {
                 CoreManager::GetSceneEditHistory().Clear();
                 CoreManager::GetPlaySession().Reset();
                 CoreManager::GetPlaySession().BeginEditing();
-                _nodes = MakeUnique<NodeFileDocumentSource>(_fileSystem, []() -> ConfigManager* { return nullptr; }, [this]() -> Scene* { return _scene; });
-                _handle = _documents.Add(*_nodes);
+            }
+
+            /// The node file with these scripts, in this order; the speed of each is its place, from 1
+            void WriteActor(std::initializer_list<const char*> scripts) const {
+                String components = R"(<component type="TransformComponent"/>)";
+                size_t place = 0;
+                for (const char* script : scripts) {
+                    components += Format(R"(<component type="ScriptComponent" script="scripts/{}.luau"><values><item name="speed" type="number" value="{}"/></values></component>)", script, ++place);
+                }
+                WriteFile(NodeFile(), Format(R"(<node name="Actor" contentVersion="{}"><components>{}</components></node>)", kContentVersion, components));
+            }
+
+            /// Starts the scene again over a node file of @p scripts
+            void ReloadWith(std::initializer_list<const char*> scripts) {
+                WriteActor(scripts);
+                Vector<NodeFileImages::Change> changes;
+                _images.CollectChanges(changes);
+                _images.Take(eastl::move(changes));
+                LoadScene();
             }
 
             void TearDown() override {
@@ -311,6 +329,38 @@ namespace BECore::Tests {
         EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
         EXPECT_EQ(InFile(), Live("One"));
         EXPECT_EQ(Live("Two"), Live("One"));
+        EXPECT_TRUE(Labels("One").empty());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AMoveAcrossTwoScriptsOfOneFileIsAppliedWhole) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_TRUE(History().MoveComponent(*_scene, Node("One"), Script("One", "c"), 1));
+        ASSERT_EQ(Live("One"), (Scripts{"c=4", "a=1", "b=2", "b=3"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), Live("One"));
+        EXPECT_EQ(Live("Two"), Live("One"));
+        EXPECT_TRUE(Labels("One").empty());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, TwoScriptsOfOneFileGivenAnotherInOneEditAreAppliedWhole) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ScriptComponent& first = static_cast<ScriptComponent&>(*Node("One").GetComponents()[2]);
+        ScriptComponent& second = static_cast<ScriptComponent&>(*Node("One").GetComponents()[3]);
+        SceneEditCapture capture;
+        IComponent* const components[] = {&first, &second};
+        History().BeginEdit(*_scene, capture, components);
+        first._script = "scripts/d.luau";
+        second._script = "scripts/d.luau";
+        ASSERT_TRUE(History().CommitEdit(*_scene, capture, "Edit"));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "d=2", "d=3", "c=4"}));
+        EXPECT_EQ(Live("Two"), InFile());
         EXPECT_TRUE(Labels("One").empty());
     }
 

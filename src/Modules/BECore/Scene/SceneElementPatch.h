@@ -44,7 +44,8 @@ namespace BECore {
      *   changes and is both patched and written whole (by the file or a normal form); in a `<component>` all patches into a field, and on a
      *   reference all patches under one first step (`children[Name]`), when the file holds no patch for one that changed.
      *
-     * Pure pugixml, but that the component factory says which types allow several: no scene, no file. The result is not checked here: the caller that must not lose data compares its normal form with @p current.
+     * Pure pugixml, but that the component factory says which types allow several: no scene, no file. The result is not checked here: the caller that must
+     * not lose data compares its normal form with @p current.
      *
      * @param target The `<scene>` element of the file
      * @param current The normal form of the current scene

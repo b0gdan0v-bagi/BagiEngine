@@ -105,9 +105,9 @@ namespace BECore {
                 eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), [type](const IntrusivePtr<IComponent>& component) { return component->GetTypeMeta().typeName == type; }));
         }
 
-        /// The record of the removal of a component of a class that allows several, the one of @p identity
-        EditKey RemovalKey(const EditJournal& journal, uint64_t node, StringView type, PoolString identity) {
-            return EditKey::OfComponentRemoved(node, type, identity, journal.RemovalOrdinal(node, type, identity));
+        /// The record of the removal of a component of a class that allows several, the one of @p identity; @p pending as EditJournal::RemovalOrdinal() takes it
+        EditKey RemovalKey(const EditJournal& journal, const Vector<EditKey>& pending, uint64_t node, StringView type, PoolString identity) {
+            return EditKey::OfComponentRemoved(node, type, identity, journal.RemovalOrdinal(node, type, identity, pending));
         }
 
         /// The identity in @p text, the saved form of the field that holds it
@@ -126,7 +126,7 @@ namespace BECore {
             for (const EditedField& field : edit.fields) {
                 // Another identity is another component to the node file: the old one left, this one came
                 if (component.AllowsSeveral() && !field.element && field.part.empty() && StringView(field.field->name) == kSeveralIdentityAttribute) {
-                    keys.push_back(RemovalKey(journal, node.GetRuntimeId(), type, IdentityInText({field.before.data(), field.before.size()})));
+                    keys.push_back(RemovalKey(journal, keys, node.GetRuntimeId(), type, IdentityInText({field.before.data(), field.before.size()})));
                     keys.push_back(EditKey::OfComponent(node.GetRuntimeId(), type, ordinal));
                 }
                 EditKey key{node.GetRuntimeId(), type, ordinal, {}, field.part, field.field->name};
@@ -438,7 +438,7 @@ namespace BECore {
                 return at < ordinal ? at : at - 1;
             });
         }
-        JournalInto(step, {identity ? RemovalKey(_journal, node.GetRuntimeId(), type, *identity) : EditKey::OfComponent(node.GetRuntimeId(), type, ordinal)});
+        JournalInto(step, {identity ? RemovalKey(_journal, {}, node.GetRuntimeId(), type, *identity) : EditKey::OfComponent(node.GetRuntimeId(), type, ordinal)});
         PushStep(eastl::move(step));
         return true;
     }
@@ -476,7 +476,7 @@ namespace BECore {
                     continue;
                 }
                 if (at >= eastl::min(from, to) && at <= eastl::max(from, to)) {
-                    keys.push_back(RemovalKey(_journal, node.GetRuntimeId(), type, SeveralIdentityOf(*other)));
+                    keys.push_back(RemovalKey(_journal, keys, node.GetRuntimeId(), type, SeveralIdentityOf(*other)));
                     keys.push_back(EditKey::OfComponent(node.GetRuntimeId(), type, at));
                 }
                 ++at;

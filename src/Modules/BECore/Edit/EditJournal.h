@@ -98,8 +98,9 @@ namespace BECore {
          */
         void Renumber(uint64_t node, StringView type, FunctionRef<Optional<uint32_t>(uint32_t)> renumber, Vector<EditKey>& taken, Vector<EditKey>& added);
 
-        /// The ordinal of the next removal record of a component of @p type and @p identity on @p node
-        [[nodiscard]] uint32_t RemovalOrdinal(uint64_t node, StringView type, PoolString identity) const;
+        /// The ordinal of the next removal record of a component of @p type and @p identity on @p node, past those held here and those of @p pending, which are yet
+        /// to be added: two of one identity that leave in one step are two records
+        [[nodiscard]] uint32_t RemovalOrdinal(uint64_t node, StringView type, PoolString identity, const Vector<EditKey>& pending) const;
 
         /// Moves whenever the set changes, for a reader that keeps what it made of Has()
         [[nodiscard]] uint64_t GetVersion() const {

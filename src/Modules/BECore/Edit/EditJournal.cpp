@@ -96,12 +96,12 @@ namespace BECore {
         _version += taken.empty() && added.empty() ? 0u : 1u;
     }
 
-    uint32_t EditJournal::RemovalOrdinal(uint64_t node, StringView type, PoolString identity) const {
-        uint32_t ordinal = 0;
-        while (Has(EditKey::OfComponentRemoved(node, type, identity, ordinal))) {
-            ++ordinal;
+    uint32_t EditJournal::RemovalOrdinal(uint64_t node, StringView type, PoolString identity, const Vector<EditKey>& pending) const {
+        EditKey key = EditKey::OfComponentRemoved(node, type, identity, 0);
+        while (Has(key) || eastl::find(pending.begin(), pending.end(), key) != pending.end()) {
+            ++key.componentOrdinal;
         }
-        return ordinal;
+        return key.componentOrdinal;
     }
 
     bool EditJournalCommand::Absorb(IEditCommand& newer) {
