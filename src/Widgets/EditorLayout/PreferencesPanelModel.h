@@ -22,9 +22,9 @@ namespace BECore {
     struct PreferencesPanelView {
         BE_CLASS(PreferencesPanelView)
 
-        BE_REFLECT_FIELD float fontScale = 1.0f;
+        BE_REFLECT_FIELD float fontScale = kDefaultFontScale;
         BE_REFLECT_FIELD bool viewportGrid = false;
-        BE_REFLECT_FIELD int32_t viewportGridStep = 32;
+        BE_REFLECT_FIELD int32_t viewportGridStep = kDefaultViewportGridStep;
         BE_REFLECT_FIELD String externalEditor;
         /// The choice of the layout of the editor's windows; the combo writes it and the model saves it at once
         BE_REFLECT_FIELD EditorLayoutChoice layout = EditorLayoutChoice::Auto;
@@ -101,9 +101,9 @@ namespace BECore {
     private:
         /// The fields of the view as they were last read from or given to the settings
         struct Applied {
-            float fontScale = 1.0f;
+            float fontScale = kDefaultFontScale;
             bool viewportGrid = false;
-            int32_t viewportGridStep = 32;
+            int32_t viewportGridStep = kDefaultViewportGridStep;
             String externalEditor;
             EditorLayoutChoice layout = EditorLayoutChoice::Auto;
             bool autostartMcp = false;

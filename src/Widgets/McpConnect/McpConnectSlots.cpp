@@ -1,5 +1,6 @@
 #include "McpConnectSlots.h"
 
+#include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -7,7 +8,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kSlotName = "mcpConnectFocus";
-        constexpr const char* kConsoleWindow = "Console###Console";
 
     }  // namespace
 
@@ -15,7 +15,7 @@ namespace BECore {
         _slot = PanelSlots::GetInstance().Register(kSlotName, [this] {
             if (_focusConsole) {
                 _focusConsole = false;
-                ImGui::SetWindowFocus(kConsoleWindow);
+                ImGui::SetWindowFocus(EditorPanelIds::kConsoleWindow);
             }
         });
     }

@@ -26,6 +26,9 @@ namespace BECore {
         inline constexpr auto kShaders = "Shaders"_intern;
         inline constexpr auto kMcpConnect = "McpConnect"_intern;
         inline constexpr auto kTodo = "Todo"_intern;
+
+        /// The ImGui name of the Console's window, by which another window docks beside it
+        inline constexpr const char* kConsoleWindow = "Console###Console";
     }  // namespace EditorPanelIds
 
 }  // namespace BECore

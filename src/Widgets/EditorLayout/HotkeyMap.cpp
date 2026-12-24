@@ -14,12 +14,6 @@ namespace BECore {
 
         constexpr ImGuiKey kBrowserKeptKeys[] = {ImGuiKey_W, ImGuiKey_T, ImGuiKey_N, ImGuiKey_Q};
 
-        /// One counter for every map, so a map that is replaced by a fresh one never repeats a revision the cache of a chord text has seen
-        uint64_t NextRevision() {
-            static uint64_t counter = 0;
-            return ++counter;
-        }
-
         AssignResult Refused(AssignRefusal refusal) {
             AssignResult result;
             result.status = AssignStatus::NotAllowed;
@@ -41,10 +35,17 @@ namespace BECore {
         return ctrl && std::ranges::find(kBrowserKeptKeys, chord.key) != std::end(kBrowserKeptKeys);
     }
 
-    HotkeyMap::HotkeyMap() : _revision(NextRevision()) {
+    HotkeyMap::HotkeyMap() {
         for (const EditorCommand& command : GetEditorCommands()) {
             _bindings.push_back({command.id, command.defaultChord});
         }
+    }
+
+    HotkeyMap& HotkeyMap::operator=(const HotkeyMap& other) {
+        const uint64_t revision = eastl::max(_revision, other._revision) + 1;
+        _bindings = other._bindings;
+        _revision = revision;
+        return *this;
     }
 
     HotkeyMap::Binding* HotkeyMap::FindBinding(PoolString commandId) {
@@ -117,7 +118,7 @@ namespace BECore {
             }
         }
         binding->chord = chord;
-        _revision = NextRevision();
+        ++_revision;
         return {};
     }
 
@@ -136,7 +137,7 @@ namespace BECore {
             return false;
         }
         binding->chord.reset();
-        _revision = NextRevision();
+        ++_revision;
         return true;
     }
 
@@ -151,7 +152,7 @@ namespace BECore {
         }
         if (!command->defaultChord) {
             binding->chord.reset();
-            _revision = NextRevision();
+            ++_revision;
             return {};
         }
         return Place(commandId, *command->defaultChord, false);
@@ -162,7 +163,7 @@ namespace BECore {
             const EditorCommand* command = FindEditorCommand(binding.id);
             binding.chord = command != nullptr ? command->defaultChord : std::nullopt;
         }
-        _revision = NextRevision();
+        ++_revision;
     }
 
 }  // namespace BECore

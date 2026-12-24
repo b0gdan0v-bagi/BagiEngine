@@ -70,14 +70,14 @@ namespace BECore {
     /// Every `BE_EDITOR_COMMAND` of `EditorCommandIds`, in declaration order. Defined by the generator in `Generated/EditorCommands.gen.hpp`
     [[nodiscard]] Span<const GeneratedEditorCommand> GetGeneratedEditorCommands();
 
-    /// Ids of the commands (a panel compares the id of an event with the ones it owns). Each is declared with `BE_EDITOR_COMMAND(kName, "id", CATEGORY = X)`:
-    /// the generator gathers the category from the marker, so a constant declared any other way has none (check_editor_commands.py)
     /// What `project.new.create` does with the project for an agent: `here` replaces this editor by one on it, `only` makes it and opens nothing
     namespace ProjectCreateArgs {
         inline constexpr StringView kHere = "here";
         inline constexpr StringView kOnly = "only";
     }  // namespace ProjectCreateArgs
 
+    /// Ids of the commands (a panel compares the id of an event with the ones it owns). Each is declared with `BE_EDITOR_COMMAND(kName, "id", CATEGORY = X)`:
+    /// the generator gathers the category from the marker, so a constant declared any other way has none (check_editor_commands.py)
     namespace EditorCommandIds {
         BE_EDITOR_COMMAND(kFileQuit, "file.quit", CATEGORY = File);
         /// Starts the editor again, with the same project; EditorLayoutWidget runs it and the application does it (ApplicationEvents::EndEditorRequestEvent).

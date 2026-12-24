@@ -17,6 +17,27 @@ namespace BECore {
         constexpr StringView kAssetsSlotName = "profilerAssets";
         constexpr StringView kZoneAllocsSlotName = "profilerZoneAllocs";
 
+        /// The budget the view's combo (and its custom field) says, in ms
+        double BudgetMs(const ProfilerPanelView& view) {
+            switch (static_cast<ProfilerBudget>(view.budget)) {
+                case ProfilerBudget::Fps60:
+                    return kFrameBudgetMs;
+                case ProfilerBudget::Fps30:
+                    return ProfilerFramePlot::kBudget30Ms;
+                case ProfilerBudget::Custom:
+                    break;
+            }
+            return static_cast<double>(view.customBudgetMs);
+        }
+
+        ProfilerFramePlot::Settings PlotSettingsOf(const ProfilerPanelView& view) {
+            ProfilerFramePlot::Settings settings;
+            settings.budgetMs = BudgetMs(view);
+            settings.barMode = static_cast<ProfilerBarMode>(view.barMode);
+            settings.workOnly = view.workOnly;
+            return settings;
+        }
+
     }  // namespace
 
     void ProfilerSlots::Register() {

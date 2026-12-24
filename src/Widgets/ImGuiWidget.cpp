@@ -50,9 +50,7 @@ namespace BECore {
             if (migrated == *text) {
                 return;
             }
-            // NewFrame loads the file itself only while SettingsLoaded is false, and asserts if settings were loaded by hand without the flag
             ImGui::LoadIniSettingsFromMemory(migrated.c_str(), migrated.size());
-            ImGui::GetCurrentContext()->SettingsLoaded = true;
         }
 
     }  // namespace

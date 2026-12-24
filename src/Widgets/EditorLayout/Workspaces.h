@@ -91,6 +91,8 @@ namespace BECore {
         /// The stored state of the active workspace, made empty when there is none
         [[nodiscard]] WorkspaceState& ActiveState();
         [[nodiscard]] WorkspaceState Answer(WorkspaceId workspace) const;
+        /// Lists in @p state as open the documents' panels an engine workspace has nothing stored for; does nothing for an app's workspace
+        void OpenUnlistedDocumentPanels(WorkspaceId workspace, WorkspaceState& state) const;
 
         Path _directory;
         WorkspaceCatalog _catalog;
