@@ -246,6 +246,7 @@ namespace BECore {
         std::expected<Optional<uint64_t>, ScriptError> FindNode(uint32_t instance, Optional<StringView> path) override;
         std::expected<Optional<uint64_t>, ScriptError> FindBelow(SceneNode& from, StringView path) override;
         uint64_t HandOut(SceneNode& node) override;
+        void HandOutById(uint32_t instance, uint64_t node) override;
         SceneNode* ResolveNode(uint64_t node) override;
         std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) override;
         std::expected<int, ScriptError> CallScript(uint64_t node, StringView method, LuauArguments arguments) override;

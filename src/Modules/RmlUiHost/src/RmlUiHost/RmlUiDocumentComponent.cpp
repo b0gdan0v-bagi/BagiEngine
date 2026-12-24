@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIVars.h>
@@ -289,8 +290,9 @@ namespace BECore {
         }
         auto actions = std::move(_listener.pending);
         _listener.pending.clear();
+        const NodeId node = TryGetNode() ? TryGetNode()->GetNodeId() : NodeId{};  // taken before a handler destroys this component
         for (const PoolString action : actions) {
-            InputEvents::ActionEvent::Emit(action);
+            InputEvents::ActionEvent::Emit(action, PoolString{}, node);
         }
     }
 

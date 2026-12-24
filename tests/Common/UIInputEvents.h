@@ -50,12 +50,13 @@ namespace BECore::Tests {
         CoreManager::GetUIInput().DispatchMouseButtonDown(Button(x, y, true));
     }
 
-    /// Every `InputEvents::ActionEvent` emitted while it is alive, with its value, in order
+    /// Every `InputEvents::ActionEvent` emitted while it is alive, with its value and node, in order
     class ActionLog : public SubscriptionHolder {
     public:
         struct Entry {
             PoolString action;
             PoolString value;
+            NodeId node;
         };
 
         ActionLog() {
@@ -90,6 +91,11 @@ namespace BECore::Tests {
             return _entries.empty() ? PoolString{} : _entries.back().value;
         }
 
+        /// The node of the last action, none when there was none
+        [[nodiscard]] NodeId LastNode() const {
+            return _entries.empty() ? NodeId{} : _entries.back().node;
+        }
+
         /// The values of @p action, in order, joined with spaces
         [[nodiscard]] String Values(StringView action) const {
             String joined;
@@ -111,7 +117,7 @@ namespace BECore::Tests {
 
     private:
         void OnAction(const InputEvents::ActionEvent& event) {
-            _entries.push_back({event.action, event.value});
+            _entries.push_back({event.action, event.value, event.node});
         }
 
         Vector<Entry> _entries;

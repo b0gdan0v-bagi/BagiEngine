@@ -104,7 +104,7 @@ namespace BECore {
         // Last, and from a copy: the handler may destroy the canvas
         const PoolString action = renameAction;
         if (!action.Empty()) {
-            InputEvents::ActionEvent::Emit(action, node);
+            InputEvents::ActionEvent::Emit(action, node, canvasNode);
         }
     }
 
@@ -181,7 +181,7 @@ namespace BECore {
         }
         // Last, and from copies: the handler may destroy the canvas
         const PoolString action = selectAction;
-        InputEvents::ActionEvent::Emit(action, value);
+        InputEvents::ActionEvent::Emit(action, value, canvasNode);
         return value;
     }
 

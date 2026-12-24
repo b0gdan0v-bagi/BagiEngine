@@ -11,7 +11,7 @@ namespace BECore {
         if (owner.IsDisabled() || action.Empty()) {
             return;
         }
-        InputEvents::ActionEvent::Emit(action, value);
+        InputEvents::ActionEvent::Emit(action, value, owner.canvasNode);
     }
 
     bool UIInputClicker::MakesInteractive() const {

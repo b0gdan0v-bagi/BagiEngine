@@ -285,6 +285,30 @@ end)");
         EXPECT_EQ(TakeNotes(), "7,0,0 100,50,0 100,70,0 100,80,0 nil nil 0,0,-5 bad_arguments");
     }
 
+    TEST_F(ScriptNodeTest, TheNodeOfAnActionIsANodeValueAndNoneIsNil) {
+        WriteNodeScript("action.luau", R"(
+function S:start() self:on("ActionEvent", self.heard) end
+function S:heard(event)
+    local node = event.node
+    if node == nil then self:note(event.action .. " nil") return end
+    self:note(event.action .. " " .. tostring(node == self:node()) .. " " .. tostring(node == self:node("Target")) .. " " .. tostring(node:exists()))
+end)");
+        Load(Format("{}{}", ScriptNode("Actor", "action.luau"), kTarget));
+        Frame();
+        const NodeId target = Node("Target").GetNodeId();
+
+        // No script has a value of the target yet: the event makes it
+        InputEvents::ActionEvent::Emit("target"_intern, PoolString{}, target);
+        InputEvents::ActionEvent::Emit("own"_intern, PoolString{}, Node("Actor").GetNodeId());
+        InputEvents::ActionEvent::Emit("key"_intern);
+        Require(_manager->GetSceneByName("Main"_intern)).RemoveNodeLater(Node("Target"));
+        Frame();
+        InputEvents::ActionEvent::Emit("gone"_intern, PoolString{}, target);
+
+        EXPECT_EQ(Script("Actor")._error, "");
+        EXPECT_EQ(TakeNotes(), "target false true true own true false true key nil gone false false false");
+    }
+
     TEST_F(ScriptNodeTest, ASteadyFrameThatReadsNodeValuesAllocatesNothing) {
         WriteNodeScript("steady.luau", R"(
 function S:update()

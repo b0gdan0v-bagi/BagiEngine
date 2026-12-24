@@ -26,7 +26,8 @@ namespace BECore {
             using ISerializer::Write;
             using ISerializer::WriteAttribute;
 
-            TableSerializer(lua_State* state, const TypeInfo& type, const TypeRegistry& registry) : _state(state), _root(type), _registry(registry) {}
+            TableSerializer(lua_State* state, const TypeInfo& type, const TypeRegistry& registry, FunctionRef<void(uint64_t)> pushNode)
+                : _state(state), _root(type), _registry(registry), _pushNode(pushNode) {}
 
             bool BeginObject(StringView name) override {
                 return Open(name, FieldType(name));
@@ -99,7 +100,12 @@ namespace BECore {
                 SetNumber(name, static_cast<double>(value));
             }
             void Write(StringView name, uint64_t value) override {
-                SetNumber(name, static_cast<double>(value));
+                if (const TypeDesc* const type = FieldType(name); type == nullptr || !type->nodeId) {
+                    SetNumber(name, static_cast<double>(value));
+                } else if (value != 0) {
+                    _pushNode(value);
+                    Set(name);
+                }
             }
             void Write(StringView name, float value) override {
                 SetNumber(name, value);
@@ -259,16 +265,17 @@ namespace BECore {
             lua_State* _state;
             const TypeInfo& _root;
             const TypeRegistry& _registry;
+            FunctionRef<void(uint64_t)> _pushNode;
             /// The scopes under the root's, innermost last
             FixedVector<Scope, kMaxDepth> _scopes;
         };
 
     }  // namespace
 
-    void PushLuauTable(lua_State* state, const TypeInfo& type, const void* object, const TypeRegistry& registry) {
+    void PushLuauTable(lua_State* state, const TypeInfo& type, const void* object, const TypeRegistry& registry, FunctionRef<void(uint64_t)> pushNode) {
         lua_createtable(state, 0, 0);
         if (type.serialize != nullptr) {
-            TableSerializer serializer(state, type, registry);
+            TableSerializer serializer(state, type, registry, pushNode);
             type.serialize(object, serializer);
         }
     }

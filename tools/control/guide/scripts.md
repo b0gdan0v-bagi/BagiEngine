@@ -180,6 +180,14 @@ Nodes of one file share its name. When a contact action must say which one was h
 
 A button sends `ActionEvent`, and `event.action` is the action name the button was given (read it from the button's canvas with `scene_get`; do not guess it).
 
+`event.node` is the node that sent the action, so one script can tell which of several clickable nodes was pressed without a name for each: the clickable node, the collider's node for a contact action (`enterAction` and its kin), the board's node for a gesture, and for a button on a screen the node of its canvas. It is `nil` for a key, a binding and an action sent by a client.
+
+```lua
+function Door:onAction(event)
+    if event.node == self:node() then self:open() end
+end
+```
+
 A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe, only these actions and `BackEvent` ("Sound, themes, Back").
 
 ## Scripts that talk

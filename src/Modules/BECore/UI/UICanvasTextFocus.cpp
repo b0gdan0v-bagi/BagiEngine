@@ -174,10 +174,11 @@ namespace BECore {
         const IntrusivePtr<UITreeView> tree = submit ? std::exchange(_tree, {}) : IntrusivePtr<UITreeView>{};
         const PoolString node = _renamed;
         const String name = tree ? String(field->GetValue()) : String();
+        const NodeId canvasNode = _element->canvasNode;
         TextInput().Blur();
         // Last, and from copies: a handler may switch the scene and destroy this canvas
         if (!action.Empty()) {
-            InputEvents::ActionEvent::Emit(action);
+            InputEvents::ActionEvent::Emit(action, PoolString{}, canvasNode);
         }
         if (tree) {
             tree->CommitRename(node, StringView(name), {});

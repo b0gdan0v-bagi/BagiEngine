@@ -6,6 +6,7 @@
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/Printers.h>
+#include <Common/UIInputEvents.h>
 #include <Events/InputEvents.h>
 #include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/PhysicsContacts.h>
@@ -117,6 +118,20 @@ namespace BECore::Tests {
         ContactEventSpy events;
         EXPECT_EQ(StepToAction(), (Vector<String>{"In Cart", "Seen Zone"}));
         EXPECT_EQ(events.count, 0);
+    }
+
+    TEST_F(PhysicsContactActionTest, TheActionNamesTheNodeOfTheColliderAndItsValueTheOtherBody) {
+        constexpr StringView kCart = R"(<node name="Cart"><components><component type="TransformComponent" x="380" y="200"/><component type="RectComponent" width="40" height="40"/>
+            <component type="RigidBodyComponent" bodyType="Static"/></components><children><node name="Wheel"><components><component type="TransformComponent"/>
+            <component type="RectComponent" width="40" height="40"/><component type="SphereColliderComponent" enterAction="Seen"/></components></node></children></node>)";
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld, ZoneNode("Zone", 300.0f, R"(enterAction="In")"), kCart)));
+        ActionLog actions;
+
+        EXPECT_EQ(StepToAction(), (Vector<String>{"In Cart", "Seen Zone"}));
+
+        ASSERT_EQ(actions.Total(), 2u);
+        EXPECT_EQ(actions.All()[0].node, Node("Zone").GetNodeId());
+        EXPECT_EQ(actions.All()[1].node, Require(FindNodeBelow(Node("Cart"), "Wheel")).GetNodeId()) << "the collider's node, not its body's";
     }
 
     TEST_F(PhysicsContactActionTest, OnlyAHitNoSlowerThanTheMinimumSendsTheHitAction) {

@@ -60,7 +60,8 @@ function bagi.store.clear() end
 )";
         constexpr StringView kNodesHead = "\n### Scene nodes (`ScriptSelf` is the `self` of a script)\n\n";
         /// The annotations of the node calls, the same bytes `tools/schema/schema_to_luals.py` writes
-        constexpr StringView kNodeLibrary = R"(---A node of the scene, from `self:node`, `self:spawn`, `self:clone` or a `node` field. Once it is removed, only `exists` answers.
+        constexpr StringView kNodeLibrary =
+            R"(---A node of the scene, from `self:node`, `self:spawn`, `self:clone`, a `node` field or an event (`node` of ActionEvent). Once it is removed, only `exists` answers.
 ---@class ScriptNode
 ---@field name string # read-only
 ---@field layer integer

@@ -865,6 +865,16 @@ namespace BECore {
         lua_remove(state, -2);
     }
 
+    void LuauBinding::PushEventNode(lua_State* state, uint32_t instance, uint64_t node) {
+        ILuauNodeHost* const nodes = _instances != nullptr ? _instances->GetNodeHost() : nullptr;
+        if (nodes == nullptr) {
+            lua_pushnil(state);
+            return;
+        }
+        nodes->HandOutById(instance, node);
+        PushNode(state, node);
+    }
+
     int LuauBinding::PushFoundNode(lua_State* state, const std::expected<Optional<uint64_t>, ScriptError>& found) {
         if (!found) {
             return PushError(state, kRaise, found.error().code, found.error().message);

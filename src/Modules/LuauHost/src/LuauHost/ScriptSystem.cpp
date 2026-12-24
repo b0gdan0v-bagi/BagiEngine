@@ -239,7 +239,7 @@ namespace BECore {
     std::expected<void, String> ScriptInstance::CallWithEvent(const LuauRef& function, const EventView& event) {
         const ScriptHookScope scope(_class->ProfileOf(event.Type()));
         const ScriptCallScope running(*_runtime, *this);
-        return _runtime->GetVm().CallWithEvent(function, _self, event);
+        return _runtime->GetVm().CallWithEvent(function, _self, event, _id);
     }
 
     std::expected<void, String> ScriptInstance::CallListener(const LuauRef& function, LuauArguments arguments) {
@@ -500,6 +500,22 @@ namespace BECore {
 
     uint64_t ScriptRuntime::HandOut(SceneNode& node) {
         return _nodes.HandOut(node);
+    }
+
+    void ScriptRuntime::HandOutById(uint32_t instance, uint64_t node) {
+        // The walk of the tree is for a node no value was made of yet, and for one that left it
+        if (_nodes.Resolve(node) != nullptr) {
+            return;
+        }
+        const auto found = _instances.find(instance);
+        SceneNode* const owner = found != _instances.end() ? found->second->GetOwner().TryGetNode() : nullptr;
+        Scene* const scene = owner != nullptr ? owner->TryGetScene() : nullptr;
+        if (scene == nullptr) {
+            return;
+        }
+        if (SceneNode* const named = FindNodeByRuntimeId(scene->GetRootNode(), node)) {
+            (void)_nodes.HandOut(*named);
+        }
     }
 
     SceneNode* ScriptRuntime::ResolveNode(uint64_t node) {

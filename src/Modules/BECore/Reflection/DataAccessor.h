@@ -6,6 +6,7 @@
 #include <BECore/Reflection/FieldAttributes.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ISerializer.h>
+#include <BECore/Reflection/NodeId.h>
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/SerializationTraits.h>
 #include <BECore/Reflection/TextView.h>
@@ -614,6 +615,21 @@ namespace BECore {
 
             static bool Load(IDeserializer& d, PoolString& value, eastl::string_view key) {
                 return d.ReadAttribute(key, value);
+            }
+        };
+
+        // =================================================================
+        // NodeId: the number alone
+        // =================================================================
+
+        template <>
+        struct DataAccessor<NodeId> {
+            static void Save(ISerializer& s, const NodeId& value, StringView key) {
+                s.WriteAttribute(key, value.value);
+            }
+
+            static bool Load(IDeserializer& d, NodeId& value, StringView key) {
+                return d.ReadAttribute(key, value.value);
             }
         };
 

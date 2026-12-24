@@ -34,7 +34,7 @@ namespace BECore {
         if (owner.IsDisabled() || action.Empty()) {
             return;
         }
-        InputEvents::ActionEvent::Emit(action, IsOn() ? offValue : onValue);
+        InputEvents::ActionEvent::Emit(action, IsOn() ? offValue : onValue, owner.canvasNode);
     }
 
     bool UIToggleComponent::MakesInteractive() const {

@@ -46,6 +46,9 @@ namespace BECore {
         /// Pushes the node value of @p node, one and the same for one node as long as a script holds it
         void PushNode(lua_State* state, uint64_t node);
 
+        /// PushNode() of a node an event names to the instance @p instance, `nil` with no node host
+        void PushEventNode(lua_State* state, uint32_t instance, uint64_t node);
+
         [[nodiscard]] IScriptHost& Host() {
             return _host;
         }

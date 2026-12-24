@@ -86,7 +86,7 @@ namespace BECore {
         if (owner.IsDisabled() || sortKey.Empty() || _sortAction.Empty()) {
             return;
         }
-        InputEvents::ActionEvent::Emit(_sortAction, GetSort() == UITableSort::Ascending ? _descending : sortKey);
+        InputEvents::ActionEvent::Emit(_sortAction, GetSort() == UITableSort::Ascending ? _descending : sortKey, owner.canvasNode);
     }
 
     bool UITableColumnComponent::MakesInteractive() const {

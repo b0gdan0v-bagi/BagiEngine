@@ -309,7 +309,7 @@ namespace BECore::Tests {
                   "\n"
                   "### Scene nodes (`ScriptSelf` is the `self` of a script)\n"
                   "\n"
-                  "---A node of the scene, from `self:node`, `self:spawn`, `self:clone` or a `node` field. Once it is removed, only `exists` answers.\n"
+                  "---A node of the scene, from `self:node`, `self:spawn`, `self:clone`, a `node` field or an event (`node` of ActionEvent). Once it is removed, only `exists` answers.\n"
                   "---@class ScriptNode\n"
                   "---@field name string # read-only\n"
                   "---@field layer integer\n"

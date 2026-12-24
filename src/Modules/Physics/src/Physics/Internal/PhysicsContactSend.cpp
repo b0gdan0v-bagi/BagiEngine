@@ -50,7 +50,7 @@ namespace BECore {
             }
             const PoolString action = FindAction(*self.collider, kind, approachSpeed);
             if (!action.Empty()) {
-                InputEvents::ActionEvent::Emit(action, other.bodyNode->GetName());
+                InputEvents::ActionEvent::Emit(action, other.bodyNode->GetName(), self.collider->GetNode().GetNodeId());
             }
         }
 

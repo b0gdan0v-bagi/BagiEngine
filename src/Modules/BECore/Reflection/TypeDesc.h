@@ -5,6 +5,7 @@
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/DataAccessor.h>
 #include <BECore/Reflection/FieldTypeId.h>
+#include <BECore/Reflection/NodeId.h>
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TextView.h>
@@ -68,6 +69,8 @@ namespace BECore {
         ReferenceTarget referenceTarget = ReferenceTarget::None;
         /// A reference that a load does not check
         bool softReference = false;
+        /// UInt64: the value is a `NodeId`, read by offset as its number
+        bool nodeId = false;
         /// List: the element. Optional: the value. Map: the value. Pair: the second member. Value: the `T` of `Value<T>`.
         const TypeDesc* element = nullptr;
         /// Map: the key. Pair: the first member.
@@ -337,6 +340,10 @@ namespace BECore {
             TypeDesc desc;
             if constexpr (std::is_arithmetic_v<T>) {
                 desc.kind = ArithmeticKind<T>();
+            } else if constexpr (std::is_same_v<T, NodeId>) {
+                static_assert(std::is_standard_layout_v<T> && sizeof(T) == sizeof(uint64_t), "A UInt64-kind field is read by offset as its number");
+                desc.kind = TypeKind::UInt64;
+                desc.nodeId = true;
             } else if constexpr (IsTextType<T>) {
                 desc.kind = TypeKind::String;
                 desc.capacity = TextTraits<T>::kCapacity;

@@ -4,6 +4,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Reflection/NodeId.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
@@ -64,6 +65,11 @@ namespace BECore {
          */
         [[nodiscard]] uint64_t GetRuntimeId() const {
             return _runtimeId;
+        }
+
+        /// GetRuntimeId() as a field of an event holds it
+        [[nodiscard]] NodeId GetNodeId() const {
+            return {_runtimeId};
         }
 
         SceneNode* GetParent() const;

@@ -162,7 +162,7 @@ namespace BECore {
         _hasLastValue = true;
         _lastValue = value;
         _lastEmitted = PoolString::Intern(FormatValue(value));
-        InputEvents::ActionEvent::Emit(action, _lastEmitted);
+        InputEvents::ActionEvent::Emit(action, _lastEmitted, owner.canvasNode);
     }
 
     void UISliderComponent::OnRecycled(UIElement& /*owner*/) {
