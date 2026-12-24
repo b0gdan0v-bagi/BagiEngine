@@ -96,6 +96,17 @@ namespace BECore {
         /// The ranges the axes show now: the data of the series and the area of the grid in the store and the fixed ends, or what a person moved an axis to. Needs no draw
         [[nodiscard]] Ranges ResolveRanges() const;
 
+        /// The values the ends of the heat map's colour scale stand for now; empty without a grid, and while neither a set cell nor a fixed end gives one. Needs no draw
+        [[nodiscard]] Optional<UIChartMath::Range> ResolveScale() const;
+
+        /**
+         * @brief What the pointer is on, from the store as it is now on the plot of the last draw. The drawing asks it too, so what it answers is what a person sees.
+         * @param cell   the set cell of the heat map under the pointer, counted from 0 at the bottom left, before the series
+         * @param point  the point read of a drawn series, with its position in `series`
+         * @return the data under the pointer; empty, with no call made, when there is no pointer over the plot or `readout` is off
+         */
+        [[nodiscard]] Optional<UIChartPoint> ReadPointer(FunctionRef<void(UIChartHeatmap::Index, float)> cell, FunctionRef<void(size_t, const UIChartPoint&)> point) const;
+
         /// An axis holds a range a person zoomed or dragged it to
         [[nodiscard]] bool IsViewMoved() const {
             return _view.IsMoved();

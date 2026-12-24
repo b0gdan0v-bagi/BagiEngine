@@ -275,23 +275,55 @@ namespace BECore {
         return true;
     }
 
+    Optional<UIChartMath::Range> UIChartComponent::ResolveScale() const {
+        const UIChartGrid shown = ReadHeatmap();
+        return shown.columns > 0 ? UIChartHeatmap::ResolveScale(shown.cells, valueMin, valueMax) : Optional<UIChartMath::Range>();
+    }
+
+    Optional<UIChartPoint> UIChartComponent::ReadPointer(FunctionRef<void(UIChartHeatmap::Index, float)> cell, FunctionRef<void(size_t, const UIChartPoint&)> point) const {
+        const Optional<Vec2>& at = _readout.GetPointer();
+        if (!readout || !at || !IsOnPlot(*at)) {
+            return {};
+        }
+        const UIChartPoint under{_mapping.XAt(at->x), _mapping.YAt(at->y)};
+        const UIChartGrid shown = ReadHeatmap();
+        if (const Optional<UIChartHeatmap::Index> found = UIChartHeatmap::FindCell(shown, under.x, under.y)) {
+            const float value = shown.cells[size_t{found->row} * shown.columns + found->column];
+            if (std::isfinite(value)) {
+                cell(*found, value);
+            }
+        }
+        const UIChartData& data = CoreManager::GetUIChartData();
+        for (size_t i = 0; i < ShownSeries(); ++i) {
+            const UIChartSeries& entry = series[i];
+            if (LineWidth(entry.width) == 0.0f) {
+                continue;
+            }
+            const UIChartPoints points = data.Read(entry.data);
+            const Optional<size_t> found = entry.mode == UIChartMode::Points ? UIChartMath::FindNearest(points, _mapping, *at) : UIChartMath::FindNearestX(points, _mapping, at->x);
+            if (found) {
+                point(i, points[*found]);
+            }
+        }
+        return under;
+    }
+
     void UIChartComponent::UpdateReadout(const Frame& frame) {
         if (!_readout.Begin(_buildCount, _mapping, _xTicks, _yTicks)) {
             return;
         }
-        const UIChartData& data = CoreManager::GetUIChartData();
-        if (_scale) {
-            _readout.AddCell(ReadHeatmap(), heatmap.ToStringView(), _scaleTicks, *_scale, LowColor(), HighColor());
-        }
-        for (size_t i = 0; i < _versions.size(); ++i) {
-            const UIChartSeries& entry = series[i];
-            const float width = LineWidth(entry.width);
-            if (width == 0.0f) {
-                continue;
-            }
-            const Color color = entry.color.a > 0 ? Color(entry.color) : GetPaletteColor(i);
-            _readout.Add(data.Read(entry.data), entry.mode == UIChartMode::Points, StringView(_labels[kFirstLegendLabel + i]->shown), color, width * kMarkWidths);
-        }
+        // Off the plot Begin() has answered false already, so what is read here is all there is
+        static_cast<void>(ReadPointer(
+            [this](UIChartHeatmap::Index /*at*/, float value) {
+                if (_scale) {
+                    _readout.AddCell(value, heatmap.ToStringView(), _scaleTicks, *_scale, LowColor(), HighColor());
+                }
+            },
+            [this](size_t index, const UIChartPoint& found) {
+                const UIChartSeries& entry = series[index];
+                const Color color = entry.color.a > 0 ? Color(entry.color) : GetPaletteColor(index);
+                _readout.Add(found, StringView(_labels[kFirstLegendLabel + index]->shown), color, LineWidth(entry.width) * kMarkWidths);
+            }));
         _readout.Place(frame.area, _lineHeight, frame.fontSize, frame.pixelsPerUnit);
     }
 
@@ -588,7 +620,7 @@ namespace BECore {
     void UIChartComponent::Build(const Frame& frame) {
         ++_buildCount;
         const UIChartGrid shown = ReadHeatmap();
-        _scale = shown.columns > 0 ? UIChartHeatmap::ResolveScale(shown.cells, valueMin, valueMax) : Optional<UIChartMath::Range>();
+        _scale = ResolveScale();
         LayOut(frame, ResolveRanges(), shown.columns > 0);
         BuildGrid(frame.pixelsPerUnit);
         BuildHeatmap(frame, shown);

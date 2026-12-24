@@ -1505,6 +1505,109 @@ namespace BECore::Tests {
         EXPECT_EQ(NumberMember(Member(answer, "y"), "max"), 20.0);
     }
 
+    TEST_F(UIControlApiTest, AChartAnswersWhatThePointerTheWheelAndADragDidToIt) {
+        RegisterInputControl(_service);
+        auto canvas = Canvas("Main", "Hud");
+        auto element = canvas->GetLayout().root->AddChild("Plot"_intern);
+        element->style.rect.x = UILength::Px(100.0f);
+        element->style.rect.y = UILength::Px(100.0f);
+        element->style.rect.width = UILength::Px(400.0f);
+        element->style.rect.height = UILength::Px(300.0f);
+        auto& chart = element->AddComponent<UIChartComponent>();
+        chart.zoom = UIChartZoom::X;
+        chart.series.resize(1);
+        chart.series[0].data = "foxes"_intern;
+        canvas->Invalidate();
+        UIChartData& data = CoreManager::GetUIChartData();
+        ASSERT_EQ(data.Add("foxes"_intern, 0.0, 1.0), UIChartResult::Ok);
+        ASSERT_EQ(data.Add("foxes"_intern, 10.0, 5.0), UIChartResult::Ok);
+        ASSERT_EQ(data.Add("foxes"_intern, 20.0, 3.0), UIChartResult::Ok);
+        Show("Main");
+        const auto read = [this](const ControlReply& tree) { return Member(FindElement(FindCanvas(tree.Result(), "Hud"), "Plot"), "chart"); };
+        const auto step = [this] { _manager->DrawAll(); };
+
+        const ControlReply quiet = Call("ui_tree");
+        ASSERT_TRUE(quiet.IsOk()) << quiet.ErrorMessage();
+        EXPECT_FALSE(Member(read(quiet), "pointer").IsValid());
+        EXPECT_FALSE(Member(read(quiet), "heatmap").IsValid());
+        EXPECT_FALSE(BoolMember(read(quiet), "moved"));
+
+        // The point of the middle x is the one nearest to the middle of the plot
+        const Vec2 middle{chart.GetMapping().X(10.5), chart.GetMapping().Y(2.0)};
+        ASSERT_TRUE(Call("click_at", Format(R"({{"x":{},"y":{}}})", middle.x, middle.y)).IsOk());
+        step();
+        const ControlReply pointed = Call("ui_tree");
+        const JsonView pointer = Member(read(pointed), "pointer");
+        ASSERT_TRUE(pointer.IsValid());
+        EXPECT_NEAR(NumberMember(pointer, "x"), 10.5, 0.1);
+        EXPECT_NEAR(NumberMember(pointer, "y"), 2.0, 0.1);
+        EXPECT_FALSE(Member(pointer, "cell").IsValid());
+        const JsonView point = *Member(pointer, "points").Items().begin();
+        EXPECT_EQ(StringMember(point, "data"), "foxes");
+        EXPECT_EQ(NumberMember(point, "x"), 10.0);
+        EXPECT_EQ(NumberMember(point, "y"), 5.0);
+
+        ASSERT_TRUE(Call("wheel_at", Format(R"({{"x":{},"y":{},"dy":2}})", middle.x, middle.y)).IsOk());
+        step();
+        const ControlReply zoomed = Call("ui_tree");
+        const double low = NumberMember(Member(read(zoomed), "x"), "min");
+        const double high = NumberMember(Member(read(zoomed), "x"), "max");
+        EXPECT_GT(low, 0.0);
+        EXPECT_LT(high, 20.0);
+        EXPECT_TRUE(BoolMember(read(zoomed), "moved"));
+
+        ASSERT_TRUE(Call("drag_at", Format(R"({{"x":{},"y":{},"toX":{},"toY":{}}})", middle.x, middle.y, middle.x - 100.0f, middle.y)).IsOk());
+        step();
+        const ControlReply dragged = Call("ui_tree");
+        EXPECT_GT(NumberMember(Member(read(dragged), "x"), "min"), low) << "the data follow the pointer to the left";
+        EXPECT_NEAR(NumberMember(Member(read(dragged), "x"), "max") - NumberMember(Member(read(dragged), "x"), "min"), high - low, 1e-6);
+    }
+
+    TEST_F(UIControlApiTest, AChartAnswersItsHeatMapAndTheCellUnderThePointer) {
+        RegisterInputControl(_service);
+        auto canvas = Canvas("Main", "Hud");
+        auto element = canvas->GetLayout().root->AddChild("Plot"_intern);
+        element->style.rect.x = UILength::Px(100.0f);
+        element->style.rect.y = UILength::Px(100.0f);
+        element->style.rect.width = UILength::Px(400.0f);
+        element->style.rect.height = UILength::Px(300.0f);
+        auto& chart = element->AddComponent<UIChartComponent>();
+        chart.heatmap = "heat"_intern;
+        canvas->Invalidate();
+        Show("Main");
+        const auto read = [this](const ControlReply& tree) { return Member(FindElement(FindCanvas(tree.Result(), "Hud"), "Plot"), "chart"); };
+
+        const ControlReply none = Call("ui_tree");
+        const JsonView absent = Member(read(none), "heatmap");
+        EXPECT_EQ(StringMember(absent, "data"), "heat");
+        EXPECT_EQ(NumberMember(absent, "columns"), 0.0);
+        EXPECT_EQ(NumberMember(absent, "rows"), 0.0);
+        EXPECT_FALSE(Member(absent, "min").IsValid());
+        EXPECT_FALSE(Member(absent, "max").IsValid());
+
+        UIChartData& data = CoreManager::GetUIChartData();
+        ASSERT_EQ(data.MakeGrid("heat"_intern, 4, 2), UIChartResult::Ok);
+        ASSERT_EQ(data.SetCell("heat"_intern, 0, 0, 3.0), UIChartResult::Ok);
+        ASSERT_EQ(data.SetCell("heat"_intern, 2, 1, 7.0), UIChartResult::Ok);
+        _manager->DrawAll();
+        const Vec2 at{chart.GetMapping().X(2.5), chart.GetMapping().Y(1.5)};
+        ASSERT_TRUE(Call("click_at", Format(R"({{"x":{},"y":{}}})", at.x, at.y)).IsOk());
+        _manager->DrawAll();
+
+        const ControlReply tree = Call("ui_tree");
+
+        const JsonView heatmap = Member(read(tree), "heatmap");
+        EXPECT_EQ(NumberMember(heatmap, "columns"), 4.0);
+        EXPECT_EQ(NumberMember(heatmap, "rows"), 2.0);
+        EXPECT_EQ(NumberMember(heatmap, "min"), 3.0);
+        EXPECT_EQ(NumberMember(heatmap, "max"), 7.0);
+        const JsonView cell = Member(Member(read(tree), "pointer"), "cell");
+        ASSERT_TRUE(cell.IsValid());
+        EXPECT_EQ(NumberMember(cell, "column"), 2.0);
+        EXPECT_EQ(NumberMember(cell, "row"), 1.0);
+        EXPECT_EQ(NumberMember(cell, "value"), 7.0);
+    }
+
     TEST_F(UIControlApiTest, ARepeatedTreeAllocatesNothingPerElement) {
         if constexpr (!AllocTracker::kEnabled) {
             GTEST_SKIP() << kNoAllocTracker;

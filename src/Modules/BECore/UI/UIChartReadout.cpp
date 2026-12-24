@@ -93,27 +93,14 @@ namespace BECore {
         return true;
     }
 
-    void UIChartReadout::AddCell(const UIChartGrid& grid, StringView name, const UIChartMath::Ticks& ticks, const UIChartMath::Range& scale, const Color& low, const Color& high) {
-        const Optional<UIChartHeatmap::Index> at = UIChartHeatmap::FindCell(grid, _mapping.XAt(_madeFor->x), _mapping.YAt(_madeFor->y));
-        if (!at) {
-            return;
-        }
-        const float value = grid.cells[size_t{at->row} * grid.columns + at->column];
-        if (!std::isfinite(value)) {
-            return;
-        }
+    void UIChartReadout::AddCell(float value, StringView name, const UIChartMath::Ticks& ticks, const UIChartMath::Range& scale, const Color& low, const Color& high) {
         Row& row = NextRow();
         row.name.assign(name.data(), name.size());
         UIChartMath::FormatValue(value, ticks, row.value);
         row.color = UIChartHeatmap::LevelColor(UIChartHeatmap::Level(value, scale), low, high);
     }
 
-    void UIChartReadout::Add(const UIChartPoints& points, bool byDistance, StringView name, const Color& color, float lineMarkSize) {
-        const Optional<size_t> found = byDistance ? UIChartMath::FindNearest(points, _mapping, *_madeFor) : UIChartMath::FindNearestX(points, _mapping, _madeFor->x);
-        if (!found) {
-            return;
-        }
-        const UIChartPoint& point = points[*found];
+    void UIChartReadout::Add(const UIChartPoint& point, StringView name, const Color& color, float lineMarkSize) {
         Row& row = NextRow();
         row.name.assign(name.data(), name.size());
         UIChartMath::FormatValue(point.y, _yTicks, row.value);

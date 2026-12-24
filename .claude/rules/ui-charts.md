@@ -55,7 +55,7 @@ The grid of `heatmap` lies on the same axes as the series: its area is a part of
 - The readout names the value of the cell under the pointer, the cell itself however small it is drawn, under the grid's name; over an unset cell there is none.
 - `UIChartHeatmap` holds the cells, the scale and the finding; a test reads the rects with `GetHeatmap()`.
 
-`ui_tree` answers `chart` for the element (`ui-control-api.md`): the data and the ranges of the moment, not what was last drawn.
+`ui_tree` answers `chart` for the element (`ui-control-api.md`): the data and the ranges of the moment, not what was last drawn, and what the pointer reads (`ReadPointer`, which the drawing asks too).
 
 ## The pointer
 

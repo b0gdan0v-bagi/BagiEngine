@@ -41,6 +41,11 @@ namespace BECore {
         /// The pointer is gone
         void Forget();
 
+        /// In canvas units; empty with none
+        [[nodiscard]] const Optional<Vec2>& GetPointer() const {
+            return _pointer;
+        }
+
         /**
          * @brief Starts it again when the pointer or @p build (a number that moves with the chart's data and layout) differs from what it was made for.
          * @return true when the data are to be given now, with AddCell(), Add() and then Place()
@@ -48,13 +53,13 @@ namespace BECore {
         [[nodiscard]] bool Begin(uint32_t build, const UIChartMath::Mapping& mapping, const UIChartMath::Ticks& xTicks, const UIChartMath::Ticks& yTicks);
 
         /**
-         * @brief The cell of the heat map under the pointer, before the series so that a low plate keeps it; nothing over an unset cell or outside the grid.
+         * @brief The cell of the heat map under the pointer, before the series so that a low plate keeps it.
          * @param ticks  what its value is rounded by; its colour is that of its level on @p scale
          */
-        void AddCell(const UIChartGrid& grid, StringView name, const UIChartMath::Ticks& ticks, const UIChartMath::Range& scale, const Color& low, const Color& high);
+        void AddCell(float value, StringView name, const UIChartMath::Ticks& ticks, const UIChartMath::Range& scale, const Color& low, const Color& high);
 
-        /// One series in the order of the plate; one with no point on the plot is left out. @p byDistance: the point nearest on screen rather than in x
-        void Add(const UIChartPoints& points, bool byDistance, StringView name, const Color& color, float lineMarkSize);
+        /// The point read of one series, in the order of the plate
+        void Add(const UIChartPoint& point, StringView name, const Color& color, float lineMarkSize);
 
         /// Places the plate beside the pointer inside @p bounds; rows that have no room are left out, the marks stay
         void Place(const Rect& bounds, float line, float fontSize, float pixelsPerUnit);

@@ -216,6 +216,40 @@ namespace BECore {
             answer.x.max = ranges.x.max;
             answer.y.min = ranges.y.min;
             answer.y.max = ranges.y.max;
+            answer.moved = chart.IsViewMoved();
+            if (!chart.heatmap.Empty()) {
+                UIChartHeatmapAnswer heatmap;
+                heatmap.data = chart.heatmap;
+                const UIChartGrid grid = data.ReadGrid(chart.heatmap);
+                heatmap.columns = grid.columns;
+                heatmap.rows = grid.rows;
+                if (const Optional<UIChartMath::Range> scale = chart.ResolveScale()) {
+                    heatmap.min = scale->min;
+                    heatmap.max = scale->max;
+                }
+                answer.heatmap = heatmap;
+            }
+            UIChartPointerAnswer pointer;
+            const Optional<UIChartPoint> under = chart.ReadPointer(
+                [&pointer](UIChartHeatmap::Index at, float value) {
+                    UIChartCellAnswer cell;
+                    cell.column = at.column;
+                    cell.row = at.row;
+                    cell.value = value;
+                    pointer.cell = cell;
+                },
+                [&pointer, &chart](size_t index, const UIChartPoint& found) {
+                    UIChartReadAnswer point;
+                    point.data = chart.series[index].data;
+                    point.x = found.x;
+                    point.y = found.y;
+                    pointer.points.push_back(point);
+                });
+            if (under) {
+                pointer.x = under->x;
+                pointer.y = under->y;
+                answer.pointer = std::move(pointer);
+            }
             return answer;
         }
 
