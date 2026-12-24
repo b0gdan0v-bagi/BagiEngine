@@ -86,17 +86,21 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
+        bool IsPaused(const ControlService& service) {
+            const PlayPause* pause = service.GetPause();
+            return pause != nullptr && pause->IsPaused();
+        }
+
         void HandleStatus(ControlCall& call, const ControlService& service) {
             // A line logged earlier in this frame is still in the ring buffer: handlers run outside Flush(), on the thread that flushes
             LogEvent::Flush();
-            const PlayPause* pause = service.GetPause();
             ControlStatusAnswer answer;
             static_cast<ControlClock&>(answer) = ControlClock::Read();
             answer.engineVersion = TextView(kEngineVersion);
             answer.log.errors = service.Log().GetErrors();
             answer.log.warnings = service.Log().GetWarnings();
             answer.manualClock = service.IsManualClock();
-            answer.paused = pause != nullptr && pause->IsPaused();
+            answer.paused = IsPaused(service);
             answer.playState = EnumUtils<PlayState>::ToPoolString(CoreManager::GetPlaySession().GetState());
             answer.runMode = EnumUtils<RunMode>::ToPoolString(CoreManager::GetWidgetManager().GetMode());
             answer.timeScale = CoreManager::GetTime().GetTimeScale();
@@ -119,7 +123,12 @@ namespace BECore {
                 call.Fail(seconds.error());
                 return;
             }
-            service.DeferSteppedFrames(call, *frames, *seconds, [](ControlCall& done) { done.ReplyObject(ControlClock::Read()); });
+            service.DeferSteppedFrames(call, *frames, *seconds, [&service](ControlCall& done) {
+                ControlStepAnswer answer;
+                static_cast<ControlClock&>(answer) = ControlClock::Read();
+                answer.paused = IsPaused(service);
+                done.ReplyObject(answer);
+            });
         }
 
         /// `pause` and `resume`: the pause is the one the editor drives too. The manual clock is a pause that only `step` lifts frames out of, so it is always paused
@@ -480,7 +489,7 @@ namespace BECore {
                                 "density, safe area, output, user scale), the run mode that runs (Editor or Play), the play state, the renderer and whether it draws 3D (draws3D), and engineVersion",
                                 {},
                                 /*quiet=*/true});
-        service.DescribeMethod("step", {"Runs frames and answers with the clock after the last one",
+        service.DescribeMethod("step", {"Runs frames and answers with the clock after the last one and whether the app is paused",
                                         {{"frames", "integer", false, Format("Frames to run, 1 to {} (default 1)", kMaxStepFrames)},
                                          {"dt", "number", false, Format("Seconds each frame lasts, 0 to {} (default 1/60)", Time::kMaxFrameTime)}},
                                         /*quiet=*/true});

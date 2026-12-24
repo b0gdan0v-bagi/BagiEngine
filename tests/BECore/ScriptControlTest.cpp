@@ -44,6 +44,17 @@ namespace BECore::Tests {
             return text;
         }
 
+        String Params(StringView path, StringView source, StringView old) {
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            writer.Member("path", path);
+            writer.Member("text", source);
+            writer.Member("old", old);
+            writer.EndObject();
+            return text;
+        }
+
         /// Over a file system of its own, whose one root is a temporary folder
         class ScriptFilesControlTest : public ::testing::Test {
         protected:
@@ -77,6 +88,10 @@ namespace BECore::Tests {
 
             ControlReply Write(StringView path, StringView source) {
                 return Call("script_write", Params(path, source));
+            }
+
+            ControlReply Change(StringView path, StringView old, StringView piece) {
+                return Call("script_write", Params(path, piece, old));
             }
 
             String TextOf(StringView path) {
@@ -282,6 +297,45 @@ namespace BECore::Tests {
         EXPECT_EQ(TextOf("assets/broken.luau"), String(kBroken));
     }
 
+    TEST_F(ScriptFilesControlTest, AWriteWithOldReplacesThatPieceAndKeepsTheRest) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Write("assets/a.luau", "local a = 1\r\nlocal b = 2\nreturn {}\n").IsOk());
+
+        const ControlReply reply = Change("assets/a.luau", "b = 2\n", "b = 3\nlocal c = 4\n");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(reply.Result(), "created"), Optional<bool>(false));
+        EXPECT_EQ(TextOf("assets/a.luau"), "local a = 1\r\nlocal b = 3\nlocal c = 4\nreturn {}\n");
+        // What is written is the whole file, so it is what gets compiled
+        const ControlReply broken = Change("assets/a.luau", "return {}", "return {");
+        const String error = StringOf(broken.Result(), "error");
+        EXPECT_TRUE(StringView(error).starts_with("assets/a.luau:")) << error.c_str();
+    }
+
+    TEST_F(ScriptFilesControlTest, AnOldThatIsNotInTheFileExactlyOnceChangesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        constexpr StringView kSource = "x = 1\nx = 1\n-- aaa\n";
+        ASSERT_TRUE(Write("assets/a.luau", kSource).IsOk());
+
+        const struct {
+            StringView old;
+            StringView count;
+        } refused[] = {{"", "found 0 times"}, {"y = 1", "found 0 times"}, {"x = 1", "found 2 times"}, {"aa", "found 2 times"}};
+        for (const auto& [old, count] : refused) {
+            const ControlReply reply = Change("assets/a.luau", old, "z");
+            EXPECT_EQ(reply.ErrorCode(), "invalid_params") << String(old).c_str();
+            const String message = reply.ErrorMessage();
+            EXPECT_NE(message.find(String(count)), String::npos) << message.c_str();
+        }
+        EXPECT_EQ(Change("assets/none.luau", "x", "z").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("script_write", R"({"path":"assets/a.luau","text":"z","old":1})").ErrorCode(), "invalid_params");
+        // The limit is the file's: a piece that is within it alone makes the file too large
+        EXPECT_EQ(Change("assets/a.luau", "-- aaa", String(kOverTextLimit - 1, ' ')).ErrorCode(), "invalid_params");
+
+        EXPECT_EQ(TextOf("assets/a.luau"), String(kSource));
+        EXPECT_EQ(FileCount(), 1u);
+    }
+
     TEST_F(ScriptControlTest, AWriteReplacesTheCodeOfARunningScript) {
         WriteScript("live.luau", "function S:update() self:note('old') end");
         Load(ScriptNode("Actor", "live.luau"));
@@ -297,13 +351,18 @@ namespace BECore::Tests {
         Frame();
         EXPECT_EQ(TakeNotes(), "new");
 
+        const ControlReply changed = Call("script_write", Params("assets/live.luau", "'piece'", "'new'"));
+        EXPECT_EQ(BoolOf(changed.Result(), "swapped"), Optional<bool>(true));
+        Frame();
+        EXPECT_EQ(TakeNotes(), "piece");
+
         // It compiles, but its chunk fails: the old code stays and the answer says why
         const ControlReply failing = Call("script_write", Params("assets/live.luau", "error('at load')"));
         EXPECT_EQ(BoolOf(failing.Result(), "swapped"), Optional<bool>(false));
         const String error = StringOf(failing.Result(), "error");
         EXPECT_TRUE(Has(error, "assets/live.luau:1: at load")) << error.c_str();
         Frame();
-        EXPECT_EQ(TakeNotes(), "new");
+        EXPECT_EQ(TakeNotes(), "piece");
     }
 
     TEST_F(ScriptControlTest, AScriptThatNothingStartedYetReportsItsSyntaxErrorToAReload) {

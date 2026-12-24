@@ -1,7 +1,8 @@
 """Control smoke test of BagiPlayer (the ctest entry BagiPlayerControlSmoke, `be_add_app_control_tests`).
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
-sample in the headless editor, its script and the hot reload of it, what its scripts store over a restart of the process and the clearing of it, the
+sample in the headless editor, its script and the hot reload of it, what its scripts store over a restart of the process and the clearing of it (a
+client's Play, so the test values of `bagi.store`, never the person's) and in the Play run mode of a launch by `AppSession`, the
 saves of the editor and the script writes, which go into the project and never into the checkout, the migration of an older copy on open, the recipe
 of the MCP guide topic `project` on a new project (its script included, with the script guide of that program), the settings screen recipe of the
 topic `scripts` and its game of several scripts, each on a new project, an agent's first 2D game in an empty project (a sprite imported from a
@@ -20,6 +21,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
+from unittest import mock
 
 ENGINE_DIR = Path(os.environ["BAGI_ENGINE_DIR"]) if "BAGI_ENGINE_DIR" in os.environ else Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "control"))
@@ -27,8 +29,9 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "control" / "tests"))
 
 import bagi_guide  # noqa: E402
 import bagi_scripts  # noqa: E402
-from bagi_control_client import BagiControlClient  # noqa: E402
+from bagi_control_client import BagiControlClient, ControlError  # noqa: E402
 from bagi_project import BINDINGS_FILE, content_version, create_project, engine_version, template_ids  # noqa: E402
+from bagi_session import AppSession, SessionError  # noqa: E402
 from app_process import preset_executable  # noqa: E402
 from smoke import EXIT_FAILED, SmokeFailure, check, expect_error, find_ui_element, run_smoke  # noqa: E402
 
@@ -277,13 +280,35 @@ def check_counted(client: BagiControlClient, starts: int, what: str) -> None:
 
 
 def check_store_kept(client: BagiControlClient, project: Path, user_folder: Path) -> None:
-    """A process after the one that counted the first start reads its count; the file is in the person's folder, and `play.clearSaves` removes it."""
+    """A process after the one that counted the first start reads its count. A client's Play keeps the test values: their file alone is in the person's
+    folder, and `play.clearSaves` removes it."""
     check_counted(client, 2, "the second process")
-    check(len(list(user_folder.rglob("*.save"))) == 1, f"{user_folder} does not hold the one save file of the project")
+    saves = [path.name for path in user_folder.rglob("*.save")]
+    check(len(saves) == 1 and saves[0].endswith("-test.save"), f"{user_folder} holds {saves}, not the one file of the project's test values")
     check(not list(project.rglob("*.save")), f"a save file was written into {project}")
     client.call("editor_command", {"id": "play.clearSaves"})
     check(not list(user_folder.rglob("*.save")), "play.clearSaves left the save file")
     check_counted(client, 1, "after play.clearSaves")
+
+
+def check_launched_play(exe: Path, work: Path) -> None:
+    """An app that an agent launches straight into Play has no `play` to ask for the test values with: the launch keeps the whole run to them."""
+    project = copy_sample(work / "launched")
+    (project / SCRIPT).write_text(COUNTING_SOURCE, encoding="utf-8")
+    user_folder = work / "launched-user"
+    with mock.patch.dict(os.environ, {"BAGI_PACKAGE_USER_DIR": str(user_folder)}):
+        session = AppSession()
+        try:
+            session.launch(str(exe), project=str(project), extra=["--play"])
+            session.call("step", {"frames": 2})
+            session.call("ui_click", {"name": "Play"})
+            session.call("step", {"frames": 2})
+            lines = [line["message"] for line in session.call("script_log")["lines"]]
+        finally:
+            session.close()
+    check("starts: 1" in lines, f"the launched Play did not count its start: {lines}")
+    saves = [path.name for path in user_folder.rglob("*.save")]
+    check(len(saves) == 1 and saves[0].endswith("-test.save"), f"{user_folder} holds {saves}, not the one file of the project's test values")
 
 
 def check_save(client: BagiControlClient, project: Path, node: str) -> None:
@@ -680,8 +705,9 @@ def main() -> int:
             try:
                 check_cook(exe.resolve(), work)
                 check_refused_folder(exe.resolve(), work)
-            except SmokeFailure as error:
-                print(f"FAILED (without the control API): {error}")
+                check_launched_play(exe.resolve(), work)
+            except (SmokeFailure, SessionError, ControlError) as error:
+                print(f"FAILED (before the sessions): {error}")
                 return EXIT_FAILED
 
         played = copy_sample(work / "played")

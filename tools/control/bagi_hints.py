@@ -40,7 +40,7 @@ HINTS: dict[str, str] = {
     # Files of this machine and the app's assets
     "source_not_found": "Nothing is there: the source is the absolute path of a file that exists on this machine (a folder is no file); ask the person for the path.",
     "unsupported_asset": "Only a picture, sound, font or model that is what its extension says can be imported: the message names the tool for a script, scene, node file, screen, material or config.",
-    "asset_exists": f"The app has a file of that name and an import never replaces one: take another name, or use the path that is there (asset_list finds it) ({NATIVE_ONLY}).",
+    "asset_exists": f"The app has a file of that name and neither an import nor asset_make replaces one: take another name, or use the path that is there (asset_list finds it) ({NATIVE_ONLY}).",
     "sprite_exists": "The sprite library holds that sprite name already: take another name, or use the sprite that is there.",
     "import_failed": "Nothing was kept of the import: the message says why (the disk or the sprite library), so tell the person what to fix and try again.",
     "asset_not_found": f"No file of the content has that path: take it in the letters asset_list gives ({NATIVE_ONLY}).",

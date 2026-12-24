@@ -151,12 +151,12 @@ TEXTS: dict[str, Text] = {
     "script_list": Text("Lists the Luau script files."),
     "script_read": Text("Reads a Luau script file.", {"path": "assets/...luau"}),
     "script_write": Text(
-        "Writes a whole Luau script file, with no undo; read script_guide first.",
-        {"path": "assets/...luau", "text": "the whole file"},
+        'Writes a Luau script, with no undo; first guide("scripts") and script_guide.',
+        {"path": "assets/...luau", "text": "the file, or the new piece", "old": "found once"},
     ),
     "script_reload": Text("Reloads changed script files into the running code."),
     "script_log": Text("Reads what scripts printed and their errors.", {"mark": "the `next` of a script_log answer"}),
-    "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the overview"}),
+    "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the index"}),
     "editor_selection": Text("The person's selection; `primary` is their \"this\"."),
     "viewport_screenshot": Text("Picture of the Viewport: the app without gizmos or panels."),
     "asset_list": Text(
@@ -167,6 +167,10 @@ TEXTS: dict[str, Text] = {
         "Copies a picture, sound, font or model into assets/; never replaces a file.",
         {"source": "absolute path", "folder": "under assets/", "name": "without extension", "sprite": "picture only: a sprite of this name"},
         next="`path` is what scene_set or doc_set writes into a field.",
+    ),
+    "asset_make": Text(
+        "Makes a simple PNG or WAV in assets/; never replaces a file.",
+        {"kind": "circle, ring, square, rounded, triangle, star; beep, hit, coin", "color": "#RRGGBB"},
     ),
     "asset_delete": Text(
         "Deletes a file of assets/ for good: only one you made or were told to remove.",
@@ -195,16 +199,20 @@ TEXTS: dict[str, Text] = {
     "job_list": Text("Lists the jobs, the running first."),
     "play": Text(
         "Starts the app on the open scene; no scene save until stop.",
-        next="It runs between calls too: editor_command play.pause (toggle) makes step exact, play.timeScale 0.05..8 sets speed.",
+        {"paused": "true holds it, false releases"},
+        next="It runs between calls: play(paused=true) holds it so step is exact; editor_command play.timeScale 0.05..8 sets speed.",
     ),
     "stop": Text("Stops the app; scenes are as at play."),
     "step": Text(
-        "Runs frames. The app runs between calls unless editor_command play.pause holds it.",
+        "Runs frames. The app runs between calls unless play(paused=true) holds it.",
         {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
     ),
     "status": Text("Clock, playState, runMode, window and log counts."),
+    "frame_stats": Text("Cost of the last frames: times, draws, allocations.", {"frames": "1 to 240"}),
+    "script_profile": Text("Where scripts spend time, while enabled."),
     "screenshot": Text("Picture of the editor window.", {"max_size": "longer side, default 1024"}),
     "audio_state": Text("Recent sounds, music and levels of the app."),
+    "audio_set": Text("Sets a volume or mute.", {"bus": "master, sfx, music or ui", "volume": "0 to 1"}),
     "ui_tree": Text("The app UI of the active scene, as last drawn."),
     "ui_click": Text(
         "Presses a button, toggle, slider or tree node.",
@@ -226,7 +234,7 @@ TEXTS: dict[str, Text] = {
     "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(
         "Warnings and errors logged since a mark.",
-        {"mark": "from log_mark; 0 is the start", "level": "warning (default) or error"},
+        {"mark": "from log_mark; 0 is the start", "level": "warning or error"},
     ),
     "guide": Text(
         "How to use these tools; read it first.",

@@ -53,7 +53,7 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 
 ## Manual clock and `step`
 
-`step {"frames": N, "dt": seconds}` is a deferred call: it answers when `N` frames (1 to `kMaxStepFrames`, default 1) have ended, with the clock as `status` reports it. `dt` is 0 to `Time::kMaxFrameTime` (default 1/60). Both are client data: out of range, fractional, mistyped or `null` is `invalid_params`.
+`step {"frames": N, "dt": seconds}` is a deferred call: it answers when `N` frames (1 to `kMaxStepFrames`, default 1) have ended, with the clock as `status` reports it and `paused`, whether the app is held afterwards. `dt` is 0 to `Time::kMaxFrameTime` (default 1/60). Both are client data: out of range, fractional, mistyped or `null` is `invalid_params`.
 
 | | Real clock (default) | Manual clock (`--manual-clock`) |
 |---|---|---|

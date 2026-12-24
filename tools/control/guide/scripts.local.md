@@ -1,6 +1,6 @@
 ## Working on a script
 
-The roots, global events and components differ from app to app. With a program running, `script_guide()` answers the text above followed by the index of this app's API, and `script_guide(type="TransformComponent")` gives the fields and the methods of one type and of its ancestors. Do not guess a name.
+The roots, global events and components differ from app to app. With a program running, `script_guide()` answers the index of this app's API, and `script_guide(type="TransformComponent")` gives the fields and the methods of one type and of its ancestors. Do not guess a name.
 
 The loop of work, in a program started with `launch_app(..., editor=True)`:
 

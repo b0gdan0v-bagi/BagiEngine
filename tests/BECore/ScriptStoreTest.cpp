@@ -171,6 +171,96 @@ namespace BECore::Tests {
         EXPECT_FALSE(PathExists(SlotFile()));
     }
 
+    TEST_F(ScriptStoreTest, TheTwoSidesShareNothingAndASwitchWritesTheOneLeft) {
+        ScriptStore store;
+        Place(store, _saves);
+        ASSERT_TRUE(store.Set("best", 1.0).has_value());
+
+        store.UseSide(ScriptStoreSide::Test);
+        EXPECT_TRUE(IsFile(SlotFile()));
+        EXPECT_EQ(store.Get("best"), nullptr);
+        ASSERT_TRUE(store.Set("best", 2.0).has_value());
+        store.UseSide(ScriptStoreSide::Person);
+        EXPECT_EQ(Read<double>(store, "best"), 1.0);
+
+        ScriptStore later;
+        Place(later, _saves);
+        EXPECT_EQ(Read<double>(later, "best"), 1.0);
+        later.UseSide(ScriptStoreSide::Test);
+        EXPECT_EQ(Read<double>(later, "best"), 2.0);
+    }
+
+    TEST_F(ScriptStoreTest, TheTestSideIsClearedWhicheverSideIsInUse) {
+        ScriptStore writer;
+        Place(writer, _saves);
+        ASSERT_TRUE(writer.Set("best", 1.0).has_value());
+        writer.UseSide(ScriptStoreSide::Test);
+        ASSERT_TRUE(writer.Set("best", 2.0).has_value());
+        writer.Flush(WriteDurability::Flushed);
+        const String persons = ReadFile(SlotFile());
+
+        // A store that never read the test side deletes its file all the same
+        ScriptStore store;
+        Place(store, _saves);
+        store.Clear(ScriptStoreSide::Test);
+        EXPECT_FALSE(PathExists(SlotFile("scripts-test")));
+        EXPECT_EQ(ReadFile(SlotFile()), persons);
+        EXPECT_EQ(Read<double>(store, "best"), 1.0);
+        store.UseSide(ScriptStoreSide::Test);
+        EXPECT_EQ(store.Get("best"), nullptr);
+    }
+
+    TEST_F(ScriptStoreTest, ASwitchBeforeTheFirstUseAsksForNoLocation) {
+        ScriptStore store;
+        int32_t asked = 0;
+        store.SetLocationResolver([&asked, directory = _saves] {
+            ++asked;
+            return ScriptStoreLocation{directory, "scripts"};
+        });
+
+        store.UseSide(ScriptStoreSide::Test);
+        store.UseSide(ScriptStoreSide::Person);
+        store.Flush(WriteDurability::Synced);
+
+        EXPECT_EQ(asked, 0);
+    }
+
+    TEST_F(ScriptStoreTest, AStoreInMemoryKeepsBothSides) {
+        ScriptStore store;
+        ASSERT_TRUE(store.Set("best", 1.0).has_value());
+        store.UseSide(ScriptStoreSide::Test);
+        ASSERT_TRUE(store.Set("best", 2.0).has_value());
+
+        store.UseSide(ScriptStoreSide::Person);
+        EXPECT_EQ(Read<double>(store, "best"), 1.0);
+        store.UseSide(ScriptStoreSide::Test);
+        EXPECT_EQ(Read<double>(store, "best"), 2.0);
+    }
+
+    TEST_F(ScriptStoreTest, AStoreKeptToTheTestSideNeverTouchesThePersons) {
+        {
+            ScriptStore person;
+            Place(person, _saves);
+            ASSERT_TRUE(person.Set("best", 7.0).has_value());
+            person.Flush(WriteDurability::Flushed);
+        }
+        ScriptStore store;
+        Place(store, _saves);
+        store.KeepToTestSide();
+        store.UseSide(ScriptStoreSide::Person);  // what the end of a Play asks for
+
+        EXPECT_EQ(store.GetSide(), ScriptStoreSide::Test);
+        EXPECT_EQ(store.Get("best"), nullptr);
+        ASSERT_TRUE(store.Set("best", 1.0).has_value());
+        store.Clear(ScriptStoreSide::Person);
+        EXPECT_EQ(store.Get("best"), nullptr);
+        store.Flush(WriteDurability::Flushed);
+
+        ScriptStore later;
+        Place(later, _saves);
+        EXPECT_EQ(Read<double>(later, "best"), 7.0);
+    }
+
     TEST_F(ScriptStoreTest, TheFolderIsMadeAtTheFirstUse) {
         ScriptStore store;
         Place(store, _saves);

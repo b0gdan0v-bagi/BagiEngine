@@ -295,10 +295,11 @@ namespace BECore {
         BE_EDITOR_COMMAND(kTodoWorkersRefresh, "todo.workers.refresh", CATEGORY = Agents);
         /// The Asset Browser's Rescan button: AssetBrowserPanelModel lists the content files again, only while its panel is open
         BE_EDITOR_COMMAND(kAssetBrowserRescan, "assetBrowser.rescan", CATEGORY = Assets);
-        /// Delete and rename of the selected asset: the first two open the dialog that names its users, confirm does it, cancel closes (AssetBrowserPanelModel, only
-        /// while its panel is open)
+        /// Delete and rename of the selected asset: the first two open the dialog that names its users. `make` opens the popup of a new picture or sound. Confirm does what
+        /// the open dialog asks, cancel closes it (AssetBrowserPanelModel, only while its panel is open)
         BE_EDITOR_COMMAND(kAssetBrowserDelete, "assetBrowser.delete", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserRename, "assetBrowser.rename", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserMake, "assetBrowser.make", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserConfirm, "assetBrowser.confirm", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kAssetBrowserCancel, "assetBrowser.cancel", CATEGORY = Assets);
         /// Show and hide the Export window (the `command` of its asset); hidden at start, no default chord

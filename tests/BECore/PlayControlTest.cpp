@@ -8,9 +8,11 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -57,15 +59,22 @@ namespace BECore::Tests {
                 _scenes->Initialize();
                 EngineEnvironment::UseSceneManager(_scenes);
 
+                _service.SetPause(&CoreManager::GetPause());
                 RegisterControlBuiltins(_service);
                 RegisterPlayControl(_service, Session(), CoreManager::GetTime(), [this] { return _runMode; });
                 RegisterSceneSaveControl(_service, [this] { return _scenes->GetActiveScene(); }, [this] { return &_configs; });
                 Session().SetHost(&_host);
                 Session().BeginEditing();
+
+                auto store = MakeUnique<ScriptStore>();
+                store->SetLocationResolver([saves = _folder / "saves"] { return ScriptStoreLocation{saves, "scripts"}; });
+                _engineStore = EngineEnvironment::UseScriptStore(std::move(store));
             }
 
             void TearDown() override {
                 Session().Reset();
+                EngineEnvironment::UseScriptStore(std::move(_engineStore));
+                CoreManager::GetPause().SetPaused(false);
                 CoreManager::GetTime().Reset();
                 EngineEnvironment::UseSceneManager({});
                 _scenes.Reset();
@@ -91,6 +100,7 @@ namespace BECore::Tests {
             }
 
             Path _folder;
+            UniquePtr<ScriptStore> _engineStore;
             FileSystem _fileSystem;
             ConfigManager _configs{_fileSystem};
             IntrusivePtr<SceneManager> _scenes;
@@ -108,7 +118,7 @@ namespace BECore::Tests {
         const ControlReply played = Call("play");
 
         ASSERT_TRUE(played.IsOk()) << played.ErrorMessage().c_str();
-        EXPECT_EQ(played.Result().Raw(), StringView(R"({"playState":"Play"})"));
+        EXPECT_EQ(played.Result().Raw(), StringView(R"({"paused":false,"playState":"Play","testValues":true})"));
         EXPECT_EQ(StateAfter("status"), "Play");
         EXPECT_EQ(StateAfter("play"), "Play");
         EXPECT_EQ(_host.starts, 1);
@@ -134,6 +144,70 @@ namespace BECore::Tests {
         Session().Play(false);
         EXPECT_EQ(StateAfter("stop"), "not_editor");
         EXPECT_EQ(Session().GetState(), PlayState::Play);
+    }
+
+    TEST_F(PlayControlTest, APlayOfAClientNeverChangesThePersonsValues) {
+        ScriptStore& store = CoreManager::GetScriptStore();
+        ASSERT_TRUE(store.Set("best", 7.0).has_value());
+        store.Flush(WriteDurability::Flushed);
+        const Path personsFile = _folder / "saves" / "scripts.save";
+        const String persons = ReadFile(personsFile);
+
+        ASSERT_EQ(StateAfter("play"), "Play");
+        EXPECT_EQ(store.Get("best"), nullptr);
+        ASSERT_TRUE(store.Set("best", 100.0).has_value());
+        store.Flush(WriteDurability::Flushed);
+        store.Clear();
+        ASSERT_EQ(StateAfter("stop"), "Edit");
+        store.Flush(WriteDurability::Synced);
+
+        EXPECT_EQ(ReadFile(personsFile), persons);
+        const ScriptStoreValue* best = store.Get("best");
+        ASSERT_NE(best, nullptr);
+        EXPECT_EQ(*best, ScriptStoreValue(7.0));
+    }
+
+    TEST_F(PlayControlTest, APlayOfThePersonAlreadyRunningKeepsItsValues) {
+        Session().Play(true);
+
+        const ControlReply played = Call("play");
+
+        EXPECT_EQ(played.Result().Raw(), StringView(R"({"paused":false,"playState":"Play","testValues":false})"));
+        EXPECT_EQ(CoreManager::GetScriptStore().GetSide(), ScriptStoreSide::Person);
+    }
+
+    TEST_F(PlayControlTest, ThePausedParamOfPlayHoldsAndReleasesAStoppedOrAPlayingApp) {
+        const auto pausedAfter = [this](StringView params) {
+            const ControlReply reply = Call("play", params);
+            EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+            const Optional<bool> paused = BoolOf(reply.Result(), "paused");
+            EXPECT_EQ(paused, CoreManager::GetPause().IsPaused()) << String(params).c_str();
+            return paused;
+        };
+
+        EXPECT_EQ(pausedAfter(R"({"paused":true})"), true);
+        EXPECT_EQ(pausedAfter("{}"), true) << "a play without the param leaves the pause";
+        EXPECT_EQ(pausedAfter(R"({"paused":false})"), false);
+        EXPECT_EQ(pausedAfter(R"({"paused":true})"), true);
+        EXPECT_EQ(_host.starts, 1);
+
+        ASSERT_EQ(StateAfter("stop"), "Edit");
+        for (const char* const params : {R"({"paused":1})", R"({"paused":"true"})", R"({"paused":null})"}) {
+            EXPECT_EQ(Call("play", params).ErrorCode(), "invalid_params") << params;
+        }
+        EXPECT_EQ(Session().GetState(), PlayState::Edit);
+    }
+
+    TEST_F(PlayControlTest, APlayCannotReleaseTheManualClockAndStartsNothingThen) {
+        _service.SetManualClock(true);
+        CoreManager::GetPause().SetPaused(true);
+
+        EXPECT_EQ(Call("play", R"({"paused":false})").ErrorCode(), "manual_clock");
+
+        EXPECT_EQ(Session().GetState(), PlayState::Edit);
+        EXPECT_EQ(_host.starts, 0);
+        EXPECT_TRUE(Call("play", R"({"paused":true})").IsOk());
+        EXPECT_EQ(_host.starts, 1);
     }
 
     TEST_F(PlayControlTest, ASceneCannotBeSavedDuringAPlayItStarted) {

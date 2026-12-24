@@ -163,11 +163,8 @@ namespace BECore {
         Tally(call);
         String shown;
         AssignControlRecordText(shown, call.text);
-        if (call.ok) {
-            Logger::Info(kMcpJournalSite, "[{}] {} ok {} ms: {}", call.client, call.tool, call.durationMs, shown);
-        } else {
-            Logger::Error(kMcpJournalSite, "[{}] {} failed {} ms: {}", call.client, call.tool, call.durationMs, shown);
-        }
+        // Info also for a failure: a refused call is the agent's mistake, and `log_since` counts warnings and errors as the app's
+        Logger::Info(kMcpJournalSite, "[{}] {} {} {} ms: {}", call.client, call.tool, call.ok ? "ok" : "failed", call.durationMs, shown);
         if (_settings.folder.empty()) {
             return;
         }

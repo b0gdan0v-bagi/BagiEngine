@@ -17,11 +17,11 @@ namespace BECore {
         inline constexpr StringView kSourceNotFound = "source_not_found";
         /// `asset_import`, `model_check`: the file is of a kind no import takes, or is not what its name says
         inline constexpr StringView kUnsupportedAsset = "unsupported_asset";
-        /// `asset_import`: the content has a file of that name already
+        /// `asset_import`, `asset_make`: the content has a file of that name already
         inline constexpr StringView kAssetExists = "asset_exists";
-        /// `asset_import`: the library has a sprite of that name already
+        /// `asset_import`, `asset_make`: the library has a sprite of that name already
         inline constexpr StringView kSpriteExists = "sprite_exists";
-        /// `asset_import`: nothing was imported for a reason of the disk or the library file; `model_check`: the file cannot be read
+        /// `asset_import`, `asset_make`: nothing was written for a reason of the disk or the library file; `model_check`: the file cannot be read
         inline constexpr StringView kImportFailed = "import_failed";
         /// `asset_delete`: a file the game does not delete (another layer's, a config, a scene file, a link, a content overlay)
         inline constexpr StringView kAssetProtected = "asset_protected";
@@ -59,7 +59,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool ok = false;
     };
 
-    /// `asset_import`. The texts are those of the handler's own locals
+    /// `asset_import`, `asset_make`. The texts are those of the handler's own locals
     struct AssetImportAnswer {
         BE_CLASS(AssetImportAnswer)
 
@@ -82,7 +82,8 @@ namespace BECore {
     };
 
     /**
-     * @brief Registers `asset_list`, `asset_import`, `asset_delete` and `model_check` on @p service (`.claude/rules/control-editor-api.md`, "asset_list, asset_import, asset_delete, model_check")
+     * @brief Registers `asset_list`, `asset_import`, `asset_make`, `asset_delete` and `model_check` on @p service (`.claude/rules/control-editor-api.md`, "asset_list, asset_import, asset_make,
+     * asset_delete, model_check")
      *
      * Called by `RegisterAssetInspectorControl`: the methods live as long as the widget does. @p widget must outlive the registration.
      */

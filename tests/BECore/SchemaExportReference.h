@@ -221,6 +221,14 @@ namespace BECore::Tests {
         }
         const bool isAny = desc.kind == TypeKind::Opaque && desc.opaqueHash == DescribeType<JsonPayload>().opaqueHash;
         writer.Member("kind", isAny ? StringView("any") : TypeKindName(desc.kind));
+        if (const Optional<MathType> math = MathTypeOf(desc)) {
+            writer.Key("members");
+            writer.BeginArray();
+            for (const StringView name : MathMemberNames(*math)) {
+                writer.Value(name);
+            }
+            writer.EndArray();
+        }
         const bool isReference = desc.referenceTarget != ReferenceTarget::None;
         if ((desc.kind == TypeKind::Object || desc.kind == TypeKind::Pointer || isReference) && !desc.ObjectName().empty()) {
             writer.Member("object", desc.ObjectName());

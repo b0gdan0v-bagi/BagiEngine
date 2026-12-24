@@ -286,13 +286,13 @@ def test_launch_runs_the_game_headless_on_the_manual_clock(session, fake_game_ex
     description = session.launch(str(fake_game_exe))
     assert description["activeApp"] == "Fake"
     assert description["status"]["manualClock"] is True
-    assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock"]
+    assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock", "--test-values"]
     assert "listening on" in session.app_log()
 
 
 def test_launch_can_ask_for_a_window_on_the_real_clock(session, fake_game_exe):
     session.launch(str(fake_game_exe), headless=False, manual_clock=False)
-    assert session.call("get_state")["state"]["flags"] == ["--control"]
+    assert session.call("get_state")["state"]["flags"] == ["--control", "--test-values"]
     assert session.call("status")["manualClock"] is False
 
 
@@ -301,7 +301,7 @@ def test_launch_starts_the_window_at_a_size_and_a_density(session, fake_game_exe
     window = description["status"]["window"]
     assert (window["width"], window["height"], window["density"]) == (390, 844, 3.0)
     assert (window["outputWidth"], window["outputHeight"]) == (1170, 2532)
-    assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock"]
+    assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock", "--test-values"]
 
 
 def test_launch_without_a_window_flag_leaves_the_size_of_the_game(session, fake_game_exe):

@@ -277,21 +277,65 @@ namespace BECore {
             return eastl::any_of(layers.begin(), layers.end(), [&file](const Path& layer) { return file.IsUnder(layer); });
         }
 
+        /// The text of @p existing, the script @p path names, with its one occurrence of @p old replaced by @p piece
+        std::expected<String, ControlError> ReplacePiece(const Path& existing, StringView path, StringView old, StringView piece) {
+            if (existing.Empty()) {
+                return std::unexpected(ControlError{String(ControlErrors::kInvalidParams), Format("there is no script file '{}' to change: write it whole, without 'old'", path)});
+            }
+            const auto source = ReadTextFile(existing.View());
+            if (!source) {
+                return std::unexpected(ControlError{String(kWriteFailed), Format("{}: {}", path, source.error())});
+            }
+            const StringView text(*source);
+            size_t at = 0;
+            size_t count = 0;
+            // Overlapping places count too: the caller may have meant any of them
+            for (size_t found = old.empty() ? StringView::npos : text.find(old); found != StringView::npos; found = text.find(old, found + 1)) {
+                at = found;
+                ++count;
+            }
+            if (count != 1) {
+                return std::unexpected(ControlError{String(ControlErrors::kInvalidParams),
+                                                    Format("'old' has to be a non-empty text that '{}' holds exactly once, it was found {} times; nothing is written", path, count)});
+            }
+            return Format("{}{}{}", text.substr(0, at), piece, text.substr(at + old.size()));
+        }
+
         void HandleWrite(ControlCall& call, const FileSystem& files) {
             const auto path = ReadScriptPath(call.Params());
             if (!path) {
                 call.Fail(path.error());
                 return;
             }
-            const auto text = GetParamString(call.Params(), "text");
+            auto text = GetParamString(call.Params(), "text");
             if (!text || text->size() > kMaxScriptBytes) {
                 call.Fail(ControlErrors::kInvalidParams, Format("'text' has to be a string of at most {} bytes", kMaxScriptBytes));
                 return;
+            }
+            Optional<String> old;
+            if (FindParam(call.Params(), "old")) {
+                old = GetParamString(call.Params(), "old");
+                if (!old) {
+                    call.Fail(ControlErrors::kInvalidParams, "'old' has to be a string, or left out to write the whole file");
+                    return;
+                }
             }
 
             // ResolvePath also finds a file relative to a content root or to the current directory, and WriteTarget would leave the write there
             const Path found = files.ResolvePath(*path);
             const Path existing = IsInLayer(files.GetMountLayers(MountPoints::assets), found) ? found : Path{};
+            if (old) {
+                auto changed = ReplacePiece(existing, *path, *old, *text);
+                if (!changed) {
+                    call.Fail(changed.error());
+                    return;
+                }
+                if (changed->size() > kMaxScriptBytes) {
+                    call.Fail(ControlErrors::kInvalidParams, Format("the file would be {} bytes, at most {}; nothing is written", changed->size(), kMaxScriptBytes));
+                    return;
+                }
+                *text = std::move(*changed);
+            }
             const Path target = existing.Empty() ? files.PathInTopLayer(*path) : files.WriteTarget(existing);
             if (target.Empty()) {
                 call.Fail(kWriteFailed, Format("{}: no content folder takes a new file", *path));
@@ -519,7 +563,9 @@ namespace BECore {
         service.DescribeMethod(
             "script_write",
             {"Writes a script file to disk (no undo), reloads it where it runs; answers whether it was created and swapped, why it does not compile and which field values on nodes it no longer uses",
-             {{"path", "string", true, "The virtual path of the script, assets/...luau"}, {"text", "string", true, Format("The whole text of the file, at most {} bytes", kMaxScriptBytes)}}});
+             {{"path", "string", true, "The virtual path of the script, assets/...luau"},
+              {"text", "string", true, Format("The whole text of the file, or what replaces 'old'; the file holds at most {} bytes", kMaxScriptBytes)},
+              {"old", "string", false, "The one place of the existing file that 'text' replaces; the whole file is written when omitted"}}});
         service.DescribeMethod(
             "script_reload",
             {"Reads the changed script files again and replaces the running code; answers per script whether it was swapped, why it could not be and which field values on nodes it no longer uses",

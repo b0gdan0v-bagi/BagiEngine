@@ -377,6 +377,15 @@ namespace BECore {
                 if (const Optional<StringView> math = SchemaMathNameOf(desc)) {
                     result->object = ToText(*math);
                 }
+                if (const Optional<MathType> math = MathTypeOf(desc)) {
+                    const Span<const StringView> names = MathMemberNames(*math);
+                    ArenaVector<TextView> members;
+                    members.reserve(names.size());
+                    for (const StringView name : names) {
+                        members.push_back(ToText(name));
+                    }
+                    result->members = std::move(members);
+                }
                 break;
             case TypeKind::List:
             case TypeKind::Map:

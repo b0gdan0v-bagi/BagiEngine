@@ -78,8 +78,9 @@ namespace BECore {
      * Beside the file it keeps a tally per client (McpClientStats), for the panel that lists the clients. It is made at every Record(), also with no
      * folder and after the file is full or failed, and it has a mutex of its own that the file write never holds.
      *
-     * The logger line is of a synthetic site in `Modules/Agent/McpJournal`, so the Console lists it under the category `Agent` (a failed call is
-     * an error, red) and its text filter finds a client; the site names no real file.
+     * The logger line is of a synthetic site in `Modules/Agent/McpJournal`, so the Console lists it under the category `Agent` and its text filter
+     * finds a client; the site names no real file. A failed call is an Info line too: the warnings and errors of the log are the app's own, and
+     * an agent checks its work by their count.
      */
     class McpJournal {
     public:

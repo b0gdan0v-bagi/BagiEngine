@@ -85,9 +85,10 @@ A running script takes the new text of its file, or keeps the old code: `src/Lua
 
 `ScriptControl.h` holds the contract of `script_list`, `script_read`, `script_write`, `script_reload`, `script_guide`, `script_profile` and `script_log`.
 
-- `script_guide` is what an MCP server tells a model about this program's API (`ScriptGuide.cpp`, over the `schema` answer): an index, or the annotation of one type, since every type's stubs are too large for a model. The index also names the paths to canvas elements, which are no components and whose style and colours the stubs type as `any`. The Python servers put `tools/control/guide/scripts.md` in front of the index.
+- `script_guide` is what an MCP server tells a model about this program's API (`ScriptGuide.cpp`, over the `schema` answer): an index, or the annotation of one type, since every type's stubs are too large for a model. The index also names the paths to canvas elements, which are no components and whose style and colours the stubs type as `any`. An MCP server puts one line in front of the index that sends to the guide topic `scripts`, which says how a script runs.
 - A write is a file on disk at once: a script is no document with an edit history, and a reload reads the file, so Undo does not take a write back. It goes where the editor's saves go: with `--project` into the project folder, with `--content-overlay` into the copy. A client writes scripts and nothing else.
 - A text that does not compile is written too: the client mends the file it sees.
+- `script_write` with `old` changes one place of a file, so that a fix of a line does not send the whole text again. A place that is not unique is refused, not guessed.
 - `script_log` is what `log_since` does not keep: every line this module logged, `print` included. A line is chosen by the folder of its log site, so what another module says about a script is not there. Without `mark` it is cut as `log_since` is, since the whole history is too large for a model; a mark asks for its whole span, which `script_run` counts on.
 
 ## Events

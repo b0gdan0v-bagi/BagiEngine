@@ -299,6 +299,9 @@ namespace BECore {
 
         const bool sessionRun = !controlSettings->replayPath.empty() || CoreManager::GetCommandLine().Find(kRecordArgument).has_value();
         PlaceScriptStore(sessionRun);  // before the scenes load: their scripts may ask at once
+        if (CoreManager::GetCommandLine().HasFlag(kTestValuesFlag)) {
+            CoreManager::GetScriptStore().KeepToTestSide();
+        }
 
         CoreManager::GetInstance().OnApplicationInit({}, config._mode);
 

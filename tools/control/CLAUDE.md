@@ -72,7 +72,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 ## The MCP server
 
-`bagi_mcp.py` (setup: its docstring); no `.mcp.json` (the interpreter path is per machine). `project_new` writes a project folder (no control method creates a content file) and `launch_app(project=<dir>)` opens it; only this server has both. Contracts of the methods: the `.claude/rules/control-*-api.md` and `ui-control-api.md` files, `src/Modules/LuauHost/CLAUDE.md` ("Control methods") for `script_*`, `Reflection/CLAUDE.md` ("Reflection methods") for `get_property` .. `schema`.
+`bagi_mcp.py` (setup: its docstring); no `.mcp.json` (the interpreter path is per machine). `project_new` writes a project folder (no control method creates a content file) and `launch_app(project=<dir>)` opens it; only this server has both. An app `AppSession` launches keeps to the test values of `bagi.store` (`BECore/Save/CLAUDE.md`, "The script store"). Contracts of the methods: the `.claude/rules/control-*-api.md` and `ui-control-api.md` files, `src/Modules/LuauHost/CLAUDE.md` ("Control methods") for `script_*`, `Reflection/CLAUDE.md` ("Reflection methods") for `get_property` .. `schema`.
 
 - **Content editing:** one tool per control method, named as the method with its param names, adding no behaviour: a member left out is not sent (`given`), but `parent` of `scene_move_node` and `node` of `scene_put` are always sent (`null` is the scene root), and `edit_rollback` sends `force` only when true. `doc_list` sends `scope=app` unless given (the C++ server: `DEFAULTS` of `export_mcp.py`).
 - **Wrap every tool in `reports_errors`.** A code of `HINTS` in `bagi_hints.py` adds a second line that says what to do; the profiles' tools and the guide topic `errors` use the same table (the editor's own server `hints_for(True)`), so a sentence says where a tool exists when not every server has it. A new code gets one there.
@@ -83,7 +83,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 A model that connects to a server has no file of this repository: the instructions, `guide(topic="start")` and the tool descriptions are all it knows. **A change of a tool, a UI or bindings grammar or a content rule updates its topic.** `guide/<topic>.md` is a topic, `guide/<topic>.<profile>.md` its ending for one profile: `local` (this server, which starts apps), `editor` (the remote gateway: content only), `app` (content and scripts, after the `editor` ending) or `native` (the editor's own server, which also runs commands, sets panel fields and plays). The native server reads only the first of `native`, `app`, `editor` a topic has.
 
-- `guide/scripts.md` is also the prose `script_guide` answers, its includes resolved, so what it includes is read by every agent that writes a script.
+- `guide/scripts.md` is how a script runs. `script_guide` does not repeat it: with no type it answers the program's index behind one line that sends to the topic (`INDEX_HEAD` of `bagi_scripts.py`, the table's `scriptGuide`).
 - A `## ` section is a recipe; its slug is the lower-cased heading (`## Node paths` is `node-paths`). `tests/test_recipes.py` bounds the keywords and the size of a native recipe.
 - A call written as `name(...)` has to be a tool of every server that serves the text, and no text names a repository document (`tests/test_guide.py`).
 - `BagiPlayerControlSmoke` runs the `python` block of `guide/project.md` call by call: a tool there is named as its control method.

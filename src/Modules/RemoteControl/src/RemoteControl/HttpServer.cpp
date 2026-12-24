@@ -160,8 +160,14 @@ namespace BECore {
         }
 
         if (reader.GetState() == HttpReadState::Refused) {
-            LOG_WARNING("{}: a request was refused with {}: {}", _settings.logName, reader.GetError().status, reader.GetError().message);
-            SendResponse(connection, MakeErrorResponse(reader.GetError()));
+            const HttpError& error = reader.GetError();
+            // An MCP client opens with a GET that asks for an event stream, and the 405 is how it learns there is none
+            if (error.status == HttpStatus::kMethodNotAllowed) {
+                LOG_INFO("{}: a request was refused with {}: {}", _settings.logName, error.status, error.message);
+            } else {
+                LOG_WARNING("{}: a request was refused with {}: {}", _settings.logName, error.status, error.message);
+            }
+            SendResponse(connection, MakeErrorResponse(error));
             return;
         }
         // Set before _stopping is read: Stop() sets its flag and then reads this one, so one of the two sees the other

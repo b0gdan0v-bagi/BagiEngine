@@ -17,7 +17,8 @@ namespace BECore {
     /**
      * @brief A value type as `{"kind", ...}`: the members that do not apply to the kind are absent
      *
-     * `object` is the class of an `object` or a `pointer`, and the name of the math type (`MathType`) of an `opaque` that is one.
+     * `object` is the class of an `object` or a `pointer`, and the name of the math type (`MathType`) of an `opaque` that is one; `members` are
+     * then the names a path reaches its parts by.
      *
      * Reference counted because the type recurses (`element`, `key`, `alternatives`) and a member cannot hold its own type by value; a null pointer writes no key.
      * Every other `TypeSchema` struct holds a type through such a pointer too, which is never null in an answer the builders made.
@@ -31,6 +32,7 @@ namespace BECore {
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> element;
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> key;
         BE_REFLECT_FIELD TextView kind;
+        BE_REFLECT_FIELD Optional<ArenaVector<TextView>> members;
         BE_REFLECT_FIELD Optional<TextView> object;
         /// A `string` that names another object (`ObjectRef.h`): what it names, `node`, `component` or `asset`; `object` is then the class of a component or an asset
         BE_REFLECT_FIELD Optional<TextView> reference;

@@ -9,6 +9,7 @@
         <element type="PanelInput" id="search" bind="browser.search" hint="Search" icon="search" width="16" tooltip="Files at any depth below the folder whose name holds this text"/>
         <element type="PanelCombo" id="type" bind="browser.typeFilter" width="9" tooltip="Show only the files of one type, at any depth below the folder"/>
         <element type="PanelButton" id="rescan" icon="refresh-cw" text="Rescan" command="assetBrowser.rescan" tooltip="List the content files again"/>
+        <element type="PanelButton" id="make" icon="plus" text="New" command="assetBrowser.make" tooltip="Make a simple picture or sound in the app's assets"/>
         <element type="PanelButton" id="rename" icon="pencil" text="Rename" command="assetBrowser.rename" enableWhen="browser.canChange" tooltipBind="browser.renameHint"/>
         <element type="PanelButton" id="delete" icon="trash-2" text="Delete" command="assetBrowser.delete" enableWhen="browser.canChange" tooltipBind="browser.deleteHint"/>
       </elements>
@@ -33,6 +34,25 @@
           <elements>
             <element type="PanelSlot" id="grid" name="assetGrid" visible="browser.showFiles"/>
             <element type="PanelEmptyState" id="noMatch" icon="search" text="No file to show in this folder with this search and type" visible="browser.showEmpty"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+    <element type="PanelPopup" id="makeAsset" title="New shape or sound" open="browser.make.open" closeCommand="assetBrowser.cancel">
+      <elements>
+        <element type="PanelCombo" id="makeKind" bind="browser.make.kind" width="16" text="Kind" tooltip="A shape is a PNG, a beep, a hit and a coin are a WAV"/>
+        <element type="PanelInput" id="makeName" bind="browser.make.name" width="16" focus="true" text="Name" tooltip="The new file's name without the extension"/>
+        <element type="PanelInput" id="makeFolder" bind="browser.make.folder" width="16" text="Folder" hint="by kind" tooltip="A folder under assets/; empty for assets/textures or assets/sounds"/>
+        <element type="PanelInput" id="makeColor" bind="browser.make.color" width="16" text="Color" visible="browser.make.isPicture" tooltip="#RRGGBB, #RRGGBBAA or r,g,b,a"/>
+        <element type="PanelNumber" id="makeSize" bind="browser.make.size" min="8" max="1024" width="16" text="Size" unit="px" input="true" visible="browser.make.isPicture"/>
+        <element type="PanelInput" id="makeSprite" bind="browser.make.sprite" width="16" text="Sprite" hint="no sprite entry" visible="browser.make.isPicture" tooltip="The name of a sprite library entry for the whole picture"/>
+        <element type="PanelNumber" id="makePitch" bind="browser.make.pitch" min="40" max="8000" step="5" width="16" text="Pitch" unit="Hz" visible="browser.make.isSound"/>
+        <element type="PanelNumber" id="makeSeconds" bind="browser.make.seconds" min="0.02" max="5" step="0.01" decimals="2" width="16" text="Length" unit="s" visible="browser.make.isSound"/>
+        <element type="PanelText" id="makeProblem" bind="browser.make.problem" style="Error" visible="browser.make.hasProblem"/>
+        <element type="PanelRow" id="makeButtons">
+          <elements>
+            <element type="PanelButton" id="makeConfirm" icon="plus" text="Create" command="assetBrowser.confirm"/>
+            <element type="PanelButton" id="makeCancel" icon="x" text="Cancel" command="assetBrowser.cancel"/>
           </elements>
         </element>
       </elements>

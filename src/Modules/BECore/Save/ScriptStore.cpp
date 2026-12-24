@@ -12,6 +12,7 @@ namespace BECore {
         constexpr SaveSchema kSchema{"BagiScriptStore", 1, 1};
         constexpr StringView kFolder = "saves";
         constexpr StringView kSharedSlot = "scripts";
+        constexpr StringView kTestSlotSuffix = "-test";
 
         // The names of the entries of the state
         constexpr StringView kValuesArray = "values";
@@ -169,11 +170,11 @@ namespace BECore {
         _resolver = std::move(resolver);
     }
 
-    void ScriptStore::Open() {
-        if (_opened) {
+    void ScriptStore::Locate() {
+        if (_located) {
             return;
         }
-        _opened = true;
+        _located = true;
         if (!_resolver) {
             return;
         }
@@ -182,102 +183,137 @@ namespace BECore {
         if (location.directory.Empty() || !_service.Initialize(location.directory)) {
             return;
         }
-        _slot = std::move(location.slot);
-        Read();
+        _test.slot = Format("{}{}", location.slot, kTestSlotSuffix);
+        _person.slot = std::move(location.slot);
     }
 
-    void ScriptStore::Read() {
+    ScriptStore::SideValues& ScriptStore::Values(ScriptStoreSide side) {
+        return side == ScriptStoreSide::Test || _keptToTest ? _test : _person;
+    }
+
+    ScriptStore::SideValues& ScriptStore::Open() {
+        Locate();
+        SideValues& side = Values(_side);
+        if (!side.read) {
+            side.read = true;
+            if (_service.IsInitialized()) {
+                Read(side);
+            }
+        }
+        return side;
+    }
+
+    void ScriptStore::Read(SideValues& side) {
         HashMap<String, ScriptStoreValue> values;
-        const auto info = _service.Load(_slot, kSchema, [&values](IDeserializer& reader) { ReadEntries(reader, values); });
+        const auto info = _service.Load(side.slot, kSchema, [&values](IDeserializer& reader) { ReadEntries(reader, values); });
         if (!info) {
             if (info.error().kind != SaveErrorKind::NotFound) {
                 LOG_WARNING("ScriptStore: {}", info.error().detail);
             }
             return;
         }
-        _values = std::move(values);
+        side.values = std::move(values);
     }
 
-    void ScriptStore::MarkChanged() {
-        _changed = true;
-        _unsynced = true;
+    void ScriptStore::MarkChanged(SideValues& side) {
+        side.changed = true;
+        side.unsynced = true;
     }
 
     const ScriptStoreValue* ScriptStore::Get(StringView name) {
-        Open();
-        const auto found = _values.find(name);
-        return found != _values.end() ? &found->second : nullptr;
+        const SideValues& side = Open();
+        const auto found = side.values.find(name);
+        return found != side.values.end() ? &found->second : nullptr;
     }
 
     std::expected<void, ScriptStoreRefusal> ScriptStore::Set(StringView name, const ScriptStoreArgument& value) {
         if (const Optional<ScriptStoreRefusal> refusal = CheckEntry(name, value)) {
             return std::unexpected(*refusal);
         }
-        Open();
-        if (const auto found = _values.find(name); found != _values.end()) {
+        SideValues& side = Open();
+        if (const auto found = side.values.find(name); found != side.values.end()) {
             if (IsSameValue(found->second, value)) {
                 return {};
             }
             found->second = Hold(value);
         } else {
-            if (_values.size() >= ScriptStoreLimits::kMaxValues) {
+            if (side.values.size() >= ScriptStoreLimits::kMaxValues) {
                 return std::unexpected(ScriptStoreRefusal::TooManyValues);
             }
-            _values[String(name.data(), name.size())] = Hold(value);
+            side.values[String(name.data(), name.size())] = Hold(value);
         }
-        MarkChanged();
+        MarkChanged(side);
         return {};
     }
 
     bool ScriptStore::Remove(StringView name) {
-        Open();
-        const auto found = _values.find(name);
-        if (found == _values.end()) {
+        SideValues& side = Open();
+        const auto found = side.values.find(name);
+        if (found == side.values.end()) {
             return false;
         }
-        _values.erase(found);
-        MarkChanged();
+        side.values.erase(found);
+        MarkChanged(side);
         return true;
     }
 
-    void ScriptStore::Clear() {
-        Open();
-        _values.clear();
-        _changed = false;
-        _unsynced = false;
-        if (_service.Exists(_slot) && !_service.Delete(_slot)) {
-            LOG_WARNING("ScriptStore: the file of slot '{}' in '{}' cannot be deleted", _slot, _service.GetDirectory().View());
-            MarkChanged();  // the next flush writes the empty store over it
+    void ScriptStore::Clear(ScriptStoreSide side) {
+        Locate();
+        SideValues& cleared = Values(side);
+        cleared.values.clear();
+        cleared.read = true;
+        cleared.changed = false;
+        cleared.unsynced = false;
+        if (_service.Exists(cleared.slot) && !_service.Delete(cleared.slot)) {
+            LOG_WARNING("ScriptStore: the file of slot '{}' in '{}' cannot be deleted", cleared.slot, _service.GetDirectory().View());
+            MarkChanged(cleared);  // the next flush writes the empty store over it
         }
     }
 
+    void ScriptStore::UseSide(ScriptStoreSide side) {
+        if (side == _side || _keptToTest) {
+            return;
+        }
+        Flush(WriteDurability::Flushed);
+        _side = side;
+    }
+
+    void ScriptStore::KeepToTestSide() {
+        UseSide(ScriptStoreSide::Test);
+        _keptToTest = true;
+    }
+
     void ScriptStore::Flush(WriteDurability durability) {
+        Write(_person, durability);
+        Write(_test, durability);
+    }
+
+    void ScriptStore::Write(SideValues& side, WriteDurability durability) {
         const bool synced = durability == WriteDurability::Synced;
-        if (!(synced ? _unsynced : _changed)) {
+        if (!(synced ? side.unsynced : side.changed)) {
             return;
         }
-        _changed = false;
+        side.changed = false;
         if (!_service.IsInitialized()) {
-            _unsynced = false;
+            side.unsynced = false;
             return;
         }
-        const auto written = _service.Save(_slot, kSchema, [this](ISerializer& writer) { WriteEntries(writer, _values); }, durability);
+        const auto written = _service.Save(side.slot, kSchema, [&side](ISerializer& writer) { WriteEntries(writer, side.values); }, durability);
         if (!written) {
-            if (!_writeWarned) {
+            if (!side.writeWarned) {
                 LOG_WARNING("ScriptStore: {}", written.error().detail);
-                _writeWarned = true;
+                side.writeWarned = true;
             }
             return;
         }
-        _writeWarned = false;
+        side.writeWarned = false;
         if (synced) {
-            _unsynced = false;
+            side.unsynced = false;
         }
     }
 
     const HashMap<String, ScriptStoreValue>& ScriptStore::GetValues() {
-        Open();
-        return _values;
+        return Open().values;
     }
 
 }  // namespace BECore

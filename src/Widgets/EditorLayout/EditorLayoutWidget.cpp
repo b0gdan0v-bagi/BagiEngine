@@ -287,6 +287,7 @@ namespace BECore {
                 ApplicationEvents::EndEditorRequestEvent::Emit(true);
             }
         } else if (event.commandId == kModeToggle) {
+            PlayOnTestValuesBeforeClientModeSwitch();
             CoreManager::GetWidgetManager().RequestToggle();
         } else if (event.commandId == kViewResetLayout) {
             _workspaces->Reset();

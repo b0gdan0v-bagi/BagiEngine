@@ -76,6 +76,12 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 - **Not here.** The person's Import button and a native file dialog. The agent's door is the control method `asset_import`, which takes the path, not an `editor_commands` row.
 - **Listing.** `ListAssets` (`AssetListing.{h,cpp}`; `AssetListingTest`) answers the content files by `AssetKind` name (ASCII case ignored), folder below, name substring and limit, sorted by path with `total` and `truncated`; a picture also names the library entries that use it. It runs a fresh `AssetCatalog::Rebuild` per call, so it reads the disk each time (a large project stalls a frame) and sees what the panel has not rescanned yet.
 
+## Making a file
+
+`AssetMake.{h,cpp}` (no ImGui, no `CoreManager`; `AssetMakeTest`) draws a simple shape into a PNG or synthesizes a simple sound into a 16-bit mono WAV, for a placeholder where there is no file to bring in. It places and writes through the import's own steps (`CheckAssetNames`, `PlaceAsset`, `WriteAsset`), so names, refusals and the sprite entry are those above. A member that belongs to the other sort (`pitch` of a picture) is refused, not ignored. The same request gives the same bytes: noise is drawn from a fixed seed. A picture's edge is smoothed over one pixel and its colour channels are the same outside the shape, so filtering leaves no dark fringe.
+
+The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `AssetMakeView` that shows the fields of the picked kind's sort, with Create and Cancel as `assetBrowser.confirm` and `cancel`. A refusal stays in the popup; a new file is selected in its folder, with the search and the type filter cleared so that nothing hides it (`AssetBrowserPanelModelTest`).
+
 ## Delete and rename
 
 `AssetFileOps.{h,cpp}` (no ImGui; `AssetFileOpsTest`) is the one place that decides and does it. It destroys and moves the owner's files, so a case it cannot be sure of is refused, with a sentence for the user and the disk unchanged. A delete is permanent.

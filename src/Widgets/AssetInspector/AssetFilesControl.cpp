@@ -14,6 +14,7 @@
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/AssetBrowser/AssetListing.h>
+#include <Widgets/AssetBrowser/AssetMake.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/AssetInspector/AssetInspectorControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
@@ -24,6 +25,7 @@ namespace BECore {
 
         constexpr StringView kListMethod = "asset_list";
         constexpr StringView kImportMethod = "asset_import";
+        constexpr StringView kMakeMethod = "asset_make";
         constexpr StringView kDeleteMethod = "asset_delete";
         constexpr StringView kModelCheckMethod = "model_check";
 
@@ -34,6 +36,10 @@ namespace BECore {
         constexpr StringView kSourceKey = "source";
         constexpr StringView kSpriteKey = "sprite";
         constexpr StringView kPathKey = "path";
+        constexpr StringView kColorKey = "color";
+        constexpr StringView kSizeKey = "size";
+        constexpr StringView kPitchKey = "pitch";
+        constexpr StringView kSecondsKey = "seconds";
 
         /// The users a refusal lists; the rest are counted
         constexpr size_t kMaxListedUsers = 8;
@@ -56,6 +62,17 @@ namespace BECore {
             StringView key;
             String* target = nullptr;
         };
+
+        /// A number member that may be left out (or null); a member of another type is the `invalid_params` that names it
+        [[nodiscard]] Optional<ControlError> ReadOptionalNumber(JsonView params, StringView key, Optional<double>& target) {
+            if (const Optional<JsonView> found = FindParam(params, key); found && !found->IsNull()) {
+                target = GetParamNumber(params, key);
+                if (!target) {
+                    return MakeControlError(kInvalidParams, Format("'{}' must be a number", key));
+                }
+            }
+            return std::nullopt;
+        }
 
         /// Reads each of @p params into its target; the first member of another type is the error
         [[nodiscard]] Optional<ControlError> ReadOptionalStrings(JsonView params, Span<const StringParam> reads) {
@@ -133,29 +150,13 @@ namespace BECore {
             call.ReplyObject(*answer);
         }
 
-        void HandleImport(ControlCall& call, AssetInspectorWidget& widget) {
-            constexpr StringView keys[] = {kSourceKey, kFolderKey, kNameKey, kSpriteKey};
-            if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kImportMethod, keys)) {
-                call.Fail(*refused);
-                return;
-            }
-            AssetImportRequest request;
-            std::expected<String, ControlError> source = RequireParamString(call.Params(), kSourceKey);
-            if (!source) {
-                call.Fail(source.error());
-                return;
-            }
-            request.source = std::move(*source);
-            const StringParam reads[] = {{kFolderKey, &request.folder}, {kNameKey, &request.name}, {kSpriteKey, &request.sprite}};
-            if (const Optional<ControlError> refused = ReadOptionalStrings(call.Params(), reads)) {
-                call.Fail(*refused);
-                return;
-            }
-
+        /// What `asset_import` and `asset_make` write through: the widget's library and the host's cache
+        template <typename TWrite>
+        void WriteNewAsset(ControlCall& call, AssetInspectorWidget& widget, TWrite&& write) {
             const auto save = [&widget]() { return widget.SaveTextureLibrary(); };
             const auto evict = [&widget](StringView path) { widget.GetHost().Evict(path); };
             const AssetImportServices services{&widget.GetTextureLibrary(), save, evict};
-            const std::expected<AssetImported, AssetImportError> imported = ImportAsset(widget.GetHost().Files(), request, services);
+            const std::expected<AssetImported, AssetImportError> imported = write(services);
             if (!imported) {
                 call.Fail(ErrorCodeOf(imported.error().code), imported.error().message);
                 return;
@@ -176,6 +177,68 @@ namespace BECore {
             }
             answer.width = imported->width;
             call.ReplyObject(answer);
+        }
+
+        void HandleImport(ControlCall& call, AssetInspectorWidget& widget) {
+            constexpr StringView keys[] = {kSourceKey, kFolderKey, kNameKey, kSpriteKey};
+            if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kImportMethod, keys)) {
+                call.Fail(*refused);
+                return;
+            }
+            AssetImportRequest request;
+            std::expected<String, ControlError> source = RequireParamString(call.Params(), kSourceKey);
+            if (!source) {
+                call.Fail(source.error());
+                return;
+            }
+            request.source = std::move(*source);
+            const StringParam reads[] = {{kFolderKey, &request.folder}, {kNameKey, &request.name}, {kSpriteKey, &request.sprite}};
+            if (const Optional<ControlError> refused = ReadOptionalStrings(call.Params(), reads)) {
+                call.Fail(*refused);
+                return;
+            }
+
+            WriteNewAsset(call, widget, [&widget, &request](const AssetImportServices& services) { return ImportAsset(widget.GetHost().Files(), request, services); });
+        }
+
+        void HandleMake(ControlCall& call, AssetInspectorWidget& widget) {
+            constexpr StringView keys[] = {kKindKey, kNameKey, kFolderKey, kSpriteKey, kColorKey, kSizeKey, kPitchKey, kSecondsKey};
+            if (const Optional<ControlError> refused = CheckParamNames(call.Params(), kMakeMethod, keys)) {
+                call.Fail(*refused);
+                return;
+            }
+            AssetMakeRequest request;
+            const StringParam required[] = {{kKindKey, &request.kind}, {kNameKey, &request.name}};
+            for (const StringParam& read : required) {
+                std::expected<String, ControlError> text = RequireParamString(call.Params(), read.key);
+                if (!text) {
+                    call.Fail(text.error());
+                    return;
+                }
+                *read.target = std::move(*text);
+            }
+            const StringParam reads[] = {{kFolderKey, &request.folder}, {kSpriteKey, &request.sprite}, {kColorKey, &request.color}};
+            if (const Optional<ControlError> refused = ReadOptionalStrings(call.Params(), reads)) {
+                call.Fail(*refused);
+                return;
+            }
+            if (const Optional<JsonView> size = FindParam(call.Params(), kSizeKey); size && !size->IsNull()) {
+                request.size = GetParamInt(call.Params(), kSizeKey);
+                if (!request.size) {
+                    call.Fail(kInvalidParams, "'size' must be an integer");
+                    return;
+                }
+            }
+            Optional<ControlError> refused = ReadOptionalNumber(call.Params(), kPitchKey, request.pitch);
+            if (!refused) {
+                refused = ReadOptionalNumber(call.Params(), kSecondsKey, request.seconds);
+            }
+            if (refused) {
+                call.Fail(*refused);
+                return;
+            }
+
+            WriteNewAsset(call, widget, [&widget, &request](const AssetImportServices& services) { return MakeAsset(widget.GetHost().Files(), request, services); });
         }
 
         /// Whether @p path is a file under `assets/` in the very letters its listing has: a delete takes no other spelling of it
@@ -321,6 +384,7 @@ namespace BECore {
     void RegisterAssetFilesControl(ControlService& service, AssetInspectorWidget& widget) {
         service.RegisterHandler(kListMethod, [&widget](ControlCall& call) { HandleList(call, widget); });
         service.RegisterHandler(kImportMethod, [&widget](ControlCall& call) { HandleImport(call, widget); });
+        service.RegisterHandler(kMakeMethod, [&widget](ControlCall& call) { HandleMake(call, widget); });
         service.RegisterHandler(kDeleteMethod, [&widget](ControlCall& call) { HandleDelete(call, widget); });
         service.RegisterHandler(kModelCheckMethod, [&widget](ControlCall& call) { HandleModelCheck(call, widget); });
         service.DescribeMethod(kListMethod, {"The content files by kind, sorted by path, with the sprites of a picture's library entries; reads nothing but the file system",
@@ -335,6 +399,15 @@ namespace BECore {
                                                 {"folder", "string", false, "Virtual: assets or assets/<part>/...; default assets/textures, fonts, sounds or models by the kind"},
                                                 {"name", "string", false, "The new file's name without the extension; default the source's"},
                                                 {"sprite", "string", false, "A picture only: the name of a TextureLibrary entry that shows the whole file"}}});
+        service.DescribeMethod(kMakeMethod, {"Draws a simple picture (a PNG) or synthesizes a simple sound (a WAV) into the app's assets, answered as asset_import; never replaces a file",
+                                             {{"kind", "string", true, "circle, ring, square, rounded, triangle or star (a picture); beep, hit or coin (a sound)"},
+                                              {"name", "string", true, "The new file's name without the extension"},
+                                              {"folder", "string", false, "Virtual: assets or assets/<part>/...; default assets/textures or sounds by the kind"},
+                                              {"sprite", "string", false, "A picture only: the name of a TextureLibrary entry that shows the whole file"},
+                                              {"color", "string", false, "A picture only: #RRGGBB, #RRGGBBAA or r,g,b,a; default white"},
+                                              {"size", "integer", false, Format("A picture only: the side in pixels, {} to {}, default {}", kMinMakeSize, kMaxMakeSize, kDefaultMakeSize)},
+                                              {"pitch", "number", false, Format("A sound only: Hz, {} to {}", kMinMakePitch, kMaxMakePitch)},
+                                              {"seconds", "number", false, Format("A sound only: its length, {} to {}", kMinMakeSeconds, kMaxMakeSeconds)}}});
         service.DescribeMethod(kDeleteMethod, {"Deletes a file of the app's assets for good, with no undo; refused while saved content or a script names it, while a document is unsaved, "
                                                "or for a file that is not the app's own",
                                                {{"path", "string", true, "The virtual path under assets/, as asset_list or script_list gives it"}}});
@@ -346,6 +419,7 @@ namespace BECore {
     void UnregisterAssetFilesControl(ControlService& service) {
         service.UnregisterHandler(kListMethod);
         service.UnregisterHandler(kImportMethod);
+        service.UnregisterHandler(kMakeMethod);
         service.UnregisterHandler(kDeleteMethod);
         service.UnregisterHandler(kModelCheckMethod);
     }

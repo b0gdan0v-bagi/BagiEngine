@@ -21,6 +21,7 @@
     <item component="AudioSourceComponent" field="volume" text="The volume of this source: 0 is silent, 1 is full." />
     <item component="BindingsComponent" field="document" text="The name of the bindings config the node runs: events that call methods, and state machines." />
     <item component="BindingsComponent" field="machines" text="The current state of every state machine of the document that runs; read only, and not saved." />
+    <item component="BoxColliderComponent" field="size" text="The full width, height and (3D) depth in scene units, before the scale of the node. An x or a y of 0 is that side of the RectComponent box; a z of 0 is the smaller of the two." />
     <item component="Camera2DComponent" field="zoom" text="How much the camera magnifies the 2D scene about the place of its node, which is shown at the centre of the view: 2 is twice as large, 0.5 half. Held within 0.01 to 100; 0 and below count as 1." />
     <item component="Camera3DComponent" field="bloomKnee" text="The soft edge of the bloom threshold, 0 to 1 as a share of the threshold: 0 cuts sharply, 0.5 starts the halo a little below it. Not read without a tonemap." />
     <item component="Camera3DComponent" field="bloomLevels" text="How many levels the bloom blurs through, 1 to 8, each half the size of the one before: each doubles the radius of the halo. A small output gets fewer. Not read without a tonemap." />
@@ -36,11 +37,28 @@
     <item component="Camera3DComponent" field="tonemap" text="How the picture turns from light that may be brighter than white into what the screen shows: None draws it as it is and clips what is brighter than white, Aces is a steep, saturated curve, Agx a softer one. The 2D scene and the UI are not tonemapped. A device without float targets draws as None." />
     <item component="Camera3DComponent" field="vignetteRadius" text="Where the darkening of the corners starts, 0 to 1, as a share of the distance from the centre to the corner. Not read without a vignette strength." />
     <item component="Camera3DComponent" field="vignetteStrength" text="How dark the corners get, 0 to 1; 0 is off. Needs a tonemap other than None and a device with float targets." />
+    <item component="CapsuleColliderComponent" field="axis" text="The axis of the node the capsule lies along. Z points into a 2D scene, where the capsule is a circle." />
+    <item component="CapsuleColliderComponent" field="height" text="The length along the axis in scene units, before the scale of the node; 0 is the side of the RectComponent box along it." />
+    <item component="CapsuleColliderComponent" field="radius" text="The radius in scene units, before the scale of the node; 0 is half the side of the RectComponent box across the axis (in 3D, half the smaller side)." />
+    <item component="Chain2DColliderComponent" field="loop" text="Joins the last point to the first; a loop takes 3 points or more, an open chain 2." />
+    <item component="Chain2DColliderComponent" field="points" text="The corners of the chain, x and y in scene units from the centre of the node's box moved by offset, before the scale of the node." />
     <item component="ChangeToRandomColorDebugComponent" field="actionFilter" text="Debug helper: this action gives the quad of the node a random colour; empty reacts to any action." />
     <item component="Clickable3DComponent" field="actionName" text="The action a click on a mesh or model of the node, or of a node below it, emits; empty takes no click." />
     <item component="ClickableComponent" field="actionName" text="The action a click on the node emits; empty emits none." />
     <item component="ClickableComponent" field="blocksInput" text="Takes the press, the release and the motion over the shape even with no action, and emits nothing: a shield for what is drawn below." />
     <item component="ClickableComponent" field="shape" text="The clickable area inside the node's rect: the rect itself, or the ellipse inscribed in it." />
+    <item component="ColliderComponent" field="collisionLayer" text="The name of the layer the shape is in; empty is Default." />
+    <item component="ColliderComponent" field="collisionMask" text="The layers the shape meets; empty is every layer. Two shapes meet when the layer of each is in the mask of the other." />
+    <item component="ColliderComponent" field="density" text="Mass per area in a 2D world (kg per square metre), per volume in a 3D one (kg per cubic metre); what the mass of a dynamic body is made of." />
+    <item component="ColliderComponent" field="enterAction" text="The action sent when the shape begins to touch another (a sensor: to see one); empty sends none." />
+    <item component="ColliderComponent" field="exitAction" text="The action sent when such a touch ends; empty sends none." />
+    <item component="ColliderComponent" field="friction" text="No unit: 0 slides like ice, more grips harder. A 3D body has one, that of its first collider." />
+    <item component="ColliderComponent" field="hitAction" text="The action sent when the shape is hit at hitActionMinSpeed or faster; empty sends none." />
+    <item component="ColliderComponent" field="hitActionMinSpeed" text="The slowest hit that sends hitAction, in scene units per second; the world's hitSpeedThreshold is the floor under it." />
+    <item component="ColliderComponent" field="offset" text="Where the shape sits, in scene units from the centre of the node's box, before the scale of the node." />
+    <item component="ColliderComponent" field="reportContacts" text="Sends the collider a PhysicsContactEvent about its touches and hits." />
+    <item component="ColliderComponent" field="restitution" text="Bounce, no unit: 0 does not bounce, 1 bounces back at the speed it came. A 3D body has one, that of its first collider." />
+    <item component="ColliderComponent" field="sensor" text="Detects shapes that enter it, and neither pushes nor is pushed. A 3D world makes no sensor shape yet." />
     <item component="DirectionalLightComponent" field="ambientColor" text="The colour of the light every surface gets from all sides." />
     <item component="DirectionalLightComponent" field="ambientIntensity" text="The strength of the ambient light." />
     <item component="DirectionalLightComponent" field="castShadow" text="The meshes cast shadows on each other: within the shadow box, or with Shadow Cascades up to Shadow Distance from the camera." />
@@ -71,6 +89,7 @@
     <item component="MeshRendererComponent" field="segments" text="How smooth the rounding of a RoundedBox or a Sphere is." />
     <item component="MeshRendererComponent" field="shape" text="A box, a box with rounded edges, a sphere, or a flat plane that faces +Y." />
     <item component="MeshRendererComponent" field="size" text="The size in world units before the node's scale; a plane reads x and z, a sphere fills it (an ellipsoid when the sides differ). A change builds a new mesh, so animate the scale." />
+    <item component="ModelColliderComponent" field="model" text="The model file the shape is built from (3D only); empty takes that of the ModelRendererComponent of the node." />
     <item component="ModelRendererComponent" field="exactBounds" text="Cull the animated parts by where they are in this frame, not by a box made at its first draw around every clip. Costs more each frame; turn it on when layers, fades or a pose set by code take the model past that box and it disappears at the edge of the view." />
     <item component="ModelRendererComponent" field="materialPath" text="A material file every part of the model is drawn with; textures it does not name stay the model&apos;s. Empty draws the model&apos;s own materials." />
     <item component="ModelRendererComponent" field="model" text="The .glb file to show, in its rest pose until code or an AnimatorComponent moves it; empty shows nothing." />
@@ -78,6 +97,7 @@
     <item component="ParticleEmitterBaseComponent" field="burstAction" text="An action of this name fires a burst of the effect's burst count at the centre of the node; empty means none." />
     <item component="ParticleEmitterBaseComponent" field="effect" text="The particle effect as data: how many particles, where they are born, how they move and look. A 3D emitter reads its lengths in world units." />
     <item component="ParticleEmitterBaseComponent" field="playOnStart" text="Starts the effect when the component is attached; a one-shot effect then fires at the first update." />
+    <item component="Polygon2DColliderComponent" field="points" text="The 3 to 8 corners (their convex hull), x and y in scene units from the centre of the node's box moved by offset, before the scale of the node." />
     <item component="QuadRendererComponent" field="blend" text="How the quad blends with what is behind it; Alpha is straight alpha. A renderer may ignore it and draw with Alpha." />
     <item component="QuadRendererComponent" field="color" text="The fill colour of the node's rect, alpha included." />
     <item component="QuadRendererComponent" field="shape" text="What fills the node's box: the whole Rectangle, or the Ellipse that touches its sides (a circle in a square box). Picking still takes the box." />
@@ -85,6 +105,15 @@
     <item component="RectComponent" field="pivotX" text="The horizontal place of the rotation pivot in the node's box: 0 is the left edge, 1 the right edge." />
     <item component="RectComponent" field="pivotY" text="The vertical place of the rotation pivot in the node's box: 0 is the top edge, 1 the bottom edge." />
     <item component="RectComponent" field="width" text="The width of the node's box, in scene units." />
+    <item component="RigidBodyComponent" field="angularDamping" text="How fast turning slows by itself, per second; 0 keeps it." />
+    <item component="RigidBodyComponent" field="angularVelocity" text="Turning speed in radians per second; a 2D world reads z. A body starts with it, and a write sets the speed of a live one." />
+    <item component="RigidBodyComponent" field="bodyType" text="Static stays where it is put, Kinematic moves by its velocity and nothing pushes it, Dynamic is moved by forces and contacts." />
+    <item component="RigidBodyComponent" field="bullet" text="For a fast body that must not pass through other moving ones." />
+    <item component="RigidBodyComponent" field="fixedRotation" text="Keeps the body from turning." />
+    <item component="RigidBodyComponent" field="gravityScale" text="Times the gravity of the world, no unit: 0 floats, 1 falls as usual, negative rises." />
+    <item component="RigidBodyComponent" field="linearDamping" text="How fast movement slows by itself, per second; 0 keeps it." />
+    <item component="RigidBodyComponent" field="linearVelocity" text="Speed in scene units per second; a 2D world reads x and y. A body starts with it, and a write sets the speed of a live one." />
+    <item component="RigidBodyComponent" field="sleepAllowed" text="Lets a body at rest sleep until something touches it." />
     <item component="RmlUiDocumentComponent" field="extendToOutput" text="SceneView only: the document covers the whole output, so it also lays out the bars around the view." />
     <item component="RmlUiDocumentComponent" field="inputEnabled" text="Whether a shown document takes mouse input." />
     <item component="RmlUiDocumentComponent" field="match" text="ScaleWithScreen only: 0 follows the width of the output, 1 its height, a value between them blends the two." />
@@ -107,6 +136,7 @@
     <item component="SkeletonComponent" field="skins" text="Skins put over the default one, which is always there; a later one wins a slot. Empty shows the default skin." />
     <item component="SkeletonComponent" field="speed" text="Clip seconds per second of the base clip; 0 stands still." />
     <item component="SkeletonComponent" field="state" text="What each track plays now (clip, time, finished); read only, and not saved." />
+    <item component="SphereColliderComponent" field="radius" text="The radius in scene units, before the scale of the node (a circle in 2D); 0 is half the smaller side of the RectComponent box." />
     <item component="SpotLightComponent" field="innerAngle" text="The full angle of the cone in degrees within which the light is full; the lamp shines along the node&apos;s -Z." />
     <item component="SpotLightComponent" field="outerAngle" text="The full angle of the cone in degrees past which there is no light; between the two angles it fades." />
     <item component="SpriteRendererComponent" field="blend" text="How the sprite blends with what is behind it; Alpha is straight alpha. A renderer may ignore it and draw with Alpha." />

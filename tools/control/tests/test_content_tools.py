@@ -82,6 +82,8 @@ ROWS = [
     ("edit_rollback", {"force": True}, "edit_rollback", {"force": True}),
     ("scene_pick", {"x": 0.25, "y": 0.5}, "scene_pick", {"x": 0.25, "y": 0.5}),
     ("scene_save", {}, "scene_save", {}),
+    ("play", {}, "play", {}),
+    ("play", {"paused": False}, "play", {"paused": False}),
     ("content_validate", {}, "content_validate", {}),
     ("content_validate", {"document": "nodeFile:Tile", "cook": True}, "content_validate", {"document": "nodeFile:Tile", "cook": True}),
     # a given False is sent: only an omitted member is left out
@@ -153,6 +155,8 @@ ROWS = [
     ("script_write", {"path": "assets/scripts/door.luau", "text": "return {}\n"}, "script_write", {"path": "assets/scripts/door.luau", "text": "return {}\n"}),
     # an empty text is a file too: it is sent, not left out
     ("script_write", {"path": "assets/a.luau", "text": ""}, "script_write", {"path": "assets/a.luau", "text": ""}),
+    # an empty `old` is sent too, for the engine to refuse
+    ("script_write", {"path": "assets/a.luau", "text": "b", "old": ""}, "script_write", {"path": "assets/a.luau", "text": "b", "old": ""}),
     ("script_reload", {}, "script_reload", {}),
     ("script_reload", {"path": "assets/scripts/door.luau"}, "script_reload", {"path": "assets/scripts/door.luau"}),
     ("script_log", {}, "script_log", {}),

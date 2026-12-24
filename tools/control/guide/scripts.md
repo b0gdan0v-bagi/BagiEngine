@@ -465,8 +465,10 @@ return Best
 
 - `bagi.store.set(name, nil)` removes one value, `bagi.store.clear()` all of them.
 - The values are in the person's folder, one set per project (per program where there is none), never in the project's files. A recorded or replayed session keeps them in memory only.
+- A Play you start (`play`, the editor command `play.play`) has values of its own, empty at first and kept between your runs: the person's are never read or changed. A program that your own tools launched keeps to them for its whole run, the Play run mode too.
 - At most 256 values, a name of 64 bytes, a text of 1024 bytes: past a limit the error is `limit_exceeded`. A table is not a value: one name for each.
 - To test a first start: `stop`, run the editor command `play.clearSaves` (App > Clear Saved Data; the tool `editor_command` where there is one), then `play`.
+- To test the next start of the program: `scene_save`, run the editor command `file.restart` the same way, check `status`, then `play`. A `stop` and a `play` alone read the values from memory, not from the file.
 
 ## Values
 <!-- keywords: values, numbers, vector, Vec2, Vec3d, double, Color, enum -->

@@ -11,6 +11,7 @@
 #include <BECore/Input/InputControl.h>
 #include <BECore/Input/InputMapControl.h>
 #include <BECore/Mcp/McpTable.h>
+#include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlFind.h>
@@ -80,6 +81,7 @@ namespace BECore::Tests {
         RegisterEditorSelectionControl(service);
         RegisterViewportControl(service, viewport);
         RegisterScriptControl(service);
+        RegisterProfilerControl(service);
         RegisterPlayControl(service, CoreManager::GetPlaySession(), CoreManager::GetTime(), [] { return RunMode::Editor; });
         RegisterUIControl(service);
         RegisterInputControl(service);

@@ -452,10 +452,25 @@ namespace BECore::Tests {
         EXPECT_TRUE(_evicted.empty());
     }
 
+    TEST_F(AssetFilesControlTest, AMadeFileIsAnsweredAsAnImportAndAMemberOfTheOtherSortIsRefused) {
+        const ControlReply made = Call("asset_make", R"({"kind":"circle","name":"ball","size":16,"sprite":"ball"})");
+
+        ASSERT_TRUE(made.IsOk()) << made.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(made.Result(), "path"), "assets/textures/ball.png");
+        EXPECT_EQ(IntOf(made.Result(), "width"), 16);
+        EXPECT_EQ(StringOf(made.Result(), "sprite"), "ball");
+        EXPECT_EQ(_evicted, (Vector<String>{"assets/textures/ball.png"}));
+
+        EXPECT_EQ(Call("asset_make", R"({"kind":"circle","name":"ball"})").ErrorCode(), "asset_exists");
+        EXPECT_EQ(Call("asset_make", R"({"kind":"beep","name":"b","size":16})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("asset_make", R"({"kind":"beep","name":"b","pitch":"high"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("asset_make", R"({"kind":"beep"})").ErrorCode(), "invalid_params");
+    }
+
     TEST_F(AssetFilesControlTest, TheMethodsAreDescribedAndGoWithTheWidget) {
         const ControlReply methods = Call("list_methods");
         ASSERT_TRUE(methods.IsOk());
-        for (const StringView name : {"asset_list", "asset_import", "asset_delete", "model_check"}) {
+        for (const StringView name : {"asset_list", "asset_import", "asset_make", "asset_delete", "model_check"}) {
             const String needle = Format("\"name\":\"{}\"", name);
             EXPECT_NE(methods.Text().find(needle), StringView::npos) << name.data();
         }
@@ -465,6 +480,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Call("asset_list").ErrorCode(), "unknown_method");
         EXPECT_EQ(Call("asset_import", Params("/x.png")).ErrorCode(), "unknown_method");
+        EXPECT_EQ(Call("asset_make").ErrorCode(), "unknown_method");
         EXPECT_EQ(Call("asset_delete", R"({"path":"assets/old.ttf"})").ErrorCode(), "unknown_method");
         EXPECT_EQ(Call("model_check", Params("/x.glb")).ErrorCode(), "unknown_method");
     }

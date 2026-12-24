@@ -204,7 +204,7 @@ def test_step_and_screenshot_are_recorded_and_move_the_manual_clock(session, fak
 def test_a_launched_game_records_its_flags_and_the_extra_ones(session, fake_game_exe, tmp_path):
     path = tmp_path / "play.jsonl"
     session.launch(str(fake_game_exe), extra=["--seed=7"], record=str(path))
-    assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock"]  # the fake echoes the flags without "="
+    assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock", "--test-values"]  # the fake echoes the flags without "="
     session.quit()
     header = load(path)[0]
     assert header.flags == ["--headless", "--manual-clock", "--seed=7"] and header.app == "Fake"

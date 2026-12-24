@@ -46,7 +46,7 @@ namespace BECore {
         _state = PlayState::Edit;
     }
 
-    void PlaySession::Play(bool fromEditor) {
+    void PlaySession::Play(bool fromEditor, ScriptStoreSide saves) {
         if (_state != PlayState::Edit || _stopping) {
             return;
         }
@@ -61,6 +61,11 @@ namespace BECore {
         }
         _snapshot = scenes != nullptr ? SceneStateSnapshot::Capture(*scenes) : SceneStateSnapshot{};
         CoreManager::GetSceneEditHistory().OpenTrial();
+        ScriptStore& store = CoreManager::GetScriptStore();
+        store.UseSide(saves);
+        if (store.GetSide() == ScriptStoreSide::Test) {
+            _levelsAtTestPlay = CoreManager::GetAudio().GetSettings();
+        }
         _shownByEditor = fromEditor;
         _state = PlayState::Play;
         ScenesCapturedEvent::Emit();
@@ -76,6 +81,10 @@ namespace BECore {
         _stopping = true;
         LetGoOfSceneObjects();
         _state = PlayState::Edit;
+        // Ahead of the host, so that an app that saves its levels as it stops saves the ones from before the test
+        if (const Optional<AudioSettings> levels = eastl::exchange(_levelsAtTestPlay, {})) {
+            CoreManager::GetAudio().ApplySettings(*levels);
+        }
         if (_host != nullptr) {
             _host->StopPlay();
         }
@@ -92,6 +101,7 @@ namespace BECore {
         if (_host != nullptr) {
             _host->ScenesRestored();
         }
+        CoreManager::GetScriptStore().UseSide(ScriptStoreSide::Person);  // last: what the game writes as it ends stays with its own values
         _stopping = false;
         ScenesRestoredEvent::Emit();
     }
@@ -124,7 +134,7 @@ namespace BECore {
         const bool inEditor = mode == RunMode::Editor;
         if (const Optional<PlayState> requested = eastl::exchange(_requested, {})) {
             if (*requested == PlayState::Play) {
-                Play(inEditor);
+                Play(inEditor, _requestedSaves);
             } else {
                 Stop();
             }
@@ -143,9 +153,11 @@ namespace BECore {
     void PlaySession::Reset() {
         CoreManager::GetSceneEditHistory().DropTrial();
         CoreManager::GetDrawWriteLedger().Clear();
+        CoreManager::GetScriptStore().UseSide(ScriptStoreSide::Person);
         _host = nullptr;
         _snapshot.reset();
         _requested.reset();
+        _levelsAtTestPlay.reset();
         _state = PlayState::Play;
         _shownByEditor = false;
         _stopping = false;

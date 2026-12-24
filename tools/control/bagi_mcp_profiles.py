@@ -54,7 +54,7 @@ Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_inser
 Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_back, click_at, key_down, input_action.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never without wait. An answer may carry `next`: the likely next call.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
-Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the app's files.
+Scripts: guide("scripts") and script_guide first; a script is on disk at once, no undo. Not served: image generation, the app's files.
 """
 
 # What a client of the remote gateway is told: the content tools alone
@@ -219,8 +219,8 @@ def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
     def script_guide(type: str = "") -> str:
         """The guide of the Luau script API of this app; read it before you write a script.
 
-        With no type: how a script runs, a worked example, and the roots, global events and components this app has, with their fields, and the paths
-        to the elements of a UI canvas.
+        With no type: the index of the roots, global events and components this app has, with their fields, and the paths to the elements of a
+        UI canvas. How a script runs, with a worked example, is guide("scripts").
         type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
         """
         return bagi_scripts.script_guide(call, type)
@@ -334,6 +334,24 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite))
 
     @reports_refusals
+    def asset_make(
+        kind: str,
+        name: str,
+        color: str | None = None,
+        size: int | None = None,
+        pitch: float | None = None,
+        seconds: float | None = None,
+        folder: str | None = None,
+        sprite: str | None = None,
+    ) -> dict[str, Any]:
+        """Draws a simple picture (PNG) or synthesizes a simple sound (16-bit mono WAV) into the app's assets/, answered as asset_import: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+
+        kind: circle, ring, square, rounded, triangle or star (a picture: color "#RRGGBB" or "#RRGGBBAA", size 8 to 1024 pixels); beep, hit or coin (a sound: pitch 40 to 8000 Hz,
+        seconds 0.02 to 5). name: the file name without its extension. Never replaces a file.
+        """
+        return call("asset_make", bagi_mcp.given(kind=kind, name=name, color=color, size=size, pitch=pitch, seconds=seconds, folder=folder, sprite=sprite))
+
+    @reports_refusals
     def asset_delete(path: str) -> dict[str, Any]:
         """Deletes a file of the app's assets/ for good, with no undo: {path, lowerLayerShows}. Delete only a file you made or the person asked you to remove.
 
@@ -350,7 +368,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         """
         return call("model_check", {"source": source})
 
-    return {"asset_list": asset_list, "asset_import": asset_import, "asset_delete": asset_delete, "model_check": model_check}
+    return {"asset_list": asset_list, "asset_import": asset_import, "asset_make": asset_make, "asset_delete": asset_delete, "model_check": model_check}
 
 
 def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
@@ -417,12 +435,12 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     call = link_call(current_link)
 
     @reports_refusals
-    def play() -> dict[str, Any]:
-        """Starts the app from the scenes being edited and answers {playState: "Play"}. Until stop the scene cannot be saved.
+    def play(paused: bool | None = None) -> dict[str, Any]:
+        """Starts the app from the scenes being edited and answers {paused, playState: "Play", testValues}. Until stop the scene cannot be saved.
 
-        A project of data and scripts runs the open scene, a C++ app shows its own. It acts at once and the app then runs on between calls: editor_command("play.pause") (a toggle, released by stop) holds it, and step runs exactly its frames. Refused with not_editor in the Play run mode.
+        A project of data and scripts runs the open scene, a C++ app shows its own. It acts at once and the app then runs on between calls: paused=True holds it (paused=False or stop releases it), and step runs exactly its frames. Refused with not_editor in the Play run mode.
         """
-        return call("play", {})
+        return call("play", {} if paused is None else {"paused": paused})
 
     @reports_refusals
     def stop() -> dict[str, Any]:
@@ -434,9 +452,9 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
     @reports_refusals
     def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
-        """Runs frames (1 to 36000) of dt seconds (0 to 0.25) and answers the clock after them.
+        """Runs frames (1 to 36000) of dt seconds (0 to 0.25) and answers the clock after them and paused.
 
-        The editor runs on its real clock, also between calls, unless editor_command("play.pause") (a toggle) holds the app: then exactly these frames run. The call waits until they are drawn and ignores dt. A client gives up after about 60 seconds while the frames still run, so keep a call to 1800 frames; for a longer run speed the app up with editor_command("play.timeScale", argument=4) (0.05 to 8, stop sets 1).
+        The editor runs on its real clock, also between calls, unless play(paused=True) holds the app: then exactly these frames run. The call waits until they are drawn and ignores dt. A client gives up after about 60 seconds while the frames still run, so keep a call to 1800 frames; for a longer run speed the app up with editor_command("play.timeScale", argument=4) (0.05 to 8, stop sets 1).
         """
         params: dict[str, Any] = {"frames": frames}
         if dt is not None:
@@ -447,6 +465,16 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def status() -> dict[str, Any]:
         """The editor's clock (frame, time, manual clock), playState, runMode, window, engineVersion and `log`: the warnings and errors logged since its start."""
         return call("status", {})
+
+    @reports_refusals
+    def frame_stats(frames: int | None = None) -> dict[str, Any]:
+        """What the last frames of the editor cost, oldest first: {frames: [...], allocTracking, arenas, pools}. frames: 1 to 240, default 1."""
+        return call("frame_stats", bagi_mcp.given(frames=frames))
+
+    @reports_refusals
+    def script_profile(enable: bool | None = None, reset: bool | None = None, limit: int | None = None) -> dict[str, Any]:
+        """Where the time of scripts goes: {enabled, functions, hooks}, hottest first. Off at start: enable=True, play, step, then call again."""
+        return call("script_profile", bagi_mcp.given(enable=enable, reset=reset, limit=limit))
 
     @reports_refusals
     def screenshot(max_size: int | None = None) -> list[str | Image]:
@@ -492,6 +520,11 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def audio_state() -> dict[str, Any]:
         """What the app played: {backend, voices, playing, started, requested, levels, music, recent}."""
         return call("audio_state", {})
+
+    @reports_refusals
+    def audio_set(bus: str, volume: float | None = None, muted: bool | None = None) -> dict[str, Any]:
+        """Sets the volume (a slider position, 0 to 1) or the mute of "master", "sfx", "music" or "ui" and answers the levels."""
+        return call("audio_set", bagi_mcp.given(bus=bus, volume=volume, muted=muted))
 
     @reports_refusals
     def scene_click(node: bagi_mcp.NodeRef, button: str | None = None) -> dict[str, Any]:
@@ -555,7 +588,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, status, screenshot, audio_state, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_state, log_mark, log_since)
+    run = (play, stop, step, status, frame_stats, script_profile, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

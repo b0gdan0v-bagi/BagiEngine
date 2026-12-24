@@ -100,6 +100,7 @@ def launch_app(
     project: str = "",
 ) -> dict[str, Any]:
     """Starts an app executable with the control API and connects to it (an app started earlier by this server is stopped).
+    Its whole run, in either mode, has values of `bagi.store` of its own: the person's saved values are neither read nor changed.
 
     exe: path of the built app, relative to where this server runs (the repository root) or absolute.
     preset, app: instead of exe, the CMake preset that built it and the name of the program (build/<preset>/bin/<app>). Give exe or both of these.
@@ -204,7 +205,7 @@ def reset(options: dict[str, Any] | None = None) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
-    """Runs frames (1 to 36000) of dt seconds (0 to 0.25, default 1/60) on the manual clock and answers the clock after them.
+    """Runs frames (1 to 36000) of dt seconds (0 to 0.25, default 1/60) on the manual clock and answers the clock after them and paused.
 
     The scene follows the state only through frames, so step after perform_action, reset or set_state before a screenshot.
     On the real clock it waits for that many frames instead and ignores dt.
@@ -214,13 +215,13 @@ def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def play() -> dict[str, Any]:
-    """Starts the app of an editor (launch_app with editor=True) from the scenes being edited and answers {playState: "Play"}.
+def play(paused: bool | None = None) -> dict[str, Any]:
+    """Starts the app of an editor (launch_app with editor=True) from the scenes being edited and answers {paused, playState: "Play", testValues}.
 
-    Until stop the scene cannot be saved. It acts at once: the next call sees the running app; step to let it move. An app in the Play run mode answers
-    not_editor: it always plays.
+    Until stop the scene cannot be saved. It acts at once: the next call sees the running app; step to let it move. paused=True holds the app, paused=False
+    releases it (manual_clock on the manual clock), also one that plays already. An app in the Play run mode answers not_editor: it always plays.
     """
-    return session.call("play")
+    return session.call("play", given(paused=paused))
 
 
 @server.tool()
@@ -1040,8 +1041,8 @@ def script_read(path: str) -> dict[str, Any]:
 def script_guide(type: str = "") -> str:
     """The guide of the Luau script API of this app; read it before you write a script.
 
-    With no type: how a script runs, a worked example, and the roots, global events and components this app has, with their fields, and the paths
-    to the elements of a UI canvas.
+    With no type: the index of the roots, global events and components this app has, with their fields, and the paths to the elements of a UI
+    canvas. How a script runs, with a worked example, is guide("scripts").
     type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
     """
     return bagi_scripts.script_guide(session.call, type)
@@ -1049,16 +1050,17 @@ def script_guide(type: str = "") -> str:
 
 @server.tool()
 @reports_errors
-def script_write(path: str, text: str) -> dict[str, Any]:
-    """Writes a whole Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}. Read script_guide first.
+def script_write(path: str, text: str, old: str | None = None) -> dict[str, Any]:
+    """Writes a Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}. Read guide("scripts") and script_guide first.
 
-    path: assets/...luau (folders are made). text: the whole file, at most 64 KiB; script_read first when the file exists. The file is on disk at once:
+    path: assets/...luau (folders are made). text: the whole file, at most 64 KiB; script_read first when the file exists. old: change one piece instead:
+    text replaces the single place of the existing file that holds old, and the rest stays. The file is on disk at once:
     it is no edit of the scene, so no undo takes it back. created: there was no such file. swapped: a running or loaded script took
     the new code. error: why the text does not compile or cannot replace the running code ("path:line: message"); the file is written all the same, so
     fix it and write again. A script runs only when a ScriptComponent's field `script` names it (scene_add_component, scene_set) and the scene plays.
-    Errors: invalid_params (the path or the size; nothing is written), write_failed.
+    Errors: invalid_params (the path, the size, or an old that is not in the file exactly once; nothing is written), write_failed.
     """
-    return session.call("script_write", {"path": path, "text": text})
+    return session.call("script_write", given(path=path, text=text, old=old))
 
 
 @server.tool()

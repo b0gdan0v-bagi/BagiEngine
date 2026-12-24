@@ -31,6 +31,7 @@ Reads a component of a node of the active scene: `{node, id, component, path, va
 - The answer has both the path and the id, and `node` is the node's path now when you gave the id.
 - A `RigidBodyComponent` whose body is simulated also answers `live` without `path`: `{angularVelocity, awake, linearVelocity}`, what the body has reached. `fields.linearVelocity` stays what was written. There is none while the scene is only edited or the body is disabled.
 - `component` is a type name of the node's components ("TransformComponent"); `index` picks one of several of that type, from 0; `path` is one field ("x", "color.r").
+- A vector, a quaternion or a rect at `path` answers its members (`rotation`: `{x, y, z, w}`), a colour, a UI length and corner radii the text `scene_set` takes. A list or another struct is `not_a_value`.
 - A UI element shows its style in `fields` as flat values (`width`), but a path goes through `style`: `elements[0].style.width.value` and `elements[0].style.width.unit`. A `not_found` message names where a member lies.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, and for `path` `invalid_path`, `not_found`, `not_a_value`.
 
@@ -303,7 +304,7 @@ Lists the reflected types in tiers: the type names a `scene_add_component` `comp
 
 Describes one reflected type: `{name, parent?, bases, purpose, icon, abstract, creatable, factoryBase?, derivedCount, allFields}`.
 
-- An `allFields` entry is `{name, type, owner, attributes}`: range, read only, hidden; the fields of the type itself are those whose `owner` is its name.
+- An `allFields` entry is `{name, type, owner, attributes}`: range, read only, hidden; the fields of the type itself are those whose `owner` is its name. A math value is a `type` of kind `opaque` with its name in `object` and the parts a path reaches in `members` (`size.x`).
 - `fields`: extras to add, any of `methods`, `allEvents`, `derived` (the direct derived types) and `help` (the help text of the fields that have one).
 - Errors: `unknown_type`, `invalid_params` (an unknown argument too).
 
@@ -332,13 +333,14 @@ The text of a script file: `{path, text}`.
 ## script_write
 <!-- keywords: script_write, write script, create script, save script, errors -->
 
-Writes a whole Luau script file, new or over the old one, and answers `{path, file, created, swapped, error?}`. Read `script_guide` first.
+Writes a Luau script file, new or over the old one, and answers `{path, file, created, swapped, error?}`. Read guide("scripts") and `script_guide` first.
 
 - `path` is `assets/...luau` (folders are made). `text` is the whole file, at most 64 KiB; `script_read` first when the file exists.
+- With `old`, only that piece of an existing file changes: `text` replaces it and the rest stays. `old` is copied from the file as it is, indents and line ends included, and has to be in it exactly once: take more lines around it when it is not.
 - The file is on disk at once: it is no edit of the scene, so no undo takes it back.
 - `created`: there was no such file. `swapped`: a running or loaded script took the new code. `error`: why the text does not compile or cannot replace the running code ("path:line: message"); the file is written all the same, so fix it and write again.
 - A script runs only when a ScriptComponent's field `script` names it (`scene_add_component`, `scene_set`) and the scene plays.
-- Errors: `invalid_params` (the path or the size; nothing is written), `write_failed`.
+- Errors: `invalid_params` (the path, the size, no file for `old`, or `old` not found exactly once; nothing is written), `write_failed`.
 
 ## script_reload
 <!-- keywords: script_reload, reload script, run script again -->
@@ -361,9 +363,9 @@ What scripts printed and their errors (with file and line): `{lines: [{sequence,
 ## script_guide
 <!-- keywords: script_guide, script guide, luau reference, script api -->
 
-The guide of the Luau script API of this app; read it before you write a script.
+The Luau script API of this app. How a script runs, with a worked example, is guide("scripts"): read both before you write a script.
 
-- With no `type`: how a script runs, a worked example, the roots, global events and components this app has, with their fields, and for an app with UI canvases their element types, what an element is made of and the paths to it.
+- With no `type`: a line that names that topic, then the index: the roots, global events and components this app has, with their fields, and for an app with UI canvases their element types, what an element is made of and the paths to it.
 - `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
 
 ## editor_selection
@@ -460,6 +462,16 @@ Copies a picture, sound, font or model of this machine into the app's `assets/`:
 - It never replaces a file, and a failed call leaves the disk and the library as they were. The answer's `path` is what a field takes (`scene_set`, `doc_set`); a field never takes a path of this machine, and `content_validate` calls one an error.
 - Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
 
+## asset_make
+<!-- keywords: asset_make, make a sprite, draw a shape, circle, placeholder art, make a sound, beep, coin sound -->
+
+Makes a simple picture or sound and writes it into the app's `assets/`, answered as `asset_import`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`. For a placeholder or a plain shape or blip; real art and sound are a file of the person's or their Generate panel.
+
+- `kind`: `circle`, `ring`, `square`, `rounded` (a square with round corners), `triangle`, `star` write a square PNG, transparent outside the shape; `beep` (a tone), `hit` (a short falling thud with noise), `coin` (two rising notes) write a 16-bit mono WAV.
+- Of a picture: `color` (`#RRGGBB`, `#RRGGBBAA` or `r,g,b,a`; default white, so a renderer's tint colours it), `size` (the side in pixels, 8 to 1024, default 128). Of a sound: `pitch` (Hz, 40 to 8000), `seconds` (0.02 to 5); each kind has its own defaults. A param of the other sort is `invalid_params`.
+- `name`, `folder` (`assets/textures` or `assets/sounds` by default) and `sprite` are `asset_import`'s. It never replaces a file, and the same params give the same bytes: `asset_delete` one you do not keep.
+- Errors: `invalid_params`, `asset_exists`, `sprite_exists`, `import_failed`.
+
 ## asset_delete
 <!-- keywords: asset_delete, delete a file, remove texture, remove sound, remove script, unused file -->
 
@@ -483,10 +495,12 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 ## play
 <!-- keywords: play, play, start app, run the app -->
 
-Starts the app from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
+Starts the app from the scenes being edited and answers `{paused, playState: "Play", testValues}`. Until `stop` the scene cannot be saved.
 
+- Your Play reads and writes values of `bagi.store` of its own, so the person's saved values stay as they are. `testValues` is false when the person's Play was running already: it uses the person's, so leave it. A program that your own tools launched uses yours for its whole run, in the Play run mode too.
 - A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ app shows its own scene.
-- It acts at once, and the app then runs on by itself, between your calls too: `editor_command("play.pause")` (a toggle, released by `stop`) holds it and `editor_command("play.timeScale", argument=4)` speeds it up (see `step`). When `status` already says `Play` the person is playing: leave it.
+- It acts at once, and the app then runs on by itself, between your calls too: `play(paused=true)` holds it, `play(paused=false)` or `stop` releases it, and `editor_command("play.timeScale", argument=4)` speeds it up (see `step`). When `status` already says `Play` the person is playing: leave it.
+- The pause holds from the next frame: on the real clock the first frame of a new Play (a script's `start`) may run before it. On the manual clock the app is always held, and `paused=false` is `manual_clock` with nothing started.
 - Refused with `not_editor` in the Play run mode.
 
 ## stop
@@ -499,9 +513,9 @@ Stops the app and brings the scenes back as they were at `play`, dropping what t
 ## step
 <!-- keywords: step, step, frames, advance, run frames -->
 
-Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock after them.
+Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock after them and `paused`.
 
-- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The app also runs between calls; while `editor_command("play.pause")` holds it (the same command releases it, and so does `stop`), `step` runs exactly its frames.
+- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The app also runs between calls; while `play(paused=true)` holds it, `step` runs exactly its frames.
 - A client gives up on a call after about 60 seconds and the frames still run: one `step` is at most about 1800 frames (30 s at 60 fps).
 - For a longer run speed the app up: after `play`, `editor_command("play.timeScale", argument=4)` makes each second 4 seconds of game time (0.05 to 8); `stop` sets 1 again.
 
@@ -511,6 +525,24 @@ Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock aft
 The editor's clock (`frame`, `time`, the manual clock), `playState`, `runMode`, `window`, `engineVersion` and `log`: the warnings and errors logged since its start.
 
 - `runMode` "Editor" or "Play"; `playState` "Play" while an app runs.
+
+## frame_stats
+<!-- keywords: frame_stats, performance, frame time, fps, draw calls, allocations -->
+
+What the last frames cost, oldest first: `{frames: [...], allocTracking, arenas, pools}`.
+
+- `frames`: how many, 1 to 240, default 1. Each has `frameMs` (end to end), `cpuMs`, `stagesMs`, `gpuMs` (0: no value), `drawCalls`, `triangles`, `textureSwitches`, `allocCount`, `allocBytes` and `counters`.
+- It times the whole editor frame, panels included, and `frameMs` also waits for the display: compare `cpuMs` and `drawCalls` of one scene before and after a change, while it plays.
+- Times mean something only in an optimized build; the allocation numbers only when `allocTracking`.
+
+## script_profile
+<!-- keywords: script_profile, slow script, performance, hot function, profiling -->
+
+Where the time of scripts goes: `{enabled, functions: [{path, name, line, selfMs, samples}], hooks: [{path, hook, calls, totalMs, maxMs}]}`, both hottest first.
+
+- Profiling is off at start: `script_profile(enable=true)`, `play()`, `step(frames=120)`, then `script_profile()` reads the record; `script_profile(enable=false)` ends it.
+- A function's time is its own, without what it called; a hook's (`start`, `update`, `fixedUpdate`, ..., or an event's type name for its handlers) holds all its call did. Profiling inflates the times: compare them with each other.
+- With `reset=true` the record is dropped after the answer. `limit`: the rows of each list. Errors: `invalid_params`.
 
 ## screenshot
 <!-- keywords: screenshot, screenshot, picture, window, look at the app -->
@@ -528,6 +560,15 @@ What the app played, the way to check a sound you cannot hear: `{backend?, voice
 - `recent`: the last requests, oldest first, `{index, clip, bus, volume, played}`; `played` is false when nothing sounded (no audio device, a clip that did not load).
 - `levels`: `master`, `sfx`, `music` and `ui`, each `{volume, muted}`; `music`: `{clip?, playing, loop, volume, fading}`; `backend` is left out without an audio device.
 - To check a press: read `requested`, press, `step()`, read again: the new entry of `recent` names the clip and the bus.
+
+## audio_set
+<!-- keywords: audio_set, set volume, mute, unmute, sound level -->
+
+Sets the volume or the mute of the master or of one bus and answers the levels, as `audio_state` has them.
+
+- `bus`: `master`, `sfx`, `music` or `ui`. Give `volume` (0 to 1, a slider position: the gain is its cube), `muted`, or both; anything else is `invalid_params` and changes nothing.
+- It changes the levels of the running program and writes no config file: the levels an app starts with are `config/AudioConfig.xml`.
+- The `stop` of a Play of yours puts back the levels it started with. A level set otherwise (while no Play runs, in the person's Play, in the Play run mode) stays, and an app may save it: set it back when you are done. An app that saves each change may have saved yours before the `stop`: there set it back before you stop.
 
 ## ui_tree
 <!-- keywords: ui_tree, ui tree, canvas, elements, buttons, text -->

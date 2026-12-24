@@ -269,6 +269,28 @@ namespace BECore::Tests {
         EXPECT_EQ(CallById("scene_tree", _scene->GetRootNode().GetRuntimeId()).ErrorCode(), "node_not_found");
     }
 
+    TEST_F(SceneControlTest, AStructIsReadWholeAsItsMathMembersOrAsTheTextSceneSetTakes) {
+        Load(R"(<node name="Thing"><components>
+  <component type="TransformComponent"/>
+  <component type="QuadRendererComponent"><color r="10" g="20" b="30" a="255"/></component>
+  <component type="BoxColliderComponent"><size x="8" y="4"/></component>
+  <component type="Polygon2DColliderComponent"><points><item x="1" y="2"/><item x="10" y="0"/><item x="0" y="10"/></points></component>
+</components></node>)");
+        struct Read {
+            StringView component;
+            StringView path;
+            StringView value;
+        };
+        for (const Read& read : {Read{"TransformComponent", "rotation", R"({"x":0.0,"y":0.0,"z":0.0,"w":1.0})"}, Read{"BoxColliderComponent", "size", R"({"x":8.0,"y":4.0,"z":0.0})"},
+                                 Read{"Polygon2DColliderComponent", "points[1]", R"({"x":10.0,"y":0.0})"}, Read{"QuadRendererComponent", "color", R"("10,20,30,255")"}}) {
+            const ControlReply reply = Get("Thing", read.component, Format(R"(,"path":"{}")", read.path));
+
+            ASSERT_TRUE(reply.IsOk()) << String(read.path).c_str() << ": " << reply.ErrorMessage().c_str();
+            EXPECT_EQ(RawOf(reply.Result(), "value"), read.value) << String(read.path).c_str();
+        }
+        EXPECT_EQ(Get("Thing", "Polygon2DColliderComponent", R"(,"path":"points")").ErrorCode(), "not_a_value") << "a list is no value";
+    }
+
     TEST_F(SceneControlTest, TheIndexPicksAmongTheComponentsOfOneType) {
         EXPECT_EQ(NumberOf(Get("Two", "TransformComponent", R"(,"path":"x")").Result(), "value"), 5.0);
         EXPECT_EQ(NumberOf(Get("Two", "TransformComponent", R"(,"index":1,"path":"x")").Result(), "value"), 6.0);
@@ -282,7 +304,6 @@ namespace BECore::Tests {
         EXPECT_EQ(Get("Board", "SpriteRendererComponent").ErrorCode(), "component_not_found");
         EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":"depth")").ErrorCode(), "not_found");
         EXPECT_EQ(Get("Board", "TransformComponent", R"(,"path":"x..y")").ErrorCode(), "invalid_path");
-        EXPECT_EQ(Get("Board", "QuadRendererComponent", R"(,"path":"color")").ErrorCode(), "not_a_value");
     }
 
     TEST_F(SceneControlTest, ParamsOfTheWrongShapeAreInvalid) {

@@ -356,6 +356,24 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsFile(_dir / "content/assets/browser_probe_click.wav"));
     }
 
+    TEST_F(AssetBrowserAssetTest, TheNewButtonOpensAPopupWhoseCreateMakesTheTypedFileAndSelectsIt) {
+        CacheProbe(kBoard);
+        CacheProbe("assets/textures/browser_probe_made.png");
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        ASSERT_NO_FATAL_FAILURE(Click(" New"));
+        ASSERT_TRUE(View().make.open);
+        EXPECT_NE(Find("Size"), nullptr);
+        EXPECT_EQ(Find("Pitch"), nullptr);
+        ImGui::GetIO().AddInputCharactersUTF8("browser_probe_made");
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click(" Create"));
+
+        EXPECT_FALSE(View().make.open) << View().make.problem.c_str();
+        EXPECT_EQ(View().selectedPath, "assets/textures/browser_probe_made.png");
+        EXPECT_TRUE(IsFile(_dir / "content/assets/textures/browser_probe_made.png"));
+    }
+
     TEST_F(AssetBrowserAssetTest, ASteadyFrameAllocatesNothing) {
         CacheProbe(kBoard);
         ASSERT_NO_FATAL_FAILURE(Open());

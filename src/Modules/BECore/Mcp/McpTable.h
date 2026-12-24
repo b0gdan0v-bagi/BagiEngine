@@ -151,7 +151,7 @@ namespace BECore {
             return _promptsList;
         }
 
-        /// How a script runs, which goes in front of the index a `ScriptGuide` tool answers
+        /// The line in front of the index a `ScriptGuide` tool answers, which sends to the guide topic of scripts
         [[nodiscard]] const String& GetScriptGuide() const {
             return _scriptGuide;
         }

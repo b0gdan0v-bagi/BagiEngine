@@ -28,6 +28,26 @@ namespace BECore {
         FixedVector<Leaf, kMaxLeaves> leaves;
     };
 
+    /// What `scene_get` answers for a path: one value, or a math value by its members
+    struct SceneReadValue {
+        struct Member {
+            StringView name;
+            PropertyValue value;
+        };
+
+        PropertyValue value;
+        /// The parts of a vector, a quaternion or a rect; empty when `value` is the answer
+        FixedVector<Member, SceneSetPlan::kMaxLeaves> members;
+    };
+
+    /**
+     * @brief What a `scene_get` of @p path of @p component reads. Changes and interns nothing
+     *
+     * A leaf, the text of a whole value that `scene_set` takes, or the members of a math value. A list, a map and any other struct stay `not_a_value`,
+     * and so does a math value behind a pointer or an optional, or in a struct that is itself an element.
+     */
+    [[nodiscard]] std::expected<SceneReadValue, PropertyError> ReadSceneValue(IComponent& component, StringView path);
+
     /**
      * @brief What a `scene_set` of @p value at @p path of @p component writes. Changes and interns nothing
      *
