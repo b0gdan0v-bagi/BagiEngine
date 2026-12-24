@@ -19,10 +19,11 @@ namespace BECore {
 
         /// What the handlers of one registration share
         struct PlaySource : RefCounted {
-            PlaySource(PlaySession& played, RunModeProvider provider) : session(played), runMode(std::move(provider)) {}
+            PlaySource(PlaySession& played, RunModeProvider mode, UnsavedDocumentsProvider documents) : session(played), runMode(std::move(mode)), unsaved(std::move(documents)) {}
 
             PlaySession& session;
             RunModeProvider runMode;
+            UnsavedDocumentsProvider unsaved;
         };
 
         /// Answers `not_editor` and returns true where there is nothing to play or stop
@@ -62,6 +63,9 @@ namespace BECore {
             answer.note = FindUndrawn3DNote();
             answer.testValues = CoreManager::GetScriptStore().GetSide() == ScriptStoreSide::Test;
             answer.paused = pause != nullptr && pause->IsPaused();
+            if (Vector<String> unsaved = source.unsaved ? source.unsaved() : Vector<String>{}; !unsaved.empty()) {
+                answer.unsaved = std::move(unsaved);
+            }
             call.ReplyObject(answer);
         }
 
@@ -93,15 +97,17 @@ namespace BECore {
 
     }  // namespace
 
-    void RegisterPlayControl(ControlService& service, PlaySession& session, Time& time, RunModeProvider runMode) {
-        const IntrusivePtr<PlaySource> source = New<PlaySource>(session, std::move(runMode));
+    void RegisterPlayControl(ControlService& service, PlaySession& session, Time& time, RunModeProvider runMode, UnsavedDocumentsProvider unsaved) {
+        const IntrusivePtr<PlaySource> source = New<PlaySource>(session, std::move(runMode), std::move(unsaved));
         service.RegisterHandler("play", [&service, source](ControlCall& call) { HandlePlay(call, service, *source); });
         service.RegisterHandler("stop", [source](ControlCall& call) { HandleStop(call, *source); });
         service.RegisterHandler("set_time_scale", [&service, &time](ControlCall& call) { HandleSetTimeScale(call, service, time); });
 
         service.DescribeMethod("play", {"Starts the app from the edited scenes; the scene cannot be saved until stop. Fails with not_editor in the Play mode",
-                                        {{"paused", "boolean", false, "true holds the app, false releases it (manual_clock on the manual clock)"}}});
-        service.DescribeMethod("stop", {"Stops the app and brings the scenes back as they were at play. Fails with not_editor in the Play mode", {}});
+                                        {{"paused", "boolean", false, "true holds the app, false releases it (manual_clock on the manual clock)"}},
+                                        /*quiet=*/false,
+                                        /*movesApp=*/true});
+        service.DescribeMethod("stop", {"Stops the app and brings the scenes back as they were at play. Fails with not_editor in the Play mode", {}, /*quiet=*/false, /*movesApp=*/true});
         service.DescribeMethod("set_time_scale", {"How fast game time goes by on the real clock; stop sets it back to 1. Fails with manual_clock on the manual clock",
                                                   {{"scale", "number", true, Format("{} to {}", Time::kMinTimeScale, Time::kMaxTimeScale)}}});
     }

@@ -9,6 +9,7 @@
 
 namespace BECore {
 
+    class IComponent;
     class SceneNode;
 
     namespace SceneSnapshotLimits {
@@ -34,6 +35,9 @@ namespace BECore {
 
     /// WriteSceneNodeSnapshot() for the root of a scene, whose entry is its `children` alone
     [[nodiscard]] std::expected<bool, ControlError> WriteSceneRootSnapshot(JsonWriter& writer, const SceneNode& root, size_t depth = SceneSnapshotLimits::kAllLevels);
+
+    /// The entry of @p component alone, as it stands in the entry of its node; false for one the writer cannot nest or that saves a field named `type`
+    [[nodiscard]] bool WriteSceneComponentSnapshot(JsonWriter& writer, const IComponent& component);
 
     /**
      * @brief Registers the control API method `scene_snapshot`: a node of the active scene, or the whole scene, as exact JSON.

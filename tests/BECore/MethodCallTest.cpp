@@ -184,10 +184,10 @@ namespace BECore::Tests {
 
         ExpectRefused(ref, "Add", R"({"label":"x"})", CallStatus::bad_arguments, "Add: argument 'amount': Argument is missing");
         ExpectRefused(ref, "Add", R"({"amount":1})", CallStatus::bad_arguments, "argument 'label': Argument is missing");
-        ExpectRefused(ref, "Add", R"({"amount":"5","label":"x"})", CallStatus::bad_arguments, "argument 'amount': Invalid integer value");
+        ExpectRefused(ref, "Add", R"({"amount":"5","label":"x"})", CallStatus::bad_arguments, "argument 'amount': wants an integer; got");
         ExpectRefused(ref, "Add", R"({"amount":1.5,"label":"x"})", CallStatus::bad_arguments, "argument 'amount'");
         ExpectRefused(ref, "Add", R"({"amount":3000000000,"label":"x"})", CallStatus::bad_arguments, "out of range");
-        ExpectRefused(ref, "Add", R"({"amount":1,"label":5})", CallStatus::bad_arguments, "argument 'label': Invalid string value");
+        ExpectRefused(ref, "Add", R"({"amount":1,"label":5})", CallStatus::bad_arguments, "argument 'label': wants a string; got");
         ExpectRefused(ref, "Add", R"({"amount":null,"label":"x"})", CallStatus::bad_arguments, "argument 'amount'");
         ExpectRefused(ref, "Add", R"({"amount":1,"label":"x","extra":2})", CallStatus::bad_arguments, "Add: Unknown argument 'extra'");
         ExpectRefused(ref, "Add", R"({"amount":1,"lable":"x"})", CallStatus::bad_arguments, "did you mean 'label'");

@@ -56,6 +56,7 @@ namespace BECore {
         const uint64_t _id;
         const bool _local;
         bool _connected = false;
+        uint64_t _scriptErrorMark = 0;  // the log line from which the script errors of its next answer are looked for
     };
 
 }  // namespace BECore

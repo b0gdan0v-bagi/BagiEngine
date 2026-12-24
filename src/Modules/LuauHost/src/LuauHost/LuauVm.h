@@ -3,6 +3,7 @@
 #include <BECore/Scripting/IScriptHost.h>
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <LuauHost/LuauLimits.h>
 #include <LuauHost/LuauRef.h>
 #include <cstddef>
@@ -132,6 +133,13 @@ namespace BECore {
         void SetLimits(const LuauLimits& limits) {
             _guard.SetLimits(limits);
         }
+
+        /**
+         * @brief Calls @p access with a thread of the VM on whose stack @p value is on top, with the memory cap lifted, and then restores the stack
+         *
+         * For raw reads and writes alone: nothing is protected, so @p access must run no metamethod and raise no error.
+         */
+        [[nodiscard]] std::expected<void, String> Access(const LuauRef& value, FunctionRef<void(lua_State*)> access);
 
         /// A full garbage collection
         void CollectGarbage();

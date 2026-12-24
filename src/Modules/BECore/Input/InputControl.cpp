@@ -306,7 +306,9 @@ namespace BECore {
                                              {"y", "number", true, "The vertical position"},
                                              {"space", "string", false, "\"output\" (default): render output pixels; \"scene\": scene units of the active scene"},
                                              {"button", "string", false, "\"left\" (default), \"right\" or \"middle\""},
-                                             {"which", "number", false, "The pointer id, default 0"}}});
+                                             {"which", "number", false, "The pointer id, default 0"}},
+                                            /*quiet=*/false,
+                                            /*movesApp=*/true});
         service.RegisterHandler("drag_at", HandleDragAt);
         service.DescribeMethod("drag_at", {"Presses at a point, moves with the button held and releases at another, as a person drags a slider or a piece",
                                            {{"x", "number", true, "Where the press is, horizontal"},
@@ -315,7 +317,9 @@ namespace BECore {
                                             {"toY", "number", true, "Where the release is, vertical"},
                                             {"space", "string", false, "\"output\" (default): render output pixels; \"scene\": scene units of the active scene"},
                                             {"button", "string", false, "\"left\" (default), \"right\" or \"middle\""},
-                                            {"which", "number", false, "The pointer id, default 0"}}});
+                                            {"which", "number", false, "The pointer id, default 0"}},
+                                           /*quiet=*/false,
+                                           /*movesApp=*/true});
         service.RegisterHandler("wheel_at", HandleWheelAt);
         service.DescribeMethod("wheel_at", {"Turns the mouse wheel at a point in output pixels: a scrollable document or a canvas under the point may take it",
                                             {{"x", "number", true, "The horizontal position, output pixels"},
@@ -323,7 +327,9 @@ namespace BECore {
                                              {"dx", "number", false, "The horizontal amount as SDL gives it, positive to the right; dx or dy is needed"},
                                              {"dy", "number", false, "The vertical amount as SDL gives it, positive away from the user (up); dx or dy is needed"},
                                              {"flipped", "boolean", false, "true: the event says SDL_MOUSEWHEEL_FLIPPED (the values are opposite)"},
-                                             {"which", "number", false, "The pointer id, default 0"}}});
+                                             {"which", "number", false, "The pointer id, default 0"}},
+                                            /*quiet=*/false,
+                                            /*movesApp=*/true});
     }
 
 }  // namespace BECore

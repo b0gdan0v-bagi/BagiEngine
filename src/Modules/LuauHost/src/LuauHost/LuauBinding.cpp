@@ -753,8 +753,9 @@ namespace BECore {
         lua_pushvalue(state, 2);
         lua_rawget(state, -2);
         const bool method = lua_isfunction(state, -1);
-        // `call` refuses a removed node itself, with a message that names the method and the scripts
-        if (node == nullptr && !(method && (key == StringView("exists") || key == StringView("call")))) {
+        // Removing has one meaning and `exists` never errs, so both answer for a node that is gone; `call` refuses it itself, with a message that names
+        // the method and the scripts
+        if (node == nullptr && !(method && (key == StringView("exists") || key == StringView("remove") || key == StringView("call")))) {
             return PushStaleNode(state, kRaise);
         }
         if (method) {

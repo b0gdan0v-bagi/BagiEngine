@@ -74,6 +74,10 @@ For a client of the manual clock, game time and the frame number stand still bet
 - A request that changes the state (`perform_action`, `reset`) applies at once, but the scene reacts (logic, render, the `state_changed` push) in the next frame: send a `step` after it.
 - Tasks, animations and fixed updates also move only with steps; `dt` 0 makes frames in which nothing moves.
 
+## Script errors in the answers
+
+A method described with `movesApp` (the app may have run by its answer) answers with `scriptErrors` and `moreScriptErrors` when its client has not yet been told of an error: `ControlScriptErrors.h`. So a client needs no `log_since` after each step. The module that runs scripts names its log category (`SetScriptErrorCategory`), since BECore names no module. A refused call and a read carry none and take none; a call nested in a `batch` leaves them to the batch's answer.
+
 ## Starting the API
 
 Off by default (`--control`, `control="true"`); the command line beats the attribute. A release build of an app that did not declare `CONTROL_SERVER` (a game) refuses the flag, the attribute and the start request (`Control API: not available in this build`); Debug and editor builds serve it (`cmake/CLAUDE.md`, "The control server"). The other flags (`--headless` too), config and status: `.claude/rules/control-startup.md`. A web Debug page dials a bridge instead: `.claude/rules/control-web-link.md`.
@@ -93,6 +97,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Scene/Scene*Control` | `scene_*` (the active scene); `control-scene-api.md` |
 | `Input/InputControl` | `click_at`, `wheel_at`; `Input/CLAUDE.md` |
 | `Input/InputMapControl` | `key_down`, `key_up`, `input_action`, `input_state`; `InputMapControl.h` |
+| `Input/InputSequenceControl` | `input_play`; `InputSequenceControl.h` |
 | `Input/ImGuiInputControl` | `imgui_input`, `imgui_find`; `control-imgui-api.md` |
 | `Clipboard/ClipboardControl` | `clipboard_set`, `clipboard_get`, `clipboard_paste`; `Clipboard/CLAUDE.md` |
 | `Profiler/ProfilerControl` | `frame_stats`, `profiler_dump`, `zone_allocs`, `memory_stats`; `ProfilerControl.h` |
@@ -119,7 +124,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 1. Write a handler `void(ControlCall&)` in the module that owns the behaviour (BECore only for things that need nothing above it).
 2. Read the params ("JSON rules"); answer with `call.Reply(writer)`, `call.ReplyObject(answer)` or `call.Fail(code, message)`; an answer that needs frames to pass uses `call.DeferFrames(...)`.
 3. Register it with `RegisterHandler("name", handler)` where the owning module starts up. A method that lasts shorter than the service is taken away by `UnregisterHandler("name")`.
-4. Describe it with `DescribeMethod("name", {summary, params})` beside the registration, for `list_methods` and the console; never checked against the handler. A method that acts on nothing sets `quiet`, which keeps it out of the activity journal.
+4. Describe it with `DescribeMethod("name", {summary, params})` beside the registration, for `list_methods` and the console; never checked against the handler. A method that acts on nothing sets `quiet`, which keeps it out of the activity journal (a call whose params make it only a read says so itself, `ControlCall::MarkQuiet`); one after which the app may have run sets `movesApp`.
 5. Test it with a `ControlService` of its own, no transport (`tests/BECore/ControlServiceTest.cpp` is the pattern; the transport's tests: `RemoteControl/CLAUDE.md`).
 6. Write the method and its codes into the owning module's protocol description.
 

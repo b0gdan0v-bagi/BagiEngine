@@ -18,6 +18,10 @@ namespace BECore {
     /// The scope of @p state: `Editor` when `IsEditorOwnedDocument`, else `App`
     [[nodiscard]] EditorDocumentScope DocumentScopeOf(const EditorDocumentState& state);
 
+    /// The ids of the app's documents with unsaved edits, the scene aside: what a Play reads from the files as they were saved, since it starts from the
+    /// edited scene itself
+    [[nodiscard]] Vector<String> CollectUnsavedAppDocuments(const EditorDocuments& documents);
+
     /// A row with the id `<kind>:<name>` and no file
     [[nodiscard]] EditorDocumentState MakeDocumentRow(EditorDocumentKind kind, StringView name, bool dirty);
 

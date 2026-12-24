@@ -59,6 +59,11 @@ namespace BECore {
             return true;
         }
 
+        /// The instance that runs, or that an error stopped; null before the first start and after a start that made none
+        [[nodiscard]] ScriptInstance* GetInstance() const {
+            return _instance.Get();
+        }
+
         /// The file of its script was read again: the code or the read error changed
         void OnScriptRead();
 

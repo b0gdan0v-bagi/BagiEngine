@@ -165,6 +165,11 @@ ROWS = [
     ("script_profile", {}, "script_profile", {}),
     # false switches it off: it is sent
     ("script_profile", {"enable": False, "reset": True, "limit": 5}, "script_profile", {"enable": False, "reset": True, "limit": 5}),
+    ("script_state", {"node": "Board"}, "script_state", {"node": "Board"}),
+    # false and 0 are values: they are sent
+    ("script_state", {"node": 7, "member": "turns[1]", "value": 0}, "script_state", {"node": 7, "member": "turns[1]", "value": 0}),
+    ("script_state", {"node": "Board", "member": "a", "value": False}, "script_state", {"node": "Board", "member": "a", "value": False}),
+    ("script_state", {"node": "Board", "member": "a", "remove": True}, "script_state", {"node": "Board", "member": "a", "remove": True}),
 ]
 
 # (tool, arguments, the code the game refuses with); the refusal reaches the model as the text of the error

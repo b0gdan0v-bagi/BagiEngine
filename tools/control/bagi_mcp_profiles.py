@@ -51,7 +51,7 @@ NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start 
 _APP_CLASSES = """\
 Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
 Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_insert, doc_list_remove, script_write; save (scene_save, doc_save) only when asked.
-Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_back, click_at, key_down, input_action.
+Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_back, click_at, key_down, input_play.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never without wait. An answer may carry `next`: the likely next call.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
 Scripts: guide("scripts") and script_guide first; a script is on disk at once, no undo. Not served: image generation, the app's files.
@@ -477,6 +477,14 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("script_profile", bagi_mcp.given(enable=enable, reset=reset, limit=limit))
 
     @reports_refusals
+    def script_state(node: bagi_mcp.NodeRef, member: str | None = None, value: Any = None, remove: bool | None = None) -> dict[str, Any]:
+        """Reads or sets what the running script of a node keeps in `self`. Refused while the scenes are edited.
+
+        No member: {node, script, error?, state}. member: a path ("score", "dir.x", "turns[1]", a list from 1) reads `value`; with value it is written into this instance's self; {x,y,z} over a vector stays a vector. remove=True takes it out. A chunk `local` is out of reach.
+        """
+        return call("script_state", bagi_mcp.given(node=node, member=member, value=value, remove=remove))
+
+    @reports_refusals
     def screenshot(max_size: int | None = None) -> list[str | Image]:
         """A picture of the whole editor window as it is presented, panels included, then a note when the picture lacks something (3D). The Viewport's own picture is viewport_screenshot.
 
@@ -571,6 +579,14 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("input_action", bagi_mcp.given(name=name, state=state, value=value))
 
     @reports_refusals
+    def input_play(steps: list[dict[str, Any]], dt: float | None = None) -> dict[str, Any]:
+        """Plays keys, actions and frames of the running app in one call, in order. Refused while the scenes are edited.
+
+        steps: up to 256 of {key | name, value?, hold?, wait?, times?}: hold that for hold frames (default 1), release, run wait frames (default 1), times times; at most 1800 frames in all. A step with no key or name only runs frames. Answers {done, played, frames, paused, the clock}; a script error stops it with stoppedAt and scriptErrors. Nothing stays held.
+        """
+        return call("input_play", bagi_mcp.given(steps=steps, dt=dt))
+
+    @reports_refusals
     def input_state() -> dict[str, Any]:
         """The mapped actions and axes and what is held now."""
         return call("input_state", {})
@@ -588,7 +604,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, status, frame_stats, script_profile, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_state, log_mark, log_since)
+    run = (play, stop, step, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

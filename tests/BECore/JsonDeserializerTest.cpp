@@ -263,37 +263,37 @@ namespace BECore::Tests {
     }
 
     TEST(JsonDeserializerTest, ABoolIsOnlyAJsonBool) {
-        ExpectRefused<bool>("1", true, "Invalid boolean value '1'");
-        ExpectRefused<bool>("0", true, "Invalid boolean value '0'");
-        ExpectRefused<bool>("\"true\"", false, "Invalid boolean value 'true'");
-        ExpectRefused<bool>("null", true, "Invalid boolean value 'null'");
-        ExpectRefused<bool>("[]", true, "Invalid boolean value '<array>'");
+        ExpectRefused<bool>("1", true, "wants a boolean; got the number 1");
+        ExpectRefused<bool>("0", true, "wants a boolean; got the number 0");
+        ExpectRefused<bool>("\"true\"", false, "wants a boolean; got the string 'true'");
+        ExpectRefused<bool>("null", true, "wants a boolean; got null");
+        ExpectRefused<bool>("[]", true, "wants a boolean; got an array");
     }
 
     TEST(JsonDeserializerTest, AnIntegerIsOnlyAJsonIntegerInRange) {
-        ExpectRefused<int32_t>("3.0", 5, "Invalid integer value '3.0'");
-        ExpectRefused<int32_t>("1.5", 5, "Invalid integer value '1.5'");
-        ExpectRefused<int32_t>("\"3\"", 5, "Invalid integer value '3'");
-        ExpectRefused<int32_t>("true", 5, "Invalid integer value 'true'");
-        ExpectRefused<int32_t>("null", 5, "Invalid integer value 'null'");
-        ExpectRefused<int32_t>("{}", 5, "Invalid integer value '<object>'");
-        ExpectRefused<int32_t>("2147483648", 5, "Invalid integer value '2147483648' (out of range)");
-        ExpectRefused<int32_t>("-2147483649", 5, "Invalid integer value '-2147483649' (out of range)");
-        ExpectRefused<int8_t>("200", 5, "Invalid integer value '200' (out of range)");
-        ExpectRefused<uint8_t>("256", 5, "Invalid integer value '256' (out of range)");
-        ExpectRefused<uint8_t>("-1", 5, "Invalid integer value '-1'");
-        ExpectRefused<uint64_t>("-1", 5, "Invalid integer value '-1'");
-        ExpectRefused<int64_t>("9223372036854775808", 5, "Invalid integer value '9223372036854775808' (out of range)");
-        ExpectRefused<uint64_t>("18446744073709551616", 5, "Invalid integer value '18446744073709551616' (out of range)");
+        ExpectRefused<int32_t>("3.0", 5, "wants an integer; got the number 3.0");
+        ExpectRefused<int32_t>("1.5", 5, "wants an integer; got the number 1.5");
+        ExpectRefused<int32_t>("\"3\"", 5, "wants an integer; got the string '3'");
+        ExpectRefused<int32_t>("true", 5, "wants an integer; got the boolean true");
+        ExpectRefused<int32_t>("null", 5, "wants an integer; got null");
+        ExpectRefused<int32_t>("{}", 5, "wants an integer; got an object");
+        ExpectRefused<int32_t>("2147483648", 5, "wants an integer; got the number 2147483648 (out of range)");
+        ExpectRefused<int32_t>("-2147483649", 5, "wants an integer; got the number -2147483649 (out of range)");
+        ExpectRefused<int8_t>("200", 5, "wants an integer; got the number 200 (out of range)");
+        ExpectRefused<uint8_t>("256", 5, "wants an integer; got the number 256 (out of range)");
+        ExpectRefused<uint8_t>("-1", 5, "wants an integer; got the number -1 (out of range)");
+        ExpectRefused<uint64_t>("-1", 5, "wants an integer; got the number -1 (out of range)");
+        ExpectRefused<int64_t>("9223372036854775808", 5, "wants an integer; got the number 9223372036854775808 (out of range)");
+        ExpectRefused<uint64_t>("18446744073709551616", 5, "wants an integer; got the number 18446744073709551616 (out of range)");
     }
 
     TEST(JsonDeserializerTest, AFloatIsAFiniteJsonNumber) {
-        ExpectRefused<float>("\"1.5\"", 2.0f, "Invalid number value '1.5'");
-        ExpectRefused<float>("true", 2.0f, "Invalid number value 'true'");
-        ExpectRefused<float>("null", 2.0f, "Invalid number value 'null'");
-        ExpectRefused<float>("1e39", 2.0f, "Invalid number value '1e39' (out of range)");
-        ExpectRefused<double>("\"x\"", 2.0, "Invalid number value 'x'");
-        ExpectRefused<double>("[1]", 2.0, "Invalid number value '<array>'");
+        ExpectRefused<float>("\"1.5\"", 2.0f, "wants a number; got the string '1.5'");
+        ExpectRefused<float>("true", 2.0f, "wants a number; got the boolean true");
+        ExpectRefused<float>("null", 2.0f, "wants a number; got null");
+        ExpectRefused<float>("1e39", 2.0f, "wants a number; got the number 1e39 (out of range)");
+        ExpectRefused<double>("\"x\"", 2.0, "wants a number; got the string 'x'");
+        ExpectRefused<double>("[1]", 2.0, "wants a number; got an array");
     }
 
     TEST(JsonDeserializerTest, ANumberBeyondTheDoubleRangeIsRefused) {
@@ -304,16 +304,16 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(reader.ReadAttribute("k", value));
 
-        EXPECT_EQ(ErrorsText(reader), "k: Invalid number value '1e400' (out of range)\n");
+        EXPECT_EQ(ErrorsText(reader), "k: wants a number; got the number 1e400 (out of range)\n");
         EXPECT_EQ(value, 2.0);
     }
 
     TEST(JsonDeserializerTest, AStringIsOnlyAJsonString) {
-        ExpectRefused<String>("5", String("old"), "Invalid string value '5'");
-        ExpectRefused<String>("null", String("old"), "Invalid string value 'null'");
-        ExpectRefused<String>("{}", String("old"), "Invalid string value '<object>'");
-        ExpectRefused<String>("false", String("old"), "Invalid string value 'false'");
-        ExpectRefused<RegMode>("1", RegMode::Auto, "Invalid string value '1'");
+        ExpectRefused<String>("5", String("old"), "wants a string; got the number 5");
+        ExpectRefused<String>("null", String("old"), "wants a string; got null");
+        ExpectRefused<String>("{}", String("old"), "wants a string; got an object");
+        ExpectRefused<String>("false", String("old"), "wants a string; got the boolean false");
+        ExpectRefused<RegMode>("1", RegMode::Auto, "wants a string; got the number 1");
         ExpectRefused<RegMode>("\"Bogus\"", RegMode::Auto, "Invalid enum value: 'Bogus'");
     }
 
@@ -324,7 +324,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(LoadK("\"Hero\"", value, errors));
         EXPECT_EQ(value.ToStringView(), "Hero");
         EXPECT_FALSE(LoadK("12", value, errors));
-        EXPECT_EQ(errors, "k: Invalid string value '12'\n");
+        EXPECT_EQ(errors, "k: wants a string; got the number 12\n");
         EXPECT_EQ(value.ToStringView(), "Hero");
     }
 
@@ -334,11 +334,11 @@ namespace BECore::Tests {
         String errors;
 
         EXPECT_FALSE(LoadK(Format("\"{}\"", longText), value, errors));
-        EXPECT_TRUE(Contains(errors, Format("Invalid integer value '{}...'", String(32, 'x')))) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, Format("wants an integer; got the string '{}...'", String(32, 'x')))) << errors.c_str();
         EXPECT_LT(errors.size(), 100u);
 
         EXPECT_FALSE(LoadK("\"a\\nb\\tc\\u0001\"", value, errors));
-        EXPECT_EQ(errors, "k: Invalid integer value 'a?b?c?'\n");
+        EXPECT_EQ(errors, "k: wants an integer; got the string 'a?b?c?'\n");
     }
 
     TEST(JsonDeserializerTest, NullWhereAValueIsExpectedIsRefused) {
@@ -350,12 +350,12 @@ namespace BECore::Tests {
         state.Deserialize(reader);
 
         const String errors = ErrorsText(reader);
-        EXPECT_TRUE(Contains(errors, "flag: Invalid boolean value 'null'")) << errors.c_str();
-        EXPECT_TRUE(Contains(errors, "i32: Invalid integer value 'null'")) << errors.c_str();
-        EXPECT_TRUE(Contains(errors, "text: Invalid string value 'null'")) << errors.c_str();
-        EXPECT_TRUE(Contains(errors, "leaf: Invalid object value 'null'")) << errors.c_str();
-        EXPECT_TRUE(Contains(errors, "leaves: Invalid array value 'null'")) << errors.c_str();
-        EXPECT_TRUE(Contains(errors, "mode: Invalid string value 'null'")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "flag: wants a boolean; got null")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "i32: wants an integer; got null")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "text: wants a string; got null")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "leaf: wants an object; got null")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "leaves: wants an array; got null")) << errors.c_str();
+        EXPECT_TRUE(Contains(errors, "mode: wants a string; got null")) << errors.c_str();
         EXPECT_EQ(Fuzz::DigestProbe(state), Fuzz::DigestProbe(ProbeState{}));
     }
 
@@ -365,15 +365,29 @@ namespace BECore::Tests {
         String errors;
 
         EXPECT_FALSE(LoadK("[1]", choice, errors));
-        EXPECT_EQ(errors, "k: Invalid object value '<array>'\n");
+        EXPECT_EQ(errors, "k: wants an object; got an array\n");
         EXPECT_FALSE(LoadK("null", maybe, errors));
-        EXPECT_EQ(errors, "k: Invalid integer value 'null'\n");
+        EXPECT_EQ(errors, "k: wants an integer; got null\n");
         EXPECT_FALSE(maybe.has_value());
 
         Vector<int32_t> items{1};
         EXPECT_FALSE(LoadK("{}", items, errors));
-        EXPECT_EQ(errors, "k: Invalid array value '<object>'\n");
+        EXPECT_EQ(errors, "k: wants an array; got an object\n");
         EXPECT_EQ(items, (Vector<int32_t>{1}));
+    }
+
+    TEST(JsonDeserializerTest, ARefusedMathValueNamesItsMembers) {
+        Quat rotation;
+        Vec3 position;
+        String errors;
+
+        EXPECT_FALSE(LoadK("45", rotation, errors));
+        EXPECT_EQ(errors, "k: wants a quaternion {x, y, z, w}, not degrees; got the number 45\n");
+        EXPECT_FALSE(LoadK("[1,2,3]", position, errors));
+        EXPECT_EQ(errors, "k: wants a vector {x, y, z}; got an array\n");
+        // The form is that of one read: a member of the object is refused in its own words
+        LoadK(R"({"x":"1","y":0,"z":0})", position, errors);
+        EXPECT_EQ(errors, "k.x: wants a number; got the string '1'\n");
     }
 
     // -------------------------------------------------------------------------
@@ -388,11 +402,11 @@ namespace BECore::Tests {
 
         state.Deserialize(reader);
 
-        EXPECT_EQ(ErrorsText(reader), "leaf.weight: Invalid number value 'true'\n"
-                                      "leaves[1].id: Invalid integer value 'x'\n"
-                                      "leaves[2].label: Invalid string value '5'\n"
-                                      "numbers[1].value: Invalid integer value 'z'\n"
-                                      "tree.children[0].id: Invalid integer value 'false'\n");
+        EXPECT_EQ(ErrorsText(reader), "leaf.weight: wants a number; got the boolean true\n"
+                                      "leaves[1].id: wants an integer; got the string 'x'\n"
+                                      "leaves[2].label: wants a string; got the number 5\n"
+                                      "numbers[1].value: wants an integer; got the string 'z'\n"
+                                      "tree.children[0].id: wants an integer; got the boolean false\n");
         EXPECT_EQ(state.leaves.size(), 3u);
         EXPECT_EQ(state.leaves[0].id, 1);
         EXPECT_EQ(state.numbers, (Vector<int32_t>{1, 0}));
@@ -413,7 +427,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(LoadK(R"({"value":1})", choice, errors));
         EXPECT_EQ(errors, "k.index: Variant index is missing\n");
         EXPECT_FALSE(LoadK(R"({"index":"1","value":"s"})", choice, errors));
-        EXPECT_EQ(errors, "k.index: Invalid integer value '1'\n");
+        EXPECT_EQ(errors, "k.index: wants an integer; got the string '1'\n");
         EXPECT_EQ(std::get<String>(choice), "old");
 
         EXPECT_TRUE(LoadK(R"({"index":0,"value":4})", choice, errors));
@@ -435,7 +449,7 @@ namespace BECore::Tests {
         EXPECT_EQ(table["b"], 3);
 
         EXPECT_TRUE(LoadK(R"([{"key":2,"value":"x"},{"key":"one","value":"y"}])", ordered, errors));
-        EXPECT_EQ(errors, "k[1].key: Invalid integer value 'one'\n");
+        EXPECT_EQ(errors, "k[1].key: wants an integer; got the string 'one'\n");
         EXPECT_EQ(ordered[2], "x");
         EXPECT_EQ(ordered[0], "y");
     }

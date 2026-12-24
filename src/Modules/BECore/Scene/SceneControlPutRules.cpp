@@ -12,6 +12,9 @@ namespace BECore {
 
     namespace {
 
+        /// The findings of one load that a refusal names; a client fixes these and asks again for the rest
+        constexpr size_t kMaxShownFaults = 5;
+
         /// A value below a `readonly` or `hidden` field
         struct ProtectedValue {
             String text;  // the place and the value
@@ -164,13 +167,27 @@ namespace BECore {
         return MakeControlError(SceneControlErrors::kBadSnapshot, path.empty() ? String(reason) : Format("{}: {}", path, reason));
     }
 
-    ControlError MakeLoadError(StringView path, const DeserializeError* shown, bool refusedName) {
-        const String place = shown == nullptr || shown->path.empty() ? String(path) : Format("{}.{}", path, StringView(shown->path));
-        const StringView reason = shown != nullptr ? StringView(shown->errorMessage) : StringView("a name is not one the program knows");
-        if (refusedName) {
-            return MakePropertyControlError({PropertyErrorCode::interning, Format("{}: {}", StringView(place), reason)});
+    ControlError MakeLoadError(StringView path, Span<const DeserializeError> faults, bool refusedName) {
+        String message;
+        const size_t shown = eastl::min(faults.size(), kMaxShownFaults);
+        for (size_t i = 0; i < shown; ++i) {
+            const DeserializeError& fault = faults[i];
+            const String place = fault.path.empty() ? String(path) : path.empty() ? fault.path : Format("{}.{}", path, StringView(fault.path));
+            if (i > 0) {
+                message += " | ";
+            }
+            message += MakeSnapshotError(place, fault.errorMessage).message;
         }
-        return MakeSnapshotError(place, reason);
+        if (shown < faults.size()) {
+            message += Format(" | and {} more", faults.size() - shown);
+        }
+        if (faults.empty()) {
+            message = MakeSnapshotError(path, "a name is not one the program knows").message;
+        }
+        if (refusedName) {
+            return MakePropertyControlError({PropertyErrorCode::interning, std::move(message)});
+        }
+        return MakeControlError(SceneControlErrors::kBadSnapshot, std::move(message));
     }
 
     std::expected<void, ControlError> RequireMayDisableInPut(const IComponent& component, bool wasEnabled, bool enabled, StringView path) {

@@ -77,6 +77,8 @@ namespace BECore {
         [[nodiscard]] float GetAxis(PoolString axis) const;
         [[nodiscard]] bool HasAction(PoolString action) const;
         [[nodiscard]] bool HasAxis(PoolString axis) const;
+        /// Whether a key binding of @p scancode drives the action or the axis @p name
+        [[nodiscard]] bool IsBoundToKey(PoolString name, SDL_Scancode scancode) const;
         /// Some action is down or some axis is off 0
         [[nodiscard]] bool IsAnyHeld() const;
 

@@ -50,7 +50,8 @@ namespace BECore {
     struct ControlMethodInfo {
         String summary;  // one line
         Vector<ControlParamInfo> params;
-        bool quiet = false;  // a call that only reads or waits: ControlActivity does not list it; not shown by list_methods
+        bool quiet = false;     // a call that only reads or waits: ControlActivity does not list it; not shown by list_methods
+        bool movesApp = false;  // a call after which the app may have run: its answer carries the new script errors (ControlScriptErrors.h)
     };
 
     /// A registered method and its description, if its module gave one (ControlService::GetMethods)

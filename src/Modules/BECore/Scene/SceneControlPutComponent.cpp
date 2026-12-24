@@ -204,29 +204,27 @@ namespace BECore {
                 load(wanted, given);
                 // What stays in `expected` below is a fault of the live entry that the given one no longer has
                 const Vector<DeserializeError>& errors = reader.GetErrors();
-                const DeserializeError* fresh = nullptr;
+                Vector<DeserializeError> fresh;
                 for (const DeserializeError& error : errors) {
                     const auto found =
                         eastl::find_if(expected.begin(), expected.end(), [&error](const DeserializeError& other) { return other.path == error.path && other.errorMessage == error.errorMessage; });
                     if (found != expected.end()) {
                         expected.erase(found);
-                    } else if (fresh == nullptr) {
-                        fresh = &error;
+                    } else {
+                        fresh.push_back(error);
                     }
                 }
                 // A full list has dropped findings, so nothing says that the others are all known
-                if (fresh == nullptr && errors.size() >= ReaderLimits::kMaxRecordedErrors) {
-                    fresh = &errors.front();
-                }
+                const bool full = errors.size() >= ReaderLimits::kMaxRecordedErrors;
                 const bool refusedName = reader.HasRefusedName();
-                if (fresh == nullptr && !refusedName) {
+                if (fresh.empty() && !full && !refusedName) {
                     for (const DeserializeError& error : expected) {
                         const StringView path = error.path;
                         _unread.push_back(String(path.substr(0, path.find_first_of(".["))));
                     }
                     return {};
                 }
-                return std::unexpected(MakeLoadError(_path, fresh != nullptr ? fresh : errors.empty() ? nullptr : &errors.front(), refusedName));
+                return std::unexpected(MakeLoadError(_path, fresh.empty() ? errors : fresh, refusedName));
             }
 
             /**

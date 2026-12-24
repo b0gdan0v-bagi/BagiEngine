@@ -13,6 +13,7 @@
 #include <BECore/Control/SchemaExport.h>
 #include <BECore/Reflection/MethodCall.h>
 #include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Scene/SceneEntryExample.h>
 
 namespace BECore {
 
@@ -248,7 +249,7 @@ namespace BECore {
         constexpr Array<StringView, 6> kListTypesMembers = {{"base", "recursive", "creatable", "query", "limit", "fields"}};
         constexpr Array<StringView, 7> kListTypesColumnNames = {{"parent", "purpose", "icon", "abstract", "creatable", "fields", "methods"}};
         constexpr Array<StringView, 2> kDescribeTypeMembers = {{"name", "fields"}};
-        constexpr Array<StringView, 4> kDescribeTypeSectionNames = {{"methods", "allEvents", "derived", "help"}};
+        constexpr Array<StringView, 5> kDescribeTypeSectionNames = {{"methods", "allEvents", "derived", "help", "example"}};
 
         template <size_t N>
         String JoinNames(const Array<StringView, N>& names) {
@@ -410,11 +411,17 @@ namespace BECore {
                 return;
             }
             DescribeTypeSections sections;
-            const Array<bool*, kDescribeTypeSectionNames.size()> slots = {{&sections.methods, &sections.allEvents, &sections.derived, &sections.help}};
+            bool withExample = false;  // made of the scene's classes, which the registry's schema does not know
+            const Array<bool*, kDescribeTypeSectionNames.size()> slots = {{&sections.methods, &sections.allEvents, &sections.derived, &sections.help, &withExample}};
             for (const size_t position : *positions) {
                 *slots[position] = true;
             }
-            call.ReplyObject(DescribeTypeBrief(**info, registry, sections, service.GetFieldHelp()));
+            const Optional<String> example = withExample ? MakeSceneEntryExample((*info)->meta.typeName) : Optional<String>{};
+            TypeSchemaBrief answer = DescribeTypeBrief(**info, registry, sections, service.GetFieldHelp());
+            if (example) {
+                answer.example = JsonPayload::Text(*example);
+            }
+            call.ReplyObject(answer);
         }
 
         void HandleSchema(ControlCall& call, const ControlService& service) {

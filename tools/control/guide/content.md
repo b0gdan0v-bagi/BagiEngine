@@ -17,13 +17,13 @@
 ## Write
 <!-- keywords: write, edit scene, set field, add node, remove node, move node, undo -->
 
-- Nodes: scene_add_node, scene_rename_node, scene_move_node, scene_remove_node. scene_duplicate_node copies a node with its components and children as one step (and names the copy): use it instead of add_node, add_component and a scene_set per field. scene_set_node sets the draw layer: a higher one is drawn above.
+- Nodes: scene_add_node (`components` too), scene_rename_node, scene_move_node, scene_remove_node. scene_duplicate_node copies a node with all below it: `count` copies in a row or grid by `step`. scene_set_node sets the draw layer: higher is above.
 - Components: scene_add_component adds one with default values, scene_set writes a field, scene_remove_component takes one away.
 - Where a node is drawn: `x`, `y` of its `TransformComponent` are the top left corner of its box, not the middle, and `width`, `height` of its `RectComponent` the size. `pivotX`, `pivotY` of that component (0 to 1 of the box, 0.5 the middle) are the point a rotation and a scale turn about: they do not move the box.
-- scene_set takes a colour whole (`path="color"`, `value="#C82828"` or "r,g,b,a") or one leaf (`color.r`, 200), a UI length or corner radius too (`elements[0].width`, "90%" or 240). In scene_put a component's colour is `{"r": 200, "g": 40, "b": 40, "a": 255}`, a UI element's the string "r,g,b,a".
+- scene_set takes a colour whole (`path="color"`, `value="#C82828"` or "r,g,b,a") or one leaf (`color.r`, 200), a UI length or corner radius too (`elements[0].width`, "90%" or 240). In scene_put a component's colour is `{"r": 200, "g": 40, "b": 40, "a": 255}`; every colour inside a canvas, `textColor` too, is the string "r,g,b,a".
 - A Blender level: scene_import_layout(file) takes its layout .glb in assets/.
 - List elements: scene_list_insert (with `type` for a list that holds several classes) and scene_list_remove.
-- A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number) and each node's `id`: a child entry without one is a new node, and what a given `children` or `components` list leaves out is removed, a node with all below it (the answer names it in `removed` and `removedComponents`). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.
+- A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number) and each node's `id`: a child entry without one is a new node, and what a given `children` or `components` list leaves out is removed, a node with all below it (the answer names them). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.
 - History: undo(), redo(), history().
 
 ## Turn a node
@@ -34,7 +34,7 @@
 ## UI screens and elements
 <!-- keywords: ui, screen, canvas, UICanvasComponent, element, text, image, button -->
 
-A screen is a `UICanvasComponent` on a node, and its `elements` are a tree. Its `space` is `Screen` (over the window) or `SceneView` (inside the scene's view). Sizes are units of a reference resolution (`referenceWidth`, `referenceHeight`) that is scaled to the screen.
+A screen is a `UICanvasComponent` on a node, and its `elements` are a tree. Its `space` is `Screen` (over the window: a HUD at its edges; sizes are units of `referenceWidth` x `referenceHeight`, scaled to the window) or `SceneView` (inside the scene's view, in scene units: what lines up with the level).
 
 An element (`UIElement`, or a subclass: list_types(base="UIElement")) is a box with a name. What it shows or does comes from its `components` (list_types(base="UIComponent")): `UITextComponent` draws `text`, `UIImageComponent` a `sprite`, `UIInputClicker` makes it a button that emits `action` with `value`; toggles, sliders and text fields have components of their own.
 
@@ -63,6 +63,39 @@ A button, as an entry of `elements` for scene_put:
    {"type": "UIInputClicker", "action": "Play"}
  ]}
 ```
+
+## Hide or disable an element
+<!-- keywords: hide, hidden, show element, disable, disabled, grey out, visible -->
+
+- Hidden: `"visible": false` in the element's entry (scene_set `elements[0].visible`). It and what is below it are not drawn, take no room and no click. A whole screen: `visible` of the canvas.
+- Disabled, a button that stays on screen and does nothing: `"disabled": true` in its `UIInputClicker` (`elements[0].components[1].disabled`, the number of the clicker among its components). The box is drawn greyed, the click emits no action.
+- From a script, with the full path: `bagi.set(canvas, "elements[0].style.visible", false)`, `bagi.set(canvas, "elements[0].components[1].disabled", true)`, `canvas.visible = false`.
+
+## A choice of one among several
+<!-- keywords: choice, choose one, UISegmented, radio buttons, selector, segmented, difficulty -->
+
+A `UISegmented` is a row of buttons of which one is shown as chosen: the child whose clicker's `value` equals the UI variable named by `bind`. An entry of `elements` for scene_put:
+
+```json
+{"type": "UISegmented", "name": "Level", "bind": "level", "direction": "Horizontal", "anchor": "Center", "width": "320", "height": "56",
+ "children": [
+   {"type": "UIElement", "name": "Easy", "width": "160", "color": "60,70,90,255",
+    "components": [{"type": "UITextComponent", "text": "Easy", "align": "Center", "verticalAlign": "Center"},
+                   {"type": "UIInputClicker", "action": "Level", "value": "easy"}]},
+   {"type": "UIElement", "name": "Hard", "width": "160", "color": "60,70,90,255",
+    "components": [{"type": "UITextComponent", "text": "Hard", "align": "Center", "verticalAlign": "Center"},
+                   {"type": "UIInputClicker", "action": "Level", "value": "hard"}]}
+ ]}
+```
+
+A click only sends the action with its `value`: a script or a rule sets the variable to it, and to the first choice at the start (none is chosen while it is unset). In a script: `bagi.vars.set("level", "easy")`, and in the handler of the action `bagi.vars.set("level", event.value)`. `disabled` of the `UISegmented` greys the whole group.
+
+## A key on a button
+<!-- keywords: key on a button, shortcut, keyboard button, press with key, InputActions, hotkey -->
+
+A key presses a button when `config/InputActions.xml` maps it to the button's `action`: both send the same event. doc_open(path="config/InputActions.xml"), then doc_list_insert(document="config:InputActions", path="actions", value={"action": "Play", "key": "Return"}) and doc_save before `play`.
+
+The key does not go through the button: a hidden or disabled one does not stop it, and the event's `value` is empty.
 
 ## UI member paths
 <!-- keywords: ui paths, scene_set element, elements[0], style, anchor path -->

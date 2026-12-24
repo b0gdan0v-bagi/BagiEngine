@@ -2,8 +2,8 @@
 
 namespace BECore {
 
-    void AssignControlRecordText(String& out, StringView text) {
-        size_t length = std::min(text.size(), ControlActivity::kMaxTextBytes);
+    StringView CutControlText(StringView text, size_t maxBytes) {
+        size_t length = std::min(text.size(), maxBytes);
         if (length < text.size()) {
             constexpr uint8_t kMask = 0xC0;
             constexpr uint8_t kContinuation = 0x80;
@@ -11,7 +11,12 @@ namespace BECore {
                 --length;
             }
         }
-        out.assign(text.data(), length);
+        return text.substr(0, length);
+    }
+
+    void AssignControlRecordText(String& out, StringView text) {
+        const StringView cut = CutControlText(text, ControlActivity::kMaxTextBytes);
+        out.assign(cut.data(), cut.size());
         std::replace_if(out.begin(), out.end(), [](char symbol) { return static_cast<uint8_t>(symbol) < ' '; }, ' ');
     }
 

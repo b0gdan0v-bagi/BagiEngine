@@ -102,7 +102,7 @@ return Gun
 
 - `self:spawn(file, parent, name?)` makes the node of the file `config/<file>.xml` (a node of the scene becomes one by the editor's New Node File: topic `nodefiles` of the editor's own server). The parent is a path from the root or a node; `self:node(path?)` gives one.
 - A node has `:component(type)`, `:node(path)`, `:exists()`, `:remove()`, and `name` (read only), `layer`, `visible`. It is there at once, its script starts at its first update, it is never saved.
-- After `remove` scripts see it gone at once; it leaves before the next physics step or frame. `stop` can neither spawn, clone nor remove.
+- After `remove` scripts see it gone at once; it leaves before the next physics step or frame. A second `remove` does nothing. `stop` can neither spawn, clone nor remove.
 - At most 4096 spawned nodes in a scene, children counted, and 1024 spawns and clones a frame (`limit_exceeded`).
 
 ## Many spawned nodes: clone and pool
@@ -252,6 +252,33 @@ bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil
 
 A value is a text: `get` gives `"true"` or `"7.5"`, so compare with a text or use `tonumber`. A text field writes its variable itself; a toggle and a slider only show it, so answer their `ActionEvent` with `bagi.vars.set(..., event.value)`. A variable lasts until Play stops.
 
+## Hide, disable and choose in a script
+<!-- keywords: hide element, disable button, script ui state, UISegmented, choice, key on a button -->
+
+The elements of a canvas are named by their place in the tree:
+
+```lua
+local Menu = {}
+
+function Menu:start()
+    local canvas = self:component("UICanvasComponent")
+    bagi.set(canvas, "elements[0].style.visible", false)        -- hidden; canvas.visible = false hides the screen
+    bagi.set(canvas, "elements[1].components[1].disabled", true) -- the button's UIInputClicker
+    bagi.vars.set("level", "easy")                              -- the choice a UISegmented with bind="level" shows
+    self:on("ActionEvent", self.onAction)
+end
+
+function Menu:onAction(event)
+    if event.action == "Level" then
+        bagi.vars.set("level", event.value)
+    end
+end
+
+return Menu
+```
+
+A key that `config/InputActions.xml` maps to a button's `action` sends the same event, with an empty `value`, also when the button is hidden or disabled.
+
 ## Keyboard input
 <!-- keywords: keyboard, key, gamepad, stick, input:down, input:axis, InputActions, move with arrows -->
 
@@ -302,6 +329,11 @@ An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/
 ```
 
 A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is skipped with an error in the log.
+
+## A new key for the app
+<!-- keywords: add a key, bind a key, new key, key binding, InputActions.xml -->
+
+`doc_open(path="config/InputActions.xml")`, `doc_list_insert(document="config:InputActions", path="actions", value={"action": "Fire", "key": "F"})`, then `doc_save` before `play`: until then the game reads the file as it was (`play` names it in `unsaved`).
 
 ## Roll a ball
 <!-- keywords: roll a ball, AddForce, AddImpulse, jump, push, velocity, physics script -->
@@ -490,7 +522,12 @@ local first = bagi.get(app, "items[1].name")     -- a path with indexes and keys
 bagi.set(app, "slots[0]", 3)
 ```
 
-The block shows the form only: the roots and their fields differ from app to app, and `script_guide` with no type lists the ones this app has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle` (a removed node still answers `:exists()`).
+The block shows the form only: the roots and their fields differ from app to app, and `script_guide` with no type lists the ones this app has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle` (a removed node still answers `:exists()`, and `:remove()`, which does nothing).
+
+## Reading and setting the state
+<!-- keywords: script state, test a script, set a variable, rare state, script_state -->
+
+Keep what a node remembers in fields of `self`: `script_state(node="Board")` shows them while the app plays, and `script_state(node="Board", member="score", value=99)` sets one, so a rare case (the last level, a full board) is tested by setting it instead of playing up to it. A `local` of the chunk is one value for every instance and no tool reaches it.
 
 ## Errors
 <!-- keywords: script error, path:line, code, message, script log -->
@@ -499,6 +536,7 @@ The block shows the form only: the roots and their fields differ from app to app
 - An error while running is one error line with path and line, is kept in the component's `error`, and stops that instance: no more calls until `script` is written, the file changes or the component is attached anew. Other scripts go on.
 - An engine refusal inside it reads `path:line: code: message`; `pcall` catches it.
 - `print` writes to the log, which `script_log` gives back.
+- The call that moves the game next (`step`, a click, a key) answers with `scriptErrors`: topic `tools`, "step".
 
 ## Limits
 <!-- keywords: limits, script limit, memory, too long, read-only, _G -->

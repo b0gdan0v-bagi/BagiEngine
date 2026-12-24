@@ -492,7 +492,8 @@ namespace BECore {
         service.DescribeMethod("step", {"Runs frames and answers with the clock after the last one and whether the app is paused",
                                         {{"frames", "integer", false, Format("Frames to run, 1 to {} (default 1)", kMaxStepFrames)},
                                          {"dt", "number", false, Format("Seconds each frame lasts, 0 to {} (default 1/60)", Time::kMaxFrameTime)}},
-                                        /*quiet=*/true});
+                                        /*quiet=*/true,
+                                        /*movesApp=*/true});
         service.DescribeMethod("pause", {"Holds the app from the next frame", {}});
         service.DescribeMethod("resume", {"Lets the app run again (refused with the manual clock)", {}});
         service.DescribeMethod("list_methods", {"Lists the methods with their summaries and parameters", {}, /*quiet=*/true});
@@ -512,7 +513,8 @@ namespace BECore {
                  kMaxBatchCalls),
              {{"calls", "array", true, "Objects {method, params?}; `batch` and `quit` are refused inside"},
               {"continueOnError", "boolean", false, "Keep running after a call that fails (default false)"}},
-             /*quiet=*/true});
+             /*quiet=*/true,
+             /*movesApp=*/true});
         service.DescribeMethod("quit", {"Answers, then stops the application at the end of the frame", {}});
     }
 

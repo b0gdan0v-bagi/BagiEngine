@@ -64,6 +64,23 @@ namespace BECore {
             return RequestedDocument{std::move(*id), *document};
         }
 
+        /// RequireDocument for a read: a listed file that is not open is opened first, and one that does not open answers what `doc_open` would. Not a
+        /// scene's, since every scene is listed with the one file that opens the active scene
+        std::expected<RequestedDocument, ControlError> RequireReadableDocument(const DocumentContext& context, JsonView params) {
+            const std::expected<String, ControlError> id = RequireParamString(params, "document");
+            if (id && context.documents.Find(*id) == nullptr && !DocumentIdName(EditorDocumentKind::Scene, *id)) {
+                Vector<EditorDocumentState> files;
+                context.documents.AppendFiles(std::nullopt, files);
+                const auto file = eastl::find_if(files.begin(), files.end(), [&id](const EditorDocumentState& row) { return row.id == *id; });
+                if (file != files.end()) {
+                    if (const auto opened = context.documents.Open(file->path); !opened) {
+                        return std::unexpected(opened.error());
+                    }
+                }
+            }
+            return RequireDocument(context, params);
+        }
+
         /// `path`, which may be left out unless @p needsPath, and `node`, `component` and `index`, which the document takes or refuses
         std::expected<ContentAddress, ControlError> ReadAddress(JsonView params, bool needsPath) {
             ContentAddress address;
@@ -259,7 +276,7 @@ namespace BECore {
                 call.Fail(address.error());
                 return;
             }
-            const auto target = RequireDocument(context, call.Params());
+            const auto target = RequireReadableDocument(context, call.Params());
             if (!target) {
                 call.Fail(target.error());
                 return;
@@ -480,7 +497,7 @@ namespace BECore {
                 call.Fail(address.error());
                 return;
             }
-            const auto target = RequireDocument(context, call.Params());
+            const auto target = RequireReadableDocument(context, call.Params());
             if (!target) {
                 call.Fail(target.error());
                 return;
@@ -569,6 +586,7 @@ namespace BECore {
         Register(service, "doc_save", context, &HandleSave);
 
         const ControlParamInfo document{"document", "string", true, "The id of an open document, as doc_open answers it"};
+        const ControlParamInfo listed{"document", "string", true, "The id of a document, as doc_list answers it; a listed file that is not open is opened"};
         const ControlParamInfo path{"path", "string", true, "The property path in the document, as in get_property"};
         const ControlParamInfo node{"node", "any", false, "Only for a document with nodes: the node the path is in, its path (a string) or its id (an integer)"};
         const ControlParamInfo component{"component", "string", false, "Only for a document with nodes: the type name of a component of the node"};
@@ -580,7 +598,7 @@ namespace BECore {
         service.DescribeMethod("doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits",
                                             {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"},
                                              {"create", "string", false, "Makes the file, which must not exist, as an empty one and opens it: 'bindings', 'screen' or 'config'"}}});
-        service.DescribeMethod("doc_get", {"One value of an open document", {document, path, node, component, index}, /*quiet=*/true});
+        service.DescribeMethod("doc_get", {"One value of a document", {listed, path, node, component, index}, /*quiet=*/true});
         const ControlParamInfo value{"value", "any", true, Format("A boolean, a number or a string; a name field takes a new text of at most {} bytes", ReaderLimits::kMaxPoolStringBytes)};
         service.DescribeMethod("doc_set", {"Writes one value of an open document as one undo step; the file changes with doc_save", {document, path, value, node, component, index}});
         const ControlParamInfo listPath{"path", "string", true, "The property path of the list: it ends at the list, as in scene_list_insert"};
@@ -598,8 +616,8 @@ namespace BECore {
                                                     index}});
         service.DescribeMethod("doc_list_remove", {"Takes an element out of a list of an open document as one undo step; the file changes with doc_save",
                                                    {document, listPath, {"at", "integer", true, "The position of the element, from 0"}, node, component, index}});
-        service.DescribeMethod("doc_snapshot", {"An open document, or what an address names in it, as JSON",
-                                                {document, {"path", "string", false, "The part to read; without an address the whole document"}, node, component, index},
+        service.DescribeMethod("doc_snapshot", {"A document, or what an address names in it, as JSON",
+                                                {listed, {"path", "string", false, "The part to read; without an address the whole document"}, node, component, index},
                                                 /*quiet=*/true});
         service.DescribeMethod("doc_save", {"Saves the unsaved edits of an open document into its file", {document}});
     }

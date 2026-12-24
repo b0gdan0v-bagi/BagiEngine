@@ -91,7 +91,7 @@ def test_a_profile_serves_the_tools_it_names_and_each_content_tool_is_a_tool_of_
 def test_the_schema_of_a_tool_is_the_one_of_bagi_mcp():
     schema = next(tool.input_schema for tool in listed(bagi_mcp_profiles.APP) if tool.name == "scene_add_node")
 
-    assert set(schema["properties"]) == {"name", "parent", "index"}
+    assert set(schema["properties"]) == {"name", "parent", "index", "layer", "components"}
     assert schema["required"] == ["name"]
 
 
@@ -233,11 +233,17 @@ def test_the_input_of_the_editors_server_sends_an_axis_at_rest_and_no_member_lef
         call_text(server, "key_down", {"key": "Space"})
         call_text(server, "input_action", {"name": "Jump"})
         call_text(server, "input_action", {"name": "MoveX", "value": 0})
+        call_text(server, "input_play", {"steps": [{"key": "Space", "hold": 3}]})
     finally:
         fake.stop()
 
-    sent = [(method, params) for method, params in after_connect(fake) if method in ("key_down", "input_action")]
-    assert sent == [("key_down", {"key": "Space"}), ("input_action", {"name": "Jump"}), ("input_action", {"name": "MoveX", "value": 0})]
+    sent = [(method, params) for method, params in after_connect(fake) if method in ("key_down", "input_action", "input_play")]
+    assert sent == [
+        ("key_down", {"key": "Space"}),
+        ("input_action", {"name": "Jump"}),
+        ("input_action", {"name": "MoveX", "value": 0}),
+        ("input_play", {"steps": [{"key": "Space", "hold": 3}]}),
+    ]
 
 
 def test_the_input_tools_of_the_editors_server_send_the_params_of_their_methods_and_no_member_left_out():

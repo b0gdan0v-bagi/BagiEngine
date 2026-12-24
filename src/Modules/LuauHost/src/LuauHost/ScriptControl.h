@@ -35,6 +35,11 @@ namespace BECore {
      *   is the mark of the next call, `dropped` how many lines since the mark are no longer kept. Without `mark` it holds the newest
      *   ControlLog::kMaxLogSinceLines lines at most, and `truncated` is true when older kept ones were left out; with one, `0` too, the whole span.
      *
+     * It also names this module's log category to the service, so that a script error stands in the answer of the call that moved the app
+     * (BECore/Control/ControlScriptErrors.h).
+     *
+     * `script_state`, what a running script keeps in its `self`, is ScriptState.h's; the overload over the engine's file system registers it too.
+     *
      * @p files is what the list, a read and a write work on; a reload reads through the engine's own file system, so another one is for a test.
      */
     void RegisterScriptControl(ControlService& service, FileSystem& files);

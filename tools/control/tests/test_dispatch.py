@@ -385,7 +385,7 @@ def test_set_window_without_a_game_is_refused(session):
 
 
 EXPECTED_TOOLS = {
-    "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "key_down", "key_up", "input_action", "input_state", "scene_click", "app_log", "quit",
+    "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_back", "ui_type", "click_at", "key_down", "key_up", "input_action", "input_play", "input_state", "scene_click", "app_log", "quit",
     "frame_stats", "profiler_dump", "zone_allocs", "memory_stats", "record_start", "record_stop", "image_diff",
     "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window",
     "imgui_find", "imgui_click", "imgui_type", "imgui_key", "editor_state", "pool_strings",
@@ -397,7 +397,7 @@ EXPECTED_TOOLS = {
     "content_validate", "doc_list", "doc_open", "doc_get", "doc_set", "doc_put", "doc_list_insert", "doc_list_remove", "doc_snapshot", "doc_save",
     "get_property", "set_property", "call_method", "list_types", "describe_type", "schema",
     "guide", "project_new",
-    "script_guide", "script_list", "script_read", "script_write", "script_reload", "script_log", "script_profile",
+    "script_guide", "script_list", "script_read", "script_write", "script_reload", "script_log", "script_profile", "script_state",
 }
 
 

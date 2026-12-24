@@ -297,9 +297,9 @@ namespace BECore::Tests {
         const ControlReply old = Call("doc_open", R"({"path":"config/nodes/Old.xml"})");
         EXPECT_EQ(old.ErrorCode(), "not_editable");
         EXPECT_NE(old.ErrorMessage().find("content version"), String::npos) << old.ErrorMessage().c_str();
-        // A refused open keeps no document
+        // A refused open keeps no document, and a file made after the start is not listed, so a read opens none
         EXPECT_EQ(Call("doc_get", R"({"document":"nodeFile:nodes/Old","path":"layer"})").ErrorCode(), "unknown_document");
-        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", kDocument).ErrorCode(), "unknown_document");
 
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
         EXPECT_EQ(Value("doc_get", R"({"document":"nodeFile:nodes/Box","node":5,"path":"layer"})"), "invalid_params");
@@ -438,7 +438,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_documents.Close("nodeFile:nodes/Box"));
 
         EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box false false"}));
-        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_save", kDocument).ErrorCode(), "unknown_document");
         EXPECT_EQ(_documents.Find("nodeFile:nodes/Box"), nullptr);
         EXPECT_FALSE(_documents.Close("nodeFile:nodes/Box"));
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());

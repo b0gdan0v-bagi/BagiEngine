@@ -31,7 +31,7 @@ namespace BECore {
     /// Client text in a message: cut to `kMaxShownNameBytes`, a control character replaced, so it cannot break a line of the log
     [[nodiscard]] String ShownName(StringView text);
 
-    /// The message of a refused read by name: `Add: argument 'amount': Invalid integer value '3.5'`, the first errors of @p reader one after the other
+    /// The message of a refused read by name: `Add: argument 'amount': wants an integer; got the number 3.5`, the first errors of @p reader one after the other
     /// (`kMaxQuotedErrors`, then `(and N more)`), each under the path of its value. @p noun is what a value is called (`argument`, `field`); an unknown
     /// key reads `Unknown <noun> 'x', did you mean 'amount'?`. @p owner (the method or the event) is quoted as it is: pass a name that is not client text.
     [[nodiscard]] String ArgumentMessage(StringView owner, StringView noun, const IDeserializer& reader);

@@ -10,6 +10,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/InputControl.h>
 #include <BECore/Input/InputMapControl.h>
+#include <BECore/Input/InputSequenceControl.h>
 #include <BECore/Mcp/McpTable.h>
 #include <BECore/Profiler/ProfilerControl.h>
 #include <BECore/Scene/SceneControl.h>
@@ -86,6 +87,7 @@ namespace BECore::Tests {
         RegisterUIControl(service);
         RegisterInputControl(service);
         RegisterInputMapControl(service, CoreManager::GetInputMap());
+        RegisterInputSequenceControl(service, CoreManager::GetInputMap());
         RegisterScreenshotControl(service);
         RegisterEditorCommandControl(service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
         RegisterPanelRootControl(service);

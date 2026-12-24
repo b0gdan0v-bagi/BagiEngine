@@ -38,7 +38,7 @@ namespace BECore {
         /// `node:call`: calls @p method of the script of the node with @p arguments of the running thread, on top of which what it returns is left; the count of that
         [[nodiscard]] virtual std::expected<int, ScriptError> CallScript(uint64_t node, StringView method, LuauArguments arguments) = 0;
 
-        /// `node:remove()`: takes the node out of its scene at the next safe point of Scene::Update()
+        /// `node:remove()`: takes the node out of its scene at the next safe point of Scene::Update(); nothing for a node that is gone already
         [[nodiscard]] virtual std::expected<void, ScriptError> RemoveNode(uint64_t node) = 0;
 
         /// `self:spawn`: a node made of the node file @p file as the last child of @p parent, called @p name when one is given

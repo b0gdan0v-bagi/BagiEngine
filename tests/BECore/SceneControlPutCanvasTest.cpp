@@ -6,6 +6,7 @@
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITextComponent.h>
 #include <Common/FreshText.h>
+#include <Common/TestText.h>
 #include <limits>
 
 namespace BECore::Tests {
@@ -177,6 +178,17 @@ namespace BECore::Tests {
         // A copy is a new element, and a new one takes no such value
         const Vector<String> moved = EntriesIn(ComponentsOf("Hud")[0], "elements");
         ExpectRefused("Hud", HudWith(ListOf(moved[0], moved[1], moved[1])), "bad_snapshot", "elements[2].fontSize");
+    }
+
+    TEST_F(SceneControlPutCanvasTest, TheBadFieldsOfSeveralElementsAreNamedTogetherAndAColourWithItsTextForm) {
+        const StringView coloured = R"({"name":"Bad","components":[{"type":"UITextComponent","textColor":{"r":1}}]})";
+
+        const ControlReply reply = Put("Hud", HudWith(ListOf(_elements[0], _elements[1], _elements[2], coloured, R"({"name":"Worse","fontSize":null})")));
+
+        EXPECT_EQ(reply.ErrorCode(), "bad_snapshot");
+        for (const StringView fault : {R"(textColor: wants a colour text "r,g,b,a"; got an object)", "elements[4].fontSize: wants a number; got null"}) {
+            EXPECT_TRUE(Contains(reply.ErrorMessage(), fault)) << reply.ErrorMessage().c_str();
+        }
     }
 
     TEST_F(SceneControlPutCanvasTest, ARefusedElementChangesNothingAndInternsNothing) {

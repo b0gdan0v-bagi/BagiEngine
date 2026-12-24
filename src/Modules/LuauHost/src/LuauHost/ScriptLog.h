@@ -16,6 +16,9 @@ namespace BECore {
      */
     class ScriptLog final : public RefCountedNonAtomic, public SubscriptionHolder {
     public:
+        /// The log category of this module's lines: what the log keeps, and the errors the control answers carry
+        static constexpr StringView kCategory = "LuauHost";
+
         /// Lines kept, the oldest go first
         static constexpr size_t kCapacity = 512;
 

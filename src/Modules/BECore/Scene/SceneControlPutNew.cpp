@@ -170,7 +170,7 @@ namespace BECore {
             if (errors.empty() && !reader.HasRefusedName()) {
                 return {};
             }
-            return std::unexpected(MakeLoadError(path, errors.empty() ? nullptr : &errors.front(), reader.HasRefusedName()));
+            return std::unexpected(MakeLoadError(path, errors, reader.HasRefusedName()));
         }
 
         std::unexpected<ControlError> NotHeld(StringView path) {

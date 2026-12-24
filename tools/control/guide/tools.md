@@ -5,8 +5,9 @@ One section per tool: the answer, the rules of its arguments and the errors it c
 ## scene_tree
 <!-- keywords: scene_tree, list nodes, scene nodes, paths, tree -->
 
-Answers `{scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}`, depth first.
+Answers `{scene, nodes: [{path, id, layer, name, components: [type names]}], truncated, view?}`, depth first.
 
+- `view` is `{width, height}`, the default view of the scene in scene units; none for a scene without one (a unit is then an output pixel). Topic `scenes`, "The size of the view and the camera".
 - A path names a place, not an object: after a node was added, removed or renamed it may name another node, so list the tree again.
 - An id names one node and stays through adds, removes, moves and renames; the id of a removed node is `node_not_found` and goes to no other node. Ids are not saved and belong to this run of the app, so a recording that must replay uses paths.
 - Pass a listed path (a string) or id (a number) as the `node` of the scene tools; a string is always a path.
@@ -59,11 +60,12 @@ Sets the draw layer of a node (an int32) through `SceneNode::SetLayer`, as one s
 ## scene_add_node
 <!-- keywords: scene_add_node, add node, new node, create node, child -->
 
-Adds an empty node named `name` below `parent` at `index`. Answers `{id, node}`.
+Adds a node named `name` below `parent` at `index`, with `layer` and `components` when given. Answers `{id, node}`.
 
 - `parent` is a path or id (none: the scene root); `index` counts among all its children (none: the last).
+- `components` are entries as `scene_snapshot` writes them (`[{"type": "TransformComponent", "x": 10}]`, a field left out has its default), read as `scene_put` reads a new node: all of it or nothing.
 - One step of the scene edit history; `undo` takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor.
-- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`.
+- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`, `bad_snapshot`, `unknown_type`, `component_exists`, `read_only`, `hidden`.
 
 ## scene_remove_node
 <!-- keywords: scene_remove_node, remove node, delete node -->
@@ -96,10 +98,12 @@ Renames a node and answers `{id, node}`: the path after the change.
 
 Copies a node with its components and everything below it, right after it. Answers `{id, node}` of the **copy**.
 
-- The copy is called `Name (copy)`, `Name (copy 2)` and so on; `name` gives it that name instead (the rules of `scene_rename_node`), inside the same step.
-- One step of the scene edit history: `undo` removes the copy, `redo` brings it back with the same ids. It replaces `scene_add_node`, `scene_add_component` and a `scene_set` per field.
+- The copy is called `Name (copy)`, `Name (copy 2)` and so on; `name` gives every copy that name instead (the rules of `scene_rename_node`).
+- `count`: that many copies (1 to 256), in order after the node; the answer then has `copies: [{id, node}]`, and `id`, `node` are the first.
+- `step` `{x, y, z?}` is added to the `TransformComponent` place for each next copy, the node itself being the first of the row. `columns` with `step` and `rowStep` fill a grid row by row: `{count: 11, step: {x: 40, y: 0}, columns: 4, rowStep: {x: 0, y: 40}}` makes 4 by 3 from one tile.
+- One step of the scene edit history: `undo` removes the copies, `redo` brings them back with the same ids. It replaces `scene_add_node`, `scene_add_component` and a `scene_set` per field.
 - The scene root cannot be copied.
-- Errors: `no_scene`, `node_not_found` (also the root), `generated_node`, `interning`, `invalid_params`.
+- Errors: `no_scene`, `node_not_found` (also the root), `generated_node`, `interning`, `invalid_params` (also `step` for a node with no `TransformComponent`).
 
 ## scene_add_component
 <!-- keywords: scene_add_component, add component, attach component, new component -->
@@ -157,6 +161,7 @@ Makes a node and what is below it match a snapshot entry (read with `scene_snaps
 - Keep the `id` of every node of the snapshot: a child entry without one is a new node. A live child that no entry of a given `children` list names is removed with what is below it, a component that no entry of a given `components` list matches is removed.
 - Answers `{added, changed, id, node, removed: [{id, path, components}], removedComponents: [{id, path, type}], scene}`, with the paths as before the put; `changed` false is no step.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `read_only`, `hidden`, `unknown_type`, `component_exists`, `bad_snapshot`, `invalid_params`.
+- A `bad_snapshot` names the bad fields together (the first few, then a count), each with what it wants: fix all of them before the next put.
 
 ## scene_import_layout
 <!-- keywords: scene_import_layout, import layout, blender level, level layout, import again -->
@@ -234,6 +239,7 @@ Opens a content file by its virtual path (the `path` of a `doc_list` row, `confi
 
 Reads one value of a document: `{document, path, value}`.
 
+- A document that `doc_list` shows with `open: false` is opened by the read; a scene that is not shown is not. A write takes `doc_open` first.
 - The address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as `scene_get` does (the scene needs `node`; a node file's is a path below its node, never an id, and none is that node); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `invalid_params`, `not_found`, `not_a_value`, `node_not_found`, `component_not_found`, `invalid_path`.
 
@@ -277,6 +283,7 @@ Removes the element at position `at` (required) of a list of a document as one s
 
 A document as JSON: `{document, value}`: the whole document, or what the address names (`path`, `node`, `component`, `index` as in `doc_get`).
 
+- It opens a listed document that is not open, as `doc_get` does.
 - Errors: those of `doc_get`.
 
 ## doc_save
@@ -305,7 +312,8 @@ Lists the reflected types in tiers: the type names a `scene_add_component` `comp
 Describes one reflected type: `{name, parent?, bases, purpose, icon, abstract, creatable, factoryBase?, derivedCount, allFields}`.
 
 - An `allFields` entry is `{name, type, owner, attributes}`: range, read only, hidden; the fields of the type itself are those whose `owner` is its name. A math value is a `type` of kind `opaque` with its name in `object` and the parts a path reaches in `members` (`size.x`).
-- `fields`: extras to add, any of `methods`, `allEvents`, `derived` (the direct derived types) and `help` (the help text of the fields that have one).
+- `fields`: extras to add, any of `methods`, `allEvents`, `derived` (the direct derived types), `help` (the help text of the fields that have one) and `example`.
+- `example` is a new object of the class with its default values, as `scene_put` and `scene_add_node` take it: a component entry, or for a UI element or UI component class an entry of `elements` or of an element's `components`. A type that is not made from data has none.
 - Errors: `unknown_type`, `invalid_params` (an unknown argument too).
 
 ## editor_state
@@ -502,6 +510,8 @@ Starts the app from the scenes being edited and answers `{paused, playState: "Pl
 - It acts at once, and the app then runs on by itself, between your calls too: `play(paused=true)` holds it, `play(paused=false)` or `stop` releases it, and `editor_command("play.timeScale", argument=4)` speeds it up (see `step`). When `status` already says `Play` the person is playing: leave it.
 - The pause holds from the next frame: on the real clock the first frame of a new Play (a script's `start`) may run before it. On the manual clock the app is always held, and `paused=false` is `manual_clock` with nothing started.
 - Refused with `not_editor` in the Play run mode.
+- `unsaved: [ids]` names documents of the app with unsaved edits (not the scene, which is played as edited): the game reads their files as last saved (a material and the sprite library show their edits all the same). `doc_save` your own before you judge the game; leave the person's.
+- New script errors come as `scriptErrors` (`step`).
 
 ## stop
 <!-- keywords: stop, stop, stop app, back to edit -->
@@ -509,6 +519,7 @@ Starts the app from the scenes being edited and answers `{paused, playState: "Pl
 Stops the app and brings the scenes back as they were at `play`, dropping what the app did to them. Answers `{playState}`.
 
 - Refused with `not_editor` in the Play run mode.
+- New script errors come as `scriptErrors` (`step`).
 
 ## step
 <!-- keywords: step, step, frames, advance, run frames -->
@@ -518,6 +529,7 @@ Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock aft
 - The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The app also runs between calls; while `play(paused=true)` holds it, `step` runs exactly its frames.
 - A client gives up on a call after about 60 seconds and the frames still run: one `step` is at most about 1800 frames (30 s at 60 fps).
 - For a longer run speed the app up: after `play`, `editor_command("play.timeScale", argument=4)` makes each second 4 seconds of game time (0.05 to 8); `stop` sets 1 again.
+- A script that stopped with an error since your last call that moved the game is in the answer: `scriptErrors`, the first line of each, oldest first, the newest 5 (`moreScriptErrors`: how many older ones are left out; `script_log` has them all). Each is told once, by the next `step`, `play`, `stop`, click, drag, key or text call, whichever comes first; no member means no new error. A handler that fails inside a click is in that click's answer.
 
 ## status
 <!-- keywords: status, status, run mode, frame, app state -->
@@ -543,6 +555,18 @@ Where the time of scripts goes: `{enabled, functions: [{path, name, line, selfMs
 - Profiling is off at start: `script_profile(enable=true)`, `play()`, `step(frames=120)`, then `script_profile()` reads the record; `script_profile(enable=false)` ends it.
 - A function's time is its own, without what it called; a hook's (`start`, `update`, `fixedUpdate`, ..., or an event's type name for its handlers) holds all its call did. Profiling inflates the times: compare them with each other.
 - With `reset=true` the record is dropped after the answer. `limit`: the rows of each list. Errors: `invalid_params`.
+
+## script_state
+<!-- keywords: script_state, script variables, self, score, check a mechanic, set up a rare state -->
+
+What the running script of `node` keeps in `self`, read and set while the app plays: `{id, node, script, error?, state, truncated?}`.
+
+- `state` holds the values of `self` and the defaults of its class that it has not written; functions are left out. A node reads `{"node": path}`, a component or object `{"object": type}`, a vector `{x, y, z}`, a table with keys 1..n an array. Depth, entries and text are bounded (`truncated`).
+- `member` reads one value: `score`, `dir.x`, `turns[1]` (a list counted from 1), as `bagi.get` takes a path.
+- With `value` the member is written into `self` of this instance alone (a default table of the class is copied first), and the next frame runs with it. `{x, y, z}` over a vector stays a vector. `created: true` says that nothing was there before, which is how a misspelt name shows.
+- `remove: true` takes a member out, and a default of the class shows again. A tool does not send a `null` value; a direct call of the control method removes with it.
+- A member that holds a node, component or function is `read_only`, as is a frozen table. A `local` of the chunk or of a function is out of reach: keep state in fields of `self`.
+- Errors: `no_active_app` while the scenes are edited, `component_not_found`, `script_not_started` (run a frame first), `not_found`, `not_a_value`, `type_mismatch`. A write is in the activity journal; nothing marks a scene unsaved.
 
 ## screenshot
 <!-- keywords: screenshot, screenshot, picture, window, look at the app -->
@@ -592,6 +616,7 @@ Presses the visible button, toggle or slider called `name` of the playing app, a
 - With `node`, one of these instead of the press: `expand` (`true` or `false`), `select` (`add`, `remove`, `toggle`, `range`: what a modified click asks), `rename` (`true`; then `step()` and `ui_type` with no `name`).
 - A node the tree does not have is `not_found`; a hidden or disabled tree, and a node that cannot be renamed, is `not_clickable`.
 - Errors: `invalid_params`, `no_active_app`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
+- New script errors come as `scriptErrors` (`step`).
 
 ## ui_back
 <!-- keywords: ui_back, back, escape, close window, close pop-up, dismiss -->
@@ -600,6 +625,7 @@ Presses Back in the playing app, as a phone does, and answers `{taken}`.
 
 - A focused text field takes it first and loses the focus, else the top window closes, else the app's Back handlers are asked, then its scripts and bindings hear `BackEvent` and one may take it, else an editor with unsaved edits asks about them. A Back nobody takes quits nothing.
 - While the scenes are edited it is refused with `no_active_app`.
+- New script errors come as `scriptErrors` (`step`).
 
 ## ui_type
 <!-- keywords: ui_type, type text, text field, enter a name, submit, keyboard input -->
@@ -611,6 +637,7 @@ Types into a text field of the playing app as a person does and answers `{canvas
 - The field's filter and length limit apply, so compare `text`. A key after the focus was lost is dropped.
 - `play()` and a `step()` first, so the elements have rects; `ui_tree()` shows the text fields (`bind`, `focused`).
 - Errors: `invalid_params`, `no_scene`, `not_found`, `not_clickable` (hidden, covered, disabled; the message says which), `not_text_field`, `no_focus`.
+- New script errors come as `scriptErrors` (`step`).
 
 ## click_at
 <!-- keywords: click_at, click a point, scene object, board cell, right click -->
@@ -621,6 +648,7 @@ Moves the pointer to a point of the playing app, presses and releases, and answe
 - `space` "scene": scene units of the active scene, as the `x` and `y` of a node, with no `outputRect` needed. `step` first: the fit of the last drawn frame maps them (`no_scene` without one).
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params`, `no_active_app` while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
 
 ## drag_at
 <!-- keywords: drag_at, drag, slider, drag a piece, press move release, swipe -->
@@ -631,6 +659,7 @@ Presses at (`x`, `y`) of the playing app, moves with the button held to (`to_x`,
 - The whole drag is one call with no frame between the moves: `step()` afterwards, then look.
 - `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params` (nothing is pressed), `no_active_app` while the scenes are edited, `no_scene` for `space` "scene" with no scene.
+- New script errors come as `scriptErrors` (`step`).
 
 ## scene_click
 <!-- keywords: scene_click, click a 3d node, 3d click, mesh, model, clickable 3d -->
@@ -642,6 +671,7 @@ Clicks a 3D node of the playing app by name, at a point of the screen where its 
 - `play()` and a `step()` first: the camera and the screen are those of the last drawn frame.
 - A mesh is hit at its shape, a model at boxes around its joints; a solid collider of a static body on its node gives a model its exact shape (topic `scene3d`).
 - Errors: `invalid_params`, `no_scene`, `node_not_found`, `not_clickable` (no mesh or model, hidden, no camera, never drawn, off screen, covered; the message says which). Nothing is pressed then.
+- New script errors come as `scriptErrors` (`step`).
 
 ## scene_pick
 <!-- keywords: scene_pick, what is at a point, which node, pick, under the pointer -->
@@ -656,27 +686,44 @@ Names what is under a point of the Viewport, as a click in it picks: `{hit, id, 
 ## key_down
 <!-- keywords: key_down, press a key, hold a key, keyboard, arrows, space -->
 
-Holds a key of the playing app as the keyboard does: its bindings of `InputActions` act and the app hears the key. Answers the action map, as `input_state` does.
+Holds a key of the playing app as the keyboard does: its bindings of `InputActions` act and the app hears the key. Answers in the shape of `input_state`, but only what the key is bound to and what is held now.
 
 - `key`: an SDL scancode name, the one the config takes (`Space`, `Left`, `A`): a place on the keyboard, whatever its layout.
 - The key stays down, through a pause too, until `key_up` or `stop()`. `step` runs the frames that read it.
 - No text is typed and the editor's own windows do not see the key.
 - Errors: `invalid_params` (no such key), `no_active_app` while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
 
 ## key_up
 <!-- keywords: key_up, release a key, let go -->
 
-Releases a key that `key_down` holds, by the same `key`, and answers the action map. Allowed while the scenes are edited.
+Releases a key that `key_down` holds, by the same `key`, and answers as `key_down` does. Allowed while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
 
 ## input_action
 <!-- keywords: input_action, press an action, hold an action, axis, gamepad, stick -->
 
-Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. Answers the action map, as `input_state` does.
+Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. Answers in the shape of `input_state`, but only that name and what is held now.
 
 - `name`: an action or axis of `InputActions` (`input_state` lists them), or an action a button sends, which can only be pressed.
 - For an action, `state`: "press" (default: its `ActionEvent` once, nothing held), "down" or "up".
 - For an axis, `value`: -1 to 1, held until another; 0 releases. No `state`.
 - Errors: `invalid_params` (an unknown name, a member the name does not take), `no_active_app` for a press while the scenes are edited.
+- New script errors come as `scriptErrors` (`step`).
+
+## input_play
+<!-- keywords: input_play, sequence of keys, press many times, walk, jump and wait -->
+
+Presses keys and actions and runs frames in one call, in place of a call per press and `step`, and answers after the last frame `{done, played, frames, paused, the clock}`.
+
+- `steps`: 1 to 256, in order. A step holds one `key` (as `key_down`) or one `name` (as `input_action`; an axis takes `value`, -1 to 1) or neither, for `hold` frames (default 1), releases it, runs `wait` frames (default 1, 0 allowed) and does that `times` times (default 1). At most 1800 frames in all, `(hold + wait) * times` summed. `dt` as in `step`.
+- Every step is checked before anything is pressed: a bad one is `invalid_params` naming `steps[i]`.
+- A script error or the end of the Play stops it: `done: false`, `stoppedAt` (the index of the step) and `scriptErrors`. `played` counts the steps played to their end.
+- Nothing it pressed stays held, and a key or name it plays is released even if you held it before.
+- It presses and runs frames, nothing else: look at the result with a read afterwards.
+- Errors: `invalid_params`, `no_active_app` while the scenes are edited.
+
+Example: `input_play(steps=[{"key": "Right", "hold": 30}, {"key": "Space", "wait": 40}, {"name": "Jump", "times": 3, "wait": 20}])`.
 
 ## input_state
 <!-- keywords: input_state, action map, mapped actions, what is held -->

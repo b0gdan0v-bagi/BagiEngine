@@ -168,13 +168,14 @@ namespace BECore::Tests {
         const ControlReply broken = Call("doc_open", R"({"path":"config/stone.material.xml"})");
         EXPECT_EQ(broken.ErrorCode(), "not_editable");
         EXPECT_NE(broken.ErrorMessage().find("line "), String::npos) << broken.ErrorMessage().c_str();
-        // A refused open keeps no document
-        EXPECT_EQ(Call("doc_get", R"({"document":"material:config/stone.material.xml","path":"cull"})").ErrorCode(), "unknown_document");
+        // A read opens the listed file and is refused as doc_open is; neither keeps a document
+        EXPECT_EQ(Call("doc_get", R"({"document":"material:config/stone.material.xml","path":"cull"})").ErrorCode(), "not_editable");
+        EXPECT_EQ(Call("doc_save", R"({"document":"material:config/stone.material.xml"})").ErrorCode(), "unknown_document");
     }
 
     TEST_F(DocumentControlMaterialTest, AClientReadsWritesAndSavesAMaterialIntoTheOverlay) {
         ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
-        EXPECT_EQ(Call("doc_get", kGetRed).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_set", kSetRed).ErrorCode(), "unknown_document");
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
         EXPECT_EQ(Value("doc_get", kGetRed), "0.5");
         EXPECT_TRUE(_panels.Collect().empty());
@@ -310,7 +311,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_documents.Close(kId));
 
         EXPECT_EQ(Listed(), (Vector<String>{Format("{} false false", kId)}));
-        EXPECT_EQ(Call("doc_get", kGetRed).ErrorCode(), "unknown_document");
+        EXPECT_EQ(Call("doc_set", kSetRed).ErrorCode(), "unknown_document");
         EXPECT_FALSE(_documents.Close(kId));
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
         EXPECT_EQ(Value("doc_get", kGetRed), "0.25");

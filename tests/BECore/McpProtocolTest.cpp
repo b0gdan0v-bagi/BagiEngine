@@ -401,7 +401,7 @@ namespace BECore::Tests {
         const String before = ContentOf(CallTool("history"), "text");
         const ControlReply refused = CallTool("scene_add_node", R"({"name":"Fresh","bogus":1})");
         EXPECT_TRUE(IsToolError(refused));
-        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: scene_add_node has no argument 'bogus'; it takes: index, name, parent");
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: scene_add_node has no argument 'bogus'; it takes: components, index, layer, name, parent");
         EXPECT_EQ(ContentOf(CallTool("history"), "text"), before);
         EXPECT_EQ(ErrorCodeOf(refused), 0);
 

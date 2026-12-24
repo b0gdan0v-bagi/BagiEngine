@@ -75,6 +75,15 @@ namespace BECore {
             return _params;
         }
 
+        /// Leaves this call out of the journal, as a method described as `quiet` is: for one whose params make it only a read
+        void MarkQuiet() {
+            _quiet = true;
+        }
+
+        [[nodiscard]] bool IsQuiet() const {
+            return _quiet;
+        }
+
         /// Who asked, or null for the engine's own call; a nested call has the client of the call it runs inside. The call holds it
         [[nodiscard]] ControlClient* GetClient() const {
             return _client.Get();
@@ -173,6 +182,7 @@ namespace BECore {
         MoveOnlyFunction<bool()> _parkReady;
         bool _answered = false;
         bool _capturing = false;  // the answer goes to _captured, not to _reply
+        bool _quiet = false;      // MarkQuiet()
         Optional<ControlAnswer> _captured;
         uint64_t _touchedNode = 0;  // the first node the call reported (ControlService::ReportTouch), for its journal entry
     };

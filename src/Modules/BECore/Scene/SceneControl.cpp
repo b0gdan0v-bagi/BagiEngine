@@ -79,6 +79,11 @@ namespace BECore {
             }
             SceneTreeAnswer answer;
             answer.scene = TextView((*scene)->GetName().ToStringView());
+            if (const Vec2 view = (*scene)->GetDefaultViewSize(); view.x > 0.0f && view.y > 0.0f) {
+                SceneViewSizeAnswer& size = answer.view.emplace();
+                size.width = view.x;
+                size.height = view.y;
+            }
             SceneTreeListing listing(answer, *limit);
             if (startRef) {
                 const auto start = RequireSceneNode(**scene, std::move(*startRef));
@@ -218,7 +223,7 @@ namespace BECore {
                                     "The node: its path (a string: names below the scene root joined by '/', '[n]' for a later namesake) or its id (an integer, as scene_tree lists it)"};
         const ControlParamInfo component{"component", "string", true, "The type name of a component of the node"};
         const ControlParamInfo index{"index", "integer", false, "Which component of that type, from 0"};
-        service.DescribeMethod("scene_tree", {"The nodes of the active scene with their paths, ids, layers and component types",
+        service.DescribeMethod("scene_tree", {"The nodes of the active scene with their paths, ids, layers and component types, and the size of its view",
                                               {{"node", "any", false, "The path (a string) or the id (an integer) of a node: only it and what is below it"},
                                                {"limit", "integer", false, Format("The most nodes to list, {} by default", SceneControlLimits::kDefaultTreeNodes)}},
                                               /*quiet=*/true});

@@ -89,6 +89,7 @@ A running script takes the new text of its file, or keeps the old code: `src/Lua
 - A write is a file on disk at once: a script is no document with an edit history, and a reload reads the file, so Undo does not take a write back. It goes where the editor's saves go: with `--project` into the project folder, with `--content-overlay` into the copy. A client writes scripts and nothing else.
 - A text that does not compile is written too: the client mends the file it sees.
 - `script_write` with `old` changes one place of a file, so that a fix of a line does not send the whole text again. A place that is not unique is refused, not guessed.
+- `script_state` (`ScriptState.h`) reads and writes `self` of a running instance. It works outside a protected call (`LuauVm::Access`), so it uses raw accesses alone: none raises or runs a metamethod or a function of the script.
 - `script_log` is what `log_since` does not keep: every line this module logged, `print` included. A line is chosen by the folder of its log site, so what another module says about a script is not there. Without `mark` it is cut as `log_since` is, since the whole history is too large for a model; a mark asks for its whole span, which `script_run` counts on.
 
 ## Events

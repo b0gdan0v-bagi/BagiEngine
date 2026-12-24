@@ -45,6 +45,7 @@ QUIT_METHOD = "quit"
 STEP_METHOD = "step"
 BATCH_METHOD = "batch"
 RUN_UNTIL_METHOD = "run_until"
+INPUT_PLAY_METHOD = "input_play"
 DEFAULT_RUN_UNTIL_FRAMES = 600  # the app's default for maxFrames, which the timeout of a run_until counts when none is given
 LOG_LEVEL_WARNING = "warning"
 SET_WINDOW_METHOD = "set_window"
@@ -597,6 +598,9 @@ class AppSession:
             return max(cls._count(params.get("frames"), 1), 0)
         if method == RUN_UNTIL_METHOD:
             return max(cls._count(params.get("maxFrames"), DEFAULT_RUN_UNTIL_FRAMES), 0)
+        if method == INPUT_PLAY_METHOD:
+            steps = params.get("steps")
+            return sum(cls._step_frames(step) for step in steps if isinstance(step, dict)) if isinstance(steps, list) else 0
         if method in (IMGUI_INPUT_METHOD, IMGUI_FIND_METHOD):
             return IMGUI_WAIT_FRAMES
         if method == BATCH_METHOD:
@@ -629,6 +633,12 @@ class AppSession:
         if len(safe_area) != len(SAFE_AREA_SIDES):
             raise SessionError(f"safe_area is a dict or {len(SAFE_AREA_SIDES)} numbers in the order {', '.join(SAFE_AREA_SIDES)}, not {len(safe_area)}")
         return dict(zip(SAFE_AREA_SIDES, safe_area))
+
+    @classmethod
+    def _step_frames(cls, step: dict[str, Any]) -> int:
+        """The frames a step of input_play takes: the engine's (hold + wait) * times, each 1 when left out."""
+        frames = max(cls._count(step.get("hold"), 1), 0) + max(cls._count(step.get("wait"), 1), 0)
+        return frames * max(cls._count(step.get("times"), 1), 0)
 
     @staticmethod
     def _count(value: Any, default: int) -> int:
