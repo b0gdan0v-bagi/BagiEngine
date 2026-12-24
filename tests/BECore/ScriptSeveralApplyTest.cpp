@@ -9,6 +9,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/NodeFileDocument.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
@@ -30,10 +31,12 @@ namespace BECore::Tests {
 
     namespace {
 
-        // Lacking holds no script b from the start, which no person did in the session. Host carries two instances that one apply covers together
+        // Lacking holds no script b from the start, which no person did in the session. Host carries two instances that one apply covers together.
+        // Outsider is a target a script of an instance can name and the node file cannot
         constexpr const char* kSceneConfig = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
   <node ref="nodes/Actor" name="One"/>
   <node ref="nodes/Actor" name="Two"/>
+  <node name="Outsider" refId="outsider"/>
   <node ref="nodes/Actor" name="Lacking"><patch-remove at-path="components[script=scripts/b.luau]"/></node>
   <node ref="nodes/Actor" name="Host"><patch-add at-path="children[Group]"><node name="Group"><children><node ref="nodes/Actor" name="X"/><node ref="nodes/Actor" name="Y"/></children></node></patch-add></node>
 </nodes></scene></scenes></SceneManager>)";
@@ -88,6 +91,7 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
+                CoreManager::GetFileSystem().Unmount("scripts"_intern);
                 _handle.Reset();
                 _nodes.reset();
                 CoreManager::GetPlaySession().Reset();
@@ -196,6 +200,23 @@ namespace BECore::Tests {
                 ASSERT_TRUE(History().RemoveComponent(*_scene, Node(node), Script(node, script)));
             }
 
+            void MoveToEnd(StringView node, StringView script) {
+                ASSERT_TRUE(History().MoveComponent(*_scene, Node(node), Script(node, script), Node(node).GetComponents().size() - 1));
+            }
+
+            /// Gives the script a value that names Outsider, so that the node file cannot take the script as it is. Its file is written and mounted for it: a
+            /// value is a reference only where the script declares the field
+            void PointOutside(StringView node, StringView script) {
+                WriteFile(_folder / "scripts" / Format("{}.luau", script).c_str(), R"lua(return { fields = { speed = { type = "number" }, target = { type = "node" } } })lua");
+                ASSERT_TRUE(CoreManager::GetFileSystem().Mount("scripts"_intern, _folder / "scripts"));
+                ScriptComponent& component = Script(node, script);
+                SceneEditCapture capture;
+                IComponent* const components[] = {&component};
+                History().BeginEdit(*_scene, capture, components);
+                component._values.SetEntries({{.name = "speed", .type = "number", .value = "1"}, {.name = "target", .type = "node", .value = "outsider"}});
+                EXPECT_TRUE(History().CommitEdit(*_scene, capture, "Edit"));
+            }
+
             Vector<String> Labels(StringView node) {
                 Vector<String> labels;
                 for (const InstanceOverride& item : _overrides.Of(Node(node))) {
@@ -247,6 +268,17 @@ namespace BECore::Tests {
         };
 
         using Scripts = Vector<String>;
+
+        /// The lines of `skipped` about a script: an apply of Group also says what it leaves of Group and of the names of its instances
+        Vector<String> SkippedScripts(const PrefabApplyResult& result) {
+            Vector<String> lines;
+            for (const String& line : result.skipped) {
+                if (line.find("ScriptComponent[") != String::npos) {
+                    lines.push_back(line);
+                }
+            }
+            return lines;
+        }
 
     }  // namespace
 
@@ -573,6 +605,119 @@ namespace BECore::Tests {
         EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
         EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4"}));
         EXPECT_NE(Describe(result).find("another instance of the node file removes"), String::npos) << Describe(result).c_str();
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AMoveIsWrittenWholeWhenAnotherInstanceAddsAScriptOfTheSameFile) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Add("X", "b"));
+        ASSERT_NO_FATAL_FAILURE(MoveToEnd("Y", "b"));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_TRUE(SkippedScripts(result).empty()) << Describe(result).c_str();
+        EXPECT_EQ(result.applied, 3u);
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4", "b=2", "b="}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AMoveOfTheOnlyScriptOfItsFileIsWrittenWholeWhenAnotherInstanceAddsOne) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Add("X", "a"));
+        ASSERT_NO_FATAL_FAILURE(MoveToEnd("Y", "a"));
+        ASSERT_EQ(Labels("Y"), (Scripts{"ScriptComponent[scripts/a.luau] added", "ScriptComponent[scripts/a.luau] removed"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_TRUE(SkippedScripts(result).empty()) << Describe(result).c_str();
+        EXPECT_EQ(result.applied, 3u);
+        EXPECT_EQ(InFile(), (Scripts{"c=2", "a=1", "a="}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AMoveIsWrittenAndAnotherInstancesRemovalOfThatScriptWaitsForTheNextApply) {
+        // The instance that moves comes before the one that removes, and after it
+        for (const auto& [mover, remover] : {Pair<StringView, StringView>{"X", "Y"}, {"Y", "X"}}) {
+            SCOPED_TRACE(String(mover).c_str());
+            ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+            ASSERT_NO_FATAL_FAILURE(MoveToEnd(mover, "b"));
+            ASSERT_NO_FATAL_FAILURE(Remove(remover, "b"));
+
+            const PrefabApplyResult first = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+            EXPECT_EQ(first.applied, 2u) << Describe(first).c_str();
+            ASSERT_EQ(SkippedScripts(first).size(), 1u) << Describe(first).c_str();
+            EXPECT_NE(SkippedScripts(first).front().find("another instance of the node file removes or moves"), String::npos) << Describe(first).c_str();
+            ASSERT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4", "b=2"}));
+
+            const PrefabApplyResult second = Apply(PrefabApplyRequest::OfNode(Node(remover)));
+
+            EXPECT_EQ(second.applied, 1u) << Describe(second).c_str();
+            EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4"}));
+        }
+    }
+
+    TEST_F(ScriptSeveralApplyTest, TwoInstancesThatMoveTheSameScriptMoveItOnce) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(MoveToEnd("X", "b"));
+        ASSERT_NO_FATAL_FAILURE(MoveToEnd("Y", "b"));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(SkippedScripts(result).size(), 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4", "b=2"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AMoveWhoseScriptCannotBeAddedLeavesItInItsPlace) {
+        ASSERT_NO_FATAL_FAILURE(PointOutside("One", "a"));
+        ASSERT_NO_FATAL_FAILURE(MoveToEnd("One", "a"));
+        ASSERT_EQ(Labels("One"), (Scripts{"ScriptComponent[scripts/a.luau] added", "ScriptComponent[scripts/a.luau] removed"}));
+        const String before = ReadFile(NodeFile());
+        const size_t records = History().GetJournal().Count();
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(result.applied, 0u) << Describe(result).c_str();
+        EXPECT_TRUE(result.files.empty());
+        EXPECT_EQ(ReadFile(NodeFile()), before);
+        EXPECT_EQ(History().GetJournal().Count(), records);
+        ASSERT_EQ(result.skipped.size(), 2u) << Describe(result).c_str();
+        for (const String& line : result.skipped) {
+            EXPECT_NE(line.find("cannot be added at its new place: the reference 'outsider' names nothing"), String::npos) << line.c_str();
+        }
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AMoveThatCannotBeWrittenLeavesADocumentWithAFullHistoryAsItWas) {
+        const auto opened = _documents.Open("config/nodes/Actor.xml");
+        ASSERT_TRUE(opened.has_value() && *opened != nullptr);
+        NodeFileDocument& document = static_cast<NodeFileDocument&>(**opened);
+        // A full history drops its oldest step for each new one
+        for (size_t i = 0; i <= CommandHistory::kMaxSteps; ++i) {
+            const auto setLayer = [i](NodeFormEdit& edit) -> StructureEdit {
+                edit.node.remove_attribute("layer");
+                edit.node.append_attribute("layer").set_value(i % 2 == 0 ? 1 : 2);
+                return {};
+            };
+            ASSERT_TRUE(document.ChangeForm({}, setLayer, "Fill").has_value());
+        }
+        ASSERT_NO_FATAL_FAILURE(PointOutside("One", "a"));
+        ASSERT_NO_FATAL_FAILURE(MoveToEnd("One", "a"));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(result.applied, 0u) << Describe(result).c_str();
+        ASSERT_TRUE(document.Save().has_value());
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "c=3"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AMoveThatCannotBeWrittenShutsOutNoRemovalOfAnotherInstance) {
+        ASSERT_NO_FATAL_FAILURE(PointOutside("X", "a"));
+        ASSERT_NO_FATAL_FAILURE(MoveToEnd("X", "a"));
+        ASSERT_NO_FATAL_FAILURE(Remove("Y", "a"));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(SkippedScripts(result).size(), 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"b=2", "c=3"}));
     }
 
 }  // namespace BECore::Tests
