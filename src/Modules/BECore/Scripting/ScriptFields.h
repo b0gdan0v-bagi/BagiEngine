@@ -206,7 +206,9 @@ namespace BECore {
         template <>
         struct DataAccessor<ScriptFieldList> {
             static void Save(ISerializer& s, const ScriptFieldList& list, StringView key);
-            static bool Load(IDeserializer& /*d*/, ScriptFieldList& /*list*/, StringView /*key*/) {
+            // Never taken, but known: a state dump holds it and is read with unknown names as faults
+            static bool Load(IDeserializer& d, ScriptFieldList& /*list*/, StringView key) {
+                d.NoteKnownKey(key);
                 return false;
             }
         };
@@ -214,7 +216,9 @@ namespace BECore {
         template <>
         struct DataAccessor<ScriptFieldWarnings> {
             static void Save(ISerializer& s, const ScriptFieldWarnings& warnings, StringView key);
-            static bool Load(IDeserializer& /*d*/, ScriptFieldWarnings& /*warnings*/, StringView /*key*/) {
+            // Never taken, but known: a state dump holds it and is read with unknown names as faults
+            static bool Load(IDeserializer& d, ScriptFieldWarnings& /*warnings*/, StringView key) {
+                d.NoteKnownKey(key);
                 return false;
             }
         };

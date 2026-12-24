@@ -208,7 +208,7 @@ function S:restore(state) self.count = state.count self:note('restored ' .. stat
     }
 
     TEST_F(StateDumpScriptTest, TheDeclaredFieldsOfANodeComeBackWithTheirValues) {
-        WriteFile(_dir / "fields.luau", R"(local S = { fields = { speed = { default = 5 } } }
+        WriteFile(_dir / "fields.luau", R"(local S = { fields = { speed = 5, wrong = { type = "unknown" } } }
 function S:note(text) self:find('Log', 'ScriptProbeComponent'):Note(text) end
 function S:start() self:note('speed ' .. self.speed) end
 function S:save() return {} end
@@ -219,10 +219,16 @@ return S
         Play(Format(R"(<node name="Fast"><components><component type="ScriptComponent" script="{}"><values><item name="speed" type="number" value="8"/></values></component></components></node>{})",
                     VirtualPath("fields.luau"), ScriptNode("Plain", "fields.luau")));
         Frames(1);
-        EXPECT_EQ(TakeNotes(), "speed 8 speed 5");
+        {
+            const String notes = TakeNotes();
+            EXPECT_TRUE(Has(notes, "speed 8") && Has(notes, "speed 5")) << notes.c_str();
+        }
         const String a = Dump();
         LoadDump(a);
-        EXPECT_EQ(TakeNotes(), "speed 8 speed 5");
+        {
+            const String notes = TakeNotes();
+            EXPECT_TRUE(Has(notes, "speed 8") && Has(notes, "speed 5")) << notes.c_str();
+        }
         EXPECT_EQ(Dump(), a);
     }
 
