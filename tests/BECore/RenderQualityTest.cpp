@@ -3,9 +3,23 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
+#include <BECore/Scene/Spatial/DirectionalLightComponent.h>
+#include <BECore/Scene/Spatial/ModelScatterComponent.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Time/FrameDemand.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
+#include <Common/RecordingGpuDevice.h>
+#include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <cmath>
 #include <gtest/gtest.h>
@@ -19,6 +33,28 @@ namespace BECore::Tests {
         constexpr uint32_t kSceneResolution = 2048;
         constexpr float kSceneBias = 0.1f;
         constexpr float kSceneSetShadowDistance = 500.0f;
+
+        // Asks for more than the shipped `low` allows; the {} is the model of the field
+        constexpr const char* kAskingSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Space"><nodes>
+    <node name="Eye"><components>
+      <component type="TransformComponent" y="1" z="6"/>
+      <component type="Camera3DComponent" tonemap="Aces" bloomStrength="0.5" bloomLevels="8" fxaa="true"/>
+    </components></node>
+    <node name="Sun"><components>
+      <component type="TransformComponent"/>
+      <component type="DirectionalLightComponent" castShadow="true" shadowCascades="4" shadowDistance="200" shadowResolution="2048"/>
+    </components></node>
+    <node name="Field"><components>
+      <component type="TransformComponent"/>
+      <component type="ModelScatterComponent" shadowDistance="500" flatSize="0">
+        <models><item model="{}"/></models>
+        <places><item><position x="1"/></item></places>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
 
         /// Asks for everything a level can limit
         Scene3D AskingScene() {
@@ -257,6 +293,94 @@ namespace BECore::Tests {
         EXPECT_EQ(QualityLevelName(QualityLevel::Medium), "medium"_intern);
         EXPECT_FALSE(FindQualityLevel("Medium").has_value());
         EXPECT_FALSE(FindQualityLevel("").has_value());
+    }
+
+    /// A loaded scene under the running level of CoreManager
+    class RenderQualitySceneTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            CoreManager::GetResourceManager().ClearCache();
+            _levelBefore = CoreManager::GetRenderQuality().GetLevel();
+            _renderer = New<RecordingRenderer>();
+            _renderer->SetGpuDevice(New<RecordingGpuDevice>());
+            CoreManager::GetRendererManager().SetRenderer(_renderer);
+
+            GlbBuilder builder;
+            const uint32_t triangle = builder.Accessor<float>("VEC3", {-0.5f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f});
+            const Vector<uint8_t> file = builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],"nodes":[{{"mesh":0}}])", triangle));
+            const String model = _folder.Write("triangle.glb", String(reinterpret_cast<const char*>(file.data()), file.size()));
+            XmlDeserializer deserializer;
+            ASSERT_TRUE(deserializer.LoadFromString(Format(kAskingSceneXml, model).c_str()));
+            _manager = New<SceneManager>();
+            _manager->Deserialize(deserializer);
+            ASSERT_FALSE(deserializer.HasErrors());
+            _manager->Initialize();
+        }
+
+        void TearDown() override {
+            CoreManager::GetRenderQuality().SetLevel(_levelBefore);
+            _manager.Reset();
+            CoreManager::GetRendererManager().SetRenderer({});
+            CoreManager::GetResourceManager().ClearCache();
+            CoreManager::GetFrameDemand().Reset();
+        }
+
+        template <typename TComponent>
+        const TComponent& Component(StringView node) const {
+            SceneNode& root = _manager->GetSceneByName("Space"_intern)->GetRootNode();
+            return Require(Require(FindNodeBelow(root, node)).GetComponent<TComponent>());
+        }
+
+        const Scene3D& FillAt(QualityLevel level) {
+            CoreManager::GetRenderQuality().SetLevel(level);
+            SceneSpatialSystem& system = *_manager->GetSceneByName("Space"_intern)->FindSystem<SceneSpatialSystem>();
+            EXPECT_TRUE(system.Fill(*_renderer));
+            return system.GetFilledScene();
+        }
+
+        TestTempFolder _folder{"render_quality"};
+        IntrusivePtr<RecordingRenderer> _renderer;
+        IntrusivePtr<SceneManager> _manager;
+        QualityLevel _levelBefore = QualityLevel::High;
+    };
+
+    TEST_F(RenderQualitySceneTest, TheRunningLevelLimitsTheFilledPictureAndNotTheComponents) {
+        const Scene3D& low = FillAt(QualityLevel::Low);
+        const RenderQualityLimits& limits = CoreManager::GetRenderQuality().GetLimits();
+        ASSERT_TRUE(low.light.shadow.has_value());
+        EXPECT_EQ(low.light.shadow->cascades, limits._shadowCascades);
+        EXPECT_EQ(low.light.shadow->distance, limits._shadowDistance);
+        EXPECT_EQ(low.light.shadow->resolution, limits._shadowResolution);
+        EXPECT_EQ(low.post.bloom.strength, 0.0f);
+        EXPECT_FALSE(low.post.ldr.fxaa);
+        ASSERT_EQ(low.instanceSets.size(), 1u);
+        EXPECT_EQ(low.instanceSets[0].density, limits._instanceDensity);
+        EXPECT_EQ(low.instanceSets[0].shadowDistance, limits._shadowDistance);
+
+        const DirectionalLightComponent& sun = Component<DirectionalLightComponent>("Sun");
+        EXPECT_EQ(sun._shadowCascades, 4u);
+        EXPECT_EQ(sun._shadowDistance, 200.0f);
+        EXPECT_EQ(sun._shadowResolution, 2048u);
+        EXPECT_TRUE(Component<Camera3DComponent>("Eye")._fxaa);
+        EXPECT_EQ(Component<Camera3DComponent>("Eye")._bloomStrength, 0.5f);
+        EXPECT_EQ(Component<ModelScatterComponent>("Field")._density, 1.0f);
+        EXPECT_EQ(Component<ModelScatterComponent>("Field")._shadowDistance, 500.0f);
+
+        const Scene3D& high = FillAt(QualityLevel::High);
+        ASSERT_TRUE(high.light.shadow.has_value());
+        EXPECT_EQ(high.light.shadow->cascades, 4u);
+        EXPECT_EQ(high.light.shadow->distance, 200.0f);
+        EXPECT_EQ(high.light.shadow->resolution, 2048u);
+        EXPECT_EQ(high.post.bloom.strength, 0.5f);
+        EXPECT_EQ(high.post.bloom.levels, 8u);
+        EXPECT_TRUE(high.post.ldr.fxaa);
+        ASSERT_EQ(high.instanceSets.size(), 1u);
+        EXPECT_EQ(high.instanceSets[0].density, 1.0f);
+        EXPECT_EQ(high.instanceSets[0].shadowDistance, 500.0f);
     }
 
 }  // namespace BECore::Tests

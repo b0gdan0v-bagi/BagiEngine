@@ -43,6 +43,7 @@ namespace BECore {
     class MainWindowManager;
     class PlaySession;
     class PoolStringMonitor;
+    class RenderQuality;
     class RendererManager;
     class ResourceManager;
     class Scene;
@@ -138,6 +139,11 @@ namespace BECore {
         }
 
         static const IntrusivePtr<IRenderer>& GetRenderer();
+
+        /// The quality level of the 3D picture, which limits what a scene asks for (`Renderer/Render3D/RenderQuality.h`). Main thread only
+        static RenderQuality& GetRenderQuality() {
+            return *GetInstance()._renderQuality;
+        }
 
         static SceneManager& GetSceneManager() {
             return *GetInstance()._sceneManager;
@@ -382,7 +388,7 @@ namespace BECore {
 
     private:
         // FileSystem, TaskManager, ConfigManager, Logger, AssertHandlers, ShaderLibrary, ResourceManager, TextureLibrary, FontAtlasLibrary, UIEnvironment, UIStrings, UIThemes, the audio settings, the
-        // builtin control methods
+        // render quality, the builtin control methods
         void InitializeCoreServices();
 
         // `FileWatcher::Update` and what takes its changes outside the callbacks, asking for a frame when either did something
@@ -435,6 +441,7 @@ namespace BECore {
         UniquePtr<AudioManager> _audioManager;
         UniquePtr<MainWindowManager> _mainWindowManager;
         UniquePtr<RendererManager> _rendererManager;
+        UniquePtr<RenderQuality> _renderQuality;
         // Declared before _sceneManager, so they outlive the scenes: a canvas unregisters from UIInput when its scene is destroyed
         UniquePtr<UIInput> _uiInput;
         UniquePtr<UIEnvironment> _uiEnvironment;
