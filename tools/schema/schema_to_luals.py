@@ -132,6 +132,44 @@ function ScriptSelf:spawn(file, parent, name) end
 function ScriptSelf:clone(source, parent, name) end
 """
 
+# How scripts reach each other and a UI element by its name: ScriptGuide.cpp writes the same annotations
+SCRIPT_CALLS_LIBRARY = """---Calls `handler(self, ...)` at each `emit` of the name by a script of the scene, its own included.
+---@param name string
+---@param handler fun(self: any, ...: any)
+function ScriptSelf:listen(name, handler) end
+
+---Calls the listeners of the name with the values before it returns; a script that has not started yet hears nothing.
+---@param name string
+---@param ... any
+function ScriptSelf:emit(name, ...) end
+
+---Calls a function of the script of the node, which starts first if it has not, and gives all its results.
+---@param method string
+---@param ... any
+---@return any ...
+function ScriptNode:call(method, ...) end
+
+---The first UI element of that name of the canvas of the node, nil when there is none.
+---@param name string
+---@return UIElement|nil
+function ScriptNode:element(name) end
+
+---The same of the canvas of its own node.
+---@param name string
+---@return UIElement|nil
+function ScriptSelf:element(name) end
+"""
+
+# What LuauHost gives every UI element besides its reflected members: ScriptGuide.cpp writes the same lines
+ELEMENT_BASE = "UIElement"
+ELEMENT_COMPONENT_STUB = (
+    "---The component of that type of the element, nil when it has none.",
+    "---@generic T",
+    "---@param type `T`",
+    "---@return T|nil",
+    "function UIElement:component(type) end",
+)
+
 # The global `input`: ScriptGuide.cpp writes the same annotations
 INPUT_LIBRARY = """---@class inputlib
 input = {}
@@ -344,12 +382,14 @@ def class_block(entry: dict[str, Any], types: dict[str, Any]) -> str:
     # A field wins over a method of the same name
     shadowed = field_names(name, types)
     methods = [method for method in entry["methods"] if script_can_call(method) and method["name"] not in shadowed and method["name"] not in LUA_KEYWORDS]
-    if not methods:
+    if not methods and name != ELEMENT_BASE:
         return "\n".join(annotations) + "\n"
     # A block per class: a Lua function holds a limited number of locals, and the language server says so
     body = [*annotations, f"local {name} = {{}}"]
     for method in methods:
         body += ["", *method_stub(name, method, types)]
+    if name == ELEMENT_BASE:
+        body += ["", *ELEMENT_COMPONENT_STUB]
     return "do\n" + "".join(f"    {line}\n" if line else "\n" for line in body) + "end\n"
 
 
@@ -369,7 +409,7 @@ def build_stubs(schema: dict[str, Any]) -> str:
     """The text of the stubs file; the same schema gives the same text, whatever the order of its types and roots."""
     check_version(schema)
     types = {entry["name"]: entry for entry in schema.get("types", [])}
-    blocks = [HEADER, VECTOR_LIBRARY, INPUT_LIBRARY, math_classes(), SCRIPT_SELF, NODE_LIBRARY]
+    blocks = [HEADER, VECTOR_LIBRARY, INPUT_LIBRARY, math_classes(), SCRIPT_SELF, NODE_LIBRARY, SCRIPT_CALLS_LIBRARY]
     blocks += [class_block(types[name], types) for name in sorted(types)]
     blocks.append(bagi_library(schema.get("roots", []), types))
     blocks.append(VARS_LIBRARY)

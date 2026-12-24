@@ -93,6 +93,21 @@ def test_the_node_class_and_the_calls_that_give_one_are_declared(stubs):
     assert lines.index("local ScriptSelf = {}") < lines.index("function ScriptSelf:spawn(file, parent, name) end")
 
 
+def test_the_calls_between_scripts_and_the_element_by_name_are_declared(stubs):
+    lines = lines_of(stubs)
+    for line in ("function ScriptSelf:listen(name, handler) end", "function ScriptSelf:emit(name, ...) end", "function ScriptNode:call(method, ...) end",
+                 "function ScriptNode:element(name) end", "function ScriptSelf:element(name) end"):
+        assert line in lines
+    assert lines.index("local ScriptNode = {}") < lines.index("function ScriptNode:call(method, ...) end")
+
+
+def test_the_ui_element_class_has_the_component_call_without_a_reflected_method(script_schema):
+    script_schema["types"] = [{"name": "UIElement", "fields": [], "methods": []}]
+    stubs = luals.build_stubs(script_schema)
+    assert "    local UIElement = {}\n\n    ---The component of that type of the element, nil when it has none.\n" in stubs
+    assert "    function UIElement:component(type) end\nend\n" in stubs
+
+
 def test_a_type_without_methods_declares_no_local(stubs):
     assert "local Weapon" not in stubs
     assert "local Player = {}" in stubs
