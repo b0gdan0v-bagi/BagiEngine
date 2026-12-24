@@ -17,6 +17,7 @@
 namespace BECore {
 
     class IComponent;
+    class SceneNode;
 
     CORE_ENUM(ScriptFieldType, uint8_t, Number, Boolean, String, Vector, Color, Node, Nodes, Choice)
 
@@ -48,6 +49,8 @@ namespace BECore {
         /// The texts a choice takes, distinct, in declaration order; other types have none
         Vector<String> options;
         String tooltip;
+        /// A node or node list field that may be left unset; a link that names no node is said all the same
+        bool optional = false;
     };
 
     /// What is wrong with a declaration, at a line of the script
@@ -163,6 +166,13 @@ namespace BECore {
         /// list (none for a node field); nothing for a field of another type. Allocates nothing
         void ForEachLink(const ScriptFieldDecl& field, FunctionRef<void(Optional<size_t>, StringView)> link) const;
 
+        /// Calls @p add with a line for each link of the node or node list field @p field that is not set: the field or its whole list, else each
+        /// empty element. Nothing for an optional field and for one of another type
+        void ForEachUnsetLink(const ScriptFieldDecl& field, FunctionRef<void(StringView)> add) const;
+
+        /// Calls @p add with a line for each link of @p field that names no node as seen from @p node; a node being removed counts as none
+        void ForEachBrokenLink(const ScriptFieldDecl& field, const SceneNode& node, FunctionRef<void(StringView)> add) const;
+
         bool VisitProperties(IPropertyVisitor& v);
 
     private:
@@ -184,7 +194,8 @@ namespace BECore {
     /// `line N: message`
     [[nodiscard]] String FormatScriptFieldProblem(const ScriptFieldProblem& problem);
 
-    /// A report of an owner of values, made at every read: the declared fields as a list of `{name, type, value, set}`, a choice with its `options`.
+    /// A report of an owner of values, made at every read: the declared fields as a list of `{name, type, value, set}`, a choice with its `options`,
+    /// and `min`, `max`, `tooltip` and `optional` where the declaration has them.
     /// The value of a node list is a list. With an @p owner that has a node, a node or node list field with links has `targets`: per link its `ref`
     /// and the `path` of the node it names now, or `missing`
     struct ScriptFieldList {
@@ -200,8 +211,8 @@ namespace BECore {
         }
     };
 
-    /// A report of an owner of values, made at every read: what is wrong with the declarations, the unused entries and the links that name no node
-    /// (only with an @p owner that has a node), a line each, empty when well
+    /// A report of an owner of values, made at every read: what is wrong with the declarations, the unused entries, the links that are not set and
+    /// those that name no node (only with an @p owner that has a node), a line each, empty when well
     struct ScriptFieldWarnings {
         static constexpr bool kWriteOnly = true;
 

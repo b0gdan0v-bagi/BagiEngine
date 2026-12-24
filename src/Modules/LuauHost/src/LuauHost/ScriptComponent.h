@@ -46,7 +46,7 @@ namespace BECore {
         BE_REFLECT_FIELD ScriptFieldValues _values;
         /// Every declared field with what it holds, so that a client reads what it can set
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly, hidden) ScriptFieldList _declared{&_values, this};
-        /// Stored values that are not used, what is wrong with the declarations and the links that name no node; no member while there is none
+        /// Stored values that are not used, what is wrong with the declarations and the links that are not set or name no node; no member while there is none
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) ScriptFieldWarnings _warning{&_values, this};
         /// The last error of this instance, empty when well; never saved
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) String _error;

@@ -597,7 +597,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def input_play(steps: list[dict[str, Any]], dt: float | None = None) -> dict[str, Any]:
         """Plays keys, actions and frames of the running app in one call, in order. Refused while the scenes are edited.
 
-        steps: up to 256 of {key | name, value?, hold?, wait?, times?}: hold that for hold frames (default 1), release, run wait frames (default 1), times times; at most 1800 frames in all. A step with no key or name only runs frames. Answers {done, played, frames, paused, the clock}; a script error stops it with stoppedAt and scriptErrors. Nothing stays held.
+        steps: up to 256 of {key | name, value?, hold?, wait?, times?}: hold that for hold frames (default 1), release, run wait frames (default 1), times times; at most 1800 frames in all. A step with no key or name only runs frames. Answers {done, played, frames, paused, the clock}; a script error stops it with stoppedAt and scriptErrors; scriptWarnings stop nothing. Nothing it pressed stays held. No clicks: ui_click or click_at between calls. Hold a key across it with key_down before and key_up after; a step that plays that key releases it.
         """
         return call("input_play", bagi_mcp.given(steps=steps, dt=dt))
 

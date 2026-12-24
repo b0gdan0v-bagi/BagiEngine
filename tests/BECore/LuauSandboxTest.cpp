@@ -24,7 +24,7 @@ namespace BECore::Tests {
             local expected = {
                 _G = "", _VERSION = "", assert = "", error = "", gcinfo = "", getfenv = "", getmetatable = "", ipairs = "", newproxy = "",
                 next = "", pairs = "", pcall = "", print = "", rawequal = "", rawget = "", rawlen = "", rawset = "", select = "", setfenv = "",
-                setmetatable = "", tonumber = "", tostring = "", type = "", typeof = "", unpack = "", xpcall = "",
+                setmetatable = "", tonumber = "", tostring = "", type = "", typeof = "", unpack = "", warn = "", xpcall = "",
                 bagi = "audio charts get root set store takeBack theme turn vars",
                 input = "axis down",
                 bit32 = "arshift band bnot bor btest bxor byteswap countlz countrz extract lrotate lshift replace rrotate rshift",
@@ -212,6 +212,18 @@ namespace BECore::Tests {
         ASSERT_EQ(lines.size(), 1u);
         EXPECT_EQ(lines[0].size(), kMaxPrintLineBytes - 1);
         EXPECT_EQ(lines[0].find("tail"), String::npos);
+    }
+
+    TEST_F(LuauSandboxTest, WarnWritesAWarningLineAndSharesTheLinesOfPrint) {
+        FrameArena::Advance();
+        LogRecorder log;
+        Run("warn('no', 'door', 2) for i = 1, 500 do warn('flood') end print('late')");
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"no\tdoor\t2"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"flood"}), kMaxPrintLinesPerFrame - 1);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"dropped"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Info, {"late"}), 0u);
     }
 
     TEST_F(LuauScriptFileTest, AScriptFileOverTheSizeCapIsNotRead) {

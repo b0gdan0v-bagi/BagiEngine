@@ -135,6 +135,22 @@ return {
         EXPECT_TRUE(At(declared.fields, 0).options.empty());
     }
 
+    TEST(ScriptDeclarationsTest, ALinkMayBeDeclaredOptionalAndNothingElseMay) {
+        const ScriptDeclarationSet declared = ParseScriptDeclarations(R"lua(return { fields = {
+        door = { type = "node", optional = true },
+        spots = { type = "nodes", optional = false },
+        bare = { type = "node" },
+        word = { type = "node", optional = "yes" },
+        speed = { type = "number", optional = true },
+    } })lua");
+
+        EXPECT_EQ(Fields(declared.fields), "door node \nspots nodes \nbare node \n");
+        EXPECT_TRUE(At(declared.fields, 0).optional);
+        EXPECT_FALSE(At(declared.fields, 1).optional);
+        EXPECT_FALSE(At(declared.fields, 2).optional);
+        ExpectProblems(declared.problems, {{5, "'optional'"}, {6, "'optional'"}});
+    }
+
     TEST(ScriptDeclarationsTest, ADeclarationOfALinkOrAChoiceThatIsNotUnderstoodIsLeftOut) {
         const ScriptDeclarationSet declared = ParseScriptDeclarations(R"lua(local names = { "a" }
 return {

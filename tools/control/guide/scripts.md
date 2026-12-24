@@ -75,6 +75,7 @@ return Patrol
 Put the script on two nodes and give one its own value, while editing or while it runs: `scene_set(node="Fast", component="ScriptComponent", path="values.speed", value=200)`. The other keeps the default. `scene_get` without `path` lists every field in `declared`. Of several scripts on a node, `index` (from 0, their order) picks one.
 
 - The table is read, not run: write literals in the table the script returns. A bad field is left out; the component's `warning` says why.
+- Give a number `min`, `max` and a `tooltip`: `declared` shows them to whoever fills the value. Measure a distance from the node's own place, not in scene coordinates ("Many objects of one kind").
 - A field takes the place of a method of the same name, and `self.speed = v` in the script is never saved.
 - A renamed, retyped or removed field keeps the stored value: `script_write` answers `warnings` with the node and the field. Set the value under the new name, then drop the old one: `scene_list_remove(node="Fast", component="ScriptComponent", path="values.unused", at=0)`.
 
@@ -86,6 +87,8 @@ A field can also name other nodes or be one of a few texts: `door = { type = "no
 - a node: `scene_set(node="Button", component="ScriptComponent", path="values.door", value="Level/Door")`. The value is the node's path or its id (an integer of `scene_tree`), `""` clears it. A rename of the target keeps the link.
 - a list: `scene_list_insert(node="Button", component="ScriptComponent", path="values.spots")` adds an empty element, `scene_set` with `path="values.spots[0]"` names its node, `scene_list_remove` takes it out.
 - a choice: `path="values.mode"`, `value="fly"`.
+
+A link that is unset or names no node is reported: by `content_validate`, the component's `warning`, and in Play an error line (`scriptErrors`) while the script goes on. One that may stay empty is `{ type = "node", optional = true }`.
 
 In the script `self.door` is a node value, `nil` while it is empty or nothing has the id; `self.spots` is a list of node values from 1, without the missing ones; `self.mode` is the text. All are set before `start`. A target removed later stays a value, whose `:exists()` is false.
 
@@ -104,6 +107,84 @@ end
 
 return Switch
 ```
+
+## A component that knows no names
+<!-- keywords: reusable component, no names, missing link, assert, event.other, listen -->
+
+A behaviour for any node: it asks its own node (`self:node()`, `self:component`), takes the others from its fields and from `event.node` / `event.other`, and tells what happened by `emit`. Say in `start` what is missing:
+
+```lua
+local Lever = { fields = { door = { type = "node" } } }
+
+function Lever:start()
+    assert(self.door, "Lever: set the field door")
+    self.place = assert(self:component("TransformComponent"), "Lever: add a TransformComponent")
+    self:on("ActionEvent", self.onAction)
+    self:on("TouchEvent", self.onTouch)
+end
+
+function Lever:onAction(event)
+    if event.node == self:node() then self:pull(event.node) end
+end
+
+function Lever:onTouch(event)
+    if event.node == self:node() and event.began then self:pull(event.other) end
+end
+
+function Lever:pull(by)
+    self.place.rotation = 45
+    self.door.visible = false
+    self:emit("pulled", self:node(), by)
+end
+
+return Lever
+```
+
+- A click (`RectComponent`, `ClickableComponent` with any `actionName`) or a touch (a collider with `reportContacts`) pulls it.
+- Who cares writes `self:listen("pulled", self.onPulled)` and gets the lever and what pulled it.
+- `assert` stops the instance with its text in `error` and `scriptErrors`. `self:node(path)`, `node:node(path)` and `self:component(type)` answer `nil` for what is not there.
+
+## Many objects of one kind
+<!-- keywords: copy an enemy, duplicate enemy, many enemies, patrol, count the dead -->
+
+One script for the kind, each node its own values, no node named in it: a copy works with no code.
+
+```lua
+local Enemy = {
+    way = 1,
+    fields = {
+        hp = { type = "number", default = 3, min = 1, max = 20, tooltip = "clicks it takes" },
+        reach = { type = "number", default = 40, min = 0, max = 400, tooltip = "walks this far from its start" },
+    },
+}
+
+function Enemy:start()
+    self.place = assert(self:component("TransformComponent"), "Enemy: add a TransformComponent")
+    self.home = self.place.x                 -- from its own place, so a copy anywhere behaves the same
+    self:on("ActionEvent", self.onAction)
+end
+
+function Enemy:update(dt)
+    self.place.x += self.way * 60 * dt
+    if math.abs(self.place.x - self.home) >= self.reach then
+        self.way = if self.place.x > self.home then -1 else 1
+    end
+end
+
+function Enemy:onAction(event)
+    if event.node ~= self:node() then return end
+    self.hp -= 1
+    if self.hp <= 0 then
+        self:emit("died")
+        self:node():remove()
+    end
+end
+
+return Enemy
+```
+
+- The node has a `RectComponent` and a `ClickableComponent` with any `actionName`. `scene_duplicate_node(node="Enemy", count=3, step={"x": 90, "y": 0})` makes three more; then give one its own `values.hp`.
+- The rule, on a node of its own, counts them by `self:listen("died", self.onDied)`, never by name.
 
 ## Spawn and remove nodes
 <!-- keywords: spawn, remove, node, bullet, enemy, self:spawn, self:node -->
@@ -317,12 +398,8 @@ end
 function Mine:onAction(event)
     if event.action == self.action then
         self.dug += 1
-        self:emit("mined", self.worth)
+        self:emit("mined", self.action, self.worth)   -- says what it is: no listener knows it by name
     end
-end
-
-function Mine:count()
-    return self.dug
 end
 
 return Mine
@@ -331,21 +408,22 @@ return Mine
 ## A game of several scripts: the score
 <!-- keywords: example game, score keeper, rule of the game, total on screen -->
 
-The rule of the whole game, on a node of its own. Write it with `script_write(path="assets/scripts/score.luau", text=...)`:
+The rule of the whole game, on a node of its own; its field `screen` names the node of the canvas. Write it with `script_write(path="assets/scripts/score.luau", text=...)`:
 
 ```lua
-local Score = { total = 0 }
+local Score = { total = 0, fields = { screen = { type = "node" } } }
 
 function Score:start()
-    self.label = self:node("Screen"):element("Total"):component("UITextComponent")
+    assert(self.screen, "Score: set the field screen")
+    self.label = self.screen:element("Total"):component("UITextComponent")
+    self.counts = {}
     self:listen("mined", self.onMined)
 end
 
-function Score:onMined(worth)
+function Score:onMined(kind, worth)
     self.total += worth
-    local gold = self:node("Gold"):call("count")
-    local gem = self:node("Gem"):call("count")
-    self.label.text = `Total {self.total}: gold {gold}, gem {gem}`
+    self.counts[kind] = (self.counts[kind] or 0) + 1
+    self.label.text = `Total {self.total}: {kind} {self.counts[kind]}`
 end
 
 return Score
@@ -363,6 +441,7 @@ scene_list_insert(node="Screen", component="UICanvasComponent", path="elements",
 scene_add_node(name="Score")
 scene_add_component(node="Score", component="ScriptComponent")
 scene_set(node="Score", component="ScriptComponent", path="script", value="assets/scripts/score.luau")
+scene_set(node="Score", component="ScriptComponent", path="values.screen", value="Screen")
 scene_add_node(name="Gold")
 scene_add_component(node="Gold", component="ScriptComponent")
 scene_set(node="Gold", component="ScriptComponent", path="script", value="assets/scripts/mine.luau")
@@ -695,8 +774,8 @@ Keep what a node remembers in fields of `self`: `script_state(node="Board")` sho
 - A text that does not compile reads `path:line: message`.
 - An error while running is one error line with path and line, is kept in the component's `error`, and stops that instance: no more calls until `script` is written, the file changes or the component is attached anew. Other scripts go on.
 - An engine refusal inside it reads `path:line: code: message`; `pcall` catches it.
-- `print` writes to the log, which `script_log` gives back.
-- The call that moves the game next (`step`, a click, a key) answers with `scriptErrors`: topic `tools`, "step".
+- `print` writes to the log, which `script_log` gives back; `warn` writes a warning there. `warn` what is odd, `assert` what the script cannot do without.
+- The call that moves the game next (`step`, a click, a key) answers with `scriptErrors` and `scriptWarnings`: topic `tools`, "step".
 
 ## Limits
 <!-- keywords: limits, script limit, memory, too long, read-only, _G -->
@@ -705,5 +784,5 @@ Keep what a node remembers in fields of `self`: `script_state(node="Board")` sho
 - A call that runs too long, and scripts that hold too much memory, end in the error `path:line: script limit: ...`, which `pcall` does not stop. It stops the instance as any error does; after a memory error its `self` is dropped too. Never wait in a loop: do a little each `update`.
 - The scripts of one frame share a budget. Once it is spent, the other `update`s and handlers of that frame are not called, and their events are lost.
 - Refused: a search (`string.find`, `match`, `gsub`, `split`, ...) of a long pattern in a long text, `table.sort` of long strings without a comparator, a library function given to `table.sort`.
-- `print` writes a limited number of lines a frame and cuts a long one.
+- `print` and `warn` write a limited number of lines a frame and cut a long one.
 - An instance holds a limited number of subscriptions, `self:on` and `self:listen` together, and the scripts may write a limited amount of new text into name fields (`PoolString`): past either the error is `limit_exceeded`.

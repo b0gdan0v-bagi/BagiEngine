@@ -577,8 +577,8 @@ def scene_set(node: NodeRef, component: str, path: str, value: bool | int | floa
 
     node, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,
     component or list element is added or removed, and a node's name and layer cannot be written.
-    A rotation takes degrees: a number about Z or "x,y,z". A field that names a node (a NodeRef, a script's node field) takes the node's path or id,
-    "" clears it.
+    A vector of three (a script's vector field too) takes "x,y,z"; a rotation takes degrees: a number about Z or "x,y,z". A field that names a node (a
+    NodeRef, a script's node field) takes the node's path or id, "" clears it.
     A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode "Editor"); in the
     Play mode only a text the app already knows, or "". A refused text is the error interning.
     Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, type_mismatch,
@@ -667,7 +667,8 @@ def scene_duplicate_node(
 ) -> dict[str, Any]:
     """Copies a node with its components and everything below it, right after it, and answers {id, node} of the COPY.
 
-    The copy is called "<name> (copy)", "<name> (copy 2)" and so on; `name` gives every copy that name instead (the rules of scene_rename_node).
+    The copy is called "<name> (copy)", "<name> (copy 2)" and so on, and the answer's node is its path; `name` gives every copy that name instead (the
+    rules of scene_rename_node).
     count: that many copies (1 to 256), in order after the node; the answer adds copies: [{id, node}]. step {x, y, z?} is added to the place of the
     TransformComponent for each next copy. columns with step and rowStep fill a grid, the node itself in its first cell.
     One step of the scene edit history: undo removes the copies, redo brings them back with the same ids. The root cannot be copied.
@@ -1221,7 +1222,9 @@ def input_play(steps: list[dict[str, Any]], dt: float | None = None) -> dict[str
     input_action) or nothing, for hold frames (default 1), releases it, runs wait frames (default 1, 0 allowed), and does that times times (default 1); at most
     1800 frames in all, (hold + wait) * times summed. dt as in step. Every step is checked before anything is pressed. Answers after the last frame {done,
     played, frames, paused, the clock}; a script error or the end of the Play stops it with done false, stoppedAt (the index of the step) and scriptErrors.
-    Nothing it pressed stays held. Errors: invalid_params, and no_active_app while the scenes are edited.
+    scriptWarnings come in the answer too and stop nothing. Nothing it pressed stays held.
+    It clicks nothing: use ui_click or click_at between calls. To hold a key across it, call key_down before and key_up after; a step that plays that key
+    releases it. Errors: invalid_params, and no_active_app while the scenes are edited.
     """
     return session.call("input_play", given(steps=steps, dt=dt))
 

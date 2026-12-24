@@ -14,6 +14,7 @@ local Patrol = {
         tint = { type = "color", default = "#ff8800" },
         range = { type = "number", default = 100, min = 0, max = 500, tooltip = "pixels" },
         door = { type = "node" },                             -- a link to a node; "nodes" is a list of them
+        hint = { type = "node", optional = true },            -- a link that may stay unset
         mode = { type = "choice", options = { "walk", "fly" } },
     },
 }
@@ -21,6 +22,7 @@ return Patrol                                          -- or `return { fields = 
 ```
 
 - **A link has no default**, being set on each node; what keeps and breaks it is in `BECore/Scripting/CLAUDE.md`, "Script fields". A choice takes a `default` among its `options`, else the first.
+- **A link that is not set or names no node** is reported, the unset one unless the field is `optional`. In Play, giving such a field to the instance (at the start, or when its value moves) is one `LOG_ERROR` per link, so it is in `scriptErrors`; the instance runs on and `error` stays empty.
 - **Literals only**: a computed value or a class not written out as a table is not followed. What is not understood is a problem with its line and the others stay; a `fields` of another shape declares nothing.
 - **Taken names**: a field is a member of `self`, so the hooks, `fields`, `unused`, the methods of an instance, and `emit`, `listen` and `element` are refused.
 - **One schema per virtual path** (`Get`), alive while somebody holds it and watching its file meanwhile; `Refresh` reads it where nothing watches. A file that does not parse or is gone leaves the fields it had.
@@ -28,8 +30,8 @@ return Patrol                                          -- or `return { fields = 
 `ScriptComponent` takes the schema of `script` when it is loaded or attached and on a write by name, so `values.<name>` reads and writes while a scene is edited (`scene_get`, `scene_set`, `scene_put`, the inspector):
 
 - **`values`** holds what was written, saved as `<values><item name type value/></values>` and left out when empty; the history and a node file's override take it whole.
-- **`declared`** lists every field with what it holds (`{name, type, value, set}`, a choice with its `options`), for a client that asks what it can set. **`warning`** is a text: each declaration problem, each unused value with why and each link that names no node. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
-- **`content_validate`** reports the same as warnings, from the text the file holds at the call.
+- **`declared`** lists every field with what it holds (`{name, type, value, set}`, a choice with its `options`), for a client that asks what it can set. **`warning`** is a text: each declaration problem, each unused value with why and each link that is not set or names no node. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
+- **`content_validate`** reports the same from the text the file holds at the call, as warnings (a broken link as the error of its check of references).
 - **`script_write` and `script_reload`** answer the unused values of the loaded scenes per script (`ScriptControl.h`), so that who renames a field hears it at once.
 
 **While a script runs** each declared field is a member of `self` with its effective value, set before `start`, so a `restore` may put its own over it. A `node` field is a node value ("Node values of a script"), `nil` when empty or naming no node (a class member of that name then shows); `nodes` is a list of them from 1 without those that name no node. A link is looked up when its text is set, not each frame: a target removed later is a value whose `exists()` is false.

@@ -9,9 +9,9 @@ namespace BECore {
 
     class IComponent;
 
-    /// What the path of a `scene_set` ends at: one leaf, a value a UI file writes as one text, a `Quat` given as a turn in degrees, or a reference to a
-    /// node or a component
-    CORE_ENUM(SceneSetShape, uint8_t, Leaf, Length, Color, Corners, Turn, Reference)
+    /// What the path of a `scene_set` ends at: one leaf, a value a UI file writes as one text, a `Quat` given as a turn in degrees, a reference to a
+    /// node or a component, or a three-component vector of floats or of doubles
+    CORE_ENUM(SceneSetShape, uint8_t, Leaf, Length, Color, Corners, Turn, Reference, Vector3, Vector3d)
 
     /// The leaves one `scene_set` writes
     struct SceneSetPlan {
@@ -55,15 +55,15 @@ namespace BECore {
      * @brief What a `scene_set` of @p value at @p path of @p component writes. Changes and interns nothing
      *
      * A path that ends at a length, a colour or the corners of a box takes it whole, as the text a UI file holds (`UIValueText.h`); a length and the corners
-     * also take a number. A path that ends at a `Quat` takes a turn in degrees (`Control/DegreeTurn.h`). Refused (`type_mismatch`) is only a value such a path
-     * cannot take; anything else is left for the write of the leaf to refuse.
+     * also take a number. A path that ends at a `Quat` takes a turn in degrees (`Control/DegreeTurn.h`), one that ends at a three-component vector a text
+     * "x,y,z". Refused (`type_mismatch`) is only a value such a path cannot take; anything else is left for the write of the leaf to refuse.
      *
      * The leaf of a `Reference` holds the value as given: the caller makes the reference text of it, which takes the scene. A reference that cannot be
      * written is refused here (`read_only`, `hidden`), before an id is given for it.
      */
     [[nodiscard]] std::expected<SceneSetPlan, PropertyError> PlanSceneSet(IComponent& component, StringView path, const PropertyValue& value);
 
-    /// What the field at the path of @p plan holds now: the leaf, or the text of a whole value (of a turn the three angles)
+    /// What the field at the path of @p plan holds now: the leaf, or the text of a whole value (of a turn the three angles, of a vector its members)
     [[nodiscard]] std::expected<PropertyValue, PropertyError> ReadSceneSet(IComponent& component, const SceneSetPlan& plan);
 
 }  // namespace BECore

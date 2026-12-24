@@ -62,6 +62,11 @@ namespace BECore {
             return changed;
         }
 
+        /// How a line names a link: the field, with the place in its list
+        String LinkPlace(const ScriptFieldDecl& field, Optional<size_t> index) {
+            return index ? "{}[{}]"_format(field.name, *index) : field.name;
+        }
+
         /// The node the links of @p owner are read from; null without one
         const SceneNode* NodeOf(const IComponent* owner) {
             return owner != nullptr ? owner->TryGetNode() : nullptr;
@@ -93,19 +98,8 @@ namespace BECore {
 
         Optional<Vec3> ParseVector(StringView text) {
             Vec3 result;
-            float* const components[] = {&result.x, &result.y, &result.z};
-            size_t start = 0;
-            for (size_t i = 0; i < 3; ++i) {
-                const size_t comma = text.find(',', start);
-                // The last component takes the rest, so a fourth one makes it malformed
-                if (i < 2 && comma == StringView::npos) {
-                    return std::nullopt;
-                }
-                const StringView part = text.substr(start, i < 2 ? comma - start : StringView::npos);
-                if (StrictText::ParseNumber(part, *components[i]) != StrictText::Status::Ok) {
-                    return std::nullopt;
-                }
-                start = comma + 1;
+            if (!StrictText::ParseTriple(text, result.x, result.y, result.z)) {
+                return std::nullopt;
             }
             return result;
         }
@@ -208,6 +202,7 @@ namespace BECore {
     void ScriptFieldEntry::Deserialize(IDeserializer& d) {
         Ser::Load(d, name, "name");
         Ser::Load(d, type, "type");
+        d.ExpectForm("a text, such as \"80\" or \"true\": every value is written as a text");
         Ser::Load(d, value, "value");
         Ser::Load(d, items, "items");
     }
@@ -389,6 +384,43 @@ namespace BECore {
                 link(i, StringView(entry.items[i]));
             }
         }
+    }
+
+    void ScriptFieldValues::ForEachUnsetLink(const ScriptFieldDecl& field, FunctionRef<void(StringView)> add) const {
+        if (field.optional || (field.type != ScriptFieldType::Node && field.type != ScriptFieldType::Nodes)) {
+            return;
+        }
+        const auto unset = [&](Optional<size_t> index) {
+            const String line = "field '{}': the link is not set"_format(LinkPlace(field, index));
+            add(StringView(line));
+        };
+        const Optional<size_t> at = FindFitting(field);
+        if (field.type == ScriptFieldType::Node) {
+            if (!at || _entries[*at].value.empty()) {
+                unset(std::nullopt);
+            }
+            return;
+        }
+        if (!at || _entries[*at].items.empty()) {
+            unset(std::nullopt);
+            return;
+        }
+        const Vector<String>& items = _entries[*at].items;
+        for (size_t i = 0; i < items.size(); ++i) {
+            if (items[i].empty()) {
+                unset(i);
+            }
+        }
+    }
+
+    void ScriptFieldValues::ForEachBrokenLink(const ScriptFieldDecl& field, const SceneNode& node, FunctionRef<void(StringView)> add) const {
+        ForEachLink(field, [&](Optional<size_t> index, StringView link) {
+            const SceneNode* const target = FindReferencedNode(node, link);
+            if (target == nullptr || target->IsPendingRemoval()) {
+                const String line = "field '{}': no node has the id '{}'"_format(LinkPlace(field, index), link);
+                add(StringView(line));
+            }
+        });
     }
 
     ScriptFieldEntry& ScriptFieldValues::Claim(const ScriptFieldDecl& field, Optional<size_t> at) {
@@ -613,19 +645,16 @@ namespace BECore {
         }
         values->ForEachUnused(add);
 
-        const SceneNode* const node = NodeOf(owner);
         const ScriptFieldSchema* const schema = values->GetSchema();
-        if (node == nullptr || schema == nullptr) {
+        if (schema == nullptr) {
             return;
         }
+        const SceneNode* const node = NodeOf(owner);
         for (const ScriptFieldDecl& field : schema->GetFields()) {
-            values->ForEachLink(field, [&](Optional<size_t> index, StringView link) {
-                if (FindReferencedNode(*node, link) == nullptr) {
-                    const String place = index ? "{}[{}]"_format(field.name, *index) : field.name;
-                    const String line = "field '{}': no node has the id '{}'"_format(place, link);
-                    add(StringView(line));
-                }
-            });
+            values->ForEachUnsetLink(field, add);
+            if (node != nullptr) {
+                values->ForEachBrokenLink(field, *node, add);
+            }
         }
     }
 
@@ -662,6 +691,18 @@ namespace BECore {
                         s.WriteAttribute("value", FormatScriptFieldValue(value));
                     }
                     s.WriteAttribute("set", list.values->IsSet(field));
+                    if (field.min) {
+                        s.WriteAttribute("min", *field.min);
+                    }
+                    if (field.max) {
+                        s.WriteAttribute("max", *field.max);
+                    }
+                    if (!field.tooltip.empty()) {
+                        s.WriteAttribute("tooltip", field.tooltip);
+                    }
+                    if (field.optional) {
+                        s.WriteAttribute("optional", true);
+                    }
                     if (field.type == ScriptFieldType::Choice) {
                         Ser::Save(s, field.options, "options");
                     }
@@ -691,6 +732,7 @@ namespace BECore {
 
         bool DataAccessor<ScriptFieldValues>::Load(IDeserializer& d, ScriptFieldValues& values, StringView key) {
             Vector<ScriptFieldEntry> entries;
+            d.ExpectForm("a list of values, such as [{\"name\": \"speed\", \"value\": \"80\"}]");
             if (!Ser::Load(d, entries, key)) {
                 return false;
             }

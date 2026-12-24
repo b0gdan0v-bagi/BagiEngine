@@ -86,6 +86,10 @@ namespace BECore {
                 Fail(instance.Get(), instance->GetPath(), set.error());
                 return;
             }
+            // An error line for who moved the app, and no failure: the script runs on with what it was given
+            const auto say = [&](StringView problem) { LOG_ERROR("Script '{}' of node '{}': {}", instance->GetPath(), GetNode().GetName().ToStringView(), problem); };
+            _values.ForEachUnsetLink(field, say);
+            _values.ForEachBrokenLink(field, GetNode(), say);
             if (applied == _applied.end()) {
                 _applied.push_back({.name = field.name, .value = std::move(value)});
             } else {
@@ -130,6 +134,11 @@ namespace BECore {
             problems.Add(ContentSeverity::Warning, kScriptField, message);
         }
         values.ForEachUnused([&problems](StringView message) { problems.Add(ContentSeverity::Warning, kValuesField, message); });
+        // A link that names no node is a finding of the check of references already
+        for (const ScriptFieldDecl& field : schema->GetFields()) {
+            const String place = "{}.{}"_format(kValuesField, field.name);
+            values.ForEachUnsetLink(field, [&](StringView message) { problems.Add(ContentSeverity::Warning, StringView(place), message); });
+        }
     }
 
 }  // namespace BECore

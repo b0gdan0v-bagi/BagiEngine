@@ -7,6 +7,7 @@
 #include <BECore/Reflection/LeafConvert.h>
 #include <BECore/Reflection/MathTypes.h>
 #include <BECore/Reflection/PropertyPath.h>
+#include <BECore/Reflection/StrictText.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/UI/UIBoxMesh.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -192,6 +193,20 @@ namespace BECore {
             return {};
         }
 
+        template <typename T>
+        std::expected<void, PropertyError> PlanVector(SceneSetPlan& plan, const PropertyValue& value) {
+            const String* const text = std::get_if<String>(&value);
+            Array<T, 3> parsed{};
+            if (text == nullptr || !StrictText::ParseTriple(StringView(*text), parsed[0], parsed[1], parsed[2])) {
+                return Refuse(plan, Format("a vector takes a text \"x,y,z\"; a member, such as {}.x, takes a number", plan.path));
+            }
+            const Span<const StringView> names = MathMemberNames(MathType::Vec3);
+            for (size_t i = 0; i < parsed.size(); ++i) {
+                plan.leaves.push_back({MemberPath(plan.path, names[i]), PropertyValue(std::in_place_type<double>, parsed[i])});
+            }
+            return {};
+        }
+
         /// The members a whole value is read and written by, in the order of the leaves of its plan; none for a leaf
         [[nodiscard]] Span<const StringView> ShapeMembers(SceneSetShape shape) {
             switch (shape) {
@@ -206,6 +221,9 @@ namespace BECore {
                     return {kCornerMembers.data(), kCornerMembers.size()};
                 case SceneSetShape::Turn:
                     return {kQuatMembers.data(), kQuatMembers.size()};
+                case SceneSetShape::Vector3:
+                case SceneSetShape::Vector3d:
+                    return MathMemberNames(MathType::Vec3);
             }
             return {};
         }
@@ -255,6 +273,19 @@ namespace BECore {
                 type = compiled->tail.segments[i].kind != PathSegmentKind::Field ? type->element : nullptr;
             }
             return type != nullptr ? MathTypeOf(*type) : std::nullopt;
+        }
+
+        /// The shape of a whole three-component vector at @p path, Leaf for anything else
+        [[nodiscard]] SceneSetShape ProbeVector(IComponent& component, const String& path) {
+            const Optional<MathType> math = MathTypeAt(component, path);
+            if (math == MathType::Vec3d) {
+                return SceneSetShape::Vector3d;
+            }
+            // A value made by a visit (a script's vector field) has no type on the way: only the visit tells it
+            if (math == MathType::Vec3 || AccessValue(TypedRef::Of(component), path, FieldTypeId::Of<Vec3>(), false, [](void*) {})) {
+                return SceneSetShape::Vector3;
+            }
+            return SceneSetShape::Leaf;
         }
 
     }  // namespace
@@ -312,6 +343,10 @@ namespace BECore {
         }
         if (!read && read.error().code == PropertyErrorCode::not_a_value) {
             plan.shape = ProbeShape(component, plan.path);
+            // Not in ProbeShape: `scene_get` answers a vector by its members, not as a text
+            if (plan.shape == SceneSetShape::Leaf) {
+                plan.shape = ProbeVector(component, plan.path);
+            }
             // A whole math value that no text writes takes its members only
             if (const Optional<MathType> math = MathTypeAt(component, plan.path); math && plan.shape == SceneSetShape::Leaf) {
                 return Refuse(plan, Format("wants {}; got {}: set a member, such as {}.{}, or give scene_put the object", WrittenForm(*math), PropertyValueKindName(value), plan.path,
@@ -347,6 +382,12 @@ namespace BECore {
                 break;
             case SceneSetShape::Turn:
                 planned = PlanTurn(plan, value);
+                break;
+            case SceneSetShape::Vector3:
+                planned = PlanVector<float>(plan, value);
+                break;
+            case SceneSetShape::Vector3d:
+                planned = PlanVector<double>(plan, value);
                 break;
         }
         if (!planned) {
@@ -386,6 +427,12 @@ namespace BECore {
                 break;
             case SceneSetShape::Turn:
                 text = FormatTurn({number(0), number(1), number(2), number(3)});
+                break;
+            case SceneSetShape::Vector3:
+                text = Format("{},{},{}", number(0), number(1), number(2));
+                break;
+            case SceneSetShape::Vector3d:
+                text = Format("{},{},{}", std::get<double>(held[0]), std::get<double>(held[1]), std::get<double>(held[2]));
                 break;
         }
         return PropertyValue(std::in_place_type<String>, std::move(text));

@@ -61,7 +61,7 @@ TEXTS: dict[str, Text] = {
         {"path": "x, color.r; none: every saved field"},
     ),
     "scene_set": Text(
-        "Writes a field, unsaved; rotation takes degrees or 'x,y,z'.",
+        "Writes a field, unsaved; vector 'x,y,z'; rotation degrees too.",
         {"path": "x, color, elements[0].width"},
         next="Several fields or a whole element: edit scene_snapshot's JSON and give it to scene_put.",
     ),
@@ -75,7 +75,7 @@ TEXTS: dict[str, Text] = {
     "scene_move_node": Text("Moves a node below another.", {"parent": "null is the scene root", "index": CHILD_INDEX}),
     "scene_rename_node": Text("Renames a node; its path changes."),
     "scene_duplicate_node": Text(
-        "Copies a node and all below; answers the copy.",
+        "Copies a subtree as '<name> (copy)'; `node` is its path.",
         {"step": "{x,y}", "columns": "a grid, with rowStep"},
         next="scene_set or scene_rename_node changes the copy.",
     ),
@@ -239,7 +239,10 @@ TEXTS: dict[str, Text] = {
     "key_down": Text("Holds a key of the app until key_up.", {"key": "Space, Left, A"}),
     "key_up": Text("Releases a key."),
     "input_action": Text("Presses or holds an action, or sets an axis, by name.", {"state": "press (default), down, up", "value": "axis: -1 to 1"}),
-    "input_play": Text("Plays keys and actions over frames in one call.", {"steps": "{key|name, value?, hold?, wait?, times?}"}),
+    "input_play": Text(
+        "Plays keys, actions, frames; no clicks. Held key: key_down before, key_up after.",
+        {"steps": "{key|name, value?, hold?, wait?, times?}"},
+    ),
     "input_state": Text("The mapped actions and axes, held or not."),
     "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(
