@@ -75,6 +75,34 @@ namespace BECore::Tests {
         EXPECT_EQ(ImGui::GetIO().Fonts->Fonts[0], fonts.ui);
     }
 
+    TEST_F(ImGuiFontsTest, TheHeadingFontHasTheIconsOfLucideAndIsNotTheDefault) {
+        const ImGuiFonts fonts = LoadImGuiFonts(ImGui::GetIO(), buffers);
+
+        ASSERT_NE(fonts.heading, nullptr);
+        EXPECT_NE(fonts.heading, fonts.ui);
+        EXPECT_NE(ImGui::GetIO().Fonts->Fonts[0], fonts.heading);
+        ASSERT_EQ(fonts.heading->Sources.Size, 2);
+        ImFontBaked* baked = fonts.heading->GetFontBaked(kUiFontSize);
+        ASSERT_NE(baked, nullptr);
+        const ImFontGlyph* icon = baked->FindGlyph(static_cast<ImWchar>(ICON_MIN_LC));
+        ASSERT_NE(icon, nullptr);
+        EXPECT_EQ(icon->SourceIdx, kIconSourceIdx);
+    }
+
+    TEST_F(ImGuiFontsTest, AMissingHeadingFileLeavesNoHeadingFontAndAScopeThatDoesNothing) {
+        ImGuiFontPaths paths;
+        paths.heading = "assets/fonts/NoSuchHeading.ttf";
+
+        const ImGuiFonts fonts = LoadImGuiFonts(ImGui::GetIO(), buffers, paths);
+        SetActiveImGuiFonts(fonts);
+
+        EXPECT_NE(fonts.ui, nullptr);
+        EXPECT_EQ(fonts.heading, nullptr);
+        const int depth = ImGui::GetCurrentContext()->FontStack.Size;
+        const ScopedHeadingFont scope;
+        EXPECT_EQ(ImGui::GetCurrentContext()->FontStack.Size, depth);
+    }
+
     TEST_F(ImGuiFontsTest, EveryLucideCodepointOfTheHeaderIsDrawnFromTheIconSource) {
         ImGuiIO& io = ImGui::GetIO();
         const ImGuiFonts fonts = LoadImGuiFonts(io, buffers);

@@ -23,6 +23,7 @@ namespace BECore {
             {"chevron-down", ICON_LC_CHEVRON_DOWN},
             {"circle", ICON_LC_CIRCLE},
             {"circle-alert", ICON_LC_CIRCLE_ALERT},
+            {"circle-dot", ICON_LC_CIRCLE_DOT},
             {"circle-plus", ICON_LC_CIRCLE_PLUS},
             {"circle-x", ICON_LC_CIRCLE_X},
             {"cloud", ICON_LC_CLOUD},

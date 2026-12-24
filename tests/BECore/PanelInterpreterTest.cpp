@@ -935,9 +935,11 @@ namespace BECore::Tests {
             if (!record) {
                 return false;
             }
+            // The dot has the colour of text, so only the circle's square at the left of the item is looked at, not the label
             const ImU32 dot = ImGui::GetColorU32(ImGuiCol_CheckMark);
+            const float circleRight = record->minX + (record->maxY - record->minY);
             for (const ImDrawVert& vertex : ImGui::FindWindowByName(kHostName)->DrawList->VtxBuffer) {
-                if (vertex.col == dot && vertex.pos.x >= record->minX && vertex.pos.x <= record->maxX && vertex.pos.y >= record->minY && vertex.pos.y <= record->maxY) {
+                if (vertex.col == dot && vertex.pos.x >= record->minX && vertex.pos.x <= circleRight && vertex.pos.y >= record->minY && vertex.pos.y <= record->maxY) {
                     return true;
                 }
             }

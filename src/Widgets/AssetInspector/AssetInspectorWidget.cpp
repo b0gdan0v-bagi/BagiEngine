@@ -205,7 +205,7 @@ namespace BECore {
         ImGui::Text("%s %.*s", IconOfAssetKind(window.kind), static_cast<int>(kind.size()), kind.data());
         DrawProperty("File", window.file.View());
 
-        ImGui::SeparatorText("Used by");
+        SectionTitle("Used by");
         if (IconTextButton(ICON_LC_REFRESH_CW, "Check again", "Look through the saved content files for users of this file again")) {
             _host.CheckReferences(window);
         }

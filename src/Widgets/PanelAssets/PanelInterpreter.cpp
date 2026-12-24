@@ -9,6 +9,7 @@
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelDrawSupport.h>
@@ -572,7 +573,7 @@ namespace BECore {
                 if (title.empty()) {
                     ImGui::Separator();
                 } else {
-                    ImGui::SeparatorText(title.c_str());
+                    SectionTitle(title.c_str());
                 }
                 break;
             }
@@ -633,7 +634,7 @@ namespace BECore {
         const ImGuiTreeNodeFlags flags = section.defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
         const bool tree = section.look == PanelSectionLook::Tree;
         // An open tree node has pushed its id and indents until `TreePop`; a header does neither
-        const bool open = tree ? ImGui::TreeNodeEx(_label.c_str(), flags) : ImGui::CollapsingHeader(_label.c_str(), flags);
+        const bool open = tree ? ImGui::TreeNodeEx(_label.c_str(), flags) : SectionHeader(_label.c_str(), flags);
         ElementTooltip(prepared);
         bool held = false;
         if (prepared.bind.state == PreparedBindingState::Ok && _reader.ReadBool(*_sources, prepared.bind.binding, held) == PanelReadStatus::Ok && held != open) {
@@ -681,7 +682,7 @@ namespace BECore {
         const float em = ImGui::GetFontSize();
         _label.assign(kIdSuffix);
         _label.append(child.id);
-        const ImGuiChildFlags flags = child.border ? ImGuiChildFlags_Borders : ImGuiChildFlags_None;
+        const ImGuiChildFlags flags = child.border ? ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding : ImGuiChildFlags_None;
         if (ImGui::BeginChild(_label.c_str(), ImVec2(child.width * em, child.height * em), flags)) {
             DrawElements(prepared.children);
         }
@@ -955,7 +956,7 @@ namespace BECore {
             }
             // The region is as high as its lines in the font drawn in, so it is sized inside the mono scope
             const float height = static_cast<float>(text.maxLines) * ImGui::GetTextLineHeightWithSpacing();
-            if (ImGui::BeginChild("##lines", ImVec2(0.0f, height), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar)) {
+            if (ImGui::BeginChild("##lines", ImVec2(0.0f, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_HorizontalScrollbar)) {
                 DrawLines(text.wrap, shown);
             }
             ImGui::EndChild();
@@ -1227,7 +1228,15 @@ namespace BECore {
         // The label is the text of the cell and a suffix, so an empty cell is still an item
         _label.assign(text.data(), text.size());
         _label.append(kSelectableSuffix);
-        const bool clicked = ImGui::Selectable(_label.c_str(), ReadRowFlag(list, row, column.selectedField), ImGuiSelectableFlags_None, TouchRowSize());
+        const bool selected = ReadRowFlag(list, row, column.selectedField);
+        bool clicked = false;
+        {
+            const ScopedSelectedRowHover hover(selected);
+            clicked = ImGui::Selectable(_label.c_str(), selected, ImGuiSelectableFlags_None, TouchRowSize());
+        }
+        if (selected && ImGui::TableGetColumnIndex() == 0) {
+            DrawRowMark(RowMark::Selection, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y);
+        }
         RowTooltip(column.tooltip, list, row, column.tooltipField);
         if (clicked && column.closePopup && _inDropdown) {
             ImGui::CloseCurrentPopup();

@@ -169,7 +169,7 @@ namespace BECore {
         // hidden by the editor flag is outlined too
         void DrawSelectionOutlines(Scene* scene, const ViewportFrame& frame) const;
 
-        // A fading outline in the accent colour round every node of @p scene that a client of the control API touched a moment ago (TouchHighlights), in
+        // A fading outline in the agent's colour round every node of @p scene that a client of the control API touched a moment ago (TouchHighlights), in
         // both input modes, clipped to the panel
         void DrawTouchOutlines(Scene* scene, const ViewportFrame& frame) const;
 

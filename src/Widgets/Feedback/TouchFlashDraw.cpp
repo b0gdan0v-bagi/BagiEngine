@@ -9,16 +9,27 @@ namespace BECore {
 
         /// Of a flash at its strongest: the text under the fill stays readable
         constexpr float kTouchFillOpacity = 0.4f;
+        /// In font sizes, so the bar grows with the style's scale
+        constexpr float kRowMarkWidth = 0.2f;
         /// Room for a line or a tooltip of a mark; a longer one is cut
         constexpr size_t kMarkTextSize = 192;
 
     }  // namespace
 
+    void DrawRowMark(RowMark mark, float top, float bottom) {
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        const bool selection = mark == RowMark::Selection;
+        const float width = ImGui::GetFontSize() * kRowMarkWidth;
+        const float left = selection ? drawList->GetClipRectMin().x : drawList->GetClipRectMax().x - width;
+        const ImVec4& colour = selection ? GetImGuiPalette().accent : GetImGuiPalette().agent;
+        drawList->AddRectFilled({left, top}, {left + width, bottom}, ImGui::GetColorU32(colour));
+    }
+
     void FillRectWithTouchFlash(const ImVec2& min, const ImVec2& max, float alpha) {
         if (alpha <= 0.0f) {
             return;
         }
-        ImVec4 color = GetImGuiPalette().accent;
+        ImVec4 color = GetImGuiPalette().agent;
         color.w *= alpha * kTouchFillOpacity;
         ImGui::GetWindowDrawList()->AddRectFilled(min, max, ImGui::GetColorU32(color), ImGui::GetStyle().FrameRounding);
     }
@@ -32,7 +43,7 @@ namespace BECore {
         const StringView name = ControlClientLabel(&client, clientBuffer);
         Array<char, kMarkTextSize> text;
         const FormatResult line = FormatToN(text.data(), text.size(), "{}{}changed: {}", prefix, prefix.empty() ? "" : " ", name);
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+        ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().agent);
         ImGui::TextUnformatted(text.data(), text.data() + (line.truncated ? text.size() : line.size));
         ImGui::PopStyleColor();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {

@@ -2,6 +2,7 @@
 #include <BECore/File/TextReader.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Scene/Components/ChangeToRandomColorDebugComponent.h>
 #include <BECore/Scene/Components/ClickableComponent.h>
@@ -276,6 +277,11 @@ namespace BECore::Tests {
         for (const ClassMeta& meta : metas) {
             EXPECT_FALSE(meta.icon.empty()) << meta.typeName.data();
             EXPECT_NE(FindIcon(meta.icon), nullptr) << meta.typeName.data() << " names '" << meta.icon.data() << "'";
+        }
+        for (const ClassMeta& meta : AbstractFactory<IComponent>::GetInstance().GetRegisteredTypes()) {
+            if (!meta.icon.empty()) {
+                EXPECT_NE(FindIcon(meta.icon), nullptr) << meta.typeName.data() << " names '" << meta.icon.data() << "'";
+            }
         }
     }
 

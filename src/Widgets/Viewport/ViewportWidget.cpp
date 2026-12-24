@@ -48,7 +48,7 @@ namespace BECore {
 
     namespace {
 
-        constexpr float kEditOutlineThickness = 2.0f;       // the accent outline of the image in the Edit input mode, in screen units
+        constexpr float kPlayOutlineThickness = 2.0f;       // the warning outline of the image while the app has the input, in screen units
         constexpr float kSelectionOutlineThickness = 2.0f;  // the outline of the selected node, in screen units
         constexpr float kPercent = 100.0f;
         constexpr float kFrameMargin = 24.0f;  // the room around the selection that F leaves, in screen units
@@ -124,7 +124,7 @@ namespace BECore {
         // @p node and its descendants that flash, each as strong as its flash
         void DrawTouchedSubtree(ImDrawList& drawList, const ViewportFrame& frame, const Scene& scene, const SceneNode& node) {
             if (const float alpha = TouchHighlights::GetInstance().NodeAlpha(node.GetRuntimeId()); alpha > 0.0f) {
-                ImVec4 color = GetImGuiPalette().accent;
+                ImVec4 color = GetImGuiPalette().agent;
                 color.w *= alpha;
                 DrawNodeOutlines(drawList, frame, ScenePick::SelectionOutlines(scene, node), ImGui::GetColorU32(color), kTouchOutlineThickness);
             }
@@ -797,7 +797,7 @@ namespace BECore {
         const auto draw = [&](const char* mark) {
             const ImVec2 textSize = ImGui::CalcTextSize(mark);
             const ImVec2 max(min.x + textSize.x + pad.x * 2.0f, min.y + textSize.y + pad.y * 2.0f);
-            drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.accentMuted), style.FrameRounding);
+            drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.panelBg), style.FrameRounding);
             drawList->AddText(ImVec2(min.x + pad.x, min.y + pad.y), ImGui::ColorConvertFloat4ToU32(palette.text), mark);
             min.y = max.y + style.ItemSpacing.y;
         };
@@ -830,12 +830,12 @@ namespace BECore {
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         drawList->PushClipRect(imageMin, imageMax, true);
-        if (edit) {
+        if (!edit) {
             // Inside the image: the outline is half of its thickness in from the edge
-            const float inset = kEditOutlineThickness * 0.5f;
-            drawList->AddRect({imageMin.x + inset, imageMin.y + inset}, {imageMax.x - inset, imageMax.y - inset}, ImGui::ColorConvertFloat4ToU32(palette.accent), 0.0f, 0, kEditOutlineThickness);
+            const float inset = kPlayOutlineThickness * 0.5f;
+            drawList->AddRect({imageMin.x + inset, imageMin.y + inset}, {imageMax.x - inset, imageMax.y - inset}, ImGui::ColorConvertFloat4ToU32(palette.warning), 0.0f, 0, kPlayOutlineThickness);
         }
-        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.accentMuted), style.FrameRounding);
+        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.panelBg), style.FrameRounding);
         drawList->AddText(ImVec2(min.x + pad.x, min.y + pad.y), ImGui::ColorConvertFloat4ToU32(palette.text), mark);
         drawList->PopClipRect();
     }

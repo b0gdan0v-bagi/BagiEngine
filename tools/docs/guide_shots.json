@@ -44,9 +44,9 @@
         ["step", {"frames": 3, "dt": 0.016}],
         ["imgui_input", {"events": [{"type": "click", "x": 117, "y": 322}]}],
         ["step", {"frames": 3, "dt": 0.016}],
-        ["imgui_input", {"events": [{"type": "move", "x": 340, "y": 343}]}],
+        ["imgui_input", {"events": [{"type": "move", "x": 340, "y": 358}]}],
         ["step", {"frames": 3, "dt": 0.016}],
-        ["imgui_input", {"events": [{"type": "click", "x": 340, "y": 343}]}],
+        ["imgui_input", {"events": [{"type": "click", "x": 340, "y": 358}]}],
         ["step", {"frames": 3, "dt": 0.016}],
         ["imgui_input", {"events": [{"type": "move", "x": 1000, "y": 800}]}],
         ["step", {"frames": 300, "dt": 0.016}]
@@ -187,11 +187,11 @@
         ["step", {"frames": 3, "dt": 0.016}],
         ["imgui_input", {"events": [{"type": "click", "x": 150, "y": 323}]}],
         ["step", {"frames": 3, "dt": 0.016}],
-        ["imgui_input", {"events": [{"type": "move", "x": 480, "y": 373}]}],
+        ["imgui_input", {"events": [{"type": "move", "x": 480, "y": 394}]}],
         ["step", {"frames": 3, "dt": 0.016}],
-        ["imgui_input", {"events": [{"type": "click", "x": 480, "y": 373}]}],
+        ["imgui_input", {"events": [{"type": "click", "x": 480, "y": 394}]}],
         ["step", {"frames": 3, "dt": 0.016}],
-        ["imgui_input", {"events": [{"type": "move", "x": 470, "y": 403}]}],
+        ["imgui_input", {"events": [{"type": "move", "x": 470, "y": 424}]}],
         ["step", {"frames": 300, "dt": 0.016}]
       ],
       "about": "BagiDemo in the editor on the tween example, the Slider node selected (the left column widened by a drag, then four clicks, all at fixed points of the 1600x900 layout): the inspector shows the fields of its DemoTweenComponent",
@@ -207,16 +207,16 @@
         ["step", {"frames": 60, "dt": 0.016}],
         ["imgui_input", {"events": [{"type": "key", "key": "L", "mods": ["ctrl", "shift"]}]}],
         ["step", {"frames": 20, "dt": 0.016}],
-        ["imgui_input", {"events": [{"type": "click", "x": 673, "y": 746}]}],
+        ["imgui_input", {"events": [{"type": "click", "x": 375, "y": 320}]}],
         ["imgui_input", {"events": [{"type": "text", "text": "ping"}, {"type": "key", "key": "Enter"}]}],
         ["imgui_input", {"events": [{"type": "text", "text": "status"}, {"type": "key", "key": "Enter"}]}],
-        ["imgui_input", {"events": [{"type": "click", "x": 700, "y": 126}]}],
+        ["imgui_input", {"events": [{"type": "click", "x": 625, "y": 104}]}],
         ["imgui_input", {"events": [{"type": "text", "text": "Control"}]}],
         ["imgui_input", {"events": [{"type": "move", "x": 900, "y": 500}]}],
         ["step", {"frames": 30, "dt": 0.016}]
       ],
       "about": "The Console opened with Ctrl+Shift+L over the editor: the filter field holds Control so two log lines are left, and the command line has answered ping and status",
-      "maxSize": 1280
+      "maxSize": 1152
     },
     {
       "name": "control-api-title",

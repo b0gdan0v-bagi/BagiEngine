@@ -501,7 +501,10 @@ namespace BECore {
 
             _workspaces->Update(dockspaceId, ImVec2(mainViewport->WorkSize.x, dockHeight));
 
+            // ImGui colours a dock splitter with Border, not Separator: in the gap colour it parts the panels with no line
+            ImGui::PushStyleColor(ImGuiCol_Border, GetImGuiPalette().windowBg);
             ImGui::DockSpace(dockspaceId, ImVec2(0.0f, dockHeight), ImGuiDockNodeFlags_None);
+            ImGui::PopStyleColor();
             CloseItemGap();
             _statusBar.Draw();
         }

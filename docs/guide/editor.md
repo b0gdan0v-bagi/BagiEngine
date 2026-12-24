@@ -93,6 +93,8 @@ A chat is a real program in a window of its own: your shell, or Claude Code, Ope
 - **The windows come back.** At the next start the chats you had open return as windows that have not begun: each shows a **Begin** button (**Start MCP and begin** while the server is off), and no program runs until you press it.
 - **Nothing is saved until you ask.** The agent saves the scene or a content file only when you tell it to. Its scene changes are unsaved changes of the scene, and **Undo** takes them back.
 
+**Yours and the agent's.** Violet is yours: what you selected has a violet fill and, in the hierarchy and in some lists, a bar at its left edge. Teal is an agent's: when one changes a field, the row of the node in the hierarchy and the field in the inspector get a teal bar at their right edge, and a line under the field names the agent. The side of the bar tells the two apart even without the colour. The teal mark stays until you change that value yourself.
+
 ### The editors of a field
 
 Most rows of the inspector are a number, a checkbox, a line of text or a list. Some fields get an editor that knows what they mean:

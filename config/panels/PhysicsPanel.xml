@@ -6,7 +6,7 @@
   <elements>
     <element type="PanelRow" id="controls">
       <elements>
-        <element type="PanelButton" id="pause" icon="pause" text="Pause" command="physics.pause" fill="Accent" fillWhen="physics.paused" enableWhen="physics.local" tooltip="Hold the physics while the app goes on; click again to resume"/>
+        <element type="PanelButton" id="pause" icon="pause" text="Pause" command="physics.pause" fill="Muted" fillWhen="physics.paused" enableWhen="physics.local" tooltip="Hold the physics while the app goes on; click again to resume"/>
         <element type="PanelButton" id="step" icon="step-forward" text="Step" command="physics.step" enableWhen="physics.canStep" tooltip="One fixed step of the paused physics while the app plays"/>
       </elements>
     </element>

@@ -94,11 +94,11 @@ namespace BECore {
         }
         const float em = ImGui::GetFontSize();
         const float height = eastl::max(ImGui::GetContentRegionAvail().y, em * kBodyMinHeightEm);
-        ImGui::BeginChild("##tree", ImVec2(em * HierarchyPanel::kColumnWidthInEm, height), true);
+        ImGui::BeginChild("##tree", ImVec2(em * HierarchyPanel::kColumnWidthInEm, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         HierarchyPanel::Draw(_tree, _hierarchy);
         ImGui::EndChild();
         ImGui::SameLine();
-        ImGui::BeginChild("##node", ImVec2(0.0f, height), true);
+        ImGui::BeginChild("##node", ImVec2(0.0f, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         DrawNode();
         ImGui::EndChild();
     }

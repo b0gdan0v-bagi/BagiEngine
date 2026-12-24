@@ -79,7 +79,7 @@ namespace BECore::Tests {
                 _changed |= RenderComponentInspector(_component, &touches, _compared ? &_defaults : nullptr);
                 ImGui::EndDisabled();
                 ImGui::Unindent();
-                _accentVertices = CountAccentVertices();
+                _markVertices = CountMarkVertices();
                 if (log) {
                     _text = ImGui::GetCurrentContext()->LogBuffer.c_str();
                     ImGui::LogFinish();
@@ -88,12 +88,12 @@ namespace BECore::Tests {
                 ImGui::Render();
             }
 
-            /// The vertices of the window in the accent colour, whatever their alpha (a disabled scope dims it)
-            static size_t CountAccentVertices() {
-                const ImU32 accent = ImGui::GetColorU32(GetImGuiPalette().accent) & ~IM_COL32_A_MASK;
+            /// The vertices of the window in the colour of the mark, whatever their alpha (a disabled scope dims it)
+            static size_t CountMarkVertices() {
+                const ImU32 mark = ImGui::GetColorU32(GetImGuiPalette().modified) & ~IM_COL32_A_MASK;
                 size_t count = 0;
                 for (const ImDrawVert& vertex : ImGui::GetWindowDrawList()->VtxBuffer) {
-                    count += (vertex.col & ~IM_COL32_A_MASK) == accent ? 1u : 0u;
+                    count += (vertex.col & ~IM_COL32_A_MASK) == mark ? 1u : 0u;
                 }
                 return count;
             }
@@ -196,7 +196,7 @@ namespace BECore::Tests {
             IComponent* _component = nullptr;
             String _text;
             ImVec2 _pressed;
-            size_t _accentVertices = 0;
+            size_t _markVertices = 0;
             bool _compared = true;
             bool _disabled = false;
             bool _changed = false;
@@ -210,7 +210,7 @@ namespace BECore::Tests {
         _compared = false;
         Settle();
         const Vector<ImGuiItemRecord> plain(_index.Items().begin(), _index.Items().end());
-        const size_t plainVertices = _accentVertices;
+        const size_t plainVertices = _markVertices;
 
         _compared = true;
         Settle();
@@ -220,7 +220,7 @@ namespace BECore::Tests {
             EXPECT_EQ(_index.Items()[i].label, plain[i].label) << i;
             EXPECT_FLOAT_EQ(_index.Items()[i].minY, plain[i].minY) << i;
         }
-        EXPECT_EQ(_accentVertices, plainVertices);
+        EXPECT_EQ(_markVertices, plainVertices);
     }
 
     TEST_F(InspectorDefaultsTest, TheArrowAppearsBesideTheFieldThatDiffersAndGoesWithTheDifference) {
@@ -331,12 +331,12 @@ namespace BECore::Tests {
         const IntrusivePtr<DefaultsProbeComponent> probe = New<DefaultsProbeComponent>();
         _component = probe.Get();
         Settle();
-        const size_t unmarked = _accentVertices;
+        const size_t unmarked = _markVertices;
 
         probe->serial = 2;
         Settle();
 
-        EXPECT_GT(_accentVertices, unmarked);
+        EXPECT_GT(_markVertices, unmarked);
         EXPECT_EQ(Arrows(), 0u);
     }
 
@@ -345,12 +345,12 @@ namespace BECore::Tests {
         _component = audio.Get();
         _disabled = true;
         Settle();
-        const size_t unmarked = _accentVertices;
+        const size_t unmarked = _markVertices;
 
         audio->_volume = 0.5f;
         Settle();
 
-        EXPECT_GT(_accentVertices, unmarked);
+        EXPECT_GT(_markVertices, unmarked);
         EXPECT_EQ(Arrows(), 0u);
     }
 

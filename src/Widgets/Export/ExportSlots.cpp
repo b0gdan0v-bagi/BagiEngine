@@ -44,7 +44,7 @@ namespace BECore {
         }
         const size_t count = errorsOnly ? _errorLines.size() : log.GetLineCount();
 
-        ImGui::BeginChild("##exportOutput", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::BeginChild("##exportOutput", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_HorizontalScrollbar);
         if (count == 0) {
             EmptyState(ICON_LC_SCROLL_TEXT, log.GetLineCount() == 0 ? "The output of the export shows here" : "No error in the output");
             ImGui::EndChild();

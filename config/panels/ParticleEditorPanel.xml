@@ -8,7 +8,7 @@
     <element type="PanelRow" id="header" visible="panel.hasEmitter">
       <elements>
         <element type="PanelText" id="nodeName" icon="sparkles" bind="panel.nodeName"/>
-        <element type="PanelButton" id="pause" icon="pause" text="Pause" command="particles.pause" fill="Accent" fillWhen="panel.paused" tooltip="Hold the preview: the particles stay drawn and frozen; click again to resume"/>
+        <element type="PanelButton" id="pause" icon="pause" text="Pause" command="particles.pause" fill="Muted" fillWhen="panel.paused" tooltip="Hold the preview: the particles stay drawn and frozen; click again to resume"/>
         <element type="PanelButton" id="restart" icon="rotate-ccw" text="Restart" command="particles.restart" tooltip="Clear the particles and play the effect from its start"/>
         <element type="PanelButton" id="burst" icon="sparkles" text="Burst" command="particles.burst" tooltip="Fire the effect's burst count at the center of the node"/>
       </elements>

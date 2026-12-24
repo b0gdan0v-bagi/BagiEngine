@@ -3,6 +3,7 @@
 #include <BECore/Profiler/Ring/TimelineView.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/Profiler/ProfilerPanelModel.h>
 #include <imgui.h>
@@ -32,9 +33,9 @@ namespace BECore {
                                                                   IM_COL32(170, 100, 210, 255), IM_COL32(130, 130, 130, 255), IM_COL32(190, 205, 225, 255)};
         constexpr Array<const char*, kExclusiveStageCount> kStageNames{"Update", "Scene update", "Render", "Scene draw", "Present", "Other", "Wait"};
 
-        /// A held frame (the game stood still) is drawn in the theme's muted fill, so it is not read as a cheap game frame
+        /// A held frame (the game stood still) is drawn in the theme's neutral fill, so it is not read as a cheap game frame
         ImU32 PausedBarColor() {
-            return ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().accentMuted);
+            return ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().raised);
         }
 
         ImU32 BarColor(double frameMs, double budgetMs) {
@@ -186,7 +187,7 @@ namespace BECore {
     }
 
     void ProfilerFramePlot::DrawCounters(const Vector<FrameStats>& history, const RingSnapshot& snapshot, Optional<uint64_t> selectedFrame) {
-        if (!ImGui::CollapsingHeader("Counters")) {
+        if (!SectionHeader("Counters")) {
             return;
         }
         const uint64_t newestFrame = history.empty() ? 0 : history.back().frame;

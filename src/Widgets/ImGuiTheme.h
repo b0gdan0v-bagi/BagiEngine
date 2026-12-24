@@ -6,23 +6,27 @@
 
 namespace BECore {
 
-    /// The colour roles of the editor's one theme: a Godot-like dark blue-grey with a violet accent. The colours of panel
+    /// The colour roles of the editor's one theme: neutral dark greys, violet for the person and teal for an agent. Violet fills only what the person selected,
+    /// focused or made active, teal marks only what a client of the control API changed, and no other fill takes either. The colours of panel
     /// chrome and of a status come from here (the warning of "(unsaved changes)"). A colour that tells data apart (stages,
     /// depths, findings, shapes, zone sites) or is drawn over a picture or a graph (guides, outlines, tints, grid and marker
     /// lines) is a named constant where it is drawn.
     struct ImGuiPalette {
-        // Surfaces, from the deepest to the nearest: the gaps between docked panels, a panel, a field inside it
+        // Surfaces: the gaps between docked panels, a panel, a field sunk into it and a button or a scrollbar grab raised on it
         ImVec4 windowBg;
         ImVec4 panelBg;
         ImVec4 frameBg;
+        ImVec4 raised;
         ImVec4 border;
         ImVec4 text;
         ImVec4 textDisabled;
-        // The violet accent: selection, active tab, focused frame, check mark, slider grab, the Play button
+        // Violet: what the person selected, focused or made active
         ImVec4 accent;
         ImVec4 accentHover;
         ImVec4 accentActive;
         ImVec4 accentMuted;  ///< A fill that sits behind text: a selected row, a pressed field
+        ImVec4 agent;        ///< Teal: what a client of the control API changed
+        ImVec4 modified;     ///< The neutral mark of a value that differs from its default
         // The frame of a number named after an axis is mixed with these
         ImVec4 axisX;
         ImVec4 axisY;
@@ -54,6 +58,18 @@ namespace BECore {
     /// The size a Selectable row of a list or a table asks for: a frame high in the Touch profile (a finger needs a target as tall as a button), the text's own
     /// height (0) in Pointer. Needs a frame in progress (it reads the style).
     [[nodiscard]] ImVec2 TouchRowSize();
+
+    /// ImGui gives a hovered row the neutral hover fill whether it is selected or not: while this lives, a hovered row that is @p selected stays violet
+    class ScopedSelectedRowHover {
+    public:
+        explicit ScopedSelectedRowHover(bool selected);
+        ~ScopedSelectedRowHover();
+        ScopedSelectedRowHover(const ScopedSelectedRowHover&) = delete;
+        ScopedSelectedRowHover& operator=(const ScopedSelectedRowHover&) = delete;
+
+    private:
+        bool _pushed = false;
+    };
 
     /// The flags that make a tree node row as tall as a frame in the Touch profile (a node's own vertical padding is the small one without them), none in Pointer
     [[nodiscard]] ImGuiTreeNodeFlags TouchTreeNodeFlags();
