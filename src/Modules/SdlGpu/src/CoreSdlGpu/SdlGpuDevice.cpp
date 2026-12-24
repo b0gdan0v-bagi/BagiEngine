@@ -1,6 +1,7 @@
 #include "SdlGpuDevice.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/MemTag.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <CoreSdlGpu/SdlGpuFormats.h>
 #include <CoreSdlGpu/SdlGpuRenderTarget.h>
@@ -250,7 +251,11 @@ namespace BECore {
         colorInfo.load_op = ToSdlLoadOp(target.loadOp);
         colorInfo.store_op = SDL_GPU_STOREOP_STORE;
 
-        SDL_GPURenderPass* renderPass = SDL_BeginGPURenderPass(commands, desc.colorAttachment ? &colorInfo : nullptr, desc.colorAttachment ? 1 : 0, depth != nullptr ? &depthInfo : nullptr);
+        SDL_GPURenderPass* renderPass = nullptr;
+        {
+            BE_MEM_TAG(Driver);
+            renderPass = SDL_BeginGPURenderPass(commands, desc.colorAttachment ? &colorInfo : nullptr, desc.colorAttachment ? 1 : 0, depth != nullptr ? &depthInfo : nullptr);
+        }
         if (!renderPass) {
             LOG_ERROR("SdlGpuDevice: cannot begin a pass: {}", SDL_GetError());
             return;

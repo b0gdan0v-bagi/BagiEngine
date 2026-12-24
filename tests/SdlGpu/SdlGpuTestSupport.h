@@ -50,14 +50,14 @@ namespace BECore::Tests {
     }
 
     /// Runs @p body for every driver that offers a device on this machine, with a backend started on it with a back buffer of @p width x
-    /// @p height and destroyed after @p body. Skips the case when no driver offers one.
-    inline void ForEachSdlGpuBackend(uint32_t width, uint32_t height, FunctionRef<void(SdlGpuRendererBackend& backend, SdlGpuDriver driver)> body) {
+    /// @p height (in SDL's debug mode unless @p debugMode is false) and destroyed after @p body. Skips the case when no driver offers one.
+    inline void ForEachSdlGpuBackend(uint32_t width, uint32_t height, FunctionRef<void(SdlGpuRendererBackend& backend, SdlGpuDriver driver)> body, bool debugMode = true) {
         PrepareSdlForGpuTests();
         bool offered = false;
         for (const SdlGpuDriver driver : kSdlGpuDrivers) {
             const char* name = SdlGpuRendererBackend::DriverName(driver);
             const IntrusivePtr<SdlGpuRendererBackend> backend = New<SdlGpuRendererBackend>();
-            const std::expected<void, SdlGpuError> started = backend->InitializeOffscreen(width, height, driver);
+            const std::expected<void, SdlGpuError> started = backend->InitializeOffscreen(width, height, driver, debugMode);
             if (!started && started.error() == SdlGpuError::NoDriver) {
                 SDL_Log("SDL GPU driver %s: not offered on this machine", name);
                 continue;
