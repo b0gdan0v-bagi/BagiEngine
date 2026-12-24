@@ -29,7 +29,7 @@
 - A `.glb` model is a `ModelRendererComponent` (`model`).
 
 ## Many copies: grass, rocks, trees
-<!-- keywords: scatter, grass, vegetation, instances, density, seed, density map, forest, wind, sway, leaves, translucency, level of detail, lod, impostor, flat picture, draw distance -->
+<!-- keywords: scatter, grass, vegetation, density map, wind, leaves, lod, draw distance -->
 
 - One `ModelScatterComponent` places many copies of `.glb` models with no node each: `models` (each a `model` and a `weight`), then `places` written by hand, or else `area` (x by z around the node, `area.y` is z), `spacing`, `seed` and, if wanted, `densityMap` (a PNG: white grows, black stays bare). `minScale`, `maxScale` and `maxTurn` vary them.
 - Fill a list with `scene_list_insert` (`path` `models` or `places`), then `scene_set` on `models[0].model`; or write the component whole with `scene_put`.
