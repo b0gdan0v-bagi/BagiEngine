@@ -221,6 +221,17 @@ namespace BECore {
             return view.ScreenSize((around->min + around->max) * 0.5f, (around->max - around->min).Length() * 0.5f);
         }
 
+        /// Calls @p visit with each node that is drawn on its own, a level of another not being one, and its index
+        template <typename TVisit>
+        void ForEachShownNode(const ModelData& model, TVisit visit) {
+            for (size_t i = 0; i < model.nodes.size(); ++i) {
+                const ModelNode& node = model.nodes[i];
+                if (node.mesh && !node.isLowerLevel) {
+                    visit(i, node);
+                }
+            }
+        }
+
         /// What of the levels of a node is drawn: `level`, and with a share below 1 the next one too, which takes the rest of the pixels
         struct LevelChoice {
             size_t level = 0;    ///< the number of thresholds: nothing is left to draw
@@ -342,24 +353,16 @@ namespace BECore {
     void ModelRenderData::AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,
                                           const Camera3D* view, bool exactSkinBounds) const {
         const Optional<Aabb> skinBounds = exactSkinBounds ? std::nullopt : _skinBounds;
-        for (size_t i = 0; i < model.nodes.size(); ++i) {
-            const ModelNode& node = model.nodes[i];
-            if (!node.mesh || node.isLowerLevel) {
-                continue;
-            }
+        ForEachShownNode(model, [&](size_t i, const ModelNode& node) {
             const size_t first = instances.size();
-            AppendNode(node, world[i], palettes, modelMatrix, skinBounds, instances);
+            AppendLevel(model, node, 0, world[i], palettes, modelMatrix, skinBounds, instances);
             if (view == nullptr || !node.lod) {
-                continue;
+                return;
             }
             // Level 0 is measured as it would be drawn, and taken back when another level stands for it
             const ModelLod& lod = model.lods[*node.lod];
             const LevelChoice chosen = ChooseLevels({lod.screenSizes.data(), lod.screenSizes.size()}, SizeOnScreen(*view, {instances.data() + first, instances.size() - first}));
-            const auto appendLevel = [&](size_t level) {
-                if (level <= lod.levels.size() && model.nodes[lod.levels[level - 1]].mesh) {
-                    AppendNode(model.nodes[lod.levels[level - 1]], world[i], palettes, modelMatrix, skinBounds, instances);
-                }
-            };
+            const auto appendLevel = [&](size_t level) { AppendLevel(model, node, level, world[i], palettes, modelMatrix, skinBounds, instances); };
             const auto fadeFrom = [&instances](size_t begin, float fade) {
                 for (size_t instance = begin; instance < instances.size(); ++instance) {
                     instances[instance].fade = fade;
@@ -375,6 +378,39 @@ namespace BECore {
                 appendLevel(chosen.level + 1);
                 fadeFrom(coarser, -chosen.share);
             }
+        });
+    }
+
+    void ModelRenderData::AppendLevels(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<ModelLevelPart>& parts) const {
+        Vector<MeshInstance> instances;
+        ForEachShownNode(model, [&](size_t i, const ModelNode& node) {
+            const ModelLod* const lod = node.lod ? &model.lods[*node.lod] : nullptr;
+            const size_t count = lod != nullptr ? lod->screenSizes.size() : 1;
+            for (size_t level = 0; level < count; ++level) {
+                const float nearScreenSize = level > 0 ? lod->screenSizes[level - 1] : 0.0f;
+                const float farScreenSize = lod != nullptr ? lod->screenSizes[level] : 0.0f;
+                // No size is left for it: a LodFade would read its bound of 0 as none
+                if (level > 0 && !(std::max(farScreenSize, 0.0f) < nearScreenSize)) {
+                    continue;
+                }
+                instances.clear();
+                AppendLevel(model, node, level, world[i], palettes, modelMatrix, {}, instances);
+                for (const MeshInstance& instance : instances) {
+                    parts.push_back({instance, static_cast<uint32_t>(level), nearScreenSize, farScreenSize});
+                }
+            }
+        });
+    }
+
+    void ModelRenderData::AppendLevel(const ModelData& model, const ModelNode& node, size_t level, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix,
+                                      const Optional<Aabb>& skinBounds, Vector<MeshInstance>& instances) const {
+        if (level == 0) {
+            AppendNode(node, nodeWorld, palettes, modelMatrix, skinBounds, instances);
+            return;
+        }
+        const ModelLod& lod = model.lods[*node.lod];
+        if (level <= lod.levels.size() && model.nodes[lod.levels[level - 1]].mesh) {
+            AppendNode(model.nodes[lod.levels[level - 1]], nodeWorld, palettes, modelMatrix, skinBounds, instances);
         }
     }
 

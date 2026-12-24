@@ -39,6 +39,14 @@ namespace BECore {
         Material material;
     };
 
+    /// What draws one primitive of one level of a node (ModelRenderData::AppendLevels())
+    struct ModelLevelPart {
+        MeshInstance instance;
+        uint32_t level = 0;           ///< 0 is the node's own mesh
+        float nearScreenSize = 0.0f;  ///< drawn below it, a Camera3D::ScreenSize() of the model; 0: no bound
+        float farScreenSize = 0.0f;   ///< and at or above it; 0: none
+    };
+
     /**
      * @brief The meshes and textures of a ModelData on one renderer, to be shared by everything that shows the model.
      *
@@ -81,12 +89,22 @@ namespace BECore {
          */
         void AppendInstances(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<MeshInstance>& instances,
                              const Camera3D* view = nullptr, bool exactSkinBounds = false) const;
+        /**
+         * @brief Appends what draws every level of every node in a pose, for whoever chooses among the levels later, as a LodFade does
+         *
+         * The parameters are those of AppendInstances(). A node without levels has one, with no bound; a level that no size on screen asks
+         * for is left out. A skinned instance has no `bounds`.
+         */
+        void AppendLevels(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<ModelLevelPart>& parts) const;
         /// The box of every pose of the model that its skinned instances take; none without a skinned primitive
         [[nodiscard]] const Optional<Aabb>& GetSkinBounds() const {
             return _skinBounds;
         }
 
     private:
+        /// AppendNode() of level @p level of @p node, 0 being its own mesh; nothing past the last level or for one without a mesh
+        void AppendLevel(const ModelData& model, const ModelNode& node, size_t level, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix,
+                         const Optional<Aabb>& skinBounds, Vector<MeshInstance>& instances) const;
         /// What draws the mesh and skin of @p shape at the place @p nodeWorld of the model
         void AppendNode(const ModelNode& shape, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, const Optional<Aabb>& skinBounds,
                         Vector<MeshInstance>& instances) const;

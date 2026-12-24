@@ -79,12 +79,16 @@ namespace BECore {
                 Build(field, world, renderer, *device, takeModel, report);
             }
             for (const Primitive& primitive : field.primitives) {
+                LodFade fade = primitive.fade;
+                fade.drawDistance = component._drawDistance;
+                const bool isBounded = fade.nearScreenSize > 0.0f || fade.farScreenSize > 0.0f || fade.drawDistance > 0.0f;
                 sets.push_back({.mesh = primitive.mesh,
                                 .material = primitive.material,
                                 .instances = primitive.buffer.Get(),
                                 .groups = {primitive.groups.data(), primitive.groups.size()},
                                 .density = component._density,
-                                .shadowDistance = component._shadowDistance});
+                                .shadowDistance = component._shadowDistance,
+                                .fade = isBounded ? Optional<LodFade>(fade) : std::nullopt});
             }
         }
     }
@@ -131,7 +135,7 @@ namespace BECore {
     }
 
     void ScatterSets::BuildModel(Field& field, IGpuDevice& device, const ModelResource& resource, const ModelRenderData& data, const ScatterField& placed, uint32_t model, Report report) {
-        // The model at rest, at level 0 and about its own origin
+        // The model at rest about its own origin, at every level
         const ModelData& source = resource.GetData();
         ModelPose pose;
         ResetToRest(source, pose);
@@ -141,24 +145,34 @@ namespace BECore {
         for (size_t i = 0; i < source.skins.size(); ++i) {
             ComputeSkinPalette(source.skins[i], {nodes.data(), nodes.size()}, palettes[i]);
         }
-        Vector<MeshInstance> parts;
-        data.AppendInstances(source, {nodes.data(), nodes.size()}, {palettes.data(), palettes.size()}, Mat4::Identity(), parts);
+        Vector<ModelLevelPart> parts;
+        data.AppendLevels(source, {nodes.data(), nodes.size()}, {palettes.data(), palettes.size()}, Mat4::Identity(), parts);
 
         const ModelScatterComponent& component = *field.component;
         const float bend = component._bend > 0.0f ? std::min(component._bend, 1.0f) : 0.0f;
-        // Of the whole model above its origin, so that the parts of a copy bend as one plant
+        // One height and one sphere, those of level 0 of the whole model: all that a copy is made of bends as one plant and changes its level at
+        // one distance
         float height = 0.0f;
-        for (const MeshInstance& part : parts) {
-            if (part.mesh->JointCount() != 0) {
+        Optional<Aabb> around;
+        for (const ModelLevelPart& part : parts) {
+            const Optional<Aabb> bounds = part.level == 0 ? WorldBounds(part.instance) : std::nullopt;
+            if (!bounds) {
                 continue;
             }
-            if (const Optional<Aabb> bounds = WorldBounds(part)) {
+            if (around) {
+                around->Extend(*bounds);
+            } else {
+                around = bounds;
+            }
+            if (part.instance.mesh->JointCount() == 0) {
                 height = std::max(height, bounds->max.y);
             }
         }
+        const float radius = around ? (around->max - around->min).Length() * 0.5f : 0.0f;
 
         Vector<InstanceData> instances;
-        for (const MeshInstance& part : parts) {
+        for (const ModelLevelPart& levelPart : parts) {
+            const MeshInstance& part = levelPart.instance;
             if (part.mesh->JointCount() != 0) {
                 if (std::find(_warnedSkinned.begin(), _warnedSkinned.end(), resource.GetPath()) == _warnedSkinned.end()) {
                     _warnedSkinned.push_back(resource.GetPath());
@@ -174,7 +188,7 @@ namespace BECore {
             if (component._translucency > 0.0f && (material.doubleSided || material.alphaCutoff > 0.0f)) {
                 material.translucency = std::max(material.translucency, component._translucency);
             }
-            Primitive primitive{.mesh = part.mesh, .material = material};
+            Primitive primitive{.mesh = part.mesh, .material = material, .fade = {.radius = radius, .nearScreenSize = levelPart.nearScreenSize, .farScreenSize = levelPart.farScreenSize}};
             instances.clear();
             for (const ScatterGroup& group : placed.groups) {
                 if (group.model != model) {
@@ -183,15 +197,18 @@ namespace BECore {
                 InstanceGroup made{.first = static_cast<uint32_t>(instances.size()), .count = group.count, .phase = group.phase};
                 for (uint32_t i = group.first; i < group.first + group.count; ++i) {
                     const Mat4 plant = field.world * placed.instances[i].ToMatrix();
+                    const Vec3 root = plant.TransformPoint({});
+                    const float size = plant.TransformDirection({0.0f, 1.0f, 0.0f}).Length();
                     MeshInstance copy = part;
                     copy.material = material;
                     copy.model = plant * part.model;
                     InstanceData data = InstanceBatches::MakeData(copy);
+                    // Written whether the set fades or not: a draw distance may be set at any frame
+                    InstanceBatches::Fade(data, root, size);
                     const Aabb box = TransformBounds(copy.model, *bounds);
-                    const float plantHeight = height * plant.TransformDirection({0.0f, 1.0f, 0.0f}).Length();
+                    const float plantHeight = height * size;
                     if (bend > 0.0f && plantHeight > 0.0f) {
                         const float perMetre = bend / plantHeight;
-                        const Vec3 root = plant.TransformPoint({});
                         InstanceBatches::Bend(data, perMetre, root, placed.instances[i].phase);
                         // By the box in the world, which a tilted node raises above the height of an upright plant
                         const float above = std::max(0.0f, box.max.y - root.y);
@@ -200,9 +217,14 @@ namespace BECore {
                     instances.push_back(data);
                     if (i == group.first) {
                         made.bounds = box;
+                        made.minSize = size;
+                        made.maxSize = size;
                     } else {
                         made.bounds.Extend(box);
+                        made.minSize = std::min(made.minSize, size);
+                        made.maxSize = std::max(made.maxSize, size);
                     }
+                    made.bounds.Extend(root);
                 }
                 primitive.groups.push_back(made);
             }

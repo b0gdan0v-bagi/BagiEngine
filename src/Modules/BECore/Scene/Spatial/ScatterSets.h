@@ -22,7 +22,8 @@ namespace BECore {
     /**
      * @brief The instance sets of the ModelScatterComponents of one scene: placed and written into buffers once, then handed to every frame.
      *
-     * A field is built again for another revision of its component or another world matrix of its node. Its sets draw the meshes of
+     * A field is built again for another revision of its component or another world matrix of its node. A model gives a set for each primitive
+     * of each of its levels, all of the same copies in the same order, so that a density thins them alike. The sets draw the meshes of
      * ModelRenderData the owner holds: Fill() asks for each at every call, so that the owner keeps it.
      */
     class ScatterSets {
@@ -50,12 +51,13 @@ namespace BECore {
         void Release();
 
     private:
-        /// One primitive of one model, drawn as one InstanceSet
+        /// One primitive of one level of a model, drawn as one InstanceSet
         struct Primitive {
             IntrusivePtr<IGpuBuffer> buffer;
             Mesh* mesh = nullptr;  // of the render data of a model of the field
             Material material;
             Vector<InstanceGroup> groups;
+            LodFade fade;  // of its level; the draw distance is the component's, taken at every Fill()
         };
 
         struct Field {

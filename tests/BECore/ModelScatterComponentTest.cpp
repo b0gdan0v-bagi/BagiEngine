@@ -35,8 +35,10 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/ModelEvents.h>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -147,6 +149,21 @@ namespace BECore::Tests {
             Field().OnPropertyWritten("models");
         }
 
+        /// Replaces the model with two levels of one node, one unit up: a square of side 1 and a triangle that reaches higher and wider, with the
+        /// screen sizes @p coverage
+        void UseLevels(StringView coverage) {
+            GlbBuilder builder;
+            const uint32_t square = builder.Accessor<float>("VEC3", {-0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f, 0.5f, 0.5f, 0.0f, -0.5f, 0.5f, 0.0f});
+            const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 2, 3});
+            const uint32_t triangle = builder.Accessor<float>("VEC3", {-1.0f, -0.5f, 0.0f, 1.0f, -0.5f, 0.0f, 0.0f, 1.0f, 0.0f});
+            const Vector<uint8_t> file = builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}},{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],)"
+                                                              R"("nodes":[{{"mesh":0,"translation":[0,1,0],"extensions":{{"MSFT_lod":{{"ids":[1]}}}},"extras":{{"MSFT_screencoverage":{}}}}},)"
+                                                              R"({{"mesh":1,"translation":[0,1,0]}}])",
+                                                              square, indices, triangle, coverage));
+            Field()._models[0].model = PoolString::Intern(StringView(_folder.Write("levels.glb", String(reinterpret_cast<const char*>(file.data()), file.size()))));
+            Field().OnPropertyWritten("models");
+        }
+
         /// The set of the part of UsePlant() whose middle is @p height above the origin of the model
         const InstanceSet& Part(float height) {
             const Vector<InstanceSet>& sets = Fill();
@@ -215,8 +232,9 @@ namespace BECore::Tests {
         ASSERT_EQ(instances.size(), 2u);
         ExpectVecNear(instances[0].model.TransformPoint({1.0f, 0.0f, 0.0f}), {10.0f, 1.0f, 0.0f});
         ExpectVecNear(instances[1].model.TransformPoint({1.0f, 0.0f, 0.0f}), {11.0f, 2.0f, -2.0f});
-        ExpectVecNear(At(sets, 0).groups[0].bounds.min, {8.5f, 0.5f, 0.0f});
+        ExpectVecNear(At(sets, 0).groups[0].bounds.min, {8.5f, 0.0f, 0.0f});
         ExpectVecNear(At(sets, 0).groups[0].bounds.max, {9.5f, 1.5f, 0.0f});
+        EXPECT_FALSE(At(sets, 0).fade.has_value()) << "one level and no draw distance";
 
         GetScene().Draw();
         EXPECT_TRUE(_device->errors.empty()) << _device->errors.front().c_str();
@@ -310,7 +328,115 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Count(LogLevel::Error, {"density map", "no/such/map.png"}), 1u);
     }
 
+    TEST_F(ModelScatterComponentTest, AModelWithLevelsGivesASetForEachWithTheSizesItIsDrawnBetween) {
+        UseLevels("[0.2,0.05]");
+
+        const Vector<InstanceSet>& sets = Fill();
+
+        ASSERT_EQ(sets.size(), 2u);
+        EXPECT_EQ(At(sets, 0).mesh->IndexCount(), 6u);
+        EXPECT_EQ(At(sets, 1).mesh->IndexCount(), 3u);
+        const LodFade full = Require(At(sets, 0).fade);
+        const LodFade coarse = Require(At(sets, 1).fade);
+        // The sphere of level 0 for both, so that a copy changes from one to the other at one distance
+        EXPECT_NEAR(full.radius, std::sqrt(0.5f), 1.0e-5f);
+        EXPECT_EQ(coarse.radius, full.radius);
+        EXPECT_EQ(full.nearScreenSize, 0.0f);
+        EXPECT_EQ(full.farScreenSize, 0.2f);
+        EXPECT_EQ(coarse.nearScreenSize, 0.2f);
+        EXPECT_EQ(coarse.farScreenSize, 0.05f);
+        EXPECT_EQ(coarse.drawDistance, 0.0f);
+        GetScene().Draw();
+        EXPECT_TRUE(_device->errors.empty()) << _device->errors.front().c_str();
+    }
+
+    TEST_F(ModelScatterComponentTest, TheCopiesOfEveryLevelNameTheirRootAndSizeAndBendAlike) {
+        UseLevels("[0.2,0]");
+        Field()._bend = 0.3f;
+        Field().OnPropertyWritten("bend");
+
+        ASSERT_EQ(Fill().size(), 2u);
+        // The copy at -1 and the one at +1 of scale 2
+        const Array<Vec3, 2> roots{Vec3{9.0f, 0.0f, 0.0f}, Vec3{11.0f, 0.0f, 0.0f}};
+        const Array<float, 2> sizes{1.0f, 2.0f};
+        for (const InstanceSet& set : Fill()) {
+            const Vector<InstanceData> instances = Instances(set);
+            ASSERT_EQ(instances.size(), 2u);
+            ASSERT_EQ(set.groups.size(), 2u);
+            for (size_t i = 0; i < roots.size(); ++i) {
+                ExpectVecNear({instances[i].lights.x, instances[i].lights.y, instances[i].lights.z}, roots[i]);
+                EXPECT_NEAR(instances[i].params.x, sizes[i], 1.0e-5f);
+                EXPECT_NEAR(set.groups[i].minSize, sizes[i], 1.0e-5f);
+                EXPECT_NEAR(set.groups[i].maxSize, sizes[i], 1.0e-5f);
+                EXPECT_LE(set.groups[i].bounds.min.y, roots[i].y);
+                // By the height of level 0, 1.5 of the model, though the other level is higher
+                EXPECT_NEAR(instances[i].pbr.w, 0.3f / (1.5f * sizes[i]), 1.0e-6f);
+            }
+        }
+    }
+
+    TEST_F(ModelScatterComponentTest, TheLevelsOfAFieldAreTheSameCopiesInTheSameOrderAtEveryDensity) {
+        UseLevels("[0.2,0]");
+        UseArea();
+        Field()._maxScale = 2.0f;
+        Field()._density = 0.5f;
+        Field().OnPropertyWritten("maxScale");
+
+        const Vector<InstanceSet>& sets = Fill();
+
+        ASSERT_EQ(sets.size(), 2u);
+        const Vector<InstanceData> full = Instances(sets[0]);
+        const Vector<InstanceData> coarse = Instances(sets[1]);
+        ASSERT_EQ(full.size(), 64u);
+        ASSERT_EQ(coarse.size(), full.size());
+        for (size_t i = 0; i < full.size(); ++i) {
+            EXPECT_EQ(coarse[i].lights, full[i].lights) << i;
+            EXPECT_EQ(coarse[i].params.x, full[i].params.x) << i;
+        }
+        ASSERT_EQ(sets[1].groups.size(), sets[0].groups.size());
+        for (size_t i = 0; i < sets[0].groups.size(); ++i) {
+            EXPECT_EQ(sets[1].groups[i].first, sets[0].groups[i].first);
+            EXPECT_EQ(sets[1].groups[i].count, sets[0].groups[i].count);
+            EXPECT_EQ(sets[1].groups[i].phase, sets[0].groups[i].phase);
+            EXPECT_LE(sets[0].groups[i].minSize, sets[0].groups[i].maxSize);
+        }
+        EXPECT_EQ(sets[0].density, 0.5f);
+        EXPECT_EQ(sets[1].density, 0.5f);
+    }
+
+    TEST_F(ModelScatterComponentTest, AWrittenDrawDistanceBoundsTheSetsWithoutPlacingAgain) {
+        const IntrusivePtr<IGpuBuffer> buffer = Buffer();
+        const uint32_t made = _device->buffersCreated;
+
+        // As the inspector writes, with no name
+        Field()._drawDistance = 20.0f;
+        Field().OnPropertyWritten("");
+        ASSERT_EQ(Fill().size(), 1u);
+        const LodFade fade = Require(At(Fill(), 0).fade);
+        EXPECT_EQ(fade.drawDistance, 20.0f);
+        EXPECT_EQ(fade.nearScreenSize, 0.0f);
+        EXPECT_EQ(fade.farScreenSize, 0.0f);
+
+        ControlService service;
+        SceneEditHistory history;
+        RegisterSceneControl(service, [this] { return &GetScene(); });
+        RegisterSceneComponentsControl(service, [this] { return &GetScene(); }, history);
+        const auto set = [&service](StringView value) {
+            const ControlReply reply = CallControlText(service, 1, "scene_set", Format(R"({{"node":"Field","component":"ModelScatterComponent","path":"drawDistance","value":{}}})", value));
+            EXPECT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        };
+        set("30");
+        EXPECT_EQ(Require(At(Fill(), 0).fade).drawDistance, 30.0f);
+        set("0");
+        EXPECT_FALSE(At(Fill(), 0).fade.has_value());
+
+        EXPECT_EQ(At(Fill(), 0).instances, buffer.Get());
+        EXPECT_EQ(_device->buffersCreated, made);
+    }
+
     TEST_F(ModelScatterComponentTest, ASteadyFrameAllocatesNothingAndMakesNoBuffer) {
+        UseLevels("[0.2,0.05]");
+        Field()._drawDistance = 20.0f;
         UseArea();
         Fill();
         const uint32_t made = _device->buffersCreated;
@@ -391,6 +517,14 @@ namespace BECore::Tests {
     TEST_F(ModelScatterComponentTest, WhatDrawsNothingOrIsNotReadIsAProblem) {
         EXPECT_TRUE(Problems().empty());
 
+        for (const float distance : {-1.0f, std::numeric_limits<float>::infinity()}) {
+            Field()._drawDistance = distance;
+            const Vector<String> limit = Problems();
+            ASSERT_EQ(limit.size(), 1u) << distance;
+            EXPECT_TRUE(StringView{limit[0]}.starts_with("drawDistance:"));
+        }
+        Field()._drawDistance = 0.0f;
+
         Field()._densityMap = "maps/grass.png"_intern;
         Field()._minScale = 2.0f;
         EXPECT_EQ(Problems().size(), 2u);
@@ -459,7 +593,7 @@ namespace BECore::Tests {
         for (const InstanceSet& set : Fill()) {
             for (const InstanceData& instance : Instances(set)) {
                 EXPECT_EQ(instance.pbr.w, 0.0f);
-                EXPECT_EQ(instance.lights, Vec4{});
+                EXPECT_EQ(instance.lights.w, 0.0f) << "no turn of a sway";
                 EXPECT_EQ(instance.emissive.w, 0.0f);
             }
             for (const InstanceGroup& group : set.groups) {

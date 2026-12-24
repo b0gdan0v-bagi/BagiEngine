@@ -19,7 +19,7 @@ namespace BECore {
      * @brief Many copies of one or several models placed by data and not by nodes, around the node (`Scene/Spatial/CLAUDE.md`, "Scattered models")
      *
      * The models are loaded at the attach and by Rebuild(); the copies are placed by the next draw that shows the component and stay as placed
-     * until Rebuild() or a move of the node. `density` and `shadowDistance` are read at every draw.
+     * until Rebuild() or a move of the node. `density`, `shadowDistance` and `drawDistance` are read at every draw.
      */
     class ModelScatterComponent : public IComponent {
         BE_CLASS(ModelScatterComponent, ICON = grid - 3x3, CATEGORY = render)
@@ -75,6 +75,7 @@ namespace BECore {
         /// The share of the copies drawn, spread evenly: what a lower value draws stays where it is at a higher one
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _density = 1.0f;
         BE_REFLECT_FIELD float _shadowDistance = 30.0f;  ///< from the camera, past which a group casts no shadow; 0: none casts
+        BE_REFLECT_FIELD float _drawDistance = 0.0f;     ///< from the camera, at which a copy has faded to nothing; 0: no limit
         /// How far the top of a copy leans in a wind of strength 1, as a share of its height above the model's origin; 0: the copies stand still
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _bend = 0.0f;
         /// The least Material::translucency of the parts that are two-sided or cut out: the leaves

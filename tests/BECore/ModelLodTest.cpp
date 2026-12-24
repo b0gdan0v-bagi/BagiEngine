@@ -278,6 +278,52 @@ namespace BECore::Tests {
         EXPECT_EQ(instances[0].joints.data(), gone[1].data());
     }
 
+    TEST(ModelLodTest, EveryLevelOfANodeIsGivenWithTheSizesItIsDrawnBetween) {
+        const ModelData model = Require(ImportNodes(R"({"mesh":0,"extensions":{"MSFT_lod":{"ids":[1,2]}},"extras":{"MSFT_screencoverage":[0.5,0.2,0.1]}},{"mesh":1},{"mesh":2},{"mesh":1})"));
+        const Drawn drawn(model);
+        ASSERT_TRUE(drawn.data);
+        const Vector<Mat4> world(model.nodes.size(), Mat4::Identity());
+        Vector<ModelLevelPart> parts;
+
+        drawn.data->AppendLevels(model, {world.data(), world.size()}, {}, Mat4::Identity(), parts);
+
+        const auto expectPart = [&](size_t index, size_t mesh, uint32_t level, float nearScreenSize, float farScreenSize) {
+            const ModelLevelPart& part = At(parts, index);
+            EXPECT_EQ(part.instance.mesh, drawn.Rigid(mesh)) << index;
+            EXPECT_EQ(part.instance.fade, 0.0f) << index;
+            EXPECT_EQ(part.level, level) << index;
+            EXPECT_EQ(part.nearScreenSize, nearScreenSize) << index;
+            EXPECT_EQ(part.farScreenSize, farScreenSize) << index;
+        };
+        ASSERT_EQ(parts.size(), 4u);
+        expectPart(0, 0, 0, 0.0f, 0.5f);
+        expectPart(1, 1, 1, 0.5f, 0.2f);
+        expectPart(2, 2, 2, 0.2f, 0.1f);
+        expectPart(3, 1, 0, 0.0f, 0.0f);
+    }
+
+    TEST(ModelLodTest, ALevelThatNoSizeOnScreenAsksForIsNotGiven) {
+        const auto levelsOf = [](StringView coverage) {
+            const ModelData model =
+                Require(ImportNodes(Format(R"({{"mesh":0,"extensions":{{"MSFT_lod":{{"ids":[1,2]}}}},"extras":{{"MSFT_screencoverage":{}}}}},{{"mesh":1}},{{"mesh":2}})", coverage)));
+            const Drawn drawn(model);
+            const Vector<Mat4> world(model.nodes.size(), Mat4::Identity());
+            Vector<ModelLevelPart> parts;
+            if (drawn.data) {
+                drawn.data->AppendLevels(model, {world.data(), world.size()}, {}, Mat4::Identity(), parts);
+            }
+            Vector<uint32_t> levels;
+            for (const ModelLevelPart& part : parts) {
+                levels.push_back(part.level);
+            }
+            return levels;
+        };
+
+        EXPECT_EQ(levelsOf("[0.5,0.5,0]"), (Vector<uint32_t>{0, 2}));
+        // Level 1 takes every smaller size; a bound of 0 would give level 2 every size
+        EXPECT_EQ(levelsOf("[0.5,0,0]"), (Vector<uint32_t>{0, 1}));
+    }
+
     namespace {
 
         /// A model of three rigid triangles as the levels of one node, with the thresholds @p coverage, seen at a chosen size on screen
