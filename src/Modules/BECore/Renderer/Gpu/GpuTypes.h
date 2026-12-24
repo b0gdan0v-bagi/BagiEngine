@@ -51,6 +51,9 @@ namespace BECore {
         static constexpr auto colorGradeLut = "ColorGradeLut"_intern;
         static constexpr auto colorGradeVignette = "ColorGradeVignette"_intern;
         static constexpr auto colorGradeLutVignette = "ColorGradeLutVignette"_intern;
+        // The views of the lit pass's depth (PostChain): config/shaders/SceneDepthView.slang compiled with SCENE_VIEW_DEPTH or SCENE_VIEW_NORMALS
+        static constexpr auto sceneDepthView = "SceneDepthView"_intern;
+        static constexpr auto sceneNormalView = "SceneNormalView"_intern;
     };
 
     /// The type of one vertex attribute

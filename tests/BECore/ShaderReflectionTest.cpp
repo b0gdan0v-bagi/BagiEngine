@@ -36,7 +36,9 @@ namespace BECore::Tests {
                     ShaderIds::fxaa,
                     ShaderIds::colorGradeLut,
                     ShaderIds::colorGradeVignette,
-                    ShaderIds::colorGradeLutVignette};
+                    ShaderIds::colorGradeLutVignette,
+                    ShaderIds::sceneDepthView,
+                    ShaderIds::sceneNormalView};
         }
 
         void ExpectSameInterface(const ShaderInterface& expected, const ShaderInterface& actual, const char* name) {

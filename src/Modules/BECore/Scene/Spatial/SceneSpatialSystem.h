@@ -64,6 +64,12 @@ namespace BECore {
             _renderer3D.SetCullingEnabled(enabled);
         }
 
+        /// What the pictures of these passes show from now on (`PostSettings::view`): a debug view of a running app, which no camera or content file
+        /// holds. Like the camera's post steps, read only with a tonemap
+        void SetPostView(PostView view) {
+            _view = view;
+        }
+
         /**
          * @brief The part of Draw() before it records: reads the components into the scene of the pass, makes the meshes and models it
          * lacks on @p renderer and drops those no renderer component has a use for. A steady frame allocates nothing.
@@ -203,6 +209,7 @@ namespace BECore {
         Vector<SharedModel> _models;
         Renderer3D _renderer3D;
         Scene3D _scene3D;
+        PostView _view = PostView::Picture;
         IntrusivePtr<ITexture> _lut;           // of _lutPath, a data texture of the renderer of _rendererId
         PoolString _lutPath;                   // what the camera named when _lut was asked for, also when it failed
         Optional<Environment3D> _environment;  // the texture and irradiance of _environmentPath, with the fields of the component: the picture's environment

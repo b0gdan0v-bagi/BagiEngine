@@ -17,9 +17,10 @@ namespace BECore::Stress {
         constexpr StringView kPhysicsModeNames[] = {"settled", "shaken"};
         constexpr StringView kPhysicsShapeNames[] = {"sphere", "box", "capsule", "hull", "mixed"};
         constexpr StringView kPhysicsFloorNames[] = {"box", "mesh"};
-        // The steps of StressPost in the order of its members, then `all`
-        constexpr StringView kPostNames[] = {"tonemap", "bloom", "fxaa", "lut", "vignette", "all"};
-        constexpr size_t kPostAll = 5;
+        // The steps of StressPost in the order of its members, the views of PostView after `Picture`, then `all`
+        constexpr StringView kPostNames[] = {"tonemap", "bloom", "fxaa", "lut", "vignette", "depth", "normals", "all"};
+        constexpr size_t kPostSteps = 5;
+        constexpr size_t kPostAll = std::size(kPostNames) - 1;
         constexpr char kPostSeparator = ',';
         constexpr StringView kNoPostText = "none";
 
@@ -30,6 +31,7 @@ namespace BECore::Stress {
         static_assert(std::size(kPhysicsModeNames) == EnumUtils<StressPhysicsMode>::Count());
         static_assert(std::size(kPhysicsShapeNames) == EnumUtils<StressPhysicsShape>::Count());
         static_assert(std::size(kPhysicsFloorNames) == EnumUtils<StressPhysicsFloor>::Count());
+        static_assert(std::size(kPostNames) == kPostSteps + EnumUtils<PostView>::Count(), "`Picture` has no name, `all` has one");
 
         /// The names as the text of an error: `a, b, c`
         String JoinNames(Span<const StringView> names) {
@@ -109,7 +111,7 @@ namespace BECore::Stress {
             }
             StressPost post;
             bool* const steps[] = {&post.tonemap, &post.bloom, &post.fxaa, &post.lut, &post.vignette};
-            static_assert(std::size(steps) == kPostAll, "a name of kPostNames for each step, then `all`");
+            static_assert(std::size(steps) == kPostSteps, "a name of kPostNames for each step");
             for (size_t begin = 0; begin <= value->size();) {
                 const size_t end = std::min(value->find(kPostSeparator, begin), value->size());
                 const StringView name = value->substr(begin, end - begin);
@@ -119,6 +121,13 @@ namespace BECore::Stress {
                 }
                 for (size_t step = 0; step < std::size(steps); ++step) {
                     *steps[step] = *steps[step] || *index == step || *index == kPostAll;
+                }
+                if (*index >= kPostSteps && *index != kPostAll) {
+                    const auto view = static_cast<PostView>(*index - kPostSteps + 1);
+                    if (post.view != PostView::Picture && post.view != view) {
+                        return FlagError(flag, "'depth' and 'normals' each replace the picture: ask for one of them");
+                    }
+                    post.view = view;
                 }
                 begin = end + 1;
             }
@@ -205,7 +214,8 @@ namespace BECore::Stress {
     }
 
     String ToFlagValue(const StressPost& post) {
-        const bool steps[] = {post.tonemap, post.bloom, post.fxaa, post.lut, post.vignette};
+        const bool steps[] = {post.tonemap, post.bloom, post.fxaa, post.lut, post.vignette, post.view == PostView::Depth, post.view == PostView::Normals};
+        static_assert(std::size(steps) == kPostAll, "a name of kPostNames for each step and view");
         String text;
         for (size_t step = 0; step < std::size(steps); ++step) {
             if (!steps[step]) {

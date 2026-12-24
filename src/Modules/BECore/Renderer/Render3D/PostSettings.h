@@ -42,12 +42,19 @@ namespace BECore {
         VignetteSettings vignette;
     };
 
+    /// What the post chain shows of a Scene3D: its picture, or in its place what the lit pass's depth says (SceneDepth), to look at
+    CORE_ENUM(PostView, uint8_t,
+              Picture,  ///< the tonemapped picture with its steps
+              Depth,    ///< the linear depth as a grey: black at the near plane, white at the far one and where nothing is
+              Normals)  ///< the view normals made of the depth, as n * 0.5 + 0.5; black where nothing is
+
     /// What the post chain does with the picture of a Scene3D (PostChain)
     struct PostSettings {
         Tonemap tonemap = Tonemap::None;
-        float exposure = 1.0f;  ///< a factor of the linear colour before the curve, above 0
-        BloomSettings bloom;    ///< read only with a tonemap, and only when bloom.strength is above 0
-        LdrSettings ldr;        ///< read only with a tonemap, and each step only when it asks for something
+        float exposure = 1.0f;              ///< a factor of the linear colour before the curve, above 0
+        BloomSettings bloom;                ///< read only with a tonemap, and only when bloom.strength is above 0
+        LdrSettings ldr;                    ///< read only with a tonemap, and each step only when it asks for something
+        PostView view = PostView::Picture;  ///< read only with a tonemap; another view replaces the tonemap, the bloom and the LDR steps
     };
 
 }  // namespace BECore
