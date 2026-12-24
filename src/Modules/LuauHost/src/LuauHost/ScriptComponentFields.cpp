@@ -1,4 +1,5 @@
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scripting/ScriptValue.h>
@@ -14,7 +15,7 @@ namespace BECore {
         constexpr StringView kScriptField = "script";
         constexpr StringView kValuesField = "values";
 
-        /// Views the text of @p value, which has to live as long as the result
+        /// Views the text of @p value, which has to live as long as the result; a node list is no one value
         ScriptValue ToScriptValue(const ScriptFieldValue& value) {
             return std::visit(
                 [](const auto& held) -> ScriptValue {
@@ -43,6 +44,30 @@ namespace BECore {
                                                  a);
         }
 
+        /// The node the link @p text of a component of @p from names, as a script may hold it: null for none and for one being removed
+        SceneNode* FindLinkedNode(const SceneNode& from, StringView text) {
+            SceneNode* const node = text.empty() ? nullptr : FindReferencedNode(from, text);
+            return node != nullptr && !node->IsPendingRemoval() ? node : nullptr;
+        }
+
+        /// Sets the member of `self` of @p field to what @p value, of the field's type, stands for
+        std::expected<void, String> SetFieldMember(ScriptInstance& instance, const SceneNode& node, const ScriptFieldDecl& field, const ScriptFieldValue& value) {
+            const StringView name(field.name);
+            if (field.type == ScriptFieldType::Node) {
+                return instance.SetNodeMember(name, FindLinkedNode(node, StringView(std::get<String>(value))));
+            }
+            if (field.type == ScriptFieldType::Nodes) {
+                Vector<SceneNode*> targets;
+                for (const String& text : std::get<Vector<String>>(value)) {
+                    if (SceneNode* const target = FindLinkedNode(node, StringView(text))) {
+                        targets.push_back(target);
+                    }
+                }
+                return instance.SetNodeListMember(name, targets);
+            }
+            return instance.SetMember(name, ToScriptValue(value));
+        }
+
     }  // namespace
 
     void ScriptComponent::ApplyFields() {
@@ -52,16 +77,12 @@ namespace BECore {
             return;
         }
         for (const ScriptFieldDecl& field : schema->GetFields()) {
-            // A link and a choice have no member of `self`
-            if (field.type == ScriptFieldType::Node || field.type == ScriptFieldType::Nodes || field.type == ScriptFieldType::Choice) {
-                continue;
-            }
             ScriptFieldValue value = _values.Effective(field);
             const auto applied = eastl::find_if(_applied.begin(), _applied.end(), [&field](const AppliedField& entry) { return entry.name == field.name; });
             if (applied != _applied.end() && SameValue(applied->value, value)) {
                 continue;
             }
-            if (const auto set = instance->SetMember(StringView(field.name), ToScriptValue(value)); !set) {
+            if (const auto set = SetFieldMember(*instance, GetNode(), field, value); !set) {
                 Fail(instance.Get(), instance->GetPath(), set.error());
                 return;
             }

@@ -194,6 +194,20 @@ namespace BECore {
         return _runtime->GetVm().SetMember(_self, name, value);
     }
 
+    std::expected<void, String> ScriptInstance::SetNodeMember(StringView name, SceneNode* node) {
+        const Optional<uint64_t> id = node != nullptr ? Optional<uint64_t>(_runtime->_nodes.HandOut(*node)) : std::nullopt;
+        return _runtime->GetVm().SetNodeMember(_self, name, id);
+    }
+
+    std::expected<void, String> ScriptInstance::SetNodeListMember(StringView name, const Vector<SceneNode*>& nodes) {
+        Vector<uint64_t> ids;
+        ids.reserve(nodes.size());
+        for (SceneNode* const node : nodes) {
+            ids.push_back(_runtime->_nodes.HandOut(*node));
+        }
+        return _runtime->GetVm().SetNodeListMember(_self, name, ids);
+    }
+
     std::expected<bool, String> ScriptInstance::HasMethod(ScriptHook hook) {
         return _runtime->GetVm().HasMethod(_self, EnumUtils<ScriptHook>::ToString(hook));
     }

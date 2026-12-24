@@ -137,6 +137,10 @@ namespace BECore {
 
         /// Makes @p value the member @p name of `self`; see `LuauVm::SetMember`
         [[nodiscard]] std::expected<void, String> SetMember(StringView name, const ScriptValue& value);
+        /// The same of the node value of @p node, which is in the live tree, `nil` for null
+        [[nodiscard]] std::expected<void, String> SetNodeMember(StringView name, SceneNode* node);
+        /// The same of a new list of the node values of @p nodes
+        [[nodiscard]] std::expected<void, String> SetNodeListMember(StringView name, const Vector<SceneNode*>& nodes);
 
         /// `self:on`: `stale_handle` once the instance is closed, `limit_exceeded` past what an instance holds
         [[nodiscard]] std::expected<void, ScriptError> Subscribe(Optional<ScriptHandle> object, StringView event, LuauRef handler);

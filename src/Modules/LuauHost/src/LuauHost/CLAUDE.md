@@ -33,14 +33,12 @@ return Patrol                                          -- or `return { fields = 
 - **`content_validate`** reports the same as warnings, from the text the file holds at the call.
 - **`script_write` and `script_reload`** answer the unused values of the loaded scenes per script (`ScriptControl.h`), so that who renames a field hears it at once.
 
-**While a script runs** each declared field but a `node`, `nodes` or `choice` one is a member of `self` with its effective value, set before `start`, so a `restore` may put its own over it.
+**While a script runs** each declared field is a member of `self` with its effective value, set before `start`, so a `restore` may put its own over it. A `node` field is a node value ("Node values of a script"), `nil` when empty or naming no node (a class member of that name then shows); `nodes` is a list of them from 1 without those that name no node. A link is looked up when its text is set, not each frame: a target removed later is a value whose `exists()` is false.
 
 - A change of `values` (`scene_set`, the inspector, undo, `bagi.set(component, "values.speed", v)`) sets only the members whose value moved and restarts nothing. What a script assigns to `self.speed` is its own: never saved, and kept until that value changes.
 - A field is set past metamethods and shadows a member of the class of the same name. A script that froze `self` cannot take a change, which is an error of the instance.
 - A reload makes the instance anew with the declarations of the text it read (`ScriptRuntime::Read` refreshes the schema, watched or not).
 - Stored values that no field reads are one warning at each start.
-
-Tests: `tests/BECore/ScriptDeclarationsTest.cpp`, `ScriptFieldComponentTest.cpp` (edit time), `ScriptFieldRunTest.cpp`, `ScriptLinkTest.cpp`.
 
 ## Script events
 
@@ -69,8 +67,6 @@ local points, left = self:node("Gold"):call("take", 1)   -- all the results
 - Each refusal names the method and both sides: `not_found` (no `ScriptComponent` or `script`), `unknown_method`, `not_callable` (the target failed, in a start this call made too; a start asked from a `stop` hook; a target whose class chunk is running), `stale_handle` (the node is removed) and `script_error` (the method raised: the target goes on, and the message has its `path:line: message` with no stack, a long one cut in the middle).
 - A call that comes back into a script inside its own `start` reaches it half started. Calls without end run out of stack.
 
-Tests: `tests/BECore/ScriptMessageTest.cpp`, script events included.
-
 ## UI elements by name
 
 ```lua
@@ -84,8 +80,6 @@ label:component("UITextComponent").text = "5"     -- nil for a component it has 
 - An element and its components are object values, one per object (`ScriptElements`). A write tells the canvas what a path write through it does (`OnPropertyWritten("elements")`), so the screen is laid out again.
 - Once it is out of the tree, the canvas detached or its node being removed, each use is `stale_handle`. Whether it is in the tree is looked up again only when `UICanvasLayout::GetEditRevision()` moved, so a removal in code shows once the canvas is told (`Invalidate()`).
 - `style` is no value by itself (`not_a_value`): name its members by `bagi.get` / `bagi.set`, a path that allocates at each access.
-
-Tests: `tests/BECore/ScriptElementTest.cpp`.
 
 ## Hot reload
 
@@ -151,8 +145,6 @@ end)
 - An unknown level or theme is `not_found`, so a typo is not silent; a wrong kind or a number that is not finite is `bad_arguments`. No name is interned.
 - `takeBack` is true for the first call of a delivery of `BackEvent` and false outside one; the order of Back is in `mobile/CLAUDE.md`.
 - Nothing is saved by a call: a script keeps the player's choice in `bagi.store`. A level or a theme set while the editor plays stays after Stop, as after `audio_set`.
-
-Tests: `tests/BECore/LuauAppCallsTest.cpp`.
 
 ## Turns
 

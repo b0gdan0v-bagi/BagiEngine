@@ -96,7 +96,11 @@ namespace BECore {
 
         /// Gives `values` the declarations of `script`; nothing while they are those of that path already
         void AttachSchema();
-        /// Sets on the instance the declared fields whose value moved since it was last set, so that the others keep what the script gave them
+        /**
+         * @brief Sets on the instance the declared fields whose value moved since it was last set, so that the others keep what the script gave them
+         *
+         * A link is looked up here and so only when it is set, not each frame.
+         */
         void ApplyFields();
         /// One warning with every stored value that no declared field reads
         void WarnUnusedValues(StringView path) const;

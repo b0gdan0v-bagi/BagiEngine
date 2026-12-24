@@ -294,6 +294,37 @@ namespace BECore {
     }
 
     std::expected<void, String> LuauVm::SetMember(const LuauRef& object, StringView name, const ScriptValue& value) {
+        return SetRaw(object, name, [&value](lua_State* thread) -> Optional<String> {
+            if (const Optional<LeafRefusal> refusal = PushLuauValue(thread, value)) {
+                return String(refusal->reason);
+            }
+            return std::nullopt;
+        });
+    }
+
+    std::expected<void, String> LuauVm::SetNodeMember(const LuauRef& object, StringView name, Optional<uint64_t> node) {
+        return SetRaw(object, name, [this, node](lua_State* thread) -> Optional<String> {
+            if (node) {
+                _binding->PushNode(thread, *node);
+            } else {
+                lua_pushnil(thread);
+            }
+            return std::nullopt;
+        });
+    }
+
+    std::expected<void, String> LuauVm::SetNodeListMember(const LuauRef& object, StringView name, const Vector<uint64_t>& nodes) {
+        return SetRaw(object, name, [this, &nodes](lua_State* thread) -> Optional<String> {
+            lua_createtable(thread, static_cast<int>(nodes.size()), 0);
+            for (size_t i = 0; i < nodes.size(); ++i) {
+                _binding->PushNode(thread, nodes[i]);
+                lua_rawseti(thread, -2, static_cast<int>(i + 1));
+            }
+            return std::nullopt;
+        });
+    }
+
+    std::expected<void, String> LuauVm::SetRaw(const LuauRef& object, StringView name, FunctionRef<Optional<String>(lua_State*)> push) {
         const auto frame = Enter();
         if (!frame) {
             return std::unexpected(frame.error());
@@ -306,9 +337,9 @@ namespace BECore {
             return std::unexpected(Format("field '{}' cannot be set: the instance is frozen", name));
         }
         lua_pushlstring(thread, name.data(), name.size());
-        if (const Optional<LeafRefusal> refusal = PushLuauValue(thread, value)) {
+        if (Optional<String> refusal = push(thread)) {
             lua_settop(thread, frame->top);
-            return std::unexpected(refusal->reason);
+            return std::unexpected(std::move(*refusal));
         }
         lua_rawset(thread, -3);
         lua_settop(thread, frame->top);

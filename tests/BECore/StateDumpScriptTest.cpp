@@ -232,6 +232,28 @@ return S
         EXPECT_EQ(Dump(), a);
     }
 
+    TEST_F(StateDumpScriptTest, ALoadHoldsTheLinksOfTheFieldsAgain) {
+        WriteFile(_dir / "linked.luau", R"(local S = { fields = { door = { type = "node" } } }
+function S:note(text) self:find('Log', 'ScriptProbeComponent'):Note(text) end
+function S:show(when) self:note(when .. " " .. self.door.name .. " " .. tostring(self.door == self:node("Door"))) end
+function S:start() self:show("start") end
+function S:save() return {} end
+function S:restore() self:show("restore") end
+return S
+)");
+        Play(Format(R"(<node name="Button"><components><component type="ScriptComponent" script="{}"><values><item name="door" type="node" value="d1"/></values></component></components></node>)"
+                    R"(<node name="Door" refId="d1"/>)",
+                    VirtualPath("linked.luau")));
+        Frames(1);
+        ASSERT_EQ(TakeNotes(), "start Door true") << Script("Button")._error.c_str();
+        const String a = Dump();
+
+        LoadDump(a);
+
+        EXPECT_EQ(TakeNotes(), "start Door true restore Door true") << Script("Button")._error.c_str();
+        EXPECT_EQ(Dump(), a);
+    }
+
     TEST_F(StateDumpScriptTest, WhatOfAScriptALoadDoesNotBringBackIsARow) {
         WriteScript("plain.luau", "function S:start() self:note('plain') end");
         WriteScript("broken.luau", "function S:start() self:note('broken') end function S:update() error('boom') end");

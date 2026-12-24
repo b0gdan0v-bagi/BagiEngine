@@ -64,13 +64,31 @@ Put the script on two nodes and give one its own value, while editing or while i
 - A renamed, retyped or removed field keeps the stored value: `script_write` answers `warnings` with the node and the field. Set the value under the new name, then drop the old one: `scene_list_remove(node="Fast", component="ScriptComponent", path="values.unused", at=0)`.
 
 ## Fields that name nodes, and choices
-<!-- keywords: node field, link a node, list of nodes, choice, options -->
+<!-- keywords: node field, link a node, list of nodes, choice, options, self.door -->
 
 A field can also name other nodes or be one of a few texts: `door = { type = "node" }`, `spots = { type = "nodes" }`, `mode = { type = "choice", options = { "walk", "fly" } }`. `scene_set` writes them the same way:
 
 - a node: `scene_set(node="Button", component="ScriptComponent", path="values.door", value="Level/Door")`. The value is the node's path or its id (an integer of `scene_tree`), `""` clears it. A rename of the target keeps the link.
 - a list: `scene_list_insert(node="Button", component="ScriptComponent", path="values.spots")` adds an empty element, `scene_set` with `path="values.spots[0]"` names its node, `scene_list_remove` takes it out.
 - a choice: `path="values.mode"`, `value="fly"`.
+
+In the script `self.door` is a node value, `nil` while it is empty or nothing has the id; `self.spots` is a list of node values from 1, without the missing ones; `self.mode` is the text. All are set before `start`. A target removed later stays a value, whose `:exists()` is false.
+
+```lua
+local Switch = {
+    fields = { door = { type = "node" }, spots = { type = "nodes" }, mode = { type = "choice", options = { "walk", "fly" } } },
+}
+
+function Switch:update(dt)
+    if self.door and self.door:exists() then
+        for _, spot in self.spots do
+            if spot:exists() then spot.visible = self.mode == "fly" end
+        end
+    end
+end
+
+return Switch
+```
 
 ## Spawn and remove nodes
 <!-- keywords: spawn, remove, node, bullet, enemy, self:spawn, self:node -->
