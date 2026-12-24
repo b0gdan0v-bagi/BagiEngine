@@ -57,11 +57,11 @@ TEXTS: dict[str, Text] = {
         next="scene_get reads a found node's component.",
     ),
     "scene_get": Text(
-        "Reads a component of a node, or one field of it.",
+        "Reads a component or field; a body's live speed.",
         {"path": "x, color.r; none: every saved field"},
     ),
     "scene_set": Text(
-        "Writes one field of a component; the scene stays unsaved.",
+        "Writes a field, unsaved; rotation takes degrees or 'x,y,z'.",
         {"path": "x, color, elements[0].width"},
         next="Several fields or a whole element: edit scene_snapshot's JSON and give it to scene_put.",
     ),

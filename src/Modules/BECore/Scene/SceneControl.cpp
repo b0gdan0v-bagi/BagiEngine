@@ -111,6 +111,7 @@ namespace BECore {
                     writer.Key("fields");
                     target->component->WriteJson(writer);
                     writer.Member("id", target->node.id);
+                    target->component->WriteLiveMember(writer);
                     writer.Member("node", StringView(target->node.path));
                     writer.EndObject();
                 });
@@ -211,18 +212,18 @@ namespace BECore {
                                               {{"node", "any", false, "The path (a string) or the id (an integer) of a node: only it and what is below it"},
                                                {"limit", "integer", false, Format("The most nodes to list, {} by default", SceneControlLimits::kDefaultTreeNodes)}},
                                               /*quiet=*/true});
-        service.DescribeMethod("scene_get", {"The fields of a component of a node, or one of them by its path",
+        service.DescribeMethod("scene_get", {"The fields of a component of a node, or one of them by its path; `live` beside all fields is what a physics body has reached",
                                              {node, component, index, {"path", "string", false, "The field, as in get_property; all fields without it"}},
                                              /*quiet=*/true});
-        service.DescribeMethod("scene_set",
-                               {"Writes a field of a component of a node, as an edit in the inspector does",
-                                {node,
-                                 component,
-                                 index,
-                                 {"path", "string", true, "The field, as in set_property; an element of a canvas takes x, anchor, cornerRadius without style or box"},
-                                 {"value", "any", true,
-                                  "A boolean, a number or a string (a length, a colour or corner radii whole, as a UI file writes them); outside the editor run mode a name field takes only "
-                                  "a text the program knows"}}});
+        service.DescribeMethod("scene_set", {"Writes a field of a component of a node, as an edit in the inspector does",
+                                             {node,
+                                              component,
+                                              index,
+                                              {"path", "string", true, "The field, as in set_property; an element of a canvas takes x, anchor, cornerRadius without style or box"},
+                                              {"value", "any", true,
+                                               "A boolean, a number or a string (a length, a colour or corner radii whole, as a UI file writes them; a rotation in degrees, about Z or \"x,y,z\"); "
+                                               "outside the editor run mode a name field takes only "
+                                               "a text the program knows"}}});
     }
 
     void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component, StringView field) {

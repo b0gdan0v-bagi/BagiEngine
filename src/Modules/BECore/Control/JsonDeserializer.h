@@ -56,6 +56,18 @@ namespace BECore {
          */
         bool Load(JsonView root);
 
+        /**
+         * @brief Whether a `Quat` member may also be a turn in degrees: a number about Z or a text "x,y,z" (`DegreeTurn.h`)
+         *
+         * Off by default: a message holds the quaternion as a file does. A setting, so Load() keeps it.
+         */
+        void SetDegreeTurns(bool takes) {
+            _degreeTurns = takes;
+        }
+
+        bool IsTurnMember(StringView name) const override;
+        bool ReadTurn(StringView name, Quat& outValue) override;
+
         bool Read(StringView name, bool& outValue) override;
         bool Read(StringView name, int8_t& outValue) override;
         bool Read(StringView name, uint8_t& outValue) override;
@@ -184,6 +196,7 @@ namespace BECore {
         const JsonTape* _tape = &_ownTape;
         /// A string that has escapes is decoded here before it is quoted, interned or compared; the capacity is kept between reads
         String _decoded;
+        bool _degreeTurns = false;
     };
 
 }  // namespace BECore

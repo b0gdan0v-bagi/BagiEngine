@@ -545,6 +545,8 @@ def scene_find(
 def scene_get(node: NodeRef, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
     """Reads a component of a node of the active scene: {node, id, component, path, value} with `path`, else {node, id, component, fields} with every saved field.
 
+    A RigidBodyComponent with a simulated body also answers `live` {angularVelocity, awake, linearVelocity}: what it has reached, while `fields` keeps what was written.
+
     node: a node path (a string: '/' between names, [n] for a later namesake) or a node id (a number), as scene_tree lists them; the answer has both, and
     `node` is the node's path now when you gave the id. component: a type name of the node's components
     ("TransformComponent"); index: which of several of that type, from 0. path: one field ("x", "color.r").
@@ -566,6 +568,7 @@ def scene_set(node: NodeRef, component: str, path: str, value: bool | int | floa
 
     node, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,
     component or list element is added or removed, and a node's name and layer cannot be written.
+    A rotation takes degrees: a number about Z or "x,y,z".
     A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode "Editor"); in the
     Play mode only a text the app already knows, or "". A refused text is the error interning.
     Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, type_mismatch,
@@ -713,7 +716,7 @@ def scene_put(node: OptionalNodeRef, snapshot: dict[str, Any]) -> dict[str, Any]
     """Makes a node and what is below it match a snapshot entry (read with scene_snapshot, edit, put back), all or nothing, as one history step.
 
     A member that a node entry leaves out stays as it is; a component or UI element entry is a whole object, so a field left out of it gets its default.
-    guide("content") shows the shape.
+    guide("content") shows the shape. A rotation also takes degrees: a number about Z or "x,y,z".
     `node` is required: pass null for the scene root. Answers {added, changed, id, node, scene}; changed false is no step. Errors: no_scene, node_not_found,
     generated_node, interning, read_only, hidden, unknown_type, component_exists, bad_snapshot, invalid_params.
     """

@@ -131,6 +131,24 @@ namespace BECore {
         return requested;
     }
 
+    bool IsUsablePush(const Vec3& push) {
+        return std::isfinite(push.x) && std::isfinite(push.y) && std::isfinite(push.z);
+    }
+
+    PhysicsPush CheckPush(const Vec3& push, double unitsPerPush, double changePerUnit, double most) {
+        const double x = push.x / unitsPerPush;
+        const double y = push.y / unitsPerPush;
+        const double z = push.z / unitsPerPush;
+        const double change = eastl::max({std::abs(x), std::abs(y), std::abs(z)}) * changePerUnit;
+        const bool cut = change > most;
+        const double share = cut ? most / change : 1.0;
+        return {{static_cast<float>(x * share), static_cast<float>(y * share), static_cast<float>(z * share)}, cut};
+    }
+
+    void ReportPushCut(ComponentProblems& problems) {
+        problems.Add(ContentSeverity::Error, {}, "a push would change the speed by more than the physics world takes in one step: it is cut short");
+    }
+
     b2Vec2 CheckLinearVelocity(const Vec3& velocity, float unitsPerMeter, ComponentProblems& problems) {
         const float most = PhysicsLimits::kMaxSpeed * unitsPerMeter;
         const float x = CheckPhysicsValue(velocity.x, -most, most, 0.0f, "linearVelocity", problems);

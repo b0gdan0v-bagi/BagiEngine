@@ -29,6 +29,7 @@ Finds the nodes of the active scene that meet every criterion given, instead of 
 Reads a component of a node of the active scene: `{node, id, component, path, value}` with `path`, else `{node, id, component, fields}` with every saved field.
 
 - The answer has both the path and the id, and `node` is the node's path now when you gave the id.
+- A `RigidBodyComponent` whose body is simulated also answers `live` without `path`: `{angularVelocity, awake, linearVelocity}`, what the body has reached. `fields.linearVelocity` stays what was written. There is none while the scene is only edited or the body is disabled.
 - `component` is a type name of the node's components ("TransformComponent"); `index` picks one of several of that type, from 0; `path` is one field ("x", "color.r").
 - A UI element shows its style in `fields` as flat values (`width`), but a path goes through `style`: `elements[0].style.width.value` and `elements[0].style.width.unit`. A `not_found` message names where a member lies.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, and for `path` `invalid_path`, `not_found`, `not_a_value`.
@@ -41,6 +42,7 @@ Writes one field of a component of a node, as an edit in the editor's inspector 
 - `node`, `component`, `index` and `path` as in `scene_get`. The editor shows the user the node you changed, and the scene is unsaved until it is saved there.
 - No node, component or list element is added or removed, and a node's name and layer cannot be written (`scene_rename_node`, `scene_set_node`).
 - A colour, a UI length or the corner radii are written whole, as one step: `path="color"` with "#RRGGBB", "#RRGGBBAA" or "r,g,b,a"; a length with "90%", "240" or a number; radii with a number or "8,8,0,0". `value` in the answer is that text. A leaf works too (`color.r`, 200). A theme token "@name" needs scene_put.
+- A `rotation` (any quaternion field) is written in degrees the same way: a number turns about Z (clockwise on a 2D screen), "x,y,z" are the angles the inspector shows; `value` answers "x,y,z". `scene_get` and `scene_snapshot` show the quaternion, and a leaf of it works too (`rotation.w`).
 - On a canvas element `x`, `width`, `anchor`, `fontSize`, `cornerRadius` and the like need no `style.` or `box.` (`elements[0].width`); the answer's `path` is the full one.
 - A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` "Editor"); in the Play mode only a text the app already knows, or "". A refused text is the error `interning`.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, `invalid_path`, `not_found`, `not_a_value`, `type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`. A refused write changes nothing.
@@ -149,6 +151,7 @@ A node and what is below it as exact JSON, what a save would keep, with runtime 
 Makes a node and what is below it match a snapshot entry (read with `scene_snapshot`, edit, put back), all or nothing, as one history step.
 
 - A member that a node entry leaves out stays as it is; a component or UI element entry is a whole object, so a field left out of it gets its default. `content` shows the shape.
+- A `rotation` of a component also takes degrees, a number about Z or "x,y,z".
 - `node` is required: pass null for the scene root.
 - Keep the `id` of every node of the snapshot: a child entry without one is a new node. A live child that no entry of a given `children` list names is removed with what is below it, a component that no entry of a given `components` list matches is removed.
 - Answers `{added, changed, id, node, removed: [{id, path, components}], removedComponents: [{id, path, type}], scene}`, with the paths as before the put; `changed` false is no step.

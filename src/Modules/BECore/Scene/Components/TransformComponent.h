@@ -125,7 +125,7 @@ namespace BECore {
          *
          * For a rotation written another way, the heading of the turned X axis in the XY plane, in (-180, 180].
          */
-        [[nodiscard]] float GetRotationDegrees() const {
+        BE_FUNCTION [[nodiscard]] float GetRotationDegrees() const {
             // A component in no scene is always stale, and its fields are written past the setters and the hooks (a load, a document)
             if (_worldStale) {
                 CheckDegrees();
@@ -134,7 +134,7 @@ namespace BECore {
         }
 
         /// A turn about Z, clockwise on a 2D screen for positive @p degrees; replaces the whole rotation
-        void SetRotationDegrees(float degrees) {
+        BE_FUNCTION void SetRotationDegrees(float degrees) {
             if (IsAboutZ() && degrees == GetRotationDegrees()) {
                 return;
             }

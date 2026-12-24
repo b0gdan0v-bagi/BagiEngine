@@ -1,5 +1,7 @@
 #include "JsonDeserializer.h"
 
+#include <BECore/Control/DegreeTurn.h>
+#include <BECore/Math/QuatDegrees.h>
 #include <cmath>
 
 namespace BECore {
@@ -158,6 +160,29 @@ namespace BECore {
         NoteAsked(name);
         const Optional<JsonView> member = FindMember(name, false);
         return member && !member->IsObject() && !member->IsArray();
+    }
+
+    bool JsonDeserializer::IsTurnMember(StringView name) const {
+        return _degreeTurns && IsScalarMember(name);
+    }
+
+    bool JsonDeserializer::ReadTurn(StringView name, Quat& outValue) {
+        const Optional<JsonView> value = FindForRead(name);
+        if (!value) {
+            return false;
+        }
+        Optional<Quat> turn;
+        if (const Optional<double> degrees = value->IsNumber() ? value->AsDouble() : std::nullopt) {
+            turn = QuatFromFiniteZDegrees(*degrees);
+        } else if (value->ReadText(_decoded)) {
+            turn = ParseTurnText(StringView(_decoded));
+        }
+        if (!turn) {
+            ReportError(name, kDegreeTurnForms);
+            return false;
+        }
+        outValue = *turn;
+        return true;
     }
 
     void JsonDeserializer::NoteKnownKey(StringView name) {

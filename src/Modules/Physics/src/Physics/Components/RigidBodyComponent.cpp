@@ -1,5 +1,6 @@
 #include "RigidBodyComponent.h"
 
+#include <BECore/Control/JsonWriter.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -8,6 +9,7 @@
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
+#include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <Physics/PhysicsWorld3D.h>
 
@@ -23,6 +25,7 @@ namespace BECore {
     }
 
     void RigidBodyComponent::OnDetached() {
+        _pushes.reset();
         if (_world != nullptr) {
             _world->RemoveBody(*this, {});
             _world = nullptr;
@@ -34,6 +37,7 @@ namespace BECore {
     }
 
     void RigidBodyComponent::OnPropertyWritten(StringView field) {
+        _pushRefused = false;
         if (_world != nullptr) {
             _world->ApplyField(*this, field, {});
         }
@@ -76,6 +80,28 @@ namespace BECore {
         }
     }
 
+    void RigidBodyComponent::WriteLiveMember(JsonWriter& writer) const {
+        const Optional<Vec3> linear = FindLiveLinearVelocity();
+        const Optional<Vec3> angular = FindLiveAngularVelocity();
+        if (!linear || !angular) {
+            return;
+        }
+        const auto writeVector = [&writer](StringView key, const Vec3& value) {
+            writer.Key(key);
+            writer.BeginObject();
+            writer.Member("x", value.x);
+            writer.Member("y", value.y);
+            writer.Member("z", value.z);
+            writer.EndObject();
+        };
+        writer.Key("live");
+        writer.BeginObject();
+        writeVector("angularVelocity", *angular);
+        writer.Member("awake", IsAwake());
+        writeVector("linearVelocity", *linear);
+        writer.EndObject();
+    }
+
     void RigidBodyComponent::OnEnabledChanged() {
         if (_world != nullptr) {
             _world->ApplyEnabled(*this, {});
@@ -86,16 +112,17 @@ namespace BECore {
     }
 
     Vec3 RigidBodyComponent::GetLinearVelocity() const {
+        return FindLiveLinearVelocity().value_or(_linearVelocity);
+    }
+
+    Optional<Vec3> RigidBodyComponent::FindLiveLinearVelocity() const {
         if (_world3D != nullptr && _world3D->IsBuilt()) {
-            if (const Optional<Vec3> live = _world3D->FindLinearVelocity(*this, {})) {
-                return *live;
-            }
-        } else if (_world != nullptr) {
-            if (const Optional<Vec3> live = _world->FindLinearVelocity(*this, {})) {
-                return *live;
-            }
+            return _world3D->FindLinearVelocity(*this, {});
         }
-        return _linearVelocity;
+        if (_world != nullptr) {
+            return _world->FindLinearVelocity(*this, {});
+        }
+        return {};
     }
 
     void RigidBodyComponent::SetLinearVelocity(const Vec3& velocity) {
@@ -109,16 +136,17 @@ namespace BECore {
     }
 
     Vec3 RigidBodyComponent::GetAngularVelocity() const {
+        return FindLiveAngularVelocity().value_or(_angularVelocity);
+    }
+
+    Optional<Vec3> RigidBodyComponent::FindLiveAngularVelocity() const {
         if (_world3D != nullptr && _world3D->IsBuilt()) {
-            if (const Optional<Vec3> live = _world3D->FindAngularVelocity(*this, {})) {
-                return *live;
-            }
-        } else if (_world != nullptr) {
-            if (const Optional<Vec3> live = _world->FindAngularVelocity(*this, {})) {
-                return *live;
-            }
+            return _world3D->FindAngularVelocity(*this, {});
         }
-        return _angularVelocity;
+        if (_world != nullptr) {
+            return _world->FindAngularVelocity(*this, {});
+        }
+        return {};
     }
 
     void RigidBodyComponent::SetAngularVelocity(const Vec3& velocity) {
@@ -129,6 +157,47 @@ namespace BECore {
         if (_world3D != nullptr) {
             _world3D->ApplyAngularVelocity(*this, {});
         }
+    }
+
+    void RigidBodyComponent::AddForce(const Vec3& force) {
+        // Held over the paused passes it would launch the body on resume
+        if (!PhysicsSimulation::GetInstance().IsPaused()) {
+            Push(&RigidBodyPushes::force, force, "a force");
+        }
+    }
+
+    void RigidBodyComponent::AddImpulse(const Vec3& impulse) {
+        Push(&RigidBodyPushes::impulse, impulse, "an impulse");
+    }
+
+    void RigidBodyComponent::AddTorque(const Vec3& torque) {
+        if (!PhysicsSimulation::GetInstance().IsPaused()) {
+            Push(&RigidBodyPushes::torque, torque, "a torque");
+        }
+    }
+
+    void RigidBodyComponent::Push(Vec3 RigidBodyPushes::* part, const Vec3& value, StringView what) {
+        // Out of the live tree no world takes it
+        if (_world == nullptr) {
+            return;
+        }
+        if (!IsUsablePush(value)) {
+            if (!_pushRefused) {
+                _pushRefused = true;
+                LOG_ERROR("Physics: {} on the node '{}' is not a number: it is ignored", what, PhysicsNodePath(GetNode()));
+            }
+            return;
+        }
+        // A push of nothing is none: it wakes no body
+        if (value == Vec3{}) {
+            return;
+        }
+        if (!_pushes) {
+            _pushes.emplace();
+        }
+        Vec3& sum = (*_pushes).*part;
+        constexpr float kMost = PhysicsLimits::kMaxPush;
+        sum = {eastl::clamp(sum.x + value.x, -kMost, kMost), eastl::clamp(sum.y + value.y, -kMost, kMost), eastl::clamp(sum.z + value.z, -kMost, kMost)};
     }
 
     void RigidBodyComponent::SetSleepAllowed(bool allowed) {

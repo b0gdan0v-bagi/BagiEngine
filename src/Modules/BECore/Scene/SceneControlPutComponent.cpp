@@ -185,6 +185,7 @@ namespace BECore {
                 JsonDeserializer reader;
                 reader.SetDiagnostics(DiagnosticsMode::Error);
                 reader.SetPoolNameMode(_names);
+                reader.SetDegreeTurns(true);
                 const auto load = [&reader](IComponent& component, JsonView entry) {
                     reader.Load(entry);
                     reader.NoteKnownKey(kTypeKey);

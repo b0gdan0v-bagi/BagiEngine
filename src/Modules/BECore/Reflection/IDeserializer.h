@@ -9,6 +9,8 @@
 
 namespace BECore {
 
+    struct Quat;
+
     /**
      * @brief Error information for deserialization failures
      */
@@ -234,6 +236,20 @@ namespace BECore {
          * both forms (`Value<T>`: `damage="12"` and `<damage value="12"/>`) can read the plain one without opening it.
          */
         virtual bool IsScalarMember(StringView /*name*/) const {
+            return false;
+        }
+
+        /**
+         * @brief Whether the current scope has the `Quat` @p name as a turn in degrees rather than by its members
+         *
+         * False but in a reader of a client's message that was told to take such turns: a content file holds the quaternion.
+         */
+        virtual bool IsTurnMember(StringView /*name*/) const {
+            return false;
+        }
+
+        /// Reads a member that `IsTurnMember` said yes to; a refused one is an error of the reader and leaves @p outValue
+        virtual bool ReadTurn(StringView /*name*/, Quat& /*outValue*/) {
             return false;
         }
 

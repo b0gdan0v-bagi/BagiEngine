@@ -190,6 +190,17 @@ namespace BECore {
 
         lua_pushcfunction(state, &Shell<&LuauBinding::TakeBack>, "bagi.takeBack");
         lua_setfield(state, -2, "takeBack");
+
+        lua_createtable(state, 0, 3);
+        lua_pushcfunction(state, &Shell<&LuauBinding::TurnOf>, "bagi.turn.of");
+        lua_setfield(state, -2, "of");
+        lua_pushcfunction(state, &Shell<&LuauBinding::TurnAbout>, "bagi.turn.about");
+        lua_setfield(state, -2, "about");
+        lua_pushcfunction(state, &Shell<&LuauBinding::TurnMul>, "bagi.turn.mul");
+        lua_setfield(state, -2, "mul");
+        lua_setreadonly(state, -1, true);
+        lua_setfield(state, -2, "turn");
+
         lua_pop(state, 1);
 
         InstallNodes(state);

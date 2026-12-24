@@ -136,6 +136,7 @@ namespace BECore {
         SyncPhysicsColliders3D(state);
         SyncPhysicsBodyShapes3D(state);
         SyncPhysicsJoints3D(state);
+        PushPhysicsBodies3D(state, deltaTime);
         if (state.broadPhaseFresh) {
             // Jolt's advice for the bodies a world starts with
             state.broadPhaseFresh = false;

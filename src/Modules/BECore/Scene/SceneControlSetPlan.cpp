@@ -1,5 +1,7 @@
 #include "SceneControlSetPlan.h"
 
+#include <BECore/Control/DegreeTurn.h>
+#include <BECore/Math/QuatDegrees.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/UI/UIBoxMesh.h>
@@ -7,6 +9,8 @@
 #include <BECore/UI/UILength.h>
 #include <BECore/UI/UIValueText.h>
 #include <BECore/Utils/AsciiText.h>
+#include <cmath>
+#include <numbers>
 
 namespace BECore {
 
@@ -21,7 +25,11 @@ namespace BECore {
         constexpr Array<StringView, 1> kLengthUnit = {"unit"};
         constexpr Array<StringView, SceneSetPlan::kMaxLeaves> kChannels = {"r", "g", "b", "a"};
         constexpr Array<StringView, SceneSetPlan::kMaxLeaves> kCornerMembers = {"topLeft", "topRight", "bottomRight", "bottomLeft"};
+        constexpr Array<StringView, SceneSetPlan::kMaxLeaves> kQuatMembers = {"x", "y", "z", "w"};
         constexpr char kTokenSign = '@';
+        constexpr float kDegreesPerRadian = 180.0f / std::numbers::pi_v<float>;
+        /// The angles answered are rounded to this many steps of a degree, past which they are what the floats of the quaternion lost
+        constexpr float kAngleStepsPerDegree = 1000.0f;
 
         [[nodiscard]] String MemberPath(const String& path, StringView member) {
             return Format("{}.{}", path, member);
@@ -78,6 +86,10 @@ namespace BECore {
 
         /// The whole value at @p path, told by the members it has; Leaf for a struct of another kind
         [[nodiscard]] SceneSetShape ProbeShape(IComponent& component, const String& path) {
+            // By the type: `Vec4` has the same members
+            if (AccessValue(TypedRef::Of(component), path, FieldTypeId::Of<Quat>(), false, [](void*) {})) {
+                return SceneSetShape::Turn;
+            }
             if (Reads<double>(component, path, kLengthValue) && Reads<String>(component, path, kLengthUnit)) {
                 return SceneSetShape::Length;
             }
@@ -153,6 +165,37 @@ namespace BECore {
             return {};
         }
 
+        std::expected<void, PropertyError> PlanTurn(SceneSetPlan& plan, const PropertyValue& value) {
+            const Optional<Quat> turn = std::visit(
+                [](const auto& given) -> Optional<Quat> {
+                    using T = std::remove_cvref_t<decltype(given)>;
+                    if constexpr (std::is_same_v<T, String>) {
+                        return ParseTurnText(StringView(given));
+                    } else if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) {
+                        return QuatFromFiniteZDegrees(static_cast<double>(given));
+                    } else {
+                        return std::nullopt;
+                    }
+                },
+                value);
+            if (!turn) {
+                return Refuse(plan, kDegreeTurnForms);
+            }
+            const Array<float, SceneSetPlan::kMaxLeaves> members = {turn->x, turn->y, turn->z, turn->w};
+            for (size_t i = 0; i < members.size(); ++i) {
+                plan.leaves.push_back({MemberPath(plan.path, kQuatMembers[i]), PropertyValue(std::in_place_type<double>, members[i])});
+            }
+            return {};
+        }
+
+        /// The angles of @p turn as the text a write takes, x in -90..90 and the others in -180..180
+        [[nodiscard]] String FormatTurn(const Quat& turn) {
+            const Vec3 degrees = turn.Normalized().ToEuler() * kDegreesPerRadian;
+            // The sum turns a -0 into 0
+            const auto rounded = [](float angle) { return std::round(angle * kAngleStepsPerDegree) / kAngleStepsPerDegree + 0.0f; };
+            return Format("{},{},{}", rounded(degrees.x), rounded(degrees.y), rounded(degrees.z));
+        }
+
     }  // namespace
 
     std::expected<SceneSetPlan, PropertyError> PlanSceneSet(IComponent& component, StringView path, const PropertyValue& value) {
@@ -182,6 +225,9 @@ namespace BECore {
                 break;
             case SceneSetShape::Corners:
                 planned = PlanCorners(plan, value);
+                break;
+            case SceneSetShape::Turn:
+                planned = PlanTurn(plan, value);
                 break;
         }
         if (!planned) {
@@ -217,6 +263,9 @@ namespace BECore {
                 break;
             case SceneSetShape::Corners:
                 text = UIText::FormatCorners({number(0), number(1), number(2), number(3)});
+                break;
+            case SceneSetShape::Turn:
+                text = FormatTurn({number(0), number(1), number(2), number(3)});
                 break;
         }
         return PropertyValue(std::in_place_type<String>, std::move(text));

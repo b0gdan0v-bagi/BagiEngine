@@ -1,4 +1,4 @@
-# LuauHost: declared fields, script events and calls, UI elements, hot reload, profiling, node values and the app calls
+# LuauHost: declared fields, script events and calls, UI elements, hot reload, profiling, node values, the app calls and turns
 
 The rest of the module is in `../../CLAUDE.md`, whose section names the text below refers to.
 
@@ -153,3 +153,19 @@ end)
 - Nothing is saved by a call: a script keeps the player's choice in `bagi.store`. A level or a theme set while the editor plays stays after Stop, as after `audio_set`.
 
 Tests: `tests/BECore/LuauAppCallsTest.cpp`.
+
+## Turns
+
+```lua
+place.rotation = 45                                   -- about Z, clockwise on a 2D screen
+place.rotation = vector.create(30, 0, 0)              -- the angles x, y, z the inspector shows
+bagi.turn.of(45)                                      -- the same two forms as a table x, y, z, w
+bagi.turn.about(vector.create(0, 1, 0), 90)           -- about an axis
+place.rotation = bagi.turn.mul(step, place.rotation)  -- the turn place.rotation, then step
+place:SetRotationDegrees(45)                          -- the 2D turn; GetRotationDegrees() reads it
+```
+
+- A written number or `vector` becomes the quaternion in the host (`BECore/Scripting/CLAUDE.md`, "Reads and writes"), so `bagi.set` and a member write agree and no call of the binding looks the type up for a number. A read is always the table.
+- `bagi.turn` (`LuauTurnCalls.cpp`) reaches nothing of the engine. A wrong kind or a number that is not finite is `bad_arguments`; `mul` answers a unit quaternion, so a turn composed every frame does not drift.
+
+Tests: `tests/BECore/ScriptTurnTest.cpp`.
