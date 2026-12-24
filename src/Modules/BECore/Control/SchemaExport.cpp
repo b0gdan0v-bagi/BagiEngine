@@ -256,18 +256,6 @@ namespace BECore {
             return names;
         }
 
-        bool ContainsIgnoreCase(StringView text, StringView needle) {
-            if (needle.size() > text.size()) {
-                return false;
-            }
-            for (size_t start = 0; start + needle.size() <= text.size(); ++start) {
-                if (AsciiText::EqualsIgnoreCase(text.substr(start, needle.size()), needle)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// Where a `list_types` query was found in a type, in the order of preference: the order of the rows
         CORE_ENUM(QueryMatch, uint8_t, Name, Field, Help)
 
@@ -279,17 +267,17 @@ namespace BECore {
         };
 
         Optional<QueryHit> FindQuery(const TypeInfo& info, StringView query, const FieldHelpLookup& help) {
-            if (ContainsIgnoreCase(info.Name(), query)) {
+            if (AsciiText::ContainsIgnoreCase(info.Name(), query)) {
                 return QueryHit{&info, QueryMatch::Name, nullptr};
             }
             for (const FieldDesc& field : info.fields) {
-                if (ContainsIgnoreCase(field.name, query)) {
+                if (AsciiText::ContainsIgnoreCase(field.name, query)) {
                     return QueryHit{&info, QueryMatch::Field, &field};
                 }
             }
             if (help) {
                 for (const FieldDesc& field : info.fields) {
-                    if (ContainsIgnoreCase(help(info.Name(), field.name), query)) {
+                    if (AsciiText::ContainsIgnoreCase(help(info.Name(), field.name), query)) {
                         return QueryHit{&info, QueryMatch::Help, &field};
                     }
                 }

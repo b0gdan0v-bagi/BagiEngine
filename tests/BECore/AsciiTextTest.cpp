@@ -73,6 +73,16 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsPort("443"));
     }
 
+    TEST(AsciiTextTest, ContainsIgnoreCaseFindsAPartAnywhere) {
+        EXPECT_TRUE(ContainsIgnoreCase("Scene Tree", "scene"));
+        EXPECT_TRUE(ContainsIgnoreCase("Scene Tree", "E tr"));
+        EXPECT_TRUE(ContainsIgnoreCase("Scene Tree", "TREE"));
+        EXPECT_TRUE(ContainsIgnoreCase("Scene Tree", ""));
+        EXPECT_TRUE(ContainsIgnoreCase("", ""));
+        EXPECT_FALSE(ContainsIgnoreCase("Scene", "Scenes"));
+        EXPECT_FALSE(ContainsIgnoreCase("Scene Tree", "seen"));
+    }
+
     TEST(AsciiTextTest, HexAndHostCharactersOverEveryByte) {
         for (int byte = 0; byte < 256; ++byte) {
             const char letter = static_cast<char>(byte);

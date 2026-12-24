@@ -63,6 +63,16 @@ namespace BECore::AsciiText {
         return text.size() >= prefix.size() && EqualsIgnoreCase(text.substr(0, prefix.size()), prefix);
     }
 
+    /// True when @p text holds @p part in any case; every text holds an empty @p part
+    [[nodiscard]] constexpr bool ContainsIgnoreCase(StringView text, StringView part) noexcept {
+        for (size_t start = 0; start + part.size() <= text.size(); ++start) {
+            if (EqualsIgnoreCase(text.substr(start, part.size()), part)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// @p text without the characters of @p blanks at both ends. An all-blank @p text gives an empty view at its end, never a null one: a caller
     /// may subtract `data()` to find the place in the source
     [[nodiscard]] constexpr StringView Trim(StringView text, StringView blanks) noexcept {

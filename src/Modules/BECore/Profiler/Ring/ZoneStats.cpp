@@ -1,10 +1,10 @@
 #include "ZoneStats.h"
 
 #include <BECore/Memory/ScratchArena.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <bit>
-#include <cctype>
 
 namespace BECore {
 
@@ -17,22 +17,6 @@ namespace BECore {
         size_t P95Index(size_t count) {
             const uint64_t rank = (kP95Numerator * count + kPercentDenominator - 1) / kPercentDenominator;
             return static_cast<size_t>(rank - 1);
-        }
-
-        bool ContainsIgnoreCase(StringView haystack, StringView needle) {
-            if (needle.size() > haystack.size()) {
-                return false;
-            }
-            for (size_t start = 0; start + needle.size() <= haystack.size(); ++start) {
-                size_t k = 0;
-                while (k < needle.size() && std::tolower(static_cast<unsigned char>(haystack[start + k])) == std::tolower(static_cast<unsigned char>(needle[k]))) {
-                    ++k;
-                }
-                if (k == needle.size()) {
-                    return true;
-                }
-            }
-            return false;
         }
 
         double ColumnValue(const ZoneStatRow& row, ZoneStatColumn column) {
@@ -247,7 +231,7 @@ namespace BECore {
         Vector<ZoneStatRow> kept;
         for (const ZoneStatRow& row : rows) {
             const String place = Format("{}:{}", row.site->file, row.site->line);
-            if (ContainsIgnoreCase(row.site->name, text) || ContainsIgnoreCase(place, text)) {
+            if (AsciiText::ContainsIgnoreCase(row.site->name, text) || AsciiText::ContainsIgnoreCase(place, text)) {
                 kept.push_back(row);
             }
         }

@@ -101,6 +101,18 @@ namespace BECore::Utf8 {
         }
     }
 
+    StringView CutToBytes(StringView text, size_t maxBytes) {
+        if (text.size() <= maxBytes) {
+            return text;
+        }
+        // text[length] is the first byte left out: while it continues a character, the cut goes back
+        size_t length = maxBytes;
+        while (length > 0 && IsContinuation(static_cast<uint8_t>(text[length]))) {
+            --length;
+        }
+        return text.substr(0, length);
+    }
+
     size_t CountCodePoints(StringView text) {
         size_t count = 0;
         size_t pos = 0;

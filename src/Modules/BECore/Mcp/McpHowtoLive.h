@@ -33,11 +33,9 @@ namespace BECore {
     constexpr size_t kHowtoLiveMaxWords = 3;
     constexpr size_t kHowtoLiveMaxRows = 3;
 
-    /// ASCII only, so that an answer does not depend on a locale and matches the Python server
-    [[nodiscard]] char AsciiLower(char c);
+    [[deprecated("use AsciiText::ToLower")]] [[nodiscard]] char AsciiLower(char c);
 
-    /// Whether @p haystack holds @p word, which is already lower case, ignoring the ASCII case of the haystack
-    [[nodiscard]] bool ContainsLowered(StringView haystack, StringView word);
+    [[deprecated("use AsciiText::ContainsIgnoreCase")]] [[nodiscard]] bool ContainsLowered(StringView haystack, StringView word);
 
     /**
      * @brief The control request that asks the editor what the words of a `howto` query match

@@ -1,31 +1,12 @@
 #include "ConsoleLogView.h"
 
+#include <BECore/Utils/AsciiText.h>
+
 namespace BECore {
 
     namespace {
 
         constexpr StringView kTitleBase = "Console";
-
-        char ToLowerAscii(char c) {
-            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-        }
-
-        bool ContainsIgnoreCase(StringView text, StringView needle) {
-            if (needle.size() > text.size()) {
-                return false;
-            }
-            const size_t last = text.size() - needle.size();
-            for (size_t start = 0; start <= last; ++start) {
-                size_t i = 0;
-                while (i < needle.size() && ToLowerAscii(text[start + i]) == ToLowerAscii(needle[i])) {
-                    ++i;
-                }
-                if (i == needle.size()) {
-                    return true;
-                }
-            }
-            return false;
-        }
 
         void AppendCount(String& out, uint32_t count, StringView singular, StringView plural, bool& first) {
             if (count == 0) {
@@ -47,7 +28,7 @@ namespace BECore {
         if (category && *category != record.category) {
             return false;
         }
-        return text.empty() || ContainsIgnoreCase({record.message.data(), record.message.size()}, {text.data(), text.size()});
+        return text.empty() || AsciiText::ContainsIgnoreCase({record.message.data(), record.message.size()}, {text.data(), text.size()});
     }
 
     void ConsoleLogView::Update(const LogHistory& history, const ConsoleLogFilter& filter, bool paused) {

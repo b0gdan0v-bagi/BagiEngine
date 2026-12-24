@@ -66,7 +66,7 @@ namespace BECore {
             }
             String list;
             for (const StringView word : words) {
-                list += list.empty() ? Format("\"{}\"", word) : Format(", \"{}\"", word);
+                AppendFormat(list, "{}\"{}\"", list.empty() ? "" : ", ", word);
             }
             return Refuse(Format("'{}' has to be one of {}", key, list));
         }
