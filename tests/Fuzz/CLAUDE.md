@@ -34,7 +34,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `JpegSides` | `ReadJpegSides` |
 | `Skeleton` | `ReadSkeletonData` and the animator over what passes |
 | `ShaderBinary` | `ReadShaderBinary` and its write-back |
-| `ScriptSource` | a script file run by `LuauVm` with its hooks |
+| `ScriptSource` | a script file run by `LuauVm` with its hooks, and its declared fields read |
 | `ScriptCall` | `ScriptHost`, what a script reaches the engine through |
 | `XmlText` | `XmlTextDocument` of the content migration |
 | `CookedTexture` | `CookedTexture::Open` and the reads of what opens |

@@ -5,6 +5,7 @@
 #include <LuauHost/LuauBinding.h>
 #include <LuauHost/LuauSandbox.h>
 #include <LuauHost/LuauTableWriter.h>
+#include <LuauHost/LuauValues.h>
 #include <LuauHost/ScriptProfiler.h>
 #include <cctype>
 #include <cstdlib>
@@ -24,7 +25,7 @@ namespace BECore {
         constexpr size_t kBytesPerKilobyte = 1024;
 
         /// The stack slots an entry of the VM pushes: the handler, the function, its arguments (an instance with every built-in method) and results
-        constexpr int kEntrySlots = 20;
+        constexpr int kEntrySlots = 32;
 
         // The functions below are plain `lua_CFunction`s with no C++ object that a longjmp could skip (CLAUDE.md)
 
@@ -58,7 +59,8 @@ namespace BECore {
             lua_error(state);
         }
 
-        /// The error handler: `chunk:line: message`, then the stack. A message with a position of a running chunk keeps it
+        /// The error handler: `chunk:line: message`, then the stack when @p TTraced. A message with a position of a running chunk keeps it
+        template <bool TTraced>
         int Traceback(lua_State* state) {
             LuauGuard& guard = GuardOf(state);
             const bool enforced = guard.Suspend();
@@ -101,7 +103,7 @@ namespace BECore {
             }
             lua_pushvalue(state, 1);
             // The first line of the trace is this handler
-            const char* trace = std::strchr(lua_debugtrace(state), '\n');
+            const char* trace = TTraced ? std::strchr(lua_debugtrace(state), '\n') : nullptr;
             ++parts;
             if (trace != nullptr && trace[1] != '\0') {
                 const size_t length = std::strlen(trace);
@@ -113,7 +115,8 @@ namespace BECore {
             return 1;
         }
 
-        /// `(object, name, ...)` calls `object[name](object, ...)`, the lookup inside the protected call
+        /// `(object, name, ...)` calls `object[name](object, ...)`, the lookup inside the protected call, and returns @p TResults of it
+        template <int TResults>
         int Trampoline(lua_State* state) {
             const int count = lua_gettop(state);
             lua_pushvalue(state, 2);
@@ -127,8 +130,8 @@ namespace BECore {
             }
             lua_insert(state, 1);
             lua_remove(state, 3);
-            lua_call(state, count - 1, 1);
-            return 1;
+            lua_call(state, count - 1, TResults);
+            return lua_gettop(state);
         }
 
         /// `(object, name)`: whether `object[name]` is a function
@@ -196,8 +199,10 @@ namespace BECore {
         _state = lua_newstate(&LuauVm::Allocate, this);
         luaL_openlibs(_state);
         InstallBoundedLuauLibrary(_state);
-        _traceback = Reference(_state, &Traceback, "bagi.traceback");
-        _trampoline = Reference(_state, &Trampoline, "bagi.call");
+        _traceback = Reference(_state, &Traceback<true>, "bagi.traceback");
+        _trampoline = Reference(_state, &Trampoline<1>, "bagi.call");
+        _position = Reference(_state, &Traceback<false>, "bagi.position");
+        _trampolineAll = Reference(_state, &Trampoline<LUA_MULTRET>, "bagi.callAll");
         _lookup = Reference(_state, &Lookup, "bagi.lookup");
         _define = Reference(_state, &Define, "bagi.define");
         _deliver = Reference(_state, &Deliver, "bagi.deliver");
@@ -288,6 +293,28 @@ namespace BECore {
         return instance;
     }
 
+    std::expected<void, String> LuauVm::SetMember(const LuauRef& object, StringView name, const ScriptValue& value) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_State* thread = frame->thread;
+        lua_getref(thread, object._id);
+        // Outside a protected call nothing may raise, and a raw write of a frozen table does
+        if (!lua_istable(thread, -1) || lua_getreadonly(thread, -1) != 0) {
+            lua_settop(thread, frame->top);
+            return std::unexpected(Format("field '{}' cannot be set: the instance is frozen", name));
+        }
+        lua_pushlstring(thread, name.data(), name.size());
+        if (const Optional<LeafRefusal> refusal = PushLuauValue(thread, value)) {
+            lua_settop(thread, frame->top);
+            return std::unexpected(refusal->reason);
+        }
+        lua_rawset(thread, -3);
+        lua_settop(thread, frame->top);
+        return {};
+    }
+
     std::expected<bool, String> LuauVm::HasMethod(const LuauRef& object, StringView name) {
         const auto frame = Enter();
         if (!frame) {
@@ -344,6 +371,48 @@ namespace BECore {
         lua_getref(thread, function._id);
         lua_getref(thread, self._id);
         return Finish(*frame, Protected(*frame, 3, 0, LuauAllowance::Frame));
+    }
+
+    std::expected<void, String> LuauVm::CallWithArguments(const LuauRef& function, const LuauRef& self, LuauArguments arguments) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_State* thread = frame->thread;
+        if (lua_checkstack(thread, arguments.count + kEntrySlots) == 0) {
+            return std::unexpected(String("the script stack is full"));
+        }
+        lua_getref(thread, function._id);
+        lua_getref(thread, self._id);
+        // Places of the frame the thread is in, which what is pushed above does not move
+        for (int i = 0; i < arguments.count; ++i) {
+            lua_pushvalue(thread, arguments.first + i);
+        }
+        return Finish(*frame, Protected(*frame, arguments.count + 1, 0, LuauAllowance::Frame));
+    }
+
+    std::expected<int, String> LuauVm::CallForAll(const LuauRef& object, StringView method, LuauArguments arguments) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_State* thread = frame->thread;
+        if (lua_checkstack(thread, arguments.count + kEntrySlots) == 0) {
+            return std::unexpected(String("the script stack is full"));
+        }
+        lua_getref(thread, _trampolineAll);
+        lua_getref(thread, object._id);
+        lua_pushlstring(thread, method.data(), method.size());
+        for (int i = 0; i < arguments.count; ++i) {
+            lua_pushvalue(thread, arguments.first + i);
+        }
+        const int status = Protected(*frame, arguments.count + 2, LUA_MULTRET, LuauAllowance::Frame, false);
+        if (status != LUA_OK) {
+            return std::unexpected(Finish(*frame, status).error());
+        }
+        // The handler stays under the results
+        lua_remove(thread, frame->top + 1);
+        return lua_gettop(thread) - frame->top;
     }
 
     std::expected<LuauRef, String> LuauVm::CallForValue(const LuauRef& object, StringView method, LuauAllowance allowance) {
@@ -453,16 +522,17 @@ namespace BECore {
         return frame;
     }
 
-    int LuauVm::Protected(const Frame& frame, int arguments, int results, LuauAllowance allowance) {
+    int LuauVm::Protected(const Frame& frame, int arguments, int results, LuauAllowance allowance, bool traced) {
         lua_State* thread = frame.thread;
-        lua_getref(thread, _traceback);
+        lua_getref(thread, traced ? _traceback : _position);
         lua_insert(thread, -(arguments + 2));
+        const int handler = lua_gettop(thread) - arguments - 1;
         if (_guard.TakeCollectionDue()) {
             CollectGarbage();
         }
         const bool enforced = _guard.Enter(allowance);
         ScriptProfiler::EnterVm();
-        const int status = lua_pcall(thread, arguments, results, lua_gettop(thread) - arguments - 1);
+        const int status = lua_pcall(thread, arguments, results, handler);
         _guard.Leave(enforced);
         if (_guard.Tripped() == LuauLimit::None) {
             return status;
@@ -476,7 +546,7 @@ namespace BECore {
                 return status;
             }
         }
-        lua_pop(thread, status == LUA_OK ? results : 1);
+        lua_settop(thread, handler);
         lua_pushlstring(thread, limit.data(), limit.size());
         return LUA_ERRRUN;
     }

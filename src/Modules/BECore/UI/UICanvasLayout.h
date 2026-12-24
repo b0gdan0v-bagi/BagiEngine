@@ -101,6 +101,12 @@ namespace BECore {
         /// The tree or the variants were edited: the next Update() chooses the variants and lays out again
         void Invalidate() {
             _valid = false;
+            ++_editRevision;
+        }
+
+        /// Moves at every Invalidate(), so that what remembers whether an element is in the tree knows when to look again
+        [[nodiscard]] uint64_t GetEditRevision() const {
+            return _editRevision;
         }
 
         /// The layout in the tree is current: no Invalidate() since the last Update() that laid out
@@ -227,6 +233,7 @@ namespace BECore {
         bool _variantsChosen = false;
         uint32_t _variantRuns = 0;
         uint32_t _layoutRuns = 0;
+        uint64_t _editRevision = 0;
         Vector<IntrusivePtr<UITransitionComponent>> _transitions;  ///< the components found by the last layout, in tree order; kept so a steady frame allocates nothing
         Vector<IntrusivePtr<UIScrollView>> _scrollViews;           ///< the same for the scroll views, hidden ones too
         Vector<IntrusivePtr<UIElement>> _scrollPath;               ///< scratch of AdvanceScrolls

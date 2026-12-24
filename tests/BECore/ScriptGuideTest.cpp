@@ -293,6 +293,32 @@ namespace BECore::Tests {
                          "---@return ScriptNode\n"
                          "function ScriptSelf:clone(source, parent, name) end\n"
                          "\n"
+                         "---Calls `handler(self, ...)` at each `emit` of the name by a script of the scene, its own included.\n"
+                         "---@param name string\n"
+                         "---@param handler fun(self: any, ...: any)\n"
+                         "function ScriptSelf:listen(name, handler) end\n"
+                         "\n"
+                         "---Calls the listeners of the name with the values before it returns; a script that has not started yet hears nothing.\n"
+                         "---@param name string\n"
+                         "---@param ... any\n"
+                         "function ScriptSelf:emit(name, ...) end\n"
+                         "\n"
+                         "---Calls a function of the script of the node, which starts first if it has not, and gives all its results.\n"
+                         "---@param method string\n"
+                         "---@param ... any\n"
+                         "---@return any ...\n"
+                         "function ScriptNode:call(method, ...) end\n"
+                         "\n"
+                         "---The first UI element of that name of the canvas of the node, nil when there is none.\n"
+                         "---@param name string\n"
+                         "---@return UIElement|nil\n"
+                         "function ScriptNode:element(name) end\n"
+                         "\n"
+                         "---The same of the canvas of its own node.\n"
+                         "---@param name string\n"
+                         "---@return UIElement|nil\n"
+                         "function ScriptSelf:element(name) end\n"
+                         "\n"
                          "### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n"
                          "\n"
                          "- DoorComponent: width, mode, tags, links, target, tint, Toggle\n"
@@ -316,6 +342,30 @@ namespace BECore::Tests {
         EXPECT_NE(text->find("Element types: UIElement, UIPanel\n"), String::npos) << text->c_str();
         EXPECT_NE(text->find("- UITextComponent: textColor\n"), String::npos) << text->c_str();
         EXPECT_NE(text->find("`elements[0].color.r`"), String::npos) << text->c_str();
+        EXPECT_NE(text->find("`self:element(\"Total\")`"), String::npos) << text->c_str();
+    }
+
+    TEST_F(ScriptGuideTest, EveryUiElementHasTheComponentCallOfAScript) {
+        SchemaAnswer schema;
+        Add(schema, "UIElement").fields.push_back(Field("opacity", Kind("float")));
+        Add(schema, "UIPanel", "UIElement");
+
+        const auto text = MakeScriptGuide(schema, "UIPanel");
+
+        ASSERT_TRUE(text.has_value());
+        EXPECT_EQ(*text, "---@class UIPanel : UIElement\n"
+                         "\n"
+                         "do\n"
+                         "    ---@class UIElement\n"
+                         "    ---@field opacity number\n"
+                         "    local UIElement = {}\n"
+                         "\n"
+                         "    ---The component of that type of the element, nil when it has none.\n"
+                         "    ---@generic T\n"
+                         "    ---@param type `T`\n"
+                         "    ---@return T|nil\n"
+                         "    function UIElement:component(type) end\n"
+                         "end\n");
     }
 
     TEST_F(ScriptGuideTest, ATypeIsItsAnnotationAndThenItsAncestorsAsTheStubsHaveThem) {

@@ -7,4 +7,5 @@ be_add_module(LuauHost LINK
     EventsModule
     Luau.VM
     Luau.Compiler
+    Luau.Ast
 )

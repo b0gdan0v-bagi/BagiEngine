@@ -119,15 +119,22 @@ namespace BECore {
                 return std::unexpected(AsInvalidParams(made.error()));
             }
             const TypedRef fresh = TypedRef::Of(**made);
-            if (const auto writable = RequireWritable(*field->field, live, fresh, component.GetTypeMeta().typeName); !writable) {
+            const String now = SaveReflectedField(live, *field);
+            const IntrusivePtr<IComponent> held = AbstractFactory<IComponent>::GetInstance().Create(component.GetTypeMeta());
+            const ControlError unwritable = MakeControlError(ControlErrors::kInvalidParams, Format("'{}': the value cannot be written", path));
+            // Compared load with load, as `scene_put` does: what a live component lists only because of its other fields is no value of this one
+            if (!held || !LoadReflectedField(TypedRef::Of(*held), *field->field, now)) {
+                return std::unexpected(unwritable);
+            }
+            if (const auto writable = RequireWritable(*field->field, TypedRef::Of(*held), fresh, component.GetTypeMeta().typeName); !writable) {
                 return std::unexpected(writable.error());
             }
             const String wanted = SaveReflectedField(fresh, *field);
-            if (wanted == SaveReflectedField(live, *field)) {
+            if (wanted == now) {
                 return false;
             }
             if (!LoadReflectedField(live, *field->field, wanted)) {
-                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': the value cannot be written", path)));
+                return std::unexpected(unwritable);
             }
             return true;
         }

@@ -4,8 +4,8 @@ The real executable on copies of the sample project in a temp folder: the cook o
 sample in the headless editor, its script and the hot reload of it, what its scripts store over a restart of the process and the clearing of it, the
 saves of the editor and the script writes, which go into the project and never into the checkout, the migration of an older copy on open, the recipe
 of the MCP guide topic `project` on a new project (its script included, with the script guide of that program), the settings screen recipe of the
-topic `scripts` on a new project, an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused
-file deleted), a new project of every game template played and one made through the editor's "New app" dialog. No session leaves a Warning or Error
+topic `scripts` and its game of several scripts, each on a new project, an agent's first 2D game in an empty project (a sprite imported from a
+file, a body a script pushes, an unused file deleted), a new project of every game template played and one made through the editor's "New app" dialog. No session leaves a Warning or Error
 in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
@@ -45,6 +45,7 @@ PICTURE = ENGINE_DIR / "tools" / "demo" / "assets" / "textures" / "demo_grade_lu
 SETTINGS_SCRIPT = "assets/scripts/settings.luau"
 THEMES = Path("config") / "UIThemes.xml"
 PUSH_SCRIPT = "assets/scripts/push.luau"
+GAME_SCRIPTS = {"a-game-of-several-scripts-the-mine": "assets/scripts/mine.luau", "a-game-of-several-scripts-the-score": "assets/scripts/score.luau"}
 PUSH_SOURCE = """local Push = {}
 
 function Push:start()
@@ -303,7 +304,12 @@ def recipe_calls() -> list[tuple[str, dict]]:
     """The calls of the guide topic `project` as (tool, arguments), so what runs here is the text an agent reads."""
     code = re.search(r"^```python\n(.*?)^```", bagi_guide.read("project", bagi_guide.LOCAL), re.DOTALL | re.MULTILINE)
     check(code is not None, "the guide topic project has no python block")
-    calls = [(line.value.func.id, {word.arg: ast.literal_eval(word.value) for word in line.value.keywords}) for line in ast.parse(code[1]).body]
+    return tool_calls(code[1])
+
+
+def tool_calls(code: str) -> list[tuple[str, dict]]:
+    """The calls of a python block of the guide as (control method, params)."""
+    calls = [(line.value.func.id, {word.arg: ast.literal_eval(word.value) for word in line.value.keywords}) for line in ast.parse(code).body]
     # The tool says `component`; the control method it sends to keeps `type`
     return [(tool, {("type" if tool == "scene_add_component" and key == "component" else key): value for key, value in arguments.items()}) for tool, arguments in calls]
 
@@ -455,6 +461,34 @@ def check_settings(client: BagiControlClient, project: Path) -> None:
     check_master(client, moved, False, "the second Play")
     client.call("stop")
     check_checkout_unchanged(before, "the settings screen")
+    check_clean_log(client)
+
+
+def check_game(client: BagiControlClient, project: Path) -> None:
+    """The game of several scripts of the topic `scripts` on a new project: one script on two nodes with their own values, a script of the rule that
+    hears them and asks them, and the label it finds by name."""
+    before = checkout_files()
+    # The scripts first: a node's own values are checked against what the file declares
+    for recipe, path in GAME_SCRIPTS.items():
+        written = client.call("script_write", {"path": path, "text": recipe_block(recipe, "lua")})
+        check("error" not in written, f"script_write answered {written}")
+    for tool, arguments in tool_calls(recipe_block("a-game-of-several-scripts-the-nodes", "python")):
+        client.call(tool, arguments)
+    checked = client.call("content_validate")
+    check(not checked["errors"] and not checked["warnings"], f"content_validate of the game: {checked}")
+
+    client.call("play")
+    check(shown(client, "Total")["text"] == "Total 0", f"the label at the start: {shown(client, 'Total')}")
+    for button in ("DigGold", "DigGold", "DigGem"):
+        client.call("ui_click", {"name": button})
+        client.call("step", {"frames": 2})
+    total = shown(client, "Total")["text"]
+    check(total == "Total 7: gold 2, gem 1", f"two presses of the gold mine and one of the gem mine show {total!r}")
+    for node in ("Score", "Gold", "Gem"):
+        error = node_value(client, node, "ScriptComponent", "error")
+        check(error == "", f"the script of {node} failed: {error}")
+    client.call("stop")
+    check_checkout_unchanged(before, "the game of several scripts")
     check_clean_log(client)
 
 
@@ -674,6 +708,9 @@ def main() -> int:
         settings = work / "settings"
         make_settings_project(settings)
 
+        game = work / "game"
+        create_project(game, "Mines")
+
         editor = ["--manual-clock", "--editor"]
         games = [template for template in template_ids() if template != "empty"]
         if set(games) != set(TEMPLATE_GAMES):
@@ -694,6 +731,7 @@ def main() -> int:
             ("first save", [*editor, f"--project={bare}"], lambda client, headless: check_save(client, bare, "Message")),
             ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),
             ("settings recipe", [*editor, f"--project={settings}"], lambda client, headless: check_settings(client, settings)),
+            ("game of several scripts", [*editor, f"--project={game}"], lambda client, headless: check_game(client, game)),
             ("new 2D project", [*editor, f"--project={fresh}"], lambda client, headless: check_new_project(client, fresh)),
             ("older project", [*editor, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals)),
             ("new app dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_app(client, work / "from-dialog")),

@@ -104,6 +104,36 @@ function ScriptSelf:spawn(file, parent, name) end
 ---@return ScriptNode
 function ScriptSelf:clone(source, parent, name) end
 )";
+        /// How scripts reach each other and a UI element by its name, the same bytes `tools/schema/schema_to_luals.py` writes
+        constexpr StringView kScriptCallsLibrary = R"(---Calls `handler(self, ...)` at each `emit` of the name by a script of the scene, its own included.
+---@param name string
+---@param handler fun(self: any, ...: any)
+function ScriptSelf:listen(name, handler) end
+
+---Calls the listeners of the name with the values before it returns; a script that has not started yet hears nothing.
+---@param name string
+---@param ... any
+function ScriptSelf:emit(name, ...) end
+
+---Calls a function of the script of the node, which starts first if it has not, and gives all its results.
+---@param method string
+---@param ... any
+---@return any ...
+function ScriptNode:call(method, ...) end
+
+---The first UI element of that name of the canvas of the node, nil when there is none.
+---@param name string
+---@return UIElement|nil
+function ScriptNode:element(name) end
+
+---The same of the canvas of its own node.
+---@param name string
+---@return UIElement|nil
+function ScriptSelf:element(name) end
+)";
+        /// What LuauHost gives every UI element besides its reflected members, the same lines `tools/schema/schema_to_luals.py` writes
+        constexpr Array<StringView, 5> kElementComponentStub = {"---The component of that type of the element, nil when it has none.", "---@generic T", "---@param type `T`", "---@return T|nil",
+                                                                "function UIElement:component(type) end"};
         /// The paths are here because the type stubs name `style` and a colour as `any`
         constexpr StringView kElementsHead =
             "\n### Elements of a canvas (`UICanvasComponent.elements`, no nodes)\n\n"
@@ -112,6 +142,9 @@ function ScriptSelf:clone(source, parent, name) end
             "`\"@token\"`; "
             "`elements[0].color.r` is one channel), `elements[0].components[0].textColor.r`, "
             "`elements[0].children[0].name`. Call script_guide with `type` UIElement for the fields every element has.\n\n";
+        constexpr StringView kElementByName =
+            "By name too, but for the items of a list: `self:element(\"Total\")`, or `self:node(\"Hud\"):element(\"Total\")` on the canvas of another node, is a value with the fields of the element "
+            "(`label.opacity = 0.5`) and `label:component(\"UITextComponent\")`; its `style` is reached as in `bagi.set(label, \"style.visible\", false)`.\n\n";
         constexpr StringView kElementComponentsHead = "\nComponents of an element (`components[i]`), with their fields:\n\n";
         constexpr StringView kComponentsHead = "\n### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n\n";
         constexpr StringView kVarsHead = "\n### `bagi.vars`: the UI variables, which a `{name}` in a text and the `bind` of a control read\n\n";
@@ -391,6 +424,12 @@ function bagi.takeBack() end
                     AppendMethodStub(stubs, name, method, types);
                 }
             }
+            if (name == kElementBase) {
+                stubs.push_back({});
+                for (const StringView line : kElementComponentStub) {
+                    stubs.emplace_back(line);
+                }
+            }
 
             String block;
             if (stubs.empty()) {
@@ -446,6 +485,7 @@ function bagi.takeBack() end
 
         void AppendElements(String& text, const SchemaAnswer& schema, const TypeMap& types) {
             Append(text, kElementsHead);
+            Append(text, kElementByName);
             if (const TypeSchemaFactory* const factory = FindFactory(schema, kElementBase)) {
                 String names;
                 for (const TextView& name : factory->derived) {
@@ -489,6 +529,8 @@ function bagi.takeBack() end
             Append(text, kAppLibrary);
             Append(text, kNodesHead);
             Append(text, kNodeLibrary);
+            text += '\n';
+            Append(text, kScriptCallsLibrary);
             if (types.contains(kCanvasType)) {
                 AppendElements(text, schema, types);
             }

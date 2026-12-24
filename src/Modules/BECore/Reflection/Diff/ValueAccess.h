@@ -155,7 +155,7 @@ namespace BECore {
 
         /// A value that can be loaded aside and moved in: what a patch replaces and takes back
         template <typename T>
-        concept IsReplaceableType = !std::is_same_v<T, TextView> && std::is_default_constructible_v<T> && std::is_move_constructible_v<T> && std::is_move_assignable_v<T>;
+        concept IsReplaceableType = !IsWriteOnlyValue<T> && std::is_default_constructible_v<T> && std::is_move_constructible_v<T> && std::is_move_assignable_v<T>;
 
         template <typename T>
         concept IsMovableItem = std::is_move_constructible_v<T> && std::is_move_assignable_v<T>;

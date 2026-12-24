@@ -7,6 +7,7 @@
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Save/ScriptStore.h>
+#include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITextEdit.h>
 #include <BECore/UI/UIVars.h>
 #include <LuauHost/LuauCall.h>
@@ -271,21 +272,25 @@ namespace BECore {
         if (_instances == nullptr) {
             return 0;
         }
-        const auto push = [state, id](const char* name, lua_CFunction function) {
+        int pushed = 0;
+        const auto push = [state, id, &pushed](const char* name, lua_CFunction function) {
             lua_pushstring(state, name);
             lua_pushnumber(state, id);
             lua_pushcclosure(state, function, name, 1);
+            pushed += 2;
         };
         push("component", &Shell<&LuauBinding::Component>);
         push("find", &Shell<&LuauBinding::Find>);
         push("on", &Shell<&LuauBinding::On>);
-        if (_instances->GetNodeHost() == nullptr) {
-            return 6;
+        push("listen", &Shell<&LuauBinding::Listen>);
+        push("emit", &Shell<&LuauBinding::Emit>);
+        if (_instances->GetNodeHost() != nullptr) {
+            push("node", &Shell<&LuauBinding::SelfNode>);
+            push("element", &Shell<&LuauBinding::SelfElement>);
+            push("spawn", &Shell<&LuauBinding::Spawn>);
+            push("clone", &Shell<&LuauBinding::Clone>);
         }
-        push("node", &Shell<&LuauBinding::SelfNode>);
-        push("spawn", &Shell<&LuauBinding::Spawn>);
-        push("clone", &Shell<&LuauBinding::Clone>);
-        return 12;
+        return pushed;
     }
 
     int LuauBinding::Component(lua_State* state) {
@@ -587,6 +592,14 @@ namespace BECore {
                 lua_rawset(state, -3);
             }
         }
+        // A method of an element that is not reflected: its components are a list, which a script cannot reach into
+        if (_instances != nullptr && _instances->GetNodeHost() != nullptr) {
+            const TypeInfo* const element = registry.Find(UIElement::GetStaticTypeMeta().typeHash);
+            if (element != nullptr && registry.IsDerivedFrom(type, *element)) {
+                lua_pushcfunction(state, &Shell<&LuauBinding::ElementComponent>, "element.component");
+                lua_setfield(state, -2, "component");
+            }
+        }
         // After the methods, so a field wins; the ancestors' first, so the nearest declaration wins
         for (const FieldRef& ref : registry.AllFields(type)) {
             members->fields.push_back(Field{ref.field, std::nullopt});
@@ -616,7 +629,11 @@ namespace BECore {
         _nodeMetatable = lua_ref(state, -1);
         lua_pop(state, 1);
 
-        lua_createtable(state, 0, 4);
+        lua_createtable(state, 0, 6);
+        lua_pushcfunction(state, &Shell<&LuauBinding::NodeElement>, "node.element");
+        lua_setfield(state, -2, "element");
+        lua_pushcfunction(state, &Shell<&LuauBinding::NodeCall>, "node.call");
+        lua_setfield(state, -2, "call");
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeComponent>, "node.component");
         lua_setfield(state, -2, "component");
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeChild>, "node.node");
@@ -725,7 +742,8 @@ namespace BECore {
         lua_pushvalue(state, 2);
         lua_rawget(state, -2);
         const bool method = lua_isfunction(state, -1);
-        if (node == nullptr && !(method && key == StringView("exists"))) {
+        // `call` refuses a removed node itself, with a message that names the method and the scripts
+        if (node == nullptr && !(method && (key == StringView("exists") || key == StringView("call")))) {
             return PushStaleNode(state, kRaise);
         }
         if (method) {
@@ -804,6 +822,20 @@ namespace BECore {
             PushObject(state, **found);
         }
         return 1;
+    }
+
+    int LuauBinding::NodeElement(lua_State* state) {
+        const uint64_t* id = ToNode(state, 1);
+        const Optional<StringView> name = ToText(state, 2);
+        if (id == nullptr || !name) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "node:element takes the name of a UI element of the canvas of the node");
+        }
+        ILuauNodeHost& nodes = *_instances->GetNodeHost();
+        SceneNode* const node = nodes.ResolveNode(*id);
+        if (node == nullptr) {
+            return PushStaleNode(state, kRaise);
+        }
+        return PushFoundObject(state, nodes.ElementOf(*node, *name));
     }
 
     int LuauBinding::NodeChild(lua_State* state) {

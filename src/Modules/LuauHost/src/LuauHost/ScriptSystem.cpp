@@ -15,6 +15,7 @@
 #include <BECore/Scene/SceneNodePath.h>
 #include <LuauHost/LuauLimits.h>
 #include <LuauHost/ScriptComponent.h>
+#include <LuauHost/ScriptDeclarations.h>
 
 namespace BECore {
 
@@ -22,6 +23,34 @@ namespace BECore {
 
         /// What a rescan of the file watcher names as the consumer of a script
         constexpr StringView kWatchConsumer = "ScriptSystem";
+
+        /// What an error of a called method keeps of its message
+        constexpr size_t kMaxCalledErrorBytes = 1024;
+
+        /// Whether the byte at @p at continues a UTF-8 sequence, so that a text is not to be cut before it
+        bool IsInsideSequence(StringView text, size_t at) {
+            return at < text.size() && (static_cast<unsigned char>(text[at]) & 0xC0U) == 0x80U;
+        }
+
+        /// An error that came up a chain of calls grows at each: its start says where the called method failed, its end what did
+        String Shortened(StringView message) {
+            if (message.size() <= kMaxCalledErrorBytes) {
+                return String(message);
+            }
+            size_t head = kMaxCalledErrorBytes / 2;
+            size_t tail = message.size() - kMaxCalledErrorBytes / 2;
+            while (head > 0 && IsInsideSequence(message, head)) {
+                --head;
+            }
+            while (IsInsideSequence(message, tail)) {
+                ++tail;
+            }
+            return Format("{} ... {}", message.substr(0, head), message.substr(tail));
+        }
+
+        StringView NameOf(const SceneNode* node) {
+            return node != nullptr ? node->GetName().ToStringView() : StringView("<removed>");
+        }
 
         /// The budget a method call of @p hook counts against
         LuauAllowance AllowanceOf(ScriptHook hook) {
@@ -140,6 +169,14 @@ namespace BECore {
         return *profile;
     }
 
+    ScriptHookProfile& ScriptClass::ProfileOf(ScriptMessageRow row) {
+        ScriptHookProfile*& profile = _messageProfiles[static_cast<size_t>(row)];
+        if (profile == nullptr) {
+            profile = &ScriptProfiler::GetInstance().HookOf(_path, EnumUtils<ScriptMessageRow>::ToString(row));
+        }
+        return *profile;
+    }
+
     void ScriptClass::AddUser(ScriptComponent& user) {
         _users.push_back(&user);
     }
@@ -154,7 +191,13 @@ namespace BECore {
     }
 
     ScriptInstance::~ScriptInstance() {
+        // A listener left in the messages would point here
+        Close();
         _runtime->_instances.erase(_id);
+    }
+
+    std::expected<void, String> ScriptInstance::SetMember(StringView name, const ScriptValue& value) {
+        return _runtime->GetVm().SetMember(_self, name, value);
     }
 
     std::expected<bool, String> ScriptInstance::HasMethod(ScriptHook hook) {
@@ -191,6 +234,22 @@ namespace BECore {
         return _runtime->GetVm().CallWithEvent(function, _self, event);
     }
 
+    std::expected<void, String> ScriptInstance::CallListener(const LuauRef& function, LuauArguments arguments) {
+        const ScriptHookScope scope(_class->ProfileOf(ScriptMessageRow::listen));
+        const ScriptCallScope running(*_runtime, *this);
+        return _runtime->GetVm().CallWithArguments(function, _self, arguments);
+    }
+
+    std::expected<bool, String> ScriptInstance::HasFunction(StringView name) {
+        return _runtime->GetVm().HasMethod(_self, name);
+    }
+
+    std::expected<int, String> ScriptInstance::CallForAll(StringView method, LuauArguments arguments) {
+        const ScriptHookScope scope(_class->ProfileOf(ScriptMessageRow::call));
+        const ScriptCallScope running(*_runtime, *this);
+        return _runtime->GetVm().CallForAll(_self, method, arguments);
+    }
+
     bool ScriptInstance::IsFrameSpent() {
         return _runtime->IsFrameSpent();
     }
@@ -199,12 +258,27 @@ namespace BECore {
         return _runtime->GetVm().GetTrippedLimit() == LuauLimit::Memory;
     }
 
-    std::expected<void, ScriptError> ScriptInstance::Subscribe(Optional<ScriptHandle> object, StringView event, LuauRef handler) {
+    std::expected<void, ScriptError> ScriptInstance::CheckMaySubscribe() const {
         if (_closed) {
             return InstanceGone();
         }
-        if (_events.Count() >= kMaxSubscriptionsPerInstance) {
+        if (_events.Count() + _listening.size() >= kMaxSubscriptionsPerInstance) {
             return std::unexpected(ScriptError{ScriptStatus::limit_exceeded, Format("an instance holds at most {} subscriptions: subscribe once, in start", kMaxSubscriptionsPerInstance)});
+        }
+        return {};
+    }
+
+    std::expected<void, ScriptError> ScriptInstance::Listen(StringView name, LuauRef handler) {
+        if (auto may = CheckMaySubscribe(); !may) {
+            return may;
+        }
+        _listening.push_back(_runtime->_messages.Listen(*this, name, std::move(handler)));
+        return {};
+    }
+
+    std::expected<void, ScriptError> ScriptInstance::Subscribe(Optional<ScriptHandle> object, StringView event, LuauRef handler) {
+        if (auto may = CheckMaySubscribe(); !may) {
+            return may;
         }
         EventHandler deliver{_runtime, std::move(handler), this};
         ScriptHost& host = _runtime->_host;
@@ -220,6 +294,10 @@ namespace BECore {
     void ScriptInstance::Close() {
         _closed = true;
         _events.UnsubscribeAll();
+        for (const IntrusivePtr<ScriptListener>& listener : _listening) {
+            _runtime->_messages.Drop(*listener);
+        }
+        _listening.clear();
     }
 
     ScriptRuntime::ScriptRuntime() : _host(CoreManager::GetControlService().Roots()), _vm(_host, this) {}
@@ -285,6 +363,8 @@ namespace BECore {
     }
 
     ScriptReadResult ScriptRuntime::Read(ScriptClass& scriptClass) {
+        // The instances made of what is read here take the declarations of the same text, watched or not
+        ScriptDeclarations::GetInstance().Refresh(StringView(scriptClass._path));
         ScriptReadResult result = ScriptReadResult::Unchanged;
         String error;
         if (auto source = ReadScriptSource(scriptClass._path); !source) {
@@ -320,6 +400,7 @@ namespace BECore {
     }
 
     void ScriptRuntime::ReleaseHandles() {
+        _elements.Clear();
         _nodes.Clear();
         _spawner.Clear();
         // Taken out first: a component that dies here finds no entry of its own
@@ -362,6 +443,14 @@ namespace BECore {
             return std::unexpected(std::move(handle.error()));
         }
         return Optional<ScriptHandle>(*handle);
+    }
+
+    std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::ElementOf(SceneNode& node, StringView name) {
+        return _elements.Find(node, name);
+    }
+
+    std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::ElementComponent(ScriptHandle element, StringView type) {
+        return _elements.ComponentOf(element, type);
     }
 
     std::expected<Optional<uint64_t>, ScriptError> ScriptRuntime::FindNode(uint32_t instance, Optional<StringView> path) {
@@ -412,6 +501,31 @@ namespace BECore {
             return std::unexpected(ScriptError{ScriptStatus::not_callable, String("the script instance has ended: it edits the scene tree no more")});
         }
         return {};
+    }
+
+    std::expected<int, ScriptError> ScriptRuntime::CallScript(uint64_t node, StringView method, LuauArguments arguments) {
+        // Names are taken now, where they can be: the method may remove either node. A PoolString's text stays
+        const ScriptInstance* const caller = _current;
+        const StringView callerNode = caller != nullptr ? NameOf(caller->GetOwner().TryGetNode()) : StringView();
+        const StringView targetNode = NameOf(_nodes.Held(node));
+        SceneNode* const target = _nodes.Resolve(node);
+        const IntrusivePtr<ScriptComponent> component = target != nullptr ? target->GetComponent<ScriptComponent>() : IntrusivePtr<ScriptComponent>();
+
+        // No message is made before a refusal: it would allocate on every call
+        std::expected<int, ScriptError> called;
+        if (component) {
+            called = component->CallFromScript(method, arguments);
+        } else if (target != nullptr) {
+            called = std::unexpected(ScriptError{ScriptStatus::not_found, String("the node has no ScriptComponent")});
+        } else {
+            called = std::unexpected(ScriptError{ScriptStatus::stale_handle, String("the node has been removed")});
+        }
+        if (!called) {
+            const String to = component && !component->_script.empty() ? Format("script '{}' of node '{}'", component->_script, targetNode) : Format("node '{}'", targetNode);
+            const String from = caller != nullptr ? Format("script '{}' of node '{}'", caller->GetPath(), callerNode) : String("a script chunk");
+            called.error().message = Format("method '{}' of {}, called by {}: {}", ShownName(method), to, from, Shortened(called.error().message));
+        }
+        return called;
     }
 
     std::expected<void, ScriptError> ScriptRuntime::RemoveNode(uint64_t node) {
@@ -564,6 +678,34 @@ namespace BECore {
             return InstanceGone();
         }
         return found->second->Subscribe(object, event, std::move(handler));
+    }
+
+    std::expected<void, ScriptError> ScriptRuntime::Listen(uint32_t instance, StringView name, LuauRef handler) {
+        const auto found = _instances.find(instance);
+        if (found == _instances.end()) {
+            return InstanceGone();
+        }
+        return found->second->Listen(name, std::move(handler));
+    }
+
+    std::expected<void, ScriptError> ScriptRuntime::Emit(uint32_t instance, StringView name, LuauArguments arguments) {
+        const auto found = _instances.find(instance);
+        if (found == _instances.end()) {
+            return InstanceGone();
+        }
+        // Held, and its node's name taken now: a listener may remove the sender
+        const IntrusivePtr<ScriptInstance> sender(found->second);
+        const SceneNode* const node = sender->GetOwner().TryGetNode();
+        const ScriptMessage message{name, sender->GetPath(), node != nullptr ? node->GetName() : PoolString(), arguments};
+        _messages.Deliver(name, [this, &message](const ScriptListener& listener) {
+            // A tripped limit is sticky: every later listener would be stopped for it
+            if (_vm.GetTrippedLimit() != LuauLimit::None) {
+                return false;
+            }
+            listener.instance->GetOwner().Hear(*listener.instance, listener.function, message);
+            return true;
+        });
+        return {};
     }
 
     std::expected<ScriptHandle, ScriptError> ScriptRuntime::HandleOf(IComponent& component) {

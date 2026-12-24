@@ -349,8 +349,8 @@ namespace BECore {
             if constexpr (Ser::HasDataAccessor<Member>) {
                 desc.save = &SaveFieldThunk<T, I>;
                 desc.access = &ValueAccessOf<Member>();
-                // A `TextView` is never read back (`DataAccessor<TextView>`), so a load into a default-made one would empty the field
-                if constexpr (!std::is_same_v<Member, TextView>) {
+                // A load of a value that is never read back would leave the field as a default-made one
+                if constexpr (!IsWriteOnlyValue<Member>) {
                     desc.load = &LoadFieldThunk<T, I>;
                 }
             }

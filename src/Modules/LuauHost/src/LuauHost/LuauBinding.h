@@ -103,6 +103,10 @@ namespace BECore {
         int Find(lua_State* state);
         /// `self:on(event, handler)` and `self:on(object, event, handler)`
         int On(lua_State* state);
+        /// `self:listen(name, handler)`
+        int Listen(lua_State* state);
+        /// `self:emit(name, ...)`
+        int Emit(lua_State* state);
         /// Pushes what the instance host answers, `nil` for none
         int PushComponent(lua_State* state, Optional<StringView> path, StringView type);
 
@@ -140,6 +144,16 @@ namespace BECore {
         int NodeComponent(lua_State* state);
         /// `node:node(path)`
         int NodeChild(lua_State* state);
+        /// `node:call(method, ...)`
+        int NodeCall(lua_State* state);
+        /// `node:element(name)`
+        int NodeElement(lua_State* state);
+        /// `self:element(name)`
+        int SelfElement(lua_State* state);
+        /// `element:component(type)`, which the members of every type of UI element have
+        int ElementComponent(lua_State* state);
+        /// Pushes the object value of what @p found holds, `nil` for none; its error raised
+        int PushFoundObject(lua_State* state, const std::expected<Optional<ScriptHandle>, ScriptError>& found);
         /// `node:remove()`
         int NodeRemove(lua_State* state);
         /// `node:exists()`

@@ -172,7 +172,7 @@ namespace BECore::Tests {
         const ControlReply index = Call("script_guide");
         ASSERT_TRUE(index.IsOk()) << index.ErrorMessage().c_str();
         const String listed = StringOf(index.Result(), "text");
-        EXPECT_NE(listed.find("\n- ScriptComponent: script, error\n"), String::npos) << listed.c_str();
+        EXPECT_NE(listed.find("\n- ScriptComponent: script, values, warning, error\n"), String::npos) << listed.c_str();
         // The names of the map of this program, from the engine's InputActions config
         EXPECT_NE(listed.find("\nActions: Jump\nAxes: MoveX, MoveY\n"), String::npos) << listed.c_str();
         EXPECT_EQ(StringOf(Call("script_guide", R"({"type":""})").Result(), "text"), listed);
@@ -344,6 +344,34 @@ namespace BECore::Tests {
         EXPECT_TRUE(Has(StringOf(rows[0], "error"), "there is no script file")) << StringOf(rows[0], "error").c_str();
         EXPECT_EQ(StringOf(rows[1], "path"), "assets/twice.luau");
         EXPECT_FALSE(StringOf(rows[1], "error").empty());
+    }
+
+    TEST_F(ScriptControlTest, ATextThatNoLongerUsesAStoredValueIsAnsweredWithTheNodeAndTheField) {
+        constexpr StringView kDeclaresSpeed = "local S = { fields = { speed = 80 } } return S";
+        WriteScript("walk.luau", "");
+        Load(ScriptNode("Actor", "walk.luau"));
+        EngineEnvironment::UseSceneManager(_manager);
+        const ControlReply declared = Call("script_write", Params("assets/walk.luau", kDeclaresSpeed));
+        Script("Actor")._values.SetEntries({{.name = "speed", .type = "number", .value = "120"}});
+        EXPECT_EQ(RawOf(declared.Result(), "warnings"), "");
+
+        // Nothing runs yet: the values are those of the edited scene
+        const ControlReply renamed = Call("script_write", Params("assets/walk.luau", "local S = { fields = { pace = 80 } } return S"));
+        const String warnings = RawOf(renamed.Result(), "warnings");
+        EXPECT_TRUE(Has(warnings, "scene 'Main', node 'Actor': value '120' (number) of field 'speed'")) << warnings.c_str();
+
+        Frame();
+        const ControlReply reloaded = Call("script_reload");
+        const Vector<JsonView> rows = ReloadRows(reloaded);
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_EQ(RawOf(rows[0], "warnings"), warnings);
+
+        // A text that is not in force says nothing about the values
+        const ControlReply broken = Call("script_write", Params("assets/walk.luau", "return {"));
+        EXPECT_EQ(RawOf(broken.Result(), "warnings"), "");
+
+        const ControlReply restored = Call("script_write", Params("assets/walk.luau", kDeclaresSpeed));
+        EXPECT_EQ(RawOf(restored.Result(), "warnings"), "");
     }
 
     TEST_F(ScriptControlTest, TheLogHoldsThePrintsAndTheErrorsOfScriptsAfterAMark) {
