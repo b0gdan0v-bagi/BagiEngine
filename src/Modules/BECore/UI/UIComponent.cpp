@@ -31,6 +31,10 @@ namespace BECore {
 
     void UIComponent::OnPointerOut(UIElement& /*owner*/) {}
 
+    bool UIComponent::OnWheel(UIElement& /*owner*/, float /*x*/, float /*y*/, float /*dx*/, float /*dy*/) {
+        return false;
+    }
+
     bool UIComponent::TakesPointer() const {
         return false;
     }

@@ -1,6 +1,7 @@
 #include <BECore/UI/UIBoxMesh.h>
 #include <BECore/UI/UICanvasLayout.h>
 #include <BECore/UI/UIChartMath.h>
+#include <BECore/UI/UIChartView.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UIListView.h>
@@ -335,6 +336,37 @@ namespace BECore::Fuzz {
             }
         }
 
+        /// A few turns of the wheel and drags over one axis, the data of which may change in between: the shown range stays one an axis can be divided in, and a change keeps its centre over the data
+        void RunChartView(const ChartCase& chart, const UIChartMath::Range& first, const UIChartMath::Range& second) {
+            constexpr int kSteps = 8;
+            /// Of the largest number involved: what the rounding of a shift may leave outside
+            constexpr double kRounding = 1.0e-9;
+
+            UIChartView view;
+            const UIChartAxis axis = (chart.viewBits & 0x04) != 0 ? UIChartAxis::Y : UIChartAxis::X;
+            String label;
+            for (int step = 0; step < kSteps; ++step) {
+                const UIChartMath::Range& data = (chart.viewBits & 0x08) != 0 && step >= kSteps / 2 ? second : first;
+                const uint32_t revision = view.GetRevision();
+                if ((chart.viewBits & 0x01) != 0) {
+                    view.Zoom(axis, data, chart.zoomShare, chart.zoomFactor);
+                }
+                if ((chart.viewBits & 0x02) != 0) {
+                    view.Pan(axis, data, chart.panShare);
+                }
+                const UIChartMath::Range shown = view.Show(axis, data);
+                FUZZ_CHECK(UIChartMath::IsUsable(shown) || !view.IsMoved());
+                if (view.IsMoved() && view.GetRevision() != revision) {
+                    const double centre = 0.5 * shown.min + 0.5 * shown.max;
+                    const double slack = kRounding * (std::abs(shown.min) + std::abs(shown.max) + std::abs(data.min) + std::abs(data.max));
+                    FUZZ_CHECK(centre >= data.min - slack && centre <= data.max + slack);
+                }
+                CheckTicks(shown, chart.plot.w, chart.tickSpacing);
+                UIChartMath::FormatValue(shown.min, UIChartMath::MakeTicks(shown, chart.plot.w, chart.tickSpacing), label);
+                FUZZ_CHECK(!label.empty() && label != "-0");
+            }
+        }
+
         void RunChart(const ChartCase& chart) {
             Vector<UIChartPoint> points;
             const size_t count = chart.pointCount % (kMaxChartPoints + 1);
@@ -357,6 +389,7 @@ namespace BECore::Fuzz {
             FUZZ_CHECK(UIChartMath::IsUsable(map.y));
             CheckTicks(map.x, chart.plot.w, chart.tickSpacing);
             CheckTicks(map.y, chart.plot.h, chart.tickSpacing);
+            RunChartView(chart, map.x, map.y);
 
             const Rect plot = UIBounds::Bound(chart.plot);
             Vector<Vec2> line;

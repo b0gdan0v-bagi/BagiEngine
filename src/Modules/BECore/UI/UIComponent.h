@@ -55,6 +55,10 @@ namespace BECore {
         /// The pointer left the owner, or its canvas let go of it: a scroll took the gesture, the screen was hidden, disabled or covered
         virtual void OnPointerOut(UIElement& owner);
 
+        /// The wheel turned with the pointer over the owner, at (@p x, @p y) in canvas units, @p dx and @p dy as SDL gives them. Asked before the scroll views
+        /// @return true when the component used the turn, so no view moves
+        virtual bool OnWheel(UIElement& owner, float x, float y, float dx, float dy);
+
         /// The component reads the pointer over its owner, so the owner is hit-testable also when it takes no click
         [[nodiscard]] virtual bool TakesPointer() const;
 

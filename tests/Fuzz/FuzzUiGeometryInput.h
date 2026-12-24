@@ -158,6 +158,10 @@ namespace BECore::Fuzz::UiGeometryInput {
         uint8_t fixedBits = 0;  ///< bits: fixedMin, fixedMax
         uint8_t pointCount = 0;
         Vec2 points[kMaxChartPoints];
+        float zoomShare = 0.0f;
+        float zoomFactor = 1.0f;
+        float panShare = 0.0f;
+        uint8_t viewBits = 0;  ///< bits: zoom, pan, on y too; then: the data grew to the other range
     };
 
     struct RoundCase {
@@ -313,6 +317,10 @@ namespace BECore::Fuzz::UiGeometryInput {
         for (Vec2& point : chart.points) {
             Transfer(s, point);
         }
+        s.Float(chart.zoomShare);
+        s.Float(chart.zoomFactor);
+        s.Float(chart.panShare);
+        s.Byte(chart.viewBits);
     }
 
     template <typename TStream>

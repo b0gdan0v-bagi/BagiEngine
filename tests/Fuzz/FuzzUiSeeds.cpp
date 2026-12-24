@@ -340,6 +340,11 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             for (size_t i = 0; i < kMaxChartPoints; ++i) {
                 chart.points[i] = {static_cast<float>(i) * 0.5f, i % 5 == 0 ? -20.0f : static_cast<float>(i * i)};
             }
+            // Zoomed in about a quarter and dragged on, while the data change
+            chart.zoomShare = 0.25f;
+            chart.zoomFactor = 0.5f;
+            chart.panShare = 0.4f;
+            chart.viewBits = 0x0B;
             return chart;
         }
 

@@ -45,6 +45,9 @@ namespace BECore {
             return _pixelDensityOverride;
         }
 
+        /// Output pixels per window unit of what is drawn into: the override, else the density of @p window, else 1
+        [[nodiscard]] float GetPixelDensity(const IMainWindow* window) const;
+
         /**
          * @param window the window whose metrics apply, or null for the neutral ones (density 1, display scale 1, the whole output is safe)
          * @param outputWidth,outputHeight the size in pixels of what is being drawn into

@@ -317,6 +317,16 @@ namespace BECore {
         }
     }
 
+    bool UIElement::OnWheel(float x, float y, float dx, float dy) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            if (component->OnWheel(*this, x, y, dx, dy)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void UIElement::DrawBox(IRenderer& renderer, const UIBoxStyle& boxStyle, const Color& fill, const Color& gradientEnd) {
         DrawBoxIn(renderer, rect, boxStyle, fill, gradientEnd);
     }

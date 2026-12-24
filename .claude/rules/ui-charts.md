@@ -32,6 +32,7 @@ A script feeds the same store with `bagi.charts.add(name, x, y)`, `limit(name, n
 | `xTitle`, `yTitle`, `legend` | the titles (the y one stands above its axis, not turned) and the row of names |
 | `grid`, `axisColor`, `gridColor`, `textColor` | transparent colours are shades of white, made for a dark plate |
 | `readout` | the value under the pointer ("The pointer"); on unless written off |
+| `zoom` | `None`, `X`, `Y`, `Both`: the axes of "Zoom and pan". `None` unless written, so no chart takes the wheel unasked |
 
 Every colour may be a theme token. Titles and labels may hold `{#key}` and `{var}`; numbers and data names are shown as they are. The font size is the element's `fontSize`; the box behind the chart is the element's own.
 
@@ -50,14 +51,22 @@ With `readout` the chart takes the pointer, so its element is hit-testable and a
 - Numbers keep two digits more than the step of their axis. The plate stays in the element's rect: a narrow one cuts the names, a low one drops the last series, and with no room for a number only the marks are left.
 - A test reads it with `GetReadout()`.
 
+## Zoom and pan
+
+With `zoom` the element is interactive. Over the plot the wheel zooms about the pointer (`dy`, inwards when positive) and pans x (`dx`, when x is named); elsewhere, and with `None`, the turn goes to what scrolls around the chart. A drag that begins on the plot pans once it went past the slop of the scroll views along a named axis, and the chart claims a gesture of those directions only, so a page still scrolls the other way.
+
+- What was moved is `UIChartView`: runtime state of the component, not saved. An axis left alone follows the data; a moved one keeps its range while the data grow. It follows again after a zoom all the way out, a press on the reset mark (top right of the plot while something is moved), when `zoom` stops naming it, when no shown series has a point, or in another list item.
+- A range is never narrower than `UIChartMath::IsUsable` nor than a small share of the whole data (`UIChartView::kMinSpanShare`: deeper, the float places of far points are too coarse to draw a line to them), and its centre stays inside the data.
+- `ResolveRanges()` answers the shown range. A touch screen pans; it has no pinch.
+
 ## Reduction and cost
 
 `UIChartMath` is pure. A line keeps of the consecutive points in one pixel column the first, lowest, highest and last, so peaks survive and a series whose x goes forward costs at most four corners a column whatever its length; a series whose x goes back and forth is not reduced that way. Marks are one per occupied pixel cell. A line is cut to the plot rect; its ink reaches half a width beyond it.
 
-- A draw compares what the geometry was made from (series versions, rect, scale, fields, texts) and builds only when it moved, into buffers it keeps: a steady frame builds, lays out and allocates nothing. A frame with new points walks every point of the shown series for the ranges.
+- A draw compares what the geometry was made from (series versions, rect, scale, fields, texts) and builds only when it moved, into buffers it keeps: a steady frame builds, lays out and allocates nothing. A frame with new points walks every point of the shown series for the ranges, and so does a turn of the wheel or a drag step.
 - A frame that appends to a series at its limit allocates nothing either, once the axes have shown their longest and most numbers: a text never laid out before may grow its buffers once.
 - The line is triangles with a one-pixel ramp on each side; a renderer that asks for `GeometryDetail::Reduced` (SDL software, where every triangle is dear, `ui-shapes.md`) gets the core alone, jagged.
 
 ## What is not there
 
-Zoom and pan, the heat map, HTML + CSS, bars and pies, a time or a log axis, a turned y title, anti-aliasing of the marks.
+Pinch zoom, the heat map, HTML + CSS, bars and pies, a time or a log axis, a turned y title, anti-aliasing of the marks.

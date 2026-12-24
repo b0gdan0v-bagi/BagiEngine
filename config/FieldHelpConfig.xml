@@ -185,6 +185,7 @@
     <item component="UIChartComponent" field="yMax" text="The top end of the y axis; empty follows the data." />
     <item component="UIChartComponent" field="yMin" text="The bottom end of the y axis; empty follows the data." />
     <item component="UIChartComponent" field="yTitle" text="The text above the y axis; may hold {#key} and {var}." />
+    <item component="UIChartComponent" field="zoom" text="The axes the wheel zooms about the pointer and a drag pans. A mark in the plot, or zooming all the way out, returns to the whole data." />
     <item component="UISliderComponent" field="action" text="The ActionEvent a press and a drag emit, its value the number under the pointer as text, sent at each change of it while pressed. Empty: the slider does nothing." />
     <item component="UISliderComponent" field="bind" text="The UI variable that holds the number the thumb stands at. The slider never writes it: a binding (ui.SetVar) or a script (bagi.vars.set) does, usually in answer to the action." />
     <item component="UISliderComponent" field="fillColor" text="The colour of the track before the thumb; transparent is a green." />

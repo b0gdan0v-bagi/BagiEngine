@@ -209,6 +209,9 @@ namespace BECore {
         /// The hover of this element ended: forwarded to the components
         void OnPointerOut();
 
+        /// The wheel turned over this element: the components are asked in list order until one uses the turn (`UIComponent::OnWheel`)
+        [[nodiscard]] bool OnWheel(float x, float y, float dx, float dy);
+
         /// **Popup protocol.** An element whose children are a popup (a dropdown's list) says so with `HasPopupChildren()`: the canvas takes those children out of the flow. Closed, their
         /// rects are empty (not drawn, not hit, not validated, not in `ui_tree` as visible). Open, `LayoutPopup` places them against the content bounds of the canvas, they are drawn
         /// after the whole tree, hit-tested before it, and a left press anywhere else closes the popup (`ClosePopup`) and is consumed.

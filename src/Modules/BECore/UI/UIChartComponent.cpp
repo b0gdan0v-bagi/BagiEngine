@@ -1,10 +1,14 @@
 #include "UIChartComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIElement.h>
+#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIGeometryBounds.h>
+#include <BECore/UI/UIScrollGesture.h>
 #include <BECore/UI/UIThemes.h>
+#include <BECore/UI/UITooltip.h>
 #include <Generated/UIChartComponent.gen.hpp>
 #include <cmath>
 
@@ -29,6 +33,13 @@ namespace BECore {
 
         constexpr float kAxisAlpha = 0.6f;
         constexpr float kGridAlpha = 0.15f;
+
+        /// The most notches one turn of the wheel counts as
+        constexpr double kMaxNotches = 16.0;
+        /// The reset mark: its distance from the corner in UI units, and the cross on it in sizes of the mark
+        constexpr float kResetMargin = 4.0f;
+        constexpr float kResetArm = 0.3f;
+        constexpr float kResetStroke = 0.12f;
 
         /// The corners a line keeps in a pixel column, and the columns it has beyond those of the plot (what lies left and right of it)
         constexpr size_t kCornersPerColumn = 4;
@@ -58,6 +69,14 @@ namespace BECore {
             }
         }
 
+        bool Contains(const Rect& rect, Vec2 at, float reach = 0.0f) {
+            return !rect.IsEmpty() && at.x >= rect.x - reach && at.x <= rect.x + rect.w + reach && at.y >= rect.y - reach && at.y <= rect.y + rect.h + reach;
+        }
+
+        double Notches(float turn) {
+            return std::isfinite(turn) ? std::clamp(static_cast<double>(turn), -kMaxNotches, kMaxNotches) : 0.0;
+        }
+
     }  // namespace
 
     Color UIChartComponent::GetPaletteColor(size_t position) {
@@ -67,6 +86,20 @@ namespace BECore {
     }
 
     UIChartComponent::Ranges UIChartComponent::ResolveRanges() const {
+        Ranges ranges = ResolveAutomatic();
+        if (HasPoints()) {
+            // An axis `zoom` stopped naming since the last draw still holds a range
+            if (MovesX()) {
+                ranges.x = _view.Show(UIChartAxis::X, ranges.x);
+            }
+            if (MovesY()) {
+                ranges.y = _view.Show(UIChartAxis::Y, ranges.y);
+            }
+        }
+        return ranges;
+    }
+
+    UIChartComponent::Ranges UIChartComponent::ResolveAutomatic() const {
         const UIChartData& data = CoreManager::GetUIChartData();
         UIChartMath::Extent extent;
         const size_t count = std::min(series.size(), kMaxShownSeries);
@@ -74,6 +107,33 @@ namespace BECore {
             extent.Add(data.Read(series[i].data));
         }
         return {UIChartMath::ResolveRange(extent.x, xMin, xMax), UIChartMath::ResolveRange(extent.y, yMin, yMax)};
+    }
+
+    bool UIChartComponent::HasPoints() const {
+        const UIChartData& data = CoreManager::GetUIChartData();
+        for (size_t i = 0; i < ShownSeries(); ++i) {
+            if (!data.Read(series[i].data).empty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool UIChartComponent::IsOnPlot(Vec2 at) const {
+        return Contains(_mapping.plot, at);
+    }
+
+    void UIChartComponent::DropStaleView() {
+        if (!_view.IsMoved()) {
+            return;
+        }
+        const bool points = HasPoints();
+        if (!points || !MovesX()) {
+            _view.Follow(UIChartAxis::X);
+        }
+        if (!points || !MovesY()) {
+            _view.Follow(UIChartAxis::Y);
+        }
     }
 
     StringView UIChartComponent::GetSeriesName(size_t index) {
@@ -94,6 +154,9 @@ namespace BECore {
     void UIChartComponent::OnRecycled(UIElement& /*owner*/) {
         _built = false;
         _readout.Forget();
+        _view.Reset();
+        _drag.reset();
+        _resetMark = {};
     }
 
     void UIChartComponent::OnPointerOver(UIElement& /*owner*/, float x, float y) {
@@ -106,6 +169,85 @@ namespace BECore {
 
     bool UIChartComponent::TakesPointer() const {
         return readout;
+    }
+
+    bool UIChartComponent::MakesInteractive() const {
+        return zoom != UIChartZoom::None;
+    }
+
+    bool UIChartComponent::ClaimsDrag(const UIElement& owner, bool horizontal) const {
+        return _drag && !owner.IsDisabled() && (horizontal ? MovesX() : MovesY());
+    }
+
+    void UIChartComponent::OnPress(UIElement& owner, float x, float y) {
+        _drag.reset();
+        if (owner.IsDisabled()) {
+            return;
+        }
+        const Vec2 at{x, y};
+        if (_view.IsMoved() && Contains(_resetMark, at, kResetReach)) {
+            _view.Reset();
+            return;
+        }
+        if ((MovesX() || MovesY()) && IsOnPlot(at)) {
+            _drag = Drag{at};
+        }
+    }
+
+    void UIChartComponent::OnDrag(UIElement& owner, float x, float y) {
+        if (!_drag || owner.IsDisabled()) {
+            return;
+        }
+        float dx = x - _drag->last.x;
+        float dy = y - _drag->last.y;
+        if (!_drag->moving) {
+            // The distance and the unit of the scroll views, so that a page that takes a drag of the other direction has taken it before the view would move
+            const float density = CoreManager::GetUIEnvironment().GetPixelDensity(CoreManager::GetMainWindow().Get());
+            const float slop = UIScrollGesture::kSlop * density / _inputs.frame.pixelsPerUnit;
+            if (!(MovesX() && std::abs(dx) > slop) && !(MovesY() && std::abs(dy) > slop)) {
+                return;
+            }
+            _drag->moving = true;
+            dx = std::copysign(std::max(std::abs(dx) - slop, 0.0f), dx);
+            dy = std::copysign(std::max(std::abs(dy) - slop, 0.0f), dy);
+        }
+        _drag->last = {x, y};
+        const Rect& plot = _mapping.plot;
+        if (!(plot.w > 0.0f && plot.h > 0.0f) || !HasPoints()) {
+            return;
+        }
+        // The data follow the pointer, so the range goes the other way; data y grows upwards
+        const Ranges automatic = ResolveAutomatic();
+        if (MovesX()) {
+            _view.Pan(UIChartAxis::X, automatic.x, -dx / plot.w);
+        }
+        if (MovesY()) {
+            _view.Pan(UIChartAxis::Y, automatic.y, dy / plot.h);
+        }
+    }
+
+    bool UIChartComponent::OnWheel(UIElement& owner, float x, float y, float dx, float dy) {
+        if (owner.IsDisabled() || !IsOnPlot({x, y})) {
+            return false;
+        }
+        const double zoomNotches = MovesX() || MovesY() ? Notches(dy) : 0.0;
+        const double panNotches = MovesX() ? Notches(dx) : 0.0;
+        if (zoomNotches == 0.0 && panNotches == 0.0) {
+            return false;
+        }
+        if (HasPoints()) {
+            const Ranges automatic = ResolveAutomatic();
+            const Rect& plot = _mapping.plot;
+            const double factor = std::pow(kZoomPerNotch, zoomNotches);
+            if (MovesX()) {
+                _view.Zoom(UIChartAxis::X, automatic.x, (x - plot.x) / plot.w, factor);
+                _view.Pan(UIChartAxis::X, automatic.x, panNotches * kPanPerNotch);
+            }
+            if (MovesY()) {
+                _view.Zoom(UIChartAxis::Y, automatic.y, (plot.y + plot.h - y) / plot.h, factor);
+            }
+        }
+        return true;
     }
 
     void UIChartComponent::UpdateReadout(const Frame& frame) {
@@ -174,7 +316,7 @@ namespace BECore {
     }
 
     bool UIChartComponent::IsCurrent(const Frame& frame) const {
-        if (!_built || _inputs.frame != frame || _inputs.grid != grid || _inputs.legend != legend) {
+        if (!_built || _inputs.frame != frame || _inputs.grid != grid || _inputs.legend != legend || _inputs.viewRevision != _view.GetRevision()) {
             return false;
         }
         if (_inputs.xMin != xMin || _inputs.xMax != xMax || _inputs.yMin != yMin || _inputs.yMax != yMax || _inputs.series != series) {
@@ -194,6 +336,7 @@ namespace BECore {
         _inputs.frame = frame;
         _inputs.grid = grid;
         _inputs.legend = legend;
+        _inputs.viewRevision = _view.GetRevision();
         _inputs.xMin = xMin;
         _inputs.xMax = xMax;
         _inputs.yMin = yMin;
@@ -360,6 +503,32 @@ namespace BECore {
         LayOut(frame, ResolveRanges());
         BuildGrid(frame.pixelsPerUnit);
         BuildSeries(frame.pixelsPerUnit, frame.detail);
+        BuildResetMark();
+    }
+
+    void UIChartComponent::BuildResetMark() {
+        _resetMark = {};
+        _resetVertices.clear();
+        _resetIndices.clear();
+        const Rect& plot = _mapping.plot;
+        constexpr float kRoom = kResetSize + 2.0f * kResetMargin;
+        if (!_view.IsMoved() || plot.w < kRoom || plot.h < kRoom) {
+            return;
+        }
+        _resetMark = {plot.x + plot.w - kResetMargin - kResetSize, plot.y + kResetMargin, kResetSize, kResetSize};
+
+        const Vec2 centre{_resetMark.x + kResetSize * 0.5f, _resetMark.y + kResetSize * 0.5f};
+        const float arm = kResetSize * kResetArm;
+        const float half = kResetSize * kResetStroke * 0.5f;
+        for (const float slope : {1.0f, -1.0f}) {
+            const Vec2 reach{arm, arm * slope};
+            const Vec2 side = Vec2{-slope, 1.0f} * (half / std::sqrt(2.0f));
+            const int first = static_cast<int>(_resetVertices.size());
+            for (const Vec2& corner : {centre - reach - side, centre - reach + side, centre + reach + side, centre + reach - side}) {
+                _resetVertices.push_back({corner.x, corner.y, UITooltip::kTextColor});
+            }
+            AppendQuadIndices(_resetIndices, first);
+        }
     }
 
     void UIChartComponent::BuildGrid(float pixelsPerUnit) {
@@ -522,6 +691,7 @@ namespace BECore {
         frame.pixelsPerUnit = std::isfinite(scale) ? std::clamp(scale, UIBounds::kMinScale, UIBounds::kMaxScale) : 1.0f;
         frame.detail = renderer.GetGeometryDetail();
         frame.fontSize = UITextPainter::EffectiveFontSize(UIBounds::Bound(owner.active.fontSize));
+        DropStaleView();
         const bool textsChanged = RefreshTexts();
         if (textsChanged || !IsCurrent(frame)) {
             Remember(frame);
@@ -540,6 +710,10 @@ namespace BECore {
             renderer.DrawGeometry(nullptr, _vertices, _indices, 0.0f, 0.0f);
         }
         DrawTexts(renderer, frame.fontSize);
+        if (!_resetMark.IsEmpty()) {
+            renderer.DrawFilledRect(_resetMark.x, _resetMark.y, _resetMark.w, _resetMark.h, UITooltip::kPlateColor);
+            renderer.DrawGeometry(nullptr, _resetVertices, _resetIndices, 0.0f, 0.0f);
+        }
         if (!readout) {
             _readout.Forget();
             return;

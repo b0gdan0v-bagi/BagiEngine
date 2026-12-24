@@ -822,7 +822,7 @@ namespace BECore::Tests {
 
     TEST_F(UIComponentTest, TheChartComponentWithItsSeriesComesFromAFileAndSavesBack) {
         constexpr const char* xml =
-            R"(<root><element type="UIElement" name="Census"><components><component type="UIChartComponent" yMin="0" xMax="12.5" grid="false" axisColor="@line" gridColor="1,2,3,255" xTitle="Days" yTitle="{#census}" legend="false" textColor="7,8,9,255" readout="false"><series><item data="foxes" label="Foxes" color="4,5,6,255" mode="Both" width="3"/><item data="rabbits"/></series></component></components></element></root>)";
+            R"(<root><element type="UIElement" name="Census"><components><component type="UIChartComponent" yMin="0" xMax="12.5" grid="false" axisColor="@line" gridColor="1,2,3,255" xTitle="Days" yTitle="{#census}" legend="false" textColor="7,8,9,255" readout="false" zoom="Both"><series><item data="foxes" label="Foxes" color="4,5,6,255" mode="Both" width="3"/><item data="rabbits"/></series></component></components></element></root>)";
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(xml));
         auto loaded = New<UIElement>();
@@ -848,6 +848,7 @@ namespace BECore::Tests {
         EXPECT_EQ(chart->yTitle, "{#census}");
         EXPECT_FALSE(chart->legend);
         EXPECT_FALSE(chart->readout);
+        EXPECT_EQ(chart->zoom, UIChartZoom::Both);
         EXPECT_TRUE(ColorsEqual(chart->textColor, Color(7, 8, 9, 255)));
 
         const String saved = ElementToXml(*loaded);

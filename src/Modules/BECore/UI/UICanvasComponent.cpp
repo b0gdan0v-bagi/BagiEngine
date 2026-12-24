@@ -766,8 +766,13 @@ namespace BECore {
         }
         UIElement* hit = HitTestOutput(event.mouse_x, event.mouse_y);
         if (hit && !hit->inputLocked && !IsInputLockedByTransition()) {
-            if (const UIScrollView* moved = _scroll.Wheel(_layout, *hit, event.x, event.y)) {
-                ForgetPointerForScroll(*moved);
+            // What is under the pointer is innermost: it is asked before the views around it
+            const IntrusivePtr<UIElement> target(hit);
+            const auto [x, y] = _layout.OutputToCanvas(event.mouse_x, event.mouse_y);
+            if (!target->OnWheel(x, y, event.x, event.y)) {
+                if (const UIScrollView* moved = _scroll.Wheel(_layout, *target, event.x, event.y)) {
+                    ForgetPointerForScroll(*moved);
+                }
             }
         }
         return _modal || hit != nullptr;

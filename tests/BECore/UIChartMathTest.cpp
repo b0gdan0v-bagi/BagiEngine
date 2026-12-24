@@ -1,4 +1,5 @@
 #include <BECore/UI/UIChartMath.h>
+#include <BECore/UI/UIChartView.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -275,6 +276,55 @@ namespace BECore::Tests {
         EXPECT_EQ(format(-0.001, {0.0, 20.0}), "0") << "no sign for nothing";
         EXPECT_EQ(format(1234567.0, {0.0, 2000000.0}), "1.235M") << "a step of 500000";
         EXPECT_EQ(format(1234567.0, {0.0, 20000000.0}), "1.23M");
+    }
+
+    TEST(UIChartViewTest, AZoomKeepsTheValueUnderItAndStopsAtBothLimits) {
+        constexpr Range kData{0.0, 100.0};
+        UIChartView view;
+
+        view.Zoom(UIChartAxis::X, kData, 0.2, 0.5);
+        EXPECT_DOUBLE_EQ(view.Show(UIChartAxis::X, kData).min, 10.0);
+        EXPECT_DOUBLE_EQ(view.Show(UIChartAxis::X, kData).max, 60.0);
+        EXPECT_DOUBLE_EQ(view.Show(UIChartAxis::Y, kData).max, 100.0);
+
+        for (int i = 0; i < 100; ++i) {
+            view.Zoom(UIChartAxis::X, kData, 0.5, 0.5);
+        }
+        const Range deepest = view.Show(UIChartAxis::X, kData);
+        EXPECT_GE(deepest.max - deepest.min, 100.0 * UIChartView::kMinSpanShare);
+        EXPECT_TRUE(IsUsable(deepest));
+
+        view.Zoom(UIChartAxis::X, kData, 0.5, 1.0e9);
+        EXPECT_FALSE(view.IsMoved()) << "the whole data is the data's again";
+
+        const Range narrow{1.0e15, 1.0e15 + 2000.0};
+        for (int i = 0; i < 20; ++i) {
+            view.Zoom(UIChartAxis::X, narrow, 0.5, 0.5);
+        }
+        EXPECT_TRUE(IsUsable(view.Show(UIChartAxis::X, narrow)));
+    }
+
+    TEST(UIChartViewTest, APanKeepsTheCentreOverTheDataAndAHeldRangeOutlivesGrowth) {
+        constexpr Range kData{0.0, 100.0};
+        UIChartView view;
+        view.Zoom(UIChartAxis::X, kData, 0.5, 0.5);
+        const uint32_t revision = view.GetRevision();
+
+        view.Pan(UIChartAxis::X, kData, 50.0);
+        EXPECT_DOUBLE_EQ(view.Show(UIChartAxis::X, kData).min, 75.0);
+        EXPECT_DOUBLE_EQ(view.Show(UIChartAxis::X, kData).max, 125.0);
+        EXPECT_GT(view.GetRevision(), revision);
+
+        view.Pan(UIChartAxis::X, kData, 1.0);  // already at the end: nothing moves
+        EXPECT_EQ(view.GetRevision(), revision + 1);
+        EXPECT_DOUBLE_EQ(view.Show(UIChartAxis::X, {0.0, 500.0}).max, 125.0);
+
+        view.Pan(UIChartAxis::X, kData, std::numeric_limits<double>::quiet_NaN());
+        view.Zoom(UIChartAxis::X, kData, 0.5, std::numeric_limits<double>::infinity());
+        EXPECT_EQ(view.GetRevision(), revision + 1);
+
+        view.Reset();
+        EXPECT_FALSE(view.IsMoved());
     }
 
 }  // namespace BECore::Tests
