@@ -55,7 +55,7 @@ The 3D twin of the 2D world, for the same `RigidBodyComponent` and sphere, box a
   - Without `collideConnected` the pair is excluded by `JoltJointFilter`, a group filter on the jointed bodies, rewritten only between steps. The engine ends the touches of a newly excluded pair itself, since Jolt says nothing of a sleeping one.
   - A body that a joint names and no collider gives a shape is made on the `EmptyShape`, so a bare static pivot works.
   - A body far easier to turn than to move (a small ball on a long arm) can stop short of a limit or a target and fall asleep there, with Jolt's default solver steps.
-- **Not there yet:** an automatic convex decomposition (a concave dynamic body is authored as collision parts), the pose of an animated model, async cooking, interpolation (2D has none either).
+- **Not there yet:** the pose of an animated model, async cooking, interpolation (2D has none either). The engine decomposes nothing at run time: the collision parts of a concave dynamic body come from the model cleanup (`tools/artgen/model3d/collision/CLAUDE.md`) or from a person.
 - **Queries** (ray casts over the built world) and the scene's pick of colliders: `Query/CLAUDE.md`.
 - **Characters** (`CharacterControllerComponent`): `Character/CLAUDE.md`.
 - **Ropes** (`RopeComponent`): `Rope/CLAUDE.md`.

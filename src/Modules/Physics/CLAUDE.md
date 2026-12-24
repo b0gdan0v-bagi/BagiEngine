@@ -77,7 +77,7 @@ The pause and the single step: `PhysicsSimulation.h`. Besides it:
 
 - The value is the other side's body node name; each side sends its own by the rules of the event, after it.
 - `hitSpeedThreshold` of the world is the floor under `hitActionMinSpeed`; a negative minimum counts as 0, a NaN sends nothing (both are `content_validate` findings).
-- Once per pair of shapes: a remade one sends exit and enter (after an inspector edit of a collider too; a named write of an action field remakes nothing).
+- Once per pair of shapes (a 3D collider of several collision parts: once per pair of colliders, `src/Physics/Jolt/CLAUDE.md`, "Contacts"): a remade one sends exit and enter (after an inspector edit of a collider too; a named write of an action field remakes nothing).
 
 ## State dump
 
