@@ -1,6 +1,6 @@
-# LuauHost: declared fields, script events and calls, UI elements, hot reload, profiling, node values, the app calls, turns and state as data
+# LuauHost: declared fields, events, UI elements, reload, profiling, nodes and state
 
-The rest of the module is in `../../CLAUDE.md`, whose section names the text below refers to.
+The rest of the module is in `../../CLAUDE.md`.
 
 ## Declared fields
 
@@ -13,12 +13,15 @@ local Patrol = {
         offset = vector.create(0, 16, 0),
         tint = { type = "color", default = "#ff8800" },
         range = { type = "number", default = 100, min = 0, max = 500, tooltip = "pixels" },
+        door = { type = "node" },                             -- a link to a node; "nodes" is a list of them
+        mode = { type = "choice", options = { "walk", "fly" } },
     },
 }
 return Patrol                                          -- or `return { fields = { ... } }`
 ```
 
-- **Literals only**: a computed value, or a class made any other way than a table written out, is not followed. What is not understood is a problem with its line, and the others stay; a `fields` of another shape declares nothing and the script still runs.
+- **A link has no default**, being set on each node. A choice takes a `default` among its `options`, else the first.
+- **Literals only**: a computed value or a class not written out as a table is not followed. What is not understood is a problem with its line and the others stay; a `fields` of another shape declares nothing.
 - **Taken names**: a field is a member of `self`, so the hooks, `fields`, `unused`, the methods of an instance, and `emit`, `listen` and `element` are refused.
 - **One schema per virtual path** (`Get`), alive while somebody holds it and watching its file meanwhile; `Refresh` reads it where nothing watches. A file that does not parse or is gone leaves the fields it had.
 - The parser is Luau's own (`Luau.Ast`), which throws and catches inside itself; a source over `kMaxScriptSourceBytes` is never given to it (`ReadScriptSource`).
@@ -26,11 +29,11 @@ return Patrol                                          -- or `return { fields = 
 `ScriptComponent` takes the schema of `script` when it is loaded or attached and on a write by name, so `values.<name>` reads and writes while a scene is edited (`scene_get`, `scene_set`, `scene_put`, the inspector):
 
 - **`values`** holds what was written, saved as `<values><item name type value/></values>` and left out when empty; the history and a node file's override take it whole.
-- **`declared`** lists every field with what it holds (`{name, type, value, set}`), for a client that asks what it can set. **`warning`** is a text: each declaration problem and each unused value with why. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
+- **`declared`** lists every field with what it holds (`{name, type, value, set}`, a choice with its `options`), for a client that asks what it can set. **`warning`** is a text: each declaration problem and each unused value with why. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
 - **`content_validate`** reports the same as warnings, from the text the file holds at the call.
 - **`script_write` and `script_reload`** answer the unused values of the loaded scenes per script (`ScriptControl.h`), so that who renames a field hears it at once.
 
-**While a script runs** each declared field is a member of `self` with its effective value, set before `start`, so a `restore` may put its own over it.
+**While a script runs** each declared field but a `node`, `nodes` or `choice` one is a member of `self` with its effective value, set before `start`, so a `restore` may put its own over it.
 
 - A change of `values` (`scene_set`, the inspector, undo, `bagi.set(component, "values.speed", v)`) sets only the members whose value moved and restarts nothing. What a script assigns to `self.speed` is its own: never saved, and kept until that value changes.
 - A field is set past metamethods and shadows a member of the class of the same name. A script that froze `self` cannot take a change, which is an error of the instance.
@@ -80,7 +83,7 @@ label:component("UITextComponent").text = "5"     -- nil for a component it has 
 - `element` gives the first element of that name, depth first through `children` from the root of the layout of the node's `UICanvasComponent`: inline, screen file and code-added ones, not the items of a list or what a table makes. `nil` for no canvas or no such element; the name is found, never interned.
 - An element and its components are object values, one per object (`ScriptElements`). A write tells the canvas what a path write through it does (`OnPropertyWritten("elements")`), so the screen is laid out again.
 - Once it is out of the tree, the canvas detached or its node being removed, each use is `stale_handle`. Whether it is in the tree is looked up again only when `UICanvasLayout::GetEditRevision()` moved, so a removal in code shows once the canvas is told (`Invalidate()`).
-- `style` is a struct that is no value by itself (`label.style` is `not_a_value`), as for any object: its members are named by `bagi.get` / `bagi.set`, and unlike a field of the element such a path allocates at each access.
+- `style` is no value by itself (`not_a_value`): name its members by `bagi.get` / `bagi.set`, a path that allocates at each access.
 
 Tests: `tests/BECore/ScriptElementTest.cpp`.
 
@@ -92,7 +95,7 @@ The file of a script is watched while a component that started it, or failed to,
 - New code replaces each instance at its next update (a paused or edited scene takes it when it plays): `save()` of the old one when the new class has `restore`, its `stop()`, then a new instance with `start()` and `restore(state)`. Without both methods, or when `save` gives `nil`, it restarts. Subscriptions are the new instance's own.
 - An instance that an error stopped is replaced too, and one whose load failed starts: its `save` is tried, its `stop` is not called. A failing `save` or `restore` is an error of the instance, and the old code is still replaced.
 
-**On a web page** nothing watches files. `script_reload` (over the control link, so a web Debug build) or, in the editor page, a Stop and a new Play read them again, from the page's own file system. The browser's console gets each line of an error's stack trace as an error of its own, so a smoke that expects one allows them all.
+**On a web page** nothing watches files: `script_reload` or, in the editor page, a Stop and a new Play read them again.
 
 ## Profiling
 
@@ -101,7 +104,7 @@ The file of a script is watched while a component that started it, or failed to,
 - **Hooks:** each `start`, `update`, `fixedUpdate`, `stop`, `save`, `restore` and event handler is counted per script file (a handler's row is named after the event's type, all the listeners of script events share the row `listen`, all the calls of `node:call` the row `call`): calls, total, longest. A time holds all the call did, a hook it caused included.
 - **Functions:** no sampling thread (the web has none). The VM's interrupt, always installed for the budgets, at each safepoint (call, return, loop back edge) charges the time since the last one to the script function on top, so a function's time is its own and an engine call it made is part of it. Engine time between hooks is charged to nothing.
 - **Zones:** with `BE_PROFILER` each call of a hook is a zone `assets/scripts/x.luau:update`, whether `script_profile` is on or not (`Profiler/CLAUDE.md`).
-- **Cost:** off, a hook and a safepoint each pay a check of the flag. On, every safepoint reads the clock and looks the function up, which inflates tight loops: compare the times with each other, not with a run that had profiling off.
+- **Cost:** on, every safepoint reads the clock, which inflates tight loops: compare times with each other, not with a run that had profiling off.
 
 ## Node values of a script
 
@@ -128,7 +131,6 @@ local c = self:clone("Board/Template", door)   -- a copy of a node of the scene 
 - **Bounded** by `LuauLimits` for the scripts of one scene: the spawned nodes that are in it, each node of a subtree counted, and the calls of one frame (`limit_exceeded`). A node stops counting when anyone takes it out. Spawned nodes that a load of a state dump inserts are not counted, only those that `start` or `restore` spawns.
 - **A node file is read once** per scene (`ScriptSpawner`), and again after a `ConfigChangedEvent` or a `ScenesWillRestoreEvent`.
 - **`stop` must not edit the tree:** `remove`, `spawn` and `clone` while any `stop` hook runs, while a state dump calls `save`, or by an instance that has ended, are `not_callable`.
-- The nodes handed out are the runtime's (`ScriptNodes`), which answers as the `ILuauNodeHost` of its VM; a VM whose instance host has none gives its instances no `node`.
 
 Tests: `tests/BECore/ScriptNodeTest.cpp`, `ScriptSpawnTest.cpp`.
 
@@ -147,7 +149,7 @@ self:on("BackEvent", function(self)        -- a Back no field, window or C++ han
 end)
 ```
 
-- A level means what it does in `audio_set` (`BECore/Audio/CLAUDE.md`). A finite number past 0 to 1 is clamped, not refused as `audio_set` refuses it: a step up from a script must not fail at the end of the slider.
+- A level means what it does in `audio_set`, but a finite number past 0 to 1 is clamped: a step up must not fail at the end of the slider.
 - An unknown level or theme is `not_found`, so a typo is not silent; a wrong kind or a number that is not finite is `bad_arguments`. No name is interned.
 - `takeBack` is true for the first call of a delivery of `BackEvent` and false outside one; the order of Back is in `mobile/CLAUDE.md`.
 - Nothing is saved by a call: a script keeps the player's choice in `bagi.store`. A level or a theme set while the editor plays stays after Stop, as after `audio_set`.
@@ -165,14 +167,14 @@ place.rotation = bagi.turn.mul(step, place.rotation)  -- the turn place.rotation
 place:SetRotationDegrees(45)                          -- the 2D turn; GetRotationDegrees() reads it
 ```
 
-- A written number or `vector` becomes the quaternion in the host (`BECore/Scripting/CLAUDE.md`, "Reads and writes"), so `bagi.set` and a member write agree and no call of the binding looks the type up for a number. A read is always the table.
+- A written number or `vector` becomes the quaternion in the host (`BECore/Scripting/CLAUDE.md`, "Reads and writes"); a read is always the table.
 - `bagi.turn` (`LuauTurnCalls.cpp`) reaches nothing of the engine. A wrong kind or a number that is not finite is `bad_arguments`; `mul` answers a unit quaternion, so a turn composed every frame does not drift.
 
 Tests: `tests/BECore/ScriptTurnTest.cpp`.
 
 ## State as data
 
-What a state dump keeps of a script (`BECore/Dump/CLAUDE.md`, "Run state") is the run state of `ScriptComponent`:
+A state dump keeps the run state of `ScriptComponent` (`BECore/Dump/CLAUDE.md`, "Run state"):
 
 - A running instance: the state of `math.random`, and what `save` gives when the script has `save` and `restore`. The dump puts the generator back after `save`, so every script of a scene writes the same state and a dump takes nothing from the sequence. `save` may not edit the tree then.
 - An instance an error stopped: the error. A load holds the file and leaves it stopped, so a change of the file starts it.

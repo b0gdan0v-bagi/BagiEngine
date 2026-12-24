@@ -18,8 +18,11 @@ namespace BECore {
         ScriptValue ToScriptValue(const ScriptFieldValue& value) {
             return std::visit(
                 [](const auto& held) -> ScriptValue {
-                    if constexpr (std::is_same_v<std::remove_cvref_t<decltype(held)>, String>) {
+                    using T = std::remove_cvref_t<decltype(held)>;
+                    if constexpr (std::is_same_v<T, String>) {
                         return StringView(held.data(), held.size());
+                    } else if constexpr (std::is_same_v<T, Vector<String>>) {
+                        return std::monostate{};
                     } else {
                         return held;
                     }
@@ -49,6 +52,10 @@ namespace BECore {
             return;
         }
         for (const ScriptFieldDecl& field : schema->GetFields()) {
+            // A link and a choice have no member of `self`
+            if (field.type == ScriptFieldType::Node || field.type == ScriptFieldType::Nodes || field.type == ScriptFieldType::Choice) {
+                continue;
+            }
             ScriptFieldValue value = _values.Effective(field);
             const auto applied = eastl::find_if(_applied.begin(), _applied.end(), [&field](const AppliedField& entry) { return entry.name == field.name; });
             if (applied != _applied.end() && SameValue(applied->value, value)) {
