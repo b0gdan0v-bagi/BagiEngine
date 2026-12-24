@@ -530,7 +530,7 @@ namespace BECore {
         return _bounds[block].Get(lane);
     }
 
-    ShadowCascades Renderer3D::FitCascades(const Scene3D& scene, float aspect, float windFactor) {
+    ShadowCascades Renderer3D::FitCascades(const Scene3D& scene, float aspect, const InstanceSetDraws::View& setView) {
         _casterBounds.clear();
         for (size_t i = 0; i < scene.instances.size(); ++i) {
             // An instance without a mesh casts nothing; the fit would take it for a caster whose place is unknown
@@ -538,7 +538,7 @@ namespace BECore {
                 _casterBounds.push_back(MeasuredBounds(i));
             }
         }
-        InstanceSetDraws::AppendCasterBounds({scene.instanceSets.data(), scene.instanceSets.size()}, scene.camera.position, windFactor, _casterBounds);
+        InstanceSetDraws::AppendCasterBounds({scene.instanceSets.data(), scene.instanceSets.size()}, setView, _casterBounds);
         return FitShadowCascades(scene.camera, aspect, scene.light.direction, *scene.light.shadow, {_casterBounds.data(), _casterBounds.size()});
     }
 
@@ -963,8 +963,9 @@ namespace BECore {
             MeasureBounds(scene);
         }
         const WindConstants wind = MakeWindConstants(scene.wind);
-        const float windFactor = MaxWindFactor(wind);
-        _cascades = cascaded ? FitCascades(scene, width / height, windFactor) : ShadowCascades{};
+        InstanceSetDraws::View setView{
+            .cameraPosition = scene.camera.position, .tanHalfFovY = std::tan(scene.camera.fovYRadians * 0.5f), .shadow = shadow.has_value(), .windFactor = MaxWindFactor(wind)};
+        _cascades = cascaded ? FitCascades(scene, width / height, setView) : ShadowCascades{};
         CulledCounts culled;
         Span<const uint8_t> visibility;
         if (_cullingEnabled && hasMeshes) {
@@ -982,7 +983,6 @@ namespace BECore {
         }
         _batches.Build({scene.instances.data(), scene.instances.size()}, visibility, {_objectLights.data(), _objectLights.size()});
         Array<Frustum, kMaxShadowCascades> lightFrustums{};
-        InstanceSetDraws::View setView{.cameraPosition = scene.camera.position, .shadow = shadow.has_value(), .windFactor = windFactor};
         if (_cullingEnabled && hasSets) {
             setView.camera = Frustum::FromViewProjection(ViewProjection(scene.camera, width / height));
             setView.light = {lightFrustums.data(), LightFrustums(scene, lightFrustums)};

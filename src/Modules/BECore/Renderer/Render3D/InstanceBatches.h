@@ -34,6 +34,8 @@ namespace BECore {
         bool cutout = false;
         /// The wind bends it, so its shadow takes a depth shader of the wind; said of the binding of an instance set alone (InstanceSetDraws)
         bool sways = false;
+        /// Each instance keeps its pixels by its distance (InstanceSet::fade), in both passes; said as `sways` is
+        bool fades = false;
     };
 
     /**
@@ -83,6 +85,13 @@ namespace BECore {
          * @param phase the plant's own turn of the sway, 0 to 1
          */
         static void Bend(InstanceData& data, float bend, const Vec3& root, float phase);
+        /**
+         * @brief Names in @p data of a static mesh what a set that fades reads of each copy (InstanceSet::fade); it takes no local light then
+         *
+         * @param root the foot of the copy in the world, the same for every level and mesh of it: its distance is taken from there
+         * @param size what the distances of the level borders are times for this copy; not above 0 or not finite is 1
+         */
+        static void Fade(InstanceData& data, const Vec3& root, float size);
 
         /// In draw order; both lists of draws are runs of this one array
         [[nodiscard]] Span<const InstanceData> Instances() const {

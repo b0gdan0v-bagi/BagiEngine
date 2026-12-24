@@ -16,10 +16,34 @@ namespace BECore {
             return (nearest - from).LengthSquared() <= distance * distance;
         }
 
-        /// Whether the wind moves what the set of @p binding draws: it does not reach a shader of a material's own
-        bool Sways(const InstanceSet& set, const InstanceBatch& binding, float windFactor) {
-            const bool ownShader = binding.material != nullptr && !binding.material->GetShader().Empty();
-            return windFactor > 0.0f && !ownShader && std::any_of(set.groups.begin(), set.groups.end(), [](const InstanceGroup& group) { return group.sway > 0.0f; });
+        /// Whether a shader of the material's own draws @p set: neither the wind nor a fade reaches it
+        bool HasOwnShader(const InstanceSet& set) {
+            return set.material.asset != nullptr && !set.material.asset->GetShader().Empty();
+        }
+
+        bool Sways(const InstanceSet& set, float windFactor) {
+            return windFactor > 0.0f && !HasOwnShader(set) && std::any_of(set.groups.begin(), set.groups.end(), [](const InstanceGroup& group) { return group.sway > 0.0f; });
+        }
+
+        /// The borders @p set fades by, none for a set whose every copy is drawn
+        Optional<LodFadeBorders> BordersOf(const InstanceSet& set, float tanHalfFovY) {
+            if (!set.fade || HasOwnShader(set)) {
+                return std::nullopt;
+            }
+            return MakeLodFadeBorders(*set.fade, tanHalfFovY);
+        }
+
+        /// Whether a copy of @p group, seen from @p from, may keep a pixel by @p borders. The roots of the copies are in its box as it is, not
+        /// in the swayed one
+        bool IsInRange(const InstanceGroup& group, const Vec3& from, const Optional<LodFadeBorders>& borders) {
+            if (!borders) {
+                return true;
+            }
+            const Aabb& box = group.bounds;
+            const Vec3 nearest{std::clamp(from.x, box.min.x, box.max.x), std::clamp(from.y, box.min.y, box.max.y), std::clamp(from.z, box.min.z, box.max.z)};
+            const Vec3 farthest{from.x - box.min.x > box.max.x - from.x ? box.min.x : box.max.x, from.y - box.min.y > box.max.y - from.y ? box.min.y : box.max.y,
+                                from.z - box.min.z > box.max.z - from.z ? box.min.z : box.max.z};
+            return CanLodFadeDraw(*borders, (nearest - from).Length(), (farthest - from).Length(), group.minSize, group.maxSize);
         }
 
     }  // namespace
@@ -40,14 +64,15 @@ namespace BECore {
         return {group.bounds.min - wider, group.bounds.max + wider};
     }
 
-    void InstanceSetDraws::AppendCasterBounds(Span<const InstanceSet> sets, const Vec3& cameraPosition, float windFactor, Vector<Optional<Aabb>>& casters) {
+    void InstanceSetDraws::AppendCasterBounds(Span<const InstanceSet> sets, const View& view, Vector<Optional<Aabb>>& casters) {
         for (const InstanceSet& set : sets) {
             if (!IsDrawable(set)) {
                 continue;
             }
+            const Optional<LodFadeBorders> borders = BordersOf(set, view.tanHalfFovY);
             for (const InstanceGroup& group : set.groups) {
-                const Aabb bounds = SwayedBounds(group, windFactor);
-                if (DrawnCount(group, set.density) != 0 && IsWithin(bounds, cameraPosition, set.shadowDistance)) {
+                const Aabb bounds = SwayedBounds(group, view.windFactor);
+                if (DrawnCount(group, set.density) != 0 && IsInRange(group, view.cameraPosition, borders) && IsWithin(bounds, view.cameraPosition, set.shadowDistance)) {
                     casters.push_back(bounds);
                 }
             }
@@ -73,14 +98,18 @@ namespace BECore {
                 continue;
             }
             InstanceBatch binding = InstanceBatches::BindingOf(*set.mesh, set.material);
-            binding.sways = Sways(set, binding, view.windFactor);
+            binding.sways = Sways(set, view.windFactor);
+            const Optional<LodFadeBorders> borders = BordersOf(set, view.tanHalfFovY);
+            binding.fades = borders.has_value();
+            // The fade is in the surface shaders alone
+            binding.surface = binding.surface || binding.fades;
             _bindings.push_back(binding);
             for (const InstanceGroup& group : set.groups) {
                 const uint32_t count = DrawnCount(group, set.density);
-                if (count == 0) {
+                if (count == 0 || !IsInRange(group, view.cameraPosition, borders)) {
                     continue;
                 }
-                const InstanceSetDraw draw{i, group.first, count};
+                const InstanceSetDraw draw{i, group.first, count, borders.value_or(LodFadeBorders{})};
                 const Aabb bounds = SwayedBounds(group, view.windFactor);
                 if (!view.camera || view.camera->Intersects(bounds)) {
                     _lit.push_back(draw);

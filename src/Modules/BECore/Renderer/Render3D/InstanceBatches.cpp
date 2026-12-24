@@ -106,6 +106,13 @@ namespace BECore {
         data.params.w = 0.0f;
     }
 
+    void InstanceBatches::Fade(InstanceData& data, const Vec3& root, float size) {
+        // `lights.w` stays: Bend() has the turn of the sway there
+        data.lights = Vec4(root, data.lights.w);
+        data.params.x = size > 0.0f && std::isfinite(size) ? size : 1.0f;
+        data.params.w = 0.0f;
+    }
+
     bool InstanceBatches::HasSameKeys(Span<const MeshInstance> instances) const {
         if (_keys.size() != instances.size()) {
             return false;

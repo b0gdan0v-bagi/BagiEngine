@@ -289,6 +289,22 @@ namespace BECore::Tests {
         EXPECT_EQ(ShaderOf(f.device->draws[1]), "R3dWaterShadowed");
     }
 
+    TEST(Renderer3DMaterialTest, ASetOfAMaterialsOwnShaderIsDrawnWholeWhateverItsFadeSays) {
+        MaterialFixture f;
+        const Material water = f.SurfaceOf(MakeMaterial(kWater));
+        const InstanceData data = InstanceBatches::MakeData(MeshInstance{f.cube.Get(), water, Mat4::Identity()});
+        const IntrusivePtr<IGpuBuffer> buffer = f.device->CreateBuffer({BufferUsage::Vertex, sizeof(data), {}}, {reinterpret_cast<const std::byte*>(&data), sizeof(data)});
+        const InstanceGroup group{.bounds = Aabb{Vec3{-0.5f, -0.5f, -0.5f}, Vec3{0.5f, 0.5f, 0.5f}}, .count = 1};
+        InstanceSet set{f.cube.Get(), water, buffer.Get(), {&group, 1}};
+        // A draw distance that ends before the group
+        set.fade = LodFade{.drawDistance = 0.5f};
+        f.scene.instanceSets.push_back(std::move(set));
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        EXPECT_EQ(ShaderOf(f.device->draws[0]), kWater);
+    }
+
     TEST(Renderer3DMaterialTest, AShadowedMemberWithoutTheCascadesGivesWayToTheUnshadowedOneWhileTheLightHasThem) {
         MaterialFixture f;
         f.Add(f.SurfaceOf(MakeMaterial(kWater)));

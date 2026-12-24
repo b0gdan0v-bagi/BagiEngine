@@ -192,7 +192,7 @@ namespace BECore {
         /// The box MeasureBounds() found for instance @p index, the WorldBounds() of it
         [[nodiscard]] Optional<Aabb> MeasuredBounds(size_t index) const;
         /// The cascades of the shadow of @p scene, which has them, for a target of @p aspect. After MeasureBounds()
-        ShadowCascades FitCascades(const Scene3D& scene, float aspect, float windFactor);
+        ShadowCascades FitCascades(const Scene3D& scene, float aspect, const InstanceSetDraws::View& setView);
         /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect. After MeasureBounds() and with
         /// _cascades of this scene
         CulledCounts Cull(const Scene3D& scene, float aspect);
