@@ -77,7 +77,7 @@ namespace BECore::Tests {
         constexpr Array<StringView, 2> kWithoutShippedFile = {"AppsConfig", "TextureLibrary"};
 
         /// The descriptors of the engine's `config/shaders`: one per `ShaderIds` name, the two of the SDL GPU module and those of the stock sprite materials
-        constexpr Array<StringView, 32> kShippedShaders = {"Draw2D",
+        constexpr Array<StringView, 33> kShippedShaders = {"Draw2D",
                                                            "Lit3D",
                                                            "Lit3DShadowed",
                                                            "ShadowDepth3D",
@@ -85,6 +85,7 @@ namespace BECore::Tests {
                                                            "Lit3DShadowedInstanced",
                                                            "ShadowDepth3DInstanced",
                                                            "ShadowDepth3DCutoutInstanced",
+                                                           "ShadowDepth3DWindInstanced",
                                                            "Lit3DSurfaceInstanced",
                                                            "Lit3DSurfaceShadowedInstanced",
                                                            "Lit3DSkinned",

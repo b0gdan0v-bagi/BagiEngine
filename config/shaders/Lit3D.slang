@@ -7,6 +7,7 @@
 // With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh), and the surface is shaded with the
 // metallic-roughness model of Pbr.slangh, whose factors come per instance, and the ambient is the environment of Environment.slangh when the
 // frame has one (else the flat ambient colour) and the fog of the frame is applied last; without INSTANCED the light is Lambert's alone.
+// With INSTANCED and without SKINNED the wind of the frame bends the instances that carry a bend (Wind.slangh).
 
 #include "ShaderBindings.slangh"
 #if defined(SHADOWED) || defined(INSTANCED)
@@ -16,6 +17,9 @@
 #include "Pbr.slangh"
 #include "Environment.slangh"
 #include "LocalLights.slangh"
+#ifndef SKINNED
+#include "Wind.slangh"
+#endif
 #endif
 
 // FrameConstants and DrawConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
@@ -34,7 +38,7 @@ struct DrawConstants {
 #endif
 
 // The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants, the
-// camera, the environment, the fog and the shadow's cascades last
+// camera, the environment, the fog, the shadow's cascades and the wind last
 struct FrameBlock {
     FrameConstants lit;
 #if defined(SHADOWED) || defined(INSTANCED)
@@ -49,6 +53,8 @@ struct FrameBlock {
     float4 fogColor;        // rgb: linear; w: the density, 0 for no fog
     float4 fogParams;       // x: the height falloff, y: the base height, z: the start distance
     float4 cascades[kMaxShadowCascades];  // x: the scale, yz: the offset, w: the bias of each
+    float4 wind;                          // xy: the direction in the XZ plane, z: the strength, w: the gusts
+    float4 windPhase;                     // x: the turn of the gusts, y: that of the sway, z: gusts to a metre
 #endif
 };
 
@@ -115,8 +121,9 @@ struct VertexInput {
     [[vk::location(11)]] float4 weights : BLENDWEIGHT;
 #endif
 #ifdef INSTANCED
-    [[vk::location(12)]] float4 lights : TEXCOORD8;  // the indices of its local lights, two to a float
-    [[vk::location(13)]] float4 pbr : TEXCOORD9;       // x: metallic, y: roughness, z: the occlusion strength
+    // The indices of its local lights, two to a float; of an instance that bends, its root and in w its turn of the sway
+    [[vk::location(12)]] float4 lights : TEXCOORD8;
+    [[vk::location(13)]] float4 pbr : TEXCOORD9;  // x: metallic, y: roughness, z: the occlusion strength, w: the bend, 0 for a rigid one
     [[vk::location(14)]] float4 emissive : TEXCOORD10;  // xyz: linear; w: the translucency
 #endif
 };
@@ -157,7 +164,13 @@ VertexOutput vsMain(VertexInput input) {
     Skin(input, position, normal);
 #endif
 #ifdef INSTANCED
-    const float4 world = input.model0 * position.x + input.model1 * position.y + input.model2 * position.z + input.model3;
+    float4 world = input.model0 * position.x + input.model1 * position.y + input.model2 * position.z + input.model3;
+#ifndef SKINNED
+    // The normal is not turned with the point
+    if (input.pbr.w > 0.0) {
+        world.xz += WindOffset(frame.wind, frame.windPhase, input.lights, input.pbr.w, world.y);
+    }
+#endif
 #else
     const float4 world = mul(draw.model, float4(position, 1.0));
 #endif

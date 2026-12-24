@@ -97,6 +97,15 @@ namespace BECore {
         return DataOf(instance, ColorToLinear(instance.material.tint), 0, {});
     }
 
+    void InstanceBatches::Bend(InstanceData& data, float bend, const Vec3& root, float phase) {
+        if (!(bend > 0.0f) || !std::isfinite(bend)) {
+            return;
+        }
+        data.pbr.w = bend;
+        data.lights = Vec4(root, phase);
+        data.params.w = 0.0f;
+    }
+
     bool InstanceBatches::HasSameKeys(Span<const MeshInstance> instances) const {
         if (_keys.size() != instances.size()) {
             return false;

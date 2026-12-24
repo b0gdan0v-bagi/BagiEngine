@@ -221,6 +221,7 @@ namespace BECore::Tests {
             const std::expected<IntrusivePtr<IGpuPipeline>, String> shadowed = resources.CreatePipeline(Renderer3D::MakeInstancedShadowedLitPipelineDesc());
             EXPECT_TRUE(shadowed.has_value()) << shadowed.error().c_str();
             ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedShadowDepthPipelineDesc());
+            ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedWindShadowDepthPipelineDesc());
         });
     }
 

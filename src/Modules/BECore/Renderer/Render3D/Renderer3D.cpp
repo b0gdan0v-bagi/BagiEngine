@@ -39,6 +39,8 @@ namespace BECore {
         constexpr size_t kSkinnedDoubleSidedShadowVariant = 3;
         constexpr size_t kCutoutShadowVariant = 4;
         constexpr size_t kCutoutDoubleSidedShadowVariant = 5;
+        constexpr size_t kWindShadowVariant = 6;
+        constexpr size_t kWindDoubleSidedShadowVariant = 7;
         constexpr Array<Vec2, 4> kBillboardCorners{Vec2{-0.5f, -0.5f}, Vec2{0.5f, -0.5f}, Vec2{0.5f, 0.5f}, Vec2{-0.5f, 0.5f}};
         constexpr Array<uint16_t, 6> kBillboardIndices{0, 1, 2, 0, 2, 3};
         constexpr uint8_t kWhiteByte = 255;
@@ -175,8 +177,12 @@ namespace BECore {
             if (draw.skinned) {
                 return draw.doubleSided ? kSkinnedDoubleSidedShadowVariant : kSkinnedShadowVariant;
             }
+            // The depth shader of the cut-out casters bends them too
             if (draw.cutout) {
                 return draw.doubleSided ? kCutoutDoubleSidedShadowVariant : kCutoutShadowVariant;
+            }
+            if (draw.sways) {
+                return draw.doubleSided ? kWindDoubleSidedShadowVariant : kWindShadowVariant;
             }
             return draw.doubleSided ? kDoubleSidedShadowVariant : kPlainShadowVariant;
         }
@@ -319,7 +325,15 @@ namespace BECore {
     }
 
     PipelineDesc Renderer3D::MakeInstancedCutoutShadowDepthPipelineDesc() {
-        return MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DCutoutInstanced);
+        PipelineDesc desc = MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DCutoutInstanced);
+        desc.frameConstantsSize = sizeof(ShadowPassWindConstants);
+        return desc;
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedWindShadowDepthPipelineDesc() {
+        PipelineDesc desc = MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DWindInstanced);
+        desc.frameConstantsSize = sizeof(ShadowPassWindConstants);
+        return desc;
     }
 
     PipelineDesc Renderer3D::MakeInstancedSurfaceLitPipelineDesc() {
@@ -516,7 +530,7 @@ namespace BECore {
         return _bounds[block].Get(lane);
     }
 
-    ShadowCascades Renderer3D::FitCascades(const Scene3D& scene, float aspect) {
+    ShadowCascades Renderer3D::FitCascades(const Scene3D& scene, float aspect, float windFactor) {
         _casterBounds.clear();
         for (size_t i = 0; i < scene.instances.size(); ++i) {
             // An instance without a mesh casts nothing; the fit would take it for a caster whose place is unknown
@@ -524,7 +538,7 @@ namespace BECore {
                 _casterBounds.push_back(MeasuredBounds(i));
             }
         }
-        InstanceSetDraws::AppendCasterBounds({scene.instanceSets.data(), scene.instanceSets.size()}, scene.camera.position, _casterBounds);
+        InstanceSetDraws::AppendCasterBounds({scene.instanceSets.data(), scene.instanceSets.size()}, scene.camera.position, windFactor, _casterBounds);
         return FitShadowCascades(scene.camera, aspect, scene.light.direction, *scene.light.shadow, {_casterBounds.data(), _casterBounds.size()});
     }
 
@@ -760,8 +774,10 @@ namespace BECore {
         PipelineDesc desc;
         if (draw.skinned) {
             desc = MakeSkinnedShadowDepthPipelineDesc();
+        } else if (draw.cutout) {
+            desc = MakeInstancedCutoutShadowDepthPipelineDesc();
         } else {
-            desc = draw.cutout ? MakeInstancedCutoutShadowDepthPipelineDesc() : MakeInstancedShadowDepthPipelineDesc();
+            desc = draw.sways ? MakeInstancedWindShadowDepthPipelineDesc() : MakeInstancedShadowDepthPipelineDesc();
         }
         if (draw.doubleSided) {
             desc.cullMode = CullMode::None;
@@ -843,14 +859,15 @@ namespace BECore {
     }
 
     void Renderer3D::DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Mat4& lightViewProjection,
-                                   uint32_t resolution) {
+                                   const WindConstants& wind, uint32_t resolution) {
         PassDesc pass;
         pass.colorAttachment = false;
         pass.depth = PassDepth{_shadowMap.Get(), PassLoadOp::Clear, 1.0f};
         pass.debugName = ShaderIds::shadowDepth3D;
         device.BeginPass(pass);
         const auto drawCasters = [&](const Mat4& viewProjection) {
-            const ShadowPassConstants frame{viewProjection};
+            // A pipeline without the wind reads the matrix at the front alone
+            const ShadowPassWindConstants frame{viewProjection, wind.wind, wind.windPhase};
             PassPipeline pipeline(device, BytesOf(frame));
             const auto bind = [this, &device, &pipeline](const InstanceBatch& draw) {
                 pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]);
@@ -945,7 +962,9 @@ namespace BECore {
         if (_cullingEnabled || cascaded) {
             MeasureBounds(scene);
         }
-        _cascades = cascaded ? FitCascades(scene, width / height) : ShadowCascades{};
+        const WindConstants wind = MakeWindConstants(scene.wind);
+        const float windFactor = MaxWindFactor(wind);
+        _cascades = cascaded ? FitCascades(scene, width / height, windFactor) : ShadowCascades{};
         CulledCounts culled;
         Span<const uint8_t> visibility;
         if (_cullingEnabled && hasMeshes) {
@@ -963,7 +982,7 @@ namespace BECore {
         }
         _batches.Build({scene.instances.data(), scene.instances.size()}, visibility, {_objectLights.data(), _objectLights.size()});
         Array<Frustum, kMaxShadowCascades> lightFrustums{};
-        InstanceSetDraws::View setView{.cameraPosition = scene.camera.position, .shadow = shadow.has_value()};
+        InstanceSetDraws::View setView{.cameraPosition = scene.camera.position, .shadow = shadow.has_value(), .windFactor = windFactor};
         if (_cullingEnabled && hasSets) {
             setView.camera = Frustum::FromViewProjection(ViewProjection(scene.camera, width / height));
             setView.light = {lightFrustums.data(), LightFrustums(scene, lightFrustums)};
@@ -1018,6 +1037,8 @@ namespace BECore {
         ShadowedFrameConstants& shadowed = frame.shadowed;
         shadowed.lit = MakeFrameConstants(scene, width / height);
         frame.cameraPosition = Vec4(scene.camera.position, 1.0f);
+        frame.wind = wind.wind;
+        frame.windPhase = wind.windPhase;
         const Environment3D* const environment = FindUsableEnvironment(scene);
         FillEnvironmentConstants(environment, scene.fog, frame);
         ITexture& environmentTexture = environment != nullptr ? *environment->specular : *_white;
@@ -1031,7 +1052,7 @@ namespace BECore {
                 shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
                 shadowed.shadowParams = Vec4(texel, shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
             }
-            DrawShadowMap(gpu, instances, joints, sets, shadowed.lightViewProjection, shadow->resolution);
+            DrawShadowMap(gpu, instances, joints, sets, shadowed.lightViewProjection, wind, shadow->resolution);
         }
 
         PassDesc pass = base;

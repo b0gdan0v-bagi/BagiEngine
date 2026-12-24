@@ -11,4 +11,12 @@ namespace BECore::Tests {
         ForEachSdlGpuBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuVegetation::ExpectALeafToPassTheSunThrough(backend); });
     }
 
+    TEST(SdlGpuVegetationPixelTest, TheWindBendsAPostAndItsShadowFromItsRoot) {
+        ForEachSdlGpuBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuVegetation::ExpectTheWindToBendAPostAndItsShadow(backend); });
+    }
+
+    TEST(SdlGpuVegetationPixelTest, TwoCopiesSwayEachByItsOwnPhase) {
+        ForEachSdlGpuBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuVegetation::ExpectTwoPhasesToLeanUnalike(backend); });
+    }
+
 }  // namespace BECore::Tests

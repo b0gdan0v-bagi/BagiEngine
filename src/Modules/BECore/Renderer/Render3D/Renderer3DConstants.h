@@ -36,6 +36,13 @@ namespace BECore {
         Mat4 lightViewProjection;  ///< projection * view of the light
     };
 
+    /// ConstantsSlot::Frame of the depth-only pipelines that bend their casters (`ShadowDepth3DWindInstanced`, `ShadowDepth3DCutoutInstanced`)
+    struct ShadowPassWindConstants {
+        Mat4 lightViewProjection;  ///< as in ShadowPassConstants, which these begin with
+        Vec4 wind;                 ///< WindConstants::wind
+        Vec4 windPhase;            ///< WindConstants::windPhase
+    };
+
     /// ConstantsSlot::Frame of the shadowed lit pipeline (the shader `Lit3DShadowed`); its Draw block is DrawConstants
     struct ShadowedFrameConstants {
         FrameConstants lit;
@@ -120,6 +127,9 @@ namespace BECore {
     /// the others leave `params` y and z alone (but for `ShadowDepth3DCutoutInstanced`, which cuts by z), and its x the skinned shaders
     /// (`Lit3DSkinned`, `Lit3DSkinnedShadowed`, `ShadowDepth3DSkinned`) alone. The defaults change nothing of the mesh and give it no local light, and are those of `Material`:
     /// a matte surface that emits nothing.
+    ///
+    /// An instance that bends in the wind (`pbr.w` above 0, InstanceBatches::Bend()) keeps its root in `lights` and takes no local light
+    /// (`params.w` 0). Only the instanced shaders of static meshes and their depth shaders of the wind read the bend.
     struct InstanceData {
         Mat4 model;                           ///< model to world
         Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};    ///< linear rgb and the alpha as 0 to 1
@@ -127,8 +137,9 @@ namespace BECore {
         /// x: the first joint matrix of the instance in the storage block, a whole number; y: the scale of the normal map; z: the alpha below
         /// which a pixel is dropped, 0 for none; w: how many local lights `lights` names
         Vec4 params{};
-        Vec4 lights{};  ///< ObjectLights::indices
-        /// x: metallic, y: roughness, both 0 to 1; z: the occlusion strength; w is not read
+        /// ObjectLights::indices; of an instance that bends, xyz: its root in the world, w: its turn of the sway, 0 to 1
+        Vec4 lights{};
+        /// x: metallic, y: roughness, both 0 to 1; z: the occlusion strength; w: the bend per metre, 0 for a rigid instance (WindOffset())
         Vec4 pbr{0.0f, 1.0f, 1.0f, 0.0f};
         /// xyz: linear light added to the surface, may exceed 1; w: the share of the sun that passes through it, 0 to 1, read by the surface shaders
         Vec4 emissive{};
@@ -277,10 +288,11 @@ namespace BECore {
     }
 
     /// ConstantsSlot::Frame of the instanced lit pipelines: what the pass shares, the shadow's part not read without one, the picture's local
-    /// lights, the camera, behind it the environment and the fog, and last the shadow's cascades. A surface shader may declare the front of it alone, FrameConstants or
+    /// lights, the camera, behind it the environment and the fog, then the shadow's cascades and last the wind. A surface shader may declare the front of it alone, FrameConstants or
     /// in a shadowed member ShadowedFrameConstants, and then draws without local lights; one that declares only the part before the camera
     /// (`kLitFrameBytesWithoutCamera`) draws without the camera, and one that stops after it (`kLitFrameBytesWithoutEnvironment`) without the
-    /// environment and the fog. One that stops before the cascades (`kLitFrameBytesWithoutCascades`) cannot read a shadow that has them
+    /// environment and the fog. One that stops before the cascades (`kLitFrameBytesWithoutCascades`) cannot read a shadow that has them; one
+    /// that stops before the wind (`kLitFrameBytesWithoutWind`) reads them
     struct LitFrameConstants {
         ShadowedFrameConstants shadowed;
         Array<LocalLightData, kMaxLocalLights> localLights{};
@@ -295,6 +307,8 @@ namespace BECore {
         Vec4 fogParams{};  ///< x: the height falloff, y: the base height, z: the start distance; w is not read
         /// ShadowCascades::sampling, the first `shadowed.shadowParams.z` of which are meant
         Array<Vec4, kMaxShadowCascades> cascades{};
+        Vec4 wind{};       ///< WindConstants::wind, all zero without wind
+        Vec4 windPhase{};  ///< WindConstants::windPhase
     };
     /// The size of LitFrameConstants before `cameraPosition`, which the front of the block still has
     constexpr uint32_t kLitFrameBytesWithoutCamera = static_cast<uint32_t>(offsetof(LitFrameConstants, cameraPosition));
@@ -302,14 +316,20 @@ namespace BECore {
     constexpr uint32_t kLitFrameBytesWithoutEnvironment = static_cast<uint32_t>(offsetof(LitFrameConstants, irradiance));
     /// The size of LitFrameConstants before `cascades`
     constexpr uint32_t kLitFrameBytesWithoutCascades = static_cast<uint32_t>(offsetof(LitFrameConstants, cascades));
-    static_assert(sizeof(LitFrameConstants) == 2000 && kLitFrameBytesWithoutCascades == 1936 && kLitFrameBytesWithoutCamera == 1728 && kLitFrameBytesWithoutEnvironment == 1744 &&
-                      offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants) && offsetof(LitFrameConstants, environment) == 1744 + kShCoefficients * sizeof(Vec4) &&
+    /// The size of LitFrameConstants before `wind`
+    constexpr uint32_t kLitFrameBytesWithoutWind = static_cast<uint32_t>(offsetof(LitFrameConstants, wind));
+    static_assert(sizeof(LitFrameConstants) == 2032 && kLitFrameBytesWithoutWind == 2000 && kLitFrameBytesWithoutCascades == 1936 && kLitFrameBytesWithoutCamera == 1728 &&
+                      kLitFrameBytesWithoutEnvironment == 1744 && offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants) &&
+                      offsetof(LitFrameConstants, environment) == 1744 + kShCoefficients * sizeof(Vec4) &&
                       offsetof(LitFrameConstants, fogColor) == offsetof(LitFrameConstants, environment) + sizeof(Vec4) && offsetof(LitFrameConstants, fogParams) == 1920,
                   "the layout of the lit shaders' constants");
     static_assert(sizeof(LitFrameConstants) % kConstantsAlignment == 0 && sizeof(LitFrameConstants) <= kMaxFrameConstantsBytes, "a Frame block fits its slot");
     static_assert(std::is_standard_layout_v<LitFrameConstants> && std::is_trivially_copyable_v<LitFrameConstants>, "the bytes are copied to the device");
 
     static_assert(sizeof(ShadowPassConstants) == 64 && sizeof(ShadowedFrameConstants) == 192, "the layout of the shadow shaders' constants");
+    static_assert(sizeof(ShadowPassWindConstants) == 96 && offsetof(ShadowPassWindConstants, wind) == sizeof(ShadowPassConstants) && sizeof(ShadowPassWindConstants) % kConstantsAlignment == 0 &&
+                      sizeof(ShadowPassWindConstants) <= kMaxFrameConstantsBytes && std::is_trivially_copyable_v<ShadowPassWindConstants>,
+                  "the depth shaders of the wind read it behind the light's matrix");
     static_assert(sizeof(ShadowPassConstants) % kConstantsAlignment == 0 && sizeof(ShadowedFrameConstants) % kConstantsAlignment == 0, "a constant block is a multiple of kConstantsAlignment");
     static_assert(sizeof(ShadowPassConstants) <= kMaxFrameConstantsBytes && sizeof(ShadowedFrameConstants) <= kMaxFrameConstantsBytes, "a Frame block fits its slot");
     static_assert(std::is_trivially_copyable_v<ShadowPassConstants> && std::is_trivially_copyable_v<ShadowedFrameConstants>, "the bytes are copied to the device");

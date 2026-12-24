@@ -32,6 +32,8 @@ namespace BECore {
         /// The shadow is cut out by `texture`, as the surface is by its alpha cutoff; false for a skinned mesh and a material with a shader of
         /// its own, which cast solid
         bool cutout = false;
+        /// The wind bends it, so its shadow takes a depth shader of the wind; said of the binding of an instance set alone (InstanceSetDraws)
+        bool sways = false;
     };
 
     /**
@@ -70,6 +72,17 @@ namespace BECore {
         /// The InstanceData a build writes for @p instance when it takes no local light and its mesh no pose: for a caller that keeps instances in
         /// a buffer of its own (InstanceSet)
         [[nodiscard]] static InstanceData MakeData(const MeshInstance& instance);
+        /**
+         * @brief Gives @p data of a static mesh a bend, so that the wind of the scene moves it; it takes no local light then
+         *
+         * A point at the height `h` above @p root moves as `bend * h * h` times the wind (WindOffset()). Whoever keeps the data in an
+         * InstanceSet names the reach in InstanceGroup::sway. A @p bend not above 0 or not finite leaves @p data as it is
+         *
+         * @param bend per metre
+         * @param root the foot of the plant in the world, the same for every mesh of it
+         * @param phase the plant's own turn of the sway, 0 to 1
+         */
+        static void Bend(InstanceData& data, float bend, const Vec3& root, float phase);
 
         /// In draw order; both lists of draws are runs of this one array
         [[nodiscard]] Span<const InstanceData> Instances() const {

@@ -1,5 +1,6 @@
 #include "InstanceSetDraws.h"
 
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <cmath>
 
 namespace BECore {
@@ -15,6 +16,12 @@ namespace BECore {
             return (nearest - from).LengthSquared() <= distance * distance;
         }
 
+        /// Whether the wind moves what the set of @p binding draws: it does not reach a shader of a material's own
+        bool Sways(const InstanceSet& set, const InstanceBatch& binding, float windFactor) {
+            const bool ownShader = binding.material != nullptr && !binding.material->GetShader().Empty();
+            return windFactor > 0.0f && !ownShader && std::any_of(set.groups.begin(), set.groups.end(), [](const InstanceGroup& group) { return group.sway > 0.0f; });
+        }
+
     }  // namespace
 
     bool InstanceSetDraws::IsDrawable(const InstanceSet& set) {
@@ -27,14 +34,21 @@ namespace BECore {
         return static_cast<uint32_t>(std::clamp(count, 0.0, static_cast<double>(group.count)));
     }
 
-    void InstanceSetDraws::AppendCasterBounds(Span<const InstanceSet> sets, const Vec3& cameraPosition, Vector<Optional<Aabb>>& casters) {
+    Aabb InstanceSetDraws::SwayedBounds(const InstanceGroup& group, float windFactor) {
+        const float reach = group.sway > 0.0f ? group.sway * windFactor : 0.0f;
+        const Vec3 wider{reach, 0.0f, reach};
+        return {group.bounds.min - wider, group.bounds.max + wider};
+    }
+
+    void InstanceSetDraws::AppendCasterBounds(Span<const InstanceSet> sets, const Vec3& cameraPosition, float windFactor, Vector<Optional<Aabb>>& casters) {
         for (const InstanceSet& set : sets) {
             if (!IsDrawable(set)) {
                 continue;
             }
             for (const InstanceGroup& group : set.groups) {
-                if (DrawnCount(group, set.density) != 0 && IsWithin(group.bounds, cameraPosition, set.shadowDistance)) {
-                    casters.push_back(group.bounds);
+                const Aabb bounds = SwayedBounds(group, windFactor);
+                if (DrawnCount(group, set.density) != 0 && IsWithin(bounds, cameraPosition, set.shadowDistance)) {
+                    casters.push_back(bounds);
                 }
             }
         }
@@ -58,14 +72,17 @@ namespace BECore {
                 _bindings.push_back({});
                 continue;
             }
-            _bindings.push_back(InstanceBatches::BindingOf(*set.mesh, set.material));
+            InstanceBatch binding = InstanceBatches::BindingOf(*set.mesh, set.material);
+            binding.sways = Sways(set, binding, view.windFactor);
+            _bindings.push_back(binding);
             for (const InstanceGroup& group : set.groups) {
                 const uint32_t count = DrawnCount(group, set.density);
                 if (count == 0) {
                     continue;
                 }
                 const InstanceSetDraw draw{i, group.first, count};
-                if (!view.camera || view.camera->Intersects(group.bounds)) {
+                const Aabb bounds = SwayedBounds(group, view.windFactor);
+                if (!view.camera || view.camera->Intersects(bounds)) {
                     _lit.push_back(draw);
                     _drawn += count;
                 } else {
@@ -74,7 +91,7 @@ namespace BECore {
                 if (!view.shadow) {
                     continue;
                 }
-                if (IsWithin(group.bounds, view.cameraPosition, set.shadowDistance) && isInLight(group.bounds)) {
+                if (IsWithin(bounds, view.cameraPosition, set.shadowDistance) && isInLight(bounds)) {
                     _shadow.push_back(draw);
                 } else {
                     _culledShadow += count;
