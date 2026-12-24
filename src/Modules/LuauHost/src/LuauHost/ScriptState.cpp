@@ -10,6 +10,7 @@
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlNode.h>
+#include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scripting/ScriptHost.h>
@@ -559,6 +560,9 @@ namespace BECore {
         /// The params of one call
         struct StateRequest {
             SceneNodeRef node;
+            /// Which script of the node, by place among them or by file; at most one is set
+            Optional<size_t> index;
+            Optional<String> script;
             Optional<PropertyPath> member;
             String memberText;
             /// Empty for a removal and for a read
@@ -567,7 +571,7 @@ namespace BECore {
         };
 
         std::expected<StateRequest, ControlError> ReadStateRequest(JsonView params) {
-            constexpr Array<StringView, 4> kNames{"member", "node", "remove", "value"};
+            constexpr Array<StringView, 6> kNames{"index", "member", "node", "remove", "script", "value"};
             if (const auto unknown = CheckParamNames(params, "script_state", kNames)) {
                 return std::unexpected(*unknown);
             }
@@ -577,6 +581,23 @@ namespace BECore {
                 return std::unexpected(node.error());
             }
             request.node = std::move(*node);
+            if (const Optional<JsonView> index = FindParam(params, "index"); index && !index->IsNull()) {
+                const auto read = ReadParamCount(params, "index", 0, 0, Scene::kMaxComponentsPerNode - 1);
+                if (!read) {
+                    return std::unexpected(read.error());
+                }
+                request.index = *read;
+            }
+            if (const Optional<JsonView> script = FindParam(params, "script"); script && !script->IsNull()) {
+                const auto text = GetParamString(params, "script");
+                if (!text) {
+                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'script' has to be the path of a script file"));
+                }
+                request.script = String(*text);
+            }
+            if (request.index && request.script) {
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "give 'index' or 'script', not both"));
+            }
             if (FindParam(params, "member")) {
                 const auto text = GetParamString(params, "member");
                 if (!text) {
@@ -608,6 +629,40 @@ namespace BECore {
             return request;
         }
 
+        /// The script of the node the request names. With several and neither `index` nor `script` the refusal lists their files in order
+        std::expected<ScriptComponent*, ControlError> RequireScript(const NamedSceneNode& named, const StateRequest& request) {
+            if (request.index) {
+                const auto component = RequireNodeComponent(named, kComponentName, *request.index);
+                if (!component) {
+                    return std::unexpected(component.error());
+                }
+                return static_cast<ScriptComponent*>(*component);
+            }
+            ScriptComponent* found = nullptr;
+            size_t count = 0;
+            String files;
+            for (const IntrusivePtr<IComponent>& component : named.node->GetComponents()) {
+                ScriptComponent* const script = AsScript(*component);
+                if (script == nullptr || (request.script && script->_script != *request.script)) {
+                    continue;
+                }
+                if (found == nullptr) {
+                    found = script;
+                }
+                ++count;
+                files += count == 1 ? "" : ", ";
+                files += script->_script.empty() ? "(no file)" : script->_script.c_str();
+            }
+            if (found == nullptr) {
+                return std::unexpected(MakeControlError(SceneControlErrors::kComponentNotFound, request.script ? Format("node '{}' has no script '{}'", named.path, ShownClientText(*request.script))
+                                                                                                               : Format("node '{}' has no {}", named.path, kComponentName)));
+            }
+            if (count > 1 && !request.script) {
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("node '{}' holds {} scripts, give 'index' or 'script'; in order from 0: {}", named.path, count, files)));
+            }
+            return found;
+        }
+
         void HandleState(ControlCall& call, ControlService& service, SceneProvider& activeScene) {
             const auto request = ReadStateRequest(call.Params());
             if (!request) {
@@ -631,15 +686,16 @@ namespace BECore {
                 call.Fail(named.error());
                 return;
             }
-            const IntrusivePtr<ScriptComponent> component = named->node->GetComponent<ScriptComponent>();
-            if (!component) {
-                call.Fail(SceneControlErrors::kComponentNotFound, Format("node '{}' has no {}", named->path, kComponentName));
+            const auto script = RequireScript(*named, *request);
+            if (!script) {
+                call.Fail(script.error());
                 return;
             }
+            const IntrusivePtr<ScriptComponent> component(*script);
             const IntrusivePtr<ScriptInstance> instance(component->GetInstance());
             if (!instance) {
-                call.Fail(ScriptStateErrors::kNotStarted, component->_error.empty() ? Format("the script of node '{}' has not started: step a frame", named->path)
-                                                                                    : Format("the script of node '{}' did not start: {}", named->path, component->_error));
+                call.Fail(ScriptStateErrors::kNotStarted, component->_error.empty() ? Format("the script '{}' of node '{}' has not started: step a frame", component->_script, named->path)
+                                                                                    : Format("the script '{}' of node '{}' did not start: {}", component->_script, named->path, component->_error));
                 return;
             }
 
@@ -723,6 +779,8 @@ namespace BECore {
         service.RegisterHandler("script_state", [&service, activeScene = std::move(activeScene)](ControlCall& call) mutable { HandleState(call, service, activeScene); });
         service.DescribeMethod("script_state", {"Reads or writes what the running script of a node keeps in 'self'; only while the app plays",
                                                 {{"node", "any", true, "The path or the id of a node with a ScriptComponent"},
+                                                 {"index", "integer", false, "Which ScriptComponent of the node, from 0; with several, this or 'script'"},
+                                                 {"script", "string", false, "The script file of the one meant, the first of two, in place of 'index'"},
                                                  {"member", "string", false, "A path into the state, a list counted from 1; the whole state when omitted"},
                                                  {"value", "any", false, "What to write to 'member'; null removes it"},
                                                  {"remove", "boolean", false, "Removes 'member'"}}});

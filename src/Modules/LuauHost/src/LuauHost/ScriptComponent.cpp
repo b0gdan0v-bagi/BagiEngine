@@ -524,4 +524,8 @@ namespace BECore {
         }
     }
 
+    ScriptComponent* AsScript(IComponent& component) {
+        return component.GetTypeMeta().typeName == ScriptComponent::GetStaticTypeName() ? static_cast<ScriptComponent*>(&component) : nullptr;
+    }
+
 }  // namespace BECore

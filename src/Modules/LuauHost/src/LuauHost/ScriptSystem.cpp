@@ -32,16 +32,11 @@ namespace BECore {
             return at < text.size() && (static_cast<unsigned char>(text[at]) & 0xC0U) == 0x80U;
         }
 
-        /// Whether @p component runs scripts, the file @p script when one is given
-        bool IsScript(const IComponent& component, Optional<StringView> script) {
-            return component.GetTypeMeta().typeName == ScriptComponent::GetStaticTypeName() && (!script || StringView(static_cast<const ScriptComponent&>(component)._script) == *script);
-        }
-
         /// The first component of @p node in node order that runs the file @p script, null for none
         ScriptComponent* ScriptOf(const SceneNode& node, StringView script) {
             for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
-                if (IsScript(*component, script)) {
-                    return static_cast<ScriptComponent*>(component.Get());
+                if (ScriptComponent* const found = AsScript(*component); found != nullptr && StringView(found->_script) == script) {
+                    return found;
                 }
             }
             return nullptr;
@@ -574,8 +569,9 @@ namespace BECore {
         const size_t first = _called.size();
         if (target != nullptr) {
             for (const IntrusivePtr<IComponent>& component : target->GetComponents()) {
-                if (IsScript(*component, script)) {
-                    _called.push_back(IntrusivePtr<ScriptComponent>(static_cast<ScriptComponent*>(component.Get())));
+                ScriptComponent* const found = AsScript(*component);
+                if (found != nullptr && (!script || StringView(found->_script) == *script)) {
+                    _called.push_back(IntrusivePtr<ScriptComponent>(found));
                     if (script) {
                         break;
                     }

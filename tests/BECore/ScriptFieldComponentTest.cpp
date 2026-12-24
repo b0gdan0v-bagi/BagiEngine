@@ -393,6 +393,23 @@ namespace BECore::Tests {
             EXPECT_TRUE(MessageOf(answer, "Warning Component A|ScriptComponent|values").find("'gone'") != String::npos);
         }
 
+        TEST_F(ScriptFieldComponentValidateTest, AFindingOfOneOfSeveralScriptsSaysWhichItIsOf) {
+            WriteFile(_scripts / "walk.luau", FieldScript(R"lua(speed = 1,)lua"));
+            WriteFile(_scripts / "door.luau", FieldScript(R"lua(door = { type = "node" },)lua"));
+            ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="A"><components><component type="ScriptComponent" script="sfvalidate/walk.luau"/>
+  <component type="ScriptComponent" script="sfvalidate/door.luau">
+  <values><item name="door" type="node" value="nobody"/><item name="gone" type="number" value="1"/></values>
+</component></components></node>)"));
+
+            const ContentValidateAnswer answer = Validate();
+
+            const String unused = MessageOf(answer, "Warning Component A|ScriptComponent|values");
+            EXPECT_TRUE(StringView(unused).starts_with("ScriptComponent at index 1, 'sfvalidate/door.luau': ")) << unused.c_str();
+            const auto link = eastl::find_if(answer.findings.begin(), answer.findings.end(), [](const ContentFinding& finding) { return finding.kind == ContentFindingKind::Reference; });
+            ASSERT_NE(link, answer.findings.end());
+            EXPECT_TRUE(StringView(link->message).starts_with("ScriptComponent at index 1, 'sfvalidate/door.luau': ")) << link->message.c_str();
+        }
+
     }  // namespace
 
 }  // namespace BECore::Tests

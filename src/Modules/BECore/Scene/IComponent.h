@@ -208,6 +208,11 @@ namespace BECore {
             return false;
         }
 
+        /// What tells a component from the others of its class on its node, for a person: the file of a script. Empty for none
+        virtual StringView GetInstanceLabel() const {
+            return {};
+        }
+
         /// False for a component with nothing to switch off: an editor offers no way to disable it
         virtual bool CanBeDisabled() const {
             return true;

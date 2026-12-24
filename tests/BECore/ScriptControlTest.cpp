@@ -434,6 +434,29 @@ namespace BECore::Tests {
         EXPECT_EQ(RawOf(restored.Result(), "warnings"), "");
     }
 
+    TEST_F(ScriptControlTest, AReloadSeesEveryScriptOfANode) {
+        WriteScript("walk.luau", "");
+        WriteScript("broken.luau", "function S:start() end end");
+        WriteScript("jump.luau", "");
+        const auto more = [this](const char* script) { return Format(R"(<component type="ScriptComponent" script="{}"/>)", VirtualPath(script)); };
+        Load(ScriptNode("Actor", "walk.luau", Format("{}{}", more("broken.luau"), more("jump.luau"))));
+        EngineEnvironment::UseSceneManager(_manager);
+        for (const IntrusivePtr<IComponent>& component : Node("Actor").GetComponents()) {
+            if (ScriptComponent* const script = AsScript(*component); script != nullptr && script->_script == "assets/jump.luau") {
+                script->_values.SetEntries({{.name = "height", .type = "number", .value = "2"}});
+            }
+        }
+
+        const ControlReply reply = Call("script_reload");
+
+        ASSERT_TRUE(reply.IsOk()) << String(reply.Text()).c_str();
+        const Vector<JsonView> rows = ReloadRows(reply);
+        ASSERT_EQ(rows.size(), 3u) << String(reply.Text()).c_str();
+        EXPECT_FALSE(StringOf(rows[0], "error").empty());
+        EXPECT_EQ(StringOf(rows[1], "path"), "assets/jump.luau");
+        EXPECT_TRUE(Has(RawOf(rows[1], "warnings"), "node 'Actor': value '2' (number) of field 'height'")) << RawOf(rows[1], "warnings").c_str();
+    }
+
     TEST_F(ScriptControlTest, TheLogHoldsThePrintsAndTheErrorsOfScriptsAfterAMark) {
         LOG_INFO("before the mark");
         const Optional<int64_t> mark = IntOf(Call("script_log").Result(), "next");

@@ -64,6 +64,27 @@ namespace BECore {
             return finding;
         }
 
+        /// Starts the message with which of the node's several components of one class it is of; a node with one needs no name
+        void NameAmongSeveral(ContentFinding& finding, const SceneNode& node, const IComponent& component) {
+            if (!component.AllowsSeveral()) {
+                return;
+            }
+            const StringView type = component.GetTypeMeta().typeName;
+            size_t index = 0;
+            size_t count = 0;
+            for (const auto& other : node.GetComponents()) {
+                if (other.Get() == &component) {
+                    index = count;
+                }
+                if (other->GetTypeMeta().typeName == type) {
+                    ++count;
+                }
+            }
+            if (count > 1) {
+                finding.message = Format("{} at index {}, '{}': {}", type, index, ShownClientText(component.GetInstanceLabel()), finding.message);
+            }
+        }
+
         /// What a load of a part of the file said, at the node path @p node (empty for the scene's own fields)
         void AddReadFindings(ContentFindings& findings, StringView node, const Vector<DeserializeError>& read, ContentSeverity severity) {
             for (const DeserializeError& error : read) {
@@ -234,7 +255,7 @@ namespace BECore {
             void CheckNode(const SceneNode& node, const NodePlace& place) {
                 CheckNodeFile(node, place);
                 for (const auto& component : node.GetComponents()) {
-                    CheckComponent(place, *component);
+                    CheckComponent(node, place, *component);
                     CheckPlacing(node, place, *component);
                 }
                 if (const auto canvas = node.GetComponent<UICanvasComponent>()) {
@@ -276,6 +297,9 @@ namespace BECore {
                     finding.kind = ContentFindingKind::Reference;
                     finding.severity = problem.duplicateId ? ContentSeverity::Error : unresolved;
                     finding.message = eastl::move(problem.message);
+                    if (problem.owner != nullptr) {
+                        NameAmongSeveral(finding, *problem.node, *problem.owner);
+                    }
                     _findings.Add(eastl::move(finding));
                 }
             }
@@ -344,13 +368,14 @@ namespace BECore {
                 }
             }
 
-            void CheckComponent(const NodePlace& place, IComponent& component) {
+            void CheckComponent(const SceneNode& node, const NodePlace& place, IComponent& component) {
                 FindBrokenReferences([&component](IPropertyVisitor& visitor) { component.AcceptPropertyVisitor(visitor); }, _sources.references,
                                      [&](StringView field, StringView message) {
                                          // What the component makes again when it is attached is no part of the file
                                          if (component.IsFieldSaved(field.substr(0, field.find_first_of(".[")))) {
                                              ContentFinding finding = AtComponent(place, component, field, ContentFindingKind::Reference, ContentSeverity::Error);
                                              finding.message = String(message);
+                                             NameAmongSeveral(finding, node, component);
                                              _findings.Add(eastl::move(finding));
                                          }
                                      });
@@ -363,6 +388,7 @@ namespace BECore {
                 for (const ComponentProblem& problem : problems.GetAll()) {
                     ContentFinding finding = AtComponent(place, component, StringView(problem.field), ContentFindingKind::Component, problem.severity);
                     finding.message = problem.message;
+                    NameAmongSeveral(finding, node, component);
                     _findings.Add(eastl::move(finding));
                 }
             }

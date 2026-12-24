@@ -72,6 +72,10 @@ namespace BECore {
             return true;
         }
 
+        [[nodiscard]] StringView GetInstanceLabel() const override {
+            return _script;
+        }
+
         /// The instance that runs, or that an error stopped; null before the first start and after a start that made none
         [[nodiscard]] ScriptInstance* GetInstance() const {
             return _instance.Get();
@@ -176,5 +180,8 @@ namespace BECore {
         /// While an instance is being made: script code runs then, and a call that comes back here must not make a second one
         bool _starting = false;
     };
+
+    /// @p component when it is a ScriptComponent, else null
+    [[nodiscard]] ScriptComponent* AsScript(IComponent& component);
 
 }  // namespace BECore
