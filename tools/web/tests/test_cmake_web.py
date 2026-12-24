@@ -365,7 +365,7 @@ class WebFlagsTextTest(unittest.TestCase):
     def test_only_an_explicit_on_gives_a_web_build_the_editor(self):
         # AUTO is ON in Debug, so the force has to look at the value and not only at the result
         text = (ENGINE_DIR / "cmake" / "BagiEngine.cmake").read_text(encoding="utf-8")
-        self.assertRegex(text, r"if\(ENGINE_TARGET_WEB AND BE_EDITOR_ENABLED AND NOT BE_WITH_EDITOR_VALUE STREQUAL \"ON\"\)"
+        self.assertRegex(text, r"if\(\(ENGINE_TARGET_WEB OR ENGINE_TARGET_MOBILE\) AND BE_EDITOR_ENABLED AND NOT BE_WITH_EDITOR_VALUE STREQUAL \"ON\"\)"
                                r"\s+message\([^\n]*\)\s+set\(BE_EDITOR_ENABLED FALSE\)")
 
     def test_sdl_image_is_built_without_tiff_and_webp_on_the_web_only(self):

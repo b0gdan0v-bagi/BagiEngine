@@ -91,4 +91,4 @@ Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" /
 
 ## Tests
 
-`python -m unittest discover tools/web/tests` from the engine root (in an app from `engine/`; pytest runs them too). Servers start on port 0; deploy tests hand a fake runner to `build_and_deploy.run`, so no `railway`, `docker`, `cmake` or emsdk runs; node and browser cases skip when those are missing. `docker build` of the staging is a manual check.
+`python -m unittest discover tools/web/tests` from the engine root (in an app from `engine/`; pytest runs them too); in the engine the default `ctest` preset runs them as `BagiWebToolsScript`. Servers start on port 0; deploy tests hand a fake runner to `build_and_deploy.run`, so no `railway`, `docker`, `cmake` or emsdk runs; node and browser cases skip when those are missing. `docker build` of the staging is a manual check.
