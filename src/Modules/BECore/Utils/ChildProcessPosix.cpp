@@ -136,6 +136,11 @@ namespace BECore::Detail {
             }
 
             void Signal(ChildSignal signal) override {
+                // The program before its group: a shell that sees what it started die before its own turn exits with a code of its own.
+                // Only while unreaped, as its process id may name another program afterwards
+                if (signal == ChildSignal::Kill && !_exitCode) {
+                    ::kill(process, SIGKILL);
+                }
                 // The group of the program; with no member left the call fails and nothing is meant to happen
                 ::kill(-process, signal == ChildSignal::Kill ? SIGKILL : SIGTERM);
             }

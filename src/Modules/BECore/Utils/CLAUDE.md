@@ -44,7 +44,7 @@
 
 - **No shell,** here too. On Windows a batch file is refused: `cmd.exe` would read its arguments by its own rules.
 - **Own platform code** (`ChildProcessPosix.cpp`, `ChildProcessWindows.cpp`) because SDL 3.2 starts a process in no chosen folder.
-- **Ending takes the tree:** a POSIX child leads a process group and a Windows one sits in a job, so what it started does not outlive `Terminate`. The other side of that: Ctrl+C in this process's terminal does not reach a POSIX child.
+- **Ending takes the tree:** a POSIX child leads a process group and a Windows one sits in a job, so what it started does not outlive `Terminate`. The other side of that: Ctrl+C in this process's terminal does not reach a POSIX child. A POSIX kill takes the program before its group, so a killed program answers the signal and not a code it exits with on seeing its child die.
 - **The program inherits the three standard streams only** (on Linux, what has no `FD_CLOEXEC` is closed one by one): a held socket would keep a port of the editor taken after it.
 - **The destructor waits** for the end, at most about the kill grace.
 
