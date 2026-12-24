@@ -60,7 +60,8 @@ function bagi.store.clear() end
 )";
         constexpr StringView kNodesHead = "\n### Scene nodes (`ScriptSelf` is the `self` of a script)\n\n";
         /// The annotations of the node calls, the same bytes `tools/schema/schema_to_luals.py` writes
-        constexpr StringView kNodeLibrary = R"(---A node of the scene, from `self:node`, `self:spawn` or `self:clone`. Once it is removed, only `exists` answers.
+        constexpr StringView kNodeLibrary =
+            R"(---A node of the scene, from `self:node`, `self:spawn`, `self:clone`, a `node` field or an event (`node` of ActionEvent, `other` of TouchEvent). Once it is removed, only `exists` answers.
 ---@class ScriptNode
 ---@field name string # read-only
 ---@field layer integer
@@ -77,6 +78,19 @@ function ScriptNode:component(type) end
 ---@param path string
 ---@return ScriptNode|nil
 function ScriptNode:node(path) end
+
+---The node above this one, nil for the root.
+---@return ScriptNode|nil
+function ScriptNode:parent() end
+
+---The nodes right below this one, in their order.
+---@return ScriptNode[]
+function ScriptNode:children() end
+
+---Where a point of the node's box is in the scene, its top left corner by default; nil without a TransformComponent.
+---@param point? vector
+---@return vector|nil
+function ScriptNode:worldPosition(point) end
 
 ---False once the node is removed, never an error.
 ---@return boolean

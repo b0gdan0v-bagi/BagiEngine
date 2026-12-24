@@ -111,6 +111,12 @@ namespace BECore {
         /// Makes @p value the field `object[name]` of the table itself, past its metamethods; refused for a table a script froze
         [[nodiscard]] std::expected<void, String> SetMember(const LuauRef& object, StringView name, const ScriptValue& value);
 
+        /// SetMember() of the node value of the node @p node (ILuauNodeHost), `nil` for none
+        [[nodiscard]] std::expected<void, String> SetNodeMember(const LuauRef& object, StringView name, Optional<uint64_t> node);
+
+        /// SetMember() of a new list of the node values of @p nodes, from 1
+        [[nodiscard]] std::expected<void, String> SetNodeListMember(const LuauRef& object, StringView name, const Vector<uint64_t>& nodes);
+
         /// Whether `object[name]` is a function, what the class inherits included; a script's `__index` may run
         [[nodiscard]] std::expected<bool, String> HasMethod(const LuauRef& object, StringView name);
 
@@ -119,8 +125,8 @@ namespace BECore {
         [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method, double argument);
         [[nodiscard]] std::expected<void, String> CallMethod(const LuauRef& object, StringView method, const LuauRef& argument, LuauAllowance allowance = LuauAllowance::Frame);
 
-        /// `function(self, payload)`, the payload being the table of the reflected fields of @p event
-        [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event);
+        /// `function(self, payload)`, the payload being the table of the reflected fields of @p event; a `NodeId` of it is a node value of the instance @p instance, `nil` with no node host
+        [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event, uint32_t instance);
 
         /// `function(self, ...)`, the further arguments being @p arguments of the running thread
         [[nodiscard]] std::expected<void, String> CallWithArguments(const LuauRef& function, const LuauRef& self, LuauArguments arguments);
@@ -206,6 +212,8 @@ namespace BECore {
         std::expected<void, String> Finish(const Frame& frame, int status);
         /// Runs a method entered by `EnterMethod` with @p arguments more values on top
         std::expected<void, String> FinishMethod(const Frame& frame, int arguments, LuauAllowance allowance);
+        /// Writes into `object[name]`, past its metamethods, the value @p push leaves on the thread, or gives its refusal
+        std::expected<void, String> SetRaw(const LuauRef& object, StringView name, FunctionRef<Optional<String>(lua_State*)> push);
         /// The value on top as a kept one; empty for `nil`
         [[nodiscard]] LuauRef Keep(lua_State* thread);
 

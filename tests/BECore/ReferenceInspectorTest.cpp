@@ -1,5 +1,5 @@
-// The inspector's rows of a node and a component reference: a pick goes through the ReferenceHost into one history step, and only nodes that can be named are
-// offered.
+// The inspector's rows of a node and a component reference, of a script's fields too: a pick goes through the ReferenceHost into one history step, and only
+// nodes that can be named are offered.
 
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Input/ImGuiItemIndex.h>
@@ -8,6 +8,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <LuauHost/ScriptComponent.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
@@ -74,9 +75,9 @@ namespace BECore::Tests {
             ImGui::Begin("Inspector");
             const auto makeText = [this](SceneNode& target) { return _history.MakeReference(*_scene, _capture, *_owner, target); };
             const ReferenceHost references{*_owner, makeText};
-            IComponent* const components[] = {&Link()};
+            IComponent* const components[] = {_shown != nullptr ? _shown : &Link()};
             _history.BeginEdit(*_scene, _capture, components);
-            if (RenderComponentInspector(&Link(), nullptr, nullptr, nullptr, &references)) {
+            if (RenderComponentInspector(components[0], nullptr, nullptr, nullptr, &references)) {
                 _history.CommitEdit(*_scene, _capture, "Edit");
             }
             ImGui::End();
@@ -99,18 +100,34 @@ namespace BECore::Tests {
             return nullptr;
         }
 
-        bool Click(StringView part) {
-            const ImGuiItemRecord* const item = Find(part);
-            if (item == nullptr) {
-                return false;
+        /// The item submitted before the first visible one whose label holds @p part: a combo records no label of its own
+        const ImGuiItemRecord* Before(StringView part) {
+            const ImGuiItemRecord* previous = nullptr;
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && StringView(item.label).find(part) != StringView::npos) {
+                    return previous;
+                }
+                previous = &item;
             }
+            return nullptr;
+        }
+
+        void Press(const ImGuiItemRecord& item) {
             ImGuiIO& io = ImGui::GetIO();
-            io.AddMousePosEvent(item->CenterX(), item->CenterY());
+            io.AddMousePosEvent(item.CenterX(), item.CenterY());
             Frame();
             io.AddMouseButtonEvent(0, true);
             Frame();
             io.AddMouseButtonEvent(0, false);
             Settle();
+        }
+
+        bool Click(StringView part) {
+            const ImGuiItemRecord* const item = Find(part);
+            if (item == nullptr) {
+                return false;
+            }
+            Press(*item);
             return true;
         }
 
@@ -119,6 +136,8 @@ namespace BECore::Tests {
         ImGuiItemIndex _index;
         IntrusivePtr<Scene> _scene;
         SceneNode* _owner = nullptr;
+        /// The component the inspector shows instead of the probe, when a case sets one
+        IComponent* _shown = nullptr;
         SceneEditHistory _history;
         SceneEditCapture _capture;
     };
@@ -156,6 +175,40 @@ namespace BECore::Tests {
         ASSERT_TRUE(Click("target_pick"));
         ASSERT_NE(Find("Owner##picker_node"), nullptr);
         EXPECT_EQ(Find("Made##picker_node"), nullptr);
+    }
+
+    TEST_F(ReferenceInspectorTest, ALinkFieldOfAScriptDrawsThePickerAndAChoiceACombo) {
+        SceneNode& goal = Make("Goal");
+        const auto script = New<ScriptComponent>();
+        _owner->AddComponent(script);
+        ScriptFieldDecl door;
+        door.name = "door";
+        door.type = ScriptFieldType::Node;
+        door.defaultValue = String();
+        ScriptFieldDecl mode;
+        mode.name = "mode";
+        mode.type = ScriptFieldType::Choice;
+        mode.defaultValue = String("walk");
+        mode.options = {"walk", "fly"};
+        const auto schema = New<ScriptFieldSchema>();
+        schema->Assign({door, mode});
+        script->_values.SetSchema(schema);
+        _shown = script.Get();
+        Settle();
+        ASSERT_TRUE(Click("values"));
+
+        ASSERT_TRUE(Click("door_pick"));
+        ASSERT_TRUE(Click("Goal##picker_node"));
+        ASSERT_EQ(script->_values.GetEntries().size(), 1u);
+        EXPECT_EQ(FindReferencedNode(*_owner, StringView(script->_values.GetEntries().front().value)), &goal);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+
+        const ImGuiItemRecord* const combo = Before("error##");
+        ASSERT_NE(combo, nullptr);
+        Press(*combo);
+        ASSERT_TRUE(Click("fly"));
+        EXPECT_EQ(std::get<String>(script->_values.Effective(mode)), "fly");
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
     }
 
 }  // namespace BECore::Tests

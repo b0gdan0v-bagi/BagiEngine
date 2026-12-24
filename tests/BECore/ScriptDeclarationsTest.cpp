@@ -116,6 +116,58 @@ return {
                                            {18, "inside"}});
     }
 
+    TEST(ScriptDeclarationsTest, ReadsNodeListAndChoiceFields) {
+        const ScriptDeclarationSet declared = ParseScriptDeclarations(R"lua(
+return {
+    fields = {
+        door = { type = "node", tooltip = "what opens" },
+        spots = { type = "nodes" },
+        mode = { type = "choice", options = { "walk", "fly" }, default = "fly" },
+        side = { type = "choice", options = { "left", "right" } },
+    },
+}
+)lua");
+
+        ExpectProblems(declared.problems, {});
+        EXPECT_EQ(Fields(declared.fields), "door node \nspots nodes \nmode choice fly\nside choice left\n");
+        EXPECT_EQ(At(declared.fields, 0).tooltip, "what opens");
+        EXPECT_EQ(At(declared.fields, 2).options, (Vector<String>{"walk", "fly"}));
+        EXPECT_TRUE(At(declared.fields, 0).options.empty());
+    }
+
+    TEST(ScriptDeclarationsTest, ADeclarationOfALinkOrAChoiceThatIsNotUnderstoodIsLeftOut) {
+        const ScriptDeclarationSet declared = ParseScriptDeclarations(R"lua(local names = { "a" }
+return {
+    fields = {
+        door = { type = "node", default = "Level/Door" },
+        spots = { type = "nodes", default = {} },
+        bare = { type = "choice" },
+        none = { type = "choice", options = {} },
+        named = { type = "choice", options = names },
+        keyed = { type = "choice", options = { walk = "walk" } },
+        mixed = { type = "choice", options = { "walk", 2 } },
+        twice = { type = "choice", options = { "walk", "walk" } },
+        other = { type = "choice", options = { "walk" }, default = "fly" },
+        flag = { type = "choice", options = { "walk" }, default = true },
+        stray = { type = "string", options = { "walk" } },
+    },
+}
+)lua");
+
+        EXPECT_TRUE(declared.fields.empty()) << Fields(declared.fields).c_str();
+        ExpectProblems(declared.problems, {{4, "no default"},
+                                           {5, "no default"},
+                                           {6, "'options'"},
+                                           {7, "'options'"},
+                                           {8, "'options'"},
+                                           {9, "'options'"},
+                                           {10, "'options'"},
+                                           {11, "'options'"},
+                                           {12, "one of its 'options'"},
+                                           {13, "one of its 'options'"},
+                                           {14, "of a choice field"}});
+    }
+
     TEST(ScriptDeclarationsTest, FieldsPastTheBoundAreOneProblem) {
         String source = "return { fields = {\n";
         for (size_t i = 0; i < kMaxScriptFields + 1; ++i) {

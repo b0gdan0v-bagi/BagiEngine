@@ -125,6 +125,38 @@ namespace BECore::Tests {
             EXPECT_EQ(Read<double>(loaded, "values.speed"), 120.0);
         }
 
+        /// A node, a node list and a choice
+        IntrusivePtr<ScriptFieldSchema> LinkSchema() {
+            Vector<ScriptFieldDecl> fields;
+            fields.push_back(Declare("door", String()));
+            fields.back().type = ScriptFieldType::Node;
+            fields.push_back(Declare("spots", Vector<String>()));
+            fields.back().type = ScriptFieldType::Nodes;
+            fields.push_back(Declare("mode", String("walk")));
+            fields.back().type = ScriptFieldType::Choice;
+            fields.back().options = {"walk", "fly"};
+            auto schema = New<ScriptFieldSchema>();
+            schema->Assign(std::move(fields));
+            return schema;
+        }
+
+        ScriptFieldEntry ListEntry(StringView name, Vector<String> items) {
+            ScriptFieldEntry entry = Entry(name, "nodes", "");
+            entry.items = std::move(items);
+            return entry;
+        }
+
+        /// The stored list of the only entry
+        Vector<String> Items(const ScriptFieldHolder& holder) {
+            return holder.values.GetEntries().size() == 1 ? holder.values.GetEntries().front().items : Vector<String>{"not one entry"};
+        }
+
+        /// A write of a client that may put a new text into the pool, as a reference write does
+        Optional<PropertyErrorCode> WriteReference(ScriptFieldHolder& holder, StringView path, StringView text) {
+            const auto written = SetProperty(Ref(holder), path, Text(text), SetOptions{.allowInterning = true});
+            return written.has_value() ? std::nullopt : Optional<PropertyErrorCode>(written.error().code);
+        }
+
     }  // namespace
 
     TEST(ScriptFieldsTest, EveryEntryComesBackThroughXmlJsonAndBinary) {
@@ -315,6 +347,133 @@ namespace BECore::Tests {
         EXPECT_TRUE(holder.values.GetEntries().empty());
         ASSERT_TRUE(LoadReflectedField(Ref(holder), *values.field, filled));
         EXPECT_EQ(Stored(holder), kMixedStored);
+    }
+
+    TEST(ScriptFieldsTest, ALinkAListAndAChoiceComeBackThroughXmlAndBinary) {
+        ScriptFieldHolder holder;
+        holder.values.SetEntries({Entry("door", "node", "1a2b/3c4d"), ListEntry("spots", {"aa", "", "bb"}), Entry("mode", "choice", "fly")});
+        holder.after = 5;
+        const auto expectBack = [](ScriptFieldHolder& loaded) {
+            EXPECT_EQ(Stored(loaded), "door:node:1a2b/3c4d\nspots:nodes:\nmode:choice:fly\n");
+            ASSERT_EQ(loaded.values.GetEntries().size(), 3u);
+            EXPECT_EQ(loaded.values.GetEntries()[1].items, (Vector<String>{"aa", "", "bb"}));
+            EXPECT_TRUE(loaded.values.GetEntries()[0].items.empty());
+            EXPECT_EQ(loaded.after, 5);
+            EXPECT_EQ(Read<String>(loaded, "values.spots[2]"), "bb");
+        };
+
+        XmlSerializer xml;
+        if (xml.BeginObject("Holder")) {
+            holder.Serialize(xml);
+            xml.EndObject();
+        }
+        XmlDeserializer xmlReader;
+        ASSERT_TRUE(xmlReader.LoadFromString(xml.SaveToString()));
+        ScriptFieldHolder fromXml;
+        fromXml.values.SetSchema(LinkSchema());
+        ASSERT_TRUE(xmlReader.BeginObject("Holder"));
+        fromXml.Deserialize(xmlReader);
+        xmlReader.EndObject();
+        EXPECT_FALSE(xmlReader.HasErrors());
+        expectBack(fromXml);
+
+        BinarySerializer binary;
+        if (binary.BeginObject("Holder")) {
+            holder.Serialize(binary);
+            binary.EndObject();
+        }
+        BinaryDeserializer binaryReader;
+        ASSERT_TRUE(binaryReader.LoadFromBuffer(binary.GetData()));
+        ScriptFieldHolder fromBinary;
+        fromBinary.values.SetSchema(LinkSchema());
+        ASSERT_TRUE(binaryReader.BeginObject("Holder"));
+        fromBinary.Deserialize(binaryReader);
+        binaryReader.EndObject();
+        EXPECT_FALSE(binaryReader.HasErrors());
+        expectBack(fromBinary);
+    }
+
+    TEST(ScriptFieldsTest, ALinkAndAChoiceAreReadAndWrittenByPath) {
+        ScriptFieldHolder holder;
+        holder.values.SetSchema(LinkSchema());
+        EXPECT_EQ(Read<String>(holder, "values.door"), "");
+        EXPECT_EQ(Read<String>(holder, "values.mode"), "walk");
+        EXPECT_TRUE(holder.values.GetEntries().empty());
+
+        EXPECT_EQ(WriteReference(holder, "values.door", "1a2b"), std::nullopt);
+        EXPECT_EQ(Write(holder, "values.mode", Text("fly")), std::nullopt);
+        EXPECT_EQ(Stored(holder), "door:node:1a2b\nmode:choice:fly\n");
+        EXPECT_EQ(Read<String>(holder, "values.door"), "1a2b");
+
+        EXPECT_EQ(Write(holder, "values.mode", Text("swim")), PropertyErrorCode::out_of_range);
+        EXPECT_EQ(Stored(holder), "door:node:1a2b\nmode:choice:fly\n");
+        // A reference goes into the pool, so a writer that may not add to it may not write one
+        EXPECT_EQ(Write(holder, "values.door", Text("no such id in the pool")), PropertyErrorCode::interning);
+
+        EXPECT_EQ(WriteReference(holder, "values.door", ""), std::nullopt);
+        EXPECT_EQ(Stored(holder), "door:node:\nmode:choice:fly\n");
+    }
+
+    TEST(ScriptFieldsTest, ANodeListTakesAndGivesElements) {
+        ScriptFieldHolder holder;
+        holder.values.SetSchema(LinkSchema());
+
+        const auto added = InsertListElement(Ref(holder), "values.spots");
+        ASSERT_TRUE(added.has_value()) << added.error().message.c_str();
+        EXPECT_EQ(Items(holder), (Vector<String>{""}));
+
+        EXPECT_EQ(WriteReference(holder, "values.spots[0]", "aa"), std::nullopt);
+        ASSERT_TRUE(InsertListElement(Ref(holder), "values.spots").has_value());
+        EXPECT_EQ(WriteReference(holder, "values.spots[1]", "bb"), std::nullopt);
+        ASSERT_TRUE(InsertListElement(Ref(holder), "values.spots", 1).has_value());
+        EXPECT_EQ(Items(holder), (Vector<String>{"aa", "", "bb"}));
+
+        const auto removed = RemoveListElement(Ref(holder), "values.spots", 0);
+        ASSERT_TRUE(removed.has_value()) << removed.error().message.c_str();
+        EXPECT_EQ(Items(holder), (Vector<String>{"", "bb"}));
+    }
+
+    TEST(ScriptFieldsTest, AnEntryOfAnotherLinkShapeOrOptionIsKeptAndUnused) {
+        ScriptFieldHolder holder;
+        holder.values.SetSchema(LinkSchema());
+        Vector<ScriptFieldEntry> entries;
+        entries.push_back(ListEntry("door", {"aa"}));
+        entries.push_back(Entry("spots", "node", "bb"));
+        entries.push_back(Entry("spots", "", "cc"));
+        entries.push_back(Entry("mode", "choice", "swim"));
+        holder.values.SetEntries(std::move(entries));
+
+        EXPECT_EQ(Read<String>(holder, "values.door"), "");
+        EXPECT_EQ(Read<String>(holder, "values.mode"), "walk");
+        EXPECT_EQ(Read<String>(holder, "values.unused[0].items[0]"), "aa");
+        EXPECT_EQ(Read<String>(holder, "values.unused[2].value"), "cc");
+        EXPECT_EQ(Read<String>(holder, "values.unused[3].value"), "swim");
+    }
+
+    TEST(ScriptFieldsTest, TheDeclaredListShowsWhatALinkAndAChoiceHoldAndTheOptions) {
+        ScriptFieldHolder holder;
+        holder.values.SetSchema(LinkSchema());
+        holder.values.SetEntries({ListEntry("spots", {"aa", "bb"})});
+
+        const auto declared = [&holder] {
+            String json;
+            JsonWriter writer{json};
+            JsonStreamSerializer serializer{writer};
+            serializer.BeginObject("Report");
+            Ser::Save(serializer, ScriptFieldList{&holder.values}, "declared");
+            serializer.EndObject();
+            serializer.Finish();
+            return json;
+        };
+        const String json = declared();
+
+        EXPECT_NE(json.find(R"({"name":"door","type":"node","value":"","set":false})"), String::npos) << json.c_str();
+        EXPECT_NE(json.find(R"({"name":"spots","type":"nodes","value":["aa","bb"],"set":true})"), String::npos) << json.c_str();
+        EXPECT_NE(json.find(R"({"name":"mode","type":"choice","value":"walk","set":false,"options":["walk","fly"]})"), String::npos) << json.c_str();
+
+        holder.values.SetEntries({});
+        const String unset = declared();
+        EXPECT_NE(unset.find(R"({"name":"spots","type":"nodes","value":[],"set":false})"), String::npos) << unset.c_str();
     }
 
     TEST(ScriptFieldsTest, ALoadKeepsNoMoreEntriesThanTheBoundAndSaysSo) {

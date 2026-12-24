@@ -50,6 +50,8 @@ namespace BECore {
         /// A hard asset reference only, else null: what `AssetRef::Get()` does for @p reference, false when the asset cannot be loaded. Call it during the visit only
         bool (*loadAsset)(const void* reference) = nullptr;
         const void* reference = nullptr;
+        /// A reference that is kept and read by nothing: a copy repoints it with the others, no check reports it
+        bool dormant = false;
     };
 
     CORE_ENUM(ListAction, uint8_t, None, Add, Remove, Insert)

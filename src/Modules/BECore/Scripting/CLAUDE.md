@@ -49,14 +49,17 @@ A method may call back into the host: reader and writer are of one call, and the
 
 `ScriptFields.h` holds what a script declares (`ScriptFieldSchema`, ordered, shared by all that use the script and updated in place) and what one owner keeps (`ScriptFieldValues`). No language is in it: a binding reads the declarations.
 
-- **Only what somebody wrote is stored**, as a list of `{name, type, value}` with the value as text, so a changed default reaches every owner that did not override it, and a file holds nothing for an empty list. An entry with no `type` takes the declared one.
+- **Types** are `number`, `boolean`, `string`, `vector`, `color`, `node`, `nodes` and `choice`. A node value is a reference text (`Scene/CLAUDE.md`, "Object references"), empty for no link; a node list holds its texts in `items`; a choice is the text of an option. A node field and each element of a list are visited as hard node references (`VisitReference`), so whatever serves a `NodeRef` serves them, and a choice as an enum over its options, so an unknown name is refused. A reference text goes into the pool at a visit, as content.
+- **Only what somebody wrote is stored**, as a list of `{name, type, value, items}` with the value as text, so a changed default reaches every owner that did not override it, and a file holds nothing for an empty list. An entry with no `type` takes the declared one.
+- **A link is ids, not names** (`Scene/CLAUDE.md`, "Object references"): a rename or a new parent in the same scope keeps it, a move into or out of an instance can break it. A copy of a subtree (`DuplicateNode`, `CopyNode`) points the links into it at the copy and keeps the outer ones; a copy of the target alone leaves them. A link written in a node file resolves inside each instance. A removed target leaves the text, so the undo of the removal restores the link.
+- **A broken link is said** by the owner's `warning`, by `content_validate` and by the load log (`ScriptComponent.values.<field>`); `declared` has per link the `targets` it names now. A link of an unused `node` or `nodes` entry is a dormant reference: a copy repoints it, so that a script that is missing for a while, or renamed a field, loses nothing, and no check reports it.
 - **A change of the script never converts or drops an entry.** One that is undeclared, of another type, with a text that does not read or is out of bounds, or a second one of a field, is unused: the default applies, it survives loads and saves, and only a removal takes it away. A write of a retyped field adds an entry beside it.
 - **By path** every declared field is a member of the values (`values.speed`, `values.tint.r`) with its effective value and its bounds; a read stores nothing. A colour also crosses whole as a `UIColor`: a theme token is stored as the channels it has at the write, and a whole write of the colour in effect stores nothing. The unused entries are `values.unused`, read-only and taking removals only; no field may be named `unused`. With no schema a visit presents no member at all: `scene_put` compares the read-only values of two objects that never had one.
 - **A load keeps the schema**, a `FieldDesc::load` (undo, an override) too: it moves a value with none in, and the move leaves the one held.
-- **Reports of an owner** (`ScriptFieldList`, `ScriptFieldWarnings`) are fields that point at its values and are made at each read.
+- **Reports of an owner** (`ScriptFieldList`, `ScriptFieldWarnings`) are fields that point at its values and its component, whose node the links are read from, and are made at each read.
 - A schema is not updated during a property visit, which holds its names and tooltips.
 
-Tests: `tests/BECore/ScriptFieldsTest.cpp`.
+Tests: `tests/BECore/ScriptFieldsTest.cpp`, links in a scene `ScriptLinkTest.cpp`.
 
 ## Allocations
 

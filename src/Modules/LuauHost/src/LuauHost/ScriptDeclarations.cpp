@@ -124,6 +124,33 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// The type a bare literal of ValueOf() declares
+        ScriptFieldType TypeOfLiteral(const ScriptFieldValue& value) {
+            if (std::holds_alternative<double>(value)) {
+                return ScriptFieldType::Number;
+            }
+            if (std::holds_alternative<bool>(value)) {
+                return ScriptFieldType::Boolean;
+            }
+            return std::holds_alternative<String>(value) ? ScriptFieldType::String : ScriptFieldType::Vector;
+        }
+
+        /// The `options` of a choice into @p out: a list of 1 to kMaxScriptOptions distinct texts written out
+        bool ReadOptions(const Luau::AstExpr* expr, Vector<String>& out) {
+            const auto* table = expr != nullptr ? Unwrap(expr)->as<Luau::AstExprTable>() : nullptr;
+            if (table == nullptr || table->items.size == 0 || table->items.size > kMaxScriptOptions) {
+                return false;
+            }
+            for (const Luau::AstExprTable::Item& item : table->items) {
+                const Optional<StringView> text = item.key == nullptr ? TextOf(item.value) : std::nullopt;
+                if (!text || eastl::any_of(out.begin(), out.end(), [&text](const String& other) { return StringView(other) == *text; })) {
+                    return false;
+                }
+                out.emplace_back(text->data(), text->size());
+            }
+            return true;
+        }
+
         ScriptFieldValue ZeroOf(ScriptFieldType type) {
             switch (type) {
                 case ScriptFieldType::Number:
@@ -136,6 +163,11 @@ namespace BECore {
                     return Vec3{};
                 case ScriptFieldType::Color:
                     return kWhite;
+                case ScriptFieldType::Node:
+                case ScriptFieldType::Choice:
+                    return String();
+                case ScriptFieldType::Nodes:
+                    return Vector<String>();
             }
             return 0.0;
         }
@@ -226,8 +258,7 @@ namespace BECore {
                         return;
                     }
                 } else if (Optional<ScriptFieldValue> value = ValueOf(item.value)) {
-                    // The alternatives of a value are in the order of the types
-                    field.type = static_cast<ScriptFieldType>(value->index());
+                    field.type = TypeOfLiteral(*value);
                     field.defaultValue = std::move(*value);
                 } else {
                     Problem(at, Format("field '{}': the value must be a number, a string, a boolean, vector.create(x, y, z) or a table with a 'type', written out", shown));
@@ -248,6 +279,7 @@ namespace BECore {
                 const Luau::AstExpr* min = nullptr;
                 const Luau::AstExpr* max = nullptr;
                 const Luau::AstExpr* tooltip = nullptr;
+                const Luau::AstExpr* options = nullptr;
                 for (const Luau::AstExprTable::Item& item : table.items) {
                     const Optional<StringView> key = TextOf(item.key);
                     const Luau::AstExpr** slot = !key                ? nullptr
@@ -256,9 +288,10 @@ namespace BECore {
                                                  : *key == "min"     ? &min
                                                  : *key == "max"     ? &max
                                                  : *key == "tooltip" ? &tooltip
+                                                 : *key == "options" ? &options
                                                                      : nullptr;
                     if (slot == nullptr) {
-                        return refuse(item.value->location, "a declaration takes 'type', 'default', 'min', 'max' and 'tooltip' only");
+                        return refuse(item.value->location, "a declaration takes 'type', 'default', 'min', 'max', 'options' and 'tooltip' only");
                     }
                     *slot = item.value;
                 }
@@ -266,13 +299,31 @@ namespace BECore {
                 const Optional<StringView> typeName = TextOf(type);
                 const Optional<ScriptFieldType> parsed = typeName ? ParseScriptFieldType(*typeName) : std::nullopt;
                 if (!parsed) {
-                    return refuse(table.location, "'type' is \"number\", \"boolean\", \"string\", \"vector\" or \"color\"");
+                    return refuse(table.location, "'type' is \"number\", \"boolean\", \"string\", \"vector\", \"color\", \"node\", \"nodes\" or \"choice\"");
                 }
                 field.type = *parsed;
                 field.defaultValue = ZeroOf(field.type);
 
+                if (field.type == ScriptFieldType::Choice) {
+                    if (!ReadOptions(options, field.options)) {
+                        return refuse(table.location, Format("'options' of a choice is a list of 1 to {} distinct texts written out", kMaxScriptOptions));
+                    }
+                    field.defaultValue = field.options.front();
+                } else if (options != nullptr) {
+                    return refuse(options->location, "'options' is of a choice field");
+                }
+
                 if (defaultValue != nullptr) {
-                    if (field.type == ScriptFieldType::Color) {
+                    if (field.type == ScriptFieldType::Node || field.type == ScriptFieldType::Nodes) {
+                        return refuse(defaultValue->location, "a node field has no default: a link is set on each node");
+                    }
+                    if (field.type == ScriptFieldType::Choice) {
+                        const Optional<StringView> text = TextOf(defaultValue);
+                        if (!text || eastl::none_of(field.options.begin(), field.options.end(), [&text](const String& option) { return StringView(option) == *text; })) {
+                            return refuse(defaultValue->location, "the default of a choice is one of its 'options'");
+                        }
+                        field.defaultValue = String(text->data(), text->size());
+                    } else if (field.type == ScriptFieldType::Color) {
                         const Optional<StringView> text = TextOf(defaultValue);
                         const Optional<Color> color = text ? UIText::ParseColor(*text) : std::nullopt;
                         if (!color) {
@@ -281,7 +332,7 @@ namespace BECore {
                         field.defaultValue = *color;
                     } else {
                         Optional<ScriptFieldValue> value = ValueOf(defaultValue);
-                        if (!value || value->index() != static_cast<size_t>(field.type)) {
+                        if (!value || TypeOfLiteral(*value) != field.type) {
                             return refuse(defaultValue->location, Format("the default is not a {} written out", ScriptFieldTypeName(field.type)));
                         }
                         field.defaultValue = std::move(*value);

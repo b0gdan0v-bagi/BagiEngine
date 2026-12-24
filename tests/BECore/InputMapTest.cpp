@@ -94,6 +94,7 @@ namespace BECore::Tests {
         _map.SetGamepadButton(kFirstPad, SDL_GAMEPAD_BUTTON_SOUTH, false);
         EXPECT_FALSE(_map.IsAnyHeld());
         EXPECT_EQ(log.Count("Fire"), 3u);
+        EXPECT_EQ(log.LastNode(), NodeId{}) << "no node presses a key";
     }
 
     TEST_F(InputMapTest, AGamepadAxisPressesAnActionPastItsThresholdOnItsSide) {

@@ -227,7 +227,7 @@ namespace BECore {
         const PoolString value = UIChoice::GetValue(child);
         Close();
         if (emit) {
-            InputEvents::ActionEvent::Emit(action, value);
+            InputEvents::ActionEvent::Emit(action, value, canvasNode);
         }
     }
 

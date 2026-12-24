@@ -16,18 +16,24 @@
 /// Fields a script declares and the values each owner of the script keeps (BECore/Scripting/CLAUDE.md, "Script fields")
 namespace BECore {
 
-    /// The order is that of the alternatives of ScriptFieldValue
-    CORE_ENUM(ScriptFieldType, uint8_t, Number, Boolean, String, Vector, Color)
+    class IComponent;
 
-    using ScriptFieldValue = Variant<double, bool, String, Vec3, Color>;
+    CORE_ENUM(ScriptFieldType, uint8_t, Number, Boolean, String, Vector, Color, Node, Nodes, Choice)
+
+    /// A text is the value of a string field, the reference text of a node field (Scene/CLAUDE.md, "Object references") and the option of a choice;
+    /// a list of texts is the reference texts of a node list
+    using ScriptFieldValue = Variant<double, bool, String, Vec3, Color, Vector<String>>;
 
     inline constexpr size_t kMaxScriptFields = 64;
     /// Stored entries, the unused ones included
     inline constexpr size_t kMaxScriptFieldEntries = 256;
+    /// Links of one node list; a stored list past it is unused
+    inline constexpr size_t kMaxScriptListItems = 256;
+    inline constexpr size_t kMaxScriptOptions = 64;
     /// The member of the values that lists the unused entries, so no field may take the name
     inline constexpr StringView kScriptUnusedName = "unused";
 
-    /// The name of a type in a declaration and in a stored entry: `number`, `boolean`, `string`, `vector`, `color`
+    /// The name of a type in a declaration and in a stored entry: `number`, `boolean`, `string`, `vector`, `color`, `node`, `nodes`, `choice`
     [[nodiscard]] StringView ScriptFieldTypeName(ScriptFieldType type);
     [[nodiscard]] Optional<ScriptFieldType> ParseScriptFieldType(StringView name);
 
@@ -39,6 +45,8 @@ namespace BECore {
         /// Bounds of a number, inclusive; other types have none
         Optional<double> min;
         Optional<double> max;
+        /// The texts a choice takes, distinct, in declaration order; other types have none
+        Vector<String> options;
         String tooltip;
     };
 
@@ -79,28 +87,33 @@ namespace BECore {
         uint32_t _revision = 0;
     };
 
-    /// A value somebody wrote, as text: `80`, `true`, any string, `x,y,z`, `#RRGGBB[AA]`
+    /// A value somebody wrote, as text: `80`, `true`, any string, `x,y,z`, `#RRGGBB[AA]`, a reference text, an option; a node list in `items`
     struct ScriptFieldEntry {
         String name;
         /// The name of a ScriptFieldType; empty takes the declared one. Kept as written, known or not
         String type;
         String value;
+        /// The reference texts of a node list; saved only when there are some
+        Vector<String> items;
 
         void Serialize(ISerializer& s) const;
         void Deserialize(IDeserializer& d);
-        /// Every member is read-only: an entry is written through its field and removed from the list
+        /// Every member is read-only: an entry is written through its field and removed from the list. The links of a `node` or `nodes` entry are
+        /// visited as dormant references
         bool VisitProperties(IPropertyVisitor& v);
     };
 
+    /// The text of a value; a list is its texts joined, which nothing reads back
     [[nodiscard]] String FormatScriptFieldValue(const ScriptFieldValue& value);
 
-    /// The value @p text spells for the type and the bounds of @p field; nothing for a text that does not fit. Allocates for a string field only
+    /// The value @p text spells for the type, the bounds and the options of @p field; nothing for a text that does not fit and for a node list, which
+    /// no one text spells. Allocates only for a string, a node and a choice field
     [[nodiscard]] Optional<ScriptFieldValue> ParseScriptFieldValue(const ScriptFieldDecl& field, StringView text);
 
     /**
      * @brief The field values of one owner of a script: the stored entries and the schema they are read against
      *
-     * Only the entries are saved, as a list of `{name, type, value}`; none are written for an empty list. A load replaces the entries and
+     * Only the entries are saved, as a list of `{name, type, value, items}`; none are written for an empty list. A load replaces the entries and
      * keeps the schema of the object it loads into.
      *
      * A property visit presents every declared field as a member of its own with its effective value, and a write of one stores an entry.
@@ -146,13 +159,20 @@ namespace BECore {
         /// Calls @p add with a line for each stored entry no field reads: its field, type, value and why
         void ForEachUnused(FunctionRef<void(StringView)> add) const;
 
+        /// Calls @p link with each reference text, empty ones left out, that the node or node list field @p field holds, and with its place in the
+        /// list (none for a node field); nothing for a field of another type. Allocates nothing
+        void ForEachLink(const ScriptFieldDecl& field, FunctionRef<void(Optional<size_t>, StringView)> link) const;
+
         bool VisitProperties(IPropertyVisitor& v);
 
     private:
         [[nodiscard]] Optional<size_t> FindFitting(const ScriptFieldDecl& field) const;
         bool VisitDeclared(IPropertyVisitor& v, const ScriptFieldDecl& field);
+        bool VisitNodeList(IPropertyVisitor& v, const ScriptFieldDecl& field, Optional<size_t> at, bool readOnly);
         bool VisitUnused(IPropertyVisitor& v);
-        /// Puts @p value into the entry at @p at, the one that fits the field; with none, into a new entry
+        /// The entry at @p at, the one that fits the field; with none, a new one for it
+        ScriptFieldEntry& Claim(const ScriptFieldDecl& field, Optional<size_t> at);
+        /// Puts @p value into the entry Claim() gives
         void Store(const ScriptFieldDecl& field, Optional<size_t> at, const ScriptFieldValue& value);
 
         IntrusivePtr<ScriptFieldSchema> _schema;
@@ -164,11 +184,15 @@ namespace BECore {
     /// `line N: message`
     [[nodiscard]] String FormatScriptFieldProblem(const ScriptFieldProblem& problem);
 
-    /// A report of an owner of values, made at every read: the declared fields as a list of `{name, type, value, set}`
+    /// A report of an owner of values, made at every read: the declared fields as a list of `{name, type, value, set}`, a choice with its `options`.
+    /// The value of a node list is a list. With an @p owner that has a node, a node or node list field with links has `targets`: per link its `ref`
+    /// and the `path` of the node it names now, or `missing`
     struct ScriptFieldList {
         static constexpr bool kWriteOnly = true;
 
         const ScriptFieldValues* values = nullptr;
+        /// The component that holds the values, from whose node the links are read
+        const IComponent* owner = nullptr;
 
         /// A client reads the values themselves by their own paths
         bool VisitProperties(IPropertyVisitor& /*v*/) {
@@ -176,11 +200,14 @@ namespace BECore {
         }
     };
 
-    /// A report of an owner of values, made at every read: what is wrong with the declarations and the unused entries, a line each, empty when well
+    /// A report of an owner of values, made at every read: what is wrong with the declarations, the unused entries and the links that name no node
+    /// (only with an @p owner that has a node), a line each, empty when well
     struct ScriptFieldWarnings {
         static constexpr bool kWriteOnly = true;
 
         const ScriptFieldValues* values = nullptr;
+        /// The component that holds the values, from whose node the links are read
+        const IComponent* owner = nullptr;
         /// What a visit of the text shows; kept so that a repeated one does not allocate
         String text;
 

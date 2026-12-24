@@ -2,6 +2,8 @@
 
 #include <BECore/Math/Vec3.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Reflection/NodeId.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Events/EventBase.h>
@@ -45,6 +47,24 @@ namespace BECore {
         Vec3 point;           // as in PhysicsContact
         Vec3 normal;          // from self to other
         float approachSpeed;  // as in PhysicsContact
+    };
+
+    /**
+     * @brief A begin or an end of a touch of a collider that has `reportContacts` on, with nodes for its sides: what scripts and data hear (`Physics/CLAUDE.md`, "Contacts")
+     *
+     * One channel for every collider of every scene: a listener filters on `node`. At the end of a touch `other` and `otherBody` may have left the tree already.
+     */
+    struct TouchEvent : EventBase<TouchEvent> {
+        BE_EVENT(TouchEvent)
+        BE_REFLECT_FIELD NodeId node;       ///< of the collider that is told
+        BE_REFLECT_FIELD NodeId other;      ///< of the other collider
+        BE_REFLECT_FIELD NodeId body;       ///< of the body the shape of `node` is on
+        BE_REFLECT_FIELD NodeId otherBody;  ///< of the body of `other`
+        BE_REFLECT_FIELD bool began;        ///< false at the end of the touch
+        BE_REFLECT_FIELD bool sensor;       ///< one of the two shapes is a sensor
+
+        TouchEvent(const PhysicsContactSide& self, const PhysicsContactSide& touched, bool began, bool sensor)
+            : node(self.node->GetNodeId()), other(touched.node->GetNodeId()), body(self.bodyNode->GetNodeId()), otherBody(touched.bodyNode->GetNodeId()), began(began), sensor(sensor) {}
     };
 
 }  // namespace BECore

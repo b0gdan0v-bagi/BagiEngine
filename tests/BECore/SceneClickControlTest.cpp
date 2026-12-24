@@ -184,6 +184,7 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(byPath.Result(), "id"), static_cast<int64_t>(Node("Left").GetRuntimeId()));
         EXPECT_LT(NumberOf(byPath.Result(), "outputX"), kOutputWidth * 0.5);
         EXPECT_EQ(actions.LastAction().ToStringView(), "Left");
+        EXPECT_EQ(actions.LastNode(), Node("Left").GetNodeId());
 
         const ControlReply byId = Call(Format(R"({{"node":{}}})", id));
         ASSERT_TRUE(byId.IsOk()) << byId.Text().data();

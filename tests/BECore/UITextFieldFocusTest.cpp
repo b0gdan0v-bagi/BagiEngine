@@ -294,6 +294,7 @@ namespace BECore::Tests {
             ASSERT_EQ(_actions.Total(), 1u);
             EXPECT_EQ(_actions.LastAction(), "Submit"_intern);
             EXPECT_TRUE(_actions.LastValue().Empty());
+            EXPECT_EQ(_actions.LastNode(), _canvas->GetNode().GetNodeId());
         }
     }
 

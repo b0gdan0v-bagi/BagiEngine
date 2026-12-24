@@ -22,7 +22,7 @@ All are optional.
 - `save()` and `restore(state)`: keep state when the file is changed while it runs, and over `state_dump` / `state_load`. The old instance's `save` gives a table, the new one gets it in `restore` after its `start`. Without both, or when `save` gives `nil`, it just starts. A dump takes plain data only, and its `save` may not spawn or remove. To outlive the program use `bagi.store` (recipe "Save a best score and settings").
 
 ## Its own node and others
-<!-- keywords: script node, self, self:find, other node, component field -->
+<!-- keywords: script node, self, self:find, other node, component field, parent, children, world position -->
 
 ```lua
 local Look = {}
@@ -39,6 +39,21 @@ return Look
 ```
 
 A component is an object: read and write its fields, call its methods with `:`. Keep it in `self` in `start` rather than asking every frame. Nodes themselves, new ones too: the recipe "Spawn and remove nodes".
+
+`x`, `y`, `z` of a `TransformComponent` are local to the nearest node above that has one. `node:worldPosition()` is the place in the scene, a `vector`; `node:worldPosition(point)` that of a point of the node's box, counted from its top left corner. Both are `nil` without a transform. The parts of a thing need no numbered names: go down with `node:children()` and up with `node:parent()`.
+
+```lua
+local Fence = {}
+
+function Fence:start()
+    for _, part in self:node():children() do
+        local at = part:worldPosition()
+        if at and at.x > 500 then part.visible = false end
+    end
+end
+
+return Fence
+```
 
 ## One script, its own values on each node
 <!-- keywords: script fields, declare, values, inspector, speed per node, rename a field, unused -->
@@ -62,6 +77,33 @@ Put the script on two nodes and give one its own value, while editing or while i
 - The table is read, not run: write literals in the table the script returns. A bad field is left out; the component's `warning` says why.
 - A field takes the place of a method of the same name, and `self.speed = v` in the script is never saved.
 - A renamed, retyped or removed field keeps the stored value: `script_write` answers `warnings` with the node and the field. Set the value under the new name, then drop the old one: `scene_list_remove(node="Fast", component="ScriptComponent", path="values.unused", at=0)`.
+
+## Fields that name nodes, and choices
+<!-- keywords: node field, link a node, list of nodes, choice, options, self.door -->
+
+A field can also name other nodes or be one of a few texts: `door = { type = "node" }`, `spots = { type = "nodes" }`, `mode = { type = "choice", options = { "walk", "fly" } }`. `scene_set` writes them the same way:
+
+- a node: `scene_set(node="Button", component="ScriptComponent", path="values.door", value="Level/Door")`. The value is the node's path or its id (an integer of `scene_tree`), `""` clears it. A rename of the target keeps the link.
+- a list: `scene_list_insert(node="Button", component="ScriptComponent", path="values.spots")` adds an empty element, `scene_set` with `path="values.spots[0]"` names its node, `scene_list_remove` takes it out.
+- a choice: `path="values.mode"`, `value="fly"`.
+
+In the script `self.door` is a node value, `nil` while it is empty or nothing has the id; `self.spots` is a list of node values from 1, without the missing ones; `self.mode` is the text. All are set before `start`. A target removed later stays a value, whose `:exists()` is false.
+
+```lua
+local Switch = {
+    fields = { door = { type = "node" }, spots = { type = "nodes" }, mode = { type = "choice", options = { "walk", "fly" } } },
+}
+
+function Switch:update(dt)
+    if self.door and self.door:exists() then
+        for _, spot in self.spots do
+            if spot:exists() then spot.visible = self.mode == "fly" end
+        end
+    end
+end
+
+return Switch
+```
 
 ## Spawn and remove nodes
 <!-- keywords: spawn, remove, node, bullet, enemy, self:spawn, self:node -->
@@ -101,7 +143,7 @@ return Gun
 ```
 
 - `self:spawn(file, parent, name?)` makes the node of the file `config/<file>.xml` (a node of the scene becomes one by the editor's New Node File: topic `nodefiles` of the editor's own server). The parent is a path from the root or a node; `self:node(path?)` gives one.
-- A node has `:component(type)`, `:node(path)`, `:exists()`, `:remove()`, and `name` (read only), `layer`, `visible`. It is there at once, its script starts at its first update, it is never saved.
+- A node has `:component(type)`, `:node(path)`, `:parent()`, `:children()`, `:worldPosition(point?)`, `:exists()`, `:remove()`, and `name` (read only), `layer`, `visible`. A new one is there at once, its script starts at its first update, it is never saved.
 - After `remove` scripts see it gone at once; it leaves before the next physics step or frame. A second `remove` does nothing. `stop` can neither spawn, clone nor remove.
 - At most 4096 spawned nodes in a scene, children counted, and 1024 spawns and clones a frame (`limit_exceeded`).
 
@@ -138,7 +180,34 @@ Nodes of one file share its name. When a contact action must say which one was h
 
 A button sends `ActionEvent`, and `event.action` is the action name the button was given (read it from the button's canvas with `scene_get`; do not guess it).
 
-A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe, only these actions and `BackEvent` ("Sound, themes, Back").
+`event.node` is the node that sent the action, so one script can tell which of several clickable nodes was pressed without a name for each: the clickable node, the collider's node for a contact action (`enterAction` and its kin), the board's node for a gesture, and for a button on a screen the node of its canvas. It is `nil` for a key, a binding and an action sent by a client.
+
+```lua
+function Door:onAction(event)
+    if event.node == self:node() then self:open() end
+end
+```
+
+A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe: of the input, only these actions and `BackEvent` ("Sound, themes, Back").
+
+Touches of colliders come as `TouchEvent` (recipe "Touches between colliders").
+
+## Touches between colliders
+<!-- keywords: TouchEvent, touch, collider, contact, reportContacts, sensor, trigger, collision -->
+
+Physics sends `TouchEvent` when a touch begins and when it ends, for each collider that has `reportContacts` on (without it a script hears nothing of that collider). `event.node` is the node of that collider, `event.other` of what it touches, `event.body` and `event.otherBody` the nodes of their bodies, all node values; `event.began` is false at the end, `event.sensor` says that one of the two is a sensor. It is one event for every collider, so keep those of your own node:
+
+```lua
+function Coin:start() self:on("TouchEvent", self.onTouch) end
+
+function Coin:onTouch(event)
+    if event.node == self:node() and event.began and event.other.name == "Player" then
+        self:node():remove()
+    end
+end
+```
+
+A touch also ends when the other side is removed: then `event.other:exists()` is false, and the value equals the one the begin gave.
 
 ## Scripts that talk
 <!-- keywords: emit, listen, node:call, several scripts, split, message between scripts -->

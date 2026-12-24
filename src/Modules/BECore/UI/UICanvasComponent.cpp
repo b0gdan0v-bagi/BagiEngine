@@ -477,6 +477,10 @@ namespace BECore {
             }
             if (NeedsDrawListRebuild()) {
                 _drawList.Rebuild(*_layout.root);
+                // Here and not at a dispatch: a control also acts with no pointer of this canvas (`ui_click` of a tree, a rename committed by Enter)
+                for (const UIDrawList::Entry& entry : _drawList.Entries()) {
+                    entry.element->canvasNode = GetNode().GetNodeId();
+                }
                 _drawListRoot = _layout.root.Get();
                 _drawListLayoutRuns = _layout.GetLayoutRuns();
                 _drawListListRevision = _layout.GetListRevision();

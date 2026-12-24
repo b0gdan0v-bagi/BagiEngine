@@ -18,7 +18,7 @@ namespace BECore {
     /**
      * @brief Reads the literal `fields` table of the class @p source returns (`return { ... }` or `local X = { ... } return X`), running nothing
      *
-     * A field is `name = literal` (a number, a string, a boolean, `vector.create(x, y, z)`) or `name = { type = ..., default = ..., min = ..., max = ..., tooltip = ... }`.
+     * A field is `name = literal` (a number, a string, a boolean, `vector.create(x, y, z)`) or `name = { type = ..., default = ..., min = ..., max = ..., options = ..., tooltip = ... }`.
      * One that is not understood or has a taken name is left out with a problem, the others stay; `fields` of another shape is a problem and no field.
      */
     [[nodiscard]] ScriptDeclarationSet ParseScriptDeclarations(StringView source);

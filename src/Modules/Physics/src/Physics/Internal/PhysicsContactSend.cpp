@@ -2,6 +2,7 @@
 
 #include <BECore/Scene/SceneNode.h>
 #include <Events/InputEvents.h>
+#include <Generated/PhysicsContacts.gen.hpp>
 #include <Physics/Components/ColliderComponent.h>
 
 namespace BECore {
@@ -39,18 +40,24 @@ namespace BECore {
             return collider.ReportsContacts() || !FindAction(collider, kind, approachSpeed).Empty();
         }
 
-        /// The event of @p self, then its action. A handler of the first may remove anything, so the side is asked again before the second
+        /// The events of @p self, then its action. A handler of any may remove anything, so the side is asked again before each send
         void SendToSide(FunctionRef<bool()> current, PhysicsContactKind kind, const PhysicsContactSide& self, const PhysicsContactSide& other, const Vec3& point, const Vec3& normal,
                         float approachSpeed) {
             if (current() && self.collider->ReportsContacts() && IsListening(self)) {
                 PhysicsContactEvent::Emit(kind, self, other, point, normal, approachSpeed);
+            }
+            // A hit comes with the begin of its touch and is none of its own
+            if (kind != PhysicsContactKind::Hit && current() && self.collider->ReportsContacts() && IsListening(self)) {
+                const bool began = kind == PhysicsContactKind::BeginTouch || kind == PhysicsContactKind::SensorBegin;
+                const bool sensor = kind == PhysicsContactKind::SensorBegin || kind == PhysicsContactKind::SensorEnd;
+                TouchEvent::Emit(self, other, began, sensor);
             }
             if (!current() || !IsListening(self)) {
                 return;
             }
             const PoolString action = FindAction(*self.collider, kind, approachSpeed);
             if (!action.Empty()) {
-                InputEvents::ActionEvent::Emit(action, other.bodyNode->GetName());
+                InputEvents::ActionEvent::Emit(action, other.bodyNode->GetName(), self.collider->GetNode().GetNodeId());
             }
         }
 

@@ -312,6 +312,7 @@ namespace BECore {
             PathVisitor(const PropertyPath& path, const PropertyValue* value, const SetOptions& options) : _path(path), _value(value), _options(options) {}
             PathVisitor(const PropertyPath& path, ListEdit& list) : _path(path), _value(nullptr), _list(&list) {}
             PathVisitor(const PropertyPath& path, WholeValue& whole) : _path(path), _value(nullptr), _whole(&whole) {}
+            PathVisitor(const PropertyPath& path, Optional<PropertyReference>& reference) : _path(path), _value(nullptr), _reference(&reference) {}
 
             std::expected<void, PropertyError> Run(TypedRef root) {
                 const size_t count = _path.segments.size();
@@ -327,7 +328,7 @@ namespace BECore {
                 if (root.type->acceptVisitor == nullptr) {
                     return Refuse(PropertyErrorCode::no_visitor, Format("type '{}' has no property visitor", root.type->Name()));
                 }
-                if ((Writing() || _list != nullptr || (_whole != nullptr && _whole->write)) && root.isConst) {
+                if ((Writing() || _list != nullptr || (_whole != nullptr && _whole->write) || _reference != nullptr) && root.isConst) {
                     return Refuse(PropertyErrorCode::read_only, "the object is const");
                 }
 
@@ -441,6 +442,16 @@ namespace BECore {
                 value = *text;
                 _textWritten = true;
                 return true;
+            }
+
+            bool VisitReference(StringView name, const ReferenceInfo& info, PoolString& text) override {
+                const bool wasReached = _reached;
+                const bool changed = Visit(name, text);
+                const bool namesNode = info.target == ReferenceTarget::Node || info.target == ReferenceTarget::Component;
+                if (_reference != nullptr && !wasReached && _reached && namesNode) {
+                    *_reference = PropertyReference{info.target, info.typeName};
+                }
+                return changed;
             }
 
             bool VisitEnum(StringView name, const StringView* enumNames, size_t enumCount, size_t& selectedIndex) override {
@@ -732,7 +743,7 @@ namespace BECore {
                 }
                 _finished = true;
                 _reached = true;
-                return !Writing() || CheckWritable();
+                return (!Writing() && _reference == nullptr) || CheckWritable();
             }
 
             bool CheckWritable() {
@@ -807,6 +818,8 @@ namespace BECore {
             SetOptions _options;
             ListEdit* _list = nullptr;
             WholeValue* _whole = nullptr;
+            /// Where a probe for a reference leaves what it found
+            Optional<PropertyReference>* _reference = nullptr;
             /// What the list whose elements are being visited is asked for at its end
             Optional<ListRequest> _pending;
 
@@ -917,6 +930,19 @@ namespace BECore {
             return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("path '{}': the value there is of another kind", path)});
         }
         return {};
+    }
+
+    std::expected<Optional<PropertyReference>, PropertyError> FindWritableReference(TypedRef root, StringView path) {
+        const auto parsed = ParsePropertyPath(path);
+        if (!parsed) {
+            return FromPathError(path, parsed.error());
+        }
+        Optional<PropertyReference> reference;
+        PathVisitor visitor(*parsed, reference);
+        if (auto result = visitor.Run(root); !result) {
+            return std::unexpected(std::move(result.error()));
+        }
+        return reference;
     }
 
     std::expected<ListEditResult, PropertyError> InsertListElement(TypedRef root, StringView path, Optional<size_t> at, StringView type) {

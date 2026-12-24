@@ -94,6 +94,8 @@ Each derives from `UIElement`, draws itself in `DrawSelf` in canvas units; `colo
 
 A button is no class but a set of components on one `UIElement` (`<components><component type="..."/></components>`, `UIElement::components`, factory base `UIComponent`). Icon-only, captioned and icon-left buttons are all this. The HTML compiler (`ui-web.md`) and `tools/migrate` (steps 1 to 4) write the forms below; new content is written in them. A plain text is `UIElement` + `UITextComponent`, a picture `UIElement` + `UIImageComponent`; an icon beside a caption has no composed form above the caption (`iconPlacement="Above"` is gone).
 
+An `ActionEvent` of a control names the canvas's node: the control passes `UIElement::canvasNode` of its element, which the canvas sets as it makes its draw list (`Events/CLAUDE.md`, "The node of an event").
+
 | Component | Fields | Does |
 |-----------|--------|------|
 | `UIImageComponent` | `sprite`, `tint`, `hoverTint`, `pressedTint`, `disabledTint`, `stretch`, `material` | the sprite fitted, centred and proportional in the owner's rect (`UISprite::FitInto`); a transparent state tint is derived (`UIStateLook::ResolveTint`); `material` draws it with a sprite shader (`BECore/Renderer/Material/CLAUDE.md`, "A sprite shader") |

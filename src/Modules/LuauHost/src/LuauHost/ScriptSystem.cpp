@@ -194,6 +194,20 @@ namespace BECore {
         return _runtime->GetVm().SetMember(_self, name, value);
     }
 
+    std::expected<void, String> ScriptInstance::SetNodeMember(StringView name, SceneNode* node) {
+        const Optional<uint64_t> id = node != nullptr ? Optional<uint64_t>(_runtime->HandOut(*node)) : std::nullopt;
+        return _runtime->GetVm().SetNodeMember(_self, name, id);
+    }
+
+    std::expected<void, String> ScriptInstance::SetNodeListMember(StringView name, const Vector<SceneNode*>& nodes) {
+        Vector<uint64_t> ids;
+        ids.reserve(nodes.size());
+        for (SceneNode* const node : nodes) {
+            ids.push_back(_runtime->HandOut(*node));
+        }
+        return _runtime->GetVm().SetNodeListMember(_self, name, ids);
+    }
+
     std::expected<bool, String> ScriptInstance::HasMethod(ScriptHook hook) {
         return _runtime->GetVm().HasMethod(_self, EnumUtils<ScriptHook>::ToString(hook));
     }
@@ -225,7 +239,7 @@ namespace BECore {
     std::expected<void, String> ScriptInstance::CallWithEvent(const LuauRef& function, const EventView& event) {
         const ScriptHookScope scope(_class->ProfileOf(event.Type()));
         const ScriptCallScope running(*_runtime, *this);
-        return _runtime->GetVm().CallWithEvent(function, _self, event);
+        return _runtime->GetVm().CallWithEvent(function, _self, event, _id);
     }
 
     std::expected<void, String> ScriptInstance::CallListener(const LuauRef& function, LuauArguments arguments) {
@@ -482,6 +496,26 @@ namespace BECore {
             return Optional<uint64_t>{};
         }
         return Optional<uint64_t>(_nodes.HandOut(**node));
+    }
+
+    uint64_t ScriptRuntime::HandOut(SceneNode& node) {
+        return _nodes.HandOut(node);
+    }
+
+    void ScriptRuntime::HandOutById(uint32_t instance, uint64_t node) {
+        // The walk of the tree is for a node no value was made of yet, and for one that left it
+        if (_nodes.Resolve(node) != nullptr) {
+            return;
+        }
+        const auto found = _instances.find(instance);
+        SceneNode* const owner = found != _instances.end() ? found->second->GetOwner().TryGetNode() : nullptr;
+        Scene* const scene = owner != nullptr ? owner->TryGetScene() : nullptr;
+        if (scene == nullptr) {
+            return;
+        }
+        if (SceneNode* const named = FindNodeByRuntimeId(scene->GetRootNode(), node)) {
+            (void)_nodes.HandOut(*named);
+        }
     }
 
     SceneNode* ScriptRuntime::ResolveNode(uint64_t node) {

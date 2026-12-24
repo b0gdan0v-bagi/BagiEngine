@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Memory/Pooled.h>
+#include <BECore/Reflection/NodeId.h>
 #include <BECore/UI/UIBoxStyle.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIComponent.h>
@@ -97,6 +98,7 @@ namespace BECore {
         bool selected = false;       ///< runtime, set by whoever owns the choice: drawn as the chosen one (a bar, a brighter fill)
         bool groupDisabled = false;  ///< runtime: the group this element is in is disabled
         bool stateOwner = false;     ///< runtime, set by a view whose rows are chosen (`UITreeView`): it gives and owns the state look with no `UIInputClicker`
+        NodeId canvasNode;           ///< runtime, set by the canvas as it makes its draw list: its node, which an action of a control names
         /// Runtime: moves when an element of a list's item takes another index (`Recycle`) or is shown no more. Whoever holds an element across frames to finish a gesture on it (the canvas's press,
         /// a scroll gesture) keeps the number with it and lets the element go when it moved
         uint32_t recycleStamp = 0;

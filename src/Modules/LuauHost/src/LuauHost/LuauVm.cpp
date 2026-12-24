@@ -161,6 +161,9 @@ namespace BECore {
         struct Payload {
             const EventView* event = nullptr;
             const TypeRegistry* registry = nullptr;
+            LuauBinding* binding = nullptr;
+            /// The instance the event is delivered to, by the number of its built-in methods
+            uint32_t instance = 0;
         };
 
         /// `(payload, function, self)` calls `function(self, table)`, the table built inside the protected call
@@ -169,7 +172,8 @@ namespace BECore {
             // The serializer of the event is C++ code a memory error must not jump over
             LuauGuard& guard = GuardOf(state);
             const bool enforced = guard.Suspend();
-            PushLuauTable(state, payload->event->Type(), payload->event->Address(), *payload->registry);
+            const auto pushNode = [state, payload](uint64_t node) { payload->binding->PushEventNode(state, payload->instance, node); };
+            PushLuauTable(state, payload->event->Type(), payload->event->Address(), *payload->registry, pushNode);
             guard.Resume(enforced);
             lua_call(state, 2, 0);
             return 0;
@@ -294,6 +298,37 @@ namespace BECore {
     }
 
     std::expected<void, String> LuauVm::SetMember(const LuauRef& object, StringView name, const ScriptValue& value) {
+        return SetRaw(object, name, [&value](lua_State* thread) -> Optional<String> {
+            if (const Optional<LeafRefusal> refusal = PushLuauValue(thread, value)) {
+                return String(refusal->reason);
+            }
+            return std::nullopt;
+        });
+    }
+
+    std::expected<void, String> LuauVm::SetNodeMember(const LuauRef& object, StringView name, Optional<uint64_t> node) {
+        return SetRaw(object, name, [this, node](lua_State* thread) -> Optional<String> {
+            if (node) {
+                _binding->PushNode(thread, *node);
+            } else {
+                lua_pushnil(thread);
+            }
+            return std::nullopt;
+        });
+    }
+
+    std::expected<void, String> LuauVm::SetNodeListMember(const LuauRef& object, StringView name, const Vector<uint64_t>& nodes) {
+        return SetRaw(object, name, [this, &nodes](lua_State* thread) -> Optional<String> {
+            lua_createtable(thread, static_cast<int>(nodes.size()), 0);
+            for (size_t i = 0; i < nodes.size(); ++i) {
+                _binding->PushNode(thread, nodes[i]);
+                lua_rawseti(thread, -2, static_cast<int>(i + 1));
+            }
+            return std::nullopt;
+        });
+    }
+
+    std::expected<void, String> LuauVm::SetRaw(const LuauRef& object, StringView name, FunctionRef<Optional<String>(lua_State*)> push) {
         const auto frame = Enter();
         if (!frame) {
             return std::unexpected(frame.error());
@@ -306,9 +341,9 @@ namespace BECore {
             return std::unexpected(Format("field '{}' cannot be set: the instance is frozen", name));
         }
         lua_pushlstring(thread, name.data(), name.size());
-        if (const Optional<LeafRefusal> refusal = PushLuauValue(thread, value)) {
+        if (Optional<String> refusal = push(thread)) {
             lua_settop(thread, frame->top);
-            return std::unexpected(refusal->reason);
+            return std::unexpected(std::move(*refusal));
         }
         lua_rawset(thread, -3);
         lua_settop(thread, frame->top);
@@ -359,13 +394,13 @@ namespace BECore {
         return FinishMethod(*frame, 1, allowance);
     }
 
-    std::expected<void, String> LuauVm::CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event) {
+    std::expected<void, String> LuauVm::CallWithEvent(const LuauRef& function, const LuauRef& self, const EventView& event, uint32_t instance) {
         const auto frame = Enter();
         if (!frame) {
             return std::unexpected(frame.error());
         }
         lua_State* thread = frame->thread;
-        Payload payload{&event, &_binding->Host().Registry()};
+        Payload payload{&event, &_binding->Host().Registry(), _binding.get(), instance};
         lua_getref(thread, _deliver);
         lua_pushlightuserdata(thread, &payload);
         lua_getref(thread, function._id);

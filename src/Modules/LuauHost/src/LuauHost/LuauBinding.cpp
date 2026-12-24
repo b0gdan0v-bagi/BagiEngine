@@ -7,6 +7,7 @@
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Save/ScriptStore.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITextEdit.h>
@@ -813,7 +814,13 @@ namespace BECore {
         _nodeMetatable = lua_ref(state, -1);
         lua_pop(state, 1);
 
-        lua_createtable(state, 0, 6);
+        lua_createtable(state, 0, 9);
+        lua_pushcfunction(state, &Shell<&LuauBinding::NodeParent>, "node.parent");
+        lua_setfield(state, -2, "parent");
+        lua_pushcfunction(state, &Shell<&LuauBinding::NodeChildren>, "node.children");
+        lua_setfield(state, -2, "children");
+        lua_pushcfunction(state, &Shell<&LuauBinding::NodeWorldPosition>, "node.worldPosition");
+        lua_setfield(state, -2, "worldPosition");
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeElement>, "node.element");
         lua_setfield(state, -2, "element");
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeCall>, "node.call");
@@ -856,6 +863,16 @@ namespace BECore {
             lua_rawset(state, -4);
         }
         lua_remove(state, -2);
+    }
+
+    void LuauBinding::PushEventNode(lua_State* state, uint32_t instance, uint64_t node) {
+        ILuauNodeHost* const nodes = _instances != nullptr ? _instances->GetNodeHost() : nullptr;
+        if (nodes == nullptr) {
+            lua_pushnil(state);
+            return;
+        }
+        nodes->HandOutById(instance, node);
+        PushNode(state, node);
     }
 
     int LuauBinding::PushFoundNode(lua_State* state, const std::expected<Optional<uint64_t>, ScriptError>& found) {
@@ -1035,6 +1052,66 @@ namespace BECore {
             return PushStaleNode(state, kRaise);
         }
         return PushFoundNode(state, nodes.FindBelow(*node, *path));
+    }
+
+    int LuauBinding::NodeParent(lua_State* state) {
+        const uint64_t* id = ToNode(state, 1);
+        if (id == nullptr) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "node:parent is called on a node: node:parent()");
+        }
+        ILuauNodeHost& nodes = *_instances->GetNodeHost();
+        SceneNode* const node = nodes.ResolveNode(*id);
+        if (node == nullptr) {
+            return PushStaleNode(state, kRaise);
+        }
+        if (SceneNode* const parent = node->GetParent()) {
+            PushNode(state, nodes.HandOut(*parent));
+        } else {
+            lua_pushnil(state);
+        }
+        return 1;
+    }
+
+    int LuauBinding::NodeChildren(lua_State* state) {
+        const uint64_t* id = ToNode(state, 1);
+        if (id == nullptr) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "node:children is called on a node: node:children()");
+        }
+        ILuauNodeHost& nodes = *_instances->GetNodeHost();
+        SceneNode* const node = nodes.ResolveNode(*id);
+        if (node == nullptr) {
+            return PushStaleNode(state, kRaise);
+        }
+        lua_createtable(state, static_cast<int>(node->GetChildren().size()), 0);
+        int place = 0;
+        for (const auto& child : node->GetChildren()) {
+            if (!child->IsPendingRemoval()) {
+                PushNode(state, nodes.HandOut(*child));
+                lua_rawseti(state, -2, ++place);
+            }
+        }
+        return 1;
+    }
+
+    int LuauBinding::NodeWorldPosition(lua_State* state) {
+        const uint64_t* id = ToNode(state, 1);
+        const float* const given = lua_tovector(state, 2);
+        if (id == nullptr || (given == nullptr && !lua_isnoneornil(state, 2))) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "node:worldPosition takes a point of the node's box, a vector, or nothing");
+        }
+        SceneNode* const node = _instances->GetNodeHost()->ResolveNode(*id);
+        if (node == nullptr) {
+            return PushStaleNode(state, kRaise);
+        }
+        const IntrusivePtr<TransformComponent> transform = node->GetComponent<TransformComponent>();
+        if (!transform) {
+            lua_pushnil(state);
+            return 1;
+        }
+        const Vec3 point = given != nullptr ? Vec3{given[0], given[1], given[2]} : Vec3{};
+        const Vec3 place = transform->GetWorldMatrix().TransformPoint(point);
+        lua_pushvector(state, place.x, place.y, place.z);
+        return 1;
     }
 
     int LuauBinding::NodeRemove(lua_State* state) {

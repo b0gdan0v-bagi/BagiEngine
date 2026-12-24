@@ -23,6 +23,12 @@ namespace BECore {
         /// The node at @p path below @p from, @p from itself for an empty one; empty for none and for one being removed
         [[nodiscard]] virtual std::expected<Optional<uint64_t>, ScriptError> FindBelow(SceneNode& from, StringView path) = 0;
 
+        /// The number a node value holds for @p node, which is in the live tree
+        [[nodiscard]] virtual uint64_t HandOut(SceneNode& node) = 0;
+
+        /// Holds the node with the runtime id @p node when the scene of @p instance has it in its tree; a value of an id it did not find answers as one of a removed node
+        virtual void HandOutById(uint32_t instance, uint64_t node) = 0;
+
         /// The node @p node names while it is in its scene and not being removed, else null; asked only of an id this host gave
         [[nodiscard]] virtual SceneNode* ResolveNode(uint64_t node) = 0;
 

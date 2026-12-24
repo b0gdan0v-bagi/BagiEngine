@@ -46,6 +46,9 @@ namespace BECore {
         /// Pushes the node value of @p node, one and the same for one node as long as a script holds it
         void PushNode(lua_State* state, uint64_t node);
 
+        /// PushNode() of a node an event names to the instance @p instance, `nil` with no node host
+        void PushEventNode(lua_State* state, uint32_t instance, uint64_t node);
+
         [[nodiscard]] IScriptHost& Host() {
             return _host;
         }
@@ -166,6 +169,12 @@ namespace BECore {
         int NodeChild(lua_State* state);
         /// `node:call(method, ...)`
         int NodeCall(lua_State* state);
+        /// `node:parent()`
+        int NodeParent(lua_State* state);
+        /// `node:children()`
+        int NodeChildren(lua_State* state);
+        /// `node:worldPosition(point)`
+        int NodeWorldPosition(lua_State* state);
         /// `node:element(name)`
         int NodeElement(lua_State* state);
         /// `self:element(name)`
