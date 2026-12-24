@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import android_apk  # noqa: E402
+from app_permissions import Declarations, Feature, Permission  # noqa: E402  (android_apk puts tools/export on the path)
 
 
 def write(path: Path, text: str) -> Path:
@@ -176,6 +178,146 @@ def test_manifest_tells_the_activity_whether_the_app_has_the_editor(editor, valu
 def test_manifest_refuses_a_bad_package_or_orientation(package, orientation):
     with pytest.raises(android_apk.ApkError):
         android_apk.manifest_text(package=package, library="BagiDemo", orientation=orientation)
+
+
+BLUETOOTH = Declarations(
+    permissions=(Permission("android.permission.BLUETOOTH", max_sdk=30), Permission("android.permission.BLUETOOTH_SCAN", never_for_location=True),
+                 Permission("android.permission.BLUETOOTH_CONNECT")),
+    features=(Feature("android.hardware.bluetooth_le", required=False), Feature("android.hardware.bluetooth")),
+)
+
+
+def app_manifest(declarations: Declarations) -> str:
+    return android_apk.manifest_text(package="dev.bagi.demo", library="BagiDemo", orientation="landscape", declarations=declarations)
+
+
+def test_manifest_has_the_apps_features_and_permissions_with_their_conditions():
+    lines = [line.strip() for line in app_manifest(BLUETOOTH).splitlines()]
+
+    start = lines.index('<uses-permission android:name="android.permission.VIBRATE" />') + 1
+    assert lines[start:lines.index("", start)] == [
+        '<uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />',
+        '<uses-feature android:name="android.hardware.bluetooth" android:required="true" />',
+        '<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />',
+        '<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />',
+        '<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />',
+    ]
+
+
+def test_manifest_without_declarations_is_the_template_with_the_values_of_the_arguments():
+    expected = (android_apk.ENGINE_ANDROID / "AndroidManifest.xml.in").read_text(encoding="utf-8")
+    for name, value in {"@PACKAGE@": "dev.bagi.demo", "@LIBRARY@": "BagiDemo", "@ORIENTATION@": "sensorLandscape",
+                        "@EDITOR@": "false", "@APP_ELEMENTS@": ""}.items():
+        expected = expected.replace(name, value)
+
+    assert app_manifest(Declarations()) == expected
+    assert '"android.permission.VIBRATE" />\n\n    <application' in expected
+
+
+@pytest.mark.parametrize("declarations", [
+    Declarations(permissions=(Permission("android.permission.VIBRATE", max_sdk=30),)),
+    Declarations(features=(Feature("android.hardware.touchscreen"),)),
+    Declarations(features=(Feature("android.hardware.gamepad", required=False),)),
+])
+def test_manifest_refuses_a_name_the_engines_manifest_declares(declarations):
+    with pytest.raises(android_apk.ApkError, match=r"already declared by the engine's manifest.*permissions\.json"):
+        app_manifest(declarations)
+
+
+def fake_tools(root: Path) -> android_apk.Tools:
+    for name in ("d8", "d8.bat", "aapt2", "aapt2.exe"):
+        write(root / "build-tools" / name, "")
+    return android_apk.Tools(sdk=root, build_tools=root / "build-tools", android_jar=root / "android.jar", javac="javac", keytool="keytool")
+
+
+class FakeRunner:
+    """Remembers the commands; the one whose program name starts with `fail` fails."""
+
+    def __init__(self, fail: str = ""):
+        self.fail = fail
+        self.commands = []
+
+    def __call__(self, command):
+        self.commands.append(list(command))
+        code = 1 if self.fail and Path(command[0]).name.startswith(self.fail) else 0
+        return subprocess.CompletedProcess(command, code, "", "")
+
+    def java_sources(self) -> list[str]:
+        javac = next(command for command in self.commands if command[0] == "javac")
+        return [argument for argument in javac if argument.endswith(".java")]
+
+
+@pytest.fixture
+def java_folders(tmp_path, monkeypatch) -> tuple[Path, Path]:
+    """SDL's and the engine's Java sources, stood in for."""
+    sdl = write(tmp_path / "sdl" / "org" / "libsdl" / "SDLActivity.java", "class SDLActivity {}")
+    engine = write(tmp_path / "engine" / "mobile" / "android" / "java" / "BagiActivity.java", "class BagiActivity {}")
+    monkeypatch.setattr(android_apk, "SDL_JAVA", tmp_path / "sdl")
+    monkeypatch.setattr(android_apk, "ENGINE_ANDROID", tmp_path / "engine" / "mobile" / "android")
+    return sdl, engine
+
+
+def compiled_sources(tmp_path: Path, app_root: Path) -> list[str]:
+    runner = FakeRunner()
+    android_apk.compile_java(fake_tools(tmp_path / "sdk"), tmp_path / "work", 26, app_root, runner)
+    return runner.java_sources()
+
+
+def test_javac_takes_the_apps_java_sources_and_no_dot_file(tmp_path, java_folders):
+    folder = tmp_path / "game" / "mobile" / "android" / "java"
+    sensor = write(folder / "dev" / "game" / "Sensor.java", "class Sensor {}")
+    write(folder / "dev" / "game" / "._Sensor.java", "not Java")
+    write(folder / ".hidden" / "Old.java", "class Old {}")
+    write(folder / "dev" / "game" / "notes.txt", "not Java")
+
+    assert compiled_sources(tmp_path, tmp_path / "game") == sorted(str(path) for path in (*java_folders, sensor))
+
+
+@pytest.mark.parametrize("app_folder", ["game", "engine"])
+def test_javac_takes_each_source_once_without_a_folder_of_the_apps_own(tmp_path, java_folders, app_folder):
+    # `engine`: the app's root is the engine's, so its Java folder is the engine's
+    assert compiled_sources(tmp_path, tmp_path / app_folder) == sorted(str(path) for path in java_folders)
+
+
+def apk_build(tmp_path: Path, declarations: str) -> tuple[android_apk.AppBuild, android_apk.ApkOptions]:
+    """A build that looks ready to pack, its app declaring `declarations`."""
+    build = make_build(tmp_path)
+    write(build.notices, "notices")
+    write(build.libraries[0], "library")
+    write(build.app_root / "permissions.json", declarations)
+    options = android_apk.ApkOptions(out=tmp_path / "out" / "BagiDemo.apk", package="dev.bagi.demo", label="Demo", version_code=1,
+                                     version_name="0.1", orientation="landscape", strip=False)
+    return build, options
+
+
+def test_the_apk_takes_the_permissions_and_the_java_of_the_apps_root(tmp_path, java_folders):
+    build, options = apk_build(tmp_path, json.dumps({"android": {"permissions": [{"name": "android.permission.CAMERA"}]}}))
+    write(tmp_path / "engine" / "mobile" / "android" / "AndroidManifest.xml.in", "<manifest>@APP_ELEMENTS@</manifest>")
+    sensor = write(build.app_root / "mobile" / "android" / "java" / "Sensor.java", "class Sensor {}")
+    runner = FakeRunner(fail="aapt2")
+
+    # The first aapt2 command comes after the manifest is written and the Java compiled
+    with pytest.raises(android_apk.ApkError, match="aapt2"):
+        android_apk.build_apk(build, options, fake_tools(tmp_path / "sdk"), signing=None, runner=runner, log=lambda line: None)
+
+    manifest = (options.out.parent / "BagiDemo.work" / "AndroidManifest.xml").read_text(encoding="utf-8")
+    assert '<uses-permission android:name="android.permission.CAMERA" />' in manifest
+    assert str(sensor) in runner.java_sources()
+
+
+@pytest.mark.parametrize("declarations, named", [
+    ('{"android": {"permision": []}}', "permissions.json.*'permision'"),
+    ('{"android": {"permissions": [{"name": "android.permission.VIBRATE"}]}}', "already declared"),
+])
+def test_a_wrong_declaration_stops_the_apk_before_any_tool(tmp_path, declarations, named):
+    build, options = apk_build(tmp_path, declarations)
+    runner = FakeRunner()
+
+    with pytest.raises(android_apk.ApkError, match=named):
+        android_apk.build_apk(build, options, tools=None, signing=None, runner=runner, log=lambda line: None)
+
+    assert not runner.commands
+    assert not options.out.parent.exists()
 
 
 def test_log_judge_finds_the_start_and_the_failures():

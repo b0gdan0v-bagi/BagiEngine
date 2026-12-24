@@ -73,4 +73,7 @@ What an app needs beyond the engine's own it declares in `permissions.json` of i
 
 A feature without `required` is required. A usage key is `NS...UsageDescription` or `NFC...UsageDescription`, its text one line. Anything unknown, misspelled, repeated or of a wrong type refuses the package.
 
+- `android` goes into the manifest of the APK. A name the engine's manifest already declares (`mobile/android/AndroidManifest.xml.in`) is refused.
 - `apple.usage` goes into the `Info.plist` of the app's macOS app and of the editor's macOS app of the app.
+
+Java of the app's own lies in `mobile/android/java/` of its root, in package folders as usual; the APK compiles it beside SDL's activity and the engine's. Declaring a permission that Android asks the user for does not grant it: the app asks at run time (`SDL_RequestAndroidPermission`, or its own Java).
