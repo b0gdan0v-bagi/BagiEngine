@@ -42,7 +42,7 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 26. [What the agent can change in your files](agent-edits-files.md): add an element to a screen, a string, a font face, a logger sink, a sprite and a component to a node file as documents, see and undo each step, and which way each file is edited.
 27. [The sky, the light and the fog](environment-lighting.md): run the demo's 3D scene with its sky, read the one node that makes it, change the sky, its turn and the fog in the editor, and cook a sky of your own.
 28. [A level from Blender](blender-level.md): lay a level out from repeating pieces, export each piece once with a layout of their places, import it into a scene, and import it again after you moved things.
-29. [Plants in the wind](vegetation.md): build a field of plants that sway and let the sun through their leaves, make such a plant in Blender, add the wind, and keep the stones still.
+29. [Plants in the wind](vegetation.md): build a field of plants that sway and let the sun through their leaves, make such a plant in Blender, add the wind, keep the stones still, and grow a field in your own app.
 
 ## Where to start
 

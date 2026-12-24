@@ -1,6 +1,6 @@
 # Plants in the wind
 
-You will build a small field of plants that sway in the wind and let the sunlight through their leaves, see what in a model and in a scene makes them do it, set what the far plants look like, and learn how to make such a plant of your own.
+You will build a small field of plants that sway in the wind and let the sunlight through their leaves, see what in a model and in a scene makes them do it, set what the far plants look like, learn how to make such a plant of your own, and grow a field in your own app.
 
 You need the build from [Run the demo](run-the-demo.md), and a GPU window: 3D is drawn only by the Vulkan, the SDL GPU, the WebGPU and the WebGL renderers.
 
@@ -151,6 +151,100 @@ What does not change this way:
 - A model on a node of its own has no flat picture and no draw distance.
 - A model renderer whose material has a shader of its own switches from one level to the next at once.
 - The flat picture holds the colour of the model and no light: it is lit as two upright planes, not as every leaf.
+
+## A field of your own
+
+Your app grows a field with the same component, and you register nothing. A node with a `ModelScatterComponent` is a field: the node says where it is, the component what grows there. The demo has a larger one, a meadow with three sliders for the wind, the density and the draw distance:
+
+<!-- command -->
+```bash
+cmake --build --preset macos-debug --target BagiDemo
+build/macos-debug/bin/BagiDemo --meadow
+```
+
+Its grass is this:
+
+<!-- source: tools/demo/config/SceneConfig.xml -->
+```xml
+<component type="ModelScatterComponent" spacing="0.28" seed="3" minScale="0.7" maxScale="1.3" maxTurn="180" groupSize="6" drawDistance="30" bend="0.12" translucency="0.5">
+  <models>
+    <item model="assets/models/vegetation_grass.glb" />
+  </models>
+  <area x="44" y="44" />
+</component>
+```
+
+**What grows where.**
+
+- `models` lists the `.glb` files. With several, the `weight` of each is its share of the copies.
+- `area` and `spacing` grow one candidate in every square, as above.
+- `densityMap` is a picture laid over the area. Its red channel is the share of the candidates that grow there, so black is bare ground. The left edge of the picture is at -X and its top at -Z.
+- `places` is the other way: a list you write, each entry with a `position`, a `turn`, a `scale` and, if you want, the index of its `model`. When the list is not empty, `area`, `spacing` and `densityMap` are not read. The trees of the meadow stand like that.
+
+**How much of it is drawn.**
+
+- `density`, 0 to 1, is the share of the copies that are drawn, spread evenly. The copies that stay at a lower value do not move, so a low quality setting can turn it down.
+- `shadowDistance` is how far from the camera, in metres, the copies still cast a shadow. 0 casts none.
+- `groupSize` is the side, in metres, of the squares of ground whose copies are drawn or skipped together. Smaller squares follow the edge of the view more closely, but take more draw calls.
+
+**In the editor,** add a node, add a `ModelScatterComponent` to it, add an item to `models` and choose its file, then set `area` and `spacing`. A change in the inspector shows at once.
+
+**Over the control API** an agent does the same:
+
+<!-- source: docs/guide/scripts/vegetation.py -->
+```python
+session.call("scene_add_node", {"name": "Patch"})
+session.call("scene_add_component", {"node": "Patch", "type": "ModelScatterComponent"})
+session.call("scene_list_insert", {"node": "Patch", "component": "ModelScatterComponent", "path": "models"})
+session.call("scene_set", {"node": "Patch", "component": "ModelScatterComponent", "path": "models[0].model", "value": PLANT})
+session.call("scene_set", {"node": "Patch", "component": "ModelScatterComponent", "path": "area.x", "value": 3})
+session.call("scene_set", {"node": "Patch", "component": "ModelScatterComponent", "path": "area.y", "value": 2})
+session.call("scene_set", {"node": "Patch", "component": "ModelScatterComponent", "path": "spacing", "value": 0.5})
+session.call("scene_set", {"node": "Patch", "component": "ModelScatterComponent", "path": "density", "value": 0.5})
+```
+
+**From C++,** fill the fields first and add the component after that, because it loads its models when it is added. When you later change what the copies are placed from, call `Rebuild()`. The stress app makes its fields so:
+
+<!-- source: tools/stress/src/Stress/Components/StressVegetationComponent.cpp -->
+```cpp
+scatter._places.assign(part.begin(), part.end());
+scatter._models = look.models;
+scatter._bend = look.bend;
+scatter._translucency = look.translucency;
+scatter._drawDistance = look.drawDistance;
+scatter._groupSize = look.groupSize;
+if (isNew) {
+    // The attach loads the models, so the fields are filled before it
+    fields[i].node->AddComponent(fields[i].scatter);
+} else {
+    scatter.Rebuild();
+}
+```
+
+`density`, `shadowDistance`, `drawDistance` and `flatSize` are read at every draw, so a new value needs no call. The meadow's density slider only writes the field:
+
+<!-- source: tools/demo/src/Demo/Components/DemoMeadowComponent.cpp -->
+```cpp
+ForEachField(GetNode(), [density = *value](ModelScatterComponent& field) { field._density = density; });
+```
+
+### What a field cannot do
+
+- One field takes at most 262 144 candidates of its area, or that many places. A larger one draws nothing, and the log says why. Split it over several nodes.
+- A skinned part of a model is left out: a plant moves in the wind and in no other way.
+- The copies are lit by the sun and the sky, not by point or spot lights.
+- They cannot be picked and have no collision.
+- A field is meant to stand still. Moving its node places all of it again.
+
+### What a field costs
+
+The stress scene `vegetation` grows as many plants as you ask for:
+
+<!-- command -->
+```bash
+cmake --build --preset macos-release --target BagiStress
+build/macos-release/bin/BagiStress --stress-scene=vegetation --stress-count=100000
+```
 
 ## When it does not look right
 
