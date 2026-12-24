@@ -146,6 +146,14 @@ namespace BECore {
         int NodeChild(lua_State* state);
         /// `node:call(method, ...)`
         int NodeCall(lua_State* state);
+        /// `node:element(name)`
+        int NodeElement(lua_State* state);
+        /// `self:element(name)`
+        int SelfElement(lua_State* state);
+        /// `element:component(type)`, which the members of every type of UI element have
+        int ElementComponent(lua_State* state);
+        /// Pushes the object value of what @p found holds, `nil` for none; its error raised
+        int PushFoundObject(lua_State* state, const std::expected<Optional<ScriptHandle>, ScriptError>& found);
         /// `node:remove()`
         int NodeRemove(lua_State* state);
         /// `node:exists()`

@@ -400,6 +400,7 @@ namespace BECore {
     }
 
     void ScriptRuntime::ReleaseHandles() {
+        _elements.Clear();
         _nodes.Clear();
         _spawner.Clear();
         // Taken out first: a component that dies here finds no entry of its own
@@ -442,6 +443,14 @@ namespace BECore {
             return std::unexpected(std::move(handle.error()));
         }
         return Optional<ScriptHandle>(*handle);
+    }
+
+    std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::ElementOf(SceneNode& node, StringView name) {
+        return _elements.Find(node, name);
+    }
+
+    std::expected<Optional<ScriptHandle>, ScriptError> ScriptRuntime::ElementComponent(ScriptHandle element, StringView type) {
+        return _elements.ComponentOf(element, type);
     }
 
     std::expected<Optional<uint64_t>, ScriptError> ScriptRuntime::FindNode(uint32_t instance, Optional<StringView> path) {

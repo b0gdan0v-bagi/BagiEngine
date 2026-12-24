@@ -10,6 +10,7 @@
 #include <Events/EventsByName.h>
 #include <LuauHost/LuauRef.h>
 #include <LuauHost/LuauVm.h>
+#include <LuauHost/ScriptElements.h>
 #include <LuauHost/ScriptMessages.h>
 #include <LuauHost/ScriptNodes.h>
 #include <LuauHost/ScriptProfiler.h>
@@ -229,6 +230,8 @@ namespace BECore {
         SceneNode* ResolveNode(uint64_t node) override;
         std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) override;
         std::expected<int, ScriptError> CallScript(uint64_t node, StringView method, LuauArguments arguments) override;
+        std::expected<Optional<ScriptHandle>, ScriptError> ElementOf(SceneNode& node, StringView name) override;
+        std::expected<Optional<ScriptHandle>, ScriptError> ElementComponent(ScriptHandle element, StringView type) override;
         std::expected<void, ScriptError> RemoveNode(uint64_t node) override;
         std::expected<uint64_t, ScriptError> SpawnNode(uint32_t instance, StringView file, const ScriptNodeRef& parent, Optional<StringView> name) override;
         std::expected<uint64_t, ScriptError> CloneNode(uint32_t instance, const ScriptNodeRef& source, const ScriptNodeRef& parent, Optional<StringView> name) override;
@@ -271,6 +274,7 @@ namespace BECore {
         HashMap<uint32_t, ScriptInstance*> _instances;
         HashMap<const IComponent*, Followed> _followed;
         size_t _pruneAt = kMinPruneSize;
+        ScriptElements _elements{_host};
         ScriptNodes _nodes;
         ScriptSpawner _spawner;
         /// The instance whose hook or handler runs, the innermost one; null between calls

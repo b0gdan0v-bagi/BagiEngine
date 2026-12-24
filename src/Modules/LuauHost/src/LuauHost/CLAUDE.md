@@ -1,4 +1,4 @@
-# LuauHost: declared fields, script events and calls, hot reload, profiling, node values and the app calls
+# LuauHost: declared fields, script events and calls, UI elements, hot reload, profiling, node values and the app calls
 
 The rest of the module is in `../../CLAUDE.md`, whose section names the text below refers to.
 
@@ -67,6 +67,22 @@ local points, left = self:node("Gold"):call("take", 1)   -- all the results
 - A call that comes back into a script inside its own `start` reaches it half started. Calls without end run out of stack.
 
 Tests: `tests/BECore/ScriptMessageTest.cpp`, script events included.
+
+## UI elements by name
+
+```lua
+local label = self:node("Hud"):element("Total")   -- `self:element(name)`: the canvas of its own node
+label.opacity = 0.5
+bagi.set(label, "style.visible", false)
+label:component("UITextComponent").text = "5"     -- nil for a component it has not
+```
+
+- `element` gives the first element of that name, depth first through `children` from the root of the layout of the node's `UICanvasComponent`: inline, screen file and code-added ones, not the items of a list or what a table makes. `nil` for no canvas or no such element; the name is found, never interned.
+- An element and its components are object values, one per object (`ScriptElements`). A write tells the canvas what a path write through it does (`OnPropertyWritten("elements")`), so the screen is laid out again.
+- Once it is out of the tree, the canvas detached or its node being removed, each use is `stale_handle`. Whether it is in the tree is looked up again only when `UICanvasLayout::GetEditRevision()` moved, so a removal in code shows once the canvas is told (`Invalidate()`).
+- `style` is a struct that is no value by itself (`label.style` is `not_a_value`), as for any object: its members are named by `bagi.get` / `bagi.set`, and unlike a field of the element such a path allocates at each access.
+
+Tests: `tests/BECore/ScriptElementTest.cpp`.
 
 ## Hot reload
 

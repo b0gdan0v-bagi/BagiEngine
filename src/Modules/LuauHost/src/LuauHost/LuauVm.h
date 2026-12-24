@@ -90,8 +90,8 @@ namespace BECore {
          * @brief A new table that reads @p scriptClass through `__index`, so that a write to the instance never reaches the class
          *
          * With an instance host and a non-zero @p id it also has `self:component(type)`, `self:find(path, type)`,
-         * `self:on(...)`, `self:listen(name, handler)`, `self:emit(name, ...)` and, with a node host, `self:node`, `self:spawn` and `self:clone` (CLAUDE.md), asked of the host under @p id; a member
-         * of the class wins over them.
+         * `self:on(...)`, `self:listen(name, handler)`, `self:emit(name, ...)` and, with a node host, `self:node`, `self:element`, `self:spawn` and `self:clone` (CLAUDE.md), asked of the host under
+         * @p id; a member of the class wins over them.
          */
         [[nodiscard]] std::expected<LuauRef, String> NewInstance(const LuauRef& scriptClass, uint32_t id = 0);
 

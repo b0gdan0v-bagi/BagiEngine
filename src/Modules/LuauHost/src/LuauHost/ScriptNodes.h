@@ -29,6 +29,12 @@ namespace BECore {
         /// The object value of the component @p type of @p node; empty for none
         [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) = 0;
 
+        /// `self:element` and `node:element`: the object value of the first UI element @p name of the canvas of @p node; empty for no canvas and for no such element
+        [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> ElementOf(SceneNode& node, StringView name) = 0;
+
+        /// `element:component`: the object value of the component @p type of the element behind @p element, a value ElementOf() gave; empty for none
+        [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> ElementComponent(ScriptHandle element, StringView type) = 0;
+
         /// `node:call`: calls @p method of the script of the node with @p arguments of the running thread, on top of which what it returns is left; the count of that
         [[nodiscard]] virtual std::expected<int, ScriptError> CallScript(uint64_t node, StringView method, LuauArguments arguments) = 0;
 

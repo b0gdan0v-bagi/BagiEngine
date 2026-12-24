@@ -23,7 +23,7 @@ namespace BECore {
 
         constexpr StringView kFieldsMember = "fields";
 
-        /// Members of an instance that the engine gives or calls, so a field of the name would hide them. `emit`, `listen` and `element` are kept for later
+        /// Members of an instance that the engine gives or calls, so a field of the name would hide them
         constexpr Array<StringView, 11> kReservedNames = {kFieldsMember, kScriptUnusedName, "component", "find", "on", "node", "spawn", "clone", "emit", "listen", "element"};
 
         bool IsReserved(StringView name) {
