@@ -1,13 +1,17 @@
 """The collision parts the cleanup makes (model3d/collision/) in a real headless Blender, on the shapes of blender_models.py. A part
 is read back from the file as the engine reads it, so a point can be asked whether it is inside one. Skipped without Blender."""
 
+import json
 import math
+import shutil
+import subprocess
+import sys
 
 import pytest
 
 import artgen_preset
 from glb_reader import Glb
-from test_artgen_blender import BLENDER, MODELS_SCRIPT, blender, clean, engine_metrics, needs_blender, settings_file
+from test_artgen_blender import BLENDER, MODEL3D, MODELS_SCRIPT, RUN_LIMIT_S, blender, clean, engine_metrics, needs_blender, settings_file
 
 SHAPES = ("box", "ell", "horseshoe", "cup", "torus", "sheet", "authored", "waving", "bent")
 # The points of the shapes are written in Blender's axes; the file and the parts are in glTF's
@@ -185,6 +189,38 @@ def test_parts_are_taken_at_rest_and_not_from_the_frame_of_a_clip(shapes, tmp_pa
     assert bounds([p for part in parts for p in part.points]) == pytest.approx(drawn_bounds(target), abs=0.02)
 
 
+def test_pictures_of_a_model_are_the_same_with_collision_parts(shapes, tmp_path):
+    """The part of `authored` sticks out of the drawn mesh, which `horseshoe` holds alone."""
+    models, out = tmp_path / "models", tmp_path / "pictures"
+    models.mkdir()
+    for name in ("authored", "horseshoe"):
+        shutil.copy(shapes / f"{name}.glb", models)
+    command = [sys.executable, str(MODEL3D / "model_views.py"), str(models), "--out", str(out), "--blender", BLENDER]
+    run = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=RUN_LIMIT_S, check=False)
+    assert run.returncode == 0, run.stdout.decode("utf-8", "replace")[-600:]
+    with_part, without = (json.loads((out / f"{name}.artgen.json").read_text(encoding="utf-8"))["modelFile"] for name in ("authored", "horseshoe"))
+    assert (with_part["triangles"], with_part["bounds"]) == (without["triangles"], without["bounds"])
+    assert (out / "authored.png").read_bytes() == (out / "horseshoe.png").read_bytes()
+
+
+@needs_blender
+def test_a_scene_of_a_batch_hides_collision_parts_and_sizes_the_model_without_them(shapes, tmp_path):
+    models, scene = tmp_path / "models", tmp_path / "batch.blend"
+    models.mkdir()
+    for name in ("authored", "horseshoe"):
+        shutil.copy(shapes / f"{name}.glb", models)
+    command = [sys.executable, str(MODEL3D / "model_scene.py"), str(models), "--out", str(scene), "--blender", BLENDER]
+    run = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=RUN_LIMIT_S, check=False)
+    assert run.returncode == 0, run.stdout.decode("utf-8", "replace")[-600:]
+    show = ("import bpy, json; print('SCENE ' + json.dumps([[o.parent.name, o.hide_render and o.hide_viewport, o.name.startswith('UCX_'), "
+            "round(o.parent.scale.x, 4)] for o in bpy.data.objects if o.type == 'MESH' and o.parent]))")
+    said = blender(str(scene), "--python-expr", show).stdout.decode("utf-8", "replace")
+    (line,) = [line for line in said.splitlines() if line.startswith("SCENE ")]
+    rows = json.loads(line[len("SCENE ") :])
+    assert [hidden for _, hidden, part, _ in rows] == [part for _, _, part, _ in rows] and any(part for _, _, part, _ in rows)
+    assert len({scale for *_, scale in rows}) == 1
+
+
 def test_the_tool_and_the_preset_agree_on_the_most_parts():
-    source = (MODELS_SCRIPT.parents[1] / "model3d" / "collision" / "blender_collision.py").read_text(encoding="utf-8")
+    source = (MODEL3D / "collision" / "blender_collision.py").read_text(encoding="utf-8")
     assert f"MAX_PARTS = {artgen_preset.MAX_COLLISION_PARTS}\n" in source

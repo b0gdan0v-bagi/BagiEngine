@@ -17,6 +17,10 @@ import bpy
 import numpy
 from mathutils import Euler, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().with_name("collision")))
+
+from collision_names import is_part  # noqa: E402
+
 MODEL_PREFIX = "ARTGEN_SCENE_MODEL "
 REPORT_PREFIX = "ARTGEN_SCENE "
 # The collection the glTF importer puts its bone shapes into and hides: no part of a model
@@ -114,7 +118,7 @@ def import_model(entry, size, texture_size, collection):
     helpers = bpy.data.collections.get(HELPERS_COLLECTION)
     hidden = set(helpers.objects) if helpers else set()
     objects = [obj for obj in new_since(before, "objects") if obj not in hidden]
-    meshes = [obj for obj in objects if obj.type == "MESH" and obj.data.vertices]
+    meshes = [obj for obj in objects if obj.type == "MESH" and obj.data.vertices and not is_part(obj)]
     if not meshes:
         raise ValueError("the file holds no mesh")
 
@@ -124,6 +128,9 @@ def import_model(entry, size, texture_size, collection):
         collection.objects.link(obj)
         if obj.type == "ARMATURE":
             obj.show_in_front = False
+        if is_part(obj):
+            # It moves with its model and is never seen
+            obj.hide_viewport = obj.hide_render = True
     holder = bpy.data.objects.new(entry["label"], None)
     collection.objects.link(holder)
     members = set(objects)

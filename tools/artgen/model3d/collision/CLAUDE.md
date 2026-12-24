@@ -19,6 +19,10 @@ The cleanup (`../blender_clean.py`) gives a model the simplified shape the engin
 
 No library (CoACD, V-HACD): `bmesh`, `mathutils` and the numpy Blender ships.
 
+## The other scripts
+
+`views` and a batch scene hide parts and leave them out of bounds and triangle counts. The rig neither weighs nor binds them and writes them back where they were. A publish's budget warnings do not count them. A level export makes no place of a loose one (it names it): a part belongs to the collection of its piece.
+
 ## Settings
 
 `collision` of `../export_settings.json`: `parts` (the most; 0 makes none, 1 one hull), `vertices` (of one part) and `concavity` (the threshold, a share of the model's longest side). A preset's `cleanup.collisionParts` and `--collision-parts` of `artgen.py clean` and `stock --clean` replace `parts`. The report's `collision`: `parts`, `vertices` (all parts), `kept` (they came with the file).

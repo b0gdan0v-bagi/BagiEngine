@@ -19,8 +19,10 @@ import numpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().with_name("collision")))
 
 import artgen_cutout  # noqa: E402
+from collision_names import is_part  # noqa: E402
 
 EVENT_PREFIX = "ARTGEN_VIEW "
 
@@ -56,7 +58,8 @@ class ViewError(Exception):
 
 
 def _drawn_meshes():
-    """The meshes the file draws: not the importer's bone shapes, which would widen the frame and add triangles."""
+    """The meshes the file draws: neither the importer's bone shapes nor collision parts, which would widen the frame, add triangles
+    and cover the model."""
     helpers = set()
     collection = bpy.data.collections.get(HELPER_COLLECTION)
     if collection:
@@ -64,6 +67,7 @@ def _drawn_meshes():
     for obj in bpy.context.scene.objects:
         if obj.type == "ARMATURE":
             helpers.update(bone.custom_shape for bone in obj.pose.bones if bone.custom_shape)
+    helpers.update(obj for obj in bpy.context.scene.objects if is_part(obj))
     for obj in helpers:
         obj.hide_render = True
     return [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and obj not in helpers and not obj.hide_render]
