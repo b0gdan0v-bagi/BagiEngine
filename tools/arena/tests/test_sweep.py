@@ -28,6 +28,14 @@ def test_a_grid_is_the_product_of_its_axes_with_the_last_one_fastest(sweeping):
     assert cases[16].params["step"] == "fine"
 
 
+def test_a_range_keeps_its_ends_as_written(sweeping):
+    grid = {"size": {"from": 0, "to": 1234567890123, "count": 2}, "step": {"from": 0.1234567890123456, "to": 1, "count": 3}}
+    sweeping.write_task("task", sweep_task(grid=grid))
+    cases = arena_tasks.load_task(sweeping.catalog(), "task").cases
+    assert [case.params["size"] for case in cases[::3]] == [0, 1234567890123]
+    assert [case.params["step"] for case in cases[:3]] == [0.1234567890123456, 0.561728394506, 1.0]
+
+
 def test_a_sweep_has_a_row_per_case_and_participant_with_the_difference_to_the_reference(sweeping):
     folder = sweeping.new_run(sweep_task())
     context = arena_run.execute(folder)

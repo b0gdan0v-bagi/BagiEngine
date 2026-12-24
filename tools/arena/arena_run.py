@@ -7,6 +7,7 @@ import dataclasses
 import hashlib
 import itertools
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -40,6 +41,8 @@ TOOL_NEIGHBOURS = (Path("alltests") / "alltests_host.py",)
 ENGINE_DIR = arena_project.ARENA_DIR.parent.parent
 GIT_SECONDS = 5
 STDERR_TAIL_CHARACTERS = 2000
+# How often a run that answers from its journal lets its `Control` act
+REPLAY_LOOK_SECONDS = 0.25
 
 
 class Stopped(BaseException):
@@ -67,6 +70,9 @@ class Control:
     def before_portion(self) -> int:
         """Called before a portion that is not in the journal: may wait, raises `Stopped`, returns the portion's threads."""
         return self.threads
+
+    def replaying(self) -> None:
+        """Called now and then while the journal answers the portions: may wait, raises `Stopped`."""
 
     def stop_requested(self) -> bool:
         """Asked again and again while a portion plays; true kills it."""
@@ -322,11 +328,13 @@ class Context:
         self._register = arena_seeds.Register(folder.parent / arena_seeds.LOCAL_NAME, game_list)
         self._journal = Journal(folder / JOURNAL_FILE)
         self._asked: set[str] = set()
+        self._looked = -math.inf
         self._pairs_asked = 0
         self._cases = list(kind.cases(self.task))
         self.has_cases = bool(self._cases)
         if self.has_cases:
-            self.unit = "cases/s"
+            # A case counts once per participant, so the speed is not one of cases.
+            self.unit = "case plays/s"
             # The share of the cases this run plays, so that a rehearsal's progress reaches 1.
             self._work = kind.work(self.task, []) * len(self.cases()) // len(self._cases)
         else:
@@ -395,7 +403,13 @@ class Context:
         portion = json.loads(json.dumps(portion, allow_nan=False))
         key = portion_key(portion)
         cells = self._journal.get(key)
-        return key, self._play_new(portion) if cells is None else cells
+        if cells is None:
+            return key, self._play_new(portion)
+        # A replay plays nothing, so only here can a long one be paused or stopped.
+        if time.monotonic() - self._looked >= REPLAY_LOOK_SECONDS:
+            self._looked = time.monotonic()
+            self._control.replaying()
+        return key, cells
 
     def _count(self, key: str, pairs: int) -> None:
         if key not in self._asked:

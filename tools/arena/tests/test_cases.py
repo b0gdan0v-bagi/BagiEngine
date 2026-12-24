@@ -77,7 +77,7 @@ def test_every_case_is_played_once_and_no_seed_is_claimed(game, stepped):
     assert journal_of(folder)[0]["portion"] == {"participants": ["a", "b"], "case": {"name": "step=0.8", "params": {"step": 0.8}},
                                                 "fields": {"profile": "base"}}
     assert journal_of(folder)[0]["cells"][1]["paired"] is None
-    assert context.progress == 1.0 and context.remaining == 0 and context.unit == "cases/s"
+    assert context.progress == 1.0 and context.remaining == 0 and context.unit == "case plays/s"
     assert not (folder.parent / "seeds.json").exists()
     assert "on the case 'step=0.4'" in (folder / "log.txt").read_text(encoding="utf-8")
 
@@ -92,6 +92,29 @@ def test_a_stopped_run_of_cases_goes_on_to_the_same_end(game, stepped):
     arena_run.execute(folder)
     assert stepped == STEPS[:3]
     assert results_of(folder) == results_of(whole)
+
+
+def test_a_stop_during_a_replay_of_the_journal_ends_the_run_before_the_last_case(game, stepped, monkeypatch):
+    folder = game.new_run(steps_task())
+    arena_run.execute(folder)
+    stepped.clear()
+    monkeypatch.setattr(arena_run, "REPLAY_LOOK_SECONDS", 0)
+
+    class StopsAtTheSecondLook(arena_run.Control):
+        looks = 0
+
+        def begin(self, context):
+            self.context = context
+
+        def replaying(self):
+            self.looks += 1
+            if self.looks == 2:
+                raise arena_run.Stopped()
+
+    control = StopsAtTheSecondLook()
+    with pytest.raises(arena_run.Stopped):
+        arena_run.execute(folder, control)
+    assert control.context.current_stage["index"] == 2 and stepped == []
 
 
 @pytest.mark.parametrize("scale, played", [(0.5, STEPS[::2]), (0.01, STEPS[:1])])
