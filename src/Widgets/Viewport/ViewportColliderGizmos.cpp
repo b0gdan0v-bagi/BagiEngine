@@ -15,6 +15,9 @@ namespace BECore {
         constexpr ImU32 kColliderColor = IM_COL32(120, 240, 150, 255);
         constexpr float kColliderThickness = 1.5f;  // in screen units
         constexpr float kQuarterTurn = std::numbers::pi_v<float> * 0.5f;
+        constexpr const char* kNothingSelectedNotice = "Select a node to edit its colliders";
+        constexpr const char* kLockedNotice = "The node is locked: its colliders are not edited";
+        constexpr const char* kNoHandlesNotice = "The node has no collider or rope with handles";
 
         /// The outlines, then every handle over them; @p highlighted is the handle under the pointer or being dragged, of the collider @p of
         void DrawColliders(const ViewportGizmoContext& context, Span<const ShownCollider> shown, const ColliderComponent* of, ColliderHandleId highlighted) {
@@ -136,6 +139,7 @@ namespace BECore {
 
     bool ViewportColliderGizmos::Update(const ViewportGizmoContext& context) {
         const bool chosen = context.settings.tool == Gizmo::Tool::Collider;
+        _notice = {};
         if (!context.scene || !context.frame) {
             AbortDrag(context.scene);
             return false;
@@ -172,12 +176,31 @@ namespace BECore {
             return false;
         }
 
-        if (!chosen || !context.enabled || context.selection.empty() || context.selection.back()->HasEditorFlag(EditorFlags::Locked)) {
+        if (!chosen || !context.editMode) {
             return false;
         }
-        SceneNode* const node = context.selection.back();
-        CollectColliderOutlines(*node, _shown);
-        CollectRopePins(*node, _pins, _pathBuffer);
+        SceneNode* const node = context.selection.empty() ? nullptr : context.selection.back();
+        const char* notice = nullptr;
+        if (node == nullptr) {
+            notice = kNothingSelectedNotice;
+        } else if (node->HasEditorFlag(EditorFlags::Locked)) {
+            notice = kLockedNotice;
+        } else {
+            CollectColliderOutlines(*node, _shown);
+            CollectRopePins(*node, _pins, _pathBuffer);
+            if (_shown.empty() && _pins.empty()) {
+                notice = kNoHandlesNotice;
+            }
+        }
+        // Drawn also while a pan or a UI element has the pointer, so the line does not blink
+        if (notice != nullptr) {
+            _notice = notice;
+            DrawViewportNotice(*context.frame, notice, context.noticeRow);
+            return false;
+        }
+        if (!context.enabled) {
+            return false;
+        }
         const Vec2 point = ScenePointOf(context, io.MousePos);
         const float reach = Gizmo::kHandleHitRadius * UnitsPerScreenPixel(context);
         const Optional<ShownRopePin> pin = context.hovered ? PickRopePin({_pins.data(), _pins.size()}, point, reach) : Optional<ShownRopePin>{};

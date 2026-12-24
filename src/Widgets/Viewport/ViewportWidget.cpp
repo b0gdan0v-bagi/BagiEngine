@@ -517,7 +517,8 @@ namespace BECore {
                 const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
                 const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered});
                 const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
-                const ViewportGizmoContext gizmoContext{activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()};
+                const ViewportGizmoContext gizmoContext{
+                    activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings(), _uiGizmos.ShowsReason() ? 1 : 0};
                 const bool nodeTookPress = _gizmos.Update(gizmoContext);
                 const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
                 gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
@@ -754,6 +755,12 @@ namespace BECore {
             _camera.FrameRect(bounds, {panelSize.x, panelSize.y}, baseZoom, kFrameMargin);
         } else {
             _camera.Reset();
+            // Under a document nothing of the selection is framed by design, so there is nothing to explain
+            if (!_documentMode.IsInForce()) {
+                const StringView why = _liveSelection.empty() ? "Nothing is selected to frame: the camera was reset" : "The selection has nothing to frame: the camera was reset";
+                EditorToastEvent::Emit(ToastLevel::Info, why);
+                LOG_INFO("ViewportWidget: {}", why);
+            }
         }
     }
 

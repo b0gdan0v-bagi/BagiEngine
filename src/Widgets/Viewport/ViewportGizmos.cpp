@@ -17,6 +17,7 @@
 #include <Widgets/SceneEditor/InspectorNumbers.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
 #include <Widgets/Viewport/ViewportInput.h>
+#include <imgui_internal.h>
 
 namespace BECore {
 
@@ -109,6 +110,12 @@ namespace BECore {
             const ImVec2 neck = Along(origin, direction, Gizmo::kArrowLength - kArrowHeadLength);
             drawList.AddLine(origin, neck, color, kGizmoLineThickness);
             drawList.AddTriangleFilled(tip, Along(neck, normal, kArrowHeadHalfWidth), Along(neck, normal, -kArrowHeadHalfWidth), color);
+        }
+
+        // A pick in the viewport leaves the focus on the Scene Editor. The root window: a popup opened from the editor is its own
+        bool IsSceneEditorFocused() {
+            const ImGuiWindow* const focused = ImGui::GetCurrentContext()->NavWindow;
+            return focused != nullptr && focused->RootWindow == ImGui::FindWindowByName(kSceneEditorWindowName);
         }
 
     }  // namespace
@@ -289,10 +296,27 @@ namespace BECore {
         if (io.WantTextInput || io.KeyCtrl || io.KeyAlt || io.KeyShift || io.KeySuper) {
             return false;
         }
-        if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows)) {
+        if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows) && !IsSceneEditorFocused()) {
             return false;
         }
         return ImGui::IsKeyPressed(key, false);
+    }
+
+    void DrawViewportNotice(const ViewportFrame& frame, const char* text, int row) {
+        const ImGuiPalette& palette = GetImGuiPalette();
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const ImVec2 textSize = ImGui::CalcTextSize(text);
+        const ImVec2 pad = style.FramePadding;
+        const float height = textSize.y + pad.y * 2.0f;
+        const float bottom = frame.imageMax.y - style.WindowPadding.y - static_cast<float>(row) * (height + style.ItemSpacing.y);
+        const ImVec2 min(frame.imageMin.x + style.WindowPadding.x, bottom - height);
+        const ImVec2 max(min.x + textSize.x + pad.x * 2.0f, bottom);
+
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        drawList->PushClipRect(frame.imageMin, frame.imageMax, true);
+        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.accentMuted), style.FrameRounding);
+        drawList->AddText({min.x + pad.x, min.y + pad.y}, ImGui::ColorConvertFloat4ToU32(palette.textDisabled), text);
+        drawList->PopClipRect();
     }
 
     bool ViewportCameraInput::Update(ViewportCamera& camera, const Rect& panel, float baseZoom, bool hovered, bool enabled, bool wheelTaken) {

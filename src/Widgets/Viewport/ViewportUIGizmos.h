@@ -161,7 +161,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The handles and the anchor widget of the selected canvas element over the viewport, and the drag that moves, resizes or re-anchors it.
+     * @brief The handles and the anchor widget of the selected canvas element over the viewport, and the drag that moves, resizes or re-anchors it. An element that takes no drag is only outlined.
      *
      * The maths are UIElementDrag, the writes and the events UIElementEditSession; this is the ImGui layer. The element comes from UIElementSelectedEvent (raw pointers, compared and looked up
      * in the tree of the active scene every frame, never dereferenced before they are found) and must be the primary selection. Update() runs before the node gizmo, which is
@@ -184,21 +184,28 @@ namespace BECore {
             return _session.IsActive();
         }
 
+        /// The last Update() drew the line that says why the element takes no drag
+        [[nodiscard]] bool ShowsReason() const {
+            return _showsReason;
+        }
+
         /// The pointer was over a handle or a petal in the last Update(): a press there is this gizmo's, so the node gizmo stays out of it
         [[nodiscard]] bool IsOverHandle() const {
             return _overHandle;
         }
 
     private:
+        /// The rect of an element that takes no drag, so that the selection is still seen; nothing for a canvas with no layout or a rect with no area
+        void DrawOutline(const ViewportFrame& frame, const UICanvasComponent& canvas, const UIElement& element) const;
         void DrawElement(const ViewportFrame& frame, const UICanvasComponent& canvas, const UIElement& element, const UIGrab& hover) const;
         void DrawGuides(const ViewportFrame& frame, const UICanvasComponent& canvas, const UIElement& element) const;
-        void DrawReason(const ViewportFrame& frame, CanDragReason reason) const;
 
         const Scene* _scene = nullptr;        // the last UIElementSelectedEvent: compared only
         const SceneNode* _node = nullptr;     // compared, then found in the tree of the active scene
         const UIElement* _element = nullptr;  // compared, then found in the canvas of the node
         UIElementEditSession _session;
         bool _overHandle = false;
+        bool _showsReason = false;
     };
 
 }  // namespace BECore

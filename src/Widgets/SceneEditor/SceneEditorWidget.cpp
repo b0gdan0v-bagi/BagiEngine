@@ -1013,7 +1013,7 @@ namespace BECore {
             ImGui::SetNextWindowFocus();
             _focusRequested = false;
         }
-        const bool shown = ImGui::Begin("Scene Editor", &_open, flags);
+        const bool shown = ImGui::Begin(kSceneEditorWindowName, &_open, flags);
         if (_focusArrival.Update()) {
             EditorUndoRegistry::GetInstance().FocusScene();
         }

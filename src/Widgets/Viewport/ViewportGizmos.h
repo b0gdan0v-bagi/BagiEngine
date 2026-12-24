@@ -81,9 +81,12 @@ namespace BECore {
     /// The bounds, in target pixels, of the outlines (ScenePick::SelectionOutlines) of the nodes of @p live, which are alive in @p scene (HierarchyModel::ResolveLive); false when there is none
     [[nodiscard]] bool SelectionBounds(Scene& scene, Span<SceneNode* const> live, Rect& bounds);
 
-    /// True when @p key went down in this frame, the Viewport window is focused or hovered, and no text is being typed or modifier key held (a bare letter is never a hotkey of the command table, so
-    /// the viewport reads it itself)
+    /// True when @p key went down in this frame, the current window (the Viewport) is focused or hovered or the Scene Editor or a child of it has the focus, and no text is being typed or modifier
+    /// key held (a bare letter is never a hotkey of the command table, so the viewport reads it itself)
     [[nodiscard]] bool ViewportKeyPressed(ImGuiKey key);
+
+    /// Draws @p text in the bottom-left corner of the image, the line that says why something is not to be had there; @p row counts the lines below it, so that two never overlap
+    void DrawViewportNotice(const ViewportFrame& frame, const char* text, int row);
 
     /**
      * @brief The pan of the editor camera by the pointer: the middle button, or the left one with Space held. The wheel zooms about the pointer.
@@ -118,6 +121,7 @@ namespace BECore {
         bool enabled = false;            ///< the Edit target owns the pointer and no pan is going: the gizmo is drawn and a press may grab a handle
         bool hovered = false;            ///< the pointer is over the image
         ViewportGizmoSettings settings;  ///< the tool, the space and the snap the toolbar holds this frame
+        int noticeRow = 0;               ///< the lines DrawViewportNotice already drew in this frame
     };
 
     /// The scene point under the screen position @p screen

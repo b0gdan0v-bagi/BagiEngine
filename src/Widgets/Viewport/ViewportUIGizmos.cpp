@@ -252,6 +252,7 @@ namespace BECore {
 
     bool ViewportUIGizmos::Update(const ViewportUIGizmoContext& context) {
         _overHandle = false;
+        _showsReason = false;
         if (!context.frame) {
             return false;
         }
@@ -290,21 +291,26 @@ namespace BECore {
             return false;
         }
         const UISelectedElement selected = FindSelected(context.scene);
-        if (!selected || selected.node->HasEditorFlag(EditorFlags::Locked)) {
+        if (!selected) {
             return false;
         }
         SceneNode* const node = selected.node;
         const IntrusivePtr<UICanvasComponent>& canvas = selected.canvas;
         UIElement* const element = selected.element;
-        // A World canvas follows its node: its elements are not dragged here
-        if (!canvas->IsEnabled() || !canvas->_visible || canvas->_space == CanvasSpace::World) {
+        if (!canvas->IsEnabled() || !canvas->_visible) {
             return false;
         }
 
         const UICanvasLayout& layout = canvas->GetLayout();
+        // A World canvas follows its node and a locked node takes no edit: neither is a matter of the layout, so they give no reason
+        const bool fixedPlace = node->HasEditorFlag(EditorFlags::Locked) || canvas->_space == CanvasSpace::World;
         const CanDragReason reason = UIElementDrag::CanDrag(layout, *element);
-        if (reason != CanDragReason::Ok) {
-            DrawReason(frame, reason);
+        if (fixedPlace || reason != CanDragReason::Ok) {
+            DrawOutline(frame, *canvas, *element);
+            if (!fixedPlace) {
+                DrawViewportNotice(frame, UIElementDrag::ReasonText(reason), 0);
+                _showsReason = true;
+            }
             return false;
         }
 
@@ -339,6 +345,19 @@ namespace BECore {
             return _session.BeginHandle(*context.scene, *node, *canvas, *element, grab.handle, pointer);
         }
         return false;
+    }
+
+    void ViewportUIGizmos::DrawOutline(const ViewportFrame& frame, const UICanvasComponent& canvas, const UIElement& element) const {
+        const UICanvasLayout& layout = canvas.GetLayout();
+        if (!layout.HasLayout() || element.rect.IsEmpty()) {
+            return;
+        }
+        const Rect outputRect = OutputRectOf(layout, element);
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        drawList->PushClipRect(frame.imageMin, frame.imageMax, true);
+        drawList->AddRect(frame.ToScreen({outputRect.x, outputRect.y}), frame.ToScreen({outputRect.x + outputRect.w, outputRect.y + outputRect.h}),
+                          ImGui::ColorConvertFloat4ToU32(GetImGuiPalette().accent), 0.0f, 0, kBodyThickness);
+        drawList->PopClipRect();
     }
 
     void ViewportUIGizmos::DrawElement(const ViewportFrame& frame, const UICanvasComponent& canvas, const UIElement& element, const UIGrab& hover) const {
@@ -421,22 +440,6 @@ namespace BECore {
             const Rect line = transform.ToOutput(box->x, *guides.guideY, box->w, 0.0f);
             drawList->AddLine(frame.ToScreen({line.x, line.y}), frame.ToScreen({line.x + line.w, line.y}), kGuideColor, kGuideThickness);
         }
-        drawList->PopClipRect();
-    }
-
-    void ViewportUIGizmos::DrawReason(const ViewportFrame& frame, CanDragReason reason) const {
-        const char* const text = UIElementDrag::ReasonText(reason);
-        const ImGuiPalette& palette = GetImGuiPalette();
-        const ImGuiStyle& style = ImGui::GetStyle();
-        const ImVec2 textSize = ImGui::CalcTextSize(text);
-        const ImVec2 pad = style.FramePadding;
-        const ImVec2 min(frame.imageMin.x + style.WindowPadding.x, frame.imageMax.y - style.WindowPadding.y - textSize.y - pad.y * 2.0f);
-        const ImVec2 max(min.x + textSize.x + pad.x * 2.0f, min.y + textSize.y + pad.y * 2.0f);
-
-        ImDrawList* const drawList = ImGui::GetWindowDrawList();
-        drawList->PushClipRect(frame.imageMin, frame.imageMax, true);
-        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.accentMuted), style.FrameRounding);
-        drawList->AddText({min.x + pad.x, min.y + pad.y}, ImGui::ColorConvertFloat4ToU32(palette.textDisabled), text);
         drawList->PopClipRect();
     }
 

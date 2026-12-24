@@ -66,8 +66,9 @@ namespace BECore::Tests {
                 bool took = false;
                 InFrame([&] {
                     SceneNode* const selection[] = {&Node("Box")};
+                    const Span<SceneNode* const> selected = _selectNothing ? Span<SceneNode* const>{} : Span<SceneNode* const>(selection);
                     const ViewportFrame frame = MakeViewportFrame(ViewportCamera{}, {0.0f, 0.0f}, kSize, kSize, 1.0f);
-                    took = _gizmos.Update({&Main(), selection, &frame, true, true, true, _settings});
+                    took = _gizmos.Update({&Main(), selected, &frame, true, true, true, _settings});
                 });
                 return took;
             }
@@ -84,6 +85,7 @@ namespace BECore::Tests {
             ViewportColliderGizmos _gizmos;
             ViewportGizmoSettings _settings;
             Vector<ColliderEditPhase> _phases;
+            bool _selectNothing = false;
         };
 
     }  // namespace
@@ -153,6 +155,37 @@ namespace BECore::Tests {
         Frame(kOnRight, false);
         Frame(kOnRight, false);
         ExpectNoAllocations([&] { Frame(kOnRight, false); });
+    }
+
+    TEST_F(ViewportColliderGizmosTest, WithoutHandlesTheToolSaysWhetherTheSelectionTheLockOrTheNodeIsWhy) {
+        Frame(kOnRight, false);
+        EXPECT_TRUE(_gizmos.GetNotice().empty()) << "handles are shown, so there is nothing to say";
+
+        _selectNothing = true;
+        Frame(kOnRight, false);
+        const String nothing(_gizmos.GetNotice());
+        _selectNothing = false;
+
+        Node("Box").SetEditorFlags(EditorFlags::Locked);
+        Frame(kOnRight, false);
+        const String locked(_gizmos.GetNotice());
+        Node("Box").SetEditorFlags(EditorFlags::None);
+
+        Node("Box").RemoveComponent("BoxColliderComponent"_intern);
+        Node("Box").RemoveComponent("SphereColliderComponent"_intern);
+        EXPECT_FALSE(Press(kOnRight));
+        const String bare(_gizmos.GetNotice());
+
+        EXPECT_FALSE(nothing.empty());
+        EXPECT_FALSE(locked.empty());
+        EXPECT_FALSE(bare.empty());
+        EXPECT_NE(nothing, locked);
+        EXPECT_NE(nothing, bare);
+        EXPECT_NE(locked, bare);
+
+        _settings.tool = Gizmo::Tool::Translate;
+        Frame(kOnRight, false);
+        EXPECT_TRUE(_gizmos.GetNotice().empty()) << "the line belongs to the Collider tool";
     }
 
     TEST_F(ViewportColliderGizmosTest, TheKeyCPicksTheColliderTool) {

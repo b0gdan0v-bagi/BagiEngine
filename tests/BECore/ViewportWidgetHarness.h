@@ -60,6 +60,11 @@ namespace BECore::Tests {
             moved = isMoved;
         }
 
+        void SetTool(Gizmo::Tool chosen) override {
+            tool = chosen;
+        }
+
+        Optional<Gizmo::Tool> tool;  ///< the last one a key asked for
         ViewportInputMode mode = ViewportInputMode::Edit;
         float percent = 0.0f;
         bool moved = false;
