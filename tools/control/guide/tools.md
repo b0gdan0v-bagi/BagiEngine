@@ -480,7 +480,9 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 ## play
 <!-- keywords: play, play, start app, run the app -->
 
-Starts the app from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
+Starts the app from the scenes being edited and answers `{playState: "Play", testValues: true}`. Until `stop` the scene cannot be saved.
+
+- Your Play reads and writes values of `bagi.store` of its own, so the person's saved values stay as they are. `testValues` is false when the person's Play was running already: it uses the person's, so leave it.
 
 - A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ app shows its own scene.
 - It acts at once, and the app then runs on by itself, between your calls too: `editor_command("play.pause")` (a toggle, released by `stop`) holds it and `editor_command("play.timeScale", argument=4)` speeds it up (see `step`). When `status` already says `Play` the person is playing: leave it.

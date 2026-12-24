@@ -8,6 +8,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneSaveControl.h>
@@ -62,10 +63,15 @@ namespace BECore::Tests {
                 RegisterSceneSaveControl(_service, [this] { return _scenes->GetActiveScene(); }, [this] { return &_configs; });
                 Session().SetHost(&_host);
                 Session().BeginEditing();
+
+                auto store = MakeUnique<ScriptStore>();
+                store->SetLocationResolver([saves = _folder / "saves"] { return ScriptStoreLocation{saves, "scripts"}; });
+                _engineStore = EngineEnvironment::UseScriptStore(std::move(store));
             }
 
             void TearDown() override {
                 Session().Reset();
+                EngineEnvironment::UseScriptStore(std::move(_engineStore));
                 CoreManager::GetTime().Reset();
                 EngineEnvironment::UseSceneManager({});
                 _scenes.Reset();
@@ -91,6 +97,7 @@ namespace BECore::Tests {
             }
 
             Path _folder;
+            UniquePtr<ScriptStore> _engineStore;
             FileSystem _fileSystem;
             ConfigManager _configs{_fileSystem};
             IntrusivePtr<SceneManager> _scenes;
@@ -108,7 +115,7 @@ namespace BECore::Tests {
         const ControlReply played = Call("play");
 
         ASSERT_TRUE(played.IsOk()) << played.ErrorMessage().c_str();
-        EXPECT_EQ(played.Result().Raw(), StringView(R"({"playState":"Play"})"));
+        EXPECT_EQ(played.Result().Raw(), StringView(R"({"playState":"Play","testValues":true})"));
         EXPECT_EQ(StateAfter("status"), "Play");
         EXPECT_EQ(StateAfter("play"), "Play");
         EXPECT_EQ(_host.starts, 1);
@@ -134,6 +141,36 @@ namespace BECore::Tests {
         Session().Play(false);
         EXPECT_EQ(StateAfter("stop"), "not_editor");
         EXPECT_EQ(Session().GetState(), PlayState::Play);
+    }
+
+    TEST_F(PlayControlTest, APlayOfAClientNeverChangesThePersonsValues) {
+        ScriptStore& store = CoreManager::GetScriptStore();
+        ASSERT_TRUE(store.Set("best", 7.0).has_value());
+        store.Flush(WriteDurability::Flushed);
+        const Path personsFile = _folder / "saves" / "scripts.save";
+        const String persons = ReadFile(personsFile);
+
+        ASSERT_EQ(StateAfter("play"), "Play");
+        EXPECT_EQ(store.Get("best"), nullptr);
+        ASSERT_TRUE(store.Set("best", 100.0).has_value());
+        store.Flush(WriteDurability::Flushed);
+        store.Clear();
+        ASSERT_EQ(StateAfter("stop"), "Edit");
+        store.Flush(WriteDurability::Synced);
+
+        EXPECT_EQ(ReadFile(personsFile), persons);
+        const ScriptStoreValue* best = store.Get("best");
+        ASSERT_NE(best, nullptr);
+        EXPECT_EQ(*best, ScriptStoreValue(7.0));
+    }
+
+    TEST_F(PlayControlTest, APlayOfThePersonAlreadyRunningKeepsItsValues) {
+        Session().Play(true);
+
+        const ControlReply played = Call("play");
+
+        EXPECT_EQ(played.Result().Raw(), StringView(R"({"playState":"Play","testValues":false})"));
+        EXPECT_EQ(CoreManager::GetScriptStore().GetSide(), ScriptStoreSide::Person);
     }
 
     TEST_F(PlayControlTest, ASceneCannotBeSavedDuringAPlayItStarted) {

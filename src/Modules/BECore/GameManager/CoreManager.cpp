@@ -199,6 +199,11 @@ namespace BECore {
         return manager;
     }
 
+    UniquePtr<ScriptStore> CoreManager::SwapScriptStoreForTest(UniquePtr<ScriptStore> store, PassKey<Tests::EngineEnvironment>) {
+        std::swap(_scriptStore, store);
+        return store;
+    }
+
     void CoreManager::UpdateGameForTest(FrameKind kind, PassKey<Tests::EngineEnvironment>) {
         UpdateGame(kind);
     }

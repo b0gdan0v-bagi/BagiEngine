@@ -2,6 +2,7 @@
 
 #include <BECore/Application/RunMode.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
@@ -58,10 +59,12 @@ namespace BECore {
          * @brief From Edit: captures the loaded scenes, opens a trial of the scene history, says Play and starts the host. Nothing while playing
          *
          * @param fromEditor An editor asked for it, so the scene cannot be saved until Stop()
+         * @param saves The values of `bagi.store` the game reads and writes until Stop()
          */
-        void Play(bool fromEditor);
+        void Play(bool fromEditor, ScriptStoreSide saves = ScriptStoreSide::Person);
 
-        /// Ends a Play that Play() began: stops the game and brings the scenes back as they were. Nothing for any other state
+        /// Ends a Play that Play() began: stops the game and brings the scenes back as they were. The store is on the person's values again after it.
+        /// Nothing for any other state
         void Stop();
 
         /**
@@ -85,8 +88,9 @@ namespace BECore {
         }
 
         /// Play() at the next ApplyRequests(); the latest request wins
-        void RequestPlay() {
+        void RequestPlay(ScriptStoreSide saves = ScriptStoreSide::Person) {
             _requested = PlayState::Play;
+            _requestedSaves = saves;
         }
 
         /// Stop() at the next ApplyRequests(); the latest request wins
@@ -116,6 +120,7 @@ namespace BECore {
         IPlayHost* _host = nullptr;
         Optional<SceneStateSnapshot> _snapshot;  // holds a value from a Play() until its Stop() is done
         Optional<PlayState> _requested;
+        ScriptStoreSide _requestedSaves = ScriptStoreSide::Person;  // of a requested Play
         PlayState _state = PlayState::Play;
         bool _shownByEditor = false;
         bool _stopping = false;  // inside Stop(), whose events and host must not start or end another Play

@@ -24,6 +24,9 @@ namespace BECore {
     /// A value on its way in: the text is not copied unless the store keeps it
     using ScriptStoreArgument = Variant<bool, double, StringView>;
 
+    /// Which values a run reads and writes: the person's, or those a test plays with
+    CORE_ENUM(ScriptStoreSide, uint8_t, Person, Test)
+
     /// Why ScriptStore::Set() refused a value
     CORE_ENUM(ScriptStoreRefusal, uint8_t, EmptyName, NameTooLong, TextTooLong, NotFinite, TooManyValues)
 
@@ -52,7 +55,8 @@ namespace BECore {
     /**
      * @brief Named values that scripts keep between launches
      *
-     * The file is read at the first use and written by Flush(). The contract in full: `Save/CLAUDE.md`, "The script store". Main thread only.
+     * Two sides that share nothing, each with a file of its own; every call but Flush() and Clear(side) acts on the side in use. A file is read at the
+     * first use of its side and written by Flush(). The contract in full: `Save/CLAUDE.md`, "The script store". Main thread only.
      */
     class ScriptStore {
     public:
@@ -74,8 +78,20 @@ namespace BECore {
         /// False when there is no such name
         bool Remove(StringView name);
 
-        /// Empties the store and deletes its file at once
-        void Clear();
+        /// Empties the side in use and deletes its file at once
+        void Clear() {
+            Clear(_side);
+        }
+
+        /// Clear() of @p side, whichever is in use
+        void Clear(ScriptStoreSide side);
+
+        /// The side in use from now on. What the side left has not written is written; nothing goes from one side to the other
+        void UseSide(ScriptStoreSide side);
+
+        [[nodiscard]] ScriptStoreSide GetSide() const {
+            return _side;
+        }
 
         /**
          * @brief Write what is not on the disk yet; nothing to do costs nothing
@@ -88,20 +104,33 @@ namespace BECore {
         [[nodiscard]] const HashMap<String, ScriptStoreValue>& GetValues();
 
     private:
-        void Open();
-        void Read();
-        void MarkChanged();
+        struct SideValues {
+            HashMap<String, ScriptStoreValue> values;
+            String slot;  // empty while there is no file
+            bool read = false;
+            bool changed = false;   // since the last write
+            bool unsynced = false;  // since the last synced write
+            bool writeWarned = false;
+        };
+
+        static void MarkChanged(SideValues& side);
+
+        /// Asks for the location, once
+        void Locate();
+        /// The side in use, its file read
+        SideValues& Open();
+        SideValues& Values(ScriptStoreSide side);
+        void Read(SideValues& side);
+        void Write(SideValues& side, WriteDurability durability);
 
         // Its own: SaveGameService takes the mount point `saves` of the file system it is given, which would be the app's saves
         FileSystem _fileSystem;
         SaveGameService _service{_fileSystem};
         MoveOnlyFunction<ScriptStoreLocation()> _resolver;
-        HashMap<String, ScriptStoreValue> _values;
-        String _slot;
-        bool _opened = false;
-        bool _changed = false;   // since the last write
-        bool _unsynced = false;  // since the last synced write
-        bool _writeWarned = false;
+        SideValues _person;
+        SideValues _test;
+        ScriptStoreSide _side = ScriptStoreSide::Person;
+        bool _located = false;
     };
 
 }  // namespace BECore

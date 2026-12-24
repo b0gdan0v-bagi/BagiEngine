@@ -16,6 +16,22 @@ namespace BECore {
         return model;
     }
 
+    namespace {
+
+        /// A command is emitted inside the request that asked for it: a client's plays and clears its own values, never the person's
+        bool IsAskedByClient() {
+            return CoreManager::GetControlService().GetCurrentClient() != nullptr;
+        }
+
+    }  // namespace
+
+    void PlayOnTestValuesBeforeClientModeSwitch() {
+        PlaySession& session = CoreManager::GetPlaySession();
+        if (IsAskedByClient() && session.IsEditing()) {
+            session.RequestPlay(ScriptStoreSide::Test);
+        }
+    }
+
     bool RunEditorPlayCommand(PoolString id, StringView argument) {
         using namespace EditorCommandIds;
         const EditorPlayModel model = ReadEditorPlayModel();
@@ -23,7 +39,7 @@ namespace BECore {
         if (id == kPlayPlay) {
             PlaySession& session = CoreManager::GetPlaySession();
             if (session.IsEditing()) {
-                session.RequestPlay();
+                session.RequestPlay(IsAskedByClient() ? ScriptStoreSide::Test : ScriptStoreSide::Person);
             } else {
                 session.RequestStop();
             }
@@ -43,7 +59,8 @@ namespace BECore {
                 CoreManager::GetTime().SetTimeScale(*scale);
             }
         } else if (id == kPlayClearSaves) {
-            CoreManager::GetScriptStore().Clear();
+            ScriptStore& store = CoreManager::GetScriptStore();
+            store.Clear(IsAskedByClient() ? ScriptStoreSide::Test : store.GetSide());
         } else {
             return false;
         }

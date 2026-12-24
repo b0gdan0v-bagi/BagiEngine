@@ -10,6 +10,7 @@
 #include <BECore/FakeAudioBackend.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
@@ -110,6 +111,8 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _session.Reset();
+            CoreManager::GetScriptStore().Clear(ScriptStoreSide::Person);
+            CoreManager::GetScriptStore().Clear(ScriptStoreSide::Test);
             History().Clear();
             CoreManager::GetControlService().SetManualClock(false);
             CoreManager::GetPause().SetPaused(false);
@@ -245,6 +248,40 @@ namespace BECore::Tests {
         _session.RequestPlay();
         _session.ApplyRequests(RunMode::Editor);
         EXPECT_TRUE(_session.IsSaveBlocked());
+    }
+
+    TEST_F(PlaySessionTest, APlayOnTheTestValuesLeavesTheStoreOnThePersonsAfterItsStop) {
+        /// A game whose script writes as it stops
+        struct SavingHost : IPlayHost {
+            void StartPlay() override {}
+
+            void StopPlay() override {
+                EXPECT_TRUE(CoreManager::GetScriptStore().Set("stopped", true).has_value());
+            }
+        };
+        SavingHost host;
+        ScriptStore& store = CoreManager::GetScriptStore();
+        ASSERT_TRUE(store.Set("best", 1.0).has_value());
+        _session.SetHost(&host);
+        _session.BeginEditing();
+
+        _session.RequestPlay(ScriptStoreSide::Test);
+        _session.ApplyRequests(RunMode::Editor);
+        EXPECT_EQ(store.GetSide(), ScriptStoreSide::Test);
+        _session.RestartRun(SceneStateSnapshot::Capture(*_manager));
+        EXPECT_EQ(store.GetSide(), ScriptStoreSide::Test) << "a restart is the same Play";
+        _session.Stop();
+
+        EXPECT_EQ(store.GetSide(), ScriptStoreSide::Person);
+        EXPECT_EQ(store.Get("stopped"), nullptr);
+        EXPECT_NE(store.Get("best"), nullptr);
+        store.UseSide(ScriptStoreSide::Test);
+        EXPECT_NE(store.Get("stopped"), nullptr);
+        store.UseSide(ScriptStoreSide::Person);
+
+        _session.RequestPlay();
+        _session.ApplyRequests(RunMode::Editor);
+        EXPECT_EQ(store.GetSide(), ScriptStoreSide::Person) << "the side is of the request, not of the last Play";
     }
 
     TEST_F(PlaySessionTest, TheHistoryOfAPlayIsThrownAwayWithIt) {

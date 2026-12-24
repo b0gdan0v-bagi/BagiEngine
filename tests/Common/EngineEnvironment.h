@@ -15,6 +15,7 @@ namespace BECore {
 
     class ConfigManager;
     class SceneManager;
+    class ScriptStore;
 
 }  // namespace BECore
 
@@ -43,6 +44,9 @@ namespace BECore::Tests {
         /// Makes @p manager the one `CoreManager::GetConfigManager()` answers with and returns the one it replaced, which the test hands back the same
         /// way in `TearDown`; the engine's own configs are not in @p manager unless the test mounts them
         static UniquePtr<ConfigManager> UseConfigManager(UniquePtr<ConfigManager> manager);
+
+        /// UseConfigManager() for the store of `bagi.store`: the engine's own lives in memory, so a test of what reaches a file brings one with a folder
+        static UniquePtr<ScriptStore> UseScriptStore(UniquePtr<ScriptStore> store);
 
         /// The part of a game frame that a pause skips (the game time of the tasks, the tasks, the tweens, the scene update; nothing for FrameKind::Held), on the scene
         /// manager given to UseSceneManager. The window, the widgets and the drawing are not part of it

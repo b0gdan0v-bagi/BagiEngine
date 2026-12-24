@@ -1,7 +1,8 @@
 """Control smoke test of BagiPlayer (the ctest entry BagiPlayerControlSmoke, `be_add_app_control_tests`).
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
-sample in the headless editor, its script and the hot reload of it, what its scripts store over a restart of the process and the clearing of it, the
+sample in the headless editor, its script and the hot reload of it, what its scripts store over a restart of the process and the clearing of it (a
+client's Play, so the test values of `bagi.store`, never the person's), the
 saves of the editor and the script writes, which go into the project and never into the checkout, the migration of an older copy on open, the recipe
 of the MCP guide topic `project` on a new project (its script included, with the script guide of that program), the settings screen recipe of the
 topic `scripts` on a new project, an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused
@@ -275,9 +276,11 @@ def check_counted(client: BagiControlClient, starts: int, what: str) -> None:
 
 
 def check_store_kept(client: BagiControlClient, project: Path, user_folder: Path) -> None:
-    """A process after the one that counted the first start reads its count; the file is in the person's folder, and `play.clearSaves` removes it."""
+    """A process after the one that counted the first start reads its count. A client's Play keeps the test values: their file alone is in the person's
+    folder, and `play.clearSaves` removes it."""
     check_counted(client, 2, "the second process")
-    check(len(list(user_folder.rglob("*.save"))) == 1, f"{user_folder} does not hold the one save file of the project")
+    saves = [path.name for path in user_folder.rglob("*.save")]
+    check(len(saves) == 1 and saves[0].endswith("-test.save"), f"{user_folder} holds {saves}, not the one file of the project's test values")
     check(not list(project.rglob("*.save")), f"a save file was written into {project}")
     client.call("editor_command", {"id": "play.clearSaves"})
     check(not list(user_folder.rglob("*.save")), "play.clearSaves left the save file")

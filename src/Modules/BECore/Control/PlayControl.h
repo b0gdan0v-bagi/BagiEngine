@@ -17,9 +17,12 @@ namespace BECore {
      *
      * | Method | Params | Result |
      * |--------|--------|--------|
-     * | play | none | {"playState"}: `Play`. The game starts from the edited scenes; no scene can be saved until `stop`. Ok while playing already |
+     * | play | none | {"playState", "testValues"}: `Play`. The game starts from the edited scenes; no scene can be saved until `stop`. Ok while playing already |
      * | stop | none | {"playState"}: `Edit`, with the game stopped and the scenes as they were at `play`. Ok while editing |
      * | set_time_scale | {"scale": Time::kMinTimeScale to Time::kMaxTimeScale} | {"timeScale"}; `manual_clock` on the manual clock, whose steps say how long they are |
+     *
+     * A Play this method starts reads and writes the test values of `bagi.store` (`Save/CLAUDE.md`, "The script store"). `testValues` is false when a
+     * Play on the person's values was running already.
      *
      * A Play the program started in has nothing to go back to: `stop` leaves it and answers `Play`.
      *

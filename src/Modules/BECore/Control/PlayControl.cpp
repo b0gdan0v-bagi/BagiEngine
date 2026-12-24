@@ -5,6 +5,8 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/PlayControlAnswers.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Time/Time.h>
 
@@ -28,7 +30,7 @@ namespace BECore {
                 return;
             }
             if (wanted == PlayState::Play) {
-                source.session.Play(true);
+                source.session.Play(true, ScriptStoreSide::Test);
             } else {
                 source.session.Stop();
             }
@@ -36,6 +38,7 @@ namespace BECore {
             answer.playState = EnumUtils<PlayState>::ToPoolString(source.session.GetState());
             if (wanted == PlayState::Play) {
                 answer.note = FindUndrawn3DNote();
+                answer.testValues = CoreManager::GetScriptStore().GetSide() == ScriptStoreSide::Test;
             }
             call.ReplyObject(answer);
         }
