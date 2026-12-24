@@ -34,7 +34,8 @@ namespace BECore::Stress {
         bool done = false;   // the ramp is over: GetResult() has the answer
     };
 
-    /// The base: the means over the measured frames of the last full step run at `objectsAt60fps`; zeros when that is 0
+    /// The base: the means over the measured frames of a step that passed at `objectsAt60fps` (a count published unverified after the
+    /// step-downs: of the step that failed it); zeros when that is 0
     struct RampResult : SampleMeans {
         uint32_t objectsAt60fps = 0;  // the largest count whose frames fit the budget, whatever the budget; 0 when even kRampStart does not
         bool capped = false;          // kMaxCount fit: the machine is faster than the app can ask
@@ -89,9 +90,11 @@ namespace BECore::Stress {
     private:
         /// A step has just ended: moves on according to its verdict
         void OnStepEnd(bool passed);
+        /// The step that just ended passed: its count is the new `_lo`
+        void RaiseLo();
         /// Looks at the bracket (`_lo`, `_hi`): measures its middle, or starts verifying `_lo` when it is narrow enough
         void Narrow();
-        void Finish(uint32_t count, bool verified);
+        void Finish(uint32_t count, bool verified, const SampleMeans& means);
         /// Shows @p count from the next frame and starts its settle frames
         void Show(uint32_t count);
 
@@ -107,10 +110,9 @@ namespace BECore::Stress {
         uint32_t _settleLeft = kSettleFrames;
         uint32_t _measured = 0;
         Array<double, kMeasureFrames> _window{};
-        SampleSum _stepSum;       // of the measured frames of the running step
-        uint32_t _stepCount = 0;  // the count of the last full step, 0 before the first
-        SampleMeans _stepMeans;   // ... and its means
-        SampleMeans _loMeans;     // the means of the last full step run at `_lo`: an abort publishes `_lo` after steps at other counts
+        SampleSum _stepSum;      // of the measured frames of the running step
+        SampleMeans _stepMeans;  // of the last full step
+        SampleMeans _loMeans;    // of the step that passed at `_lo`: an abort publishes `_lo` after other steps, a failed one of `_lo` among them
         RampResult _result;
     };
 
