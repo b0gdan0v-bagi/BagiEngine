@@ -133,7 +133,7 @@ namespace BECore {
         _layers.SetCurrentChannel(drawList, 1);
         _layered = true;
         ImGui::PushClipRect(imageMin, imageMax, true);
-        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.accentMuted), style.FrameRounding);
+        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.panelBg), style.FrameRounding);
         drawList->AddText(textAt, ImGui::ColorConvertFloat4ToU32(palette.text), text);
         const ImVec2 cursor = ImGui::GetCursorScreenPos();
         ImGui::SetCursorScreenPos(min);

@@ -322,7 +322,7 @@ namespace BECore {
 
         ImDrawList* const drawList = ImGui::GetWindowDrawList();
         drawList->PushClipRect(frame.imageMin, frame.imageMax, true);
-        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.accentMuted), style.FrameRounding);
+        drawList->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(palette.panelBg), style.FrameRounding);
         drawList->AddText({min.x + pad.x, min.y + pad.y}, ImGui::ColorConvertFloat4ToU32(palette.textDisabled), text);
         drawList->PopClipRect();
     }
