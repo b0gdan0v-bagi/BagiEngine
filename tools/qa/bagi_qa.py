@@ -427,7 +427,7 @@ class QaSession:
     def finish(self, content_writes_expected: bool = True) -> Finished:
         """Quits the app, checks the log once more (a Warning may show only now), puts the content files back, writes the recording, the report and the bug drafts. Safe to call twice.
 
-        The app's whole output is kept as `app.log` in the out folder; a ThreadSanitizer report in it and an exit code other than 0 are findings.
+        The app's whole output is kept as `app.log` in the out folder; a ThreadSanitizer report in it, an exit code other than 0 and an app that had to be killed are findings.
 
         The drafts name the recording as their reproduction; `bagi_qa.py shrink` and `bagi_qa.py drafts` replace it by a cut one. A content file the editor
         wrote is restored whatever happens and is the finding `editor.content_file_written`: the editor ran with an overlay, so its Save never has a reason
@@ -587,7 +587,7 @@ class QaSession:
             self._add(checks.check_sanitizer_log(target.read_text(errors="replace")), self.calls)
         except OSError as error:
             self.session_errors.append(f"cannot keep the app log as {target}: {error}")
-        self._add(checks.check_exit_code(app.exit_code), self.calls)
+        self._add(checks.check_app_end(app.exit_code, app.killed_after), self.calls)
 
     def _add(self, found: Sequence[Finding], call_index: int) -> None:
         """Keeps the findings with their call; the same name and message again only counts on the first sighting."""

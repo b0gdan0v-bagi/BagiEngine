@@ -1,10 +1,12 @@
-"""What only the end of the app shows: its exit code and a ThreadSanitizer report in its output, as findings of the session, a replay and a shrink."""
+"""What only the end of the app shows: its exit code, that it does not exit, and a ThreadSanitizer report in its output, as findings of the session, a replay and a shrink."""
 
 import bagi_qa_repro as repro
+import bagi_session
 from bagi_qa import QaSession
 
 INC = {"type": "inc"}
 EXIT_CODE = 7
+SHORT_SHUTDOWN_SECONDS = 0.5
 
 
 def run(qa_game_exe, out_dir):
@@ -24,6 +26,15 @@ def test_an_exit_code_is_a_finding_that_replay_and_shrink_see(qa_game_exe, out_d
     out = tmp_path / "repro.jsonl"
     shrunk, _ = repro.write_reproduction(qa_game_exe, session.scenario_path, "generic.exit_code", None, out)
     assert out.is_file() and shrunk.finding.name == "generic.exit_code"
+
+
+def test_an_app_that_had_to_be_killed_is_not_reported_as_its_exit_code(qa_game_exe, out_dir, monkeypatch):
+    monkeypatch.setenv("QA_FAKE_HANG_ON_QUIT", "1")
+    monkeypatch.setattr(bagi_session, "DEFAULT_SHUTDOWN_TIMEOUT", SHORT_SHUTDOWN_SECONDS)
+    session = run(qa_game_exe, out_dir)
+    (finding,) = session.findings
+    assert (finding.name, finding.message) == ("generic.quit_timeout", "the app did not exit within 0.5 s and was killed")
+    assert [found.name for found in repro.replay(qa_game_exe, session.scenario_path)] == ["generic.quit_timeout"]
 
 
 def test_a_sanitizer_report_is_a_finding_and_the_log_stays(qa_game_exe, out_dir, monkeypatch):

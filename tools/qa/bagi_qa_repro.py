@@ -316,8 +316,8 @@ def command_shrink(args: argparse.Namespace) -> int:
         print(f"ERROR {error}")
         return EXIT_USAGE
     how = f"fails under bagi_play.py ({_expectation_text(shrunk.finding.expect)})" if shrunk.finding.expect is not None else "does not fail under bagi_play.py; reproduce with bagi_qa.py replay"
-    if shrunk.finding.kind == checks.KIND_EXIT_CODE:
-        how = "fails under bagi_play.py (the exit code)"
+    if shrunk.finding.kind in checks.APP_END_KINDS:
+        how = "fails under bagi_play.py (the app's end)"
     limit = f"; stopped at the limit of {args.max_probes} probes, so it may still shrink" if shrunk.limited else ""
     print(f"SHRUNK {out}: {shrunk.original_calls} calls -> {len(calls)} calls, {shrunk.probes} probes{limit}\n  {shrunk.finding.name}: {shrunk.finding.message}\n  the file {how}")
     return EXIT_FOUND

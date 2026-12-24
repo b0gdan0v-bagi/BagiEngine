@@ -19,6 +19,7 @@ Knobs (the number is the 1-based count of `perform_action` calls):
   QA_FAKE_REFUSE_RESET=1     `reset` answers `invalid_params`
   QA_FAKE_CRASH_AT=N         the Nth action makes the game exit at once without an answer
   QA_FAKE_EXIT_CODE=N        a game that was sent an action exits with N after `quit`
+  QA_FAKE_HANG_ON_QUIT=1     the game answers `quit` and does not exit
   QA_FAKE_TSAN=1             `quit` makes the game print a ThreadSanitizer report first (no log level, as a sanitizer writes it)
   QA_FAKE_NO_UI=1            `ui_tree` has a canvas with no elements
   QA_FAKE_WINDOW=1           the game serves `set_window {width, height}` (a size of 0 is `invalid_params`) and `status` shows `window`
@@ -259,6 +260,8 @@ def main() -> int:
         time.sleep(0.02)
     time.sleep(0.05)
     server.stop()
+    if os.environ.get("QA_FAKE_HANG_ON_QUIT"):
+        time.sleep(WATCHDOG_SECONDS)
     return knob("QA_FAKE_EXIT_CODE") if state["actions"] else 0
 
 

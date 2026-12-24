@@ -26,8 +26,10 @@ KIND_VERSION_BACK = "version_back"
 KIND_ACTION_REFUSED = "action_refused"
 KIND_INVARIANT = "invariant"
 KIND_EXIT_CODE = "exit_code"
+KIND_QUIT_TIMEOUT = "quit_timeout"
 KIND_SANITIZER = "sanitizer"
-KINDS = (KIND_LOG, KIND_UI_ISSUE, KIND_VERSION_BACK, KIND_ACTION_REFUSED, KIND_INVARIANT, KIND_EXIT_CODE, KIND_SANITIZER)
+KINDS = (KIND_LOG, KIND_UI_ISSUE, KIND_VERSION_BACK, KIND_ACTION_REFUSED, KIND_INVARIANT, KIND_EXIT_CODE, KIND_QUIT_TIMEOUT, KIND_SANITIZER)
+APP_END_KINDS = (KIND_EXIT_CODE, KIND_QUIT_TIMEOUT)  # `bagi_play.py` fails on these without an expectation
 
 NAME_LOG_PREFIX = "generic.log_"  # + the level in lower case: generic.log_warning
 NAME_UI_NOT_LAID_OUT = "generic.ui_not_laid_out"
@@ -36,6 +38,7 @@ NAME_VERSION_BACK = "generic.version_back"
 NAME_ACTION_REFUSED = "generic.action_refused"
 NAME_MODULE_ERROR = "qa.module_error"
 NAME_EXIT_CODE = "generic.exit_code"
+NAME_QUIT_TIMEOUT = "generic.quit_timeout"
 NAME_THREAD_SANITIZER = "generic.thread_sanitizer"
 # The head line of a report; the process id is left out of the message, so that the same report of another run reads the same
 THREAD_SANITIZER_PATTERN = re.compile(r"WARNING: ThreadSanitizer: (.*?)(?: \(pid=\d+\))?\s*$", re.MULTILINE)
@@ -144,8 +147,13 @@ def check_log(problem_lines: Sequence[str], seen: int) -> list[Finding]:
     return findings
 
 
-def check_exit_code(exit_code: int | None) -> list[Finding]:
-    """A finding for an app that ended with a code other than 0, None being an app that has not ended. The scenario format has no expectation for it."""
+def check_app_end(exit_code: int | None, killed_after: float | None) -> list[Finding]:
+    """A finding for an app that ended with a code other than 0, None being an app that has not ended, or that had to be killed after `killed_after`
+    seconds: the code is then the kill's and not the app's. The scenario format has no expectation for either.
+    """
+    if killed_after is not None:
+        message = f"the app did not exit within {killed_after:g} s and was killed"
+        return [Finding(KIND_QUIT_TIMEOUT, NAME_QUIT_TIMEOUT, message, details={"timeoutSeconds": killed_after})]
     if not exit_code:
         return []
     return [Finding(KIND_EXIT_CODE, NAME_EXIT_CODE, f"the app ended with exit code {exit_code}", details={"exitCode": exit_code})]
