@@ -44,6 +44,8 @@ import sys
 import zlib
 from pathlib import Path
 
+from serve import EDITOR_MARKER_SUFFIX
+
 INDEX_NAME = "index.html"
 MANIFEST_NAME = "manifest.json"
 PAGE_SUFFIX = ".html"
@@ -55,8 +57,6 @@ OPTIONAL_SUFFIXES = (".data",)
 # The licence notices of the engine and the game (cmake/BagiNotices.cmake writes <game>.notices.txt); the page links the published name
 NOTICES_BUILD_SUFFIX = ".notices.txt"
 NOTICES_NAME = "third-party-notices.txt"
-# The build writes <game>.editor beside a page that has the editor (cmake/BagiWeb.cmake)
-EDITOR_MARKER_SUFFIX = ".editor"
 # What is worth compressing: the text of the page and the script, and the two large binaries (the wasm and the content package)
 COMPRESSED_SUFFIXES = (".html", ".js", ".wasm", ".data")
 GZIP_LEVEL = 9

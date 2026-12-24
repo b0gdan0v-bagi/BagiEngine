@@ -280,10 +280,6 @@ def flat_node(name: str, leaf: str) -> str:
     return C_NODE
 
 
-def uleb_size(value: int) -> int:
-    return max(1, (value.bit_length() + 6) // 7)
-
-
 def build_tree(module: WasmModule, names: Mapping[int, str], file_name: str = DEFAULT_FILE_NAME) -> Node:
     """The tree of `module`, `names` being the demangled name of each function index (`func[<index>]` for one that has none).
     Raises `WasmError` when the leaves do not add up to the size of the file."""
@@ -294,9 +290,8 @@ def build_tree(module: WasmModule, names: Mapping[int, str], file_name: str = DE
         if section.id != CODE_SECTION_ID:
             root.add([section.name], section.payload_size)
             continue
-        count_size = uleb_size(len(module.bodies))
-        headers += count_size
-        if sum(body.size for body in module.bodies) + count_size != section.payload_size:
+        headers += module.code_count_size
+        if sum(body.size for body in module.bodies) + module.code_count_size != section.payload_size:
             raise WasmError(f"offset {section.offset}: the function bodies do not add up to the code section")
         root.add([CODE_NODE], 0)
         for body in module.bodies:

@@ -42,7 +42,7 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 
 ## The editor page
 
-A page with the editor (preset `web-editor`, packaged into `build/web-editor-dist`, never `dist/`) can change everything. The link writes `<app>.editor`, which `package.py` turns into `"editor": true`; it refuses a folder whose manifest says the other kind. **One rule** (`serve.editor_door`): Basic, or sign-in with `SIGNIN_ALLOW`; `serve.py` does not start an editor root without it except on loopback with no `RAILWAY_*` marker, and `--deploy` checks the service's variables first (`DEPLOY.md`, "The editor page"). Nothing of that answer is printed: it holds secrets.
+A page with the editor (preset `web-editor`, packaged into `build/web-editor-dist`, never `dist/`) can change everything. The link writes `<app>.editor`, which `package.py` turns into `"editor": true`; it refuses a folder whose manifest says the other kind. For the server a root is an editor page also by the `.editor` marker alone and when its `manifest.json` cannot be read (`serve.manifest_editor`). **One rule** (`serve.editor_door`): Basic, or sign-in with `SIGNIN_ALLOW`; `serve.py` does not start an editor root without it except on loopback with no `RAILWAY_*` marker, and `--deploy` checks the service's variables first (`DEPLOY.md`, "The editor page"). Nothing of that answer is printed: it holds secrets.
 
 ## Match logs (`/matches/`)
 
