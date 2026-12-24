@@ -225,6 +225,18 @@ namespace BECore {
         return GetActiveImGuiSizeProfile() == ImGuiSizeProfile::Touch ? ImVec2(0.0f, ImGui::GetFrameHeight()) : ImVec2(0.0f, 0.0f);
     }
 
+    ScopedSelectedRowHover::ScopedSelectedRowHover(bool selected) : _pushed(selected) {
+        if (_pushed) {
+            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyle().Colors[ImGuiCol_HeaderActive]);
+        }
+    }
+
+    ScopedSelectedRowHover::~ScopedSelectedRowHover() {
+        if (_pushed) {
+            ImGui::PopStyleColor();
+        }
+    }
+
     ImGuiTreeNodeFlags TouchTreeNodeFlags() {
         return GetActiveImGuiSizeProfile() == ImGuiSizeProfile::Touch ? ImGuiTreeNodeFlags_FramePadding : ImGuiTreeNodeFlags_None;
     }

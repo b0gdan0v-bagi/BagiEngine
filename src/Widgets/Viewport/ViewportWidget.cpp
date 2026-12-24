@@ -124,7 +124,7 @@ namespace BECore {
         // @p node and its descendants that flash, each as strong as its flash
         void DrawTouchedSubtree(ImDrawList& drawList, const ViewportFrame& frame, const Scene& scene, const SceneNode& node) {
             if (const float alpha = TouchHighlights::GetInstance().NodeAlpha(node.GetRuntimeId()); alpha > 0.0f) {
-                ImVec4 color = GetImGuiPalette().accent;
+                ImVec4 color = GetImGuiPalette().agent;
                 color.w *= alpha;
                 DrawNodeOutlines(drawList, frame, ScenePick::SelectionOutlines(scene, node), ImGui::GetColorU32(color), kTouchOutlineThickness);
             }

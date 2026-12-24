@@ -203,7 +203,8 @@ namespace BECore {
             if (childCount == 0) {
                 flags |= ImGuiTreeNodeFlags_Leaf;
             }
-            if (source.IsSelected(row)) {
+            const bool selected = source.IsSelected(row);
+            if (selected) {
                 flags |= ImGuiTreeNodeFlags_Selected;
             }
             // A filter opens the path to its matches; an ancestor that is not a match and a hidden node (its own flag or an ancestor's) are dimmed
@@ -222,15 +223,26 @@ namespace BECore {
             const float rowLeft = ImGui::GetCursorScreenPos().x;
             const void* const id = source.GetId(row);
             const char* const icon = source.GetIcon(row);
-            const bool isOpen = renaming ? ImGui::TreeNodeEx(id, flags, "%s", icon) : ImGui::TreeNodeEx(id, flags, "%s %s", icon, source.GetName(row));
+            bool isOpen = false;
+            {
+                const ScopedSelectedRowHover hover(selected);
+                isOpen = renaming ? ImGui::TreeNodeEx(id, flags, "%s", icon) : ImGui::TreeNodeEx(id, flags, "%s %s", icon, source.GetName(row));
+            }
             if (dimmed) {
                 ImGui::PopStyleColor();
             } else if (node != nullptr) {
                 TintRowIcon(*node, rowLeft);
             }
+            if (selected) {
+                DrawRowMark(RowMark::Selection, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y);
+            }
             // Touches are recorded for the nodes of this process only
             if (node != nullptr) {
-                FillItemWithTouchFlash(TouchHighlights::GetInstance().NodeAlpha(node->GetRuntimeId()));
+                const TouchHighlights& highlights = TouchHighlights::GetInstance();
+                FillItemWithTouchFlash(highlights.NodeAlpha(node->GetRuntimeId()));
+                if (highlights.HasNodeMark(node->GetRuntimeId())) {
+                    DrawRowMark(RowMark::Agent, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y);
+                }
             }
             if ((node != nullptr && state.scrollTo == node) || source.IsRevealTarget(row)) {
                 ImGui::SetScrollHereY();

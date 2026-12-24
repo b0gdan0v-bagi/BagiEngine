@@ -9,6 +9,7 @@
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/IconTable.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelDrawSupport.h>
@@ -1227,7 +1228,15 @@ namespace BECore {
         // The label is the text of the cell and a suffix, so an empty cell is still an item
         _label.assign(text.data(), text.size());
         _label.append(kSelectableSuffix);
-        const bool clicked = ImGui::Selectable(_label.c_str(), ReadRowFlag(list, row, column.selectedField), ImGuiSelectableFlags_None, TouchRowSize());
+        const bool selected = ReadRowFlag(list, row, column.selectedField);
+        bool clicked = false;
+        {
+            const ScopedSelectedRowHover hover(selected);
+            clicked = ImGui::Selectable(_label.c_str(), selected, ImGuiSelectableFlags_None, TouchRowSize());
+        }
+        if (selected && ImGui::TableGetColumnIndex() == 0) {
+            DrawRowMark(RowMark::Selection, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y);
+        }
         RowTooltip(column.tooltip, list, row, column.tooltipField);
         if (clicked && column.closePopup && _inDropdown) {
             ImGui::CloseCurrentPopup();

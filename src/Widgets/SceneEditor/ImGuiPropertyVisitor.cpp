@@ -250,6 +250,7 @@ namespace BECore {
         const float alpha = _touches->highlights.FieldAlpha(_touches->nodeId, _touches->component, _fieldName);
         FillRectWithTouchFlash({_fieldLeft, _fieldTop}, {_fieldLeft + _fieldWidth, bottom}, alpha);
         if (const ControlClient* client = _touches->highlights.FindMark(_touches->nodeId, _touches->component, _fieldName)) {
+            DrawRowMark(RowMark::Agent, _fieldTop, bottom);
             DrawTouchMark(*client, _fieldName);
         }
     }

@@ -59,6 +59,18 @@ namespace BECore {
     /// height (0) in Pointer. Needs a frame in progress (it reads the style).
     [[nodiscard]] ImVec2 TouchRowSize();
 
+    /// ImGui gives a hovered row the neutral hover fill whether it is selected or not: while this lives, a hovered row that is @p selected stays violet
+    class ScopedSelectedRowHover {
+    public:
+        explicit ScopedSelectedRowHover(bool selected);
+        ~ScopedSelectedRowHover();
+        ScopedSelectedRowHover(const ScopedSelectedRowHover&) = delete;
+        ScopedSelectedRowHover& operator=(const ScopedSelectedRowHover&) = delete;
+
+    private:
+        bool _pushed = false;
+    };
+
     /// The flags that make a tree node row as tall as a frame in the Touch profile (a node's own vertical padding is the small one without them), none in Pointer
     [[nodiscard]] ImGuiTreeNodeFlags TouchTreeNodeFlags();
 

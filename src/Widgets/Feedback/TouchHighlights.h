@@ -50,6 +50,9 @@ namespace BECore {
         /// The client that touched the field last; null for a field with no mark. A report that names no field leaves no mark
         [[nodiscard]] const ControlClient* FindMark(uint64_t nodeId, StringView component, StringView field) const;
 
+        /// Whether any field of any component of the node has a mark
+        [[nodiscard]] bool HasNodeMark(uint64_t nodeId) const;
+
         /// Calls @p visit for every marked field of the component, in no order; @p visit changes no mark
         void ForEachMark(uint64_t nodeId, StringView component, FunctionRef<void(StringView field, const ControlClient& client)> visit) const;
 
