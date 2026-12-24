@@ -23,8 +23,6 @@ namespace BECore {
         constexpr StringView kTypeKey = "type";
         constexpr StringView kNameKey = "name";
         constexpr StringView kLayerKey = "layer";
-        /// What tells apart the components of a type that allows several: one without the member is matched by its order
-        constexpr StringView kIdentityKey = "script";
         constexpr StringView kOrderReason = "the order of the components of a node cannot change; scene_move_component moves one among those of its type";
         constexpr StringView kCountReason = "the node holds several components of this type, which allows one: their number cannot change";
         /// The faulty entries whose findings one refusal names
@@ -234,7 +232,8 @@ namespace BECore {
 
         String IdentityOf(JsonView entry) {
             String identity;
-            if (const Optional<JsonView> member = entry.Find(kIdentityKey)) {
+            // One without the member is matched by its order
+            if (const Optional<JsonView> member = entry.Find(kSeveralIdentityAttribute)) {
                 member->ReadText(identity);
             }
             return identity;
