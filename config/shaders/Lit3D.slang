@@ -2,7 +2,7 @@
 // source for every GPU backend. With INSTANCED ("Lit3DInstanced", "Lit3DShadowedInstanced") what the Draw block holds comes per instance,
 // as InstanceData, and there is no Draw block. With SURFACE besides INSTANCED ("Lit3DSurfaceInstanced", "Lit3DSurfaceShadowedInstanced") the
 // surface has a normal map and the maps of the metallic-roughness model (metallic-roughness, occlusion, emissive), may be cut out by its
-// alpha and has two sides: params of InstanceData says how. With SKINNED besides both
+// alpha, has two sides and may let the sun through: params and emissive of InstanceData say how. With SKINNED besides both
 // ("Lit3DSkinned", with SHADOWED too "Lit3DSkinnedShadowed") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
 // With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh), and the surface is shaded with the
 // metallic-roughness model of Pbr.slangh, whose factors come per instance, and the ambient is the environment of Environment.slangh when the
@@ -117,7 +117,7 @@ struct VertexInput {
 #ifdef INSTANCED
     [[vk::location(12)]] float4 lights : TEXCOORD8;  // the indices of its local lights, two to a float
     [[vk::location(13)]] float4 pbr : TEXCOORD9;       // x: metallic, y: roughness, z: the occlusion strength
-    [[vk::location(14)]] float4 emissive : TEXCOORD10;  // xyz: linear
+    [[vk::location(14)]] float4 emissive : TEXCOORD10;  // xyz: linear; w: the translucency
 #endif
 };
 
@@ -281,6 +281,10 @@ float4 fsMain(VertexOutput input) : SV_Target {
     } else {
         color = emission + PbrAmbientResponse(pbr, normal, toViewer) * (frame.lit.ambientColor.rgb * occlusion) + sun;
     }
+#ifdef SURFACE
+    // The sun through a leaf: what reaches the side turned from the viewer
+    color += PbrTransmissionResponse(pbr, normal, frame.lit.lightDirection.xyz, input.emissive.w) * (frame.lit.lightColor.rgb * shadow);
+#endif
     BAGI_ADD_LOCAL_LIGHTS_PBR(color, frame.localLights, input.lights, input.params.w, input.world, pbr, toViewer, normal);
     if (frame.fogColor.w > 0.0) {
         const float3 fromCamera = input.world - frame.cameraPosition.xyz;

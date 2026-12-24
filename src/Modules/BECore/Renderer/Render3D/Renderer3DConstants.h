@@ -130,7 +130,8 @@ namespace BECore {
         Vec4 lights{};  ///< ObjectLights::indices
         /// x: metallic, y: roughness, both 0 to 1; z: the occlusion strength; w is not read
         Vec4 pbr{0.0f, 1.0f, 1.0f, 0.0f};
-        Vec4 emissive{};  ///< xyz: linear light added to the surface, may exceed 1; w is not read
+        /// xyz: linear light added to the surface, may exceed 1; w: the share of the sun that passes through it, 0 to 1, read by the surface shaders
+        Vec4 emissive{};
     };
 
     constexpr uint32_t kInstanceModelLocation = 3;  ///< the first of four, a column of `model` each

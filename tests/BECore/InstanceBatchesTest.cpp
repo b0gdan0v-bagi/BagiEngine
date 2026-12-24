@@ -5,6 +5,7 @@
 #include <Common/Require.h>
 #include <cstring>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -243,6 +244,27 @@ namespace BECore::Tests {
         // The cutoff decides the order, so taking it away makes it again
         _list[1].material.alphaCutoff = 0.0f;
         EXPECT_TRUE(Build());
+    }
+
+    TEST_F(InstanceBatchesTest, ATranslucencyMakesASurfaceInstanceAndTravelsCutToItsRange) {
+        for (const float translucency : {0.0f, 0.25f, 3.0f, -1.0f, std::numeric_limits<float>::quiet_NaN()}) {
+            Add(_cube, _wood);
+            _list.back().material.translucency = translucency;
+        }
+        Build();
+
+        Vector<float> travelled;
+        Vector<bool> surfaces;
+        for (const InstanceBatch& draw : _batches.LitDraws()) {
+            for (uint32_t i = 0; i < draw.instanceCount; ++i) {
+                travelled.push_back(_batches.Instances()[draw.firstInstance + i].emissive.w);
+                surfaces.push_back(draw.surface);
+            }
+        }
+        // The plain ones first, as the first of them is, then the surfaces
+        EXPECT_EQ(Order(), (Vector<int>{0, 3, 4, 1, 2}));
+        EXPECT_EQ(travelled, (Vector<float>{0.0f, 0.0f, 0.0f, 0.25f, 1.0f}));
+        EXPECT_EQ(surfaces, (Vector<bool>{false, false, false, true, true}));
     }
 
     TEST_F(InstanceBatchesTest, ASkinnedCutoutCastsSolid) {

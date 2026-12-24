@@ -202,6 +202,17 @@ namespace BECore::Tests {
         EXPECT_EQ(UvOf(bare), kTopLeftQuarter);
     }
 
+    TEST_F(MaterialResourceTest, ApplyGivesTheSurfaceTheTranslucencyOfTheFileInPlaceOfItsOwn) {
+        const IntrusivePtr<MaterialResource> leaf = Load("leaf.material.xml", R"(<Material><parameters><item name="translucency" x="0.25"/></parameters></Material>)");
+        Material surface;
+        leaf->Apply(surface);
+        EXPECT_EQ(surface.translucency, 0.25f);
+
+        const IntrusivePtr<MaterialResource> silent = Load("silent.material.xml", "<Material/>");
+        silent->Apply(surface);
+        EXPECT_EQ(surface.translucency, 0.0f);
+    }
+
     TEST_F(MaterialResourceTest, ApplyGivesTheSurfaceTheThreeMapsAndTheOcclusionStrength) {
         const IntrusivePtr<MaterialResource> maps = Load("maps.material.xml", R"(<Material>
   <parameters><item name="occlusionStrength" x="0.25"/></parameters>

@@ -7,4 +7,8 @@ namespace BECore::Tests {
         ForEachSdlGpuBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuVegetation::ExpectACutoutToCastACutOutShadow(backend); });
     }
 
+    TEST(SdlGpuVegetationPixelTest, ALeafPassesTheSunThroughFromBehind) {
+        ForEachSdlGpuBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { GpuVegetation::ExpectALeafToPassTheSunThrough(backend); });
+    }
+
 }  // namespace BECore::Tests

@@ -66,7 +66,8 @@ namespace BECore {
                    .metallicRoughnessMap = material.metallicRoughnessMap.Get(),
                    .occlusionMap = material.occlusionMap.Get(),
                    .emissiveMap = material.emissiveMap.Get(),
-                   .surface = skinned || alphaTested || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap || material.doubleSided,
+                   .surface = skinned || alphaTested || material.translucency > 0.0f || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap ||
+                              material.doubleSided,
                    .doubleSided = material.doubleSided,
                    .opaque = !keepsListOrder && (alphaTested || material.tint.a == kOpaqueAlpha),
                    .skinned = skinned,
@@ -263,7 +264,9 @@ namespace BECore {
         // A scale of 0 over the white texture, which stands in for a missing normal map, leaves the surface as it is
         const Vec4 params{static_cast<float>(firstJoint), material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), static_cast<float>(lights.count)};
         const Vec4 pbr{material.metallic, material.roughness, material.occlusionStrength, 0.0f};
-        return InstanceData{instance.model, linearTint, Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices, pbr, Vec4{material.emissive, 0.0f}};
+        // A NaN fails the comparison and lets nothing through
+        const float translucency = material.translucency > 0.0f ? eastl::min(material.translucency, 1.0f) : 0.0f;
+        return InstanceData{instance.model, linearTint, Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices, pbr, Vec4{material.emissive, translucency}};
     }
 
     void InstanceBatches::AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights) {

@@ -9,4 +9,8 @@ namespace BECore::Tests {
         WithWebGlBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](WebGlRendererBackend& backend) { GpuVegetation::ExpectACutoutToCastACutOutShadow(backend); });
     }
 
+    TEST(WebGlVegetationPixelTest, ALeafPassesTheSunThroughFromBehind) {
+        WithWebGlBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](WebGlRendererBackend& backend) { GpuVegetation::ExpectALeafToPassTheSunThrough(backend); });
+    }
+
 }  // namespace BECore::Tests
