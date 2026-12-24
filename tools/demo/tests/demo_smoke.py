@@ -8,6 +8,7 @@ no 3D: when headless, each line of NO_3D_ERRORS exactly once (they are logged on
 may draw the scenes, so each is allowed up to once. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 A third scenario shows the 3D physics scene, pours with its button, and pauses and steps its world; its log holds the by-design 3D error and nothing else. The scenario of the
 showcase starts with no flag, which is the first launch: it opens on that scene, and its log holds the same line. The other scenarios start with `--catalog`, on `DemoScene`.
+The meadow scenario shows `DemoMeadow` and clicks a slider of its panel; its log holds the by-design 3D error alone.
 The script scenario plays the gem's Luau script over a content overlay: it runs, a Burst moves its node, `script_reload` takes a changed file with the state
 kept, and a broken one leaves the old code running with its error.
 """
@@ -35,6 +36,8 @@ SHOWCASE_ELEMENT = SWITCHER  # the scene has no 2D but the dropdown
 PHYSICS_3D_SCENE = "DemoPhysics3D"
 PHYSICS_3D_BUTTON = "Physics3DPortion"  # pours a portion in the 3D physics scene
 PHYSICS_3D_SCENE_BODIES = 16  # what the scene starts with: the terrain, four walls, the gallows, its figure
+MEADOW_SCENE = "DemoMeadow"
+MEADOW_SLIDER = "MeadowDensity"  # one of the sliders of the meadow's panel
 GEM_NODE = "Sprites/Gem"
 GEM_SCRIPT = "assets/scripts/demo_gem.luau"
 GEM_RISE = 24  # the script's `rise`: how far a Burst moves the gem
@@ -43,16 +46,17 @@ BOARD_BUTTON = "BoardStep"  # an element only the board scene has
 DEMO_BUTTON = "Burst"  # and one only the demo scene has
 STRESS_PREFIX = "Stress"
 STRESS_SCENES_2D = ["StressSprites", "StressEntities", "StressUi", "StressPhysics"]
-STRESS_SCENES_3D = ["StressCube", "StressCubes", "StressCrowd", "StressPhysics3D"]
+STRESS_SCENES_3D = ["StressCube", "StressCubes", "StressCrowd", "StressPhysics3D", "StressVegetation"]
 UNCOUNTED_SCENE = "StressCube"  # shows one cube: its panel is hidden, the state has no count, there is no set_count
 STRESS_PLATE = "StressPlate"  # the plate of the panel, which holds the count slider
 STRESS_PANEL = "StressCount"  # the slider of the count every other stress scene has
-# What a renderer with no 3D logs when a 3D scene shows (tools/stress/tests/stress_smoke.py: CUBE_NO_3D, CUBES_NO_3D, CROWD_NO_3D)
+# What a renderer with no 3D logs when a 3D scene shows (tools/stress/tests/stress_smoke.py: CUBE_NO_3D, CUBES_NO_3D, CROWD_NO_3D, VEGETATION_NO_3D)
 NO_3D_ERRORS = [
     "Scene 'StressCube': cannot draw in 3D",
     "StressCubesComponent: cannot draw in 3D",
     "Scene 'StressCrowd': cannot draw in 3D",
     "Scene 'StressPhysics3D': cannot draw in 3D",  # its `meshes` are set in the demo's copy
+    "Scene 'StressVegetation': cannot draw in 3D",
 ]
 
 
@@ -145,6 +149,28 @@ def check_physics_3d_scene(client: BagiControlClient, headless: bool) -> None:
     lines = [line["message"] for line in client.call("log_since", {"mark": mark})["lines"]]
     unexpected = [line for line in lines if "Scene 'DemoPhysics3D': cannot draw in 3D" not in line]
     check(not unexpected, f"the 3D physics scene logged: {unexpected}")
+    count = len(lines) - len(unexpected)
+    check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
+
+
+def check_meadow_scene(client: BagiControlClient, headless: bool) -> None:
+    """The meadow: `switch_scene` shows it, a slider of its panel answers, and the by-design error of a renderer with no 3D is the only line logged."""
+    mark = client.call("log_mark")["mark"]
+    client.call("step", {"frames": 2})
+    client.call("perform_action", {"type": "switch_scene", "scene": MEADOW_SCENE})
+    client.call("step", {"frames": 2})
+    check_shown(client, MEADOW_SCENE, MEADOW_SLIDER)
+
+    chosen = client.call("ui_click", {"name": MEADOW_SLIDER})
+    check(chosen["action"] == "DemoMeadowDensity", f"the slider answered {chosen}")
+    client.call("step", {"frames": 2})
+
+    client.call("perform_action", {"type": "switch_scene", "scene": DEMO_SCENE})
+    client.call("step", {"frames": 2})
+    check_shown(client, DEMO_SCENE, DEMO_BUTTON)
+    lines = [line["message"] for line in client.call("log_since", {"mark": mark})["lines"]]
+    unexpected = [line for line in lines if f"Scene '{MEADOW_SCENE}': cannot draw in 3D" not in line]
+    check(not unexpected, f"the meadow scene logged: {unexpected}")
     count = len(lines) - len(unexpected)
     check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
 
@@ -281,6 +307,7 @@ if __name__ == "__main__":
         sys.exit(run_smoke(__doc__, [*SCENARIOS, ("showcase scene", ["--manual-clock"], check_showcase_scene),
                                          ("scene switch", [CATALOG_FLAG, "--manual-clock"], check_scene_switch),
                                          ("physics 3d scene", [CATALOG_FLAG, "--manual-clock"], check_physics_3d_scene),
+                                         ("meadow scene", [CATALOG_FLAG, "--manual-clock"], check_meadow_scene),
                                          ("stress scenes", [CATALOG_FLAG, "--manual-clock"], check_stress_scenes),
                                          ("script reload", [CATALOG_FLAG, "--manual-clock", f"--content-overlay={overlay}"],
                                           lambda client, headless: check_script(client, Path(overlay)))]))

@@ -38,7 +38,7 @@ namespace BECore::Stress {
      * is not fed, so it counts for neither a step nor `kMaxRampFrames`. When it is done (or aborted) the line
      * (`FormatRampLine`) goes out and the application is asked to quit, once. Both modes: `CLAUDE.md`, "Fixed mode" and "Ramp mode".
      *
-     * A measuring run of `cubes` or `crowd` on a renderer without 3D draws nothing, so it logs one error and quits without a line.
+     * A measuring run of a scene in 3D (IsLoadIn3D) on a renderer without 3D draws nothing, so it logs one error and quits without a line.
      *
      * A browser's page has nothing to quit to: wherever the above says quit, it goes on running and shows the line (or the reason) over the page.
      */

@@ -28,7 +28,8 @@ namespace BECore::Demo::Tests {
         constexpr const char* kMarkersValue = "true";
         constexpr const char* kStressSource = "tools/stress/config/SceneConfig.xml";
         // Files that BagiStress and BagiDemo both ship, relative to the `assets` folder of each
-        constexpr const char* kCopiedAssets[] = {"models/crowd_figure.glb", "models/physics_gem.glb", "models/physics_floor.glb", "ui/stress_rmlui.rml", "ui/stress_rmlui.rcss"};
+        constexpr const char* kCopiedAssets[] = {"models/crowd_figure.glb",      "models/physics_gem.glb",     "models/physics_floor.glb", "models/vegetation_grass.glb",
+                                                 "models/vegetation_flower.glb", "models/vegetation_tree.glb", "ui/stress_rmlui.rml",      "ui/stress_rmlui.rcss"};
 
         Path EngineTool(const char* tool) {
             return Path(BagiContentRoots::kEngine) / "tools" / tool;

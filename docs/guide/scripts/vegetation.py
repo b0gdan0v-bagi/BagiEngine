@@ -176,6 +176,18 @@ def set_the_far_look(session: AppSession) -> None:
     session.call("scene_set", {"node": "Grass", "component": "ModelScatterComponent", "path": "drawDistance", "value": 40})
 
 
+def grow_a_patch(session: AppSession) -> None:
+    """A field from nothing, as an agent makes one."""
+    session.call("scene_add_node", {"name": "Patch"})
+    session.call("scene_add_component", {"node": "Patch", "type": "ModelScatterComponent"})
+    session.call("scene_list_insert", {"node": "Patch", "component": "ModelScatterComponent", "path": "models"})
+    session.call("scene_set", {"node": "Patch", "component": "ModelScatterComponent", "path": "models[0].model", "value": PLANT})
+    session.call("scene_set", {"node": "Patch", "component": "ModelScatterComponent", "path": "area.x", "value": 3})
+    session.call("scene_set", {"node": "Patch", "component": "ModelScatterComponent", "path": "area.y", "value": 2})
+    session.call("scene_set", {"node": "Patch", "component": "ModelScatterComponent", "path": "spacing", "value": 0.5})
+    session.call("scene_set", {"node": "Patch", "component": "ModelScatterComponent", "path": "density", "value": 0.5})
+
+
 def play_the_wind(session: AppSession) -> None:
     """The wind runs on the app's time, which Play moves on."""
     assert session.call("status")["playState"] == "Edit", "the editor is not before Play, where the wind stands"
@@ -214,6 +226,15 @@ def build_the_field(exe: Path, folder: Path) -> None:
         report = session.call("content_validate")
         print("validate:", report)
         assert report["ok"] and not report["findings"]
+
+        grow_a_patch(session)
+        session.step(2, FRAME_SECONDS)
+        patch = fields_of(session, "Patch", "ModelScatterComponent")
+        print("patch:", patch)
+        assert patch["models"][0]["model"] == PLANT and patch["density"] == 0.5 and patch["spacing"] == 0.5
+        report = session.call("content_validate")
+        assert report["ok"] and not report["findings"], report
+        session.call("scene_remove_node", {"node": "Patch"})  # the page's field stays as the sections above describe it
 
         play_the_wind(session)
         session.call("scene_save")

@@ -11,9 +11,9 @@ namespace BECore::Stress {
 
     /// `RmlUi` exists only in a build with the RmlUi host (STRESS_WITH_RMLUI, set by tools/stress/CMakeLists.txt); an `#if` cannot sit inside the macro's arguments
 #ifdef STRESS_WITH_RMLUI
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, RmlUi)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, Vegetation, RmlUi)
 #else
-    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D)
+    CORE_ENUM(StressScene, uint8_t, Sprites, Entities, Ui, Cube, Physics, Cubes, Crowd, Physics3D, Vegetation)
 #endif
     /// Which time the ramp holds to its budget: `work` is the frame without the Present stage, `cpu` the whole CPU frame, `frame` the interval from the
     /// frame before, which is what a vsynced display shows (CLAUDE.md, "Fixed mode")
@@ -113,10 +113,10 @@ namespace BECore::Stress {
         double budgetMs = kDefaultRampBudgetMs;  // the frame time the ramp holds its measure to
         bool interleave = false;                 // a new atlas and blend mode on every sprite instead of runs (the worst case for a batcher)
         bool noBatching = false;                 // the renderer's 2D batcher is turned off at the first update: the comparison of a GPU backend with and without it
-        bool noShadow = false;                   // the scenes `cubes` and `crowd` draw no shadow map
-        bool noCulling = false;                  // the scenes `cubes` and `crowd` also draw what the camera and the light's box cannot see
+        bool noShadow = false;                   // the scenes in 3D (IsLoadIn3D) draw no shadow map
+        bool noCulling = false;                  // the scenes in 3D (IsLoadIn3D) also draw what the camera and the light's box cannot see
         bool lod = false;                        // the scene `crowd` shows its figure with levels of detail
-        StressPost post;                         // the scenes `cubes` and `crowd` draw through these steps of the post chain
+        StressPost post;                         // the scenes in 3D (IsLoadIn3D) draw through these steps of the post chain
         uint32_t atlases = kDefaultAtlases;
         StressLanguage language = StressLanguage::En;
         StressLoad load;
@@ -132,7 +132,7 @@ namespace BECore::Stress {
      *
      * | Flag | Value |
      * |------|-------|
-     * | --stress-scene= | sprites, entities, ui, cube, physics, cubes, crowd, physics3d, rmlui only with STRESS_WITH_RMLUI (any case) |
+     * | --stress-scene= | sprites, entities, ui, cube, physics, cubes, crowd, physics3d, vegetation, rmlui only with STRESS_WITH_RMLUI (any case) |
      * | --stress-count= | 1..kMaxCount |
      * | --stress-frames= | 1..kMaxFrames |
      * | --stress-warmup= | 0..kMaxFrames |
