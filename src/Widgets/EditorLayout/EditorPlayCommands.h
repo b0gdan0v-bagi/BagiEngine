@@ -6,6 +6,9 @@
 
 namespace BECore {
 
+    /// The file of `play.saveState` and `play.loadState` without an argument, in EditorUserDirectory()
+    inline constexpr StringView kQuickSaveStateFileName = "quicksave.state.xml";
+
     /// The model of the engine as it is now
     [[nodiscard]] EditorPlayModel ReadEditorPlayModel();
 
@@ -15,6 +18,10 @@ namespace BECore {
      * `play.play` requests a Play while editing and a Stop while playing (PlaySession does it at the safe point of the frame); `play.pause` pauses or
      * resumes, but never lifts the pause of a manual clock; `play.step` asks for one frame; `play.timeScale` sets the speed to the number @p argument reads
      * as and does nothing when that is none or out of the range of Time. `play.clearSaves` empties the script store, while editing and while playing.
+     *
+     * `play.saveState` and `play.loadState` post `state_dump` and `state_load` (Apps/StateDumpControl.h) with the path @p argument, or with
+     * kQuickSaveStateFileName when it is empty, so their safe point and refusals are those of the methods. The answer comes with a later
+     * ControlService::Drain(): a toast says done or why not, and each thing the dump does not hold is a log line.
      *
      * @return false for another command
      */

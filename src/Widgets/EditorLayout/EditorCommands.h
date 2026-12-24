@@ -167,6 +167,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kPlayTimeScale, "play.timeScale", CATEGORY = App);
         /// Empties the store of `bagi.store` and deletes its file, so that the next Play starts as a first launch does
         BE_EDITOR_COMMAND(kPlayClearSaves, "play.clearSaves", CATEGORY = App);
+        /// Writes the moment of the running app to a state dump; the argument is the path (EditorPlayCommands.h)
+        BE_EDITOR_COMMAND(kPlaySaveState, "play.saveState", CATEGORY = App);
+        /// Loads a state dump over the running app; the argument is the path
+        BE_EDITOR_COMMAND(kPlayLoadState, "play.loadState", CATEGORY = App);
         /// Flips what a press in the viewport is for, Play (the game gets it) or Edit (the editor does). ViewportToolbarModel owns the action.
         BE_EDITOR_COMMAND(kViewportInputMode, "viewport.inputMode", CATEGORY = Scene);
         /// The gizmo tool, the World / Local space of the gizmo and the snap switches (ViewportToolbarModel owns them), and the camera frame of the viewport (ViewportWidget). No default chord:

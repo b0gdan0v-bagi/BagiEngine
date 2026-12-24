@@ -30,6 +30,8 @@ Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h
 
 On the real clock a request is served inside a frame, after the clock has moved and before the scenes have, so `state_dump` answers when that frame has ended and the two agree. On the manual clock no frame is in progress and the answer is immediate.
 
+The editor's `play.saveState` and `play.loadState` (App menu, `editor_command`) post these two methods (`Widgets/EditorLayout/EditorPlayCommands.h`). A page and a phone do not offer them.
+
 ## The file
 
 XML, so that a person and an agent can read it: `<stateDump version app engineVersion contentVersion>`, then `<unsaved>` with a `<row what why>` for each thing the dump does not hold, then the parts of the state. Both directions take only a name ending in `.state.xml`, so no dump is written over another file of the machine.
