@@ -72,6 +72,7 @@ namespace BECore::Tests {
                     EXPECT_EQ(actual[i].normalMap, expected[i].normalMap);
                     EXPECT_EQ(actual[i].surface, expected[i].surface);
                     EXPECT_EQ(actual[i].doubleSided, expected[i].doubleSided);
+                    EXPECT_EQ(actual[i].cutout, expected[i].cutout);
                 }
             }
 
@@ -215,9 +216,44 @@ namespace BECore::Tests {
         Mesh* cube = _cube.Get();
         ITexture* wood = _wood.Get();
         ITexture* stone = _stone.Get();
-        ExpectDraws(_batches.LitDraws(),
-                    {{cube, wood, 0, 2}, {cube, wood, 2, 1, stone, true}, {cube, wood, 3, 1, nullptr, true}, {cube, wood, 4, 2, nullptr, true, true}, {cube, wood, 6, 1, stone, true}});
-        ExpectDraws(_batches.ShadowDraws(), {{cube, nullptr, 0, 4}, {cube, nullptr, 4, 2, nullptr, false, true}, {cube, nullptr, 6, 1}});
+        InstanceBatch leaf{cube, wood, 3, 1, nullptr, true};
+        leaf.cutout = true;
+        ExpectDraws(_batches.LitDraws(), {{cube, wood, 0, 2}, {cube, wood, 2, 1, stone, true}, leaf, {cube, wood, 4, 2, nullptr, true, true}, {cube, wood, 6, 1, stone, true}});
+        leaf.surface = false;  // a shadow draw says only what its pass binds
+        ExpectDraws(_batches.ShadowDraws(), {{cube, nullptr, 0, 3}, leaf, {cube, nullptr, 4, 2, nullptr, false, true}, {cube, nullptr, 6, 1}});
+    }
+
+    TEST_F(InstanceBatchesTest, CutOutInstancesCastInADrawPerTextureBehindTheSolidOnes) {
+        for (const IntrusivePtr<ITexture>& texture : {_wood, _wood, _stone, _stone, _wood}) {
+            Add(_cube, texture);
+        }
+        _list[1].material.alphaCutoff = 0.5f;
+        _list[3].material.alphaCutoff = 0.5f;
+        _list[4].material.alphaCutoff = 0.5f;
+        Build();
+
+        EXPECT_EQ(Order(), (Vector<int>{0, 2, 1, 4, 3}));
+        ASSERT_EQ(_batches.ShadowDraws().size(), 3u);
+        EXPECT_EQ(_batches.ShadowDraws()[0].instanceCount, 2u);
+        EXPECT_EQ(_batches.ShadowDraws()[0].texture, nullptr);
+        EXPECT_EQ(_batches.ShadowDraws()[1].texture, _wood.Get());
+        EXPECT_EQ(_batches.ShadowDraws()[1].instanceCount, 2u);
+        EXPECT_EQ(_batches.ShadowDraws()[2].texture, _stone.Get());
+
+        // The cutoff decides the order, so taking it away makes it again
+        _list[1].material.alphaCutoff = 0.0f;
+        EXPECT_TRUE(Build());
+    }
+
+    TEST_F(InstanceBatchesTest, ASkinnedCutoutCastsSolid) {
+        const IntrusivePtr<Mesh> skinned = MakeSkinnedMesh();
+        const Mat4 pose = Mat4::Identity();
+        _list.push_back(MeshInstance{skinned.Get(), Material{.texture = _wood, .alphaCutoff = 0.5f}, Mat4::Identity(), {&pose, 1}});
+        Build();
+
+        ASSERT_EQ(_batches.ShadowDraws().size(), 1u);
+        EXPECT_FALSE(_batches.ShadowDraws()[0].cutout);
+        EXPECT_EQ(_batches.ShadowDraws()[0].texture, nullptr);
     }
 
     TEST_F(InstanceBatchesTest, ParamsSayTheNormalScaleAndTheCutoffAndTheirValuesRegroupNothing) {

@@ -117,8 +117,8 @@ namespace BECore {
 
     /// One element of the instance buffer of the instanced pipelines: what DrawConstants gives a single draw, the part of the texture the
     /// instance shows, its local lights and what the surface shaders (`Lit3DSurfaceInstanced`, `Lit3DSurfaceShadowedInstanced`) read besides;
-    /// the others leave `params` y and z alone, and its x the skinned shaders (`Lit3DSkinned`, `Lit3DSkinnedShadowed`,
-    /// `ShadowDepth3DSkinned`) alone. The defaults change nothing of the mesh and give it no local light, and are those of `Material`:
+    /// the others leave `params` y and z alone (but for `ShadowDepth3DCutoutInstanced`, which cuts by z), and its x the skinned shaders
+    /// (`Lit3DSkinned`, `Lit3DSkinnedShadowed`, `ShadowDepth3DSkinned`) alone. The defaults change nothing of the mesh and give it no local light, and are those of `Material`:
     /// a matte surface that emits nothing.
     struct InstanceData {
         Mat4 model;                           ///< model to world

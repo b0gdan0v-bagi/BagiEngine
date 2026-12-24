@@ -25,8 +25,8 @@ namespace BECore::Tests {
             ASSERT_NE(backend.GetSdlDevice(), nullptr);
             for (const ShaderId id : {ShaderId(ShaderIds::lit3D), ShaderId(ShaderIds::lit3DShadowed), ShaderId(ShaderIds::shadowDepth3D), ShaderId(ShaderIds::draw2D),
                                       ShaderId(ShaderIds::lit3DInstanced), ShaderId(ShaderIds::lit3DShadowedInstanced), ShaderId(ShaderIds::shadowDepth3DInstanced),
-                                      ShaderId(ShaderIds::lit3DSurfaceInstanced), ShaderId(ShaderIds::lit3DSurfaceShadowedInstanced), ShaderId(ShaderIds::lit3DSkinned),
-                                      ShaderId(ShaderIds::lit3DSkinnedShadowed), ShaderId(ShaderIds::shadowDepth3DSkinned), ShaderId(ShaderIds::particle3D)}) {
+                                      ShaderId(ShaderIds::shadowDepth3DCutoutInstanced), ShaderId(ShaderIds::lit3DSurfaceInstanced), ShaderId(ShaderIds::lit3DSurfaceShadowedInstanced),
+                                      ShaderId(ShaderIds::lit3DSkinned), ShaderId(ShaderIds::lit3DSkinnedShadowed), ShaderId(ShaderIds::shadowDepth3DSkinned), ShaderId(ShaderIds::particle3D)}) {
                 SCOPED_TRACE(id.CStr());
                 const Optional<SdlGpuShader> shader = FindSdlGpuShader(id, driver);
                 ASSERT_TRUE(shader);

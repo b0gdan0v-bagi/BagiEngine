@@ -37,6 +37,8 @@ namespace BECore {
         constexpr size_t kDoubleSidedShadowVariant = 1;
         constexpr size_t kSkinnedShadowVariant = 2;
         constexpr size_t kSkinnedDoubleSidedShadowVariant = 3;
+        constexpr size_t kCutoutShadowVariant = 4;
+        constexpr size_t kCutoutDoubleSidedShadowVariant = 5;
         constexpr Array<Vec2, 4> kBillboardCorners{Vec2{-0.5f, -0.5f}, Vec2{0.5f, -0.5f}, Vec2{0.5f, 0.5f}, Vec2{-0.5f, 0.5f}};
         constexpr Array<uint16_t, 6> kBillboardIndices{0, 1, 2, 0, 2, 3};
         constexpr uint8_t kWhiteByte = 255;
@@ -172,6 +174,9 @@ namespace BECore {
         size_t ShadowVariantOf(const InstanceBatch& draw) {
             if (draw.skinned) {
                 return draw.doubleSided ? kSkinnedDoubleSidedShadowVariant : kSkinnedShadowVariant;
+            }
+            if (draw.cutout) {
+                return draw.doubleSided ? kCutoutDoubleSidedShadowVariant : kCutoutShadowVariant;
             }
             return draw.doubleSided ? kDoubleSidedShadowVariant : kPlainShadowVariant;
         }
@@ -311,6 +316,10 @@ namespace BECore {
 
     PipelineDesc Renderer3D::MakeInstancedShadowDepthPipelineDesc() {
         return MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DInstanced);
+    }
+
+    PipelineDesc Renderer3D::MakeInstancedCutoutShadowDepthPipelineDesc() {
+        return MakeInstanced(MakeShadowDepthPipelineDesc(), ShaderIds::shadowDepth3DCutoutInstanced);
     }
 
     PipelineDesc Renderer3D::MakeInstancedSurfaceLitPipelineDesc() {
@@ -748,7 +757,12 @@ namespace BECore {
         if (pipeline) {
             return {};
         }
-        PipelineDesc desc = draw.skinned ? MakeSkinnedShadowDepthPipelineDesc() : MakeInstancedShadowDepthPipelineDesc();
+        PipelineDesc desc;
+        if (draw.skinned) {
+            desc = MakeSkinnedShadowDepthPipelineDesc();
+        } else {
+            desc = draw.cutout ? MakeInstancedCutoutShadowDepthPipelineDesc() : MakeInstancedShadowDepthPipelineDesc();
+        }
         if (draw.doubleSided) {
             desc.cullMode = CullMode::None;
         }
@@ -838,9 +852,14 @@ namespace BECore {
         const auto drawCasters = [&](const Mat4& viewProjection) {
             const ShadowPassConstants frame{viewProjection};
             PassPipeline pipeline(device, BytesOf(frame));
-            const auto bind = [this, &pipeline](const InstanceBatch& draw) { pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]); };
+            const auto bind = [this, &device, &pipeline](const InstanceBatch& draw) {
+                pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]);
+                if (draw.cutout) {
+                    device.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
+                }
+            };
             DrawBatches(device, instances, joints, _batches.ShadowDraws(), bind, kDrawUncut);
-            DrawSetGroups(device, sets, _setDraws.ShadowDraws(), [this, &pipeline](uint32_t set) { pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(_setDraws.Bindings()[set])]); });
+            DrawSetGroups(device, sets, _setDraws.ShadowDraws(), [this, &bind](uint32_t set) { bind(_setDraws.Bindings()[set]); });
         };
         if (_cascades.count == 0) {
             drawCasters(lightViewProjection);

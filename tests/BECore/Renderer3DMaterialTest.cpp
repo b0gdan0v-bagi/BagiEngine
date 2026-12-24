@@ -395,6 +395,22 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().cullMode, CullMode::None);
     }
 
+    TEST(Renderer3DMaterialTest, ACutoutCastsCutOutUnlessItsMaterialHasAShaderOfItsOwn) {
+        MaterialFixture f;
+        Material shaded = f.SurfaceOf(MakeMaterial(kWater));
+        shaded.alphaCutoff = 0.5f;
+        Material inState = f.SurfaceOf(MakeState(CullMode::None, BlendMode::Alpha));
+        inState.alphaCutoff = 0.5f;
+        f.Add(shaded);
+        f.Add(inState);
+        f.CastShadows();
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 4u);
+        EXPECT_EQ(ShaderOf(f.device->draws[0]), "ShadowDepth3DInstanced");
+        EXPECT_EQ(ShaderOf(f.device->draws[1]), "ShadowDepth3DCutoutInstanced");
+    }
+
     TEST(Renderer3DMaterialTest, AChangedValueIsInTheBlockOfTheNextFrameWithNoNewPipeline) {
         MaterialFixture f;
         const IntrusivePtr<MaterialResource> slow = MakeMaterial(kWater, 1.0f);

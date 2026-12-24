@@ -33,11 +33,11 @@ namespace BECore {
         }
 
         bool BindSame(const InstanceBatch& a, const InstanceBatch& b) {
-            return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material;
+            return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material && a.cutout == b.cutout;
         }
 
         InstanceBatch ShadowDrawOf(const InstanceBatch& lit) {
-            return InstanceBatch{.mesh = lit.mesh, .doubleSided = lit.doubleSided, .skinned = lit.skinned};
+            return InstanceBatch{.mesh = lit.mesh, .texture = lit.cutout ? lit.texture : nullptr, .doubleSided = lit.doubleSided, .skinned = lit.skinned, .cutout = lit.cutout};
         }
 
         /// Adds @p count instances from @p first to the last draw of @p draws when that binds what @p draw does, or starts one with them. Runs of
@@ -55,21 +55,23 @@ namespace BECore {
     }  // namespace
 
     InstanceBatches::Key InstanceBatches::KeyOf(Mesh* mesh, const Material& material) {
-        const bool cutout = material.alphaCutoff > 0.0f;
+        const bool alphaTested = material.alphaCutoff > 0.0f;
         const bool skinned = mesh != nullptr && mesh->JointCount() != 0;
         const MaterialResource* const own = material.asset != nullptr && material.asset->HasOwnPipeline() ? material.asset : nullptr;
         const bool keepsListOrder = own != nullptr && own->KeepsListOrder();
+        const bool ownShader = own != nullptr && !own->GetShader().Empty();
         return Key{.mesh = mesh,
                    .texture = material.texture.Get(),
                    .normalMap = material.normalMap.Get(),
                    .metallicRoughnessMap = material.metallicRoughnessMap.Get(),
                    .occlusionMap = material.occlusionMap.Get(),
                    .emissiveMap = material.emissiveMap.Get(),
-                   .surface = skinned || cutout || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap || material.doubleSided,
+                   .surface = skinned || alphaTested || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap || material.doubleSided,
                    .doubleSided = material.doubleSided,
-                   .opaque = !keepsListOrder && (cutout || material.tint.a == kOpaqueAlpha),
+                   .opaque = !keepsListOrder && (alphaTested || material.tint.a == kOpaqueAlpha),
                    .skinned = skinned,
-                   .material = own};
+                   .material = own,
+                   .cutout = alphaTested && !skinned && !ownShader};
     }
 
     InstanceBatch InstanceBatches::DrawOf(const Key& key) {
@@ -82,7 +84,8 @@ namespace BECore {
                              .material = key.material,
                              .metallicRoughnessMap = key.metallicRoughnessMap,
                              .occlusionMap = key.occlusionMap,
-                             .emissiveMap = key.emissiveMap};
+                             .emissiveMap = key.emissiveMap,
+                             .cutout = key.cutout};
     }
 
     InstanceBatch InstanceBatches::BindingOf(Mesh& mesh, const Material& material) {
@@ -126,6 +129,9 @@ namespace BECore {
             if (a.key.doubleSided != b.key.doubleSided) {
                 return b.key.doubleSided;
             }
+            if (a.key.cutout != b.key.cutout) {
+                return b.key.cutout;
+            }
             if (a.key.texture != b.key.texture) {
                 return AddressOf(a.key.texture) < AddressOf(b.key.texture);
             }
@@ -147,6 +153,9 @@ namespace BECore {
             }
             if (a.sideFirst != b.sideFirst) {
                 return a.sideFirst < b.sideFirst;
+            }
+            if (a.key.cutout != b.key.cutout) {
+                return b.key.cutout;
             }
             if (a.groupFirst != b.groupFirst) {
                 return a.groupFirst < b.groupFirst;

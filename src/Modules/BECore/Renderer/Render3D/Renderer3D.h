@@ -88,9 +88,9 @@ namespace BECore {
          * light's box in the shadow map (with cascades: the box of any of them); one whose mesh has no box is drawn in both. So the picture is that of the whole list, and what was left
          * out is counted (IRenderer::CountCulled()). The passes open even when everything is left out.
          *
-         * With a shadow, every instance with a mesh whose box reaches the light's box casts it (whatever the alpha of its tint or texture, a
-         * cutout as a solid), and every one drawn receives it. With cascades (DirectionalShadow::cascades) the one depth pass draws the map of
-         * each into its tile of an atlas, with the same instances.
+         * With a shadow, every instance with a mesh whose box reaches the light's box casts it, whatever the alpha of its tint or texture; a
+         * cutout (InstanceBatch::cutout) casts only where its texel alpha times tint alpha reaches the cutoff. Every one drawn receives it. With
+         * cascades (DirectionalShadow::cascades) the one depth pass draws the map of each into its tile of an atlas, with the same instances.
          * @return why nothing was drawn (no device, no size, a shadow of no resolution or of a light without a direction, of no radius when it
          * has no cascades or with a distance not above the near plane when it has, a skinned mesh with fewer joint matrices than Mesh::JointCount(), a pipeline or a resource that could not be made)
          */
@@ -149,6 +149,10 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeInstancedShadowedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedShadowDepthPipelineDesc();
 
+        /// The depth-only pipeline of the cut-out casters (the shader `ShadowDepth3DCutoutInstanced`): as the instanced one, with a fragment
+        /// stage that reads the base color at texture slot 0 and discards below InstanceData::params.z
+        [[nodiscard]] static PipelineDesc MakeInstancedCutoutShadowDepthPipelineDesc();
+
         /// The instanced lit pipelines of a surface with a normal map (the shaders `Lit3DSurfaceInstanced` and `Lit3DSurfaceShadowedInstanced`):
         /// the normal map is the texture slot behind those of the plain form, InstanceData::params says its scale and the alpha cutoff, and a
         /// back face is lit from its own side where the pipeline's cull mode lets it be drawn.
@@ -165,7 +169,7 @@ namespace BECore {
         /// The lit pipelines there are, each in an unshadowed and a shadowed form: the plain one, the surface one, that without culling, and
         /// the skinned one with and without culling
         static constexpr size_t kLitVariantCount = 5;
-        static constexpr size_t kShadowVariantCount = 4;  ///< static and skinned, each with and without culling
+        static constexpr size_t kShadowVariantCount = 6;  ///< static, skinned and static cut out, each with and without culling
 
         static constexpr size_t kCullChunkBlocks = 8;  ///< blocks of _bounds that one box in _chunkBounds stands for
         static constexpr size_t kCullChunkInstances = kCullChunkBlocks * AabbBlock::kLanes;

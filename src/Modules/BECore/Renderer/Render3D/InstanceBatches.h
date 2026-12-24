@@ -16,33 +16,37 @@ namespace BECore {
     /// One instanced draw: a run of InstanceBatches::Instances() that shares what the pass binds
     struct InstanceBatch {
         Mesh* mesh = nullptr;
-        ITexture* texture = nullptr;  ///< null: the instances have none; always null in a shadow draw, which binds none
+        ITexture* texture = nullptr;  ///< null: the instances have none; a shadow draw has one only for a `cutout`
         uint32_t firstInstance = 0;
         uint32_t instanceCount = 0;
-        ITexture* normalMap = nullptr;  ///< as `texture`
+        ITexture* normalMap = nullptr;  ///< as `texture`, but always null in a shadow draw, as every map below
         bool surface = false;           ///< a surface material (Material); always false in a shadow draw
         bool doubleSided = false;       ///< drawn without culling, in both passes
         bool skinned = false;           ///< the mesh is: its instances read Joints() from params.x on
         /// The material content whose pipeline or parameter block the draw takes (MaterialResource::HasOwnPipeline()), null for what the
         /// surface pipelines do; always null in a shadow draw
         const MaterialResource* material = nullptr;
-        ITexture* metallicRoughnessMap = nullptr;  ///< as `texture`
-        ITexture* occlusionMap = nullptr;          ///< as `texture`
-        ITexture* emissiveMap = nullptr;           ///< as `texture`
+        ITexture* metallicRoughnessMap = nullptr;  ///< as `normalMap`
+        ITexture* occlusionMap = nullptr;          ///< as `normalMap`
+        ITexture* emissiveMap = nullptr;           ///< as `normalMap`
+        /// The shadow is cut out by `texture`, as the surface is by its alpha cutoff; false for a skinned mesh and a material with a shader of
+        /// its own, which cast solid
+        bool cutout = false;
     };
 
     /**
      * @brief Turns the instances of a Scene3D into one array of InstanceData and the instanced draws over it. Needs no device.
      *
      * Instances without a mesh are left out. Those with an opaque tint or an alpha cutoff come first, gathered by mesh, within a mesh by sidedness
-     * (so that the shadow pass has one draw for each of the two) and within that by (texture, maps, surface, material): each level in the
-     * order of its first instance, list order within a group. The others follow in list order, so that blending sees the order of the list: so
+     * (so that the shadow pass has one draw for each of the two), within that the solid ones before the cut-out ones (InstanceBatch::cutout,
+     * so that the solid ones stay one shadow draw) and then by (texture, maps, surface, material): meshes, sides and groups each in the
+     * order of their first instance, list order within a group. The others follow in list order, so that blending sees the order of the list: so
      * does every instance of a material that keeps it (MaterialResource::KeepsListOrder()), whatever its tint. A material counts only when its
      * draws need their own pipeline or block.
      *
      * The order is that of the whole list, kept between builds and made again only when the sequence of what decides it changed (mesh, texture,
-     * maps, surface, material, sidedness, opaque). The data and the draws are written at every build from the instances a pass draws, so a build
-     * in which only they, their values or the joint matrices changed allocates nothing. When both passes draw the same instances they share one
+     * maps, surface, material, sidedness, opaque, cutout). The data and the draws are written at every build from the instances a pass draws, so
+     * a build in which only they, their values or the joint matrices changed allocates nothing. When both passes draw the same instances they share one
      * run of Instances(), else those of the shadow pass follow those of the lit one.
      *
      * The instances that keep the list order are the last of the lit pass, and TranslucentInstances() says which each is, so that a caller can
@@ -79,11 +83,11 @@ namespace BECore {
         [[nodiscard]] Span<const uint32_t> TranslucentInstances() const {
             return {_translucent.data(), _translucent.size()};
         }
-        /// Runs of one mesh, texture, maps, surface, material and sidedness
+        /// Runs of one mesh, texture, maps, surface, material, sidedness and cutout
         [[nodiscard]] Span<const InstanceBatch> LitDraws() const {
             return {_litDraws.data(), _litDraws.size()};
         }
-        /// Runs of one mesh and sidedness
+        /// Runs of one mesh and sidedness; those of a cutout also of one texture
         [[nodiscard]] Span<const InstanceBatch> ShadowDraws() const {
             return {_shadowDraws.data(), _shadowDraws.size()};
         }
@@ -106,6 +110,7 @@ namespace BECore {
             bool opaque = false;
             bool skinned = false;
             const MaterialResource* material = nullptr;
+            bool cutout = false;
 
             bool operator==(const Key&) const = default;
         };

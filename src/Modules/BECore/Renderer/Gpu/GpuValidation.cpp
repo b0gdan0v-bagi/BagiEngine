@@ -96,9 +96,8 @@ namespace BECore {
     }
 
     GpuValidation ValidatePipelineShader(const PipelineDesc& desc, const ShaderInterface& declared) {
-        if (desc.colorAttachment != declared.fragmentStage) {
-            return std::unexpected(
-                String(declared.fragmentStage ? "the shader writes a colour, the description has no colour attachment" : "the shader has no fragment stage, the description has a colour attachment"));
+        if (desc.colorAttachment && !declared.fragmentStage) {
+            return std::unexpected(String("the shader has no fragment stage, the description has a colour attachment"));
         }
         if (desc.frameConstantsSize != declared.frameConstantsSize || desc.drawConstantsSize != declared.drawConstantsSize) {
             return std::unexpected(Format("the shader declares {} bytes of frame and {} of draw constants, the description {} and {}", declared.frameConstantsSize, declared.drawConstantsSize,
