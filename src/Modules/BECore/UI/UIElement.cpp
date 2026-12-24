@@ -11,6 +11,7 @@
 #include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UIScrollView.h>
 #include <BECore/UI/UISettings.h>
+#include <BECore/UI/UIStatesComponent.h>
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITooltipComponent.h>
@@ -145,7 +146,11 @@ namespace BECore {
     }
 
     bool UIElement::IsStateOn(PoolString state) const {
-        return eastl::find(_states.begin(), _states.end(), state) != _states.end();
+        if (eastl::find(_states.begin(), _states.end(), state) != _states.end()) {
+            return true;
+        }
+        const UIStatesComponent* bound = GetComponent<UIStatesComponent>();
+        return bound && bound->IsBoundOn(state);
     }
 
     void UIElement::BindItemTokens(const UIElement& from, const UIListItemScope& scope) {

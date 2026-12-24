@@ -1,14 +1,20 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/UI/UICanvasLayout.h>
 #include <BECore/UI/UIDrawList.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIStatesComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITransitionComponent.h>
 #include <BECore/UI/UIVars.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <Common/UICanvasRoundTrip.h>
+#include <Common/UITestSupport.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -329,6 +335,96 @@ namespace BECore::Tests {
         _title->SetState("low"_intern, true);
         _layout.Update(_context);
         EXPECT_TRUE(ColorsEqual(_title->GetStateLook().fill, kGreen));
+    }
+
+    TEST_F(UIStatesTest, ABoundVariableSwitchesTheStateWithNoInvalidate) {
+        _card->AddComponent<UIStatesComponent>().bind = "hinted:puzzle.hinted; low : timer.low";
+        _layout.variants.push_back(Widen("state:hinted", "Title", 40.0f));
+        ASSERT_FLOAT_EQ(TitleWidth(), 10.0f);
+
+        CoreManager::GetUIVars().Set("puzzle.hinted"_intern, true);
+        EXPECT_FLOAT_EQ(TitleWidth(), 40.0f);
+        EXPECT_FLOAT_EQ(_otherTitle->rect.w, 10.0f);
+
+        CoreManager::GetUIVars().Set("puzzle.hinted"_intern, "1");  // only `true` is on
+        EXPECT_FLOAT_EQ(TitleWidth(), 10.0f);
+    }
+
+    TEST_F(UIStatesTest, AStateIsOnWhileCodeOrItsVariableHoldsIt) {
+        _card->AddComponent<UIStatesComponent>().bind = "hinted:puzzle.hinted";
+        _layout.variants.push_back(Widen("state:hinted", "Title", 40.0f));
+        CoreManager::GetUIVars().Set("puzzle.hinted"_intern, true);
+        _card->SetState("hinted"_intern, true);
+        ASSERT_FLOAT_EQ(TitleWidth(), 40.0f);
+
+        _card->SetState("hinted"_intern, false);
+        EXPECT_FLOAT_EQ(TitleWidth(), 40.0f) << "the variable still holds it";
+
+        _card->SetState("hinted"_intern, true);
+        CoreManager::GetUIVars().Set("puzzle.hinted"_intern, false);
+        EXPECT_FLOAT_EQ(TitleWidth(), 40.0f) << "code still holds it";
+
+        _card->SetState("hinted"_intern, false);
+        EXPECT_FLOAT_EQ(TitleWidth(), 10.0f);
+    }
+
+    TEST_F(UIStatesTest, ABadPartOfABindingIsOneWarningAndTheOthersWork) {
+        LogRecorder log;
+        _card->AddComponent<UIStatesComponent>().bind = "broken;hinted:puzzle.hinted;";
+        _layout.variants.push_back(Widen("state:hinted", "Title", 40.0f));
+        CoreManager::GetUIVars().Set("puzzle.hinted"_intern, true);
+
+        EXPECT_FLOAT_EQ(TitleWidth(), 40.0f);
+        CoreManager::GetUIVars().Set("unrelated"_intern, 1);
+        _layout.Update(_context);
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"'broken'"}), 1u);
+    }
+
+    namespace {
+
+        constexpr const char* kStatesSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="Card" x="10" y="10" width="300" height="100">
+            <components><component type="UIStatesComponent" bind="hinted:puzzle.hinted"/></components>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+    }  // namespace
+
+    class UIStatesSceneTest : public UISceneFixture {};
+
+    TEST_F(UIStatesSceneTest, ACanvasAndASceneSwitchAStateByTheElementName) {
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kStatesSceneXml));
+        Scene& scene = Require(_manager->GetSceneByName("Main"_intern));
+
+        EXPECT_TRUE(_canvas->SetElementState("Card"_intern, "warning"_intern, true));
+        EXPECT_TRUE(El("Card").IsStateOn("warning"_intern));
+        EXPECT_TRUE(UICanvasComponent::SetElementStateByName(scene, "Card"_intern, "warning"_intern, false));
+        EXPECT_FALSE(El("Card").IsStateOn("warning"_intern));
+
+        EXPECT_FALSE(_canvas->SetElementState("Nothing"_intern, "warning"_intern, true));
+        EXPECT_FALSE(UICanvasComponent::SetElementStateByName(scene, "Nothing"_intern, "warning"_intern, true));
+    }
+
+    TEST_F(UIStatesSceneTest, TheBindingSurvivesASaveAndALoad) {
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kStatesSceneXml));
+        const IntrusivePtr<UICanvasComponent> loaded = XmlRoundTrip(*_canvas);
+        ASSERT_TRUE(loaded);
+        UIElement& card = Require(loaded->GetRoot().FindByName("Card"_intern));
+
+        CoreManager::GetUIVars().Set("puzzle.hinted"_intern, true);
+
+        EXPECT_TRUE(card.IsStateOn("hinted"_intern));
     }
 
 }  // namespace BECore::Tests

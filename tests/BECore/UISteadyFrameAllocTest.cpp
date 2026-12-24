@@ -429,6 +429,7 @@ namespace BECore::Tests {
       <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
         <elements>
           <element type="UIElement" name="Card" x="10" y="10" width="300" height="100" color="40,40,70,255" stateDuration="0.1">
+            <components><component type="UIStatesComponent" bind="low:timer.low"/></components>
             <children>
               <element type="UIElement" name="Title" x="0" y="0" width="200" height="60" fontSize="24">
                 <components><component type="UITextComponent" text="Card" wrap="false"/></components>
@@ -449,6 +450,7 @@ namespace BECore::Tests {
             <set element="Entry" textColor="200,200,0,255"/>
             <set element="Pick" textColor="200,200,0,255"/>
           </overrides></variant>
+          <variant when="state:low"><overrides><set element="Card" borderColor="200,0,0,255" borderWidth="2"/></overrides></variant>
         </variants>
       </component>
     </components></node>
@@ -463,6 +465,8 @@ namespace BECore::Tests {
         CoreManager::GetTime().Reset();
         ASSERT_NO_FATAL_FAILURE(LoadScene(kStatesSceneXml));
         Draw();
+        CoreManager::GetUIVars().Set("timer.low"_intern, true);
+        CoreManager::GetUIVars().Set("unrelated"_intern, "0");
         El("Card").SetState("hinted"_intern, true);
         El("Pick").SetState("hinted"_intern, true);
         for (double passed = 0.0; passed <= 0.2; passed += kFrameStep) {
@@ -471,7 +475,9 @@ namespace BECore::Tests {
         }
         const size_t shown = _renderer->calls.size();
 
-        const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int frame) {
+            // The canvas looks at the states again, finds them as they were and lays nothing out
+            CoreManager::GetUIVars().Set("unrelated"_intern, frame % 2 == 0 ? "1" : "2");
             CoreManager::GetTime().Advance(kFrameStep);
             Draw();
         });

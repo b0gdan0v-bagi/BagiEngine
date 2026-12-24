@@ -34,6 +34,9 @@ namespace BECore {
         /// Shows or hides, in every canvas, its first element of the name @p element (`UICanvasComponent::SetElementVisible`)
         BE_FUNCTION void SetElementVisible(PoolString element, bool visible);
 
+        /// Turns the named state @p state on or off, in every canvas, for its first element of the name @p element (`UICanvasComponent::SetElementState`)
+        BE_FUNCTION void SetElementState(PoolString element, PoolString state, bool on);
+
         /// Sets a variable that UI text is bound to (`UIVars`)
         BE_FUNCTION void SetVar(PoolString name, PoolString value);
         BE_FUNCTION void SetVarBool(PoolString name, bool value);

@@ -82,6 +82,14 @@ namespace BECore {
         LOG_WARNING("Bindings '{}': SetElementVisible: no canvas of the scene has an element '{}'", _documentName, element.ToStringView());
     }
 
+    void BindingUi::SetElementState(PoolString element, PoolString state, bool on) {
+        Scene* scene = _owner != nullptr ? _owner->TryGetScene() : nullptr;
+        if (scene == nullptr || UICanvasComponent::SetElementStateByName(*scene, element, state, on) || !_missingElements.insert(element).second) {
+            return;
+        }
+        LOG_WARNING("Bindings '{}': SetElementState: no canvas of the scene has an element '{}'", _documentName, element.ToStringView());
+    }
+
     void BindingUi::SetVar(PoolString name, PoolString value) {
         CoreManager::GetUIVars().Set(name, value.ToStringView());
     }

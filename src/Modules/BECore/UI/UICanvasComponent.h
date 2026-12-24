@@ -230,6 +230,12 @@ namespace BECore {
         /// The same in every canvas of @p scene; true when at least one element was found
         static bool SetElementVisibleByName(Scene& scene, PoolString elementName, bool visible);
 
+        /// Turns the named state @p state of the first element of this canvas with this name on or off (`UIElement::SetState`); false when there is none
+        bool SetElementState(PoolString elementName, PoolString state, bool on);
+
+        /// The same in every canvas of @p scene; true when at least one element was found
+        static bool SetElementStateByName(Scene& scene, PoolString elementName, PoolString state, bool on);
+
     protected:
         /// A canvas that goes to sleep forgets its hover, press, popups, tooltip and the buttons it took
         void OnEnabledChanged() override;

@@ -424,7 +424,9 @@ namespace BECore {
         const CanvasState& state = _states[_hoverElement->canvas];
         const UICanvasLayout& layout = state.canvas->GetLayout();
         const UIElement& element = *_hoverElement->element;
-        UIVariants::Sources(layout.variants, layout.GetResolved().bounds, element.name, _sources);
+        _path.clear();
+        layout.root->FindPathTo(element, _path);  // a state variant holds by the element's states and its ancestors'
+        UIVariants::Sources(layout.variants, layout.GetResolved().bounds, element.name, _sources, _path);
         UIVariants::DescribeSources({_sources.data(), _sources.size()}, _sourceText);
         const StringView name = element.name.Empty() ? StringView(kUnnamed) : element.name.ToStringView();
         ImGui::SetTooltip("%.*s\nx %g  y %g  w %g  h %g\nstyle: %s", static_cast<int>(name.size()), name.data(), element.rect.x, element.rect.y, element.rect.w, element.rect.h, _sourceText.c_str());

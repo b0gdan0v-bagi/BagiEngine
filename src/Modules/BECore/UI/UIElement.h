@@ -210,10 +210,10 @@ namespace BECore {
         void Recycle();
 
         /// Turns the named state @p state of this element on or off. Runtime: not saved, `Recycle` turns it off. A canvas notices at its next layout, with no `Invalidate()`; a change asks for a
-        /// frame. An empty name is ignored
+        /// frame. An empty name is ignored. It does not turn off a state that a variable holds on (`UIStatesComponent`)
         BE_FUNCTION void SetState(PoolString state, bool on);
 
-        /// Whether @p state is on for this element itself; what its ancestors have is not looked at
+        /// Whether @p state is on for this element itself, turned on by `SetState` or by a variable its `UIStatesComponent` binds; what its ancestors have is not looked at
         [[nodiscard]] bool IsStateOn(PoolString state) const;
 
         /// This element is in a list's item: writes the fields that hold an item token, its own and its components', from those of @p from, the element of the list's template it copies. This
