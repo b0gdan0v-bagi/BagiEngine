@@ -312,16 +312,33 @@ namespace BECore {
             PoolString text;  // of the reference
         };
 
+        /// Fills `_all` with the list of @p asked. The list of a node below its base compares neither it nor a node above it with their namesakes, so the guesses
+        /// are those of the list of the base
+        void ListItems(SceneNode& asked) {
+            const Span<const InstanceOverride> own = _owner.Of(asked);
+            _all.assign(own.begin(), own.end());
+            SceneNode* const base = _owner.FindBase(asked);
+            if (base == nullptr || base == &asked) {
+                return;
+            }
+            const Span<const InstanceOverride> above = _owner.Of(*base);  // ends `own`
+            for (InstanceOverride& item : _all) {
+                const auto same = eastl::find_if(above.begin(), above.end(), [&item](const InstanceOverride& other) { return other.SameTarget(item); });
+                if (same != above.end()) {
+                    item._guessed = same->_guessed;
+                }
+            }
+        }
+
         /// Fills `_targets` with what the scope asks for and that can be written; the rest is `skipped`
         bool Take(const PrefabApplyRequest& request, SceneNode& asked) {
             const InstanceOverride& anchor = request._target;
-            const Span<const InstanceOverride> items = _owner.Of(asked);
-            _all.assign(items.begin(), items.end());
+            ListItems(asked);
             Vector<InstanceOverride> scope;
             switch (request._scope) {
                 case PrefabApplyScope::Item: {
-                    const auto found = eastl::find_if(items.begin(), items.end(), [&anchor](const InstanceOverride& other) { return other.SameTarget(anchor); });
-                    if (found == items.end()) {
+                    const auto found = eastl::find_if(_all.begin(), _all.end(), [&anchor](const InstanceOverride& other) { return other.SameTarget(anchor); });
+                    if (found == _all.end()) {
                         _result.error = kItemIsGone;
                         return false;
                     }
@@ -329,14 +346,14 @@ namespace BECore {
                     break;
                 }
                 case PrefabApplyScope::Component:
-                    for (const InstanceOverride& item : items) {
+                    for (const InstanceOverride& item : _all) {
                         if (item.IsOfComponent(anchor.node, anchor.componentType, anchor.componentOrdinal)) {
                             scope.push_back(item);
                         }
                     }
                     break;
                 case PrefabApplyScope::Node:
-                    scope.assign(items.begin(), items.end());
+                    scope.assign(_all.begin(), _all.end());
                     break;
             }
             for (InstanceOverride& item : scope) {

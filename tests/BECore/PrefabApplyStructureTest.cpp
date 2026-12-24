@@ -184,13 +184,18 @@ namespace BECore::Tests {
                 ASSERT_TRUE(CoreManager::GetSceneEditHistory().RemoveNode(*_scene, *At(node.GetChildren(), at)));
             }
 
+            /// An apply of @p request that writes nothing into the file @p file and says @p reason
+            void ExpectRefused(const PrefabApplyRequest& request, StringView file, StringView reason = "which of the file's is which cannot be told") {
+                const String before = Text(file);
+                const PrefabApplyResult result = Apply(request);
+                EXPECT_EQ(result.applied, 0u) << DescribeResult(result).c_str();
+                EXPECT_TRUE(Mentions(result.skipped, reason)) << DescribeResult(result).c_str();
+                EXPECT_EQ(Text(file), before);
+            }
+
             /// An apply of @p node that writes nothing into the file @p file, since which of its children were changed cannot be told
             void ExpectNotTold(SceneNode& node, StringView file) {
-                const String before = Text(file);
-                const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(node));
-                EXPECT_EQ(result.applied, 0u) << DescribeResult(result).c_str();
-                EXPECT_TRUE(Mentions(result.skipped, "which of the file's is which cannot be told")) << DescribeResult(result).c_str();
-                EXPECT_EQ(Text(file), before);
+                ExpectRefused(PrefabApplyRequest::OfNode(node), file);
             }
 
             static Vector<String> ComponentTypes(const SceneNode& node) {
@@ -615,6 +620,46 @@ namespace BECore::Tests {
             EXPECT_EQ(result.applied, 0u) << DescribeResult(result).c_str();
             EXPECT_TRUE(Mentions(result.skipped, "already lacks one of these")) << DescribeResult(result).c_str();
             EXPECT_EQ(Text("Pair"), before);
+        }
+
+        TEST_F(PrefabApplyStructureTest, ANamesakeChildAComponentOfItOrANodeBelowItAskedForItselfIsNotWritten) {
+            SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+            SceneNode& row = Node("Row");
+            ASSERT_NO_FATAL_FAILURE(RemoveChildAt(row, 0));
+            SceneNode& child = *At(row.GetChildren(), 1);
+            ASSERT_TRUE(history.SetNodeLayer(*_scene, child, 4));
+            ASSERT_TRUE(history.AddComponent(*_scene, child, New<ClickableComponent>()));
+            SceneNode& spark = AddChild(child, "Spark"_intern, false);
+
+            ExpectNotTold(child, "Row");
+            ExpectRefused(PrefabApplyRequest::OfComponent(child, Require(child.GetComponent<ClickableComponent>())), "Row");
+            ExpectNotTold(spark, "Row");
+        }
+
+        TEST_F(PrefabApplyStructureTest, TheRowOfANamesakeChildFromTheListOfItsParentIsNotWritten) {
+            SceneNode& pair = Node("Pair");
+            ASSERT_NO_FATAL_FAILURE(RemoveChildAt(pair, 0));
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().SetNodeLayer(*_scene, *At(pair.GetChildren(), 0), 4));
+
+            ExpectRefused(PrefabApplyRequest::OfItem(ItemOf(pair, "K: layer")), "Pair");
+        }
+
+        TEST_F(PrefabApplyStructureTest, ANamesakeChildAskedForItselfIsNotWrittenWhenTheSceneFileLacksOneOfThem) {
+            SceneNode& child = *At(Node("Short").GetChildren(), 0);
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().SetNodeLayer(*_scene, child, 4));
+
+            ExpectRefused(PrefabApplyRequest::OfNode(child), "Pair", "already lacks one of these");
+        }
+
+        TEST_F(PrefabApplyStructureTest, ANamesakeChildThatAloneDiffersAskedForItselfIsWrittenIntoItsTwin) {
+            SceneNode& child = *At(Node("Row").GetChildren(), 1);
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().SetNodeLayer(*_scene, child, 4));
+
+            const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(child));
+
+            EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
+            EXPECT_TRUE(Has(Text("Row"), R"(layer="4")"));
+            EXPECT_FALSE(Has(Text("Row"), R"(layer="2")"));
         }
 
         TEST_F(PrefabApplyStructureTest, ElementsAddedAtTheFrontInTheMiddleAndBelowAnElementAreWrittenWhereverTheFileHasTheOthers) {
