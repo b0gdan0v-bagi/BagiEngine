@@ -74,7 +74,8 @@ namespace BECore {
          * @param world ComputeWorldMatrices() of the pose: one per node
          * @param palettes ComputeSkinPalette() of the pose: one per skin. The instances point into them (MeshInstance::joints)
          * @param modelMatrix model to world, for the whole model
-         * @param view who looks, to choose among the levels of detail (ModelData::lods) by the size on screen; null draws level 0
+         * @param view who looks, to choose among the levels of detail (ModelData::lods) by the size on screen, two of them with
+         * complementary MeshInstance::fade near a threshold; null draws level 0
          * @param exactSkinBounds a skinned instance is culled by its mesh's box in the pose, one per joint at every use, and not by the box of
          * every pose of the model made with this (MeshInstance::bounds): for a model whose layers or fades reach past that box
          */

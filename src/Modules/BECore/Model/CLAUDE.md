@@ -85,7 +85,9 @@ Picking tests boxes, not triangles, so it needs no GPU and costs little: `Comput
 
 One `ModelRenderData` per model and renderer holds the meshes and textures; everything that shows the model shares it, and `AppendInstances()` turns a pose into the `MeshInstance`s of a `Scene3D`. Release it before the renderer dies, and with textures only after `IRenderer::WaitIdle()`. Images are decoded and their mips built where it is made, on the main thread.
 
-Given a camera, `AppendInstances()` draws of a node with levels the one its **screen size** asks for: the share of the picture's height that the diameter of the sphere around level 0 (the world box of its primitives, in the pose) covers (`Camera3D::ScreenSize()`). That is the first level whose value of `screenSizes` the size reaches, and nothing below the last. Without a camera, as in the asset preview, it is level 0. There is no margin at a threshold.
+Given a camera, `AppendInstances()` draws of a node with levels the one its **screen size** asks for: the share of the picture's height that the diameter of the sphere around level 0 (the world box of its primitives, in the pose) covers (`Camera3D::ScreenSize()`). That is the first level whose value of `screenSizes` the size reaches, and nothing below the last. Without a camera, as in the asset preview, it is level 0.
+
+**Near a threshold two levels cross-fade** (`MeshInstance::fade`, complementary), over `kLodFadeMargin` of the threshold to each side and no further than halfway to the neighbour's, so never three at once; a last value above 0 fades to nothing. The share follows the size alone: no state, so nothing flickers at a border.
 
 - Each material of the file, and the default one, is a `MaterialResource` in memory (`Renderer/Material/CLAUDE.md`) that lives as long as the render data; a primitive's `Material` is what its `Apply()` gives, so `Material::asset` names it.
 - A primitive gets only the forms its nodes ask for: skinned for a node with a skin, rigid for a node without one (and for a primitive without influences). A skinned instance takes the model's matrix and its skin's palette, a rigid one the model's matrix times its node's.

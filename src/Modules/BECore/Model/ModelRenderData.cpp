@@ -3,6 +3,7 @@
 #include <BECore/Model/ModelPickBounds.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialPacking.h>
+#include <BECore/Renderer/Render3D/LodFade.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 
 namespace BECore {
@@ -198,8 +199,8 @@ namespace BECore {
             return vertices;
         }
 
-        /// The level of @p lod that the size on screen of @p full, what level 0 draws, asks for; `levels.size() + 1` when it is below the last
-        size_t LevelOf(const ModelLod& lod, const Camera3D& view, Span<const MeshInstance> full) {
+        /// The size on screen of what @p full, level 0 of a node, draws; no number without a box to measure
+        float SizeOnScreen(const Camera3D& view, Span<const MeshInstance> full) {
             Optional<Aabb> around;
             for (const MeshInstance& instance : full) {
                 // The pose's own box, not MeshInstance::bounds: the level follows the size the model has now, as the box of every pose would not
@@ -215,15 +216,39 @@ namespace BECore {
                 }
             }
             if (!around) {
-                return 0;
+                return std::numeric_limits<float>::quiet_NaN();
             }
-            const float size = view.ScreenSize((around->min + around->max) * 0.5f, (around->max - around->min).Length() * 0.5f);
-            size_t level = 0;
-            // A size that is not a number is below nothing: such a model is shown in full
-            while (level < lod.screenSizes.size() && size < lod.screenSizes[level]) {
-                ++level;
+            return view.ScreenSize((around->min + around->max) * 0.5f, (around->max - around->min).Length() * 0.5f);
+        }
+
+        /// What of the levels of a node is drawn: `level`, and with a share below 1 the next one too, which takes the rest of the pixels
+        struct LevelChoice {
+            size_t level = 0;    ///< the number of thresholds: nothing is left to draw
+            float share = 1.0f;  ///< above 0
+        };
+
+        /// The levels that the size @p size on screen asks for, of a node whose thresholds are @p screenSizes, none above the one before it
+        LevelChoice ChooseLevels(Span<const float> screenSizes, float size) {
+            for (size_t i = 0; i < screenSizes.size(); ++i) {
+                const float threshold = screenSizes[i];
+                // The band of a threshold reaches no further than halfway to its neighbours, so that no size is in two bands
+                float low = threshold * (1.0f - kLodFadeMargin);
+                float high = threshold * (1.0f + kLodFadeMargin);
+                if (i > 0) {
+                    high = std::min(high, (screenSizes[i - 1] + threshold) * 0.5f);
+                }
+                if (i + 1 < screenSizes.size()) {
+                    low = std::max(low, (threshold + screenSizes[i + 1]) * 0.5f);
+                }
+                // A size that is not a number is below nothing: such a model is shown in full
+                if (!(size < high)) {
+                    return {i, 1.0f};
+                }
+                if (size > low) {
+                    return {i, (size - low) / (high - low)};
+                }
             }
-            return level;
+            return {screenSizes.size(), 1.0f};
         }
 
         /// Uploads the forms of @p primitive that @p use asks for; false when one could not be
@@ -329,16 +354,26 @@ namespace BECore {
             }
             // Level 0 is measured as it would be drawn, and taken back when another level stands for it
             const ModelLod& lod = model.lods[*node.lod];
-            const size_t level = LevelOf(lod, *view, {instances.data() + first, instances.size() - first});
-            if (level == 0) {
-                continue;
-            }
-            instances.erase(instances.begin() + first, instances.end());
-            if (level <= lod.levels.size()) {
-                const ModelNode& stand = model.nodes[lod.levels[level - 1]];
-                if (stand.mesh) {
-                    AppendNode(stand, world[i], palettes, modelMatrix, skinBounds, instances);
+            const LevelChoice chosen = ChooseLevels({lod.screenSizes.data(), lod.screenSizes.size()}, SizeOnScreen(*view, {instances.data() + first, instances.size() - first}));
+            const auto appendLevel = [&](size_t level) {
+                if (level <= lod.levels.size() && model.nodes[lod.levels[level - 1]].mesh) {
+                    AppendNode(model.nodes[lod.levels[level - 1]], world[i], palettes, modelMatrix, skinBounds, instances);
                 }
+            };
+            const auto fadeFrom = [&instances](size_t begin, float fade) {
+                for (size_t instance = begin; instance < instances.size(); ++instance) {
+                    instances[instance].fade = fade;
+                }
+            };
+            if (chosen.level != 0) {
+                instances.erase(instances.begin() + first, instances.end());
+                appendLevel(chosen.level);
+            }
+            if (chosen.share < 1.0f) {
+                fadeFrom(first, chosen.share);
+                const size_t coarser = instances.size();
+                appendLevel(chosen.level + 1);
+                fadeFrom(coarser, -chosen.share);
             }
         }
     }

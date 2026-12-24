@@ -11,6 +11,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/TestText.h>
+#include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
 #include <numbers>
@@ -275,6 +276,136 @@ namespace BECore::Tests {
         ASSERT_EQ(instances.size(), 1u);
         EXPECT_EQ(instances[0].mesh, At(At(drawn.data->Meshes(), 1), 0).skinned.Get());
         EXPECT_EQ(instances[0].joints.data(), gone[1].data());
+    }
+
+    namespace {
+
+        /// A model of three rigid triangles as the levels of one node, with the thresholds @p coverage, seen at a chosen size on screen
+        struct Banded {
+            explicit Banded(StringView coverage)
+                : model(Require(ImportNodes(Format(R"({{"mesh":0,"extensions":{{"MSFT_lod":{{"ids":[1,2]}}}},"extras":{{"MSFT_screencoverage":{}}}}},{{"mesh":1}},{{"mesh":2}})", coverage)))),
+                  drawn(model) {
+                ResetToRest(model, pose);
+                ComputeWorldMatrices(model, pose, world);
+            }
+
+            /// The instances from where the sphere around level 0 covers @p size of the picture's height
+            Vector<MeshInstance> At(float size) const {
+                const Vec3 middle{0.5f, 0.5f, 0.0f};
+                const float radius = std::sqrt(0.5f) * kMeshSides[0];
+                const Camera3D view = Before(middle, radius / (size * std::tan(Camera3D{}.fovYRadians * 0.5f)));
+                return From(view);
+            }
+
+            Vector<MeshInstance> From(const Camera3D& view) const {
+                Vector<MeshInstance> instances;
+                drawn.data->AppendInstances(model, {world.data(), world.size()}, {}, Mat4::Identity(), instances, &view);
+                return instances;
+            }
+
+            /// The share of the pixels that the level of mesh @p mesh keeps in @p instances
+            float ShareOf(const Vector<MeshInstance>& instances, size_t mesh) const {
+                for (const MeshInstance& instance : instances) {
+                    if (instance.mesh == drawn.Rigid(mesh)) {
+                        return instance.fade < 0.0f ? 1.0f + instance.fade : (instance.fade == 0.0f ? 1.0f : instance.fade);
+                    }
+                }
+                return 0.0f;
+            }
+
+            ModelData model;
+            Drawn drawn;
+            ModelPose pose;
+            Vector<Mat4> world;
+        };
+
+        constexpr float kShareTolerance = 1e-3f;
+
+    }  // namespace
+
+    TEST(ModelLodTest, InsideTheBandOfAThresholdBothLevelsAreDrawnWithComplementaryFades) {
+        const Banded banded("[0.5,0.2,0.1]");
+        const Vector<MeshInstance> middle = banded.At(0.52f);
+        ASSERT_EQ(middle.size(), 2u);
+        EXPECT_EQ(middle[0].mesh, banded.drawn.Rigid(0));
+        EXPECT_EQ(middle[1].mesh, banded.drawn.Rigid(1));
+        EXPECT_NEAR(middle[0].fade, 0.7f, kShareTolerance);
+        EXPECT_EQ(middle[1].fade, -middle[0].fade);
+
+        const Vector<MeshInstance> lower = banded.At(0.19f);
+        ASSERT_EQ(lower.size(), 2u);
+        EXPECT_EQ(lower[0].mesh, banded.drawn.Rigid(1));
+        EXPECT_EQ(lower[1].mesh, banded.drawn.Rigid(2));
+        EXPECT_NEAR(lower[0].fade, 0.25f, kShareTolerance);
+    }
+
+    TEST(ModelLodTest, BesideABandOneLevelIsDrawnSolidAsIsEveryViewWithoutASize) {
+        const Banded banded("[0.5,0.2,0.1]");
+        const auto expectSolid = [&](const Vector<MeshInstance>& instances, size_t mesh) {
+            ASSERT_EQ(instances.size(), 1u) << mesh;
+            EXPECT_EQ(instances[0].mesh, banded.drawn.Rigid(mesh));
+            EXPECT_EQ(instances[0].fade, 0.0f);
+        };
+        expectSolid(banded.At(0.56f), 0);
+        expectSolid(banded.At(0.44f), 1);
+        expectSolid(banded.At(0.23f), 1);
+        expectSolid(banded.At(0.17f), 2);
+        Camera3D nowhere;
+        nowhere.position.x = std::numeric_limits<float>::quiet_NaN();
+        expectSolid(banded.From(nowhere), 0);
+    }
+
+    TEST(ModelLodTest, AtTheEndsOfABandTheShareReachesAllAndNothing) {
+        const Banded banded("[0.5,0.2,0.1]");
+        EXPECT_NEAR(banded.ShareOf(banded.At(0.5499f), 0), 1.0f, 2.0f * kShareTolerance);
+        EXPECT_NEAR(banded.ShareOf(banded.At(0.4501f), 0), 0.0f, 2.0f * kShareTolerance);
+    }
+
+    TEST(ModelLodTest, ALastThresholdAboveZeroFadesTheModelToNothing) {
+        const Banded banded("[0.5,0.2,0.1]");
+        const Vector<MeshInstance> going = banded.At(0.095f);
+        ASSERT_EQ(going.size(), 1u);
+        EXPECT_EQ(going[0].mesh, banded.drawn.Rigid(2));
+        EXPECT_NEAR(going[0].fade, 0.25f, kShareTolerance);
+        EXPECT_TRUE(banded.At(0.089f).empty());
+    }
+
+    TEST(ModelLodTest, BandsThatWouldOverlapAreCutSoThatTheSharesStayWholeAndContinuous) {
+        // The thresholds are closer than the margin of either
+        const Banded banded("[0.5,0.48,0.2]");
+        constexpr float kStep = 0.0005f;
+        // The narrowest band, from the middle between the two to the end of the lower one's margin
+        constexpr float kNarrowest = 0.058f;
+        Array<float, 3> before{};
+        for (size_t i = 0; static_cast<float>(i) * kStep < 0.4f; ++i) {
+            const float size = 0.25f + static_cast<float>(i) * kStep;
+            const Vector<MeshInstance> instances = banded.At(size);
+            ASSERT_LE(instances.size(), 2u) << size;
+            Array<float, 3> shares{};
+            float sum = 0.0f;
+            for (size_t mesh = 0; mesh < shares.size(); ++mesh) {
+                shares[mesh] = banded.ShareOf(instances, mesh);
+                sum += shares[mesh];
+                if (i != 0) {
+                    EXPECT_NEAR(shares[mesh], before[mesh], 2.0f * kStep / kNarrowest) << size << " " << mesh;
+                }
+            }
+            EXPECT_NEAR(sum, 1.0f, kShareTolerance) << size;
+            before = shares;
+        }
+    }
+
+    TEST(ModelLodTest, AnOverrideMaterialKeepsTheFade) {
+        const Banded banded("[0.5,0.2,0.1]");
+        Vector<MeshInstance> instances = banded.At(0.52f);
+        ASSERT_EQ(instances.size(), 2u);
+        const float fade = instances[0].fade;
+        const IntrusivePtr<MaterialResource> material = MaterialResource::Create("painted.material.xml"_intern, MaterialAsset{});
+        OverrideModelMaterials(*material, {instances.data(), instances.size()});
+
+        EXPECT_EQ(instances[0].material.asset, material.Get());
+        EXPECT_EQ(instances[0].fade, fade);
+        EXPECT_EQ(instances[1].fade, -fade);
     }
 
 }  // namespace BECore::Tests
