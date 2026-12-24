@@ -264,11 +264,15 @@ def build_commands(build_dir: Path, preset: str, target: str, platform_name: str
 def signer_of_the_app(env: dict, required: bool, security: package_app.Security) -> str | None:
     """The identity that signs the macOS app, or None with a line that says why it is signed ad hoc; `required` makes that a failure."""
     name = env.get(package_app.SIGNING_IDENTITY_VARIABLE) or package_app.SIGNING_IDENTITY
-    identity = package_app.signing_identity(name, security)
-    if identity:
-        return identity
-    reason = (f"{package_app.SIGNING_IDENTITY_VARIABLE} is {name}" if name == package_app.AD_HOC
-              else f"the keychain has no code signing identity {name!r}")
+    try:
+        identity = package_app.signing_identity(name, security)
+    except package_app.PackageError as error:
+        reason = " ".join(str(error).split())
+    else:
+        if identity:
+            return identity
+        reason = (f"{package_app.SIGNING_IDENTITY_VARIABLE} is {name}" if name == package_app.AD_HOC
+                  else f"the keychain has no code signing identity {name!r}")
     if required:
         raise ExportError(f"--require-identity: {reason}")
     say(f"the app is signed ad hoc: {reason}")
@@ -299,7 +303,7 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     suffix = PLAY_BUILD_SUFFIX if args.play and system == "Windows" else APP_BUILD_SUFFIX
     build_dir = project / "build" / "export" / (preset + suffix if args.app else preset)
     name = f"{target}-app" if args.app else f"{target}-{WEB}-{args.config}" if web else f"{target}-{args.config}"
-    out = (args.out or project / "dist" / name).resolve()
+    out = (args.out.expanduser() if args.out else project / "dist" / name).resolve()
     manifest_file = build_dir / "export" / f"{target}.json"
     env = dev.tool_env(project)
     without = f" without the scenes {', '.join(args.exclude_scene)}" if args.exclude_scene else ""
