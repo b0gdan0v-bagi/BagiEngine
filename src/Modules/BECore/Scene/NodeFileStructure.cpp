@@ -204,7 +204,7 @@ namespace BECore {
             const StringView type = TypeNameOf(partner);
             const auto isOfType = [type](const IntrusivePtr<IComponent>& other) { return TypeNameOf(*other) == type; };
             size_t ordinal = static_cast<size_t>(eastl::count_if(components.begin(), components.begin() + static_cast<ptrdiff_t>(before), isOfType));
-            // As InstanceOverrides pairs them
+            // The n-th of an identity: InstanceOverrides may pair another twin of it, which here only moves the place of the insert among them
             if (partner.AllowsSeveral() && (eastl::count_if(components.begin(), components.end(), isOfType) > 1 || FindComponentElement(node, type, 1))) {
                 const PoolString identity = SeveralIdentityOf(partner);
                 const size_t nth = static_cast<size_t>(eastl::count_if(components.begin(), components.begin() + static_cast<ptrdiff_t>(before),
@@ -259,6 +259,17 @@ namespace BECore {
                 return ordinal;
             }
         }
+    }
+
+    size_t CountIdentityAhead(pugi::xml_node node, StringView type, StringView identity, size_t place) {
+        size_t count = 0;
+        pugi::xml_node component = node.child(kComponentsElementName.data()).child(kComponentElementName.data());
+        for (; component && place > 0; component = component.next_sibling(kComponentElementName.data()), --place) {
+            if (StringView(component.attribute(kComponentTypeAttribute.data()).value()) == type && StringView(component.attribute(kSeveralIdentityAttribute.data()).value()) == identity) {
+                ++count;
+            }
+        }
+        return count;
     }
 
     pugi::xml_node FindCanvasElement(pugi::xml_node canvas, Span<const PoolString> names) {

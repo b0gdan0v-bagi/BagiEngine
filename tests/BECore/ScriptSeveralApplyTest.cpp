@@ -30,11 +30,12 @@ namespace BECore::Tests {
 
     namespace {
 
-        // Lacking holds no script b from the start, which no person did in the session
+        // Lacking holds no script b from the start, which no person did in the session. Host carries two instances that one apply covers together
         constexpr const char* kSceneConfig = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
   <node ref="nodes/Actor" name="One"/>
   <node ref="nodes/Actor" name="Two"/>
   <node ref="nodes/Actor" name="Lacking"><patch-remove at-path="components[script=scripts/b.luau]"/></node>
+  <node ref="nodes/Actor" name="Host"><patch-add at-path="children[Group]"><node name="Group"><children><node ref="nodes/Actor" name="X"/><node ref="nodes/Actor" name="Y"/></children></node></patch-add></node>
 </nodes></scene></scenes></SceneManager>)";
 
         class ScriptSeveralApplyTest : public ::testing::Test {
@@ -165,7 +166,10 @@ namespace BECore::Tests {
             }
 
             void Disable(StringView node, StringView script) {
-                ScriptComponent& component = Script(node, script);
+                Disable(Script(node, script));
+            }
+
+            void Disable(IComponent& component) {
                 SceneEditCapture capture;
                 IComponent* const components[] = {&component};
                 History().BeginEdit(*_scene, capture, components);
@@ -373,6 +377,168 @@ namespace BECore::Tests {
         EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
         EXPECT_EQ(InFile(), (Scripts{"a=1", "d=2", "c=3"}));
         EXPECT_EQ(Live("Two"), InFile());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, RevertingOneOfTwoRemovedScriptsOfOneFileLeavesTheOtherToBeApplied) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_TRUE(_overrides.Revert(*_scene, ItemOf("One", "ScriptComponent[scripts/b.luau] removed")));
+        ASSERT_EQ(Live("One"), (Scripts{"a=1", "b=2", "c=4"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "c=4"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, ApplyingOneOfTwoRemovedScriptsOfOneFileLeavesTheOtherToBeApplied) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+
+        const PrefabApplyResult first = Apply(PrefabApplyRequest::OfItem(ItemOf("One", "ScriptComponent[scripts/b.luau] removed")));
+        ASSERT_EQ(first.applied, 1u) << Describe(first).c_str();
+        ASSERT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4"}));
+        const PrefabApplyResult second = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(second.applied, 1u) << Describe(second).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "c=4"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, UndoneAppliesGiveBothRemovalsBackAndOneApplyLeavesNoRecord) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        PrefabApplyResult first = Apply(PrefabApplyRequest::OfItem(ItemOf("One", "ScriptComponent[scripts/b.luau] removed")));
+        PrefabApplyResult second = Apply(PrefabApplyRequest::OfNode(Node("One")));
+        ASSERT_TRUE(Undo(second).error.empty());
+        ASSERT_TRUE(Undo(first).error.empty());
+        ASSERT_EQ(InFile(), (Scripts{"a=1", "b=2", "b=3", "c=4"}));
+
+        const PrefabApplyResult both = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(both.applied, 2u) << Describe(both).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "c=4"}));
+        EXPECT_EQ(History().GetJournal().Count(), 0u);
+    }
+
+    TEST_F(ScriptSeveralApplyTest, RemovingTheFirstOfTwoScriptsOfOneFileRemovesThatOneFromTheFile) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_EQ(Labels("One"), (Scripts{"ScriptComponent[scripts/b.luau] removed"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4"}));
+        EXPECT_EQ(Live("Two"), InFile());
+        EXPECT_TRUE(Labels("One").empty());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, MovingOneOfTwoScriptsOfOneFileMovesThatOneInTheFile) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_TRUE(History().MoveComponent(*_scene, Node("One"), Script("One", "b"), Node("One").GetComponents().size() - 1));
+        ASSERT_EQ(Live("One"), (Scripts{"a=1", "b=3", "c=4", "b=2"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4", "b=2"}));
+        EXPECT_EQ(Live("Two"), InFile());
+        EXPECT_TRUE(Labels("One").empty());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AScriptWhoseTwinInTheFileCannotBeToldIsNotWritten) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        Disable("One", "b");
+        Disable("One", "a");
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1 off", "b=2", "b=3", "c=4"}));
+        // The values, the enabled flag and the removal
+        ASSERT_EQ(result.skipped.size(), 3u) << Describe(result).c_str();
+        for (const String& line : result.skipped) {
+            EXPECT_NE(line.find("which of the file's is which cannot be told"), String::npos) << line.c_str();
+        }
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfATwinIsWrittenBehindAScriptAddedAheadOfIt) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b"}));
+        Disable(*Node("One").GetComponents()[3]);
+        ASSERT_NO_FATAL_FAILURE(Add("One", "b"));
+        ASSERT_TRUE(History().MoveComponent(*_scene, Node("One"), *Node("One").GetComponents().back(), 2));
+        ASSERT_EQ(Live("One"), (Scripts{"a=1", "b=", "b=2", "b=3 off"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=", "b=2", "b=3 off"}));
+        EXPECT_EQ(Live("Two"), InFile());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfATwinIsWrittenIntoItWhenAnAddedScriptGoesAheadOfItInTheFile) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "b"}));
+        // The scene file takes the first b from this node, so the added one finds its place in the file behind another twin than on the node
+        Disable(*Node("Lacking").GetComponents()[3]);
+        ASSERT_NO_FATAL_FAILURE(Add("Lacking", "b"));
+        ASSERT_NO_FATAL_FAILURE(Add("Lacking", "b"));
+        ASSERT_EQ(Live("Lacking"), (Scripts{"a=1", "b=3", "b=4 off", "b=", "b="}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Lacking")));
+
+        // One of the two added: with it the file holds as many of the file name as the node does
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "b=3", "b=", "b=4 off"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, TwoInstancesThatRemoveTheSameScriptRemoveItOnce) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("X", "b"));
+        ASSERT_NO_FATAL_FAILURE(Remove("Y", "b"));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfOneInstanceIsWrittenIntoItsScriptWhenAnotherRemovesOneAheadOfIt) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "b"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("X", "b"));
+        Disable(*Node("Y").GetComponents()[3]);
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3 off", "b=4"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfOneInstanceIsWrittenIntoItsScriptWhenAnotherAddsOneAheadOfIt) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b"}));
+        ASSERT_NO_FATAL_FAILURE(Add("X", "b"));
+        ASSERT_TRUE(History().MoveComponent(*_scene, Node("X"), *Node("X").GetComponents().back(), 2));
+        Disable(*Node("Y").GetComponents()[3]);
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=", "b=2", "b=3 off"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfAScriptThatAnotherInstanceRemovesIsNotWritten) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("X", "b"));
+        Disable("Y", "b");
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4"}));
+        EXPECT_NE(Describe(result).find("another instance of the node file removes"), String::npos) << Describe(result).c_str();
     }
 
 }  // namespace BECore::Tests

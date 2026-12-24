@@ -21,7 +21,8 @@ namespace BECore {
      *   the edit: a later rename makes another element of it to a node file, so the keys of the old name are never asked for again.
      * - `Component`: a component added, removed or replaced on a node, by its class and its place among those of the class.
      * - `ComponentRemoved`: the removal of a component of a class that allows several (IComponent::AllowsSeveral()), by its identity (SeveralIdentityOf())
-     *   in `name`, so it names the one the node file holds whatever leaves or joins beside it. Its ordinal counts the removals of that identity before it.
+     *   in `name`, so it names the one the node file holds whatever leaves or joins beside it. The records of one identity are interchangeable: the ordinal
+     *   only keeps them apart, and what counts is how many there are (EditJournal::CountRemovals()).
      *   A change of the identity and a move are removals too: the node file then holds what the node no longer has at that place.
      * - `ElementList`: an element or a UI component of an element added or removed in a canvas component. By the component, not by element name: an element is
      *   renamed after it is added, and a key by name would miss it.
@@ -85,6 +86,17 @@ namespace BECore {
             _version += erased ? 1u : 0u;
             return erased;
         }
+
+        /// The removal records of the node, class and identity of @p record, whatever their ordinals: an undo and redo after a revert can leave a gap
+        [[nodiscard]] uint32_t CountRemovals(const EditKey& record) const;
+
+        /**
+         * @brief Takes back one edit of @p key and answers the key that left
+         *
+         * A removal record stands for the place `componentOrdinal` among the removals of its identity: while there are more records than that, one of them leaves,
+         * the last, so that the places of the others stay. Any other key leaves as Forget() takes it.
+         */
+        Optional<EditKey> ForgetRecord(const EditKey& key);
 
         void Clear() {
             ++_version;
