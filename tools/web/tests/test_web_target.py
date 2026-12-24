@@ -103,8 +103,12 @@ class WebTargetTestCase(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.temp = Path(temp.name).resolve()
         home = self.temp / "home"
+        # the user's git config, with its signing and hooks, stays out of the temporary repositories
+        empty = self.temp / "empty.gitconfig"
+        empty.write_text("", encoding="utf-8")
         environment = unittest.mock.patch.dict(os.environ, {alltests_results.HOME_VARIABLE: str(self.temp / "alltests-home"),
-                                                            "HOME": str(home), "LOCALAPPDATA": str(home)})
+                                                            "HOME": str(home), "LOCALAPPDATA": str(home),
+                                                            "GIT_CONFIG_GLOBAL": str(empty), "GIT_CONFIG_SYSTEM": str(empty)})
         environment.start()
         self.addCleanup(environment.stop)
         # A host that has a desktop preset: the cook of the shaders is a step of every build

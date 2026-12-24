@@ -171,7 +171,7 @@ if(Python3_FOUND)
     add_test(NAME BagiNewAppScript
         COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/newapp/tests -p test_*.py)
     set_tests_properties(BagiNewAppScript PROPERTIES TIMEOUT 600)
-    # the Python side of the web build and its deploys; what needs cmake, ninja, node or a browser skips itself without it (tools/web/tests/CLAUDE.md)
+    # the Python side of the web build and its deploys; what needs cmake, ninja, node or a browser skips itself without it (tools/web/CLAUDE.md, "Tests")
     add_test(NAME BagiWebToolsScript
         COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${BAGI_ENGINE_DIR}/tools/web/tests -p test_*.py)
     set_tests_properties(BagiWebToolsScript PROPERTIES TIMEOUT 600)
