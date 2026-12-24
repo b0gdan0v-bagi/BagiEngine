@@ -399,6 +399,15 @@ namespace BECore {
             finding.message = eastl::move(problem);
             findings.Add(eastl::move(finding));
         }
+        if (_entry.warnings) {
+            for (XmlShapeWarning& warning : _entry.warnings(CurrentTree())) {
+                ContentFinding finding;
+                finding.severity = ContentSeverity::Warning;
+                finding.field = eastl::move(warning.field);
+                finding.message = eastl::move(warning.message);
+                findings.Add(eastl::move(finding));
+            }
+        }
         const std::expected<String, ControlError> text = DryRunSave(findings);
         if (!text) {
             return std::unexpected(text.error());

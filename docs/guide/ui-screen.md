@@ -220,15 +220,29 @@ Every text on the screen is a `{#key}`. The table of words is a file of the app:
 
 From `docs/guide/examples/ui-screen/config/UIStrings.xml`. The file has a second `language`, `ru`, with the same keys. `default` is the language the screen starts in, and the one it falls back to for a key that another language lacks. The names of the languages are written in themselves in both, so a player who has the wrong language on can still find the right button.
 
-The editor can edit this file too: **Assets > String Table** shows every key with one column per language, marks a word that a language lacks and switches the language of the running app. Its **Save** changes only what you edited, so the order and the comments of the file stay.
+The editor can edit this file too: **Assets > String Table** shows every key with one column per language, marks a word that a language lacks and switches the language of the running app. A counted word has a row for each of its forms there (`score.points [few]`), and **Make Plural** turns the selected plain word into one. Its **Save** changes only what you edited, so the order and the comments of the file stay.
 
 In your copy, change `default="en"` to `default="ru"` and run: the title is `Настройки`, the sound is `Звук`, OK is `Готово`. An app changes the language while it runs (`UIStrings::SetLanguage`, which the language buttons ask for with their action `SettingsLanguage`); the file only decides where it starts. Nothing in this example answers `SettingsLanguage`, so its two language buttons do nothing here.
+
+A counted word needs a form for each kind of number: Russian says `1 очко`, `2 очка`, `5 очков`. Such a string has no `text`. It has a form for each plural category that its language uses, out of `zero`, `one`, `two`, `few`, `many` and `other`: English uses `one` and `other`, Russian `one`, `few`, `many` and `other`. The screen names the variable that holds the number after a `|`, as in `{#score.points|score}`, and each form shows the number with `{score}`.
+
+<!-- illustration: the example screen counts nothing; these are the strings a score would take -->
+```xml
+<language id="en">
+  <string key="score.points" one="{score} point" other="{score} points"/>
+</language>
+<language id="ru">
+  <string key="score.points" one="{score} очко" few="{score} очка" many="{score} очков" other="{score} очка"/>
+</language>
+```
+
+Which number takes which form is the rule of the language, so 21 is `one` in Russian and `other` in English. A language without the form for a number leaves that number to the default language. The engine can tell you where that happens: `content_validate` of the string table warns of every key and form that a language lacks, and a test of an app can assert that `UIStrings::FindGaps()` is empty.
 
 A key that no language has is shown as the key, and the engine says so. Change `{#settings.ok}` in `settings.ui.html` to `{#settings.okay}` and run: the button reads `settings.okay`, and the log has
 
 <!-- illustration: the warning for a missing string; the time of day is whenever you run it -->
 ```text
-[Warning] [12:00:00.000] UIText: no string 'settings.okay' in the language 'en' or the default one
+[Warning] [12:00:00.000] UIText: the string 'settings.okay' or its form is missing in the language 'en' and in the default one
 ```
 
 Put the key back before the next step.

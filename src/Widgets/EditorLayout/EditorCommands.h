@@ -360,6 +360,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kStringTableDeleteKey, "stringTable.deleteKey", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kStringTableDeleteConfirm, "stringTable.deleteConfirm", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kStringTableDeleteCancel, "stringTable.deleteCancel", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kStringTableMakePlural, "stringTable.makePlural", CATEGORY = Assets);
         /// Show and hide the Theme Editor panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewThemeEditor, "view.themeEditor", CATEGORY = Assets);
         /// The Theme Editor panel's buttons. ThemeEditorPanelModel owns them and runs them only while its panel is open; duplicate takes the name from the panel's field,

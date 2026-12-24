@@ -233,6 +233,7 @@ namespace BECore {
                 {kStringTableDeleteKey, "String Table: Delete Key", std::nullopt, false},
                 {kStringTableDeleteConfirm, "String Table: Confirm Delete", std::nullopt, false},
                 {kStringTableDeleteCancel, "String Table: Cancel Delete", std::nullopt, false},
+                {kStringTableMakePlural, "String Table: Make Plural", std::nullopt, false},
                 InMenu({kViewThemeEditor, "Theme Editor", std::nullopt, true}),
                 {kThemeEditorSave, "Theme Editor: Save", std::nullopt, false},
                 {kThemeEditorRevert, "Theme Editor: Revert", std::nullopt, false},

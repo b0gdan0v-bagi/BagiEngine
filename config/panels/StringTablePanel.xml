@@ -22,7 +22,7 @@
     <element type="PanelRow" id="filter" visible="strings.loaded">
       <elements>
         <element type="PanelInput" id="search" bind="strings.search" width="18" icon="search" hint="Search keys and texts"/>
-        <element type="PanelCheckbox" id="onlyMissing" bind="strings.onlyMissing" text="Missing" tooltip="Only keys that some language has no text for"/>
+        <element type="PanelCheckbox" id="onlyMissing" bind="strings.onlyMissing" text="Missing" tooltip="Only keys that some language has no text or plural form for"/>
         <element type="PanelCheckbox" id="onlyDiffering" bind="strings.onlyDiffering" text="Placeholders differ" tooltip="Only keys whose languages do not name the same {placeholders}"/>
       </elements>
     </element>
@@ -32,6 +32,7 @@
         <element type="PanelButton" id="add" icon="plus" text="Add" command="stringTable.addKey" tooltip="Add a key of this name"/>
         <element type="PanelButton" id="rename" icon="pencil" text="Rename" command="stringTable.renameKey" enableWhen="strings.hasSelection" tooltip="Give the selected key this name"/>
         <element type="PanelButton" id="delete" icon="trash-2" text="Delete" command="stringTable.deleteKey" enableWhen="strings.hasSelection" tooltip="Delete the selected key in every language"/>
+        <element type="PanelButton" id="makePlural" icon="list" text="Make Plural" command="stringTable.makePlural" enableWhen="strings.canMakePlural" tooltip="Give the selected key a row per plural form; its texts become the form other"/>
       </elements>
     </element>
     <element type="PanelSlot" id="table" name="stringTable" visible="strings.loaded"/>
