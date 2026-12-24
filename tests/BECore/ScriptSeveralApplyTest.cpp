@@ -480,9 +480,8 @@ namespace BECore::Tests {
         EXPECT_EQ(Live("Two"), InFile());
     }
 
-    TEST_F(ScriptSeveralApplyTest, AnEditOfATwinIsWrittenIntoItWhenAnAddedScriptGoesAheadOfItInTheFile) {
+    TEST_F(ScriptSeveralApplyTest, AnEditOfATwinTheSceneFileLacksOneOfIsNotWrittenAndAnAddedScriptIs) {
         ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "b"}));
-        // The scene file takes the first b from this node, so the added one finds its place in the file behind another twin than on the node
         Disable(*Node("Lacking").GetComponents()[3]);
         ASSERT_NO_FATAL_FAILURE(Add("Lacking", "b"));
         ASSERT_NO_FATAL_FAILURE(Add("Lacking", "b"));
@@ -491,8 +490,43 @@ namespace BECore::Tests {
         const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Lacking")));
 
         // One of the two added: with it the file holds as many of the file name as the node does
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "b=3", "b=", "b=4"}));
+        EXPECT_NE(Describe(result).find("already lacks one of these"), String::npos) << Describe(result).c_str();
+    }
+
+    TEST_F(ScriptSeveralApplyTest, ARemovalBesideOneTheSceneFileAlreadyHadOfTheSameFileRemovesNeither) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("Lacking", "b"));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Lacking")));
+
+        EXPECT_EQ(result.applied, 0u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "b=3", "c=4"}));
+        EXPECT_NE(Describe(result).find("lacks more of these than were removed here"), String::npos) << Describe(result).c_str();
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfATwinBesideOneTheSceneFileAlreadyLacksIsNotWrittenIntoAnotherOfTheFile) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "b"}));
+        // The first live b is the second of the file, which its changed flag pairs with the first
+        Disable(*Node("Lacking").GetComponents()[2]);
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Lacking")));
+
+        EXPECT_EQ(result.applied, 0u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "b=3", "b=4"}));
+        EXPECT_NE(Describe(result).find("already lacks one of these"), String::npos) << Describe(result).c_str();
+    }
+
+    TEST_F(ScriptSeveralApplyTest, TwoTwinsEditedWithNoneLackingAreBothWritten) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        Disable(*Node("One").GetComponents()[2]);
+        Disable(*Node("One").GetComponents()[3]);
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
         EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
-        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "b=3", "b=", "b=4 off"}));
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2 off", "b=3 off", "c=4"}));
     }
 
     TEST_F(ScriptSeveralApplyTest, TwoInstancesThatRemoveTheSameScriptRemoveItOnce) {

@@ -38,6 +38,7 @@ namespace BECore {
                                              "that stays, apply the removal, then make the change again";
         constexpr const char* kGuessedChild = "the children of this name that stay differ from the node file, so which of the file's is which cannot be told: change the node file itself";
         constexpr const char* kUntoldRemoval = "the node lacks more of these than were removed here, so which one was removed cannot be told: remove it in the node file";
+        constexpr const char* kLacked = "the scene file already lacks one of these, so which of the file's this one is cannot be told: change it in the node file";
         constexpr const char* kTakenByAnother = "another instance of the node file removes or moves this script in the same apply, so the change of this one is not written";
         constexpr const char* kHoldsChild = "the node file holds a child of that name: it was moved, so apply its removal first, or revert one of the two";
         constexpr const char* kHoldsElement = "the node file holds an element of that name: it was moved, so apply its removal first, or revert one of the two";
@@ -354,10 +355,10 @@ namespace BECore {
             if (const char* const refusal = item.ApplyRefusal()) {
                 return refusal;
             }
-            // Only where a person removed or moved one of them: a difference the scene file already had is written as it is read
-            for (const EditKey& record : item._guessed) {
-                if (_journal.CountRemovals(record) > 0) {
-                    return record.kind == EditKeyKind::ChildRemoved ? kGuessedChild : kGuessedPair;
+            // Where a person removed or moved one of a guessed group, nothing of it is written
+            for (const InstanceOverride::Guess& guess : item._guessed) {
+                if (_journal.CountRemovals(guess.record) > 0) {
+                    return guess.record.kind == EditKeyKind::ChildRemoved ? kGuessedChild : kGuessedPair;
                 }
             }
             if (item.IsRecordedRemoval() && IsUntoldRemoval(item)) {
@@ -365,6 +366,13 @@ namespace BECore {
             }
             if (!InstanceOverrides::IsEdited(item, _journal)) {
                 return kByCode;
+            }
+            // Where nothing of it was removed here, the pairs are guessed all the same once the scene lacks one: only an addition overwrites nothing of the file.
+            // What is added below a guessed child goes into one of the file's too
+            for (const InstanceOverride::Guess& guess : item._guessed) {
+                if (guess.lacks && (guess.record.kind == EditKeyKind::ChildRemoved || item.kind != InstanceOverrideKind::ComponentAdded)) {
+                    return kLacked;
+                }
             }
             return nullptr;
         }

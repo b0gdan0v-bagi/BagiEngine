@@ -49,6 +49,7 @@ namespace BECore::Tests {
   <node ref="nodes/Rank" name="Rank"/>
   <node ref="nodes/Pair" name="Pair"/>
   <node ref="nodes/Row" name="Row"/>
+  <node ref="nodes/Pair" name="Short"><patch-remove at-path="children[K]"/></node>
   <node ref="nodes/Leaf" name="Host"><patch-add at-path="children[Group]"><node name="Group"><children><node ref="nodes/Rank" name="X"/><node ref="nodes/Rank" name="Y"/></children></node></patch-add></node>
 </nodes></scene></scenes></SceneManager>)";
 
@@ -601,6 +602,19 @@ namespace BECore::Tests {
             ASSERT_TRUE(CoreManager::GetSceneEditHistory().SetNodeLayer(*_scene, *At(row.GetChildren(), 1), 4));
 
             ExpectNotTold(row, "Row");
+        }
+
+        TEST_F(PrefabApplyStructureTest, NothingIsWrittenIntoOrBelowANamesakeChildWhenTheSceneFileLacksOneOfThem) {
+            SceneNode& child = *At(Node("Short").GetChildren(), 0);
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().SetNodeLayer(*_scene, child, 4));
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().AddComponent(*_scene, child, New<ClickableComponent>()));
+            const String before = Text("Pair");
+
+            const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Short")));
+
+            EXPECT_EQ(result.applied, 0u) << DescribeResult(result).c_str();
+            EXPECT_TRUE(Mentions(result.skipped, "already lacks one of these")) << DescribeResult(result).c_str();
+            EXPECT_EQ(Text("Pair"), before);
         }
 
         TEST_F(PrefabApplyStructureTest, ElementsAddedAtTheFrontInTheMiddleAndBelowAnElementAreWrittenWhereverTheFileHasTheOthers) {
