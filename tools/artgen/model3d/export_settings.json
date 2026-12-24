@@ -4,6 +4,11 @@
   "maxJoints": 128,
   "influencesPerVertex": 4,
   "maxTextureSide": 2048,
+  "collision": {
+    "parts": 8,
+    "vertices": 32,
+    "concavity": 0.05
+  },
   "gltf": {
     "export_format": "GLB",
     "export_image_format": "AUTO",

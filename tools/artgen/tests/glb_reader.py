@@ -108,9 +108,13 @@ class Glb:
         return rows
 
     def triangles(self):
-        """The triangles of every primitive that is a triangle list, strip or fan (indexed or not)."""
+        """The triangles of every drawn primitive that is a triangle list, strip or fan (indexed or not): a mesh of a collision part
+        (a `UCX_` node) is not drawn."""
         total = 0
-        for mesh in self.json.get("meshes", []):
+        parts = {node["mesh"] for node in self.json.get("nodes", []) if node.get("name", "").startswith("UCX_") and "mesh" in node}
+        for index, mesh in enumerate(self.json.get("meshes", [])):
+            if index in parts:
+                continue
             for primitive in mesh.get("primitives", []):
                 mode = primitive.get("mode", TRIANGLES)
                 if "indices" in primitive:
