@@ -23,10 +23,17 @@ At the start of `Scene::Update()` of the active scene, before the fixed steps, o
 
 The hooks of 1, 3 and 4 do not edit the tree.
 
+## The picture
+
+A shift moves nothing on screen. What is fixed against places counts the origin, in double: the texels of the shadow cascades (`DirectionalShadow::origin`) and the gusts of the wind (`Wind3D::origin`). The live particles of a 3D emitter move with their node, and a scattered field is uploaded anew from its placement, kept for that in a scene that asks for shifts, so neither the density map is loaded nor the copies placed again.
+
+The renderer has no effect that keeps a history and the engine no positional sound: what adds one overrides `SceneSystem::OnOriginShift()` and moves what it keeps.
+
 ## What is not moved
 
 - A node laid out on the screen (a 2D box or a 2D camera, `IComponent::KeepsPlaceOnOriginShift()`) with nothing spatial on it or below it. A focus on such a node shifts nothing.
 - A 2D physics world does not follow: it logs an error, and its bodies pull their nodes back.
+- A node with no transform of its own or above stands at the zero of scene positions, so what is spatial on it changes its place at every shift: give it a transform.
 
 ## Traps
 

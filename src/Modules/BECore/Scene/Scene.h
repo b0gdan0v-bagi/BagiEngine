@@ -86,6 +86,11 @@ namespace BECore {
             return Vec3d(position) + _origin;
         }
 
+        /// Whether an OriginShiftComponent is in the tree, so the origin may move: for what keeps something only to answer a shift
+        [[nodiscard]] bool AsksForOriginShift() const {
+            return !_originFocuses.empty();
+        }
+
         /// Called by OriginShiftComponent only, as it joins and leaves the tree of the scene
         void AddOriginFocus(const OriginShiftComponent& component, PassKey<OriginShiftComponent>);
         void RemoveOriginFocus(const OriginShiftComponent& component, PassKey<OriginShiftComponent>);

@@ -1,6 +1,7 @@
 #include "ParticleEmitter3DComponent.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/Origin/OriginShift.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
@@ -38,6 +39,10 @@ namespace BECore {
             _system->RemoveEmitter(*this, {});
             _system = nullptr;
         }
+    }
+
+    void ParticleEmitter3DComponent::OnOriginShift(const OriginShift& shift) {
+        _simulation.Shift(shift.offset);
     }
 
     void ParticleEmitter3DComponent::Burst(int32_t count, Color tint) {
