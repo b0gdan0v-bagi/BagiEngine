@@ -21,4 +21,7 @@ namespace BECore::Utf8 {
     /// The number of code points in @p text (malformed bytes count one each, like DecodeNext)
     [[nodiscard]] size_t CountCodePoints(StringView text);
 
+    /// The longest start of @p text of at most @p maxBytes that does not end inside a UTF-8 sequence; a view of @p text
+    [[nodiscard]] StringView CutToBytes(StringView text, size_t maxBytes);
+
 }  // namespace BECore::Utf8

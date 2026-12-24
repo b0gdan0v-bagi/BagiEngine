@@ -56,18 +56,23 @@ namespace BECore {
         }
     }
 
+    GlyphBox GlyphOutline::GrownBox(const GlyphBox& ink, int radius) {
+        const auto grow = static_cast<uint32_t>(radius);
+        return {ink.width + 2 * grow, ink.height + 2 * grow, ink.offsetX - radius, ink.offsetY - radius};
+    }
+
     GlyphBitmap GlyphOutline::Dilate(const GlyphBitmap& glyph, int radius) {
         radius = std::min(radius, kMaxOutlinePixels);
         if (radius <= 0 || glyph.width == 0 || glyph.height == 0) {
             return glyph;
         }
 
-        const auto grow = static_cast<uint32_t>(radius);
+        const GlyphBox box = GrownBox({glyph.width, glyph.height, glyph.offsetX, glyph.offsetY}, radius);
         GlyphBitmap result;
-        result.width = glyph.width + 2 * grow;
-        result.height = glyph.height + 2 * grow;
-        result.offsetX = glyph.offsetX - radius;
-        result.offsetY = glyph.offsetY - radius;
+        result.width = box.width;
+        result.height = box.height;
+        result.offsetX = box.offsetX;
+        result.offsetY = box.offsetY;
         result.coverage.resize(static_cast<size_t>(result.width) * result.height);
 
         const ScratchScope scratch;

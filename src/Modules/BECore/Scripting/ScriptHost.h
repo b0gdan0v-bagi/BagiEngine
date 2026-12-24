@@ -37,7 +37,8 @@ namespace BECore {
         ScriptHost& operator=(const ScriptHost&) = delete;
 
         std::expected<ScriptHandle, ScriptError> Root(StringView name) override;
-        std::expected<ScriptHandle, ScriptError> Attach(TypedRef object, bool allowInterning = false) override;
+        using IScriptHost::Attach;
+        std::expected<ScriptHandle, ScriptError> Attach(TypedRef object, bool allowInterning) override;
         std::expected<ScriptHandle, ScriptError> Follow(IntrusivePtr<IScriptObject> object, bool allowInterning = false) override;
         std::expected<void, ScriptError> Detach(ScriptHandle handle) override;
         std::expected<ScriptHandle, ScriptError> Child(ScriptHandle parent, StringView path) override;

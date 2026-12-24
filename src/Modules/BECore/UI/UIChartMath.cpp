@@ -263,11 +263,11 @@ namespace BECore::UIChartMath {
         return value == 0.0 ? 0.0 : value;  // no -0
     }
 
-    Ticks MakeTicks(const Range& range, float axisPixels, float spacingPixels) {
+    Ticks MakeTicks(const Range& range, float axisLength, float spacing) {
         if (!IsUsable(range) || std::max(std::abs(range.min), std::abs(range.max)) > 2.0 * UIChartData::kMaxMagnitude) {
             return {};
         }
-        const float wished = axisPixels / spacingPixels;
+        const float wished = axisLength / spacing;
         uint32_t intervals = kMinTickIntervals;
         if (wished > static_cast<float>(kMinTickIntervals)) {
             intervals = wished < static_cast<float>(kMaxTickIntervals) ? static_cast<uint32_t>(wished) : kMaxTickIntervals;

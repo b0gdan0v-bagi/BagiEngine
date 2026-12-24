@@ -430,10 +430,7 @@ namespace BECore {
                 if (done) {
                     row.result = JsonPayload::Text(*done);
                 } else {
-                    ControlErrorAnswer error;
-                    error.code = TextView(done.error().code);
-                    error.message = TextView(done.error().message);
-                    row.error = std::move(error);
+                    row.error = MakeControlErrorAnswer(done.error());
                 }
             }
             if (batch->stopped) {

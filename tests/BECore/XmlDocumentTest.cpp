@@ -393,6 +393,22 @@ namespace BECore::Tests {
         EXPECT_FALSE(document.LoadFromString("<a/>x<"));
     }
 
+    TEST_F(XmlDocumentTest, AFileIsRefusedForWhatItsTextIsRefusedForAndAnotherEncodingIsConverted) {
+        // The file is parsed in place, where the text is gone once the parser has been over it
+        for (const char* text : {"just text", "<!-- a comment -->", "<a/>x<"}) {
+            WriteFile(_path, text);
+            XmlDocument document;
+            EXPECT_FALSE(document.LoadFromFile(_path)) << text;
+        }
+
+        constexpr char utf16[] = "\xFF\xFE<\0r\0o\0o\0t\0/\0>\0";
+        WriteFile(_path, StringView(utf16, sizeof(utf16) - 1));
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromFile(_path));
+        EXPECT_EQ(document.GetRoot().Name(), "root");
+        EXPECT_EQ(document.GetLines().LineOf(document.GetRoot().GetPugiNode()), 0);
+    }
+
     TEST_F(XmlDocumentTest, TheLinesAreThoseOfTheLoadedTextAndACopiedNodeHasNone) {
         // The mark is three bytes that the offsets count, and no text outside the root
         const String marked = Format("{}<root>\n\n  <child/>\n</root>\n", kByteOrderMark);

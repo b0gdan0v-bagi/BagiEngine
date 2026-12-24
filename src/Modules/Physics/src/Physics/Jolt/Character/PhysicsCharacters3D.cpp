@@ -37,7 +37,7 @@ namespace BECore {
             bool ShouldCollide(const JPH::Shape* /*shape1*/, const JPH::SubShapeID& /*sub1*/, const JPH::Shape* shape2, const JPH::SubShapeID& /*sub2*/) const override {
                 // Only the shape of a collider carries a tag, not what wraps or joins it
                 const ColliderTag3D* const tag = reinterpret_cast<const ColliderTag3D*>(static_cast<uintptr_t>(shape2->GetUserData()));
-                return tag == nullptr || ((_self.category & tag->mask) != 0 && (tag->category & _self.mask) != 0);
+                return tag == nullptr || Meets(_self, *tag);
             }
 
         private:

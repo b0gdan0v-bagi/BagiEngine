@@ -28,11 +28,9 @@ namespace BECore {
         /// Entries that ParsePoolEntries has walked: sizes are where PoolEntryBytes says
         void RewriteHashes(uint8_t* entries, size_t bytes) {
             for (size_t offset = 0; offset < bytes;) {
-                uint8_t* entry = entries + offset;
-                const size_t size = BinaryFormat::Load<uint32_t>(entry + offsetof(Details::PoolStringEntry, size));
-                const StringView text(reinterpret_cast<const char*>(entry + offsetof(Details::PoolStringEntry, data)), size);
-                BinaryFormat::Store<uint64_t>(entry + offsetof(Details::PoolStringEntry, hash), StringUtils::GetHash(text));
-                offset += Details::PoolEntryBytes(size);
+                const BinaryFormat::PoolEntryView entry = BinaryFormat::PoolEntryAt(entries, offset);
+                BinaryFormat::Store<uint64_t>(entries + offset + offsetof(Details::PoolStringEntry, hash), StringUtils::GetHash(entry.text));
+                offset = entry.next;
             }
         }
 

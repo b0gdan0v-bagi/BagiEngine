@@ -31,7 +31,7 @@ namespace BECore::Tests {
             PutU32(bytes, 0, static_cast<uint32_t>(texts.size()));
             PutU32(bytes, sizeof(uint32_t), static_cast<uint32_t>(entryBytes));
             PutU32(bytes, 2 * sizeof(uint32_t), Details::PoolHashFunctionId());
-            BF::Store<uint64_t>(bytes.data() + 4 * sizeof(uint32_t), BF::PoolSectionChecksum(bytes.data() + BF::PoolSectionHeadSize, entryBytes));
+            BF::Store<uint64_t>(bytes.data() + BF::PoolSectionChecksumOffset, BF::PoolSectionChecksum(bytes.data() + BF::PoolSectionHeadSize, entryBytes));
             return bytes;
         }
 

@@ -51,15 +51,6 @@ namespace BECore {
             return result.substr(first, result.find_last_not_of('.') - first + 1);
         }
 
-        bool IsEmptyFolder(StringView folder) {
-            bool empty = true;
-            const auto walked = WalkDirectory(folder, WalkMode::Folder, [&empty](StringView, FileKind) {
-                empty = false;
-                return false;
-            });
-            return walked.has_value() && empty;
-        }
-
         Path DocumentsProjectsFolder() {
             const char* documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
             if (documents == nullptr) {
@@ -304,7 +295,7 @@ namespace BECore {
     }
 
     void NewAppPanelModel::TakeFolder(StringView chosen) {
-        if (IsEmptyFolder(chosen)) {
+        if (IsEmptyDirectory(chosen).value_or(false)) {
             _view.folder = String(chosen);
             _suggested.clear();
         } else {

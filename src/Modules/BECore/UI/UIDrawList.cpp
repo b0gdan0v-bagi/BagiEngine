@@ -2,17 +2,9 @@
 
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIThemes.h>
-#include <BECore/UI/UITransition.h>
+#include <BECore/UI/UITransitionDraw.h>
 
 namespace BECore {
-
-    namespace {
-
-        Vec2 CentreOf(const Rect& rect) {
-            return {rect.x + rect.w * 0.5f, rect.y + rect.h * 0.5f};
-        }
-
-    }  // namespace
 
     void UIDrawList::Rebuild(UIElement& root) {
         _entries.clear();
@@ -91,8 +83,7 @@ namespace BECore {
                     const UITransition::Evaluated evaluated = UITransition::Evaluate(entry.transition->MakeSpec(), entry.transition->run.Progress(now));
                     scope.view = renderer.GetViewTransform();
                     scope.viewChanged = true;
-                    renderer.SetViewTransform(UITransition::Compose(scope.view, CentreOf(element.rect), evaluated));
-                    renderer.SetOpacity(renderer.GetOpacity() * IRenderer::ClampOpacity(evaluated.opacity));
+                    ApplyTransition(renderer, evaluated, CentreOf(element.rect));
                 }
             }
 

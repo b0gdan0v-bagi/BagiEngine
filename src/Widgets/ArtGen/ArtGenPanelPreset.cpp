@@ -1,3 +1,4 @@
+#include <BECore/Text/Utf8.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
@@ -16,27 +17,13 @@ namespace BECore {
         constexpr StringView kModeNotTaken = "The preset's provider has no such mode";
         constexpr StringView kNoSize = "(the provider's own)";
 
-        /// The longest prefix of @p text within @p limit bytes that does not end inside a UTF-8 sequence
-        StringView CutAtBoundary(StringView text, size_t limit) {
-            if (text.size() <= limit) {
-                return text;
-            }
-            constexpr unsigned char kContinuationMask = 0xC0;
-            constexpr unsigned char kContinuation = 0x80;
-            size_t end = limit;
-            while (end > 0 && (static_cast<unsigned char>(text[end]) & kContinuationMask) == kContinuation) {
-                --end;
-            }
-            return text.substr(0, end);
-        }
-
         /// Copies a text the view holds into a buffer of the form, cut at a character boundary to fit with its terminator; true when the buffer changed
         template <size_t TSize>
         bool CopyIntoBuffer(StringView text, char (&buffer)[TSize]) {
             if (text == StringView(buffer)) {
                 return false;
             }
-            const StringView cut = CutAtBoundary(text, TSize - 1);
+            const StringView cut = Utf8::CutToBytes(text, TSize - 1);
             std::copy(cut.begin(), cut.end(), buffer);
             buffer[cut.size()] = '\0';
             return true;

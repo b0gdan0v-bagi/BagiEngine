@@ -134,25 +134,27 @@ namespace BECore::Tests {
 
     TEST(AllocZoneTreeTest, AFullTableChargesTheParentAndCountsTheZoneWhileKnownPathsStillWork) {
         auto tree = MakeTree();
-        const Vector<ProfileSite> sites(100, kZoneA);
-        const auto first = tree->Enter({}, sites[0]);
-        AllocZoneTree::Position parent;
-        AllocZoneTree::Position refused;
-        for (size_t top = 0; top < sites.size() && tree->GetDropped() == 0; ++top) {
-            parent = tree->Enter({}, sites[top]);
-            for (size_t child = 0; child < sites.size() && tree->GetDropped() == 0; ++child) {
-                if (child != top) {
-                    refused = tree->Enter(parent, sites[child]);
-                }
+        // Paths many times the table, so that no slot is left free: a path is refused after a few probes, not only by a full table
+        const Vector<ProfileSite> sites(200, kZoneA);
+        Vector<AllocZoneTree::Position> tops;
+        for (const ProfileSite& site : sites) {
+            tops.push_back(tree->Enter({}, site));
+        }
+        for (const AllocZoneTree::Position top : tops) {
+            for (const ProfileSite& site : sites) {
+                static_cast<void>(tree->Enter(top, site));
             }
         }
-        ASSERT_EQ(tree->GetDropped(), 1u);
-        EXPECT_EQ(refused.node, parent.node);
-        EXPECT_EQ(refused.depth, parent.depth);
-        EXPECT_EQ(Rows(*tree).size(), AllocZoneTree::kNodes - 1);
+        ASSERT_EQ(Rows(*tree).size(), AllocZoneTree::kNodes - 1);
 
-        EXPECT_EQ(tree->Enter({}, sites[0]).node, first.node);
-        EXPECT_EQ(tree->GetDropped(), 1u);
+        const uint64_t dropped = tree->GetDropped();
+        const auto refused = tree->Enter(tops.front(), kZoneB);
+        EXPECT_EQ(refused.node, tops.front().node);
+        EXPECT_EQ(refused.depth, tops.front().depth);
+        EXPECT_EQ(tree->GetDropped(), dropped + 1);
+
+        EXPECT_EQ(tree->Enter({}, sites[0]).node, tops.front().node);
+        EXPECT_EQ(tree->GetDropped(), dropped + 1);
     }
 
     TEST(AllocZoneTreeTest, ResetZeroesTheCountersAndAHeldPositionStaysUsable) {

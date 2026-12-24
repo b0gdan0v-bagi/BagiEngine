@@ -1,17 +1,11 @@
 #include "ControlActivity.h"
 
+#include <BECore/Text/Utf8.h>
+
 namespace BECore {
 
     StringView CutControlText(StringView text, size_t maxBytes) {
-        size_t length = std::min(text.size(), maxBytes);
-        if (length < text.size()) {
-            constexpr uint8_t kMask = 0xC0;
-            constexpr uint8_t kContinuation = 0x80;
-            while (length > 0 && (static_cast<uint8_t>(text[length]) & kMask) == kContinuation) {
-                --length;
-            }
-        }
-        return text.substr(0, length);
+        return Utf8::CutToBytes(text, maxBytes);
     }
 
     void AssignControlRecordText(String& out, StringView text) {

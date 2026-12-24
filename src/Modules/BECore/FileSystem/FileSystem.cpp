@@ -55,11 +55,6 @@ namespace BECore {
             return path;
         }
 
-        bool IsDirectory(const Path& path) {
-            const Optional<FileInfo> info = GetFileInfo(path.View());
-            return info.has_value() && info->kind == FileKind::Directory;
-        }
-
         bool PathExists(const Path& path) {
             return GetFileInfo(path.View()).has_value();
         }

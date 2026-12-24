@@ -34,7 +34,7 @@ namespace BECore {
         camera.position = world.TransformPoint({});
         camera.target = camera.position + GetSpatialDirection(world, kViewAxis);
         camera.up = GetSpatialDirection(world, kUpAxis);
-        camera.fovYRadians = _fovYDegrees * kRadiansPerDegree;
+        camera.fovYRadians = _fovYDegrees * kDegreesToRadians;
         camera.nearPlane = _nearPlane;
         camera.farPlane = _farPlane;
         return camera;

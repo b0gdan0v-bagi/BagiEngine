@@ -89,11 +89,6 @@ namespace BECore {
             bool conflicted = false;
         };
 
-        bool IsDirectory(const Path& path) {
-            const Optional<FileInfo> info = GetFileInfo(path);
-            return info.has_value() && info->kind == FileKind::Directory;
-        }
-
         /// One layer of the listing: classifies its files, reports the refused ones and adds the documents to @p resolved (the upper layer replaces the lower)
         void ListLayer(const ContentRoot& root, size_t layerIndex, const Path& layer, HashMap<String, Candidate>& resolved, ContentRootListing& listing) {
             const Path folder = layer / root.folder;

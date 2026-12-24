@@ -1,12 +1,11 @@
 #include "GizmoGeometry.h"
 
-#include <numbers>
+#include <BECore/Math/Angles.h>
 
 namespace BECore::Gizmo {
 
     namespace {
 
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
         constexpr float kHalfTurn = 180.0f;
         constexpr float kFullTurn = 360.0f;
         constexpr float kMiddle = 0.5f;

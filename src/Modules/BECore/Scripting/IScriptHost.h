@@ -26,7 +26,12 @@ namespace BECore {
         [[nodiscard]] virtual std::expected<ScriptHandle, ScriptError> Root(StringView name) = 0;
 
         /// A handle of an object whose lifetime the caller owns: it must `Detach` before the object dies
-        [[nodiscard]] virtual std::expected<ScriptHandle, ScriptError> Attach(TypedRef object, bool allowInterning = false) = 0;
+        [[nodiscard]] virtual std::expected<ScriptHandle, ScriptError> Attach(TypedRef object, bool allowInterning) = 0;
+
+        /// `Attach` whose writes intern no new name
+        [[nodiscard]] std::expected<ScriptHandle, ScriptError> Attach(TypedRef object) {
+            return Attach(object, false);
+        }
 
         /**
          * @brief A handle of an object that may die while the handle lives, and whose owner hears of each write through it

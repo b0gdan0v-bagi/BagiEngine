@@ -1,11 +1,11 @@
 #pragma once
 
+#include <BECore/Math/Angles.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Scene/IComponent.h>
-#include <numbers>
 
 namespace BECore {
 
@@ -40,9 +40,9 @@ namespace BECore {
             return settings;
         }
 
-        static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+        [[deprecated("use kDegreesToRadians")]] static constexpr float kRadiansPerDegree = kDegreesToRadians;
 
-        BE_REFLECT_FIELD float _fovYDegrees = Camera3D::kDefaultFovYRadians / kRadiansPerDegree;  ///< full vertical angle, between 0 and 180
+        BE_REFLECT_FIELD float _fovYDegrees = Camera3D::kDefaultFovYRadians / kDegreesToRadians;  ///< full vertical angle, between 0 and 180
         BE_REFLECT_FIELD float _nearPlane = Camera3D::kDefaultNearPlane;                          ///< above 0
         BE_REFLECT_FIELD float _farPlane = Camera3D::kDefaultFarPlane;                            ///< above the near plane
 

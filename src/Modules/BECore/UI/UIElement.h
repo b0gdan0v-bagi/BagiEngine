@@ -245,6 +245,9 @@ namespace BECore {
         /// The first element named @p searched, this one included, depth first; null when there is none
         [[nodiscard]] UIElement* FindByName(PoolString searched);
 
+        /// The element whose `children` hold @p searched: this one or one below it; null when @p searched is not below this element. The authored tree, not `GetShownChildren`
+        [[nodiscard]] const UIElement* FindParentOf(const UIElement& searched) const;
+
         /// Whether @p searched is this element or lies below it, on the screen (`GetShownChildren`)
         [[nodiscard]] bool HasInSubtree(const UIElement& searched) const;
 

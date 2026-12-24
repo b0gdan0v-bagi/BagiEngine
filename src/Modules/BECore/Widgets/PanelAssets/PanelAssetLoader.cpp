@@ -93,11 +93,15 @@ namespace BECore {
             }
 
         private:
+            void BadId(StringView where) {
+                _issues.Add(where, Format("id must be {} to {} characters of A-Z a-z 0-9 _ . -", PanelAssetLimits::kMinIdBytes, PanelAssetLimits::kMaxIdBytes));
+            }
+
             void CheckAsset(const PanelAsset& asset) {
                 const StringView where = asset.id.empty() ? StringView(kFileWhere) : StringView(asset.id);
                 CheckTexts(asset, where);
                 if (!IsValidId(asset.id)) {
-                    _issues.Add(kFileWhere, Format("id must be {} to {} characters of A-Z a-z 0-9 _ . -", PanelAssetLimits::kMinIdBytes, PanelAssetLimits::kMaxIdBytes));
+                    BadId(kFileWhere);
                 }
                 if (asset.width < 0.0f || asset.height < 0.0f) {
                     _issues.Add(where, "width and height must not be negative");
@@ -165,7 +169,7 @@ namespace BECore {
             void CheckElement(const PanelElement& element, StringView where, const PanelElement* parent) {
                 CheckTexts(element, where);
                 if (!IsValidId(element.id)) {
-                    _issues.Add(where, Format("id must be {} to {} characters of A-Z a-z 0-9 _ . -", PanelAssetLimits::kMinIdBytes, PanelAssetLimits::kMaxIdBytes));
+                    BadId(where);
                 } else if (!_ids.insert(element.id).second) {
                     _issues.Add(where, Format("id '{}' is used twice", element.id));
                 }
@@ -475,7 +479,7 @@ namespace BECore {
                     const String where = Format("{}.{}", tableWhere, columnName);
                     CheckTexts(column, where);
                     if (!IsValidId(column.id)) {
-                        _issues.Add(where, Format("id must be {} to {} characters of A-Z a-z 0-9 _ . -", PanelAssetLimits::kMinIdBytes, PanelAssetLimits::kMaxIdBytes));
+                        BadId(where);
                     } else if (!ids.insert(column.id).second) {
                         _issues.Add(where, Format("column id '{}' is used twice in the table", column.id));
                     }

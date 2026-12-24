@@ -9,6 +9,25 @@ namespace BECore {
         /// The characters XML takes as white space
         constexpr StringView kXmlBlanks = " \t\r\n";
 
+        /// The offset of a '<' that ends the text up to its first NUL, which is where pugixml stops reading; npos without one
+        size_t TrailingTagOpen(const void* data, size_t size) {
+            const StringView text(static_cast<const char*>(data), size);
+            const StringView read = text.substr(0, text.find('\0'));
+            return !read.empty() && read.back() == '<' ? read.size() - 1 : StringView::npos;
+        }
+
+        /// A fragment parse takes what a plain load refuses: a '<' that ends a text outside the root (@p trailing, of a UTF-8 text) and no element at all
+        void RefuseWhatPlainLoadRefuses(pugi::xml_parse_result& result, const pugi::xml_document& document, size_t size, size_t trailing) {
+            if (result && result.encoding == pugi::encoding_utf8 && trailing != StringView::npos) {
+                result.status = pugi::status_unrecognized_tag;
+                result.offset = static_cast<ptrdiff_t>(trailing);
+            }
+            if (result && !document.document_element()) {
+                result.status = pugi::status_no_document_element;
+                result.offset = size > 0 ? static_cast<ptrdiff_t>(size - 1) : 0;
+            }
+        }
+
     }  // namespace
 
     void XmlLineIndex::Assign(StringView text) {
@@ -60,20 +79,17 @@ namespace BECore {
     }
 
     pugi::xml_parse_result LoadXmlKeepingOuterText(pugi::xml_document& document, const void* data, size_t size, pugi::xml_encoding encoding, unsigned flags) {
+        const size_t trailing = TrailingTagOpen(data, size);
         pugi::xml_parse_result result = document.load_buffer(data, size, flags | pugi::parse_fragment, encoding);
-        if (result && result.encoding == pugi::encoding_utf8) {
-            // In a fragment pugixml takes a '<' that ends a text outside the root, which a plain load refuses. It reads up to the first NUL
-            const StringView text(static_cast<const char*>(data), size);
-            const StringView read = text.substr(0, text.find('\0'));
-            if (!read.empty() && read.back() == '<') {
-                result.status = pugi::status_unrecognized_tag;
-                result.offset = static_cast<ptrdiff_t>(read.size() - 1);
-            }
-        }
-        if (result && !document.document_element()) {
-            result.status = pugi::status_no_document_element;
-            result.offset = size > 0 ? static_cast<ptrdiff_t>(size - 1) : 0;
-        }
+        RefuseWhatPlainLoadRefuses(result, document, size, trailing);
+        return result;
+    }
+
+    pugi::xml_parse_result LoadXmlKeepingOuterTextInPlace(pugi::xml_document& document, char* data, size_t size, pugi::xml_encoding encoding, unsigned flags) {
+        const size_t trailing = TrailingTagOpen(data, size);
+        // The NUL is part of the buffer, as in the copy load_buffer makes: the parser gives up the last character of what it gets
+        pugi::xml_parse_result result = document.load_buffer_inplace_own(data, size + 1, flags | pugi::parse_fragment, encoding);
+        RefuseWhatPlainLoadRefuses(result, document, size, trailing);
         return result;
     }
 

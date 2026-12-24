@@ -39,8 +39,9 @@ namespace BECore {
             return status;
         }
 
-        [[nodiscard]] TaskError GetError() const {
-            return _error.load(std::memory_order_acquire);
+        /// Always None: a handle stores no error, a task's failure is the error of GetResult()
+        [[deprecated("use TaskHandle::GetResult")]] [[nodiscard]] TaskError GetError() const {
+            return TaskError::None;
         }
 
     protected:
@@ -53,7 +54,6 @@ namespace BECore {
         [[nodiscard]] virtual IntrusivePtr<RefCountedAtomic> Abandon() = 0;
 
         std::atomic<TaskStatus> _status{TaskStatus::Pending};
-        std::atomic<TaskError> _error{TaskError::None};
 
         void SetStatus(TaskStatus status) {
             _status.store(status, std::memory_order_release);

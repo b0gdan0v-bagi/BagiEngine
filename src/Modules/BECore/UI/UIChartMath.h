@@ -58,8 +58,8 @@ namespace BECore::UIChartMath {
         [[nodiscard]] double Value(uint32_t index) const;
     };
 
-    /// @p axisPixels over @p spacingPixels is the number of intervals wished for, so a longer axis gets more ticks. No ticks for a range that is not usable
-    [[nodiscard]] Ticks MakeTicks(const Range& range, float axisPixels, float spacingPixels);
+    /// @p axisLength over @p spacing is the number of intervals wished for, so a longer axis gets more ticks: only their ratio matters, both in one unit. No ticks for a range that is not usable
+    [[nodiscard]] Ticks MakeTicks(const Range& range, float axisLength, float spacing);
 
     /// The label of a tick into @p out: the shortest exact decimal text, millions and more as `M`, `G`, `T`. @p out keeps its capacity
     void FormatTick(const Ticks& ticks, uint32_t index, String& out);

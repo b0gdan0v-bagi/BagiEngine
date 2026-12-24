@@ -14,10 +14,7 @@ namespace BECore {
         answer.kind = TextView(ReplayMismatchKindName(mismatch.kind));
         answer.entry = JsonPayload::Text(StringView(mismatch.entryText.c_str(), mismatch.entryText.size()));
         if (mismatch.error) {
-            ControlErrorAnswer error;
-            error.code = TextView(mismatch.error->code);
-            error.message = TextView(mismatch.error->message);
-            answer.error = std::move(error);
+            answer.error = MakeControlErrorAnswer(*mismatch.error);
         }
         if (mismatch.expected) {
             answer.expected = JsonPayload::Text(StringView(mismatch.expected->c_str(), mismatch.expected->size()));

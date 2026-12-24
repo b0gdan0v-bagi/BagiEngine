@@ -1,6 +1,7 @@
 #include "ConfigManager.h"
 
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Cook/ContentRoot.h>
 #include <BECore/Cook/ContentRootRead.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -365,16 +366,9 @@ namespace BECore {
             }
             auto& entry = it->second;
             const Path target = GetFileSystem().WriteTarget(entry.filePath);
-            // The rename that ends an atomic write would put a plain file in the place of a link, so the bytes go to the file it names.
-            // The entry keeps the link: the watcher and GetConfigFilePath know the config by that path
-            Path destination = target;
-            if (IsSymbolicLink(target)) {
-                if (auto linked = CanonicalPath(target)) {
-                    destination = Path(eastl::move(*linked));
-                }
-            }
-            if (const auto written = WriteFileAtomically(destination.View(), text); !written) {
-                LOG_ERROR("[ConfigManager] Failed to save config '{}' to {}: {}", name.ToStringView(), destination.View(), written.error());
+            // The entry keeps a link: the watcher and GetConfigFilePath know the config by that path
+            if (const auto written = WriteFileAtomicallyThroughLink(target.View(), text); !written) {
+                LOG_ERROR("[ConfigManager] Failed to save config '{}' to {}: {}", name.ToStringView(), target.View(), written.error());
                 return false;
             }
             entry.doc = doc;
@@ -649,6 +643,10 @@ namespace BECore {
             }
             kinds[i]->Add(eastl::move(paths[i]), names[i]);
         }
+    }
+
+    void ConfigManager::LoadContentRoots() {
+        LoadContentRoots(ContentRootRegistry::GetInstance());
     }
 
     void ConfigManager::LoadContentRoots(const ContentRootRegistry& roots) {

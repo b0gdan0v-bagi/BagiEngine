@@ -156,7 +156,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(*first / "content/engine/config/A.xml"), "<edited/>");
     }
 
-    TEST(BundledContentTest, UnpackRefusesToRemoveItsOwnSource) {
+    TEST(BundledContentTest, UnpackRefusesItsSourceAsDestination) {
         const TestTempFolder folder("BundledContentOwnSource");
         const Path bundle(folder.PathOf("bundle"));
         WriteBundle(bundle, "one");

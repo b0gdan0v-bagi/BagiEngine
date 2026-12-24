@@ -2,6 +2,7 @@
 
 #include <BECore/Animation/Easing.h>
 #include <BECore/Animation/Lerp.h>
+#include <BECore/Math/Angles.h>
 #include <BECore/Particles/ParticleRandom.h>
 #include <cmath>
 #include <numbers>
@@ -10,7 +11,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
         constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
         constexpr float kHalf = 0.5f;
         constexpr int kQuadVertices = 4;

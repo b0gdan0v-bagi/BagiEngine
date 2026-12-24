@@ -1,5 +1,6 @@
 #include "TransformComponent.h"
 
+#include <BECore/Math/Angles.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
@@ -12,7 +13,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
         constexpr float kRadiansToDegrees = 180.0f / std::numbers::pi_v<float>;
         constexpr float kQuarterTurnDegrees = 90.0f;
         constexpr float kHalfTurnDegrees = 180.0f;

@@ -133,14 +133,7 @@ namespace BECore {
                 }
             }
             const Path written = files.WriteTarget(content.file);
-            Path target = written;
-            // The rename that ends an atomic write would put a plain file in the place of a link
-            if (IsSymbolicLink(target.View())) {
-                if (auto linked = CanonicalPath(target.View())) {
-                    target = Path(eastl::move(*linked));
-                }
-            }
-            const std::expected<void, String> saved = WriteFileAtomically(target.View(), text);
+            const std::expected<void, String> saved = WriteFileAtomicallyThroughLink(written.View(), text);
             if (!saved) {
                 return saved.error();
             }

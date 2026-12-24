@@ -23,12 +23,15 @@ namespace BECore {
         /// A texel is RGBA8, red first
         static constexpr size_t kTexelBytes = 4;
 
+        /// The most levels of any chain, level 0 included: what a backend sizes its per level arrays by
+        static constexpr uint32_t kMaxLevels = 32;
+
         /// The levels, level 0 included, that a picture of this size gets under @p mips: down to 1 x 1 or the limit, at least 1
         [[nodiscard]] static uint32_t CountLevels(uint32_t width, uint32_t height, TextureMips mips);
 
         /// A side of level @p level of a picture whose level 0 has @p side texels there
         [[nodiscard]] static constexpr uint32_t LevelSide(uint32_t side, uint32_t level) {
-            const uint32_t shifted = level < kSideBits ? side >> level : 0;
+            const uint32_t shifted = level < kMaxLevels ? side >> level : 0;
             return shifted > 0 ? shifted : 1;
         }
 
@@ -77,8 +80,6 @@ namespace BECore {
         [[nodiscard]] Span<const uint8_t> GetLevel(uint32_t level) const;
 
     private:
-        static constexpr uint32_t kSideBits = 32;
-
         uint32_t _width = 0;
         uint32_t _height = 0;
         uint32_t _levelCount = 1;

@@ -10,6 +10,8 @@ namespace BECore::Utf8 {
         constexpr int kContinuationBits = 6;
         constexpr char32_t kSurrogateFirst = 0xD800;
         constexpr char32_t kSurrogateLast = 0xDFFF;
+        /// Below it a lead byte is a character of its own, and a code point takes one byte
+        constexpr uint8_t kSingleByteEnd = 0x80;
 
         /// A sequence of more than one byte: its lead byte has `tag` under `mask` and payload in the other bits
         struct SequenceForm {
@@ -39,7 +41,7 @@ namespace BECore::Utf8 {
         size_t length = 0;
         char32_t codePoint = 0;
         char32_t smallest = 0;  // below this the sequence is overlong
-        if (lead < kTwoBytes.first) {
+        if (lead < kSingleByteEnd) {
             ++pos;
             return lead;
         } else if ((lead & kTwoBytes.mask) == kTwoBytes.tag) {
@@ -84,7 +86,7 @@ namespace BECore::Utf8 {
             codePoint = kReplacement;
         }
         const auto push = [&out](uint32_t value) { out.push_back(static_cast<char>(value)); };
-        if (codePoint < kTwoBytes.first) {
+        if (codePoint < kSingleByteEnd) {
             push(codePoint);
         } else if (codePoint < kThreeBytes.first) {
             push(kTwoBytes.tag | (codePoint >> kContinuationBits));
@@ -99,6 +101,18 @@ namespace BECore::Utf8 {
             push(kContinuationTag | ((codePoint >> kContinuationBits) & kContinuationPayload));
             push(kContinuationTag | (codePoint & kContinuationPayload));
         }
+    }
+
+    StringView CutToBytes(StringView text, size_t maxBytes) {
+        if (text.size() <= maxBytes) {
+            return text;
+        }
+        // text[length] is the first byte left out: while it continues a character, the cut goes back
+        size_t length = maxBytes;
+        while (length > 0 && IsContinuation(static_cast<uint8_t>(text[length]))) {
+            --length;
+        }
+        return text.substr(0, length);
     }
 
     size_t CountCodePoints(StringView text) {

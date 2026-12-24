@@ -13,8 +13,11 @@ namespace BECore {
         /// no longer be a one-to-one blit. The rect is placed a quarter of a pixel inside its pixel, away from zero, so the cut gives the pixel back whatever the float error is.
         constexpr float kPlacement = 0.25f;
 
+        /// A box further than this many texture sides from the origin, or longer, is not placed by whole pixels
+        constexpr float kPixelRangeInSides = 64.0f;
+
         [[nodiscard]] bool IsPixelRange(float value) {
-            return std::isfinite(value) && std::fabs(value) < static_cast<float>(UIBoxTexture::kMaxSide) * 64.0f;
+            return std::isfinite(value) && std::fabs(value) < static_cast<float>(UIBoxTexture::kMaxSide) * kPixelRangeInSides;
         }
 
         [[nodiscard]] float PlaceStart(int pixel, float offset, float scale) {

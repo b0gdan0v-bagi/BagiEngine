@@ -39,18 +39,6 @@ namespace BECore {
             return changed;
         }
 
-        const UIElement* FindParent(const UIElement& root, const UIElement& target) {
-            for (const auto& child : root.children) {
-                if (child.Get() == &target) {
-                    return &root;
-                }
-                if (const UIElement* found = FindParent(*child.Get(), target)) {
-                    return found;
-                }
-            }
-            return nullptr;
-        }
-
         bool Contains(const UIElement& root, const UIElement* target) {
             for (const auto& child : root.children) {
                 if (child.Get() == target || Contains(*child.Get(), target)) {
@@ -211,7 +199,7 @@ namespace BECore {
     }
 
     bool InspectUIRect(UICanvasComponent& canvas, UIElement& element, IntrusivePtr<UIElement>& inexactElement) {
-        const UIElement* parent = FindParent(canvas.GetRoot(), element);
+        const UIElement* parent = canvas.GetRoot().FindParentOf(element);
         if (!parent) {
             ImGui::TextDisabled("The element is not in this canvas");
             return false;

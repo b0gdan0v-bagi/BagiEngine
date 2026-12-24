@@ -6,6 +6,7 @@
 #include <BECore/UI/UICanvasScaler.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UIRegions.h>
+#include <BECore/UI/UISettings.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
 
@@ -34,7 +35,7 @@ namespace BECore {
 
     struct UILayoutValidatorOptions {
         /// The smallest side of an interactive element in window units, as the user sees it (UISettings::minTouchSize)
-        float minTouchSize = 32.0f;
+        float minTouchSize = UISettings::kDefaultMinTouchSize;
         /// Output pixels per window unit, to turn the size of an element on screen into window units
         float pixelDensity = 1.0f;
         /// Names of children of the canvas root that must stay off the scene's view (a row of buttons that belongs on a bar), each with its whole subtree: the first element on

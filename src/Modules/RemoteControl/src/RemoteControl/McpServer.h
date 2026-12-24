@@ -57,7 +57,7 @@ namespace BECore {
      * before the first tool that writes, committed before one that splits the history (`undo`, a save) and opened again when `history` shows that
      * a Play or another scene took it away. A turn's group ends at EndTurn(). An issued client has no end of turn, and an open group makes the
      * control gate refuse `undo`, the saves and every other client's write, so its group is also committed after kGroupIdleCommit with no call
-     * (CommitIdleGroups()), before a tool that writes of any other token, at RevokeClient(), when the 17th issue evicts it and at Stop().
+     * (CommitIdleGroups()), before a tool that writes of any other token, at RevokeClient(), when one issue more than kMaxIssuedClients evicts it and at Stop().
      */
     class McpServer {
     public:
@@ -105,8 +105,8 @@ namespace BECore {
         }
 
         /**
-         * @brief Admits a new token for a client named `<prefix>-<n>` (`n` counts from 1 per server and is never reused) until RevokeClient(), the
-         * 17th issue or the end of the server. The token is a secret and lives in memory only. Any thread
+         * @brief Admits a new token for a client named `<prefix>-<n>` (`n` counts from 1 per server and is never reused) until RevokeClient(), an eviction
+         * by one issue more than kMaxIssuedClients or the end of the server. The token is a secret and lives in memory only. Any thread
          */
         [[nodiscard]] IssuedClient IssueClient(StringView prefix, McpClientLifetime lifetime = McpClientLifetime::OutlivesEditor);
 

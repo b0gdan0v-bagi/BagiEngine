@@ -16,6 +16,7 @@ namespace BECore {
         // the internal storage first and in the assets only when that fails (external/SDL/src/io/SDL_iostream.c), so a copy named like
         // the source would be read as the source and no update of the APK would ever be unpacked
         static constexpr StringView kUnpackedFolder = "bagi-unpacked";
+        static constexpr StringView kEditLayerFolder = "bagi-edits";  // in the app's storage: what the editor on a phone saves
     };
 
     /// The index of a bundle: the first line is the stamp of its content (a new build of other content has another), every further line
@@ -32,8 +33,8 @@ namespace BECore {
     /// Copies the bundle in @p source into @p destination, unless the index there is the same as the source's: the first start of a
     /// build unpacks, the next ones read the copy. An older copy is removed first, and the index is written last, so an unpack cut
     /// short by the system is done again at the next start. @p source is read through `File`: on Android a relative path is an asset
-    /// only while the app's storage holds no such path (see `BundleLayout::kUnpackedFolder`). A @p destination that is @p source is an
-    /// error: the old copy is removed first, and it must never be the source
+    /// only while the app's storage holds no such path (see `BundleLayout::kUnpackedFolder`). A @p destination spelled as @p source is an
+    /// error: there is no copy to make, and the equal indexes would pass for one
     [[nodiscard]] std::expected<void, String> UnpackBundle(const Path& source, const Path& destination);
 
     /// Where the bundle is unpacked in @p storage: never the folder the package's bundle has (`BundleLayout::kFolder`)

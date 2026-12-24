@@ -30,12 +30,6 @@ namespace BECore {
             return (code >= 1000 && code <= 1003) || (code >= 1007 && code <= 1014) || (code >= 3000 && code <= 4999);
         }
 
-        void AppendBigEndian(Vector<uint8_t>& out, uint64_t value, size_t byteCount) {
-            for (size_t i = 0; i < byteCount; ++i) {
-                out.push_back(static_cast<uint8_t>(value >> (8 * (byteCount - 1 - i))));
-            }
-        }
-
         /// Writes the low @p byteCount bytes of @p value, most significant first; returns @p byteCount
         size_t WriteBigEndian(uint8_t* target, uint64_t value, size_t byteCount) {
             for (size_t i = 0; i < byteCount; ++i) {
@@ -105,8 +99,8 @@ namespace BECore {
     }
 
     Vector<uint8_t> EncodeClosePayload(uint16_t code, StringView reason) {
-        Vector<uint8_t> payload;
-        AppendBigEndian(payload, code, kCloseCodeSize);
+        Vector<uint8_t> payload(kCloseCodeSize);
+        WriteBigEndian(payload.data(), code, kCloseCodeSize);
         const size_t reasonSize = std::min(reason.size(), kMaxControlPayload - kCloseCodeSize);
         payload.insert(payload.end(), reinterpret_cast<const uint8_t*>(reason.data()), reinterpret_cast<const uint8_t*>(reason.data()) + reasonSize);
         return payload;

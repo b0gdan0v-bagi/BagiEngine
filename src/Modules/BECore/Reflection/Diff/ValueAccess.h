@@ -237,7 +237,7 @@ namespace BECore {
         template <typename T>
         struct VariantThunks {
             static void* Held(void* value) {
-                return std::visit([](auto& active) -> void* { return std::addressof(active); }, *static_cast<T*>(value));  //-NoStd: the visit of a Variant, which has no alias
+                return std::visit([](auto& active) -> void* { return std::addressof(active); }, *static_cast<T*>(value));
             }
 
             static size_t ActivePart(const void* value) {

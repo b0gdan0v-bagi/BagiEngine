@@ -15,6 +15,8 @@ namespace BECore {
         constexpr uint32_t kSiteShift = std::countr_zero(alignof(ProfileSite));
         constexpr uint64_t kKeyHashMultiplier = 0x9E3779B97F4A7C15ull;  // 2^64 / golden ratio: keys differ in a few low bits
         constexpr uint32_t kKeyHashShift = 40;                          // the top 24 bits of the product pick the first slot
+        // A path with no node walks the run of taken slots at every Enter, which in a full table is the whole table: give up after this many
+        constexpr uint32_t kProbeLimit = 64;
 
         /// 0 for an address too high to pack
         uint64_t MakeKey(uint32_t parent, const ProfileSite& site) {
@@ -76,7 +78,7 @@ namespace BECore {
     uint32_t AllocZoneTree::FindOrClaim(uint64_t key) {
         constexpr uint32_t kSlots = kNodes - 1;  // every node but the root
         const uint64_t hash = (key * kKeyHashMultiplier) >> kKeyHashShift;
-        for (uint32_t probe = 0; probe < kSlots; ++probe) {
+        for (uint32_t probe = 0; probe < kProbeLimit; ++probe) {
             const uint32_t node = 1 + static_cast<uint32_t>((hash + probe) % kSlots);
             std::atomic<uint64_t>& slot = _nodes[node].key;
             uint64_t current = slot.load(std::memory_order_acquire);

@@ -1,5 +1,6 @@
 #include "UIPreviewOverlay.h"
 
+#include <BECore/UI/UIElementDrag.h>
 #include <BECore/UI/UILayout.h>
 #include <BECore/UI/UILayoutValidator.h>
 
@@ -36,19 +37,6 @@ namespace BECore {
             for (const auto& child : element.children) {
                 CollectElementMarks(*child, resolved, depth + 1, marks);
             }
-        }
-
-        // The parent of @p target under @p node, or null when it is not there
-        const UIElement* FindParent(const UIElement& node, const UIElement& target) {
-            for (const auto& child : node.children) {
-                if (child.Get() == &target) {
-                    return &node;
-                }
-                if (const UIElement* found = FindParent(*child, target)) {
-                    return found;
-                }
-            }
-            return nullptr;
         }
 
     }  // namespace
@@ -114,13 +102,12 @@ namespace BECore {
         if (!canvas.HasLayout() || !canvas.root || !element.active.visible) {
             return {};
         }
-        const UIElement* parent = FindParent(*canvas.root, element);
+        const UIElement* parent = canvas.root->FindParentOf(element);
         if (!parent || parent->layout == UILayoutKind::Stack || parent->HasPopupChildren()) {
             return {};
         }
         const UICanvasResolved& resolved = canvas.GetResolved();
-        const Rect* region = canvas.regions.Find(element.active.rect.region);
-        const Rect& box = region ? *region : parent == canvas.root.Get() && element.ignoreSafeArea ? resolved.bounds : parent->rect;
+        const Rect box = UIElementDrag::BoxOf(canvas, *parent, element, element.active.rect.region);
         const UIEffectiveAnchors anchors = UILayout::EffectiveAnchors(element.active.rect);
 
         const Rect anchorRect = {box.x + anchors.min.x * box.w, box.y + anchors.min.y * box.h, (anchors.max.x - anchors.min.x) * box.w, (anchors.max.y - anchors.min.y) * box.h};

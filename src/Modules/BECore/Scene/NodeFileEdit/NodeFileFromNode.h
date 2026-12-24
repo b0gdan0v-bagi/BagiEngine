@@ -22,6 +22,9 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, String> CheckNodeForFile(const Scene& scene, const SceneNode& node);
 
+    /// Why a text that IsValidNodeRef refuses is no reference of a node file, for a person
+    [[nodiscard]] String NotANodeRefText(StringView ref);
+
     /**
      * @brief The reference of a new node file: a valid one (`IsValidNodeRef`) whose `.xml` and `.bin` exist in no layer of `config`
      *

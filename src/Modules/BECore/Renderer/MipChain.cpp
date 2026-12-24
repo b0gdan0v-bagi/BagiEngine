@@ -18,7 +18,8 @@ namespace BECore {
         constexpr uint32_t kMaxTaps = 3;
         // A ratio of exactly a power of two comes out of texture coordinates a rounding error below it
         constexpr float kLevelSlack = 1.0001f;
-        constexpr float kHalfSize = 2.0f;
+        // The texels per pixel level 1 starts at
+        constexpr float kFirstLevelRatio = 2.0f;
         // The squares of ChooseTriangleLevel() are a few ulps off the ratio they stand for; a triangle this much (in the squares) under the
         // edge of level 1 is on level 0 whichever way the float rounding goes
         constexpr float kSquareMargin = 1.001f;
@@ -186,6 +187,7 @@ namespace BECore {
     }  // namespace
 
     uint32_t MipChain::CountLevels(uint32_t width, uint32_t height, TextureMips mips) {
+        static_assert(std::numeric_limits<uint32_t>::digits <= kMaxLevels, "the bit width of a side is the most levels a chain has");
         const auto sizeLevels = static_cast<uint32_t>(std::bit_width(std::max(width, height)));
         return std::max(std::min(sizeLevels, mips.GetMaxLevels()), 1u);
     }
@@ -201,7 +203,7 @@ namespace BECore {
     uint32_t MipChain::ChooseLevel(float texelsPerPixel, uint32_t levelCount) {
         const float ratio = texelsPerPixel * kLevelSlack;
         // Written so a NaN stays on level 0
-        if (levelCount <= 1 || !(ratio >= kHalfSize)) {
+        if (levelCount <= 1 || !(ratio >= kFirstLevelRatio)) {
             return 0;
         }
         return std::min(static_cast<uint32_t>(std::ilogb(ratio)), levelCount - 1);
@@ -223,8 +225,8 @@ namespace BECore {
         }
         const TexelRates rates = MakeTexelRates(a, b, c, textureWidth, textureHeight);
         const float largest = std::max(rates.alongXu * rates.alongXu + rates.alongXv * rates.alongXv, rates.alongYu * rates.alongYu + rates.alongYv * rates.alongYv);
-        // ChooseLevel() stays on level 0 below a ratio of kHalfSize / kLevelSlack, the ratio being the root of `largest` over the determinant
-        if (largest * (kLevelSlack * kLevelSlack * kSquareMargin) < kHalfSize * kHalfSize * rates.determinant * rates.determinant) {
+        // ChooseLevel() stays on level 0 below a ratio of kFirstLevelRatio / kLevelSlack, the ratio being the root of `largest` over the determinant
+        if (largest * (kLevelSlack * kLevelSlack * kSquareMargin) < kFirstLevelRatio * kFirstLevelRatio * rates.determinant * rates.determinant) {
             return 0;
         }
         return ChooseLevel(TexelsPerPixel(a, b, c, textureWidth, textureHeight), levelCount);

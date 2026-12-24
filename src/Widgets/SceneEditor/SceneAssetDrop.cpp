@@ -8,13 +8,13 @@
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Text/TextComponent.h>
 
 namespace BECore {
 
     namespace {
 
-        constexpr StringView kNodeFileExtension = ".xml";
         // The box of the text a dropped font makes, in scene units: room for a file name at the default font size
         constexpr float kTextBoxWidth = 240.0f;
         constexpr float kTextBoxHeight = 40.0f;

@@ -77,8 +77,8 @@ namespace BECore {
         bool IsLoaded() const;
 
     private:
-        /// The load of both Load functions that parse
-        bool Parse(StringView text, pugi::xml_encoding encoding);
+        /// What both Load functions that parse keep of the @p result of their parse; the lines of the text are assigned before it
+        bool FinishLoad(const pugi::xml_parse_result& result, bool startsWithByteOrderMark);
 
         pugi::xml_document _doc;
         XmlLineIndex _lines;

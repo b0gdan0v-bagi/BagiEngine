@@ -24,6 +24,11 @@ namespace BECore {
         float scale = 1.0f;
 
         [[nodiscard]] bool operator==(const UIBoxLook& other) const;
+
+        /// The layers of the box; @ref scale is not one of them
+        [[nodiscard]] UIBoxPaint MakePaint() const {
+            return {corners, shadow, glow, fill, {gradientDirection, gradientEnd}, borderWidth, borderColor, highlight};
+        }
     };
 
     /// The look and the pixel size of the axes that are not stretched (0 for a stretched one)

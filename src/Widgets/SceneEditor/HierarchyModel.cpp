@@ -4,6 +4,7 @@
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/ClassMeta.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <Widgets/EditorLayout/IconTable.h>
@@ -15,28 +16,8 @@ namespace BECore::HierarchyModel {
         constexpr float kDropBeforeLimit = 0.25f;
         constexpr float kDropAfterLimit = 0.75f;
 
-        char LowerAscii(char c) {
-            return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-        }
-
         bool IsSpace(char c) {
             return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
-        }
-
-        bool ContainsIgnoreCase(StringView text, StringView part) {
-            if (part.size() > text.size()) {
-                return false;
-            }
-            for (size_t start = 0; start + part.size() <= text.size(); ++start) {
-                size_t i = 0;
-                while (i < part.size() && LowerAscii(text[start + i]) == LowerAscii(part[i])) {
-                    ++i;
-                }
-                if (i == part.size()) {
-                    return true;
-                }
-            }
-            return false;
         }
 
         size_t IndexAmongSiblings(const SceneNode& node) {
@@ -171,7 +152,7 @@ namespace BECore::HierarchyModel {
     }
 
     bool NodeMatchesFilter(const IHierarchySource& source, HierarchyRow row, StringView query, StringView componentType) {
-        if (!query.empty() && !ContainsIgnoreCase(source.GetName(row), query)) {
+        if (!query.empty() && !AsciiText::ContainsIgnoreCase(source.GetName(row), query)) {
             return false;
         }
         return componentType.empty() || source.HasComponent(row, componentType);

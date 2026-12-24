@@ -86,6 +86,11 @@ namespace BECore {
             return std::isfinite(value) ? value - std::floor(value) : 0.0f;
         }
 
+        /// The colour of @p series at @p position in the list: its own, else the palette's
+        Color SeriesColor(const UIChartSeries& series, size_t position) {
+            return series.color.a > 0 ? Color(series.color) : UIChartComponent::GetPaletteColor(position);
+        }
+
         double Notches(float turn) {
             return std::isfinite(turn) ? std::clamp(static_cast<double>(turn), -kMaxNotches, kMaxNotches) : 0.0;
         }
@@ -115,8 +120,7 @@ namespace BECore {
     UIChartComponent::Ranges UIChartComponent::ResolveAutomatic() const {
         const UIChartData& data = CoreManager::GetUIChartData();
         UIChartMath::Extent extent;
-        const size_t count = std::min(series.size(), kMaxShownSeries);
-        for (size_t i = 0; i < count; ++i) {
+        for (size_t i = 0; i < ShownSeries(); ++i) {
             extent.Add(data.Read(series[i].data));
         }
         if (const UIChartGrid shown = ReadHeatmap(); shown.columns > 0) {
@@ -321,8 +325,7 @@ namespace BECore {
             },
             [this](size_t index, const UIChartPoint& found) {
                 const UIChartSeries& entry = series[index];
-                const Color color = entry.color.a > 0 ? Color(entry.color) : GetPaletteColor(index);
-                _readout.Add(found, StringView(_labels[kFirstLegendLabel + index]->shown), color, LineWidth(entry.width) * kMarkWidths);
+                _readout.Add(found, StringView(_labels[kFirstLegendLabel + index]->shown), SeriesColor(entry, index), LineWidth(entry.width) * kMarkWidths);
             }));
         _readout.Place(frame.area, _lineHeight, frame.fontSize, frame.pixelsPerUnit);
     }
@@ -458,8 +461,7 @@ namespace BECore {
                 break;
             }
             const float top = area.y + static_cast<float>(row) * line;
-            const Color color = series[i].color.a > 0 ? Color(series[i].color) : GetPaletteColor(i);
-            _swatches.push_back({{x, top + (line - swatch) * 0.5f, swatch, swatch}, color});
+            _swatches.push_back({{x, top + (line - swatch) * 0.5f, swatch, swatch}, SeriesColor(series[i], i)});
             label.area = {x + lead, top, width, line};
             x += lead + width + line * kEntryGap;
             rows = row + 1;
@@ -724,7 +726,7 @@ namespace BECore {
             if (width == 0.0f || points.empty()) {
                 continue;
             }
-            const Color color = entry.color.a > 0 ? Color(entry.color) : GetPaletteColor(i);
+            const Color color = SeriesColor(entry, i);
             if (DrawsLine(entry.mode)) {
                 UIChartMath::ReduceLine(points, _mapping, pixelsPerUnit, _corners);
                 UIChartMath::ClipLine(_corners, plot, _segments);

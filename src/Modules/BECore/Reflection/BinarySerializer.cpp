@@ -113,7 +113,7 @@ namespace BECore {
         BinaryFormat::Store<uint32_t>(out + poolOffset + sizeof(uint32_t), static_cast<uint32_t>(_poolBytes));
         BinaryFormat::Store<uint32_t>(out + poolOffset + 2 * sizeof(uint32_t), Details::PoolHashFunctionId());
         BinaryFormat::Store<uint32_t>(out + poolOffset + 3 * sizeof(uint32_t), 0);
-        BinaryFormat::Store<uint64_t>(out + poolOffset + 4 * sizeof(uint32_t), BinaryFormat::PoolSectionChecksum(out + poolEntriesOffset, _poolBytes));
+        BinaryFormat::Store<uint64_t>(out + poolOffset + BinaryFormat::PoolSectionChecksumOffset, BinaryFormat::PoolSectionChecksum(out + poolEntriesOffset, _poolBytes));
 
         if (!_buffer.empty()) {
             std::memcpy(out + entriesOffset, _buffer.data(), _buffer.size());

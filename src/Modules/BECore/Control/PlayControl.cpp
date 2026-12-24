@@ -10,12 +10,11 @@
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
+#include <BECore/Widgets/EditorDocuments.h>
 
 namespace BECore {
 
     namespace {
-
-        constexpr StringView kNotEditor = "not_editor";
 
         /// What the handlers of one registration share
         struct PlaySource : RefCounted {
@@ -31,7 +30,7 @@ namespace BECore {
             if (source.runMode() == RunMode::Editor) {
                 return false;
             }
-            call.Fail(kNotEditor, "the app can be played and stopped only in the Editor run mode");
+            call.Fail(EditorControlErrors::kNotEditor, "the app can be played and stopped only in the Editor run mode");
             return true;
         }
 

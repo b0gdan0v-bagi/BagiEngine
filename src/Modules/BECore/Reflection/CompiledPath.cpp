@@ -115,7 +115,7 @@ namespace BECore {
             if (!object || path.root == nullptr) {
                 return Refuse(PropertyErrorCode::not_found, text(), "there is no object");
             }
-            const TypedRef base = object.type->Hash() == path.root->Hash() ? object : object.Base(*path.root, registry);
+            const TypedRef base = CompiledBaseOf(path, object, registry);
             if (!base) {
                 return Refuse(PropertyErrorCode::type_mismatch, text(), Format("the object is a '{}', the path was compiled for '{}'", object.type->Name(), path.root->Name()));
             }
@@ -219,6 +219,13 @@ namespace BECore {
             return Refuse(PropertyErrorCode::not_found, path, Format("the type '{}' of the object is not registered", compiled->type->ObjectName()));
         }
         return ResolvedObject{TypedRef{static_cast<char*>(root.object) + compiled->offset, type, root.isConst}, compiled->readOnly, compiled->hidden};
+    }
+
+    TypedRef CompiledBaseOf(const CompiledPath& path, TypedRef object, const TypeRegistry& registry) {
+        if (!object || path.root == nullptr) {
+            return {};
+        }
+        return object.type->Hash() == path.root->Hash() ? object : object.Base(*path.root, registry);
     }
 
     std::expected<PropertyValue, PropertyError> ReadCompiled(const CompiledPath& path, TypedRef object, const TypeRegistry& registry) {

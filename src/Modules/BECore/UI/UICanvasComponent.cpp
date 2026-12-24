@@ -16,6 +16,7 @@
 #include <BECore/UI/UITextComponent.h>
 #include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITransitionComponent.h>
+#include <BECore/UI/UITransitionDraw.h>
 #include <BECore/UI/UITreeView.h>
 #include <BECore/UI/UIWindows.h>
 #include <EASTL/algorithm.h>
@@ -54,32 +55,6 @@ namespace BECore {
                 found |= SetElementVisibleIn(*child, elementName, visible);
             }
             return found;
-        }
-
-        /// What a transition does to what is drawn inside the scope: the view transform composed with the scale and the slide about @p pivot, and the opacity multiplied by the progress. Puts both
-        /// back
-        class ScopedTransitionDraw {
-        public:
-            ScopedTransitionDraw(IRenderer& renderer, const UITransition::Evaluated& evaluated, Vec2 pivot) : _renderer(renderer), _view(renderer.GetViewTransform()), _opacity(renderer.GetOpacity()) {
-                _renderer.SetViewTransform(UITransition::Compose(_view, pivot, evaluated));
-                _renderer.SetOpacity(_opacity * IRenderer::ClampOpacity(evaluated.opacity));
-            }
-            ~ScopedTransitionDraw() {
-                _renderer.SetViewTransform(_view);
-                _renderer.SetOpacity(_opacity);
-            }
-
-            ScopedTransitionDraw(const ScopedTransitionDraw&) = delete;
-            ScopedTransitionDraw& operator=(const ScopedTransitionDraw&) = delete;
-
-        private:
-            IRenderer& _renderer;
-            ViewTransform _view;
-            float _opacity;
-        };
-
-        Vec2 CentreOf(const Rect& rect) {
-            return {rect.x + rect.w * 0.5f, rect.y + rect.h * 0.5f};
         }
 
     }  // namespace

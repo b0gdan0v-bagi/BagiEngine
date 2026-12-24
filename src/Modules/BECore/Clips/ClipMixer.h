@@ -130,6 +130,9 @@ namespace BECore {
         ClipMixer& operator=(const ClipMixer&) = delete;
         ~ClipMixer();
 
+        /// Whether a layer takes @p weight: a finite number in 0..1
+        [[nodiscard]] static bool IsValidWeight(float weight);
+
         /**
          * @brief Plays @p clip below @p root as a layer of weight @p weight
          *

@@ -659,7 +659,7 @@ namespace BECore {
         _lobby = {};
         _roomList = {};
         _hasView = false;
-        _view = "{}";
+        _view = kEmptyRoomDocument;
         _actions = "[]";
         _viewVersion = 0;
         _finished = false;
