@@ -1,4 +1,4 @@
-# LuauHost: hot reload, profiling, node values and the app calls
+# LuauHost: declared fields, script events, hot reload, profiling, node values and the app calls
 
 The rest of the module is in `../../CLAUDE.md`, whose section names the text below refers to.
 
@@ -39,6 +39,24 @@ return Patrol                                          -- or `return { fields = 
 
 Tests: `tests/BECore/ScriptDeclarationsTest.cpp`, `ScriptFieldComponentTest.cpp` (edit time), `ScriptFieldRunTest.cpp`.
 
+## Script events
+
+The scripts of one scene talk by name, apart from `self:on` and the engine's events (`ScriptMessages`, `LuauMessageCalls.cpp`):
+
+```lua
+function Score:start() self:listen("scored", self.onScored) end
+function Score:onScored(points) end                  -- `self`, then what was sent
+function Coin:update(dt) self:emit("scored", 5) end
+```
+
+- **`emit` is synchronous and starts nobody:** each listener of the name, the sender's own too, runs in the order of the `listen` calls before it returns; none is no error. A script not started yet hears nothing, so an event sent from `start` reaches only those started before.
+- What is sent is passed as it is, a table by reference (one VM per scene). The name is a text of 1 to `kMaxScriptEventNameBytes` bytes and is never interned.
+- A listener is called as a handler of `self:on` is (`../../CLAUDE.md`, "Events"), else the event is lost for it. Its subscriptions end with the instance and count with those of `self:on`.
+- A listener added during a delivery waits for the next `emit`; one whose instance ended meanwhile is skipped.
+- An error of a listener is one of its instance, not of the sender, and names both scripts and nodes. A tripped limit is sticky, so it ends the delivery and reaches the sender too. Listeners that answer each other without end run out of stack.
+
+Tests: `tests/BECore/ScriptMessageTest.cpp`.
+
 ## Hot reload
 
 The file of a script is watched while a component that started it, or failed to, holds it (`FileWatcher`, so not on the web nor where watching is off). `script_reload` (`{path?}`) reads the files again in every build: it answers `{scripts: [{path, swapped, error?}]}`. A file a `ScriptComponent` of a loaded scene names but no class holds yet (nothing runs while a scene is edited) gets a row too, with the syntax or read error `content_validate` gives and `swapped` false. `unknown_script` is a path no component names. A read acts only on a changed text.
@@ -53,7 +71,7 @@ The file of a script is watched while a component that started it, or failed to,
 
 `ScriptProfiler` says what of the scripts is hot, over every VM of the process. Off at start; `script_profile` switches it on, in every build, `ENGINE_PROFILER` or not.
 
-- **Hooks:** each `start`, `update`, `fixedUpdate`, `stop`, `save`, `restore` and event handler is counted per script file (a handler's row is named after the event's type): calls, total, longest. A time holds all the call did, a hook it caused included.
+- **Hooks:** each `start`, `update`, `fixedUpdate`, `stop`, `save`, `restore` and event handler is counted per script file (a handler's row is named after the event's type, all the listeners of script events share the row `listen`): calls, total, longest. A time holds all the call did, a hook it caused included.
 - **Functions:** no sampling thread (the web has none). The VM's interrupt, always installed for the budgets, at each safepoint (call, return, loop back edge) charges the time since the last one to the script function on top, so a function's time is its own and an engine call it made is part of it. Engine time between hooks is charged to nothing.
 - **Zones:** with `BE_PROFILER` each call of a hook is a zone `assets/scripts/x.luau:update`, whether `script_profile` is on or not (`Profiler/CLAUDE.md`).
 - **Cost:** off, a hook and a safepoint each pay a check of the flag. On, every safepoint reads the clock and looks the function up, which inflates tight loops: compare the times with each other, not with a run that had profiling off.

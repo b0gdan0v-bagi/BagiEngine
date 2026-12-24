@@ -25,7 +25,7 @@ namespace BECore {
         constexpr size_t kBytesPerKilobyte = 1024;
 
         /// The stack slots an entry of the VM pushes: the handler, the function, its arguments (an instance with every built-in method) and results
-        constexpr int kEntrySlots = 20;
+        constexpr int kEntrySlots = 32;
 
         // The functions below are plain `lua_CFunction`s with no C++ object that a longjmp could skip (CLAUDE.md)
 
@@ -367,6 +367,24 @@ namespace BECore {
         lua_getref(thread, function._id);
         lua_getref(thread, self._id);
         return Finish(*frame, Protected(*frame, 3, 0, LuauAllowance::Frame));
+    }
+
+    std::expected<void, String> LuauVm::CallWithArguments(const LuauRef& function, const LuauRef& self, LuauArguments arguments) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_State* thread = frame->thread;
+        if (lua_checkstack(thread, arguments.count + kEntrySlots) == 0) {
+            return std::unexpected(String("the script stack is full"));
+        }
+        lua_getref(thread, function._id);
+        lua_getref(thread, self._id);
+        // Places of the frame the thread is in, which what is pushed above does not move
+        for (int i = 0; i < arguments.count; ++i) {
+            lua_pushvalue(thread, arguments.first + i);
+        }
+        return Finish(*frame, Protected(*frame, arguments.count + 1, 0, LuauAllowance::Frame));
     }
 
     std::expected<LuauRef, String> LuauVm::CallForValue(const LuauRef& object, StringView method, LuauAllowance allowance) {

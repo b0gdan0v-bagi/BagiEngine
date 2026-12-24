@@ -1,0 +1,50 @@
+// The methods of an instance by which the scripts of one scene talk to each other
+
+#include <LuauHost/LuauBinding.h>
+#include <LuauHost/LuauCall.h>
+#include <LuauHost/LuauVm.h>
+#include <LuauHost/ScriptMessages.h>
+#include <lua.h>
+#include <lualib.h>
+
+namespace BECore {
+
+    namespace {
+
+        using LuauCall::PushError;
+        using LuauCall::ToText;
+
+        bool IsEventName(const Optional<StringView>& name) {
+            return name && !name->empty() && name->size() <= kMaxScriptEventNameBytes;
+        }
+
+    }  // namespace
+
+    int LuauBinding::Listen(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 2);
+        if (!lua_istable(state, 1) || !IsEventName(name) || !lua_isfunction(state, 3)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, Format("self:listen takes the name of an event, a text of 1 to {} bytes, then a function", kMaxScriptEventNameBytes));
+        }
+        const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
+        LuauRef handler(lua_mainthread(state), lua_ref(state, 3));
+        if (const auto listening = _instances->Listen(instance, *name, std::move(handler)); !listening) {
+            return PushError(state, kRaise, listening.error().code, listening.error().message);
+        }
+        return 0;
+    }
+
+    int LuauBinding::Emit(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 2);
+        if (!lua_istable(state, 1) || !IsEventName(name)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, Format("self:emit takes the name of an event, a text of 1 to {} bytes, then what to send", kMaxScriptEventNameBytes));
+        }
+        const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
+        constexpr int kFirstSent = 3;
+        const LuauArguments arguments{kFirstSent, lua_gettop(state) - kFirstSent + 1};
+        if (const auto emitted = _instances->Emit(instance, *name, arguments); !emitted) {
+            return PushError(state, kRaise, emitted.error().code, emitted.error().message);
+        }
+        return 0;
+    }
+
+}  // namespace BECore

@@ -271,21 +271,24 @@ namespace BECore {
         if (_instances == nullptr) {
             return 0;
         }
-        const auto push = [state, id](const char* name, lua_CFunction function) {
+        int pushed = 0;
+        const auto push = [state, id, &pushed](const char* name, lua_CFunction function) {
             lua_pushstring(state, name);
             lua_pushnumber(state, id);
             lua_pushcclosure(state, function, name, 1);
+            pushed += 2;
         };
         push("component", &Shell<&LuauBinding::Component>);
         push("find", &Shell<&LuauBinding::Find>);
         push("on", &Shell<&LuauBinding::On>);
-        if (_instances->GetNodeHost() == nullptr) {
-            return 6;
+        push("listen", &Shell<&LuauBinding::Listen>);
+        push("emit", &Shell<&LuauBinding::Emit>);
+        if (_instances->GetNodeHost() != nullptr) {
+            push("node", &Shell<&LuauBinding::SelfNode>);
+            push("spawn", &Shell<&LuauBinding::Spawn>);
+            push("clone", &Shell<&LuauBinding::Clone>);
         }
-        push("node", &Shell<&LuauBinding::SelfNode>);
-        push("spawn", &Shell<&LuauBinding::Spawn>);
-        push("clone", &Shell<&LuauBinding::Clone>);
-        return 12;
+        return pushed;
     }
 
     int LuauBinding::Component(lua_State* state) {

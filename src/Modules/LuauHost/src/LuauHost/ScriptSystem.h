@@ -10,6 +10,7 @@
 #include <Events/EventsByName.h>
 #include <LuauHost/LuauRef.h>
 #include <LuauHost/LuauVm.h>
+#include <LuauHost/ScriptMessages.h>
 #include <LuauHost/ScriptNodes.h>
 #include <LuauHost/ScriptProfiler.h>
 #include <LuauHost/ScriptSpawner.h>
@@ -75,6 +76,8 @@ namespace BECore {
         [[nodiscard]] ScriptHookProfile& ProfileOf(ScriptHook hook);
         /// Of the handlers of this file for the events of the type @p event
         [[nodiscard]] ScriptHookProfile& ProfileOf(const TypeInfo& event);
+        /// Of what another script hands over to one of this file
+        [[nodiscard]] ScriptHookProfile& ProfileOf(ScriptMessageRow row);
 
         /// @p user is told of each read that changed the code or the read error
         void AddUser(ScriptComponent& user);
@@ -94,6 +97,7 @@ namespace BECore {
         /// Null until first asked for
         Array<ScriptHookProfile*, EnumUtils<ScriptHook>::Count()> _hookProfiles{};
         HashMap<const TypeInfo*, ScriptHookProfile*> _eventProfiles;
+        Array<ScriptHookProfile*, EnumUtils<ScriptMessageRow>::Count()> _messageProfiles{};
         Vector<ScriptComponent*> _users;
         /// Last, so ended first: its callback reads the file into the members above
         FileWatchHandle _watch;
@@ -117,6 +121,9 @@ namespace BECore {
         /// Calls a handler of `self:on` with the instance and the fields of the event
         [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const EventView& event);
 
+        /// Calls a listener of `self:listen` with the instance and what was sent
+        [[nodiscard]] std::expected<void, String> CallListener(const LuauRef& function, LuauArguments arguments);
+
         /// Whether the frame has no script budget left, so that no hook or handler is to be called; see `ScriptRuntime`
         [[nodiscard]] bool IsFrameSpent();
         /// Whether the last call of the VM went over its memory cap
@@ -127,6 +134,8 @@ namespace BECore {
 
         /// `self:on`: `stale_handle` once the instance is closed, `limit_exceeded` past what an instance holds
         [[nodiscard]] std::expected<void, ScriptError> Subscribe(Optional<ScriptHandle> object, StringView event, LuauRef handler);
+        /// `self:listen`, under the same limit as `self:on`
+        [[nodiscard]] std::expected<void, ScriptError> Listen(StringView name, LuauRef handler);
         /// Ends the subscriptions for good: no event reaches the instance any more. From a handler too
         void Close();
 
@@ -145,6 +154,8 @@ namespace BECore {
     private:
         friend class ScriptRuntime;
 
+        [[nodiscard]] std::expected<void, ScriptError> CheckMaySubscribe() const;
+
         // First, so destroyed last: the references below are released into its VM
         IntrusivePtr<ScriptRuntime> _runtime;
         IntrusivePtr<ScriptClass> _class;
@@ -152,6 +163,8 @@ namespace BECore {
         ScriptComponent& _owner;
         uint32_t _id = 0;
         bool _closed = false;
+        /// Held by the messages of the runtime too, until Close()
+        Vector<IntrusivePtr<ScriptListener>> _listening;
         /// Last, so ended first: its handlers call into the members above
         EventSubscriptions _events;
     };
@@ -194,6 +207,8 @@ namespace BECore {
 
         std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type) override;
         std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) override;
+        std::expected<void, ScriptError> Listen(uint32_t instance, StringView name, LuauRef handler) override;
+        std::expected<void, ScriptError> Emit(uint32_t instance, StringView name, LuauArguments arguments) override;
 
         ILuauNodeHost* GetNodeHost() override {
             return this;
@@ -238,6 +253,7 @@ namespace BECore {
 
         ScriptHost _host;
         LuauVm _vm;
+        ScriptMessages _messages;
         /// The classes alive, by path
         HashMap<String, ScriptClass*> _classes;
         /// The instances alive, by the number their built-in methods give

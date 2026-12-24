@@ -1,12 +1,14 @@
 #include "ScriptComponent.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Reflection/MethodCall.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Events/SceneEvents.h>
 #include <Generated/ScriptComponent.gen.hpp>
 #include <LuauHost/LuauVm.h>
+#include <LuauHost/ScriptMessages.h>
 #include <LuauHost/ScriptSystem.h>
 
 namespace BECore {
@@ -91,8 +93,12 @@ namespace BECore {
         Tick(ScriptHook::fixedUpdate, &ScriptInstance::hasFixedUpdate, event.deltaTime);
     }
 
+    bool ScriptComponent::CanHear(ScriptInstance& instance) const {
+        return IsEnabled() && IsSceneActive() && !GetNode().IsPendingRemoval() && !instance.IsFrameSpent();
+    }
+
     void ScriptComponent::Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event) {
-        if (!IsEnabled() || !IsSceneActive() || GetNode().IsPendingRemoval() || instance.IsFrameSpent()) {
+        if (!CanHear(instance)) {
             return;
         }
         // The handler may remove this component or change its script: both live until it returns
@@ -100,6 +106,18 @@ namespace BECore {
         const IntrusivePtr<ScriptInstance> held(&instance);
         if (const auto called = instance.CallWithEvent(function, event); !called) {
             Fail(&instance, instance.GetPath(), called.error());
+        }
+    }
+
+    void ScriptComponent::Hear(ScriptInstance& instance, const LuauRef& function, const ScriptMessage& message) {
+        if (!CanHear(instance)) {
+            return;
+        }
+        // The listener may remove this component or change its script: both live until it returns
+        const IntrusivePtr<ScriptComponent> keep(this);
+        const IntrusivePtr<ScriptInstance> held(&instance);
+        if (const auto called = instance.CallListener(function, message.arguments); !called) {
+            Fail(&instance, instance.GetPath(), Format("event '{}' of script '{}' of node '{}': {}", ShownName(message.name), message.senderPath, message.senderNode.ToStringView(), called.error()));
         }
     }
 
@@ -171,7 +189,11 @@ namespace BECore {
         _applied.clear();
         WarnUnusedValues(path);
         ApplyFields();
-        if (_failed || !CallIfPresent(*instance, ScriptHook::start) || _instance != instance) {
+        if (_failed || !CallIfPresent(*instance, ScriptHook::start)) {
+            return;
+        }
+        // `start` may have failed the instance by a listener of its own
+        if (_failed || _instance != instance) {
             return;
         }
         if (state) {

@@ -103,6 +103,10 @@ namespace BECore {
         int Find(lua_State* state);
         /// `self:on(event, handler)` and `self:on(object, event, handler)`
         int On(lua_State* state);
+        /// `self:listen(name, handler)`
+        int Listen(lua_State* state);
+        /// `self:emit(name, ...)`
+        int Emit(lua_State* state);
         /// Pushes what the instance host answers, `nil` for none
         int PushComponent(lua_State* state, Optional<StringView> path, StringView type);
 

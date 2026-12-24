@@ -13,6 +13,7 @@ namespace BECore {
     class LuauRef;
     class ScriptClass;
     class ScriptInstance;
+    struct ScriptMessage;
 
     namespace SceneEvents {
         struct SceneUpdateEvent;
@@ -61,6 +62,9 @@ namespace BECore {
         /// An event reached a handler of @p instance: it runs while the component is enabled and its scene active
         void Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event);
 
+        /// The same for a script event and a listener of @p instance; its error names the sender
+        void Hear(ScriptInstance& instance, const LuauRef& function, const ScriptMessage& message);
+
     private:
         struct AppliedField {
             String name;
@@ -83,6 +87,8 @@ namespace BECore {
         void Start(const LuauRef& state);
         /// Drops the instance, with `stop` when it did not fail
         void StopScript();
+        /// Whether a handler of @p instance may be called now; what arrives otherwise is lost
+        [[nodiscard]] bool CanHear(ScriptInstance& instance) const;
         /// Replaces the instance by one of the new code, with what `save` and `restore` keep
         void Swap();
         /// What `save` of @p instance gave, when the new code can `restore` it; empty otherwise
