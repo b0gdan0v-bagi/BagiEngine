@@ -47,6 +47,7 @@ namespace BECore {
         AttachSchema();
         // An empty name is the inspector's, which does not say what it changed
         if (field.empty() ? _script == _startedPath : field != kScriptField) {
+            ApplyFields();
             return;
         }
         StopScript();
@@ -167,7 +168,10 @@ namespace BECore {
         }
         const IntrusivePtr<ScriptInstance> instance = std::move(*created);
         _instance = instance;
-        if (!CallIfPresent(*instance, ScriptHook::start) || _instance != instance) {
+        _applied.clear();
+        WarnUnusedValues(path);
+        ApplyFields();
+        if (_failed || !CallIfPresent(*instance, ScriptHook::start) || _instance != instance) {
             return;
         }
         if (state) {

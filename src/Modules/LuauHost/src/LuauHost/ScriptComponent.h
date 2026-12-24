@@ -62,8 +62,17 @@ namespace BECore {
         void Deliver(ScriptInstance& instance, const LuauRef& function, const EventView& event);
 
     private:
+        struct AppliedField {
+            String name;
+            ScriptFieldValue value;
+        };
+
         /// Gives `values` the declarations of `script`; nothing while they are those of that path already
         void AttachSchema();
+        /// Sets on the instance the declared fields whose value moved since it was last set, so that the others keep what the script gave them
+        void ApplyFields();
+        /// One warning with every stored value that no declared field reads
+        void WarnUnusedValues(StringView path) const;
         /// What `content_validate` says of the declarations and the stored values, against the text @p source of the script
         void ReportFieldProblems(StringView source, ComponentProblems& problems) const;
         void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
@@ -96,6 +105,8 @@ namespace BECore {
         String _startedPath;
         /// The path the schema of `values` was taken for
         String _schemaPath;
+        /// The fields the instance was given
+        Vector<AppliedField> _applied;
         String _runError;
         /// The version of `_class` that was started
         uint32_t _version = 0;

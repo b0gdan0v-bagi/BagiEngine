@@ -122,6 +122,9 @@ namespace BECore {
         /// Whether the last call of the VM went over its memory cap
         [[nodiscard]] bool RanOutOfMemory() const;
 
+        /// Makes @p value the member @p name of `self`; see `LuauVm::SetMember`
+        [[nodiscard]] std::expected<void, String> SetMember(StringView name, const ScriptValue& value);
+
         /// `self:on`: `stale_handle` once the instance is closed, `limit_exceeded` past what an instance holds
         [[nodiscard]] std::expected<void, ScriptError> Subscribe(Optional<ScriptHandle> object, StringView event, LuauRef handler);
         /// Ends the subscriptions for good: no event reaches the instance any more. From a handler too

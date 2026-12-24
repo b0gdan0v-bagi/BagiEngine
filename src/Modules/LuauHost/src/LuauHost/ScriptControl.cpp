@@ -22,6 +22,7 @@
 #include <EASTL/sort.h>
 #include <LuauHost/LuauVm.h>
 #include <LuauHost/ScriptComponent.h>
+#include <LuauHost/ScriptDeclarations.h>
 #include <LuauHost/ScriptGuide.h>
 #include <LuauHost/ScriptLog.h>
 #include <LuauHost/ScriptProfiler.h>
@@ -127,6 +128,7 @@ namespace BECore {
             }
             // `reloaded.unstarted` is complete, so these views stay put
             for (const UnstartedScript& script : reloaded.unstarted) {
+                ScriptDeclarations::GetInstance().Refresh(StringView(script.path));
                 reloaded.scripts.push_back({.path = script.path, .error = script.error});
             }
             eastl::sort(reloaded.scripts.begin(), reloaded.scripts.end(), [](const ReloadedScript& a, const ReloadedScript& b) { return a.path < b.path; });

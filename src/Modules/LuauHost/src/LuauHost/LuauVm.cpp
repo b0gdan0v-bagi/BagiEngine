@@ -5,6 +5,7 @@
 #include <LuauHost/LuauBinding.h>
 #include <LuauHost/LuauSandbox.h>
 #include <LuauHost/LuauTableWriter.h>
+#include <LuauHost/LuauValues.h>
 #include <LuauHost/ScriptProfiler.h>
 #include <cctype>
 #include <cstdlib>
@@ -286,6 +287,28 @@ namespace BECore {
             }
         }
         return instance;
+    }
+
+    std::expected<void, String> LuauVm::SetMember(const LuauRef& object, StringView name, const ScriptValue& value) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        lua_State* thread = frame->thread;
+        lua_getref(thread, object._id);
+        // Outside a protected call nothing may raise, and a raw write of a frozen table does
+        if (!lua_istable(thread, -1) || lua_getreadonly(thread, -1) != 0) {
+            lua_settop(thread, frame->top);
+            return std::unexpected(Format("field '{}' cannot be set: the instance is frozen", name));
+        }
+        lua_pushlstring(thread, name.data(), name.size());
+        if (const Optional<LeafRefusal> refusal = PushLuauValue(thread, value)) {
+            lua_settop(thread, frame->top);
+            return std::unexpected(refusal->reason);
+        }
+        lua_rawset(thread, -3);
+        lua_settop(thread, frame->top);
+        return {};
     }
 
     std::expected<bool, String> LuauVm::HasMethod(const LuauRef& object, StringView name) {

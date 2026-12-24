@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Scripting/IScriptHost.h>
+#include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
 #include <LuauHost/LuauLimits.h>
 #include <LuauHost/LuauRef.h>
@@ -80,6 +81,9 @@ namespace BECore {
          * `self:on(...)` and, with a node host, `self:node`, `self:spawn` and `self:clone` (CLAUDE.md), asked of the host under @p id; a member of the class wins over them.
          */
         [[nodiscard]] std::expected<LuauRef, String> NewInstance(const LuauRef& scriptClass, uint32_t id = 0);
+
+        /// Makes @p value the field `object[name]` of the table itself, past its metamethods; refused for a table a script froze
+        [[nodiscard]] std::expected<void, String> SetMember(const LuauRef& object, StringView name, const ScriptValue& value);
 
         /// Whether `object[name]` is a function, what the class inherits included; a script's `__index` may run
         [[nodiscard]] std::expected<bool, String> HasMethod(const LuauRef& object, StringView name);

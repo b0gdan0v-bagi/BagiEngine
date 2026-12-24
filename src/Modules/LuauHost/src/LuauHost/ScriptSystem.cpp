@@ -15,6 +15,7 @@
 #include <BECore/Scene/SceneNodePath.h>
 #include <LuauHost/LuauLimits.h>
 #include <LuauHost/ScriptComponent.h>
+#include <LuauHost/ScriptDeclarations.h>
 
 namespace BECore {
 
@@ -157,6 +158,10 @@ namespace BECore {
         _runtime->_instances.erase(_id);
     }
 
+    std::expected<void, String> ScriptInstance::SetMember(StringView name, const ScriptValue& value) {
+        return _runtime->GetVm().SetMember(_self, name, value);
+    }
+
     std::expected<bool, String> ScriptInstance::HasMethod(ScriptHook hook) {
         return _runtime->GetVm().HasMethod(_self, EnumUtils<ScriptHook>::ToString(hook));
     }
@@ -285,6 +290,8 @@ namespace BECore {
     }
 
     ScriptReadResult ScriptRuntime::Read(ScriptClass& scriptClass) {
+        // The instances made of what is read here take the declarations of the same text, watched or not
+        ScriptDeclarations::GetInstance().Refresh(StringView(scriptClass._path));
         ScriptReadResult result = ScriptReadResult::Unchanged;
         String error;
         if (auto source = ReadScriptSource(scriptClass._path); !source) {

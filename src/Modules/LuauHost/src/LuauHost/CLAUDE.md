@@ -29,7 +29,14 @@ return Patrol                                          -- or `return { fields = 
 - **`declared`** lists every field with what it holds (`{name, type, value, set}`), for a client that asks what it can set. **`warning`** is a text: each declaration problem and each unused value with why. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
 - **`content_validate`** reports the same as warnings, from the text the file holds at the call.
 
-Tests: `tests/BECore/ScriptDeclarationsTest.cpp`.
+**While a script runs** each declared field is a member of `self` with its effective value, set before `start`, so a `restore` may put its own over it.
+
+- A change of `values` (`scene_set`, the inspector, undo, `bagi.set(component, "values.speed", v)`) sets only the members whose value moved and restarts nothing. What a script assigns to `self.speed` is its own: never saved, and kept until that value changes.
+- A field is set past metamethods and shadows a member of the class of the same name. A script that froze `self` cannot take a change, which is an error of the instance.
+- A reload makes the instance anew with the declarations of the text it read (`ScriptRuntime::Read` refreshes the schema, watched or not).
+- Stored values that no field reads are one warning at each start.
+
+Tests: `tests/BECore/ScriptDeclarationsTest.cpp`, `ScriptFieldComponentTest.cpp` (edit time), `ScriptFieldRunTest.cpp`.
 
 ## Hot reload
 
