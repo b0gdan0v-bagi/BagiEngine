@@ -59,6 +59,39 @@ A button, as an entry of `elements` for scene_put:
  ]}
 ```
 
+## Hide or disable an element
+<!-- keywords: hide, hidden, show element, disable, disabled, grey out, visible -->
+
+- Hidden: `"visible": false` in the element's entry (scene_set `elements[0].visible`). It and what is below it are not drawn, take no room and no click. A whole screen: `visible` of the canvas.
+- Disabled, a button that stays on screen and does nothing: `"disabled": true` in its `UIInputClicker` (`elements[0].components[1].disabled`, the number of the clicker among its components). The box is drawn greyed, the click emits no action.
+- From a script, with the full path: `bagi.set(canvas, "elements[0].style.visible", false)`, `bagi.set(canvas, "elements[0].components[1].disabled", true)`, `canvas.visible = false`.
+
+## A choice of one among several
+<!-- keywords: choice, choose one, UISegmented, radio buttons, selector, segmented, difficulty -->
+
+A `UISegmented` is a row of buttons of which one is shown as chosen: the child whose clicker's `value` equals the UI variable named by `bind`. An entry of `elements` for scene_put:
+
+```json
+{"type": "UISegmented", "name": "Level", "bind": "level", "direction": "Horizontal", "anchor": "Center", "width": "320", "height": "56",
+ "children": [
+   {"type": "UIElement", "name": "Easy", "width": "160", "color": "60,70,90,255",
+    "components": [{"type": "UITextComponent", "text": "Easy", "align": "Center", "verticalAlign": "Center"},
+                   {"type": "UIInputClicker", "action": "Level", "value": "easy"}]},
+   {"type": "UIElement", "name": "Hard", "width": "160", "color": "60,70,90,255",
+    "components": [{"type": "UITextComponent", "text": "Hard", "align": "Center", "verticalAlign": "Center"},
+                   {"type": "UIInputClicker", "action": "Level", "value": "hard"}]}
+ ]}
+```
+
+A click only sends the action with its `value`: a script or a rule sets the variable to it, and to the first choice at the start (none is chosen while it is unset). In a script: `bagi.vars.set("level", "easy")`, and in the handler of the action `bagi.vars.set("level", event.value)`. `disabled` of the `UISegmented` greys the whole group.
+
+## A key on a button
+<!-- keywords: key on a button, shortcut, keyboard button, press with key, InputActions, hotkey -->
+
+A key presses a button when `config/InputActions.xml` maps it to the button's `action`: both send the same event. doc_open(path="config/InputActions.xml"), then doc_list_insert(document="config:InputActions", path="actions", value={"action": "Play", "key": "Return"}) and doc_save before `play`.
+
+The key does not go through the button: a hidden or disabled one does not stop it, and the event's `value` is empty.
+
 ## UI member paths
 <!-- keywords: ui paths, scene_set element, elements[0], style, anchor path -->
 

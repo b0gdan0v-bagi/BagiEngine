@@ -129,6 +129,33 @@ bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil
 
 A value is a text: `get` gives `"true"` or `"7.5"`, so compare with a text or use `tonumber`. A text field writes its variable itself; a toggle and a slider only show it, so answer their `ActionEvent` with `bagi.vars.set(..., event.value)`. A variable lasts until Play stops.
 
+## Hide, disable and choose in a script
+<!-- keywords: hide element, disable button, script ui state, UISegmented, choice, key on a button -->
+
+The elements of a canvas are named by their place in the tree:
+
+```lua
+local Menu = {}
+
+function Menu:start()
+    local canvas = self:component("UICanvasComponent")
+    bagi.set(canvas, "elements[0].style.visible", false)        -- hidden; canvas.visible = false hides the screen
+    bagi.set(canvas, "elements[1].components[1].disabled", true) -- the button's UIInputClicker
+    bagi.vars.set("level", "easy")                              -- the choice a UISegmented with bind="level" shows
+    self:on("ActionEvent", self.onAction)
+end
+
+function Menu:onAction(event)
+    if event.action == "Level" then
+        bagi.vars.set("level", event.value)
+    end
+end
+
+return Menu
+```
+
+A key that `config/InputActions.xml` maps to a button's `action` sends the same event, with an empty `value`, also when the button is hidden or disabled.
+
 ## Keyboard input
 <!-- keywords: keyboard, key, gamepad, stick, input:down, input:axis, InputActions, move with arrows -->
 
