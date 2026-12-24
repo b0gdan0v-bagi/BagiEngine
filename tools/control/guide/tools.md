@@ -544,6 +544,18 @@ Where the time of scripts goes: `{enabled, functions: [{path, name, line, selfMs
 - A function's time is its own, without what it called; a hook's (`start`, `update`, `fixedUpdate`, ..., or an event's type name for its handlers) holds all its call did. Profiling inflates the times: compare them with each other.
 - With `reset=true` the record is dropped after the answer. `limit`: the rows of each list. Errors: `invalid_params`.
 
+## script_state
+<!-- keywords: script_state, script variables, self, score, check a mechanic, set up a rare state -->
+
+What the running script of `node` keeps in `self`, read and set while the app plays: `{id, node, script, error?, state, truncated?}`.
+
+- `state` holds the values of `self` and the defaults of its class that it has not written; functions are left out. A node reads `{"node": path}`, a component or object `{"object": type}`, a vector `{x, y, z}`, a table with keys 1..n an array. Depth, entries and text are bounded (`truncated`).
+- `member` reads one value: `score`, `dir.x`, `turns[1]` (a list counted from 1), as `bagi.get` takes a path.
+- With `value` the member is written into `self` of this instance alone (a default table of the class is copied first), and the next frame runs with it. `{x, y, z}` over a vector stays a vector. `created: true` says that nothing was there before, which is how a misspelt name shows.
+- `remove: true` takes a member out, and a default of the class shows again. A tool does not send a `null` value; a direct call of the control method removes with it.
+- A member that holds a node, component or function is `read_only`, as is a frozen table. A `local` of the chunk or of a function is out of reach: keep state in fields of `self`.
+- Errors: `no_active_app` while the scenes are edited, `component_not_found`, `script_not_started` (run a frame first), `not_found`, `not_a_value`, `type_mismatch`. A write is in the activity journal; nothing marks a scene unsaved.
+
 ## screenshot
 <!-- keywords: screenshot, screenshot, picture, window, look at the app -->
 

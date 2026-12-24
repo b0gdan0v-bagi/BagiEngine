@@ -477,6 +477,14 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("script_profile", bagi_mcp.given(enable=enable, reset=reset, limit=limit))
 
     @reports_refusals
+    def script_state(node: bagi_mcp.NodeRef, member: str | None = None, value: Any = None, remove: bool | None = None) -> dict[str, Any]:
+        """Reads or sets what the running script of a node keeps in `self`. Refused while the scenes are edited.
+
+        No member: {node, script, error?, state}. member: a path ("score", "dir.x", "turns[1]", a list from 1) reads `value`; with value it is written into this instance's self; {x,y,z} over a vector stays a vector. remove=True takes it out. A chunk `local` is out of reach.
+        """
+        return call("script_state", bagi_mcp.given(node=node, member=member, value=value, remove=remove))
+
+    @reports_refusals
     def screenshot(max_size: int | None = None) -> list[str | Image]:
         """A picture of the whole editor window as it is presented, panels included, then a note when the picture lacks something (3D). The Viewport's own picture is viewport_screenshot.
 
@@ -596,7 +604,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, status, frame_stats, script_profile, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_play, input_state, log_mark, log_since)
+    run = (play, stop, step, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

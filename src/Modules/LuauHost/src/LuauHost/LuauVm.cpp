@@ -392,6 +392,19 @@ namespace BECore {
         return {};
     }
 
+    std::expected<void, String> LuauVm::Access(const LuauRef& value, FunctionRef<void(lua_State*)> access) {
+        const auto frame = Enter();
+        if (!frame) {
+            return std::unexpected(frame.error());
+        }
+        const bool enforced = _guard.Suspend();
+        lua_getref(frame->thread, value._id);
+        access(frame->thread);
+        lua_settop(frame->thread, frame->top);
+        _guard.Resume(enforced);
+        return {};
+    }
+
     void LuauVm::CollectGarbage() {
         lua_gc(_state, LUA_GCCOLLECT, 0);
     }

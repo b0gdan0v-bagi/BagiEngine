@@ -81,6 +81,7 @@ HINTS: dict[str, str] = {
     # Objects and methods
     "unknown_script": "No such script: list the script files again, and reload only a script that a ScriptComponent of a scene holds.",
     "write_failed": "Nothing was written; the message says why.",
+    "script_not_started": f"The script of that node has no instance yet: run a frame with the tool step ({PLAYING_ONLY}) and ask again, or fix the error the message names.",
     "unknown_root": f"The root `app` is the running app; schema lists the roots ({LOCAL_ONLY}).",
     "unknown_function": "describe_type(name, fields=[\"methods\"]) lists the methods of a type.",
     "not_callable": "describe_type(name, fields=[\"methods\"]) lists the methods of a type and which can be called.",
@@ -148,7 +149,7 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "deleting a file": ("asset_not_found", "asset_protected", "unsaved_changes", "asset_in_use", "check_incomplete", "delete_failed"),
     "edit groups and documents": ("edit_open", "no_edit", "unknown_document", "not_editable", "unsupported_kind", "save_failed"),
     "objects and methods": ("unknown_script", "write_failed", "unknown_root", "unknown_function", "not_callable", "const_object", "bad_arguments"),
-    "a script alone": ("stale_handle", "unknown_event", "not_dispatchable", "limit_exceeded", "unsupported_type"),
+    "a script alone": ("script_not_started", "stale_handle", "unknown_event", "not_dispatchable", "limit_exceeded", "unsupported_type"),
     "an app and its input": ("illegal_action", "game_over", "not_clickable", "not_text_field", "no_focus"),
 }
 

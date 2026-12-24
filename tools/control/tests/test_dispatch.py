@@ -397,7 +397,7 @@ EXPECTED_TOOLS = {
     "content_validate", "doc_list", "doc_open", "doc_get", "doc_set", "doc_put", "doc_list_insert", "doc_list_remove", "doc_snapshot", "doc_save",
     "get_property", "set_property", "call_method", "list_types", "describe_type", "schema",
     "guide", "project_new",
-    "script_guide", "script_list", "script_read", "script_write", "script_reload", "script_log", "script_profile",
+    "script_guide", "script_list", "script_read", "script_write", "script_reload", "script_log", "script_profile", "script_state",
 }
 
 

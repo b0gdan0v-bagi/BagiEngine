@@ -124,7 +124,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 1. Write a handler `void(ControlCall&)` in the module that owns the behaviour (BECore only for things that need nothing above it).
 2. Read the params ("JSON rules"); answer with `call.Reply(writer)`, `call.ReplyObject(answer)` or `call.Fail(code, message)`; an answer that needs frames to pass uses `call.DeferFrames(...)`.
 3. Register it with `RegisterHandler("name", handler)` where the owning module starts up. A method that lasts shorter than the service is taken away by `UnregisterHandler("name")`.
-4. Describe it with `DescribeMethod("name", {summary, params})` beside the registration, for `list_methods` and the console; never checked against the handler. A method that acts on nothing sets `quiet`, which keeps it out of the activity journal; one after which the app may have run sets `movesApp`.
+4. Describe it with `DescribeMethod("name", {summary, params})` beside the registration, for `list_methods` and the console; never checked against the handler. A method that acts on nothing sets `quiet`, which keeps it out of the activity journal (a call whose params make it only a read says so itself, `ControlCall::MarkQuiet`); one after which the app may have run sets `movesApp`.
 5. Test it with a `ControlService` of its own, no transport (`tests/BECore/ControlServiceTest.cpp` is the pattern; the transport's tests: `RemoteControl/CLAUDE.md`).
 6. Write the method and its codes into the owning module's protocol description.
 

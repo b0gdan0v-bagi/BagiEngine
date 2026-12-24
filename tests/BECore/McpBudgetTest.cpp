@@ -15,10 +15,11 @@ namespace BECore::Tests {
         // `script_profile` and `audio_set` have theirs: what a person reads in a panel or sets with a slider had no call of an agent. `old` of
         // `script_write` has its own: a fix of one line sends one line. `asset_make` has its own: a shape or a blip a person makes in the Asset
         // Browser has no other call. `input_play` has its own: a person plays by holding keys while the app runs, which a call per press and per `step`
-        // does not do in a number of turns an agent has
-        constexpr size_t kToolsListBudget = 21800;
+        // does not do in a number of turns an agent has. `script_state` has its own: what a script holds in `self` shows in no scene read, so a mechanic
+        // could only be checked by playing up to it
+        constexpr size_t kToolsListBudget = 22150;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 23050;
+        constexpr size_t kTotalBudget = 23400;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

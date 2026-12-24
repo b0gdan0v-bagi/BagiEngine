@@ -284,6 +284,11 @@ bagi.set(app, "slots[0]", 3)
 
 The block shows the form only: the roots and their fields differ from app to app, and `script_guide` with no type lists the ones this app has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle` (a removed node still answers `:exists()`, and `:remove()`, which does nothing).
 
+## Reading and setting the state
+<!-- keywords: script state, test a script, set a variable, rare state, script_state -->
+
+Keep what a node remembers in fields of `self`: `script_state(node="Board")` shows them while the app plays, and `script_state(node="Board", member="score", value=99)` sets one, so a rare case (the last level, a full board) is tested by setting it instead of playing up to it. A `local` of the chunk is one value for every instance and no tool reaches it.
+
 ## Errors
 <!-- keywords: script error, path:line, code, message, script log -->
 

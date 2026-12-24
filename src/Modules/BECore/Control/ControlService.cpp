@@ -287,7 +287,7 @@ namespace BECore {
     }
 
     void ControlService::RecordCall(const ControlCall& call, StringView error) {
-        if (error == ControlErrors::kShuttingDown) {
+        if (error == ControlErrors::kShuttingDown || call.IsQuiet()) {
             return;
         }
         const auto description = _descriptions.find(call.GetMethod());

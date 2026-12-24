@@ -1098,6 +1098,22 @@ def script_profile(enable: bool | None = None, reset: bool | None = None, limit:
 
 @server.tool()
 @reports_errors
+def script_state(node: NodeRef, member: str | None = None, value: Any = None, remove: bool | None = None) -> dict[str, Any]:
+    """Reads or sets what the running script of a node keeps in `self`, while the app plays: how to check a mechanic and to set up a rare case.
+
+    node: a path or id of a node with a ScriptComponent. No `member`: {id, node, script, error?, state, truncated?}, state being the values of `self` and
+    the class defaults it has not written, functions left out; a node is {"node": path}, a component {"object": type}, a vector {x, y, z}, a list an
+    array; depth, entries and text are bounded. member: a path as bagi.get takes it ("score", "dir.x", "turns[1]", counted from 1) reads {..., member,
+    value}. With value it is written into `self` of this instance only and the next frame runs with it; {x, y, z} over a vector stays a vector; a member
+    that holds a node, component or function is refused; `created` says that nothing was there before. remove=True takes the member out (a null value is
+    not sent). A `local` of the script is out of reach. Errors: no_active_app while the scenes are edited, node_not_found, component_not_found,
+    script_not_started (step a frame first), invalid_path, too_long, not_found, not_a_value, read_only, type_mismatch, out_of_range, invalid_params.
+    """
+    return session.call("script_state", given(node=node, member=member, value=value, remove=remove))
+
+
+@server.tool()
+@reports_errors
 def click_at(
     x: float, y: float, space: str = "output", button: str = "left", which: int | None = None
 ) -> dict[str, Any]:

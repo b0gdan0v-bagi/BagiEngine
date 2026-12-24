@@ -210,6 +210,7 @@ TEXTS: dict[str, Text] = {
     "status": Text("Clock, playState, runMode, window and log counts."),
     "frame_stats": Text("Cost of the last frames: times, draws, allocations.", {"frames": "1 to 240"}),
     "script_profile": Text("Where scripts spend time, while enabled."),
+    "script_state": Text("Reads or sets a running script's self.", {"member": "a path: score, dir.x, turns[1]"}),
     "screenshot": Text("Picture of the editor window.", {"max_size": "longer side, default 1024"}),
     "audio_state": Text("Recent sounds, music and levels of the app."),
     "audio_set": Text("Sets a volume or mute.", {"bus": "master, sfx, music or ui", "volume": "0 to 1"}),

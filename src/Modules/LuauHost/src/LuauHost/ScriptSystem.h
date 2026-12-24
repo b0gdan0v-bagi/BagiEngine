@@ -135,6 +135,15 @@ namespace BECore {
             return _owner;
         }
 
+        /// The table that is `self` of its hooks and handlers
+        [[nodiscard]] const LuauRef& GetSelf() const {
+            return _self;
+        }
+
+        [[nodiscard]] ScriptRuntime& GetRuntime() const {
+            return *_runtime;
+        }
+
         /// Which of the frame hooks the instance has; asked once, after `start`
         bool hasUpdate = false;
         bool hasFixedUpdate = false;

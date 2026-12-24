@@ -25,6 +25,7 @@
 #include <LuauHost/ScriptGuide.h>
 #include <LuauHost/ScriptLog.h>
 #include <LuauHost/ScriptProfiler.h>
+#include <LuauHost/ScriptState.h>
 #include <LuauHost/ScriptSystem.h>
 
 namespace BECore {
@@ -528,6 +529,10 @@ namespace BECore {
 
     void RegisterScriptControl(ControlService& service) {
         RegisterScriptControl(service, CoreManager::GetFileSystem());
+        RegisterScriptStateControl(service, [] {
+            const SceneManager* const scenes = CoreManager::FindSceneManager();
+            return scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        });
     }
 
 }  // namespace BECore

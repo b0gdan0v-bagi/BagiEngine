@@ -112,6 +112,7 @@ EDITOR_RUN_TOOLS = (
     "status",
     "frame_stats",
     "script_profile",
+    "script_state",
     "screenshot",
     "audio_state",
     "audio_set",
