@@ -480,12 +480,12 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 ## play
 <!-- keywords: play, play, start app, run the app -->
 
-Starts the app from the scenes being edited and answers `{playState: "Play", testValues: true}`. Until `stop` the scene cannot be saved.
+Starts the app from the scenes being edited and answers `{paused, playState: "Play", testValues}`. Until `stop` the scene cannot be saved.
 
 - Your Play reads and writes values of `bagi.store` of its own, so the person's saved values stay as they are. `testValues` is false when the person's Play was running already: it uses the person's, so leave it.
-
 - A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ app shows its own scene.
-- It acts at once, and the app then runs on by itself, between your calls too: `editor_command("play.pause")` (a toggle, released by `stop`) holds it and `editor_command("play.timeScale", argument=4)` speeds it up (see `step`). When `status` already says `Play` the person is playing: leave it.
+- It acts at once, and the app then runs on by itself, between your calls too: `play(paused=true)` holds it, `play(paused=false)` or `stop` releases it, and `editor_command("play.timeScale", argument=4)` speeds it up (see `step`). When `status` already says `Play` the person is playing: leave it.
+- The pause holds from the next frame: on the real clock the first frame of a new Play (a script's `start`) may run before it. On the manual clock the app is always held, and `paused=false` is `manual_clock` with nothing started.
 - Refused with `not_editor` in the Play run mode.
 
 ## stop
@@ -498,9 +498,9 @@ Stops the app and brings the scenes back as they were at `play`, dropping what t
 ## step
 <!-- keywords: step, step, frames, advance, run frames -->
 
-Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock after them.
+Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock after them and `paused`.
 
-- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The app also runs between calls; while `editor_command("play.pause")` holds it (the same command releases it, and so does `stop`), `step` runs exactly its frames.
+- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The app also runs between calls; while `play(paused=true)` holds it, `step` runs exactly its frames.
 - A client gives up on a call after about 60 seconds and the frames still run: one `step` is at most about 1800 frames (30 s at 60 fps).
 - For a longer run speed the app up: after `play`, `editor_command("play.timeScale", argument=4)` makes each second 4 seconds of game time (0.05 to 8); `stop` sets 1 again.
 

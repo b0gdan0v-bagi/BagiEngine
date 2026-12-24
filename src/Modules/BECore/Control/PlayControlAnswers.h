@@ -13,6 +13,7 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString playState;
         BE_REFLECT_FIELD Optional<String> note;      ///< of `play` alone: what the active scene shows and no picture will (MakeUndrawn3DNote())
         BE_REFLECT_FIELD Optional<bool> testValues;  ///< of `play` alone: whether the game uses the test values of `bagi.store`
+        BE_REFLECT_FIELD Optional<bool> paused;      ///< of `play` alone: whether the game is held
     };
 
     /// `set_time_scale`

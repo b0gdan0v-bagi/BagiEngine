@@ -195,11 +195,12 @@ TEXTS: dict[str, Text] = {
     "job_list": Text("Lists the jobs, the running first."),
     "play": Text(
         "Starts the app on the open scene; no scene save until stop.",
-        next="It runs between calls too: editor_command play.pause (toggle) makes step exact, play.timeScale 0.05..8 sets speed.",
+        {"paused": "true holds it, false releases"},
+        next="It runs between calls: play(paused=true) holds it so step is exact; editor_command play.timeScale 0.05..8 sets speed.",
     ),
     "stop": Text("Stops the app; scenes are as at play."),
     "step": Text(
-        "Runs frames. The app runs between calls unless editor_command play.pause holds it.",
+        "Runs frames. The app runs between calls unless play(paused=true) holds it.",
         {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
     ),
     "status": Text("Clock, playState, runMode, window and log counts."),

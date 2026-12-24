@@ -125,7 +125,9 @@ namespace BECore::Tests {
             service.EndFrame();
         }
 
-        EXPECT_EQ(text, OkText("5", ClockText()));
+        String stepped = ClockText();
+        stepped.insert(stepped.find(",\"totalTime\""), ",\"paused\":false");  // keys are sorted
+        EXPECT_EQ(text, OkText("5", stepped));
         const ControlReply reply(text);
         EXPECT_EQ(IntOf(reply.Result(), "frame"), 5);
         EXPECT_DOUBLE_EQ(NumberOf(reply.Result(), "totalTime"), 2 * kFrameSeconds + 3 * 0.25);

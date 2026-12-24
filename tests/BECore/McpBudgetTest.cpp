@@ -11,9 +11,10 @@ namespace BECore::Tests {
 
         // Bytes of the answer to `tools/list` and of `instructions`. Every agent reads both every turn, so a new tool pays for itself by a cut elsewhere in
         // `tools/list` before a constant is raised, and a raise states its reason.
-        constexpr size_t kToolsListBudget = 20200;
+        // `paused` of `play` has its bytes: an agent holds the app by it, where the only other way is a toggle whose state it cannot name
+        constexpr size_t kToolsListBudget = 20270;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 21450;
+        constexpr size_t kTotalBudget = 21520;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

@@ -53,6 +53,13 @@ namespace BECore {
         BE_REFLECT_FIELD bool draws3D = false;
     };
 
+    /// `step`: the clock after the last frame and whether the app is held, so the next frames wait for a `step` too
+    struct ControlStepAnswer : ControlClock {
+        BE_CLASS(ControlStepAnswer)
+
+        BE_REFLECT_FIELD bool paused = false;
+    };
+
     /// `pause` and `resume`
     struct ControlPausedAnswer {
         BE_CLASS(ControlPausedAnswer)

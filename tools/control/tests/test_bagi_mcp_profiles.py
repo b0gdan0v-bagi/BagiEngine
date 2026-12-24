@@ -112,6 +112,21 @@ def test_a_tool_reaches_the_editor_by_its_client_name_and_a_refusal_comes_back_a
     assert "node_not_found" in missing
 
 
+def test_play_of_the_editors_own_server_sends_paused_only_when_it_is_given():
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(game)
+    link_of_the_call.set(link_of(fake, bagi_mcp_profiles.APP))
+
+    try:
+        call(server, "play", {})
+        call(server, "play", {"paused": True})
+    finally:
+        fake.stop()
+
+    assert after_connect(fake) == [("play", {}), ("play", {"paused": True})]
+
+
 def test_the_context_tools_reach_the_editor_and_a_picture_comes_back_as_an_image_block():
     link_of_the_call = contextvars.ContextVar("link_of_the_call")
     server = server_of(bagi_mcp_profiles.APP, link_of_the_call)

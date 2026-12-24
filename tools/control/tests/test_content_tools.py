@@ -82,6 +82,8 @@ ROWS = [
     ("edit_rollback", {"force": True}, "edit_rollback", {"force": True}),
     ("scene_pick", {"x": 0.25, "y": 0.5}, "scene_pick", {"x": 0.25, "y": 0.5}),
     ("scene_save", {}, "scene_save", {}),
+    ("play", {}, "play", {}),
+    ("play", {"paused": False}, "play", {"paused": False}),
     ("content_validate", {}, "content_validate", {}),
     ("content_validate", {"document": "nodeFile:Tile", "cook": True}, "content_validate", {"document": "nodeFile:Tile", "cook": True}),
     # a given False is sent: only an omitted member is left out

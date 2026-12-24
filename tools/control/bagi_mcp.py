@@ -204,7 +204,7 @@ def reset(options: dict[str, Any] | None = None) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
-    """Runs frames (1 to 36000) of dt seconds (0 to 0.25, default 1/60) on the manual clock and answers the clock after them.
+    """Runs frames (1 to 36000) of dt seconds (0 to 0.25, default 1/60) on the manual clock and answers the clock after them and paused.
 
     The scene follows the state only through frames, so step after perform_action, reset or set_state before a screenshot.
     On the real clock it waits for that many frames instead and ignores dt.
@@ -214,13 +214,13 @@ def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def play() -> dict[str, Any]:
-    """Starts the app of an editor (launch_app with editor=True) from the scenes being edited and answers {playState: "Play"}.
+def play(paused: bool | None = None) -> dict[str, Any]:
+    """Starts the app of an editor (launch_app with editor=True) from the scenes being edited and answers {paused, playState: "Play", testValues}.
 
-    Until stop the scene cannot be saved. It acts at once: the next call sees the running app; step to let it move. An app in the Play run mode answers
-    not_editor: it always plays.
+    Until stop the scene cannot be saved. It acts at once: the next call sees the running app; step to let it move. paused=True holds the app, paused=False
+    releases it (manual_clock on the manual clock), also one that plays already. An app in the Play run mode answers not_editor: it always plays.
     """
-    return session.call("play")
+    return session.call("play", given(paused=paused))
 
 
 @server.tool()

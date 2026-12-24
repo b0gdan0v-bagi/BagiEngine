@@ -1894,6 +1894,7 @@ namespace BECore::Tests {
 
         ASSERT_EQ(responses.size(), 3u);
         EXPECT_EQ(IntOf(ResultOf(1), "frame").value_or(0), 4);
+        EXPECT_TRUE(BoolOf(ResultOf(1), "paused").value_or(false));
         EXPECT_EQ(IntOf(ResultOf(2), "frame").value_or(0), 4);
         EXPECT_TRUE(BoolOf(ResultOf(2), "paused").value_or(false));
     }

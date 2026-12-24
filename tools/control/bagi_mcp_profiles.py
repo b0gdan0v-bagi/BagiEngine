@@ -417,12 +417,12 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     call = link_call(current_link)
 
     @reports_refusals
-    def play() -> dict[str, Any]:
-        """Starts the app from the scenes being edited and answers {playState: "Play"}. Until stop the scene cannot be saved.
+    def play(paused: bool | None = None) -> dict[str, Any]:
+        """Starts the app from the scenes being edited and answers {paused, playState: "Play", testValues}. Until stop the scene cannot be saved.
 
-        A project of data and scripts runs the open scene, a C++ app shows its own. It acts at once and the app then runs on between calls: editor_command("play.pause") (a toggle, released by stop) holds it, and step runs exactly its frames. Refused with not_editor in the Play run mode.
+        A project of data and scripts runs the open scene, a C++ app shows its own. It acts at once and the app then runs on between calls: paused=True holds it (paused=False or stop releases it), and step runs exactly its frames. Refused with not_editor in the Play run mode.
         """
-        return call("play", {})
+        return call("play", {} if paused is None else {"paused": paused})
 
     @reports_refusals
     def stop() -> dict[str, Any]:
@@ -434,9 +434,9 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
     @reports_refusals
     def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
-        """Runs frames (1 to 36000) of dt seconds (0 to 0.25) and answers the clock after them.
+        """Runs frames (1 to 36000) of dt seconds (0 to 0.25) and answers the clock after them and paused.
 
-        The editor runs on its real clock, also between calls, unless editor_command("play.pause") (a toggle) holds the app: then exactly these frames run. The call waits until they are drawn and ignores dt. A client gives up after about 60 seconds while the frames still run, so keep a call to 1800 frames; for a longer run speed the app up with editor_command("play.timeScale", argument=4) (0.05 to 8, stop sets 1).
+        The editor runs on its real clock, also between calls, unless play(paused=True) holds the app: then exactly these frames run. The call waits until they are drawn and ignores dt. A client gives up after about 60 seconds while the frames still run, so keep a call to 1800 frames; for a longer run speed the app up with editor_command("play.timeScale", argument=4) (0.05 to 8, stop sets 1).
         """
         params: dict[str, Any] = {"frames": frames}
         if dt is not None:
