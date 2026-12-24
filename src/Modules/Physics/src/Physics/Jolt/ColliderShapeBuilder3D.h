@@ -115,7 +115,8 @@ namespace BECore {
             _cache = &cache;
         }
 
-        /// The convex hull of the model, with the density of the collider; no shape (an error) for a model that is missing, flat or cannot be cooked
+        /// The convex hull of the model, or one per collision part where it has them, with the density of the collider; no shape (an error) for a model
+        /// that is missing, flat or cannot be cooked
         void AddConvexHull();
         /// The triangles of the model as one shape with no mass; refused on a dynamic body, which would have none to move by
         void AddMesh();
@@ -133,6 +134,11 @@ namespace BECore {
             return _asked;
         }
 
+        /// True where the shape is of several collision parts of a model, which its collider touches and is seen with as one
+        [[nodiscard]] bool IsMadeOfParts() const {
+            return _madeOfParts;
+        }
+
         /// The shape; null where none was made
         [[nodiscard]] const JPH::ShapeRefC& GetShape() const {
             return _shape;
@@ -143,7 +149,9 @@ namespace BECore {
         void Refuse(StringView field, FunctionRef<String()> message);
         /// True where the centre and the geometry that reaches @p extent metres from it are near enough to the body and a number
         [[nodiscard]] bool IsWithinReach(float extent) const;
-        /// Keeps @p shape (given the density where it is convex) turned by @p inner in its own axes, placed as the placement says
+        /// Gives @p shape the user data of the collider and, where it is convex, its density
+        void Dress(JPH::Shape& shape) const;
+        /// Keeps @p shape (dressed) turned by @p inner in its own axes, placed as the placement says
         void Place(JPH::Ref<JPH::Shape> shape, const JPH::Quat& inner);
         /// The cooked shape of @p kind of the model, placed; an error for what cannot be had
         void AddModelShape(ModelShapeKind3D kind);
@@ -152,6 +160,7 @@ namespace BECore {
         float _density = 0.0f;
         ComponentProblems* _problems = nullptr;  // null where nobody is told
         bool _asked = false;
+        bool _madeOfParts = false;
         uint64_t _userData = 0;
         IntrusivePtr<ModelResource> _model;
         PoolString _modelPath;

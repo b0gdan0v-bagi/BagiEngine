@@ -14,7 +14,9 @@ namespace BECore {
     /// a collider or a body has gone since
     struct PhysicsVisitor3D {
         uint32_t body = 0;  // the body's index and sequence number (JPH::BodyID), so a reused index is another body
-        uint32_t sub = 0;   // the sub shape of the body (JPH::SubShapeID)
+        // Which shape of the body: its sub shape (JPH::SubShapeID), or for a collider of several parts its ColliderTag3D::serial above all sub
+        // shapes, so that it is one visitor whichever of its parts are in the sensor
+        uint64_t shape = 0;
         PhysicsContactSide sensor;
         PhysicsContactSide visitor;
     };
@@ -22,7 +24,8 @@ namespace BECore {
     /// A shape found in a sensor, before it is compared with the visitors the sensor had
     struct PhysicsSensorHit3D {
         uint32_t body = 0;
-        uint32_t sub = 0;
+        uint64_t shape = 0;  // as PhysicsVisitor3D's
+        uint32_t sub = 0;    // the sub shape that was hit
         ColliderComponent* collider = nullptr;
     };
 
@@ -30,7 +33,7 @@ namespace BECore {
      * @brief After a step and its write-back: asks what each sensor of the world overlaps and adds SensorBegin and SensorEnd to `state.contacts`
      *
      * A sensor is no Jolt body (`Physics/Jolt/CLAUDE.md`, "3D world"): its shape is placed on the pose its owner's body has now and put to the narrow
-     * phase, so what it sees does not depend on the number of threads. The visitors of each sensor are kept sorted by (body, sub shape); what is new
+     * phase, so what it sees does not depend on the number of threads. The visitors of each sensor are kept sorted by (body, shape); what is new
      * begins, what is gone ends, and the ends of sensors that were removed come first. Needs the contacts of the step cleared (ReadPhysicsContacts3D).
      */
     void UpdatePhysicsSensors3D(PhysicsWorld3DState& state);
