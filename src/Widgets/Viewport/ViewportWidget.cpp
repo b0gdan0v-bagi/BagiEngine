@@ -337,6 +337,7 @@ namespace BECore {
         _documentMode.Refresh(inputMode);
         const bool documentMode = _documentMode.IsInForce();
         bool closeDocument = false;
+        bool deleteSelection = false;
 
         // The target is the shape's size (the largest rect of a preset's ratio that fits what is left of the panel, or the exact size
         // of a device or custom size) and is shown at `zoom`, centered in the panel
@@ -467,6 +468,8 @@ namespace BECore {
                 if ((!typing && ViewportKeyPressed(ImGuiKey_F)) || _frameRequested) {
                     FrameSelection(activeScene, shown, zoom);
                 }
+                // The focus and not the hover, and no popup of the window: a destructive key goes only where it was aimed
+                deleteSelection = !documentMode && !typing && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows | ImGuiFocusedFlags_NoPopupHierarchy) && DeleteKeyPressed();
             } else {
                 _cameraInput.Cancel();
                 _touchCamera.Reset();
@@ -515,9 +518,20 @@ namespace BECore {
                 // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node and collider gizmos, which stay out of a
                 // drag of theirs and of a pointer over one of them
                 const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
-                const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered});
+                // A finger pans and taps: it drags no node by its body and owes no click (directPointer)
+                const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered, !touchPointer});
                 const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
-                const ViewportGizmoContext gizmoContext{activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()};
+                const Vec2 pointerTarget = frame.ToTarget(io.MousePos);
+                const ViewportGizmoContext gizmoContext{.scene = activeScene,
+                                                        .selection = {_liveSelection.data(), _liveSelection.size()},
+                                                        .frame = &frame,
+                                                        .editMode = editing,
+                                                        .enabled = nodeGizmoFree,
+                                                        .hovered = imageHovered,
+                                                        .settings = toolbar.GetGizmoSettings(),
+                                                        .noticeRow = _uiGizmos.ShowsReason() ? 1 : 0,
+                                                        .directPointer = !touchPointer,
+                                                        .repeat = RepeatsLastClick(pointerTarget, frame.scale)};
                 const bool nodeTookPress = _gizmos.Update(gizmoContext);
                 const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
                 gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
@@ -527,6 +541,11 @@ namespace BECore {
 
             // Hand the mouse to the scene with target-pixel coordinates, so it can map them to scene units (Scene::ScreenToSceneX/Y) with the fit of its last draw
             ForwardMouse(frame, inputMode, oneOffModifier, imageHovered, panTookPress || gizmoTookPress || documentMode, touchPointer, touch.tap);
+            // A press a gizmo had taken and that never moved is a click after all
+            const Optional<Vec2> uiStillClick = _uiGizmos.GetStillClick();
+            if (const Optional<Vec2> still = uiStillClick ? uiStillClick : _gizmos.GetStillClick()) {
+                SendEditClick(ViewportEditClickEvent(still->x, still->y, ImGuiMouseButton_Left), frame.scale);
+            }
             DrawGameMarks(frame.imageMin, frame.imageMax);
             DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
             _documentMode.EndBadge();
@@ -542,6 +561,10 @@ namespace BECore {
         // After the window's end: the question about unsaved changes is a dialog of its own
         if (closeDocument) {
             EditorCommandEvent::Emit(EditorCommandIds::kDocumentClose);
+        }
+        // After the last use of _liveSelection: the nodes die in the handler
+        if (deleteSelection) {
+            ViewportDeleteRequestEvent::Emit();
         }
     }
 
@@ -754,6 +777,12 @@ namespace BECore {
             _camera.FrameRect(bounds, {panelSize.x, panelSize.y}, baseZoom, kFrameMargin);
         } else {
             _camera.Reset();
+            // Under a document nothing of the selection is framed by design, so there is nothing to explain
+            if (!_documentMode.IsInForce()) {
+                const StringView why = _liveSelection.empty() ? "Nothing is selected to frame: the camera was reset" : "The selection has nothing to frame: the camera was reset";
+                EditorToastEvent::Emit(ToastLevel::Info, why);
+                LOG_INFO("ViewportWidget: {}", why);
+            }
         }
     }
 
@@ -880,9 +909,22 @@ namespace BECore {
         // A press that a pan or a gizmo took gets an empty sink: the press is still followed to its release, but no node is picked under the handle
         ViewportPointer::EditClickSink sink;
         if (!pressTaken) {
-            sink = [](const ViewportEditClickEvent& click) { ViewportEditClickEvent::Emit(click.x, click.y, click.button, click.modifiers); };
+            sink = [this, scale = frame.scale](const ViewportEditClickEvent& click) { SendEditClick(click, scale); };
         }
         _pointer.Forward(pointer, inputMode, oneOffModifier, CoreManager::GetUIInput(), sink);
+    }
+
+    void ViewportWidget::SendEditClick(const ViewportEditClickEvent& click, float scale) {
+        const bool plain = click.button == ImGuiMouseButton_Left && click.modifiers == 0;
+        const bool repeat = plain && RepeatsLastClick({click.x, click.y}, scale);
+        if (plain) {
+            _lastClickPoint = Vec2{click.x, click.y};
+        }
+        ViewportEditClickEvent::Emit(click.x, click.y, click.button, click.modifiers, repeat);
+    }
+
+    bool ViewportWidget::RepeatsLastClick(const Vec2& point, float scale) const {
+        return _lastClickPoint && !IsBoxSelectDrag(_lastClickPoint->x, _lastClickPoint->y, point.x, point.y, kBoxSelectMinDrag / scale);
     }
 
 }  // namespace BECore

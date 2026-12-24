@@ -48,7 +48,8 @@ namespace BECore {
      * @brief The Collider tool of the viewport: the outline and the handles of every resizable collider of the primary selected node, the handles of the
      * pinned ends of its ropes, and the drag of one
      *
-     * The ImGui layer over ColliderEditSession and RopeEditSession, with the manners of ViewportGizmos: it draws nothing under another tool or on a locked node, and a drag ends at the release,
+     * The ImGui layer over ColliderEditSession and RopeEditSession, with the manners of ViewportGizmos: it draws nothing under another tool, one line with the reason when it has no handles to show
+     * in Edit (no selection, a locked node, nothing with handles), and a drag ends at the release,
      * on Esc, or when it cannot go on (another tool, the input mode left Edit, another scene, a node or collider that is gone, AbortDrag()). A drag snaps its size by the
      * Position switch and step as they were at the press, which Ctrl flips. A pin handle is drawn over the collider handles and takes the press before them.
      */
@@ -59,6 +60,11 @@ namespace BECore {
 
         /// Ends a drag in progress as a Cancel. Safe to call with no drag; the session does not do it by itself when it dies
         void AbortDrag(Scene* activeScene);
+
+        /// The line the last Update() drew in place of the handles, empty when it drew none
+        [[nodiscard]] StringView GetNotice() const {
+            return _notice;
+        }
 
         [[nodiscard]] bool IsDragging() const {
             return _session.IsActive() || _ropeSession.IsActive();
@@ -71,9 +77,11 @@ namespace BECore {
         ColliderEditSession _session;
         RopeEditSession _ropeSession;
         SceneNode* _dragNode = nullptr;  // of the drag; dereferenced only after its session found it in the tree
+        ViewportDragLatch _latch;        // of the drag: no size is written before the pointer moves
         Vector<ShownCollider> _shown;    // of this frame
         Vector<ShownRopePin> _pins;      // of this frame
         String _pathBuffer;
+        StringView _notice;  // a literal
     };
 
 }  // namespace BECore

@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Rect.h>
+#include <BECore/Math/Vec2.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
@@ -57,18 +58,22 @@ namespace BECore {
     //
     // The image is covered by an InvisibleButton (an item with an id: a press on it is always seen and never moves the
     // window) and its mouse is the game's input as the window's (ViewportPointer). The input mode (ViewportInputMode) says
-    // whether a press goes to the game (Play) or to the editor as ViewportEditClickEvent (Edit); Alt flips it for one click.
+    // whether a press goes to the game (Play) or to the editor as ViewportEditClickEvent (Edit); Alt flips it for one click. A plain click at the spot of the one before is
+    // marked as a repeat, by which the editor reaches the node below. Under Move a mouse or a pen drags a node by its body (ViewportGizmos): a press on the selection, a handle or
+    // an element's body is then a click only at the release, when it never moved.
     // Selected nodes (SceneSelectionChangedEvent) are outlined over the image, the primary in the accent colour. In Edit the
     // image has an editor camera (ViewportCamera), a drag on empty ground draws a rubber band, and the gizmo
-    // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands. Under the Collider
-    // tool the handles of the primary node's colliders take its place (ViewportColliderGizmos).
-    // The selected canvas element (UIElementSelectedEvent) gets eight handles and an anchor widget (ViewportUIGizmos): a drag writes its style.rect and tells UIRectDragEvent.
+    // (ViewportGizmos) moves, turns and scales the selected nodes; its keys are read here and handed to the toolbar's model, which runs its commands. The bare keys are
+    // read also while the Scene Editor has the focus, where a pick leaves it (ViewportKeyPressed). Under the Collider tool the handles of the primary node's colliders
+    // take its place (ViewportColliderGizmos), or a line in the corner says why there are none.
+    // The selected canvas element (UIElementSelectedEvent) gets eight handles and an anchor widget (ViewportUIGizmos): a drag writes its style.rect and tells UIRectDragEvent. One
+    // that takes no drag is only outlined. Delete and Backspace on the focused window ask the editor to delete the selection (ViewportDeleteRequestEvent).
     // While the scenes are edited (PlaySession) the input mode is Edit whatever the toolbar's choice; a mark says that a Play's changes are discarded at its Stop,
     // and before a Stop replaces the nodes (ScenesWillRestoreEvent) the drags end and every node, canvas and element kept of the scene is let go.
     // While the scenes are edited the item boards of the active scene stand in their preview (SyncBoardPreviews, synced before the scene pass and ended with the
     // editing or with the widget), and a selected board or zone node has its zones and slots outlined (ViewportZoneGizmos), a selected emitter its area, cone and reach (DrawEmitterOutlines).
     // Under a finger (Edit input mode, the Edit target owns the pointer) one finger pans the camera, two pinch it, and a tap is the edit click, sent at the release so a pan that starts on a
-    // node selects nothing (ViewportTouchCamera; the second finger's place is from SDL's events, ViewportFingers). A mouse is unchanged: its edit click is at the press.
+    // node selects nothing (ViewportTouchCamera; the second finger's place is from SDL's events, ViewportFingers). The edit click of a mouse is at the press, unless a gizmo holds it back.
     // While an app document with a tool is open and the input mode is Edit, the Viewport is the document's (ViewportDocumentMode): the tool gets the pointer and draws in the pass, after the
     // scenes; no gizmo, rubber band, edit click, selection outline or content drop; F resets the camera; one finger is the tool's and two are the camera's; the window's focus and the tool's
     // presses make the document the undo target; a badge in the bottom-left corner closes it.
@@ -168,7 +173,7 @@ namespace BECore {
         // both input modes, clipped to the panel
         void DrawTouchOutlines(Scene* scene, const ViewportFrame& frame) const;
 
-        // F and viewport.frameSelected: frame the selection, or reset the camera when nothing is selected
+        // F and viewport.frameSelected: frame the selection, or reset the camera when there is nothing to frame and say so
         void FrameSelection(Scene* scene, const ImVec2& panelSize, float baseZoom);
 
         /// Feeds one frame of the first finger and ViewportFingers to _touchCamera and applies its pan (none of one finger while a document's tool has it) and zoom to _camera. @p panel is the
@@ -181,6 +186,12 @@ namespace BECore {
         // hit area, @p pressTaken that a pan, a gizmo or a document's tool took this frame's press, which then is no edit click. @p touchOwnsClick: the pointer is a finger the camera follows, so its
         // press is held back until the release and @p touchTap says this frame's release is a tap (HoldBackTouchClick)
         void ForwardMouse(const ViewportFrame& frame, ViewportInputMode inputMode, bool oneOffModifier, bool hovered, bool pressTaken, bool touchOwnsClick, bool touchTap);
+
+        /// Sends an edit click of the image on, a plain left one marked as a repeat when RepeatsLastClick(). @p scale is that of the frame's image, screen units per target pixel
+        void SendEditClick(const ViewportEditClickEvent& click, float scale);
+
+        /// Whether a plain left click at @p point, in target pixels, lands where the one before it did: within kBoxSelectMinDrag screen units
+        [[nodiscard]] bool RepeatsLastClick(const Vec2& point, float scale) const;
 
         // The badge of the effective input mode in the top-right corner of the image, and in Edit an outline around the image
         void DrawInputModeMark(const ImVec2& imageMin, const ImVec2& imageMax, ViewportInputTarget target) const;
@@ -221,7 +232,8 @@ namespace BECore {
         bool _controlRegistered = false;
         ViewportCaptureSlot _capture;  // the hotkey's or a call's capture, taken by the next scene pass
         ViewportBoxSelect _boxSelect;
-        ViewportPointer _pointer;  // the held presses and where each goes
+        ViewportPointer _pointer;        // the held presses and where each goes
+        Optional<Vec2> _lastClickPoint;  // of the last plain left edit click, in target pixels
         RemoteViewportView _remoteView;
         EditorPanelHandle _panelHandle;
         FocusArrival _focusArrival;

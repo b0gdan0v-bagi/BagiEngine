@@ -52,6 +52,7 @@
 #include <Widgets/SceneEditor/SceneEditorDocuments.h>
 #include <Widgets/SceneEditor/UIEditEvents.h>
 #include <Widgets/SceneEditor/UIRectInspector.h>
+#include <Widgets/Viewport/ViewportGizmos.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -155,6 +156,7 @@ namespace BECore {
         Subscribe<ViewportEditClickEvent, &SceneEditorWidget::OnViewportClick>(this);
         Subscribe<ViewportBoxSelectEvent, &SceneEditorWidget::OnViewportBoxSelect>(this);
         Subscribe<ViewportAssetDropEvent, &SceneEditorWidget::OnViewportAssetDrop>(this);
+        Subscribe<ViewportDeleteRequestEvent, &SceneEditorWidget::OnViewportDelete>(this);
         Subscribe<NodeTransformEditEvent, &SceneEditorWidget::OnTransformEdit>(this);
         Subscribe<ColliderEditEvent, &SceneEditorWidget::OnColliderEdit>(this);
         Subscribe<RopeEditEvent, &SceneEditorWidget::OnRopeEdit>(this);
@@ -559,11 +561,11 @@ namespace BECore {
         if (event.button != kLeftButton || !scene || FindRemote() != nullptr) {
             return;
         }
-        ScenePick::Hit hit = ScenePick::PickAt(*scene, event.x, event.y);
-        if (SceneNode* const zone = hit.node ? FindPreviewZoneNode(*hit.node) : nullptr) {
-            hit = {.node = zone};
-        }
+        const ScenePick::Hit hit = FindClickTarget(*scene, event);
         ApplyClick(_selection, hit.node, event.modifiers);
+        if (event.modifiers == 0) {
+            _clickedNodeId = hit.node ? hit.node->GetRuntimeId() : 0;
+        }
         _hierarchy.selected = _selection.Primary();
         if (!hit.node || !_selection.Contains(hit.node)) {
             return;  // a click on nothing, or a Ctrl+click that took the node out of the selection
@@ -574,6 +576,76 @@ namespace BECore {
         _hierarchy.selected = _selection.Primary();
         _focusRequested = true;
         SelectUIElement(*hit.node, hit.element);
+    }
+
+    ScenePick::Hit SceneEditorWidget::FindClickTarget(Scene& scene, const ViewportEditClickEvent& event) {
+        ScenePick::PickStack(scene, event.x, event.y, _clickHits);
+        _clickStack.clear();
+        for (ScenePick::Hit& hit : _clickHits) {
+            if (SceneNode* const zone = FindPreviewZoneNode(*hit.node)) {
+                hit = {.node = zone};
+            }
+            // The items of one zone count once
+            if (eastl::find(_clickStack.begin(), _clickStack.end(), hit.node) == _clickStack.end()) {
+                _clickStack.push_back(hit.node);
+            }
+        }
+        if (_clickStack.empty()) {
+            return {};
+        }
+        SceneNode* node = _clickStack.front();
+        if (event.repeat && event.modifiers == 0 && PruneSelection() && _selection.Count() == 1 && _selection.Primary()->GetRuntimeId() == _clickedNodeId) {
+            node = NextInStack({_clickStack.data(), _clickStack.size()}, _selection.Primary());
+        }
+        return *eastl::find_if(_clickHits.begin(), _clickHits.end(), [node](const ScenePick::Hit& hit) { return hit.node == node; });
+    }
+
+    void SceneEditorWidget::OnViewportDelete(const ViewportDeleteRequestEvent& /*event*/) {
+        if (Scene* const scene = FindActiveScene()) {
+            DeleteSelection(*scene);
+        }
+    }
+
+    void SceneEditorWidget::DeleteSelection(Scene& scene) {
+        // False also in remote mode and for a scene that is not adopted yet, where nothing is selected to speak of
+        if (!PruneSelection()) {
+            return;
+        }
+        const SceneNode* const root = &scene.GetRootNode();
+        const auto deletable = [root](const SceneNode* node) { return node != root && !node->HasEditorFlag(EditorFlags::Locked); };
+        const Span<SceneNode* const> selected = _selection.Nodes();
+        Vector<SceneNode*> targets;
+        for (SceneNode* const node : selected) {
+            // A node below another one that goes, goes with it
+            const bool goesWithAncestor =
+                eastl::any_of(selected.begin(), selected.end(), [&](const SceneNode* other) { return other != node && deletable(other) && HierarchyModel::IsSelfOrAncestorOf(other, node); });
+            if (deletable(node) && !goesWithAncestor) {
+                targets.push_back(node);
+            }
+        }
+        if (targets.empty()) {
+            EditorToastEvent::Emit(ToastLevel::Info, selected.empty() ? "Nothing is selected to delete" : "Nothing was deleted: the root and locked nodes stay");
+            return;
+        }
+
+        SceneEditHistory& history = History();
+        const bool grouped = targets.size() > 1;
+        if (grouped) {
+            history.BeginGroup(scene, "Delete {} nodes"_format(targets.size()));
+        }
+        for (SceneNode* const node : targets) {
+            HierarchyModel::ApplyOperation(scene, {.kind = HierarchyModel::OperationKind::Delete, .node = node}, &history);
+        }
+        if (grouped) {
+            history.EndGroup();
+        }
+
+        // A node made later may take the address of a deleted one: nothing kept of the tree is used again
+        ForgetTreePointers();
+        _selection.Clear();
+        _hierarchy.selected = nullptr;
+        AnnounceSelection(&scene);
+        AnnounceUIElement(&scene);
     }
 
     void SceneEditorWidget::OnSelectUIElementRequest(const SelectUIElementRequestEvent& event) {
@@ -1013,7 +1085,7 @@ namespace BECore {
             ImGui::SetNextWindowFocus();
             _focusRequested = false;
         }
-        const bool shown = ImGui::Begin("Scene Editor", &_open, flags);
+        const bool shown = ImGui::Begin(kSceneEditorWindowName, &_open, flags);
         if (_focusArrival.Update()) {
             EditorUndoRegistry::GetInstance().FocusScene();
         }
@@ -1042,6 +1114,11 @@ namespace BECore {
         }
 
         PanelBarsRegistry::Draw(kToolbarAsset);
+
+        // The window itself, where a pick in the viewport leaves the focus: the hierarchy's child has a key of its own
+        if (ImGui::IsWindowFocused() && DeleteKeyPressed()) {
+            DeleteSelection(*scene);
+        }
 
         ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), true);
 

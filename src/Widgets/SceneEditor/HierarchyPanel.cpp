@@ -312,7 +312,7 @@ namespace BECore {
             }
             if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
                 HierarchyPanel::BeginRename(state, *state.selected);
-            } else if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !IsLocked(*state.selected)) {
+            } else if ((ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) && !IsLocked(*state.selected)) {
                 state.pending = {HierarchyModel::OperationKind::Delete, state.selected, nullptr, 0};
             } else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_D)) {
                 state.pending = {HierarchyModel::OperationKind::Duplicate, state.selected, nullptr, 0};

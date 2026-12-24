@@ -16,19 +16,6 @@ namespace BECore::ScenePick {
             return box;
         }
 
-        struct Best {
-            Hit hit;
-            int32_t rank = -1;
-        };
-
-        void Offer(const Scene& scene, Best& best, SceneNode& node, UIElement* element) {
-            const int32_t rank = scene.GetDrawRank(node);
-            if (rank > best.rank) {
-                best.rank = rank;
-                best.hit = {&node, element};
-            }
-        }
-
         /// The node and its subtree in tree order, skipping an invisible or hidden node with everything below it (the draw system does the same)
         template <typename Visitor>
         void VisitVisible(SceneNode& node, Visitor& visit) {
@@ -130,6 +117,37 @@ namespace BECore::ScenePick {
             return true;
         }
 
+        /// Offers every candidate at the point, one per node: the 2D ones in tree order and, where there is none, the one of the 3D
+        template <typename Offer>
+        void VisitHits(Scene& scene, float outputX, float outputY, Offer&& offer) {
+            const float sceneX = scene.ScreenToSceneX(outputX);
+            const float sceneY = scene.ScreenToSceneY(outputY);
+            bool found = false;
+            auto visit = [&](SceneNode& node) {
+                if (auto canvas = LaidOutCanvas(node)) {
+                    const auto [canvasX, canvasY] = canvas->GetLayout().OutputToCanvas(outputX, outputY);
+                    if (UIElement* element = canvas->GetLayout().PickElement(canvasX, canvasY)) {
+                        found = true;
+                        offer(Hit{&node, element});
+                        return;
+                    }
+                }
+                if (const Optional<NodeBox> nodeBox = PickableBox(node); nodeBox && PointInBox(*nodeBox, sceneX, sceneY)) {
+                    found = true;
+                    offer(Hit{&node, nullptr});
+                }
+            };
+            VisitVisible(scene.GetRootNode(), visit);
+            // Every 2D layer is drawn over the 3D, so the 3D is asked only where no 2D candidate is
+            if (!found) {
+                if (const SceneSpatialSystem* const spatial = scene.FindSystem<SceneSpatialSystem>()) {
+                    if (const Optional<SpatialHit> spatialHit = spatial->PickAt({outputX, outputY}, SpatialPickKind::Editor)) {
+                        offer(Hit{&spatialHit->component->GetNode(), nullptr});
+                    }
+                }
+            }
+        }
+
         UIElement* FindIn(UIElement& element, const UIElement* wanted) {
             if (&element == wanted) {
                 return &element;
@@ -149,34 +167,21 @@ namespace BECore::ScenePick {
     }
 
     Hit PickAt(Scene& scene, float outputX, float outputY) {
-        Best best;
-        const float sceneX = scene.ScreenToSceneX(outputX);
-        const float sceneY = scene.ScreenToSceneY(outputY);
-        auto offer = [&](SceneNode& node) {
-            bool picked = false;
-            if (auto canvas = LaidOutCanvas(node)) {
-                const auto [canvasX, canvasY] = canvas->GetLayout().OutputToCanvas(outputX, outputY);
-                if (UIElement* element = canvas->GetLayout().PickElement(canvasX, canvasY)) {
-                    Offer(scene, best, node, element);
-                    picked = true;
-                }
+        Hit best;
+        int32_t bestRank = -1;
+        VisitHits(scene, outputX, outputY, [&](const Hit& hit) {
+            if (const int32_t rank = scene.GetDrawRank(*hit.node); rank > bestRank) {
+                bestRank = rank;
+                best = hit;
             }
-            if (!picked) {
-                if (const Optional<NodeBox> nodeBox = PickableBox(node); nodeBox && PointInBox(*nodeBox, sceneX, sceneY)) {
-                    Offer(scene, best, node, nullptr);
-                }
-            }
-        };
-        VisitVisible(scene.GetRootNode(), offer);
-        // Every 2D layer is drawn over the 3D, so the 3D is asked only where no 2D candidate is
-        if (best.hit.node == nullptr) {
-            if (const SceneSpatialSystem* const spatial = scene.FindSystem<SceneSpatialSystem>()) {
-                if (const Optional<SpatialHit> spatialHit = spatial->PickAt({outputX, outputY}, SpatialPickKind::Editor)) {
-                    best.hit.node = &spatialHit->component->GetNode();
-                }
-            }
-        }
-        return best.hit;
+        });
+        return best;
+    }
+
+    void PickStack(Scene& scene, float outputX, float outputY, Vector<Hit>& out) {
+        out.clear();
+        VisitHits(scene, outputX, outputY, [&out](const Hit& hit) { out.push_back(hit); });
+        eastl::sort(out.begin(), out.end(), [&scene](const Hit& left, const Hit& right) { return scene.GetDrawRank(*left.node) > scene.GetDrawRank(*right.node); });
     }
 
     void PickInRect(Scene& scene, float x0, float y0, float x1, float y1, Vector<SceneNode*>& out) {
