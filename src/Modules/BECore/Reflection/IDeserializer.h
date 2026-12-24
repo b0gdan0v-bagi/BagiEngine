@@ -261,6 +261,13 @@ namespace BECore {
         virtual void SkipScope() {}
 
         /**
+         * @brief Say how the value of the next read is written, for a reader whose refusal names it (`a vector {x, y, z}`)
+         *
+         * @p form is borrowed until the refusal of that read: a literal. The default drops it.
+         */
+        virtual void ExpectForm(StringView /*form*/) {}
+
+        /**
          * @brief Report content that loaded but looks wrong, at the current path + key; the field keeps what was read
          *
          * Off does nothing, Warn stores a warning, Error stores an error (HasErrors() becomes true).

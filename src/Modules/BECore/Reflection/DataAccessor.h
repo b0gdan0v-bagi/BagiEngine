@@ -21,6 +21,18 @@
 
 namespace BECore {
 
+    struct Color;
+    struct IVec2;
+    struct Quat;
+    struct Quatd;
+    struct Rect;
+    struct Vec2;
+    struct Vec2d;
+    struct Vec3;
+    struct Vec3d;
+    struct Vec4;
+    struct Vec4d;
+
     // =========================================================================
     // Internal helpers
     // =========================================================================
@@ -651,6 +663,35 @@ namespace BECore {
         };
 
         // =================================================================
+        // How a math value is written, for a reader that refuses another form; empty for every other type
+        // =================================================================
+
+        template <typename T>
+        inline constexpr StringView kWrittenForm{};
+        template <>
+        inline constexpr StringView kWrittenForm<Vec2> = "a vector {x, y}";
+        template <>
+        inline constexpr StringView kWrittenForm<Vec2d> = "a vector {x, y}";
+        template <>
+        inline constexpr StringView kWrittenForm<IVec2> = "a vector {x, y} of integers";
+        template <>
+        inline constexpr StringView kWrittenForm<Vec3> = "a vector {x, y, z}";
+        template <>
+        inline constexpr StringView kWrittenForm<Vec3d> = "a vector {x, y, z}";
+        template <>
+        inline constexpr StringView kWrittenForm<Vec4> = "a vector {x, y, z, w}";
+        template <>
+        inline constexpr StringView kWrittenForm<Vec4d> = "a vector {x, y, z, w}";
+        template <>
+        inline constexpr StringView kWrittenForm<Quat> = "a quaternion {x, y, z, w}, not degrees";
+        template <>
+        inline constexpr StringView kWrittenForm<Quatd> = "a quaternion {x, y, z, w}, not degrees";
+        template <>
+        inline constexpr StringView kWrittenForm<Rect> = "a rectangle {x, y, w, h}";
+        template <>
+        inline constexpr StringView kWrittenForm<Color> = "a colour {r, g, b, a}";
+
+        // =================================================================
         // Reflected objects (types with Serialize/Deserialize methods)
         // =================================================================
 
@@ -669,6 +710,9 @@ namespace BECore {
             }
 
             static bool Load(IDeserializer& d, T& value, eastl::string_view key) {
+                if constexpr (!kWrittenForm<T>.empty()) {
+                    d.ExpectForm(kWrittenForm<T>);
+                }
                 if (d.BeginObject(key)) {
                     value.Deserialize(d);
                     d.EndObject();

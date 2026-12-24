@@ -11,6 +11,7 @@
 #include <BECore/UI/UITextComponent.h>
 #include <Common/FreshText.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TestText.h>
 #include <Generated/SceneControlPutTest.gen.hpp>
 
 namespace BECore::Tests {
@@ -193,6 +194,35 @@ namespace BECore::Tests {
         ExpectRefused("Box", With(Snapshot("Box"), R"("level":500)", R"("level":501)"), "bad_snapshot", "components[4].level");
         ASSERT_TRUE(PutChanges("Box", With(Snapshot("Box"), R"("level":500)", R"("level":50)")));
         EXPECT_EQ(Probe().level, 50);
+    }
+
+    TEST_F(SceneControlPutTest, ARefusalNamesEveryBadFieldOfEveryComponentWithWhatItWants) {
+        String edited = With(Snapshot("Box"), R"("x":10.0,)", R"("x":"left",)");
+        edited = With(edited, R"("rotation":{"w":1.0,"x":0.0,"y":0.0,"z":0.0})", R"("rotation":45)");
+        edited = With(edited, R"("level":500)", R"("level":-1)");
+        edited = With(edited, R"("layer":0)", R"("layer":"top")");
+
+        const ControlReply reply = Put("Box", edited);
+
+        EXPECT_EQ(reply.ErrorCode(), "bad_snapshot");
+        for (const StringView fault : {"components[0].x: wants a number; got the string 'left'", "components[0].rotation: wants a quaternion {x, y, z, w}, not degrees; got the number 45",
+                                       "components[4].level: Value -1 is outside the range [0, 100]", "layer: "}) {
+            EXPECT_TRUE(Contains(reply.ErrorMessage(), fault)) << reply.ErrorMessage().c_str();
+        }
+    }
+
+    TEST_F(SceneControlPutTest, ARefusalCountsTheBadFieldsItDoesNotName) {
+        String edited = With(Snapshot("Box"), R"("level":500)", R"("level":-1)");
+        edited = With(edited, R"("label":"probe")", R"("label":1)");
+        edited = With(edited, R"("open":1)", R"("open":"one")");
+        edited = With(edited, R"("tag":"")", R"("tag":2)");
+        edited = With(edited, R"("values":[3,4])", R"("values":3)");
+        edited = With(edited, R"("enabled":true,"label")", R"("enabled":1,"label")");
+
+        const ControlReply reply = Put("Box", edited);
+
+        EXPECT_EQ(reply.ErrorCode(), "bad_snapshot");
+        EXPECT_TRUE(Contains(reply.ErrorMessage(), " | and 1 more")) << reply.ErrorMessage().c_str();
     }
 
     TEST_F(SceneControlPutTest, AValueNoReaderTakesStaysUntilTheClientReplacesItEvenWithTheDefault) {

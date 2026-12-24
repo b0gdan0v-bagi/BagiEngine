@@ -56,6 +56,10 @@ namespace BECore {
          */
         bool Load(JsonView root);
 
+        void ExpectForm(StringView form) override {
+            _expectedForm = form;
+        }
+
         bool Read(StringView name, bool& outValue) override;
         bool Read(StringView name, int8_t& outValue) override;
         bool Read(StringView name, uint8_t& outValue) override;
@@ -156,8 +160,9 @@ namespace BECore {
         void MarkScope(Scope& scope) const;
         bool IsNestedTooDeep(StringView name);
 
-        /// Reports `Invalid <kind> value '<text>'` under @p name; the text is the value cut and cleaned of control characters
-        void RejectValue(StringView name, StringView kind, JsonView value, bool outOfRange);
+        /// Reports `wants <form>; got <what it is>` under @p name, the form being the one ExpectForm() gave the read, else @p wanted; a text of the
+        /// value is cut and cleaned of control characters
+        void RejectValue(StringView name, StringView wanted, JsonView value, bool outOfRange);
 
         template <typename T>
         bool ReadInteger(StringView name, T& outValue);
@@ -184,6 +189,9 @@ namespace BECore {
         const JsonTape* _tape = &_ownTape;
         /// A string that has escapes is decoded here before it is quoted, interned or compared; the capacity is kept between reads
         String _decoded;
+        /// ExpectForm() of the read to come, and of the read under way
+        StringView _expectedForm;
+        StringView _form;
     };
 
 }  // namespace BECore

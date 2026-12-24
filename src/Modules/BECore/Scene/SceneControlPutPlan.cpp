@@ -23,6 +23,8 @@ namespace BECore {
         constexpr StringView kLayerKey = "layer";
         constexpr StringView kOrderReason = "the order of the components of a node cannot change";
         constexpr StringView kCountReason = "the node holds several components of this type, of which only the first can be removed or added: their number cannot change";
+        /// The faulty entries whose findings one refusal names
+        constexpr size_t kMaxFaultyEntries = 5;
 
         String MemberPath(StringView path, StringView key) {
             return path.empty() ? String(key) : Format("{}.{}", path, key);
@@ -211,7 +213,7 @@ namespace BECore {
                     } else {
                         planned = RequireUnchanged(node, live, name, member.value, memberPath);
                     }
-                    if (!planned) {
+                    if (!planned && !Keep(planned.error())) {
                         return planned;
                     }
                 }
@@ -221,7 +223,36 @@ namespace BECore {
                 return {};
             }
 
+            /// The one `bad_snapshot` of every fault Keep() held back
+            [[nodiscard]] std::expected<void, ControlError> RequireLoaded() const {
+                if (_faults.empty()) {
+                    return {};
+                }
+                String message = _faults.front();
+                for (size_t i = 1; i < _faults.size(); ++i) {
+                    message += Format(" | {}", _faults[i]);
+                }
+                if (_moreFaulty > 0) {
+                    message += Format(" | and more in {} other places", _moreFaulty);
+                }
+                return std::unexpected(MakeControlError(SceneControlErrors::kBadSnapshot, std::move(message)));
+            }
+
         private:
+            /// Keeps a `bad_snapshot`, so that the planning goes on and the answer names the faults of what comes after it too; false for a refusal
+            /// that ends the put at once
+            [[nodiscard]] bool Keep(const ControlError& error) {
+                if (error.code != SceneControlErrors::kBadSnapshot) {
+                    return false;
+                }
+                if (_faults.size() < kMaxFaultyEntries) {
+                    _faults.push_back(error.message);
+                } else {
+                    ++_moreFaulty;
+                }
+                return true;
+            }
+
             /// The depth limit for @p node, which ends up @p depth levels down, deeper than now, and for what it keeps below it
             std::expected<void, ControlError> RequireDeeperNode(const SceneNode& node, JsonView given, StringView path, size_t depth) const {
                 if (const auto fits = RequireDepth(depth, path); !fits) {
@@ -455,7 +486,7 @@ namespace BECore {
                 return meta;
             }
 
-            std::expected<void, ControlError> PlanNewComponents(JsonView given, StringView path, Vector<IntrusivePtr<IComponent>>& components) const {
+            std::expected<void, ControlError> PlanNewComponents(JsonView given, StringView path, Vector<IntrusivePtr<IComponent>>& components) {
                 if (!given.IsArray()) {
                     return BadSnapshot(MemberPath(path, kComponentsElementName), "the components are an array");
                 }
@@ -475,10 +506,11 @@ namespace BECore {
                         return std::unexpected(MakeControlError(SceneControlErrors::kComponentExists, Format("{}: the node holds a '{}' already", StringView(entryPath), (*meta)->typeName)));
                     }
                     auto component = LoadNewComponent(**meta, entry, entryPath, _names);
-                    if (!component) {
+                    if (component) {
+                        components.push_back(eastl::move(*component));
+                    } else if (!Keep(component.error())) {
                         return std::unexpected(component.error());
                     }
-                    components.push_back(eastl::move(*component));
                 }
                 return {};
             }
@@ -541,16 +573,17 @@ namespace BECore {
                         next = place + 1;
                         kept[place] = true;
                         if (!JsonEquals(entries[place], entry)) {
-                            if (const auto planned = PlanComponentPut(*components[place], entries[place], entry, entryPath, _names, _plan.components); !planned) {
+                            if (const auto planned = PlanComponentPut(*components[place], entries[place], entry, entryPath, _names, _plan.components); !planned && !Keep(planned.error())) {
                                 return planned;
                             }
                         }
                     } else {
                         auto component = LoadNewComponent(*meta, entry, entryPath, _names);
-                        if (!component) {
+                        if (component) {
+                            change.added.push_back({eastl::move(*component), index});
+                        } else if (!Keep(component.error())) {
                             return std::unexpected(component.error());
                         }
-                        change.added.push_back({eastl::move(*component), index});
                     }
                     ++index;
                 }
@@ -573,6 +606,8 @@ namespace BECore {
             const PutSubtree& _subtree;
             PoolNameMode _names;
             ScenePutPlan& _plan;
+            Vector<String> _faults;
+            size_t _moreFaulty = 0;
         };
 
     }  // namespace
@@ -586,8 +621,12 @@ namespace BECore {
             return std::unexpected(claimed.error());
         }
         ScenePutPlan plan;
-        if (const auto planned = NodePlanner(subtree, names, plan).PlanNode(target, isRoot, live, given, {}, DepthOf(target)); !planned) {
+        NodePlanner planner(subtree, names, plan);
+        if (const auto planned = planner.PlanNode(target, isRoot, live, given, {}, DepthOf(target)); !planned) {
             return std::unexpected(planned.error());
+        }
+        if (const auto loaded = planner.RequireLoaded(); !loaded) {
+            return std::unexpected(loaded.error());
         }
         for (const IntrusivePtr<SceneNode>& node : plan.removed) {
             subtree.AppendLeaving(*node, plan.leaving);

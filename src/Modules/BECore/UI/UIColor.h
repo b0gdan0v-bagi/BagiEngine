@@ -101,6 +101,7 @@ namespace BECore {
 
             static bool Load(IDeserializer& d, UIColor& value, StringView key) {
                 String text;
+                d.ExpectForm("a colour text \"r,g,b,a\"");
                 if (!d.ReadAttribute(key, text)) {
                     return false;
                 }
@@ -110,7 +111,7 @@ namespace BECore {
                 if (!color) {
                     // A refused token name is reported already
                     if (d.GetErrors().size() == reported) {
-                        d.ReportError(key, StringView(Format("Invalid color: '{}'", text).c_str()));
+                        d.ReportError(key, StringView(Format("wants a colour text \"r,g,b,a\", \"#RRGGBB\" or \"@token\"; got the string '{}'", text).c_str()));
                     }
                     return false;
                 }

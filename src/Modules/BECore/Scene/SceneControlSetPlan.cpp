@@ -1,6 +1,8 @@
 #include "SceneControlSetPlan.h"
 
 #include <BECore/Reflection/CompiledPath.h>
+#include <BECore/Reflection/DataAccessor.h>
+#include <BECore/Reflection/LeafConvert.h>
 #include <BECore/Reflection/MathTypes.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Scene/IComponent.h>
@@ -170,6 +172,31 @@ namespace BECore {
             return {};
         }
 
+        /// How a whole value of @p type is written
+        [[nodiscard]] StringView WrittenForm(MathType type) {
+            switch (type) {
+                case MathType::Vec2:
+                case MathType::Vec2d:
+                    return Ser::kWrittenForm<Vec2>;
+                case MathType::IVec2:
+                    return Ser::kWrittenForm<IVec2>;
+                case MathType::Vec3:
+                case MathType::Vec3d:
+                    return Ser::kWrittenForm<Vec3>;
+                case MathType::Vec4:
+                case MathType::Vec4d:
+                    return Ser::kWrittenForm<Vec4>;
+                case MathType::Quat:
+                case MathType::Quatd:
+                    return Ser::kWrittenForm<Quat>;
+                case MathType::Rect:
+                    return Ser::kWrittenForm<Rect>;
+                case MathType::Color:
+                    break;
+            }
+            return Ser::kWrittenForm<Color>;
+        }
+
         /// The math type of what @p path ends at: a field held by value, or an element of a list or a map of math values
         [[nodiscard]] Optional<MathType> MathTypeAt(IComponent& component, StringView path) {
             const auto compiled = CompilePath(*TypedRef::Of(component).type, path);
@@ -238,6 +265,11 @@ namespace BECore {
         }
         if (!read && read.error().code == PropertyErrorCode::not_a_value) {
             plan.shape = ProbeShape(component, plan.path);
+            // A whole math value that no text writes takes its members only
+            if (const Optional<MathType> math = MathTypeAt(component, plan.path); math && plan.shape == SceneSetShape::Leaf) {
+                return Refuse(plan, Format("wants {}; got {}: set a member, such as {}.{}, or give scene_put the object", WrittenForm(*math), PropertyValueKindName(value), plan.path,
+                                           MathMemberNames(*math).front()));
+            }
         }
 
         std::expected<void, PropertyError> planned;

@@ -513,7 +513,7 @@ namespace BECore::Tests {
     TEST(ValueAccessorTest, JsonAWronglyTypedObjectOfAPlainFieldStillReportsAsBefore) {
         ValuePlainSkill plain;
         const String errors = LoadJson(R"({"aim":5})", plain, nullptr);
-        EXPECT_EQ(errors, "aim: Invalid object value '5'\n");
+        EXPECT_EQ(errors, "aim: wants a vector {x, y, z}; got the number 5\n");
         EXPECT_EQ(plain.aim, (Vec3{9.0f, 9.0f, 9.0f}));
     }
 

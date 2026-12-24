@@ -154,6 +154,7 @@ Makes a node and what is below it match a snapshot entry (read with `scene_snaps
 - Keep the `id` of every node of the snapshot: a child entry without one is a new node. A live child that no entry of a given `children` list names is removed with what is below it, a component that no entry of a given `components` list matches is removed.
 - Answers `{added, changed, id, node, removed: [{id, path, components}], removedComponents: [{id, path, type}], scene}`, with the paths as before the put; `changed` false is no step.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `read_only`, `hidden`, `unknown_type`, `component_exists`, `bad_snapshot`, `invalid_params`.
+- A `bad_snapshot` names the bad fields together (the first few, then a count), each with what it wants: fix all of them before the next put.
 
 ## scene_import_layout
 <!-- keywords: scene_import_layout, import layout, blender level, level layout, import again -->

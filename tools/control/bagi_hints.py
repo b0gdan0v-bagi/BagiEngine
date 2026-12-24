@@ -68,7 +68,7 @@ HINTS: dict[str, str] = {
     "interning": f"A new name is taken only while the program runs the editor: use a name the app already has, or start the editor with launch_app and editor=True ({LOCAL_ONLY}).",
     "component_exists": "The node holds it already: write its fields with scene_set, or take it away first with scene_remove_component.",
     "generated_node": "The program makes this node while it runs and never saves it: edit what makes it, or another node.",
-    "bad_snapshot": "The message starts with the place in the snapshot: keep the JSON type every member has in scene_snapshot.",
+    "bad_snapshot": "Each part of the message starts with a place in the snapshot: fix them all, keeping the JSON type every member has in scene_snapshot.",
     "snapshot_too_large": "Pass depth, or a node lower in the tree.",
     "bad_layout": "The message says what is wrong with the file: give the virtual path of a layout .glb that is under assets/, or export the file again.",
     # Edit groups and documents
