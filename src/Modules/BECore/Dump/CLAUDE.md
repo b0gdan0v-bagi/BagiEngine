@@ -10,14 +10,14 @@ A dump is a file of one moment of a running app, for a person or an agent to ret
 | `StateDumpFile.{h,cpp}` | the writer and the reader: the envelope, the only code that knows the file |
 | `SceneDump.{h,cpp}` | the `<scenes>` part: capture and the detached read (`SceneDump`) with its apply over the live scenes |
 | `RunDump.{h,cpp}` | the `<clock>`, `<uiVars>` and `<uiWindows>` parts, the same way (`RunDump`) |
-| `AppDump.{h,cpp}` | `CaptureStateDump()` and `LoadStateDump()`: all parts together and the rows of what is not saved |
+| `AppDump.{h,cpp}` | `CaptureStateDump()` and `LoadStateDump()`: all parts together, the `<app>` part and the rows of what is not saved |
 | `RngState.{h,cpp}` | `WriteRng()` / `ReadRng()`: a generator in a run state |
 
 Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`, `tests/BECore/StateDumpPlaybackTest.cpp`, `tests/BECore/StateDumpScriptTest.cpp`, `tests/BECore/StateDumpControlTest.{h,cpp}`, `tests/BECore/Physics/StateDumpPhysicsTest.cpp`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
 
 ## Control methods
 
-`state_dump {path}` to `{app, path, unsaved: [{what, why}]}` and `state_load {path}` to `{app, unsaved}` (`Apps/StateDumpControl.h`, the module above this one that knows the active app). After a load the app goes on from the dumped moment. The answer of `state_load` adds a row to the file's when a node could not be made. A linked browser page answers both `unsupported` (`.claude/rules/control-web-link.md`). The path is any path of the host, as for `record_start` (`.claude/rules/apps-replay.md`): the API is a loopback tool of the person at the machine.
+`state_dump {path}` to `{app, path, unsaved: [{what, why}]}` and `state_load {path}` to `{app, unsaved}` (`Apps/StateDumpControl.h`, the module above this one that knows the active app). After a load the app goes on from the dumped moment. The answer of `state_load` adds a row to the file's when a node could not be made or the app did not take its state. A linked browser page answers both `unsupported` (`.claude/rules/control-web-link.md`). The path is any path of the host, as for `record_start` (`.claude/rules/apps-replay.md`): the API is a loopback tool of the person at the machine.
 
 | Code | When |
 |------|------|
@@ -75,6 +75,10 @@ A component writes it in `SaveRunState()`; the file has it as `<runState><compon
 - **Clock** (`Time::State`): total time, frame count, the fixed-step remainder and step, the time scale. It is set **before** the scenes are applied, so a component that reads the time when attached reads that of the dump, and the frame in progress reads no delta and no fixed step. The frame count goes back with the rest: its readers (the control API's clock, the gaps of a recording) only report it or take differences, and nothing needs it to only grow. The reader bounds the step, so an edited file cannot make a frame run without end.
 - **`UIVars` and `UIWindows`** are cleared and set **after** the restart, so what was written on the way (a component that is attached, a `ScenesRestoredEvent` handler) does not stay. No window events: the layers read the model.
 - **The pause** is not in the dump: a load leaves it, pending steps included, as it was.
+
+## The app's own state
+
+`<app>` holds what `IApp::SaveRunState()` writes; an app without the hook has no such part and is a row instead (`Apps/CLAUDE.md`, "State dumps"). The load calls `IApp::LoadRunState()` last, through a strict reader. It reads into the live app, which has no detached form to try it on, so what is wrong there is a row and not a refusal.
 
 ## What is not saved
 

@@ -7,7 +7,10 @@
 #include <BECore/Control/ControlRoots.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Dump/RngState.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Reflection/ISerializer.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -129,6 +132,26 @@ namespace BECore::Tests {
 
     uint64_t FakeControllableGame::GetStateVersion() const {
         return version;
+    }
+
+    bool FakeControllableGame::SaveRunState(ISerializer& serializer) {
+        if (!keepsRunState) {
+            return false;
+        }
+        serializer.WriteAttribute("counter", counter);
+        WriteRng(serializer, "rng", rng);
+        return true;
+    }
+
+    bool FakeControllableGame::LoadRunState(IDeserializer& deserializer) {
+        int32_t read = 0;
+        Rng drawn;
+        if (!deserializer.ReadAttribute("counter", read) || !ReadRng(deserializer, "rng", drawn)) {
+            return false;
+        }
+        counter = read;
+        rng = drawn;
+        return true;
     }
 
     void FakeControllableGame::AddToCounter(int32_t amount) {

@@ -42,13 +42,13 @@ namespace BECore {
         }
 
         /// The app a dump is taken of or loaded over; without a running one the call is answered and null is returned
-        const IApp* FindPlayingApp(ControlCall& call) {
+        IApp* FindPlayingApp(ControlCall& call) {
             // Asked first: no app is active while the scenes are edited, which `play` mends and another app does not
             if (CoreManager::GetPlaySession().IsEditing()) {
                 call.Fail(kNotPlaying, "the scenes are edited: a dump is of a running app, `play` it first");
                 return nullptr;
             }
-            const IApp* const app = AppManager::GetInstance().GetActive();
+            IApp* const app = AppManager::GetInstance().GetActive();
             if (app == nullptr) {
                 call.Fail(MakeNoActiveAppError());
             }
@@ -71,12 +71,12 @@ namespace BECore {
         }
 
         void DumpState(ControlCall& call, StringView path) {
-            const IApp* const app = FindPlayingApp(call);
+            IApp* const app = FindPlayingApp(call);
             if (app == nullptr) {
                 return;
             }
             const PoolString name = app->GetName();
-            const StateDump dump = CaptureStateDump(name.ToStringView(), CoreManager::GetSceneManager());
+            const StateDump dump = CaptureStateDump(name.ToStringView(), CoreManager::GetSceneManager(), [app](ISerializer& serializer) { return app->SaveRunState(serializer); });
             if (const auto written = WriteStateDump(path, dump); !written) {
                 Refuse(call, written.error());
                 return;
@@ -107,7 +107,7 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, "a recording is running: stop it before a load");
                 return;
             }
-            const IApp* const app = FindPlayingApp(call);
+            IApp* const app = FindPlayingApp(call);
             if (app == nullptr) {
                 return;
             }
@@ -117,7 +117,7 @@ namespace BECore {
                 Refuse(call, dump.error());
                 return;
             }
-            auto lost = LoadStateDump(*dump, CoreManager::GetPlaySession());
+            auto lost = LoadStateDump(*dump, CoreManager::GetPlaySession(), [app](IDeserializer& deserializer) { return app->LoadRunState(deserializer); });
             if (!lost) {
                 Refuse(call, lost.error());
                 return;
@@ -134,8 +134,9 @@ namespace BECore {
         service.RegisterHandler("state_dump", [&service](ControlCall& call) { HandleStateDump(call, service); });
         service.RegisterHandler("state_load", HandleStateLoad);
 
-        service.DescribeMethod("state_dump", {"Writes the moment of the running app to a file: scenes, clock, UI variables and windows; the answer lists what the file does not hold",
-                                              {{"path", "string", true, Format("The file to write on the host the app runs on, ending in {}; an existing file is replaced", kStateDumpExtension)}}});
+        service.DescribeMethod("state_dump",
+                               {"Writes the moment of the running app to a file: scenes, clock, UI variables, windows and what the app saves itself; the answer lists what the file does not hold",
+                                {{"path", "string", true, Format("The file to write on the host the app runs on, ending in {}; an existing file is replaced", kStateDumpExtension)}}});
         service.DescribeMethod("state_load", {"Loads a file of state_dump over the running app, which goes on from that moment; the answer lists what the file does not hold",
                                               {{"path", "string", true, Format("The file to read on the host the app runs on, ending in {}", kStateDumpExtension)}}});
     }

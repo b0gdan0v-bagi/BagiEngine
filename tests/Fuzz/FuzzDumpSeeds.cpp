@@ -48,6 +48,9 @@ namespace BECore::Fuzz {
 <uiVars><var name="coins" value="120"/><var name="title" value="Level &lt;1&gt;&#10;"/></uiVars>
 <uiWindows><open window="shop" fromQueue="false"/><open window="reward" fromQueue="true"/><queued window="reward" value="gold"/></uiWindows>)";
 
+        /// What an app with the hook keeps, a generator among it
+        constexpr StringView kAppBody = R"(<app counter="5"><rng seed="789" counter="2"/></app>)";
+
         /// Generated nodes below generated nodes, siblings of one name among them, and a second scene
         constexpr StringView kGeneratedBody = R"(<scenes active="Hud"><scene name="Main"><node name="root">
   <children>
@@ -100,6 +103,7 @@ namespace BECore::Fuzz {
         seeds.push_back({kDumpFolder, "dump-generated.xml", TextBytes(DumpText(kGeneratedBody))});
         seeds.push_back({kDumpFolder, "dump-run-state.xml", TextBytes(DumpText(kRunStateBody))});
         seeds.push_back({kDumpFolder, "dump-script-state.xml", TextBytes(DumpText(kScriptBody))});
+        seeds.push_back({kDumpFolder, "dump-app.xml", TextBytes(DumpText(Format("{}{}", kSceneBody, kAppBody)))});
 
         // Refused, each for one stamp: no build has a format, an engine or a content version of zero
         seeds.push_back({kDumpFolder, "other-format.xml", TextBytes(With(good, "<stateDump version=\"1\"", "<stateDump version=\"0\""))});

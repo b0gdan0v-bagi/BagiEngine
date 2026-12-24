@@ -33,6 +33,9 @@ namespace BECore {
     inline constexpr const char* kStateDumpVarsPart = "uiVars";
     inline constexpr const char* kStateDumpWindowsPart = "uiWindows";
 
+    /// What the app holds outside its nodes (IApp::SaveRunState()), absent for an app without the hook
+    inline constexpr const char* kStateDumpAppPart = "app";
+
     CORE_ENUM(StateDumpErrorKind, uint8_t,
               VersionMismatch,  ///< another format, engine version, content version or app
               Invalid,          ///< not a dump, or one that says something this build cannot take whole

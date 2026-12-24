@@ -141,6 +141,11 @@ namespace BECore::Tests {
                 ASSERT_TRUE(answered);
             }
 
+            FakeControllableGame& Game() {
+                IApp* const app = AppManager::GetInstance().GetActive();
+                return Require(app != nullptr ? app->Cast<FakeControllableGame>() : nullptr);
+            }
+
             SceneNode& Walker() {
                 return Require(FindNodeBelow(Require(_scenes->GetActiveScene()).GetRootNode(), "Walker"));
             }
@@ -194,6 +199,75 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(Path(third)), secondText);
     }
 
+    TEST_F(StateDumpControlTest, TheStateOfAnAppWithTheHookGoesOnFromTheDump) {
+        const String first = _folder.PathOf("first.state.xml");
+        const String second = _folder.PathOf("second.state.xml");
+        const String third = _folder.PathOf("third.state.xml");
+        FakeControllableGame& game = Game();
+        game.keepsRunState = true;
+        game.rng = Rng(123);
+        const auto play = [&game] { game.counter += game.rng.UniformInt(1, 1000); };
+        play();
+
+        const ControlReply dumped = Call("state_dump", PathParams(first));
+        ASSERT_TRUE(dumped.IsOk()) << dumped.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(dumped.Result(), "unsaved").find("the app's own state"), String::npos) << dumped.Text().data();
+        play();
+        ASSERT_TRUE(Call("state_dump", PathParams(second)).IsOk());
+        play();
+
+        const ControlReply loaded = Call("state_load", PathParams(first));
+        ASSERT_TRUE(loaded.IsOk()) << loaded.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(loaded.Result(), "unsaved"), RawOf(dumped.Result(), "unsaved"));
+        play();
+        ASSERT_TRUE(Call("state_dump", PathParams(third)).IsOk());
+
+        const String secondText = ReadFile(Path(second));
+        EXPECT_NE(secondText, ReadFile(Path(first)));
+        EXPECT_EQ(ReadFile(Path(third)), secondText);
+    }
+
+    TEST_F(StateDumpControlTest, AnAppWithoutTheHookIsListedAsNotSaved) {
+        const String path = _folder.PathOf("moment.state.xml");
+
+        const ControlReply dumped = Call("state_dump", PathParams(path));
+
+        ASSERT_TRUE(dumped.IsOk()) << dumped.ErrorMessage().c_str();
+        EXPECT_NE(RawOf(dumped.Result(), "unsaved").find("the app's own state"), String::npos) << dumped.Text().data();
+        EXPECT_EQ(ReadFile(Path(path)).find("<app"), String::npos);
+    }
+
+    TEST_F(StateDumpControlTest, AnAppThatDoesNotTakeItsStateIsARowAndTheRestIsLoaded) {
+        const String path = _folder.PathOf("moment.state.xml");
+        FakeControllableGame& game = Game();
+        game.keepsRunState = true;
+        game.counter = 5;
+        ASSERT_TRUE(Call("state_dump", PathParams(path)).IsOk());
+        const String dumped = ReadFile(Path(path));
+        const size_t at = dumped.find("counter=\"5\"");
+        ASSERT_NE(at, String::npos);
+        String other = dumped;
+        other.replace(at, StringView("counter").size(), "coins");
+        String more = dumped;
+        more.insert(at, "lives=\"3\" ");
+        game.counter = 9;
+        ASSERT_NO_FATAL_FAILURE(Step(1));
+
+        const ControlReply refused = Call("state_load", PathParams(_folder.Write("other.state.xml", other)));
+
+        ASSERT_TRUE(refused.IsOk()) << refused.ErrorMessage().c_str();
+        EXPECT_NE(RawOf(refused.Result(), "unsaved").find("the app's own state"), String::npos) << refused.Text().data();
+        EXPECT_EQ(game.counter, 9);
+        EXPECT_EQ(Updates(), 0);
+
+        // Found by the reader when the app is done, so what the app took stays
+        const ControlReply extra = Call("state_load", PathParams(_folder.Write("more.state.xml", more)));
+
+        ASSERT_TRUE(extra.IsOk()) << extra.ErrorMessage().c_str();
+        EXPECT_NE(RawOf(extra.Result(), "unsaved").find("lives"), String::npos) << extra.Text().data();
+        EXPECT_EQ(game.counter, 5);
+    }
+
     TEST_F(StateDumpControlTest, OnTheRealClockADumpIsAnsweredWhenTheFrameHasEnded) {
         UseManualClock(false);
         const String path = _folder.PathOf("frame.state.xml");
@@ -231,11 +305,8 @@ namespace BECore::Tests {
     TEST_F(StateDumpControlTest, ALoadIsRefusedWhileARecordingRuns) {
         const String path = _folder.PathOf("moment.state.xml");
         ASSERT_TRUE(Call("state_dump", PathParams(path)).IsOk());
-        IApp* const app = AppManager::GetInstance().GetActive();
-        ASSERT_NE(app, nullptr);
-        FakeControllableGame& game = Require(app->Cast<FakeControllableGame>());
-        game.replayable = true;
-        ASSERT_TRUE(SessionRecorder::GetInstance().Start(_folder.PathOf("session.jsonl"), *app).has_value());
+        Game().replayable = true;
+        ASSERT_TRUE(SessionRecorder::GetInstance().Start(_folder.PathOf("session.jsonl"), Game()).has_value());
 
         EXPECT_EQ(Call("state_load", PathParams(path)).ErrorCode(), "invalid_params");
         EXPECT_TRUE(Call("state_dump", PathParams(path)).IsOk());

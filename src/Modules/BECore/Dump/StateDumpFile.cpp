@@ -24,7 +24,7 @@ namespace BECore {
 
         constexpr StringView kRootAttributes[] = {kVersionAttribute, kAppAttribute, kEngineVersionAttribute, kContentVersionAttribute};
         constexpr StringView kRowAttributes[] = {kWhatAttribute, kWhyAttribute};
-        constexpr StringView kParts[] = {kStateDumpScenesPart, kStateDumpClockPart, kStateDumpVarsPart, kStateDumpWindowsPart};
+        constexpr StringView kParts[] = {kStateDumpScenesPart, kStateDumpClockPart, kStateDumpVarsPart, kStateDumpWindowsPart, kStateDumpAppPart};
 
         /// A value that is whitespace alone and is the whole text of its element stays one
         constexpr unsigned kParseFlags = pugi::parse_default | pugi::parse_fragment | pugi::parse_ws_pcdata_single;

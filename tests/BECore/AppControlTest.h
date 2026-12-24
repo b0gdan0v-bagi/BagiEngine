@@ -2,6 +2,7 @@
 
 #include <Apps/IApp.h>
 #include <Apps/IControllableApp.h>
+#include <BECore/Random/Rng.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <cstdint>
 
@@ -45,6 +46,8 @@ namespace BECore::Tests {
         std::expected<void, ControlError> SetState(JsonView state) override;
         bool IsReplayable() const override;
         uint64_t GetStateVersion() const override;
+        bool SaveRunState(ISerializer& serializer) override;
+        bool LoadRunState(IDeserializer& deserializer) override;
 
         /// Adds @p amount to the counter and moves the version: the reflected method the editor's App panel calls in its test
         BE_FUNCTION void AddToCounter(int32_t amount);
@@ -59,6 +62,9 @@ namespace BECore::Tests {
         int stopCalls = 0;
         PoolString sceneName;  // what GetSceneName() answers; empty for a test without a scene manager
         bool replayable = false;
+
+        bool keepsRunState = false;  // has the state dump hook: `counter` and `rng` are then what a dump holds of the app
+        Rng rng;
 
         /// With `failWrites` the writing forms write half a value and fail (AppControlWriterTest.cpp); with `rawState` not empty `WriteState` writes
         /// that text as the state (one JSON value), for a state with numbers and escapes the counter cannot make

@@ -6,6 +6,8 @@
 #include <BECore/Dump/SceneDump.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
 #include <TaskSystem/TaskManager.h>
@@ -13,6 +15,8 @@
 namespace BECore {
 
     namespace {
+
+        constexpr StringView kAppStateRow = "the app's own state";
 
         /// What no dump holds, whatever the app does: a row is written whether or not the app has any of it
         struct Standing {
@@ -28,13 +32,39 @@ namespace BECore {
             {"component state outside reflected fields",
              "a component keeps only what it saves beside its reflected fields, so particles start over, and nodes it makes after it is attached are made a second "
              "time unless it takes them back"},
-            {"the app's own state", "nothing asks the app for what it holds outside its nodes"},
             {"held input", "by design: a load releases what is held"},
             {"canvas elements made by code", "a dump holds them only as the component's fields do"},
         };
 
         void Add(Vector<StateDumpUnsaved>& rows, StringView what, String why) {
             rows.push_back({String(what.data(), what.size()), eastl::move(why)});
+        }
+
+        void AppendAppState(StateDump& dump, FunctionRef<bool(ISerializer&)> save) {
+            XmlSerializer serializer;
+            if (!save(serializer)) {
+                Add(dump.unsaved, kAppStateRow, "the app has no hook for it, so what it holds outside its nodes stays as it is at the load");
+                return;
+            }
+            dump.body.append_copy(serializer.GetRootNode()).set_name(kStateDumpAppPart);
+        }
+
+        /// Strict as the read of a run state, but on the live app, which has no detached form: what is wrong is a row, not a refusal
+        void LoadAppState(pugi::xml_node part, FunctionRef<bool(IDeserializer&)> load, Vector<StateDumpUnsaved>& lost) {
+            pugi::xml_document alone;
+            XmlDeserializer reader;
+            reader.SetStrictValues(true);
+            reader.SetStrictLayout(true);
+            reader.SetDiagnostics(DiagnosticsMode::Error);
+            reader.SetAttributeChecks(false);
+            const bool taken = reader.LoadFromXmlNode(XmlNode{alone.append_copy(part)}) && load(reader);
+            reader.FinishLoad();
+            if (reader.HasErrors()) {
+                const DeserializeError& error = reader.GetErrors().front();
+                Add(lost, kAppStateRow, Format("the data of the dump does not read at '{}': {}", error.path, error.errorMessage));
+            } else if (!taken) {
+                Add(lost, kAppStateRow, "the app did not take the data of the dump");
+            }
         }
 
         void AppendUnsaved(Vector<StateDumpUnsaved>& rows, size_t restartedTweens) {
@@ -59,16 +89,17 @@ namespace BECore {
 
     }  // namespace
 
-    StateDump CaptureStateDump(StringView app, const SceneManager& scenes) {
+    StateDump CaptureStateDump(StringView app, const SceneManager& scenes, FunctionRef<bool(ISerializer&)> saveApp) {
         StateDump dump;
         dump.app.assign(app.data(), app.size());
         const size_t restartedTweens = AppendSceneDump(dump.body, scenes, dump.unsaved);
         AppendRunDump(dump.body);
+        AppendAppState(dump, saveApp);
         AppendUnsaved(dump.unsaved, restartedTweens);
         return dump;
     }
 
-    std::expected<Vector<StateDumpUnsaved>, StateDumpError> LoadStateDump(const StateDump& dump, PlaySession& session) {
+    std::expected<Vector<StateDumpUnsaved>, StateDumpError> LoadStateDump(const StateDump& dump, PlaySession& session, FunctionRef<bool(IDeserializer&)> loadApp) {
         const auto scenes = SceneDump::Read(dump.body);
         if (!scenes) {
             return std::unexpected(scenes.error());
@@ -102,6 +133,9 @@ namespace BECore {
         Vector<StateDumpUnsaved> lost;
         if (!complete) {
             Add(lost, "nodes", "some nodes of the dump could not be made and are not there; the log names them");
+        }
+        if (const pugi::xml_node part = dump.body.child(kStateDumpAppPart)) {
+            LoadAppState(part, loadApp, lost);
         }
         return lost;
     }
