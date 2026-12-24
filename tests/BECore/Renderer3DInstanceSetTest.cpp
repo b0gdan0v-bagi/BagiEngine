@@ -16,6 +16,8 @@ namespace BECore::Tests {
         constexpr Vec3 kLeft{-1.5f, 0.0f, 0.0f};
         constexpr Vec3 kRight{1.5f, 0.0f, 0.0f};
         constexpr Vec3 kFarAside{100.0f, 0.0f, 0.0f};
+        constexpr float kBend = 0.5f;
+        constexpr float kSway = 0.5f;
 
         DirectionalShadow TestShadow() {
             return DirectionalShadow{.radius = 4.0f, .resolution = kShadowResolution};
@@ -30,14 +32,15 @@ namespace BECore::Tests {
                 scene.light.direction = Vec3{-1.0f, -2.0f, -2.0f};
             }
 
-            /// Adds the one set of the scene: a group of kPerGroup cubes at each of @p places
-            InstanceSet& AddSet(std::initializer_list<Vec3> places, Material material = {}) {
+            /// Adds the one set of the scene: a group of kPerGroup cubes at each of @p places, which the wind bends when @p sway is above 0
+            InstanceSet& AddSet(std::initializer_list<Vec3> places, Material material = {}, float sway = 0.0f) {
                 Vector<InstanceData> data;
                 for (const Vec3& place : places) {
                     const Vec3 half{0.5f, 0.5f, 0.5f};
-                    groups.push_back(InstanceGroup{Aabb{place - half, place + half}, static_cast<uint32_t>(data.size()), kPerGroup});
+                    groups.push_back(InstanceGroup{Aabb{place - half, place + half}, static_cast<uint32_t>(data.size()), kPerGroup, 0.0f, sway});
                     for (uint32_t i = 0; i < kPerGroup; ++i) {
                         data.push_back(InstanceBatches::MakeData(MeshInstance{cube.Get(), material, Mat4::Translation(place)}));
+                        InstanceBatches::Bend(data.back(), sway > 0.0f ? kBend : 0.0f, place - Vec3{0.0f, half.y, 0.0f}, 0.0f);
                     }
                 }
                 const uint32_t bytes = static_cast<uint32_t>(data.size() * sizeof(InstanceData));
@@ -149,6 +152,49 @@ namespace BECore::Tests {
         EXPECT_EQ(f.DrawShaders(), (Vector<ShaderId>{ShaderIds::shadowDepth3DInstanced, ShaderIds::lit3DSurfaceShadowedInstanced}));
         EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().cullMode, CullMode::None);
         EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().cullMode, CullMode::None);
+    }
+
+    TEST(Renderer3DInstanceSetTest, ASwayingSetCastsWithTheDepthShaderOfTheWindWhileTheWindBlows) {
+        SetFixture f;
+        f.scene.light.shadow = TestShadow();
+        f.AddSet({kLeft}, Material{}, kSway);
+        f.scene.wind.strength = 1.0f;
+        f.scene.wind.time = 3.0;
+        f.Render();
+
+        ASSERT_EQ(f.DrawShaders(), (Vector<ShaderId>{ShaderIds::shadowDepth3DWindInstanced, ShaderIds::lit3DShadowedInstanced}));
+        const WindConstants wind = MakeWindConstants(f.scene.wind);
+        const auto shadow = f.device->draws[0].ConstantsAs<ShadowPassWindConstants>(ConstantsSlot::Frame);
+        const auto lit = f.device->draws[1].ConstantsAs<LitFrameConstants>(ConstantsSlot::Frame);
+        for (const Vec4* const written : {&shadow.wind, &lit.wind}) {
+            EXPECT_EQ(std::memcmp(written, &wind.wind, sizeof(Vec4)), 0);
+        }
+        for (const Vec4* const written : {&shadow.windPhase, &lit.windPhase}) {
+            EXPECT_EQ(std::memcmp(written, &wind.windPhase, sizeof(Vec4)), 0);
+        }
+
+        // A still wind, and a set of which nothing bends, take the pipelines of a scene without wind
+        const Vector<ShaderId> still{ShaderIds::shadowDepth3DInstanced, ShaderIds::lit3DShadowedInstanced};
+        f.scene.wind.strength = 0.0f;
+        f.Render();
+        EXPECT_EQ(f.DrawShaders(), still);
+
+        f.scene.wind.strength = 1.0f;
+        f.groups[0].sway = 0.0f;
+        f.Render();
+        EXPECT_EQ(f.DrawShaders(), still);
+    }
+
+    TEST(Renderer3DInstanceSetTest, ASwayingSetOfTwoSidesCastsFromBothInTheWind) {
+        SetFixture f;
+        f.scene.light.shadow = TestShadow();
+        f.AddSet({kLeft}, Material{.doubleSided = true}, kSway);
+        f.scene.wind.strength = 1.0f;
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().shader, ShaderIds::shadowDepth3DWindInstanced);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().cullMode, CullMode::None);
     }
 
     TEST(Renderer3DInstanceSetTest, WhatIsLeftOutIsCountedAndAThinnedOutSetStillOpensThePasses) {

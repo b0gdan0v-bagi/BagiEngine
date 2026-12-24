@@ -37,8 +37,8 @@ namespace BECore {
          * @brief The pipeline of the material's shader for a static or a skinned mesh
          *
          * Without a `pipeline` the surface shaders draw the batch: the family has no member for such a mesh, or the member does not fit. In a
-         * @p shadowed pass whose shadow is @p cascaded, a member that reads `shadowMap` but does not declare the whole LitFrameConstants is
-         * passed over, so the unshadowed one draws.
+         * @p shadowed pass whose shadow is @p cascaded, a member that reads `shadowMap` but does not declare LitFrameConstants up to the
+         * cascades at least is passed over, so the unshadowed one draws.
          */
         [[nodiscard]] LitBinding FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool cascaded, bool doubleSided, ColorFormat format);
 

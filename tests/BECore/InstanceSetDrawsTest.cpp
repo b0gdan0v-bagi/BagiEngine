@@ -16,6 +16,10 @@ namespace BECore::Tests {
         constexpr Vec3 kAtTheOrigin{};
         constexpr Vec3 kAboveThePicture{0.0f, 6.0f, 0.0f};
         constexpr Vec3 kFarAside{100.0f, 0.0f, 0.0f};
+        // The box of a group here is past the right edge of the picture and of the light's box of the fixture, its nearest point 6.7 from the camera
+        constexpr Vec3 kPastTheEdge{5.5f, 0.0f, 0.0f};
+        constexpr float kSway = 3.5f;
+        constexpr float kShortShadowDistance = 5.5f;
 
         InstanceGroup GroupAt(const Vec3& center, uint32_t first = 0, float phase = 0.0f) {
             const Vec3 half{0.5f, 0.5f, 0.5f};
@@ -80,6 +84,34 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(InstanceSetDrawsTest, AGroupThatSwaysIsCulledByItsBoxWithTheReachOfTheWind) {
+        SetFixture f;
+        f.Place({kPastTheEdge});
+        f.groups[0].sway = kSway;
+        f.set.shadowDistance = kShortShadowDistance;
+        InstanceSetDraws::View view = f.View(true);
+
+        f.draws.Build(f.Sets(), view);
+        EXPECT_TRUE(f.draws.LitDraws().empty());
+        EXPECT_TRUE(f.draws.ShadowDraws().empty());
+        EXPECT_FALSE(f.draws.Bindings()[0].sways);
+        Vector<Optional<Aabb>> casters;
+        InstanceSetDraws::AppendCasterBounds(f.Sets(), f.camera.position, 0.0f, casters);
+        EXPECT_TRUE(casters.empty());
+
+        view.windFactor = 1.0f;
+        f.draws.Build(f.Sets(), view);
+        EXPECT_EQ(f.draws.LitDraws().size(), 1u);
+        EXPECT_EQ(f.draws.ShadowDraws().size(), 1u);
+        EXPECT_TRUE(f.draws.Bindings()[0].sways);
+        InstanceSetDraws::AppendCasterBounds(f.Sets(), f.camera.position, 1.0f, casters);
+        ASSERT_EQ(casters.size(), 1u);
+        ASSERT_TRUE(casters[0]);
+        EXPECT_FLOAT_EQ(casters[0]->min.x, f.groups[0].bounds.min.x - kSway);
+        EXPECT_FLOAT_EQ(casters[0]->max.z, f.groups[0].bounds.max.z + kSway);
+        EXPECT_FLOAT_EQ(casters[0]->max.y, f.groups[0].bounds.max.y);
+    }
+
     TEST(InstanceSetDrawsTest, AGroupIsCulledWholeByTheViewAndByEveryFrustumOfTheShadowMap) {
         SetFixture f;
         // The second cascade alone holds what is above the picture
@@ -112,7 +144,7 @@ namespace BECore::Tests {
             EXPECT_EQ(f.draws.CulledShadowInstances(), kPerGroup);
             EXPECT_EQ(f.draws.LitDraws().size(), 1u);
             Vector<Optional<Aabb>> casters;
-            InstanceSetDraws::AppendCasterBounds(f.Sets(), f.camera.position, casters);
+            InstanceSetDraws::AppendCasterBounds(f.Sets(), f.camera.position, 0.0f, casters);
             EXPECT_TRUE(casters.empty());
         }
 

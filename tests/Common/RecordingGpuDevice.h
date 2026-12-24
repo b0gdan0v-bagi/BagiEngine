@@ -688,6 +688,7 @@ namespace BECore::Tests {
         void SetConstants(ConstantsSlot, Span<const std::byte>) override {}
         void SetFrameInstances(const GpuFrameInstances&, uint32_t) override {}
         void SetFrameStorage(const GpuFrameStorage&) override {}
+        void SetInstanceBuffer(IGpuBuffer&, uint32_t, uint32_t) override {}
         void DrawIndexedInstanced(uint32_t, uint32_t, int32_t, uint32_t) override {}
         GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override {
             return {static_cast<uint32_t>(bytes.size() / stride), stride};

@@ -13,6 +13,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 | `SpotLightComponent` | As the point light, in a cone along the node's -Z; its angles are of the whole cone, in degrees |
 | `ParticleEmitter3DComponent` | A particle effect born at the node, its cone along the node's +Y, drawn as billboards (`Particles/CLAUDE.md`, "The component") |
 | `EnvironmentComponent` | Nothing: it is not placed. It is the sky, the light from it and the fog of the scene ("The pass") |
+| `WindComponent` | Nothing: it is not placed. It is the wind of the scene ("The pass") |
 | `BoneAttachmentComponent` | Draws nothing, is not spatial and writes the node's transform instead ("Following a joint") |
 
 ## The pose of a model
@@ -26,6 +27,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 - **A seed gives one field.** Each number is a function of (seed, candidate index): the same fields give the same bits on every platform, and an edit of the map moves no copy that stays.
 - **Placed once** (`ScatterSets`): an instance buffer per primitive of a model, at level 0 in the rest pose, drawn and culled by groups (`InstanceSet`); skinned primitives are left out. Placed again when a field it is placed from changes (`OnPropertyWritten()`; code calls `Rebuild()`), the node's world matrix changes, a model reloads or the renderer goes: a field is meant to stand still.
 - `density` and `shadowDistance` are read at every draw. A hidden one keeps its buffers.
+- **In the wind** (`bend`) what bends is the height above the model's **origin**, over all its parts: a plant stays one, and is modelled with its origin at the root. `translucency` goes to its two-sided and cut-out parts.
 - The copies take no point or spot light, are not picked and have no collision.
 
 ## The animator
@@ -65,10 +67,11 @@ One `TransformComponent` places both kinds. 3D reads its world matrix: right-han
 - Takes part: enabled, on a node that is visible and not hidden by the editor, up to the root. The first such camera and directional light in registration order (the order of the file at a load, then of adding) are used; code switches with `SetEnabled()`. No camera: no 3D pass and one warning. No directional light: the defaults of `Scene3D`.
 - Every point and spot light that takes part goes to `Scene3D::localLights`, in registration order; `Renderer3D` chooses the ones the picture and each instance get (`.claude/rules/rendering-module.md`, "Local lights"). `FindLights()`, which previews take, is the sun and the ambient alone.
 - **The environment** is the first shown `EnvironmentComponent` (registration order, as the camera and the sun): `Scene3D::environment` (the sky as light and as the background; `Renderer/Environment/CLAUDE.md`) and `Scene3D::fog`, both filled after the "nothing to draw" return (no instance, instance set or billboard), so such a scene loads nothing. Its `environment` field is the virtual path of the **source** (`.hdr` or `.skybox.xml`): `LoadEnvironmentTexture()` reads the `.env` that `BagiTextureCook` made beside it (the source is never read), and the intensity, the yaw in degrees, `showSky` and `skyIntensity` are the component's, read at every frame, so an edit needs no reload. The fog fields work with an empty path (fog and no image), and `fogEnabled` false is a density of 0. A missing or refused `.env` is one error that names the cook and the scene draws with the flat ambient of the sun (the fog still applies), and is not tried again until the path changes. As the colour table, the loaded texture is the system's: loaded once per path, again after a device reset, never on a renderer with no GPU device; the old one is let go after `WaitIdle()` when the path changes, not while no component is shown.
+- **The wind** is the first shown `WindComponent`: `Scene3D::wind` from its fields and the app's total time; it stands in a pause and while the scenes are edited. It bends the instance sets that name a sway (`rendering-module.md`, "Wind"). Only while it moves one does it ask for frames, as a decorative loop, and while those are held it keeps its time (`WindClock`).
 - Meshes, then models, each in registration order, drawn as `InstanceBatches` groups them. Translucent ones (a tint alpha below 255) are **not sorted by distance**.
 - **Particle emitters** that take part and have a live particle each give a `BillboardGroup`, built in `Fill()` into the emitter's own memory; a scene of emitters alone draws. The component's `lit` (off by default, and not the effect's: 2D has no light) is the group's: the particles then take the sun, the sky or ambient and the local lights filled here, and the fog covers them either way. How they are sorted, also among the translucent meshes: `rendering-module.md`, "Billboards".
 - A model with levels of detail draws the one its size seen from the camera asks for, or nothing, in the shadow map too (`Model/CLAUDE.md`, "On the GPU"); picking goes by level 0 whatever is drawn.
-- **The tonemap is the camera's** (`Camera3DComponent::_tonemap` and `_exposure`, copied into `Scene3D::post`): `None` (the default) draws the pass straight into the output; `Aces` and `Agx` draw into a float target and tonemap it over the whole output. The 2D scene and the UI come after it, so they are never tonemapped. The bloom and the LDR steps (vignette, colour table, FXAA) are the camera's too, each off by default and run only with a tonemap; what they do, clamp, cost and fall back to: `.claude/rules/rendering-module.md`, "Post chain". Of the colour table the camera holds only the path: `SceneSpatialSystem` loads the strip (`LoadLutTexture`), once per path and again after a device reset, and a path it cannot load or a picture that is no strip is one error and no grading.
+- **The tonemap is the camera's** (`Camera3DComponent::_tonemap` and `_exposure`, copied into `Scene3D::post`), and so are the bloom and the LDR steps, each off by default and run only with a tonemap; `None` draws straight into the output, and the 2D scene and the UI are never tonemapped (`.claude/rules/rendering-module.md`, "Post chain"). Of the colour table the camera holds only the path: `SceneSpatialSystem` loads the strip (`LoadLutTexture`), once per path and again after a device reset, and a path it cannot load or a picture that is no strip is one error and no grading.
 
 ## Picking
 
@@ -96,7 +99,6 @@ What is hit is what the picture shows:
 - The target of a mesh or model is the first enabled one on its node or above, so one target serves a tile built of several meshes.
 - **Every shown mesh and model covers what is behind it,** with a target or without: a target holds a point only where the nearest one is its own.
 - One pick per event: `FindTargetAt()` keeps its answer under `UIInput::GetDispatchSerial()` for the other targets of the dispatch, and drops it when a mesh or model renderer, a camera or a target joins or leaves. What a callback only moves, or does to a shape, is seen from the next event.
-- A script clicks a node by name with `scene_click` (`SceneClickControl.h`; `.claude/rules/control-scene-api.md`).
 
 ## Materials
 
@@ -110,7 +112,7 @@ A `materialPath` draws with a material file (`Renderer/Material/CLAUDE.md`), so 
 
 Textures and material files are loaded at the attach and on `OnPropertyWritten()`; code that writes one calls `ReloadTextures()`, on a model renderer `ReloadModel()`.
 
-`content_validate` reports a size that draws nothing (`ReportProblems()`) and, as for every `drawer(sprite)` field, an unknown sprite. An `EnvironmentComponent` whose `.env` is missing or is not a file of the cook is an `Error` on `environment` that names the cook (the check looks the file up in the checked content's file system, `ComponentProblems::GetFiles()`; a `.env` older than its source is not seen: the cook reports it), and so is an intensity, sky intensity or fog density that is negative or not a number.
+`content_validate` reports a size that draws nothing (`ReportProblems()`) and, as for every `drawer(sprite)` field, an unknown sprite. An `EnvironmentComponent` whose `.env` is missing or is not a file of the cook is an `Error` on `environment` that names the cook (a `.env` older than its source is not seen: the cook reports it).
 
 ## Moving a node
 
@@ -122,4 +124,3 @@ An app tweens a 3D node through its `TransformComponent` on `CoreManager::GetTwe
 - Models: one `ModelRenderData` per `ModelResource` and scene, so the nodes of one file upload it once and are one instanced draw per primitive, in as many poses; scattered copies share it. It is made by the first draw that shows the model, which also decodes its images: a large one is a hitch there. A refusal is kept and reported once.
 - A hidden renderer keeps its mesh or model; one no component has a use for goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene, on `ApplicationCleanUpEvent` and on a `RenderEvents::DeviceResetEvent` of the whole device; the next draw makes it again.
 - A renderer without 3D (the SDL renderers, as in headless runs) or a failing `Render()` is one `LOG_ERROR` per renderer and reason; the 2D draws go on. A log line is not seen by who drives the app, so `MakeUndrawn3DNote()` says it in the answers of `play` and of the two pictures.
-- A steady `Fill()` allocates nothing.

@@ -1,0 +1,67 @@
+<?xml version="1.0"?>
+<SceneManager contentVersion="9">
+  <scenes>
+    <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <node name="Camera">
+          <components>
+            <component type="TransformComponent" y="2.2" z="5.5">
+              <rotation x="-0.130526" y="0" z="0" w="0.991445" />
+            </component>
+            <component type="Camera3DComponent" fovYDegrees="45" />
+          </components>
+        </node>
+        <!-- The sun stands behind the plants and shines toward the camera, so the leaves are seen against the light -->
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="0" y="0.939693" z="0.34202" w="0" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="8" shadowResolution="2048" shadowBias="0.02" />
+          </components>
+        </node>
+        <node name="Ground">
+          <components>
+            <component type="TransformComponent" />
+            <component type="MeshRendererComponent" shape="Plane">
+              <size x="12" y="1" z="12" />
+              <material>
+                <tint r="150" g="134" b="100" a="255" />
+              </material>
+            </component>
+          </components>
+        </node>
+        <node name="Grass">
+          <components>
+            <component type="TransformComponent" />
+            <component type="ModelScatterComponent" spacing="0.6" seed="3" minScale="0.7" maxScale="1.2" maxTurn="180">
+              <models>
+                <item model="assets/models/guide_plant.glb" />
+              </models>
+              <area x="5" y="4" />
+            </component>
+          </components>
+        </node>
+        <!-- Stones are a field of their own: bend and translucency are of a whole field, and theirs stay 0 -->
+        <node name="Rocks">
+          <components>
+            <component type="TransformComponent" y="0.15" />
+            <component type="ModelScatterComponent">
+              <models>
+                <item model="assets/models/demo_crystal.glb" />
+              </models>
+              <places>
+                <item turn="20" scale="0.7">
+                  <position x="-1.8" z="1.6" />
+                </item>
+                <item turn="75" scale="0.5">
+                  <position x="1.4" z="2" />
+                </item>
+              </places>
+            </component>
+          </components>
+        </node>
+      </nodes>
+    </scene>
+  </scenes>
+</SceneManager>

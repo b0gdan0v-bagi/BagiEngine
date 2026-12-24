@@ -21,6 +21,8 @@ namespace BECore::Tests {
                     ShaderIds::lit3DInstanced,
                     ShaderIds::lit3DShadowedInstanced,
                     ShaderIds::shadowDepth3DInstanced,
+                    ShaderIds::shadowDepth3DCutoutInstanced,
+                    ShaderIds::shadowDepth3DWindInstanced,
                     ShaderIds::lit3DSurfaceInstanced,
                     ShaderIds::lit3DSurfaceShadowedInstanced,
                     ShaderIds::lit3DSkinned,

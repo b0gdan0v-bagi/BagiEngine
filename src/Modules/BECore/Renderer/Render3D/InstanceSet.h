@@ -16,6 +16,9 @@ namespace BECore {
         uint32_t count = 0;
         /// 0 to below 1: where a thinned count is rounded up, so that the groups of a set do not all take their next instance at one density
         float phase = 0.0f;
+        /// How far, in metres, the wind may move an instance of the run in X and Z for each unit of its factor (MaxWindFactor()): the largest
+        /// `bend * h * h` of them, `h` the height above the root. 0: none of them bends
+        float sway = 0.0f;
     };
 
     /**
@@ -24,6 +27,9 @@ namespace BECore {
      * The renderer visits no instance of them: its cost is by the group. A group is one instanced draw of its first
      * `min(count, floor(density * count + phase))` instances, so whoever writes the buffer orders a group for any such prefix to be an even
      * thinning, and what a density draws is drawn at every higher one.
+     *
+     * A set with a group of a sway above 0 bends in the wind of the scene (InstanceBatches::Bend() on its data), in the picture and in the
+     * shadow map. One whose material has a shader of its own casts unbent: that shader does not bend the picture.
      *
      * The InstanceData name no local light (params.w 0, InstanceBatches::MakeData()): a set takes the sun, the ambient or the environment, the
      * shadow and the fog, but no point or spot light. The groups are not sorted by distance, so a material that keeps the list order or is

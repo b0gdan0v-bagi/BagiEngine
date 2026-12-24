@@ -10,6 +10,7 @@
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
+#include <BECore/Renderer/Render3D/Wind3D.h>
 #include <BECore/Types/Types.h>
 
 namespace BECore {
@@ -79,6 +80,8 @@ namespace BECore {
         Optional<Environment3D> environment;
         /// The fog the instanced lit shaders fade into; the default draws none
         Fog3D fog;
+        /// Bends the instances that carry a bend (InstanceBatches::Bend()); the default is still
+        Wind3D wind;
         /// Point and spot lights; the renderer chooses which of them the picture and each instance take (LocalLightSelection)
         Vector<LocalLight> localLights;
         Vector<MeshInstance> instances;

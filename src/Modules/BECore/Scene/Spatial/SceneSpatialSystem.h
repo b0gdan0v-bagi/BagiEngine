@@ -12,6 +12,7 @@
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Scene/Spatial/ScatterSets.h>
 #include <BECore/Scene/Spatial/SpatialMeshKey.h>
+#include <BECore/Scene/Spatial/WindClock.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/PassKey.h>
@@ -35,6 +36,7 @@ namespace BECore {
     class PointerTarget3DComponent;
     class Scene;
     class SceneNode;
+    class WindComponent;
     struct Ray3;
 
     /// Who a pick is for: the pointer of a game, or the editor, which also takes what a player does not see (`Scene/Spatial/CLAUDE.md`, "Picking")
@@ -74,7 +76,8 @@ namespace BECore {
 
         /**
          * @brief The part of Draw() before it records: reads the components into the scene of the pass, makes the meshes and models it
-         * lacks on @p renderer and drops those no renderer component has a use for. A steady frame allocates nothing.
+         * lacks on @p renderer and drops those no renderer component has a use for. A wind that moves a set asks for the next frame as a
+         * decorative loop. A steady frame allocates nothing.
          * @return false when there is nothing to draw, or nothing to draw it with
          */
         bool Fill(IRenderer& renderer);
@@ -145,6 +148,8 @@ namespace BECore {
         void RemoveLocalLight(const LocalLightComponent& component, PassKey<LocalLightComponent>);
         void AddEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>);
         void RemoveEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>);
+        void AddWind(const WindComponent& component, PassKey<WindComponent>);
+        void RemoveWind(const WindComponent& component, PassKey<WindComponent>);
         void AddEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
         void RemoveEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
         void AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
@@ -191,6 +196,8 @@ namespace BECore {
         /// not the one held (also when that load failed: no retry until it changes). No environment for no component, no path, a file that cannot be
         /// had and a renderer with no GPU device
         void FillEnvironment(IRenderer& renderer, const EnvironmentComponent* component);
+        /// The wind of @p component (none: still). After the instance sets, which say whether it moves anything
+        void FillWind(const WindComponent* component);
         /// Waits for the GPU and lets go of everything made on a renderer
         void Release();
         void OnApplicationCleanUp();
@@ -206,6 +213,7 @@ namespace BECore {
         Vector<const DirectionalLightComponent*> _lights;
         Vector<const LocalLightComponent*> _localLights;
         Vector<const EnvironmentComponent*> _environments;
+        Vector<const WindComponent*> _winds;
         Vector<ParticleEmitter3DComponent*> _emitters;  // not const: a Fill() builds their billboards
         Vector<const PointerTarget3DComponent*> _targets;
         Optional<TargetPick> _targetPick;
@@ -219,8 +227,9 @@ namespace BECore {
         PoolString _lutPath;                   // what the camera named when _lut was asked for, also when it failed
         Optional<Environment3D> _environment;  // the texture and irradiance of _environmentPath, with the fields of the component: the picture's environment
         PoolString _environmentPath;           // what the component named when _environment was asked for, also when it failed
-        Vector<String> _reported;              // the reasons logged for the renderer of _rendererId
-        uint64_t _rendererId = 0;              // 0 is never an id
+        WindClock _windClock;
+        Vector<String> _reported;  // the reasons logged for the renderer of _rendererId
+        uint64_t _rendererId = 0;  // 0 is never an id
         uint64_t _fillCount = 0;
         bool _rendered = false;  // _renderer3D may hold objects of the renderer
         bool _reportedNoDevice = false;

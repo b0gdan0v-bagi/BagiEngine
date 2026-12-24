@@ -14,7 +14,11 @@
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelScatterComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <BECore/Scene/Spatial/WindComponent.h>
+#include <BECore/Time/FrameDemand.h>
+#include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
+#include <Common/AsksForAFrame.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/GlbBuilder.h>
@@ -83,6 +87,8 @@ namespace BECore::Tests {
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
             CoreManager::GetResourceManager().ClearCache();
+            CoreManager::GetTime().Reset();
+            CoreManager::GetFrameDemand().Reset();
         }
 
         void UseNewRenderer() {
@@ -123,6 +129,30 @@ namespace BECore::Tests {
         const Vector<InstanceSet>& Fill() {
             System().Fill(*_renderer);
             return System().GetFilledScene().instanceSets;
+        }
+
+        /// Replaces the model with a plant of three squares of side 1 above its origin: a solid trunk from 0 to 1, cut-out leaves from 1 to 2 and a
+        /// two-sided crown from 2 to 3
+        void UsePlant() {
+            GlbBuilder builder;
+            const uint32_t square = builder.Accessor<float>("VEC3", {-0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f, 0.5f, 0.5f, 0.0f, -0.5f, 0.5f, 0.0f});
+            const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 2, 3});
+            const Vector<uint8_t> file = builder.Build(Format(R"("materials":[{{}},{{"alphaMode":"MASK"}},{{"doubleSided":true}}],"meshes":[)"
+                                                              R"({{"primitives":[{{"attributes":{{"POSITION":{0}}},"indices":{1},"material":0}}]}},)"
+                                                              R"({{"primitives":[{{"attributes":{{"POSITION":{0}}},"indices":{1},"material":1}}]}},)"
+                                                              R"({{"primitives":[{{"attributes":{{"POSITION":{0}}},"indices":{1},"material":2}}]}}],)"
+                                                              R"("nodes":[{{"mesh":0,"translation":[0,0.5,0]}},{{"mesh":1,"translation":[0,1.5,0]}},{{"mesh":2,"translation":[0,2.5,0]}}])",
+                                                              square, indices));
+            Field()._models[0].model = PoolString::Intern(StringView(_folder.Write("plant.glb", String(reinterpret_cast<const char*>(file.data()), file.size()))));
+            Field().OnPropertyWritten("models");
+        }
+
+        /// The set of the part of UsePlant() whose middle is @p height above the origin of the model
+        const InstanceSet& Part(float height) {
+            const Vector<InstanceSet>& sets = Fill();
+            // The first copy stands on the ground at scale 1
+            const auto found = std::find_if(sets.begin(), sets.end(), [height](const InstanceSet& set) { return std::abs(Instances(set)[0].model.TransformPoint({}).y - height) < 1.0e-5f; });
+            return found != sets.end() ? *found : At(sets, sets.size());
         }
 
         /// Replaces the hand-written copies with an area of 8 x 8 at a spacing of 1
@@ -374,6 +404,86 @@ namespace BECore::Tests {
         const Vector<String> none = Problems();
         ASSERT_EQ(none.size(), 1u);
         EXPECT_TRUE(StringView{none[0]}.starts_with("models:"));
+    }
+
+    TEST_F(ModelScatterComponentTest, APlantBendsAsOneFromItsRootByTheHeightOfTheWholeModel) {
+        UsePlant();
+        const IntrusivePtr<IGpuBuffer> still = Buffer();
+
+        Field()._bend = 0.3f;
+        Field().OnPropertyWritten("bend");
+        EXPECT_NE(Buffer(), still);
+        ASSERT_EQ(Fill().size(), 3u);
+
+        const Vector<InstanceData> trunk = Instances(Part(0.5f));
+        const Vector<InstanceData> crown = Instances(Part(2.5f));
+        ASSERT_EQ(trunk.size(), 2u);
+        ASSERT_EQ(crown.size(), 2u);
+        // The copy at -1 is 3 high; the one at +1, of scale 2, is 6 high and bends as far for its height
+        const Array<Vec3, 2> roots{Vec3{9.0f, 0.0f, 0.0f}, Vec3{11.0f, 0.0f, 0.0f}};
+        const Array<float, 2> perMetre{0.1f, 0.05f};
+        for (size_t i = 0; i < roots.size(); ++i) {
+            ExpectVecNear({trunk[i].lights.x, trunk[i].lights.y, trunk[i].lights.z}, roots[i]);
+            EXPECT_NEAR(trunk[i].pbr.w, perMetre[i], 1.0e-6f);
+            EXPECT_EQ(trunk[i].lights, crown[i].lights) << "one root and one phase for the parts of a plant";
+            EXPECT_EQ(trunk[i].pbr.w, crown[i].pbr.w);
+        }
+        EXPECT_NE(trunk[0].lights.w, trunk[1].lights.w) << "each plant swings on its own";
+        // bend * h * h of the top of each part
+        EXPECT_NEAR(At(Part(0.5f).groups, 0).sway, 0.1f, 1.0e-5f);
+        EXPECT_NEAR(At(Part(2.5f).groups, 0).sway, 0.9f, 1.0e-5f);
+        EXPECT_NEAR(At(Part(2.5f).groups, 1).sway, 1.8f, 1.0e-5f);
+    }
+
+    TEST_F(ModelScatterComponentTest, TranslucencyGoesToTheCutOutAndTwoSidedPartsAlone) {
+        UsePlant();
+        const IntrusivePtr<IGpuBuffer> opaque = Buffer();
+
+        Field()._translucency = 0.5f;
+        Field().OnPropertyWritten("translucency");
+
+        EXPECT_NE(Buffer(), opaque);
+        const Array<float, 3> middles{0.5f, 1.5f, 2.5f};
+        const Array<float, 3> expected{0.0f, 0.5f, 0.5f};
+        for (size_t i = 0; i < middles.size(); ++i) {
+            const InstanceSet& set = Part(middles[i]);
+            EXPECT_EQ(set.material.translucency, expected[i]) << i;
+            EXPECT_EQ(Instances(set)[0].emissive.w, expected[i]) << i;
+        }
+    }
+
+    TEST_F(ModelScatterComponentTest, WithNoBendAndNoTranslucencyNothingOfTheCopiesAsksForTheWindOrLetsLightThrough) {
+        UsePlant();
+
+        ASSERT_EQ(Fill().size(), 3u);
+        for (const InstanceSet& set : Fill()) {
+            for (const InstanceData& instance : Instances(set)) {
+                EXPECT_EQ(instance.pbr.w, 0.0f);
+                EXPECT_EQ(instance.lights, Vec4{});
+                EXPECT_EQ(instance.emissive.w, 0.0f);
+            }
+            for (const InstanceGroup& group : set.groups) {
+                EXPECT_EQ(group.sway, 0.0f);
+            }
+        }
+    }
+
+    TEST_F(ModelScatterComponentTest, AFieldThatBendsInAWindAsksForTheNextFrameWhileTheTimeMoves) {
+        FrameDemand& demand = CoreManager::GetFrameDemand();
+        demand.Configure({.mode = FramePacingMode::OnDemand});
+        Node("Sun").AddComponent(New<WindComponent>());
+        const auto nextFrame = [&] {
+            CoreManager::GetTime().Advance(1.0 / 32.0);
+            Fill();
+        };
+
+        Fill();
+        EXPECT_FALSE(AsksForAFrame(demand, nextFrame)) << "the copies stand still";
+
+        Field()._bend = 0.3f;
+        Field().OnPropertyWritten("bend");
+        Fill();
+        EXPECT_TRUE(AsksForAFrame(demand, nextFrame));
     }
 
     TEST_F(ModelScatterComponentTest, ARendererWithoutADeviceSaysTheScatteredModelsAreInNoPicture) {

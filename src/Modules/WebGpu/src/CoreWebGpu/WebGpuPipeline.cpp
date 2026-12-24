@@ -160,7 +160,7 @@ namespace BECore {
 
         const StringView label = desc.debugName.ToStringView();
         WebGpuShaderModulePtr vertex = MakeModule(device, program->vertex, label);
-        WebGpuShaderModulePtr fragment = desc.colorAttachment ? MakeModule(device, program->fragment, label) : WebGpuShaderModulePtr{};
+        WebGpuShaderModulePtr fragment = declared.fragmentStage ? MakeModule(device, program->fragment, label) : WebGpuShaderModulePtr{};
         IntrusivePtr<WebGpuPipeline> pipeline = New<WebGpuPipeline>(desc, deviceId, declared.textureSlots, std::move(vertex), std::move(fragment));
         // The one without a depth texture is made now: it is what most draws take, and a refusal of the device belongs to the creation
         if (pipeline->GetHandle(device, bindings, 0) == nullptr) {
@@ -224,9 +224,10 @@ namespace BECore {
         target.blend = &blend;
         WGPUFragmentState fragmentState = WGPU_FRAGMENT_STATE_INIT;
         fragmentState.module = _fragment.get();
-        fragmentState.targetCount = 1;
+        // A depth-only pipeline with a fragment stage (an alpha test) has one with no target
+        fragmentState.targetCount = _desc.colorAttachment ? 1 : 0;
         fragmentState.targets = &target;
-        if (_desc.colorAttachment) {
+        if (_fragment) {
             descriptor.fragment = &fragmentState;
         }
 

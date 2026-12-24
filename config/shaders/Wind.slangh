@@ -1,0 +1,14 @@
+// How the wind bends a plant. MakeWindConstants() and WindOffset() of BECore/Renderer/Render3D/Wind3D.h make the same numbers on the CPU
+
+static const float kWindSwayShare = 0.25;
+static const float kWindTurn = 6.28318530718;
+
+// How far a point at the height `height` moves in x and z. wind: xy the direction (world x and z), z the strength, w the gusts; windPhase:
+// x the turn of the gusts, y that of the sway, z gusts to a metre; root: xyz the plant's foot in the world, w its own turn; bend: per metre
+float2 WindOffset(float4 wind, float4 windPhase, float4 root, float bend, float height) {
+    const float gust = sin(kWindTurn * (dot(root.xz, wind.xy) * windPhase.z - windPhase.x));
+    const float sway = sin(kWindTurn * (windPhase.y + root.w));
+    const float factor = wind.z * (1.0 + wind.w * gust + kWindSwayShare * sway);
+    const float above = max(0.0, height - root.y);
+    return wind.xy * (factor * bend * above * above);
+}

@@ -1182,6 +1182,8 @@ namespace BECore::Tests {
                                          Renderer3D::MakeInstancedLitPipelineDesc(),
                                          Renderer3D::MakeInstancedShadowedLitPipelineDesc(),
                                          Renderer3D::MakeInstancedShadowDepthPipelineDesc(),
+                                         Renderer3D::MakeInstancedCutoutShadowDepthPipelineDesc(),
+                                         Renderer3D::MakeInstancedWindShadowDepthPipelineDesc(),
                                          Renderer3D::MakeInstancedSurfaceLitPipelineDesc(),
                                          Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedLitPipelineDesc(),

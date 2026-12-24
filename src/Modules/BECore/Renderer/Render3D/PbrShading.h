@@ -96,6 +96,13 @@ namespace BECore {
         return PbrDiffuseColor(surface) * normalDotLight + PbrSpecularResponse(surface, normal, toViewer, toLight);
     }
 
+    /// What passes through a translucent surface from one light of radiance 1 on its far side, per channel: `translucency * diffuseColor *
+    /// max(0, dot(-normal, toLight))`, `normal` being the one turned to the viewer. 0 for a light on the viewer's side. The sun's alone: multiply it
+    /// by its colour, intensity and shadow share.
+    [[nodiscard]] inline Vec3 PbrTransmissionResponse(const PbrSurface& surface, const Vec3& normal, const Vec3& toLight, float translucency) {
+        return PbrDiffuseColor(surface) * (translucency * std::max(0.0f, -Dot(normal, toLight)));
+    }
+
     /// The split-sum fit of the environment BRDF: x scales the reflectance at normal incidence, y is added to it
     [[nodiscard]] inline Vec2 PbrEnvBrdf(float roughness, float normalDotView) {
         const float clampedNormalDotView = std::max(normalDotView, kMinNormalDotView);

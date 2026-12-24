@@ -43,6 +43,9 @@ namespace BECore {
      * within the set's shadow distance (InstanceSetDraws); the groups that cast are casters of the cascade fit. Their draws come after the sky and
      * before every instance of the list, so what is translucent there and the billboards stay over them. They take no local light.
      *
+     * Scene3D::wind bends the instances of a set that carry a bend (InstanceSet), in both passes; a group of them is culled by its box with
+     * the wind's reach.
+     *
      * Scene3D::environment and Scene3D::fog reach the instanced lit pipelines alone (the plain, surface and skinned ones; not a material's own
      * shader and not the single-draw ones): the environment texture is bound to the last slot of each, the white texture standing in when
      * the scene has none. Its sky (Environment3D::showSky) is the first draw of the lit pass, a full-screen triangle that every instance then
@@ -88,9 +91,9 @@ namespace BECore {
          * light's box in the shadow map (with cascades: the box of any of them); one whose mesh has no box is drawn in both. So the picture is that of the whole list, and what was left
          * out is counted (IRenderer::CountCulled()). The passes open even when everything is left out.
          *
-         * With a shadow, every instance with a mesh whose box reaches the light's box casts it (whatever the alpha of its tint or texture, a
-         * cutout as a solid), and every one drawn receives it. With cascades (DirectionalShadow::cascades) the one depth pass draws the map of
-         * each into its tile of an atlas, with the same instances.
+         * With a shadow, every instance with a mesh whose box reaches the light's box casts it, whatever the alpha of its tint or texture; a
+         * cutout (InstanceBatch::cutout) casts only where its texel alpha times tint alpha reaches the cutoff. Every one drawn receives it. With
+         * cascades (DirectionalShadow::cascades) the one depth pass draws the map of each into its tile of an atlas, with the same instances.
          * @return why nothing was drawn (no device, no size, a shadow of no resolution or of a light without a direction, of no radius when it
          * has no cascades or with a distance not above the near plane when it has, a skinned mesh with fewer joint matrices than Mesh::JointCount(), a pipeline or a resource that could not be made)
          */
@@ -149,6 +152,14 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeInstancedShadowedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedShadowDepthPipelineDesc();
 
+        /// The depth-only pipeline of the cut-out casters (the shader `ShadowDepth3DCutoutInstanced`): as the instanced one, with a fragment
+        /// stage that reads the base color at texture slot 0 and discards below InstanceData::params.z
+        [[nodiscard]] static PipelineDesc MakeInstancedCutoutShadowDepthPipelineDesc();
+
+        /// The depth-only pipeline of the casters the wind bends (the shader `ShadowDepth3DWindInstanced`): as the instanced one, with
+        /// ShadowPassWindConstants in `Frame`, which the cut-out one takes too
+        [[nodiscard]] static PipelineDesc MakeInstancedWindShadowDepthPipelineDesc();
+
         /// The instanced lit pipelines of a surface with a normal map (the shaders `Lit3DSurfaceInstanced` and `Lit3DSurfaceShadowedInstanced`):
         /// the normal map is the texture slot behind those of the plain form, InstanceData::params says its scale and the alpha cutoff, and a
         /// back face is lit from its own side where the pipeline's cull mode lets it be drawn.
@@ -165,7 +176,7 @@ namespace BECore {
         /// The lit pipelines there are, each in an unshadowed and a shadowed form: the plain one, the surface one, that without culling, and
         /// the skinned one with and without culling
         static constexpr size_t kLitVariantCount = 5;
-        static constexpr size_t kShadowVariantCount = 4;  ///< static and skinned, each with and without culling
+        static constexpr size_t kShadowVariantCount = 8;  ///< static, skinned, static cut out and static bent by the wind, each with and without culling
 
         static constexpr size_t kCullChunkBlocks = 8;  ///< blocks of _bounds that one box in _chunkBounds stands for
         static constexpr size_t kCullChunkInstances = kCullChunkBlocks * AabbBlock::kLanes;
@@ -181,7 +192,7 @@ namespace BECore {
         /// The box MeasureBounds() found for instance @p index, the WorldBounds() of it
         [[nodiscard]] Optional<Aabb> MeasuredBounds(size_t index) const;
         /// The cascades of the shadow of @p scene, which has them, for a target of @p aspect. After MeasureBounds()
-        ShadowCascades FitCascades(const Scene3D& scene, float aspect);
+        ShadowCascades FitCascades(const Scene3D& scene, float aspect, float windFactor);
         /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect. After MeasureBounds() and with
         /// _cascades of this scene
         CulledCounts Cull(const Scene3D& scene, float aspect);
@@ -218,7 +229,8 @@ namespace BECore {
         void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
         /// The depth-only pass that draws @p instances of the built batches and the shadow draws of @p sets as the light sees them: through
         /// @p lightViewProjection into the whole shadow map, or with _cascades through the matrix of each into its tile of @p resolution texels a side
-        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Mat4& lightViewProjection, uint32_t resolution);
+        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Mat4& lightViewProjection,
+                           const WindConstants& wind, uint32_t resolution);
         /// What the shadow map of @p scene looks through, its box or its cascades, into @p frustums; how many there are. After FitCascades()
         uint32_t LightFrustums(const Scene3D& scene, Array<Frustum, kMaxShadowCascades>& frustums) const;
 

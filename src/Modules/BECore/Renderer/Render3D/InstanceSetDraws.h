@@ -30,6 +30,8 @@ namespace BECore {
             Optional<Frustum> camera;     ///< none: nothing is culled, though a set's shadow distance still holds
             Span<const Frustum> light{};  ///< the light's box, or one frustum per cascade; not read without a camera
             bool shadow = false;          ///< a shadow map is drawn
+            /// MaxWindFactor() of the picture's wind: a group of a sway takes a box wider by so much, and its set sways; 0 for no wind
+            float windFactor = 0.0f;
         };
 
         void Build(Span<const InstanceSet> sets, const View& view);
@@ -38,7 +40,9 @@ namespace BECore {
         /// How many instances of @p group a set of @p density draws
         [[nodiscard]] static uint32_t DrawnCount(const InstanceGroup& group, float density);
         /// Appends to @p casters the boxes of the groups that cast for a camera at @p cameraPosition, for the fit of the cascades
-        static void AppendCasterBounds(Span<const InstanceSet> sets, const Vec3& cameraPosition, Vector<Optional<Aabb>>& casters);
+        static void AppendCasterBounds(Span<const InstanceSet> sets, const Vec3& cameraPosition, float windFactor, Vector<Optional<Aabb>>& casters);
+        /// The box of @p group with all the wind may move of it: its own, wider in X and Z by InstanceGroup::sway times @p windFactor
+        [[nodiscard]] static Aabb SwayedBounds(const InstanceGroup& group, float windFactor);
 
         /// By set and then by group, the order of the lists
         [[nodiscard]] Span<const InstanceSetDraw> LitDraws() const {

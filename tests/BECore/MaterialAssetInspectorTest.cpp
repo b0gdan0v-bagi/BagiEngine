@@ -365,7 +365,7 @@ namespace BECore::Tests {
         MaterialInspectorView view;
         EXPECT_TRUE(view.Sync(*document));
         EXPECT_FALSE(view.Sync(*document)) << "nothing moved";
-        EXPECT_EQ(Parameters(view), (Vector<String>{"+tint", "normalScale", "alphaCutoff", "metallicFactor", "roughnessFactor", "emissiveFactor", "occlusionStrength"}));
+        EXPECT_EQ(Parameters(view), (Vector<String>{"+tint", "normalScale", "alphaCutoff", "metallicFactor", "roughnessFactor", "emissiveFactor", "occlusionStrength", "translucency"}));
         EXPECT_EQ(Textures(view), (Vector<String>{"baseColor", "normalMap", "metallicRoughnessMap", "occlusionMap", "emissiveMap"}));
         EXPECT_EQ(view.GetShaderNames(), (Vector<ShaderId>{PoolString::Intern(StringView(kShader))}));
         EXPECT_TRUE(view.GetShaderError().empty());

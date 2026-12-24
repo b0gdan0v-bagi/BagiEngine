@@ -56,13 +56,15 @@ namespace BECore {
             if (id == PoolString(ShaderIds::colorGradeLutVignette)) {
                 return LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette);
             }
-            static const Array<EngineShader, 11> kShaders{
+            static const Array<EngineShader, 13> kShaders{
                 EngineShader{ShaderIds::lit3D, &Renderer3D::MakeLitPipelineDesc},
                 EngineShader{ShaderIds::lit3DShadowed, &Renderer3D::MakeShadowedLitPipelineDesc},
                 EngineShader{ShaderIds::shadowDepth3D, &Renderer3D::MakeShadowDepthPipelineDesc},
                 EngineShader{ShaderIds::lit3DInstanced, &Renderer3D::MakeInstancedLitPipelineDesc},
                 EngineShader{ShaderIds::lit3DShadowedInstanced, &Renderer3D::MakeInstancedShadowedLitPipelineDesc},
                 EngineShader{ShaderIds::shadowDepth3DInstanced, &Renderer3D::MakeInstancedShadowDepthPipelineDesc},
+                EngineShader{ShaderIds::shadowDepth3DCutoutInstanced, &Renderer3D::MakeInstancedCutoutShadowDepthPipelineDesc},
+                EngineShader{ShaderIds::shadowDepth3DWindInstanced, &Renderer3D::MakeInstancedWindShadowDepthPipelineDesc},
                 EngineShader{ShaderIds::lit3DSurfaceInstanced, &Renderer3D::MakeInstancedSurfaceLitPipelineDesc},
                 EngineShader{ShaderIds::lit3DSurfaceShadowedInstanced, &Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc},
                 EngineShader{ShaderIds::lit3DSkinned, &Renderer3D::MakeSkinnedLitPipelineDesc},

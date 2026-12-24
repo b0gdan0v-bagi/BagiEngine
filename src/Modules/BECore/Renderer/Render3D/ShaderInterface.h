@@ -17,8 +17,10 @@ namespace BECore {
         uint32_t drawConstantsSize = 0;        ///< bytes of ConstantsSlot::Draw, 0 for none
         Span<const uint32_t> vertexLocations;  ///< the vertex inputs the shader reads
         uint32_t textureSlots = 0;             ///< textures the fragment stage reads, in slots from 0 without a gap
-        bool fragmentStage = true;             ///< false: a shader of a depth-only pipeline, and of no other
-        uint32_t storageStride = 0;            ///< bytes of an element of the storage block the vertex stage reads, 0 for none
+        /// false: a shader of a depth-only pipeline, and of no other. A depth-only pipeline may have a fragment stage too, which writes no
+        /// colour and decides what reaches the depth (an alpha test)
+        bool fragmentStage = true;
+        uint32_t storageStride = 0;  ///< bytes of an element of the storage block the vertex stage reads, 0 for none
     };
 
     /// The interface of the shader @p id of `CoreManager::GetShaderLibrary()`, compiling it on its first use, or nothing when no layer has a shader of

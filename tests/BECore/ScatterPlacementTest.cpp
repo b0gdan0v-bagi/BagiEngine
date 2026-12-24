@@ -81,6 +81,28 @@ namespace BECore::Tests {
         EXPECT_EQ(field.groups[1].phase, 0x1.ed6a5p-3f);
     }
 
+    TEST(ScatterPlacementTest, EachInstanceHasAPhaseOfItsOwnThatAThinningMapLeavesAlone) {
+        const ScatterField all = Placed(MakeArea());
+        Vector<uint8_t> rgba;
+        const ScatterDensityMap map = MakeMap(rgba, {255, 0, 255, 0});
+        const ScatterField thinned = Placed(MakeArea(), &map);
+
+        ASSERT_FALSE(thinned.instances.empty());
+        for (const ScatterInstance& instance : thinned.instances) {
+            const auto found = std::find_if(all.instances.begin(), all.instances.end(), [&instance](const ScatterInstance& other) { return IsSame(instance, other); });
+            ASSERT_NE(found, all.instances.end());
+            EXPECT_EQ(found->phase, instance.phase);
+        }
+        Vector<float> phases;
+        for (const ScatterInstance& instance : all.instances) {
+            EXPECT_GE(instance.phase, 0.0f);
+            EXPECT_LT(instance.phase, 1.0f);
+            phases.push_back(instance.phase);
+        }
+        std::sort(phases.begin(), phases.end());
+        EXPECT_EQ(std::unique(phases.begin(), phases.end()), phases.end());
+    }
+
     TEST(ScatterPlacementTest, AnotherSeedPlacesOtherInstances) {
         ScatterParams params = MakeArea();
         const ScatterField first = Placed(params);
