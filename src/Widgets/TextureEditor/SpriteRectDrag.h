@@ -18,10 +18,10 @@ namespace BECore {
         /// A new gesture at @p point; @p pixelScale is texture pixels per screen pixel of the drawn image
         void Press(Vec2 point, Vec2 pixelScale, Vec2 textureSize);
         /**
-         * @brief The button in this frame, told before `Move`
+         * @brief The button of the press in this frame, told before `Move`
          *
-         * A press whose button is neither @p held nor @p released now has lost its release (a lost window focus, a closed window) and is cancelled: a
-         * later hover would drag it on, and the next click would end it.
+         * @p held and @p released are of this press alone, never of a later click. A press that is neither has lost its release (a lost window
+         * focus, a closed window) and is cancelled: a later hover would drag it on, and the next click would end it.
          */
         void SetButton(bool held, bool released);
         /// Does nothing without a press

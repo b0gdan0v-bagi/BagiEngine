@@ -146,8 +146,8 @@ namespace BECore {
         if (ImGui::IsItemActivated()) {
             _drag.Press(point, Vec2(_imageScaleX, _imageScaleY), Vec2(textureWidth, textureHeight));
         }
-        const bool released = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
-        // The item and not the mouse button: a later press on something else holds the button too
+        // The item's state and not the mouse button's: a later click on something else holds and releases the button too
+        const bool released = ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
         _drag.SetButton(ImGui::IsItemActive(), released);
         if (!_drag.IsPressed()) {
             return;
