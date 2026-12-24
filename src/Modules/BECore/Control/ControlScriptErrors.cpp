@@ -12,6 +12,10 @@ namespace BECore {
         /// How a successful answer ends when its result is an object: the result's brace and the envelope's
         constexpr StringView kObjectResultEnd = "}}";
 
+        [[nodiscard]] bool IsScriptError(const LogHistory& history, const LogRecord& record, StringView category) {
+            return record.level >= LogLevel::Error && history.GetCategoryName(record.category) == category;
+        }
+
         /// A script error is its message and a stack trace; the message alone says what failed and where
         StringView FirstLine(StringView message) {
             return CutControlText(message.substr(0, message.find_first_of("\r\n")), kMaxScriptErrorBytes);
@@ -31,7 +35,7 @@ namespace BECore {
         const uint64_t from = std::max(mark, oldest);
         mark = next;
 
-        const auto isScriptError = [&history, category](const LogRecord& record) { return record.level >= LogLevel::Error && history.GetCategoryName(record.category) == category; };
+        const auto isScriptError = [&history, category](const LogRecord& record) { return IsScriptError(history, record, category); };
         size_t count = 0;
         for (uint64_t sequence = from; sequence < next; ++sequence) {
             count += isScriptError(history.At(static_cast<size_t>(sequence - oldest))) ? 1 : 0;
@@ -64,6 +68,19 @@ namespace BECore {
         }
         writer.EndArray();
         response.append(kObjectResultEnd.data(), kObjectResultEnd.size());
+    }
+
+    bool HasScriptErrors(const ControlLog& log, StringView category, uint64_t mark) {
+        LogEvent::Flush();
+        const LogHistory& history = log.History();
+        const uint64_t next = history.GetNextSequence();
+        const uint64_t oldest = next - history.Size();
+        for (uint64_t sequence = std::max(mark, oldest); sequence < next; ++sequence) {
+            if (IsScriptError(history, history.At(static_cast<size_t>(sequence - oldest)), category)) {
+                return true;
+            }
+        }
+        return false;
     }
 
 }  // namespace BECore

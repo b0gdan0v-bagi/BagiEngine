@@ -10,6 +10,7 @@
 #include <BECore/Control/ControlScriptErrors.h>
 #include <BECore/Control/ControlTouches.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Logger/LogEvent.h>
 #include <BECore/Memory/Pooled.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Time/FrameWake.h>
@@ -269,6 +270,15 @@ namespace BECore {
         ScratchLease lease(_replyScratch, _replyScratchBusy);
         AppendErrorResponse(lease.Text(), id, error);
         reply(lease.Text());
+    }
+
+    uint64_t ControlService::GetScriptErrorMark() {
+        LogEvent::Flush();  // what was logged before now is not new
+        return _log->GetNextSequence();
+    }
+
+    bool ControlService::HasScriptErrorsSince(uint64_t mark) {
+        return !_scriptErrorCategory.empty() && HasScriptErrors(*_log, _scriptErrorCategory, mark);
     }
 
     bool ControlService::MovesApp(const String& method) const {

@@ -352,6 +352,13 @@ namespace BECore {
         return PlaceOf(_axisNames, axis).has_value();
     }
 
+    bool InputMap::IsBoundToKey(PoolString name, SDL_Scancode scancode) const {
+        return eastl::any_of(_bindings.begin(), _bindings.end(), [this, name, code = static_cast<int>(scancode)](const Binding& binding) {
+            const PoolString target = binding.toAxis ? _axisNames[binding.target] : _actionNames[binding.target];
+            return binding.kind == InputBindingKind::Key && target == name && (binding.code == code || (binding.toAxis && binding.negative == code));
+        });
+    }
+
     bool InputMap::IsAnyHeld() const {
         return eastl::any_of(_actions.begin(), _actions.end(), [](const ActionState& action) { return action.down; }) ||
                eastl::any_of(_axes.begin(), _axes.end(), [](const AxisState& axis) { return axis.value != 0.0f; });

@@ -30,6 +30,7 @@
 #include <BECore/Input/InputControl.h>
 #include <BECore/Input/InputMap.h>
 #include <BECore/Input/InputMapControl.h>
+#include <BECore/Input/InputSequenceControl.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/Logger/LoggerManager.h>
@@ -282,6 +283,7 @@ namespace BECore {
                                                           editorRuns, listScenes, [] { return &GetFontAtlasLibrary().GetSettings(); }});
         RegisterInputControl(*_controlService);
         RegisterInputMapControl(*_controlService, *_inputMap);
+        RegisterInputSequenceControl(*_controlService, *_inputMap);
         RegisterImGuiInputControl(*_controlService);
         RegisterProfilerControl(*_controlService);
         RegisterPoolStringsControl(*_controlService, *_poolStringMonitor);

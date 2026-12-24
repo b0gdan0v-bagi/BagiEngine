@@ -230,6 +230,7 @@ TEXTS: dict[str, Text] = {
     "key_down": Text("Holds a key of the app until key_up.", {"key": "Space, Left, A"}),
     "key_up": Text("Releases a key."),
     "input_action": Text("Presses or holds an action, or sets an axis, by name.", {"state": "press (default), down, up", "value": "axis: -1 to 1"}),
+    "input_play": Text("Plays keys and actions over frames in one call.", {"steps": "{key|name, value?, hold?, wait?, times?}"}),
     "input_state": Text("The mapped actions and axes, held or not."),
     "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(

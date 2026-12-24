@@ -662,7 +662,7 @@ Names what is under a point of the Viewport, as a click in it picks: `{hit, id, 
 ## key_down
 <!-- keywords: key_down, press a key, hold a key, keyboard, arrows, space -->
 
-Holds a key of the playing app as the keyboard does: its bindings of `InputActions` act and the app hears the key. Answers the action map, as `input_state` does.
+Holds a key of the playing app as the keyboard does: its bindings of `InputActions` act and the app hears the key. Answers in the shape of `input_state`, but only what the key is bound to and what is held now.
 
 - `key`: an SDL scancode name, the one the config takes (`Space`, `Left`, `A`): a place on the keyboard, whatever its layout.
 - The key stays down, through a pause too, until `key_up` or `stop()`. `step` runs the frames that read it.
@@ -673,19 +673,33 @@ Holds a key of the playing app as the keyboard does: its bindings of `InputActio
 ## key_up
 <!-- keywords: key_up, release a key, let go -->
 
-Releases a key that `key_down` holds, by the same `key`, and answers the action map. Allowed while the scenes are edited.
+Releases a key that `key_down` holds, by the same `key`, and answers as `key_down` does. Allowed while the scenes are edited.
 - New script errors come as `scriptErrors` (`step`).
 
 ## input_action
 <!-- keywords: input_action, press an action, hold an action, axis, gamepad, stick -->
 
-Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. Answers the action map, as `input_state` does.
+Acts on the map by name, with no key: the way to test what a gamepad button or a stick does. Answers in the shape of `input_state`, but only that name and what is held now.
 
 - `name`: an action or axis of `InputActions` (`input_state` lists them), or an action a button sends, which can only be pressed.
 - For an action, `state`: "press" (default: its `ActionEvent` once, nothing held), "down" or "up".
 - For an axis, `value`: -1 to 1, held until another; 0 releases. No `state`.
 - Errors: `invalid_params` (an unknown name, a member the name does not take), `no_active_app` for a press while the scenes are edited.
 - New script errors come as `scriptErrors` (`step`).
+
+## input_play
+<!-- keywords: input_play, sequence of keys, press many times, walk, jump and wait -->
+
+Presses keys and actions and runs frames in one call, in place of a call per press and `step`, and answers after the last frame `{done, played, frames, paused, the clock}`.
+
+- `steps`: 1 to 256, in order. A step holds one `key` (as `key_down`) or one `name` (as `input_action`; an axis takes `value`, -1 to 1) or neither, for `hold` frames (default 1), releases it, runs `wait` frames (default 1, 0 allowed) and does that `times` times (default 1). At most 1800 frames in all, `(hold + wait) * times` summed. `dt` as in `step`.
+- Every step is checked before anything is pressed: a bad one is `invalid_params` naming `steps[i]`.
+- A script error or the end of the Play stops it: `done: false`, `stoppedAt` (the index of the step) and `scriptErrors`. `played` counts the steps played to their end.
+- Nothing it pressed stays held, and a key or name it plays is released even if you held it before.
+- It presses and runs frames, nothing else: look at the result with a read afterwards.
+- Errors: `invalid_params`, `no_active_app` while the scenes are edited.
+
+Example: `input_play(steps=[{"key": "Right", "hold": 30}, {"key": "Space", "wait": 40}, {"name": "Jump", "times": 3, "wait": 20}])`.
 
 ## input_state
 <!-- keywords: input_state, action map, mapped actions, what is held -->

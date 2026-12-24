@@ -22,4 +22,7 @@ namespace BECore {
      */
     void AppendScriptErrors(String& response, const ControlLog& log, StringView category, uint64_t& mark);
 
+    /// Whether @p log holds such a line from @p mark on; flushes the log first and moves no client's mark. Main thread
+    [[nodiscard]] bool HasScriptErrors(const ControlLog& log, StringView category, uint64_t mark);
+
 }  // namespace BECore

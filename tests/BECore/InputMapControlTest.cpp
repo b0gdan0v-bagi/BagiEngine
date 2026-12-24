@@ -222,9 +222,20 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Call("input_action", R"({"name":"ControlJump","state":"up"})").IsOk());
         EXPECT_TRUE(Call("input_action", R"({"name":"ControlMove","value":0})").IsOk());
-        const ControlReply released = Call("key_up", R"({"key":"Space"})");
-        EXPECT_EQ(Down(released), false);
-        EXPECT_EQ(Move(released), 0.0);
+        EXPECT_EQ(Down(Call("key_up", R"({"key":"Space"})")), false);
+        EXPECT_FALSE(_map.IsAnyHeld());
+    }
+
+    TEST_F(InputMapControlTest, AnAnswerToAPressHasWhatTheCallDrivesAndWhatIsHeld) {
+        const auto rows = [](const ControlReply& reply) { return Format("{} {}", RawOf(reply.Result(), "actions"), RawOf(reply.Result(), "axes")); };
+
+        EXPECT_EQ(rows(Call("key_down", R"({"key":"A"})")), "[] []") << "a key that no row binds drives nothing";
+        EXPECT_EQ(rows(Call("input_action", R"({"name":"ControlUnbound"})")), "[] []");
+        EXPECT_EQ(rows(Call("key_down", R"({"key":"Left"})")), R"([] [{"name":"ControlMove","value":-1.0}])");
+        EXPECT_EQ(rows(Call("key_down", R"({"key":"Space"})")), R"([{"down":true,"name":"ControlJump"}] [{"name":"ControlMove","value":-1.0}])") << "the held axis stays listed";
+        EXPECT_EQ(rows(Call("key_up", R"({"key":"Left"})")), R"([{"down":true,"name":"ControlJump"}] [{"name":"ControlMove","value":0.0}])");
+        EXPECT_EQ(rows(Call("key_up", R"({"key":"Space"})")), R"([{"down":false,"name":"ControlJump"}] [])");
+        EXPECT_EQ(rows(Call("input_state")), R"([{"down":false,"name":"ControlJump"}] [{"name":"ControlMove","value":0.0}])") << "the whole map";
     }
 
 }  // namespace BECore::Tests

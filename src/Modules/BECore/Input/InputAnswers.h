@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/ControlClock.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
@@ -58,12 +59,23 @@ namespace BECore {
         BE_REFLECT_FIELD double value = 0.0;
     };
 
-    /// `key_down`, `key_up`, `input_action` and `input_state`: the whole action map after the call, in the order of the bindings
+    /// `key_down`, `key_up`, `input_action` and `input_state`: rows of the action map after the call, in the order of the bindings (which ones: InputMapControl.h)
     struct InputStateAnswer {
         BE_CLASS(InputStateAnswer)
 
         BE_REFLECT_FIELD ArenaVector<InputStateActionAnswer> actions;
         BE_REFLECT_FIELD ArenaVector<InputStateAxisAnswer> axes;
+    };
+
+    /// `input_play`: the clock after its last frame and how far the steps got
+    struct InputPlayAnswer : ControlClock {
+        BE_CLASS(InputPlayAnswer)
+
+        BE_REFLECT_FIELD bool done = false;
+        BE_REFLECT_FIELD uint32_t frames = 0;  ///< run by the call
+        BE_REFLECT_FIELD bool paused = false;
+        BE_REFLECT_FIELD uint32_t played = 0;  ///< steps played to their end
+        BE_REFLECT_FIELD Optional<uint32_t> stoppedAt;
     };
 
 }  // namespace BECore

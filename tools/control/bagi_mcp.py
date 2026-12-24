@@ -1124,7 +1124,8 @@ def click_at(
 @server.tool()
 @reports_errors
 def key_down(key: str) -> dict[str, Any]:
-    """Holds a key as the keyboard does: its bindings of InputActions act and the app hears the key. Answers the action map as input_state does.
+    """Holds a key as the keyboard does: its bindings of InputActions act and the app hears the key. Answers, in the shape of input_state, what the key is bound
+    to and what is held now.
 
     key: an SDL scancode name, the one InputActions.xml takes ("Space", "Left", "A"): a place on the keyboard whatever its layout. No text is typed (that is
     ui_type) and ImGui is not involved (imgui_key). The key stays down, through a pause too, until key_up or a stop. A name that is no key is invalid_params;
@@ -1136,20 +1137,34 @@ def key_down(key: str) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def key_up(key: str) -> dict[str, Any]:
-    """Releases a key that key_down holds and answers the action map as input_state does. key: the name given to key_down."""
+    """Releases a key that key_down holds and answers as key_down does. key: the name given to key_down."""
     return session.call("key_up", {"key": key})
 
 
 @server.tool()
 @reports_errors
 def input_action(name: str, state: str | None = None, value: float | None = None) -> dict[str, Any]:
-    """Presses, holds or releases an action, or sets an axis, by its name, with no key. Answers the action map as input_state does.
+    """Presses, holds or releases an action, or sets an axis, by its name, with no key. Answers, in the shape of input_state, that name and what is held now.
 
     name: an action or axis of InputActions.xml (input_state lists them), or an action a button sends, which can only be pressed. state, for an action: "press"
     (default: its ActionEvent once, nothing held), "down" or "up". value, for an axis: -1 to 1, held until another; 0 releases. An unknown name, or a member
     the name does not take, is invalid_params; a press while the scenes are edited is no_active_app.
     """
     return session.call("input_action", given(name=name, state=state, value=value))
+
+
+@server.tool()
+@reports_errors
+def input_play(steps: list[dict[str, Any]], dt: float | None = None) -> dict[str, Any]:
+    """Plays keys, actions and frames in one call, in order: the way to play a game through without a call per press and step.
+
+    steps: 1 to 256 objects. Each holds one key ({"key": "Space"}, as key_down) or one action or axis ({"name": "Jump"}, {"name": "MoveX", "value": -1}, as
+    input_action) or nothing, for hold frames (default 1), releases it, runs wait frames (default 1, 0 allowed), and does that times times (default 1); at most
+    1800 frames in all, (hold + wait) * times summed. dt as in step. Every step is checked before anything is pressed. Answers after the last frame {done,
+    played, frames, paused, the clock}; a script error or the end of the Play stops it with done false, stoppedAt (the index of the step) and scriptErrors.
+    Nothing it pressed stays held. Errors: invalid_params, and no_active_app while the scenes are edited.
+    """
+    return session.call("input_play", given(steps=steps, dt=dt))
 
 
 @server.tool()

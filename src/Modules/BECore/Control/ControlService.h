@@ -112,6 +112,12 @@ namespace BECore {
             _scriptErrorCategory.assign(category.data(), category.size());
         }
 
+        /// The log line a call that waits for frames starts to look for script errors at (HasScriptErrorsSince): the next one. Main thread
+        [[nodiscard]] uint64_t GetScriptErrorMark();
+
+        /// Whether a script has failed since @p mark, so a call that would go on acting stops; false with no category. Main thread
+        [[nodiscard]] bool HasScriptErrorsSince(uint64_t mark);
+
         /// The warnings and errors of the log, counted and kept for the log methods; starts listening when RegisterControlBuiltins runs. Main thread only
         [[nodiscard]] ControlLog& Log() {
             return *_log;

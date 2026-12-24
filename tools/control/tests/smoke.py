@@ -238,10 +238,13 @@ def check_input_map(client: BagiControlClient) -> None:
     idle = client.call("input_state")
     check(isinstance(idle.get("actions"), list) and isinstance(idle.get("axes"), list), f"input_state has no actions and axes: {idle}")
     held = client.call("key_down", {"key": "Space"})
-    check([row["name"] for row in held["actions"]] == [row["name"] for row in idle["actions"]], f"key_down answers another map: {held}")
-    check(client.call("input_state") == held, "input_state says something else than key_down did")
-    released = client.call("key_up", {"key": "Space"})
-    check(released == idle, f"the map did not come back to rest after key_up: {released}")
+    state = client.call("input_state")
+    check(all(row in state[part] for part in ("actions", "axes") for row in held[part]), f"key_down answers rows that input_state does not have: {held}")
+    client.call("key_up", {"key": "Space"})
+    check(client.call("input_state") == idle, "the map did not come back to rest after key_up")
+    played = client.call("input_play", {"steps": [{"key": "Space"}]})
+    check(played["done"] is True and played["frames"] == 2, f"input_play did not play its step: {played}")
+    check(client.call("input_state") == idle, "input_play left something held")
     expect_error("invalid_params", lambda: client.call("key_down", {"key": "NoSuchKey"}), "a key that does not exist")
 
 
