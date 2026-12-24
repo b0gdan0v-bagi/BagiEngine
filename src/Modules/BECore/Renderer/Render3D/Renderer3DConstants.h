@@ -37,7 +37,8 @@ namespace BECore {
         Mat4 lightViewProjection;  ///< projection * view of the light
     };
 
-    /// ConstantsSlot::Frame of the depth-only pipelines that bend their casters (`ShadowDepth3DWindInstanced`, `ShadowDepth3DCutoutInstanced`)
+    /// ConstantsSlot::Frame of the depth-only pipelines that bend their casters (`ShadowDepth3DWindInstanced`, `ShadowDepth3DCutoutInstanced`,
+    /// `ShadowDepth3DFadeInstanced`)
     struct ShadowPassWindConstants {
         Mat4 lightViewProjection;  ///< as in ShadowPassConstants, which these begin with
         Vec4 wind;                 ///< WindConstants::wind
@@ -124,10 +125,12 @@ namespace BECore {
                   "the bytes are copied to the device");
 
     /// One element of the instance buffer of the instanced pipelines: what DrawConstants gives a single draw, the part of the texture the
-    /// instance shows, its local lights and what the surface shaders (`Lit3DSurfaceInstanced`, `Lit3DSurfaceShadowedInstanced`) read besides;
-    /// the others leave `params` y and z alone (but for `ShadowDepth3DCutoutInstanced`, which cuts by z), and its x the skinned shaders
-    /// (`Lit3DSkinned`, `Lit3DSkinnedShadowed`, `ShadowDepth3DSkinned`) alone. The defaults change nothing of the mesh and give it no local light, and are those of `Material`:
-    /// a matte surface that emits nothing.
+    /// instance shows, its local lights and what the surface shaders (`Lit3DSurfaceInstanced`, `Lit3DSurfaceShadowedInstanced` and their fade
+    /// forms) read besides; the others leave `params` y and z alone (but for `ShadowDepth3DCutoutInstanced` and `ShadowDepth3DFadeInstanced`,
+    /// which cut by z). Its x is read by the skinned shaders (`Lit3DSkinned`, `Lit3DSkinnedShadowed`, their fade forms and
+    /// `ShadowDepth3DSkinned`) as the first joint matrix, and as the size of a copy by the shaders of a fading set (`Lit3DSurfaceFadeInstanced`,
+    /// `Lit3DSurfaceShadowedFadeInstanced`, `ShadowDepth3DFadeInstanced`). The defaults change nothing of the mesh and give it no local light,
+    /// and are those of `Material`: a matte surface that emits nothing.
     ///
     /// An instance that bends in the wind (`pbr.w` above 0, InstanceBatches::Bend()) keeps its root in `lights` and takes no local light
     /// (`params.w` 0). Only the instanced shaders of static meshes and their depth shaders of the wind read the bend. A copy of a fading set
@@ -137,8 +140,8 @@ namespace BECore {
         Mat4 model;                           ///< model to world
         Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};    ///< linear rgb and the alpha as 0 to 1
         Vec4 uvRect{0.0f, 0.0f, 1.0f, 1.0f};  ///< in UV: xy where the part of the texture starts, zw its size
-        /// x: the first joint matrix of the instance in the storage block, a whole number; y: the scale of the normal map; z: the alpha below
-        /// which a pixel is dropped, 0 for none; w: how many local lights `lights` names
+        /// x: the first joint matrix of the instance in the storage block, a whole number, of a copy of a fading set its size; y: the scale of the
+        /// normal map; z: the alpha below which a pixel is dropped, 0 for none; w: how many local lights `lights` names
         Vec4 params{};
         /// ObjectLights::indices; of an instance that bends, xyz: its root in the world, w: its turn of the sway, 0 to 1
         Vec4 lights{};
