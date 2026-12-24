@@ -89,6 +89,8 @@ namespace BECore {
         uint32_t _identityOrdinal = 0;
         uint32_t _removalOrdinal = 0;  // ComponentRemoved: its place among the removal items of its identity; edited while the journal holds more records than that
         Optional<uint32_t> _movedTo;   // ComponentRemoved: the ordinal of the added component that holds the same identity
+        // Set to the identity of the component when which of the file's components of it each one of the node is cannot be told from their values
+        Optional<PoolString> _guessed;
 
         // Where a revert acts, good while the list that holds the item is: places in the live lists, objects of the prefab
         UIElementPath _indices;                        // into `elements` of the canvas, down to the element with the field or with the list

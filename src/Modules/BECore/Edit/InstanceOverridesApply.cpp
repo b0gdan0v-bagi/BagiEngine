@@ -34,6 +34,8 @@ namespace BECore {
         constexpr const char* kNodeIsGone = "the node is no longer in the scene";
         constexpr const char* kNotInScene = "the thing is no longer in the scene";
         constexpr const char* kHoldsComponent = "the node file holds a component of that class: it was moved, so apply its removal first, or revert one of the two";
+        constexpr const char* kGuessedPair = "the node differs from the node file in more than one of these scripts, so which of the file's is which cannot be told: undo the change of the one "
+                                             "that stays, apply the removal, then make the change again";
         constexpr const char* kHoldsChild = "the node file holds a child of that name: it was moved, so apply its removal first, or revert one of the two";
         constexpr const char* kHoldsElement = "the node file holds an element of that name: it was moved, so apply its removal first, or revert one of the two";
         constexpr const char* kNoCanvas = "the node file has no such canvas";
@@ -279,6 +281,9 @@ namespace BECore {
             uint64_t base = 0;  // the runtime id of that base
             String path;        // of its node in that file, from the file's node
             bool done = false;
+            // ComponentAdded of a class that allows several: its identity, and its number among the namesakes in the file where it went in
+            Optional<PoolString> addedIdentity = {};
+            uint32_t addedNth = 0;
         };
 
         /// What one SetMany writes: a node, or one component of it, of one node file
@@ -345,6 +350,10 @@ namespace BECore {
             }
             if (const char* const refusal = item.ApplyRefusal()) {
                 return refusal;
+            }
+            // Only where a person removed or moved one of them: a difference the scene file already had is written as it is read
+            if (item._guessed && _journal.CountRemovals(EditKey::OfComponentRemoved(item.node, item.componentType, *item._guessed, 0)) > 0) {
+                return kGuessedPair;
             }
             if (!InstanceOverrides::IsEdited(item, _journal)) {
                 return kByCode;
@@ -528,7 +537,7 @@ namespace BECore {
                         Skip(item, kNodeIsGone);
                         continue;
                     }
-                    const auto splice = [this, &item, node](NodeFormEdit& edit) { return Splice(item, *node, edit); };
+                    const auto splice = [this, &target, node](NodeFormEdit& edit) { return Splice(target, *node, edit); };
                     const auto change = [&] { return document.ChangeForm(AddressOf(target.path, {}, 0), splice, Format("Apply {}", item.label)); };
                     const auto written = WriteResolved(document, IsRemoval(item.kind), change);
                     if (!written) {
@@ -540,6 +549,9 @@ namespace BECore {
                         continue;
                     }
                     target.done = true;
+                    if (target.addedIdentity) {
+                        _added.push_back(at);
+                    }
                     progressed = true;
                     changed = true;
                 }
@@ -554,15 +566,24 @@ namespace BECore {
             return changed;
         }
 
-        /// Makes the change of @p item, a thing of the live @p node, to the node of the node file that @p edit holds
-        StructureEdit Splice(const InstanceOverride& item, SceneNode& node, NodeFormEdit& edit) {
+        /// Makes the change of the item of @p target, a thing of the live @p node, to the node of the node file that @p edit holds
+        StructureEdit Splice(Target& target, SceneNode& node, NodeFormEdit& edit) {
+            const InstanceOverride& item = target.item;
             switch (item.kind) {
                 case InstanceOverrideKind::ComponentAdded: {
                     IComponent* const live = FindComponentOf(node, item.componentType, item.componentOrdinal);
                     if (live == nullptr) {
                         return Refused(kNotInScene);
                     }
-                    return IsHeld(edit.node, node, *live) ? Refused(kHoldsComponent) : InsertComponent(edit.node, *live, PlaceAfterPartner(edit.node, node, *live));
+                    if (IsHeld(edit.node, node, *live)) {
+                        return Refused(kHoldsComponent);
+                    }
+                    const size_t place = PlaceAfterPartner(edit.node, node, *live);
+                    if (live->AllowsSeveral()) {
+                        target.addedIdentity = SeveralIdentityOf(*live);
+                        target.addedNth = static_cast<uint32_t>(CountIdentityAhead(edit.node, item.componentType, target.addedIdentity->ToStringView(), place));
+                    }
+                    return InsertComponent(edit.node, *live, place);
                 }
                 case InstanceOverrideKind::ComponentRemoved: {
                     if (!item._identity) {
@@ -682,8 +703,8 @@ namespace BECore {
             } else {
                 IComponent* const live = FindComponentOf(*liveNode, group.componentType, group.ordinal);
                 const InstanceOverride& first = _targets[group.targets.front()].item;
-                IComponent* const file =
-                    first._identity ? FindByIdentity(**fileNode, group.componentType, *first._identity, first._identityOrdinal) : FindComponentOf(**fileNode, group.componentType, group.ordinal);
+                IComponent* const file = first._identity ? FindByIdentity(**fileNode, group.componentType, *first._identity, OrdinalAfterAdditions(group, *first._identity, first._identityOrdinal))
+                                                         : FindComponentOf(**fileNode, group.componentType, group.ordinal);
                 if (live == nullptr || file == nullptr) {
                     SkipGroup(group, Format("the {} is not in {}", group.componentType, live == nullptr ? "the scene" : "the node file"));
                     return false;
@@ -711,6 +732,18 @@ namespace BECore {
                 _targets[at].done = true;
             }
             return !writes->empty();
+        }
+
+        /// The number of the component of @p group among those of @p identity in the node file as it is now; @p counted is the one from before the structure was written
+        uint32_t OrdinalAfterAdditions(const Group& group, PoolString identity, uint32_t counted) const {
+            // In the order they went in: each number holds for the file of that moment
+            for (const size_t at : _added) {
+                const Target& added = _targets[at];
+                if (added.ref == group.ref && added.item.node == group.node && added.item.componentType == group.componentType && added.addedIdentity == identity && added.addedNth <= counted) {
+                    ++counted;
+                }
+            }
+            return counted;
         }
 
         /// Skips the fields of @p group that hold one of @p unresolved and writes the rest; the whole group when none can be told (a field of a canvas element)
@@ -803,6 +836,7 @@ namespace BECore {
         NodeFileSync& _sync;
         PrefabApplyResult _result;
         Vector<Target> _targets;
+        Vector<size_t> _added;  // the targets of the added components of a class that allows several, in the order they went into their files
         Vector<Group> _groups;
         Vector<InstanceOverride> _all;  // everything the asked node and below overrode, applied or not
         Vector<EditKey> _forgotten;     // the keys this call took out of the journal

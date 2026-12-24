@@ -69,6 +69,9 @@ namespace BECore {
     /// none when there are not that many
     [[nodiscard]] Optional<size_t> FindIdentityOrdinal(pugi::xml_node node, StringView type, StringView identity, size_t nth);
 
+    /// How many of those `<component>`s stand among the first @p place of all of them: the number among its namesakes of one that InsertComponent() puts at that place
+    [[nodiscard]] size_t CountIdentityAhead(pugi::xml_node node, StringView type, StringView identity, size_t place);
+
     // The same for the lists of a canvas, on the `<component type="UICanvasComponent">` element @p canvas. The elements of the file are found by their names
     // down from `<elements>` (the first of a name at each step), not by the places of the live list, which may differ. @p ownerNames names the element
     // that holds the one meant, none: the canvas itself. What is written is what the canvas writes for an element of its list.

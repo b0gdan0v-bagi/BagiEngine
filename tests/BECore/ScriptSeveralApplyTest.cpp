@@ -165,7 +165,10 @@ namespace BECore::Tests {
             }
 
             void Disable(StringView node, StringView script) {
-                ScriptComponent& component = Script(node, script);
+                Disable(Script(node, script));
+            }
+
+            void Disable(IComponent& component) {
                 SceneEditCapture capture;
                 IComponent* const components[] = {&component};
                 History().BeginEdit(*_scene, capture, components);
@@ -417,6 +420,78 @@ namespace BECore::Tests {
         EXPECT_EQ(both.applied, 2u) << Describe(both).c_str();
         EXPECT_EQ(InFile(), (Scripts{"a=1", "c=4"}));
         EXPECT_EQ(History().GetJournal().Count(), 0u);
+    }
+
+    TEST_F(ScriptSeveralApplyTest, RemovingTheFirstOfTwoScriptsOfOneFileRemovesThatOneFromTheFile) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        ASSERT_EQ(Labels("One"), (Scripts{"ScriptComponent[scripts/b.luau] removed"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4"}));
+        EXPECT_EQ(Live("Two"), InFile());
+        EXPECT_TRUE(Labels("One").empty());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, MovingOneOfTwoScriptsOfOneFileMovesThatOneInTheFile) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_TRUE(History().MoveComponent(*_scene, Node("One"), Script("One", "b"), Node("One").GetComponents().size() - 1));
+        ASSERT_EQ(Live("One"), (Scripts{"a=1", "b=3", "c=4", "b=2"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4", "b=2"}));
+        EXPECT_EQ(Live("Two"), InFile());
+        EXPECT_TRUE(Labels("One").empty());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AScriptWhoseTwinInTheFileCannotBeToldIsNotWritten) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("One", "b"));
+        Disable("One", "b");
+        Disable("One", "a");
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1 off", "b=2", "b=3", "c=4"}));
+        // The values, the enabled flag and the removal
+        ASSERT_EQ(result.skipped.size(), 3u) << Describe(result).c_str();
+        for (const String& line : result.skipped) {
+            EXPECT_NE(line.find("which of the file's is which cannot be told"), String::npos) << line.c_str();
+        }
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfATwinIsWrittenBehindAScriptAddedAheadOfIt) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b"}));
+        Disable(*Node("One").GetComponents()[3]);
+        ASSERT_NO_FATAL_FAILURE(Add("One", "b"));
+        ASSERT_TRUE(History().MoveComponent(*_scene, Node("One"), *Node("One").GetComponents().back(), 2));
+        ASSERT_EQ(Live("One"), (Scripts{"a=1", "b=", "b=2", "b=3 off"}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("One")));
+
+        EXPECT_TRUE(result.skipped.empty()) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=", "b=2", "b=3 off"}));
+        EXPECT_EQ(Live("Two"), InFile());
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfATwinIsWrittenIntoItWhenAnAddedScriptGoesAheadOfItInTheFile) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "b"}));
+        // The scene file takes the first b from this node, so the added one finds its place in the file behind another twin than on the node
+        Disable(*Node("Lacking").GetComponents()[3]);
+        ASSERT_NO_FATAL_FAILURE(Add("Lacking", "b"));
+        ASSERT_NO_FATAL_FAILURE(Add("Lacking", "b"));
+        ASSERT_EQ(Live("Lacking"), (Scripts{"a=1", "b=3", "b=4 off", "b=", "b="}));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Lacking")));
+
+        // One of the two added: with it the file holds as many of the file name as the node does
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "b=3", "b=", "b=4 off"}));
     }
 
 }  // namespace BECore::Tests

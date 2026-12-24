@@ -93,29 +93,80 @@ namespace BECore {
             return item.key == other.key && item.identity == other.identity;
         }
 
-        /// By the n-th of a key and identity, and the class; one that moved ahead of a paired one is no pair
-        ListPairs PairItems(const Vector<ListItem>& live, const Vector<ListItem>& prefab) {
-            ListPairs pairs{Vector<Optional<size_t>>(live.size()), Vector<Optional<size_t>>(prefab.size()), false};
-            size_t next = 0;
+        /// The places in @p items of those with the key and identity of @p name
+        Vector<size_t> PlacesOfName(const Vector<ListItem>& items, const ListItem& name) {
+            Vector<size_t> places;
+            for (size_t i = 0; i < items.size(); ++i) {
+                if (IsSameName(items[i], name)) {
+                    places.push_back(i);
+                }
+            }
+            return places;
+        }
+
+        /// Per live item: the item of the prefab that is the n-th of its key and identity, as it is of its own
+        Vector<Optional<size_t>> NthOfName(const Vector<ListItem>& live, const Vector<ListItem>& prefab) {
+            Vector<Optional<size_t>> candidates(live.size());
             for (size_t i = 0; i < live.size(); ++i) {
                 size_t ordinal = static_cast<size_t>(eastl::count_if(live.begin(), live.begin() + static_cast<ptrdiff_t>(i), [&](const ListItem& item) { return IsSameName(item, live[i]); }));
                 for (size_t j = 0; j < prefab.size(); ++j) {
                     if (IsSameName(prefab[j], live[i]) && ordinal-- == 0) {
-                        if (prefab[j].type != live[i].type) {
-                            break;
-                        }
-                        if (j < next) {
-                            pairs.reordered = true;
-                            break;
-                        }
-                        pairs.partner[i] = j;
-                        pairs.liveOf[j] = i;
-                        next = j + 1;
+                        candidates[i] = j;
                         break;
                     }
                 }
             }
+            return candidates;
+        }
+
+        /// By the candidate of each live item, and the class; one that moved ahead of a paired one is no pair
+        ListPairs PairItems(const Vector<ListItem>& live, const Vector<ListItem>& prefab, const Vector<Optional<size_t>>& candidates) {
+            ListPairs pairs{Vector<Optional<size_t>>(live.size()), Vector<Optional<size_t>>(prefab.size()), false};
+            size_t next = 0;
+            for (size_t i = 0; i < live.size(); ++i) {
+                if (!candidates[i] || prefab[*candidates[i]].type != live[i].type) {
+                    continue;
+                }
+                const size_t j = *candidates[i];
+                if (j < next) {
+                    pairs.reordered = true;
+                    continue;
+                }
+                pairs.partner[i] = j;
+                pairs.liveOf[j] = i;
+                next = j + 1;
+            }
             return pairs;
+        }
+
+        ListPairs PairItems(const Vector<ListItem>& live, const Vector<ListItem>& prefab) {
+            return PairItems(live, prefab, NthOfName(live, prefab));
+        }
+
+        /// The matching that keeps the order of both sides and has the most exact pairs, then the most pairs; on a tie the earlier live item takes a partner, the
+        /// earliest it can. @p isExact holds one row of @p baseCount per live item. Per live item: the place of its partner among the base ones
+        Vector<Optional<size_t>> MatchInOrder(size_t liveCount, size_t baseCount, const Vector<bool>& isExact) {
+            // One exact pair outweighs any number of others
+            const size_t exactWorth = eastl::min(liveCount, baseCount) + 1;
+            const auto worth = [&](size_t i, size_t j) { return isExact[i * baseCount + j] ? exactWorth + 1 : size_t{1}; };
+            const size_t row = baseCount + 1;
+            Vector<size_t> best((liveCount + 1) * row, 0);  // of the items from i and j on
+            for (size_t i = liveCount; i-- > 0;) {
+                for (size_t j = baseCount; j-- > 0;) {
+                    best[i * row + j] = eastl::max(worth(i, j) + best[(i + 1) * row + j + 1], eastl::max(best[i * row + j + 1], best[(i + 1) * row + j]));
+                }
+            }
+            Vector<Optional<size_t>> partners(liveCount);
+            for (size_t i = 0, j = 0; i < liveCount && j < baseCount;) {
+                if (best[i * row + j] == worth(i, j) + best[(i + 1) * row + j + 1]) {
+                    partners[i++] = j++;
+                } else if (best[i * row + j] == best[i * row + j + 1]) {
+                    ++j;
+                } else {
+                    ++i;
+                }
+            }
+            return partners;
         }
 
         /// Where the item @p removed of the prefab goes back into the live list: behind the one it follows that is still there. @p liveAt gives the place of a live item
@@ -402,18 +453,79 @@ namespace BECore {
             }
         }
 
+        /// Whether the component of @p site differs in nothing from @p prefab
+        bool IsExactTwin(const Site& site, const IComponent& prefab) {
+            const size_t start = _owner._items.size();
+            const bool exact = Component(site, prefab) && _owner._items.size() == start;
+            _owner._items.resize(start);
+            return exact;
+        }
+
+        /// What the pairing of the components knows of those of one identity that the node or its file holds several of
+        struct Twins {
+            Vector<Optional<size_t>> candidates;  // per live component: the one of the file it may be
+            Vector<bool> isExact;                 // per live component: its candidate differs in nothing from it
+        };
+
+        /// Twins are matched by their values, the unchanged ones first, so that a removal or a move among them is read as one and no change is made up for those that
+        /// stayed. The others stay with the n-th of their name
+        Twins MatchTwins(SceneNode& node, const SceneNode& prefab, const Vector<ListItem>& live, const Vector<ListItem>& base, const String& path) {
+            Twins twins{NthOfName(live, base), Vector<bool>(live.size(), false)};
+            const String unnamed;  // the items of a trial comparison are dropped, so their labels are never read
+            for (size_t first = 0; first < live.size(); ++first) {
+                if (!node.GetComponents()[first]->AllowsSeveral()) {
+                    continue;
+                }
+                const Vector<size_t> own = PlacesOfName(live, live[first]);
+                const Vector<size_t> held = PlacesOfName(base, live[first]);
+                if (own.front() != first || (own.size() < 2 && held.size() < 2)) {
+                    continue;
+                }
+                Vector<bool> isExact(own.size() * held.size(), false);
+                for (size_t x = 0; x < own.size(); ++x) {
+                    IComponent& component = *node.GetComponents()[own[x]];
+                    const Site site{component, node.GetRuntimeId(), component.GetTypeMeta().typeName, OrdinalOfKey(live, own[x]), path, unnamed};
+                    for (size_t y = 0; y < held.size(); ++y) {
+                        isExact[x * held.size() + y] = IsExactTwin(site, *prefab.GetComponents()[held[y]]);
+                    }
+                }
+                const Vector<Optional<size_t>> matched = MatchInOrder(own.size(), held.size(), isExact);
+                for (size_t x = 0; x < own.size(); ++x) {
+                    twins.candidates[own[x]] = matched[x] ? Optional<size_t>(held[*matched[x]]) : Optional<size_t>();
+                    twins.isExact[own[x]] = matched[x] && isExact[x * held.size() + *matched[x]];
+                }
+            }
+            return twins;
+        }
+
+        /// The identity of @p name when which of the file's components of it each live one is cannot be told: two or more of the pairs differ, or one does and one
+        /// of the file's has no live one. None for a component held once on either side, whose pair is no choice
+        static Optional<PoolString> GuessedIdentity(const ListItem& name, const Vector<ListItem>& live, const Vector<ListItem>& base, const ListPairs& pairs, const Twins& twins) {
+            const Vector<size_t> own = PlacesOfName(live, name);
+            const Vector<size_t> held = PlacesOfName(base, name);
+            if (own.size() < 2 && held.size() < 2) {
+                return {};
+            }
+            const auto inexact = eastl::count_if(own.begin(), own.end(), [&](size_t i) { return pairs.partner[i] && !twins.isExact[i]; });
+            const bool removed = eastl::any_of(held.begin(), held.end(), [&pairs](size_t j) { return !pairs.liveOf[j]; });
+            return inexact > 1 || (inexact == 1 && removed) ? Optional<PoolString>(name.identity) : Optional<PoolString>();
+        }
+
         void Components(SceneNode& node, const SceneNode& prefab, const String& path) {
             const Vector<ListItem> live = ComponentItems(node, prefab);
             const Vector<ListItem> base = ComponentItems(prefab, node);
-            const ListPairs pairs = PairItems(live, base);
+            const Twins twins = MatchTwins(node, prefab, live, base, path);
+            const ListPairs pairs = PairItems(live, base, twins.candidates);
             for (size_t i = 0; i < live.size(); ++i) {
                 IComponent& component = *node.GetComponents()[i];
                 const bool several = CountOfKey(live, live[i].key) > 1 || CountOfKey(base, live[i].key) > 1;
                 const bool refused = several && !component.AllowsSeveral();
                 const String name = NameOf(component, several);
                 const Site site{component, node.GetRuntimeId(), component.GetTypeMeta().typeName, OrdinalOfKey(live, i), path, name};
+                const Optional<PoolString> guessed = component.AllowsSeveral() ? GuessedIdentity(live[i], live, base, pairs, twins) : Optional<PoolString>();
                 if (!pairs.partner[i]) {
                     InstanceOverride item = ItemOf(InstanceOverrideKind::ComponentAdded, site);
+                    item._guessed = guessed;
                     item.label = Labelled(path, "{} added"_format(name));
                     if (refused) {
                         item.refusal = kSecondOfType;
@@ -437,6 +549,7 @@ namespace BECore {
                 }
                 for (size_t k = start; k < _owner._items.size(); ++k) {
                     NameInFile(_owner._items[k], prefab, partner);
+                    _owner._items[k]._guessed = guessed;
                 }
             }
             const size_t removals = _owner._items.size();
@@ -456,6 +569,7 @@ namespace BECore {
                 item._prefabComponent = &removed;
                 NameInFile(item, prefab, j);
                 if (item._identity) {
+                    item._guessed = GuessedIdentity(base[j], live, base, pairs, twins);
                     item._removalOrdinal =
                         static_cast<uint32_t>(eastl::count_if(_owner._items.begin() + static_cast<ptrdiff_t>(removals), _owner._items.end(),
                                                               [&item](const InstanceOverride& earlier) { return earlier.componentType == item.componentType && earlier._identity == item._identity; }));
