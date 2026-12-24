@@ -155,13 +155,20 @@ def everything_told(error):
     return str(error) + repr(error) + error.code + "".join(traceback.format_exception(error))
 
 
+def escaped(answer):
+    """The answer with the key spelled in JSON escapes, which only a parser turns back into it."""
+    spelled = "".join(f"\\u{ord(char):04x}" for char in KEY)
+    return Answer(answer.status, json.dumps(answer.body).replace(KEY, spelled).encode("ascii"))
+
+
 @pytest.mark.parametrize("answer", [
     refusal(401, "authentication", f"the key {KEY} is not valid"),
     refusal(400, f"bad_{KEY}", "x" * 480 + KEY),  # a cut message must not keep a part of it
     Answer(500, f"<html>{KEY}</html>".encode("ascii")),
     Answer(200, f"not JSON {KEY}".encode("ascii")),
     Answer(302, headers={"Location": f"http://127.0.0.1:1/{KEY}"}),
-], ids=["message", "code and cut message", "page", "broken answer", "redirect"])
+    escaped(refusal(401, f"bad_{KEY}", f"the key {KEY} is not valid")),
+], ids=["message", "code and cut message", "page", "broken answer", "redirect", "escaped"])
 def test_the_key_is_scrubbed_from_every_refusal(gemini_server, key, answer):
     gemini_server.probe = answer
     gemini_server.answers.append(answer)
@@ -173,10 +180,11 @@ def test_the_key_is_scrubbed_from_every_refusal(gemini_server, key, answer):
     assert KEY[:12] not in told, told
 
 
-def test_the_key_is_scrubbed_from_what_a_good_answer_says(gemini_server, key):
+@pytest.mark.parametrize("spelled", [lambda answer: answer, escaped], ids=["plain", "escaped"])
+def test_the_key_is_scrubbed_from_what_a_good_answer_says(gemini_server, key, spelled):
     answer = interaction(PICTURE, text=f"your key is {KEY}", interaction_id=KEY, model=KEY, usage={KEY: [KEY]})
     answer.body["error"] = {"code": KEY, "message": KEY}
-    gemini_server.answers.append(answer)
+    gemini_server.answers.append(spelled(answer))
     parsed = create(client_of(gemini_server))
     assert KEY not in repr(parsed) and "your key is <key>" == parsed.text and parsed.images[0].data == PICTURE
 

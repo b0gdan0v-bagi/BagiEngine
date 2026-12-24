@@ -462,6 +462,12 @@ def test_checks_the_floor_threshold_can_be_replaced():
         artgen_checks.merge_thresholds({"minFloor": 1.5})
 
 
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_checks_a_threshold_that_is_not_finite_is_refused(value):
+    with pytest.raises(ValueError, match="'maxHalo' must be a number from 0 to 1"):
+        artgen_checks.merge_thresholds({"maxHalo": value})
+
+
 @pytest.mark.parametrize("path", silhouettes("reject"), ids=lambda path: path.stem)
 def test_checks_the_rejected_silhouettes_fail_bodies(path):
     verdict = check_png(path.read_bytes())
