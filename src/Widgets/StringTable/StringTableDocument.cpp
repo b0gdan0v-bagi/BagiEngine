@@ -1,6 +1,7 @@
 #include "StringTableDocument.h"
 
 #include <BECore/Config/XmlTextPatch.h>
+#include <BECore/UI/UIStrings.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -137,7 +138,7 @@ namespace BECore {
                 const size_t index = child++;
                 const StringView key = entry.attribute(kKeyAttribute).value();
                 // What UIStrings refuses is no key of the table and stays in the file as it is
-                if (StringView{entry.name()} != kStringElement || key.empty() || key.find('}') != StringView::npos) {
+                if (StringView{entry.name()} != kStringElement || !UIStrings::IsValidKey(key)) {
                     continue;
                 }
                 const auto [found, isNew] = rowsByKey.emplace(String{key}, _rows.size());

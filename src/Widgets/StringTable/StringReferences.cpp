@@ -109,6 +109,10 @@ namespace BECore {
                 if (rename != renames.end()) {
                     result.append("{#");
                     result.append(rename->to);
+                    if (!reference->parameter.empty()) {
+                        result.push_back('|');
+                        result.append(reference->parameter.data(), reference->parameter.size());
+                    }
                     result.push_back('}');
                 } else {
                     result.append(text.data() + reference->begin, reference->end - reference->begin);

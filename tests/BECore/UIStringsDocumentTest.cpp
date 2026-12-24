@@ -5,6 +5,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/UI/UIStrings.h>
+#include <BECore/UI/UIVars.h>
 #include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/ContentFindings.h>
@@ -253,6 +254,34 @@ namespace BECore::Tests {
         EXPECT_EQ(TextIn(loaded->table, "en", "menu.start"), "<none>");
         EXPECT_EQ(TextIn(loaded->table, "en", "empty"), "");
         EXPECT_EQ(TextIn(loaded->table, "en", "gap"), "<none>");
+    }
+
+    TEST_F(UIStringsDocumentTest, APluralFormWrittenToTheDocumentIsReadBackByUIStrings) {
+        ASSERT_NO_FATAL_FAILURE(Start(kSmall));
+
+        EXPECT_EQ(Insert("languages[0].strings", {}, R"({"key":"points","one":"{n} point"})"), "2/3");
+        ASSERT_TRUE(_document->Set(At("languages[0].strings[2].other"), Text("{n} points")).has_value());
+        EXPECT_EQ(Read("languages[0].strings[2].one"), "\"{n} point\"");
+        EXPECT_TRUE(Findings().empty()) << Findings().c_str();
+        Save();
+
+        UniquePtr<Loaded> loaded = Load(ReadFile(File()));
+        EXPECT_TRUE(loaded->problems.empty());
+        UIVars vars;
+        vars.Set("n"_intern, "1");
+        EXPECT_EQ(loaded->table.Resolve("{#points|n}", vars), "{n} point");
+        vars.Set("n"_intern, "2");
+        EXPECT_EQ(loaded->table.Resolve("{#points|n}", vars), "{n} points");
+    }
+
+    TEST_F(UIStringsDocumentTest, ASaveIsRefusedForAStringWithATextAndAForm) {
+        ASSERT_NO_FATAL_FAILURE(Start(kSmall));
+
+        ASSERT_TRUE(_document->Set(At("languages[0].strings[0].one"), Text("Start")).has_value());
+
+        const String refused = SaveError();
+        EXPECT_NE(refused.find("'menu.start' has both a text and forms"), String::npos) << refused.c_str();
+        EXPECT_EQ(ReadFile(File()), String(kSmall));
     }
 
     TEST_F(UIStringsDocumentTest, TheCheckRefusesWhatUIStringsWouldSkipAndContentValidateSaysTheSame) {

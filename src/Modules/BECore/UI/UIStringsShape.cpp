@@ -1,7 +1,9 @@
 #include "UIStringsShape.h"
 
+#include <BECore/UI/UIPlural.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/Widgets/XmlShapeTree.h>
+#include <EASTL/algorithm.h>
 
 namespace BECore {
 
@@ -12,7 +14,13 @@ namespace BECore {
         constexpr StringView kSaveNote = "the running app keeps the strings it loaded until it starts again";
 
         const XmlShape& StringShape() {
-            static const XmlShape shape{.attributes = {{.name = "key", .required = true}, {.name = "text"}}};
+            static const XmlShape shape = [] {
+                XmlShape string{.attributes = {{.name = "key", .required = true}, {.name = "text"}}};
+                for (const UIPluralCategory category : EnumUtils<UIPluralCategory>::Values()) {
+                    string.attributes.push_back({.name = UIPlural::GetName(category)});
+                }
+                return string;
+            }();
             return shape;
         }
 
@@ -29,8 +37,13 @@ namespace BECore {
             for (size_t i = 0; i < strings->size(); ++i) {
                 const String* key = (*strings)[i].FindAttribute("key");
                 if (key == nullptr || !UIStrings::IsValidKey(StringView(*key))) {
-                    problems.push_back(Format("languages[{}].strings[{}]: the key is empty or holds '}}'", index, i));
+                    problems.push_back(Format("languages[{}].strings[{}]: the key is empty or holds '}}' or '|'", index, i));
                     continue;
+                }
+                const bool hasForm = eastl::any_of(EnumUtils<UIPluralCategory>::Values().begin(), EnumUtils<UIPluralCategory>::Values().end(),
+                                                   [&](UIPluralCategory category) { return (*strings)[i].FindAttribute(UIPlural::GetName(category)) != nullptr; });
+                if (hasForm && (*strings)[i].FindAttribute("text") != nullptr) {
+                    problems.push_back(Format("languages[{}].strings[{}]: the key '{}' has both a text and forms", index, i, *key));
                 }
                 for (size_t before = 0; before < i; ++before) {
                     const String* other = (*strings)[before].FindAttribute("key");

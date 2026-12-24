@@ -60,10 +60,10 @@ namespace BECore {
             // The translated text is a temporary of this call: only `out`, a heap String that keeps its capacity, outlives it
             const ScratchScope scratch;
             ArenaString resolved;
-            strings.Resolve(source, resolved);
+            strings.Resolve(source, variables, resolved);
             const auto& missing = strings.GetMissing();
             for (size_t i = missingBefore; i < missing.size(); ++i) {
-                LOG_WARNING("UIText: no string '{}' in the language '{}' or the default one", missing[i].key, missing[i].language.ToStringView());
+                LOG_WARNING("UIText: the string '{}' or its form is missing in the language '{}' and in the default one", missing[i].key, missing[i].language.ToStringView());
             }
             variables.Expand(StringView(resolved.data(), resolved.size()), out);
         };

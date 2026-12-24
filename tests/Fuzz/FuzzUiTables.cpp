@@ -37,8 +37,18 @@ namespace BECore::Fuzz {
         /// (language, key) -> text of the first `string` that says it with a key the table accepts, read from the document by pugixml alone
         using ExpectedStrings = Map<Pair<String, String>, String>;
 
+        bool HasPluralForm(pugi::xml_node string) {
+            for (const char* name : {"zero", "one", "two", "few", "many", "other"}) {
+                if (string.attribute(name)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         ExpectedStrings ReadExpectedStrings(pugi::xml_node root) {
             ExpectedStrings expected;
+            Set<Pair<String, String>> plurals;  // a first occurrence with forms takes the key and has no one text to expect
             for (const pugi::xml_node language : root.children("language")) {
                 const String id = Attribute(language, "id");
                 if (id.empty()) {
@@ -46,10 +56,17 @@ namespace BECore::Fuzz {
                 }
                 for (const pugi::xml_node string : language.children("string")) {
                     const String key = Attribute(string, "key");
-                    if (key.empty() || key.find('}') != String::npos || !string.attribute("text")) {
+                    if (key.empty() || key.find_first_of("}|") != String::npos) {
                         continue;
                     }
-                    expected.emplace(MakePair(id, key), Attribute(string, "text"));
+                    const auto name = MakePair(id, key);
+                    if (HasPluralForm(string)) {
+                        if (expected.find(name) == expected.end()) {
+                            plurals.insert(name);
+                        }
+                    } else if (string.attribute("text") && plurals.count(name) == 0) {
+                        expected.emplace(name, Attribute(string, "text"));
+                    }
                 }
             }
             return expected;
@@ -102,9 +119,10 @@ namespace BECore::Fuzz {
                 }
             }
 
-            // The table has no empty key, no key with a closing brace, and no language twice
+            // The table has no empty key, no key with a closing brace or a bar, and no language twice
             FUZZ_CHECK(!table.Find("").has_value());
             FUZZ_CHECK(!table.Find("a}b").has_value());
+            FUZZ_CHECK(!table.Find("a|b").has_value());
             const auto& languages = table.GetLanguages();
             for (size_t i = 0; i < languages.size() && i < kMaxCheckedEntries; ++i) {
                 FUZZ_CHECK(!languages[i].Empty());

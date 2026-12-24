@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/UI/UIVars.h>
 
 namespace BECore {
 
@@ -12,22 +13,29 @@ namespace BECore {
         constexpr StringView kLanguageElement = "language";
         constexpr StringView kStringElement = "string";
 
-        /// The end of the reference that starts at @p open (the position of its `{`), or npos when it is not one: not `{#`, unclosed, or empty (`{#}`)
-        size_t ReferenceEnd(StringView text, size_t open) {
+        /// The reference that starts at @p open (the position of its `{`), or nothing: not `{#`, unclosed, or with an empty key or parameter
+        Optional<UIStrings::Reference> ReferenceAt(StringView text, size_t open) {
             if (open + 1 >= text.size() || text[open + 1] != '#') {
-                return StringView::npos;
+                return std::nullopt;
             }
             const size_t close = text.find('}', open + 2);
-            if (close == StringView::npos || close == open + 2) {
-                return StringView::npos;
+            if (close == StringView::npos) {
+                return std::nullopt;
             }
-            return close;
+            const StringView body = text.substr(open + 2, close - open - 2);
+            const size_t bar = body.find('|');
+            const StringView key = body.substr(0, bar);
+            const StringView parameter = bar == StringView::npos ? StringView{} : body.substr(bar + 1);
+            if (key.empty() || (bar != StringView::npos && parameter.empty())) {
+                return std::nullopt;
+            }
+            return UIStrings::Reference{open, close + 1, key, parameter};
         }
 
     }  // namespace
 
     bool UIStrings::IsValidKey(StringView key) {
-        return !key.empty() && key.find('}') == StringView::npos;
+        return !key.empty() && key.find_first_of("}|") == StringView::npos;
     }
 
     void UIStrings::Initialize() {
@@ -40,22 +48,54 @@ namespace BECore {
         }
     }
 
-    bool UIStrings::Set(PoolString language, StringView key, StringView text) {
+    UIStrings::Value* UIStrings::FindOrAddValue(PoolString language, StringView key, bool& added) {
         if (language.Empty() || !IsValidKey(key)) {
-            return false;
+            return nullptr;
         }
         const PoolString pooledKey = PoolString::Intern(key);
         auto& strings = _tables.FindOrAdd(language).values;
         SyncLanguageView();  // a first language has just become the default
 
-        const auto it = strings.find(pooledKey);
-        if (it == strings.end()) {
-            strings.emplace(pooledKey, String(text.data(), text.size()));
-        } else if (StringView(it->second) == text) {
-            return true;
-        } else {
-            it->second.assign(text.data(), text.size());
+        auto it = strings.find(pooledKey);
+        added = it == strings.end();
+        if (added) {
+            it = strings.emplace(pooledKey, Value{}).first;
         }
+        return &it->second;
+    }
+
+    bool UIStrings::Set(PoolString language, StringView key, StringView text) {
+        bool added = false;
+        Value* value = FindOrAddValue(language, key, added);
+        if (!value) {
+            return false;
+        }
+        if (!added && value->has == 0 && StringView(value->plain) == text) {
+            return true;
+        }
+        value->plain.assign(text.data(), text.size());
+        value->forms.clear();
+        value->has = 0;
+        _tables.Touch();
+        return true;
+    }
+
+    bool UIStrings::SetPlural(PoolString language, StringView key, UIPluralCategory category, StringView text) {
+        bool added = false;
+        Value* value = FindOrAddValue(language, key, added);
+        if (!value) {
+            return false;
+        }
+        const UIPlural::Categories bit = UIPlural::Bit(category);
+        if ((value->has & bit) != 0 && StringView(value->forms[+category]) == text) {
+            return true;
+        }
+        if (value->has == 0) {
+            value->plain.clear();
+            value->forms.resize(EnumUtils<UIPluralCategory>::Count());
+        }
+        value->forms[+category].assign(text.data(), text.size());
+        value->has |= bit;
         _tables.Touch();
         return true;
     }
@@ -90,8 +130,33 @@ namespace BECore {
         return _tables.Has(language);
     }
 
+    const String* UIStrings::Answer(PoolString language, StringView key, StringView number) const {
+        const Value* value = _tables.FindValue(language, key);
+        if (!value) {
+            return nullptr;
+        }
+        if (value->has == 0) {
+            return &value->plain;
+        }
+        const Optional<UIPluralRule> rule = UIPlural::FindRule(language.ToStringView());
+        if (!rule) {
+            return nullptr;
+        }
+        const UIPluralCategory category = UIPlural::Categorize(*rule, number);
+        return (value->has & UIPlural::Bit(category)) != 0 ? &value->forms[+category] : nullptr;
+    }
+
+    const String* UIStrings::Lookup(StringView key, StringView number) const {
+        const PoolString current = GetLanguage();
+        if (const String* text = Answer(current, key, number)) {
+            return text;
+        }
+        const PoolString fallback = _tables.GetDefault();
+        return fallback == current ? nullptr : Answer(fallback, key, number);
+    }
+
     Optional<StringView> UIStrings::Find(StringView key) const {
-        const String* text = _tables.Lookup(key);
+        const String* text = Lookup(key, {});
         return text ? Optional<StringView>(StringView(text->data(), text->size())) : std::nullopt;
     }
 
@@ -104,9 +169,8 @@ namespace BECore {
                 ++i;  // `{{` is a literal brace, and a `#` after it is not a reference
                 continue;
             }
-            const size_t close = ReferenceEnd(text, i);
-            if (close != StringView::npos) {
-                return Reference{i, close + 1, text.substr(i + 2, close - i - 2)};
+            if (const Optional<Reference> reference = ReferenceAt(text, i)) {
+                return reference;
             }
         }
         return std::nullopt;
@@ -123,12 +187,18 @@ namespace BECore {
     }
 
     template <typename TString>
-    void UIStrings::ResolveInto(StringView text, TString& result) {
+    void UIStrings::ResolveInto(StringView text, const UIVars* variables, TString& result) {
         result.clear();
         size_t copied = 0;
         while (const auto reference = FindReference(text, copied)) {
             result.append(text.data() + copied, reference->begin - copied);
-            if (const auto found = Find(reference->key)) {
+            StringView number;
+            if (variables && !reference->parameter.empty()) {
+                if (const auto name = PoolString::Find(reference->parameter)) {
+                    number = variables->Get(*name);
+                }
+            }
+            if (const String* found = Lookup(reference->key, number)) {
                 result.append(found->data(), found->size());
             } else {
                 RecordMissing(reference->key);
@@ -142,13 +212,25 @@ namespace BECore {
     String UIStrings::Resolve(StringView text) {
         String result;
         result.reserve(text.size());
-        ResolveInto(text, result);
+        ResolveInto(text, nullptr, result);
+        return result;
+    }
+
+    String UIStrings::Resolve(StringView text, const UIVars& variables) {
+        String result;
+        result.reserve(text.size());
+        ResolveInto(text, &variables, result);
         return result;
     }
 
     void UIStrings::Resolve(StringView text, ArenaString& out) {
         out.reserve(text.size());
-        ResolveInto(text, out);
+        ResolveInto(text, nullptr, out);
+    }
+
+    void UIStrings::Resolve(StringView text, const UIVars& variables, ArenaString& out) {
+        out.reserve(text.size());
+        ResolveInto(text, &variables, out);
     }
 
     void UIStrings::Clear() {
@@ -172,11 +254,17 @@ namespace BECore {
                 return false;
             }
             if (!IsValidKey(*key)) {
-                problems.push_back(Format("language '{}': the key '{}' has a '}}'", id, *key));
+                problems.push_back(Format("language '{}': the key '{}' has a '}}' or a '|'", id, *key));
                 return false;
             }
             const auto text = entry.GetAttribute("text");
-            if (!text) {
+            UIPlural::Categories written = 0;
+            for (const UIPluralCategory category : EnumUtils<UIPluralCategory>::Values()) {
+                if (entry.GetAttribute(UIPlural::GetName(category))) {
+                    written |= UIPlural::Bit(category);
+                }
+            }
+            if (!text && written == 0) {
                 problems.push_back(Format("language '{}': the string '{}' has no text", id, *key));
                 return false;
             }
@@ -184,7 +272,21 @@ namespace BECore {
                 problems.push_back(Format("language '{}': the key '{}' is set twice, the first stays", id, *key));
                 return false;
             }
-            Set(language, *key, *text);
+            if (written == 0) {
+                Set(language, *key, *text);
+                return true;
+            }
+            if (text) {
+                problems.push_back(Format("language '{}': the string '{}' has both a text and forms, the forms are read", id, *key));
+            }
+            if (!UIPlural::FindRule(id)) {
+                problems.push_back(Format("language '{}': the string '{}' has forms, and the plural rules of the language are unknown", id, *key));
+            }
+            for (const UIPluralCategory category : EnumUtils<UIPluralCategory>::Values()) {
+                if (const auto form = entry.GetAttribute(UIPlural::GetName(category))) {
+                    SetPlural(language, *key, category, *form);
+                }
+            }
             return true;
         };
         return _tables.LoadFromXml(node, kSchema, loadString, [this](PoolString language) { SetDefaultLanguage(language); });
