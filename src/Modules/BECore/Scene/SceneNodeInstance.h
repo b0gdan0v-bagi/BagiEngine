@@ -73,6 +73,9 @@ namespace BECore {
      */
     void AppendComponentElement(pugi::xml_node parent, const IComponent& component, const NodeWriteOptions& options = {});
 
+    /// What @p component, of a class that allows several (IComponent::AllowsSeveral()), holds in kSeveralIdentityAttribute as a file writes it
+    [[nodiscard]] PoolString SeveralIdentityOf(const IComponent& component);
+
     /**
      * @brief Appends to @p parent the `<node>` element of @p node and, in `<children>`, of every node below it: the inline form of a scene file
      *

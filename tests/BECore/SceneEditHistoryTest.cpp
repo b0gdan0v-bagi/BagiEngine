@@ -1090,20 +1090,23 @@ namespace BECore::Tests {
         const uint64_t node = Node("C").GetRuntimeId();
         const EditJournal& journal = _history.GetJournal();
         const auto edited = [&](uint32_t ordinal) { return journal.Has(EditKey{node, ScriptComponent::GetStaticTypeName(), ordinal, {}, {}, "script"}); };
-        const auto removed = [&](uint32_t ordinal) { return journal.Has(EditKey::OfComponentRemoved(node, ScriptComponent::GetStaticTypeName(), ordinal)); };
+        const auto removed = [&](const char* name) {
+            const PoolString identity = PoolString::Intern(Format("assets/{}.luau", name));
+            return journal.Has(EditKey::OfComponentRemoved(node, ScriptComponent::GetStaticTypeName(), identity, 0));
+        };
         const size_t keys = journal.Count();
 
         ASSERT_TRUE(_history.RemoveComponent(*_scene, Node("C"), Script("C", 0)));
-        EXPECT_TRUE(edited(1) && !edited(2) && removed(0));
+        EXPECT_TRUE(edited(1) && !edited(2) && removed("a"));
         ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
-        EXPECT_TRUE(edited(2) && !edited(1) && !removed(0));
+        EXPECT_TRUE(edited(2) && !edited(1) && !removed("a"));
         EXPECT_EQ(journal.Count(), keys);
         ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
-        EXPECT_TRUE(edited(1) && !edited(2) && removed(0));
+        EXPECT_TRUE(edited(1) && !edited(2) && removed("a"));
 
-        // The record of a removal keeps the place the script had before the removals, whichever of two goes first
+        // The record of a removal names the script, whichever of two goes first
         ASSERT_TRUE(_history.RemoveComponent(*_scene, Node("C"), Script("C", 0)));
-        EXPECT_TRUE(removed(0) && removed(1) && edited(0) && !edited(1));
+        EXPECT_TRUE(removed("a") && removed("b") && edited(0) && !edited(1));
         ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
         ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
 

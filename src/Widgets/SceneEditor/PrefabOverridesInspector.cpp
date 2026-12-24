@@ -63,14 +63,10 @@ namespace BECore {
             return joined;
         }
 
-        /// Whether @p item is about @p component: its node, its class and its place among those of the class
+        /// Whether @p item belongs to the card of @p component
         bool IsAbout(const InstanceOverride& item, const IComponent& component) {
             const SceneNode* const node = component.TryGetNode();
-            const StringView type = component.GetTypeMeta().typeName;
-            if (node == nullptr || item.node != node->GetRuntimeId() || item.componentType != type) {
-                return false;
-            }
-            return item.componentOrdinal == ComponentOrdinalOf(*node, component);
+            return node != nullptr && item.IsOfComponent(node->GetRuntimeId(), component.GetTypeMeta().typeName, ComponentOrdinalOf(*node, component));
         }
 
     }  // namespace

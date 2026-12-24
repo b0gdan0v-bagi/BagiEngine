@@ -195,7 +195,9 @@ namespace BECore {
             case InstanceOverrideKind::PartRemoved:
                 return Reverted(history, item, InsertListItemOf(scene, *component, item._indices, kPartsField, item._at, item._prefabOwner, item._prefabAt, item.label));
             case InstanceOverrideKind::ComponentAdded:
-                return Reverted(history, item, history.RemoveComponent(scene, *node, item.componentType));
+                // The removal renumbers the keys of those behind it into the place of this one's: its own goes ahead of that
+                history.ForgetEdit(item.MakeEditKey());
+                return history.RemoveComponent(scene, *node, *component);
             case InstanceOverrideKind::WholeComponent:
                 return Reverted(history, item, history.RemoveComponent(scene, *node, item.componentType) && InsertComponentOf(scene, *node, *item._prefabComponent, item._at, item.label));
             default:

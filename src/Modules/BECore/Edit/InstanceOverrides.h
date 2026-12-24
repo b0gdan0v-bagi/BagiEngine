@@ -72,6 +72,10 @@ namespace BECore {
         /// Whether both are the same difference of the same thing, whatever the values and the labels say
         [[nodiscard]] bool SameTarget(const InstanceOverride& other) const;
 
+        /// Whether the item belongs to the component of the class @p type at @p ordinal among those of it on the node @p nodeId. A removal of a class that
+        /// allows several belongs only to the component the same identity moved to
+        [[nodiscard]] bool IsOfComponent(uint64_t nodeId, StringView type, uint32_t ordinal) const;
+
         /// The key of the item in the edit journal: of its field for a field kind, of its component, its element lists or its child for the others. For a `WholeComponent` the key
         /// of the component only (InstanceOverrides::IsEdited() also asks for that of its element lists)
         [[nodiscard]] EditKey MakeEditKey() const;
@@ -79,7 +83,12 @@ namespace BECore {
     private:
         friend class InstanceOverrides;
 
-        bool _removalApart = false;  // ComponentRemoved of a class that allows several: MakeEditKey() is of its removal record
+        // Of a class that allows several (but for ComponentAdded): what names the component in the node file, and its place among those of the class
+        // that hold the same
+        Optional<PoolString> _identity;
+        uint32_t _identityOrdinal = 0;
+        uint32_t _removalOrdinal = 0;  // ComponentRemoved: the ordinal of its removal record
+        Optional<uint32_t> _movedTo;   // ComponentRemoved: the ordinal of the added component that holds the same identity
 
         // Where a revert acts, good while the list that holds the item is: places in the live lists, objects of the prefab
         UIElementPath _indices;                        // into `elements` of the canvas, down to the element with the field or with the list

@@ -20,7 +20,7 @@ namespace BECore {
         constexpr StringView kLayerField = "layer";
         constexpr StringView kElementsField = "elements";
 
-        constexpr const char* kSecondOfType = "the history cannot address a second component of one type";
+        constexpr const char* kSecondOfType = "a node holds one component of this class, so a second one that the node file holds is left as it is";
         constexpr const char* kComponentInTheWay = "the node holds a component of that type: revert the added one first";
         constexpr const char* kChildInTheWay = "a child of that name is in the way: revert the added one first";
         constexpr const char* kElementInTheWay = "an element of that name is in the way: revert the added one first";
@@ -79,7 +79,8 @@ namespace BECore {
         struct ListItem {
             PoolString key;
             uint64_t type = 0;
-            size_t at = 0;  // in the list itself, which may hold empty places
+            size_t at = 0;             // in the list itself, which may hold empty places
+            PoolString identity = {};  // SeveralIdentityOf(), for a component of a class held more than once
         };
 
         struct ListPairs {
@@ -88,14 +89,18 @@ namespace BECore {
             bool reordered = false;            // items that are in both stand in another order
         };
 
-        /// By the n-th of a key and the class; one that moved ahead of a paired one is no pair
+        bool IsSameName(const ListItem& item, const ListItem& other) {
+            return item.key == other.key && item.identity == other.identity;
+        }
+
+        /// By the n-th of a key and identity, and the class; one that moved ahead of a paired one is no pair
         ListPairs PairItems(const Vector<ListItem>& live, const Vector<ListItem>& prefab) {
             ListPairs pairs{Vector<Optional<size_t>>(live.size()), Vector<Optional<size_t>>(prefab.size()), false};
             size_t next = 0;
             for (size_t i = 0; i < live.size(); ++i) {
-                size_t ordinal = static_cast<size_t>(eastl::count_if(live.begin(), live.begin() + static_cast<ptrdiff_t>(i), [&](const ListItem& item) { return item.key == live[i].key; }));
+                size_t ordinal = static_cast<size_t>(eastl::count_if(live.begin(), live.begin() + static_cast<ptrdiff_t>(i), [&](const ListItem& item) { return IsSameName(item, live[i]); }));
                 for (size_t j = 0; j < prefab.size(); ++j) {
-                    if (prefab[j].key == live[i].key && ordinal-- == 0) {
+                    if (IsSameName(prefab[j], live[i]) && ordinal-- == 0) {
                         if (prefab[j].type != live[i].type) {
                             break;
                         }
@@ -133,11 +138,22 @@ namespace BECore {
             return true;
         }
 
-        Vector<ListItem> ComponentItems(const SceneNode& node) {
+        size_t CountOfClass(const SceneNode& node, StringView type) {
+            return static_cast<size_t>(
+                eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), [type](const IntrusivePtr<IComponent>& component) { return component->GetTypeMeta().typeName == type; }));
+        }
+
+        /// Those of a class that @p node or @p other holds several of are told apart by their identity too, as the override writer pairs them
+        Vector<ListItem> ComponentItems(const SceneNode& node, const SceneNode& other) {
             Vector<ListItem> items;
             const auto& components = node.GetComponents();
             for (size_t i = 0; i < components.size(); ++i) {
-                items.push_back({PoolString::Intern(components[i]->GetTypeMeta().typeName), components[i]->GetTypeMeta().typeHash, i});
+                const StringView type = components[i]->GetTypeMeta().typeName;
+                ListItem item{PoolString::Intern(type), components[i]->GetTypeMeta().typeHash, i};
+                if (components[i]->AllowsSeveral() && (CountOfClass(node, type) > 1 || CountOfClass(other, type) > 1)) {
+                    item.identity = SeveralIdentityOf(*components[i]);
+                }
+                items.push_back(item);
             }
             return items;
         }
@@ -191,17 +207,24 @@ namespace BECore {
             case InstanceOverrideKind::ElementRemoved:
                 return nullptr;
             case InstanceOverrideKind::ComponentRemoved:
-                return componentOrdinal > 0 ? refusal.c_str() : nullptr;
+                return !_identity && componentOrdinal > 0 ? refusal.c_str() : nullptr;
             default:
                 return refusal.c_str();
         }
     }
 
+    bool InstanceOverride::IsOfComponent(uint64_t nodeId, StringView type, uint32_t ordinal) const {
+        if (node != nodeId || componentType != type) {
+            return false;
+        }
+        return kind == InstanceOverrideKind::ComponentRemoved && _identity ? _movedTo == ordinal : componentOrdinal == ordinal;
+    }
+
     EditKey InstanceOverride::MakeEditKey() const {
         switch (kind) {
             case InstanceOverrideKind::ComponentRemoved:
-                if (_removalApart) {
-                    return EditKey::OfComponentRemoved(node, componentType, componentOrdinal);
+                if (_identity) {
+                    return EditKey::OfComponentRemoved(node, componentType, *_identity, _removalOrdinal);
                 }
                 return EditKey::OfComponent(node, componentType, componentOrdinal);
             case InstanceOverrideKind::ComponentAdded:
@@ -284,6 +307,7 @@ namespace BECore {
             StringView type;
             uint32_t ordinal = 0;
             const String& path;
+            const String& name;  // what a label calls it
         };
 
         /// The element a comparison is in: how it is named and where it stands in `elements`
@@ -294,6 +318,13 @@ namespace BECore {
 
         static String Below(const String& path, PoolString name) {
             return path.empty() ? String(name.CStr()) : "{}/{}"_format(path, name.CStr());
+        }
+
+        /// The class of @p component and, when the node or its file holds several of it, what tells it from them
+        static String NameOf(const IComponent& component, bool several) {
+            const StringView type = component.GetTypeMeta().typeName;
+            const StringView label = component.GetInstanceLabel();
+            return several && !label.empty() ? "{}[{}]"_format(type, label) : String(type.data(), type.size());
         }
 
         static String Labelled(const String& path, const String& text) {
@@ -355,17 +386,33 @@ namespace BECore {
             }
         }
 
+        /// Names the component @p at of @p prefab for @p item, when its class allows several
+        static void NameInFile(InstanceOverride& item, const SceneNode& prefab, size_t at) {
+            const IComponent& component = *prefab.GetComponents()[at];
+            if (!component.AllowsSeveral()) {
+                return;
+            }
+            item._identity = SeveralIdentityOf(component);
+            for (size_t i = 0; i < at; ++i) {
+                const IComponent& earlier = *prefab.GetComponents()[i];
+                item._identityOrdinal += earlier.GetTypeMeta() == component.GetTypeMeta() && SeveralIdentityOf(earlier) == *item._identity ? 1u : 0u;
+            }
+        }
+
         void Components(SceneNode& node, const SceneNode& prefab, const String& path) {
-            const Vector<ListItem> live = ComponentItems(node);
-            const Vector<ListItem> base = ComponentItems(prefab);
+            const Vector<ListItem> live = ComponentItems(node, prefab);
+            const Vector<ListItem> base = ComponentItems(prefab, node);
             const ListPairs pairs = PairItems(live, base);
             for (size_t i = 0; i < live.size(); ++i) {
                 IComponent& component = *node.GetComponents()[i];
-                const Site site{component, node.GetRuntimeId(), component.GetTypeMeta().typeName, OrdinalOfKey(live, i), path};
+                const bool several = CountOfKey(live, live[i].key) > 1 || CountOfKey(base, live[i].key) > 1;
+                const bool refused = several && !component.AllowsSeveral();
+                const String name = NameOf(component, several);
+                const Site site{component, node.GetRuntimeId(), component.GetTypeMeta().typeName, OrdinalOfKey(live, i), path, name};
                 if (!pairs.partner[i]) {
                     InstanceOverride item = ItemOf(InstanceOverrideKind::ComponentAdded, site);
-                    item.label = Labelled(path, "{} added"_format(site.type));
-                    if (CountOfKey(live, live[i].key) > 1) {
+                    item.label = Labelled(path, "{} added"_format(name));
+                    if (refused) {
                         item.refusal = kSecondOfType;
                     }
                     _owner._items.push_back(eastl::move(item));
@@ -377,15 +424,20 @@ namespace BECore {
                     // What its fields gave is part of the whole
                     _owner._items.resize(start);
                     InstanceOverride item = ItemOf(InstanceOverrideKind::WholeComponent, site);
-                    item.label = Labelled(path, "{} as a whole"_format(site.type));
+                    item.label = Labelled(path, "{} as a whole"_format(name));
                     item._at = i;
                     item._prefabComponent = prefab.GetComponents()[partner].Get();
-                    if (CountOfKey(live, live[i].key) > 1 || CountOfKey(base, live[i].key) > 1) {
+                    if (refused) {
                         item.refusal = kSecondOfType;
                     }
                     _owner._items.push_back(eastl::move(item));
                 }
+                for (size_t k = start; k < _owner._items.size(); ++k) {
+                    NameInFile(_owner._items[k], prefab, partner);
+                }
             }
+            const size_t removals = _owner._items.size();
+            Vector<bool> isTaken(live.size(), false);
             for (size_t j = 0; j < base.size(); ++j) {
                 if (pairs.liveOf[j]) {
                     continue;
@@ -396,11 +448,22 @@ namespace BECore {
                 item.node = node.GetRuntimeId();
                 item.componentType = removed.GetTypeMeta().typeName;
                 item.componentOrdinal = OrdinalOfKey(base, j);
-                item.label = Labelled(path, "{} removed"_format(item.componentType));
+                item.label = Labelled(path, "{} removed"_format(NameOf(removed, CountOfKey(live, base[j].key) > 1 || CountOfKey(base, base[j].key) > 1)));
                 item._at = PlaceBack(pairs.liveOf, j, [&live](size_t at) { return live[at].at; });
                 item._prefabComponent = &removed;
-                item._removalApart = removed.AllowsSeveral();
-                if (item.componentOrdinal > 0) {
+                NameInFile(item, prefab, j);
+                if (item._identity) {
+                    item._removalOrdinal =
+                        static_cast<uint32_t>(eastl::count_if(_owner._items.begin() + static_cast<ptrdiff_t>(removals), _owner._items.end(),
+                                                              [&item](const InstanceOverride& earlier) { return earlier.componentType == item.componentType && earlier._identity == item._identity; }));
+                    for (size_t i = 0; i < live.size(); ++i) {
+                        if (!pairs.partner[i] && !isTaken[i] && live[i].key == base[j].key && SeveralIdentityOf(*node.GetComponents()[i]) == *item._identity) {
+                            item._movedTo = OrdinalOfKey(live, i);
+                            isTaken[i] = true;
+                            break;
+                        }
+                    }
+                } else if (item.componentOrdinal > 0) {
                     item.refusal = kSecondOfType;
                 } else if (CountOfKey(live, base[j].key) > 0) {
                     item.refusal = kComponentInTheWay;
@@ -433,7 +496,7 @@ namespace BECore {
                     InstanceOverride item = ItemOf(InstanceOverrideKind::ComponentField, site);
                     item.field = field.field;
                     item.prefab = eastl::move(*prefabText);
-                    item.label = Labelled(site.path, "{}.{}"_format(site.type, field.field->name));
+                    item.label = Labelled(site.path, "{}.{}"_format(site.name, field.field->name));
                     _owner._items.push_back(eastl::move(item));
                 }
             }

@@ -20,8 +20,9 @@ namespace BECore {
      *   the UI component of that element and the serialized field. A node's own field (`layer`) has no component. The names are those the elements had at
      *   the edit: a later rename makes another element of it to a node file, so the keys of the old name are never asked for again.
      * - `Component`: a component added, removed or replaced on a node, by its class and its place among those of the class.
-     * - `ComponentRemoved`: the removal of a component of a class that allows several (IComponent::AllowsSeveral()). Its ordinal counts the components
-     *   removed before it too, so it names the one the node file holds, whatever leaves or joins ahead of it later.
+     * - `ComponentRemoved`: the removal of a component of a class that allows several (IComponent::AllowsSeveral()), by its identity (SeveralIdentityOf())
+     *   in `name`, so it names the one the node file holds whatever leaves or joins beside it. Its ordinal counts the removals of that identity before it.
+     *   A change of the identity and a move are removals too: the node file then holds what the node no longer has at that place.
      * - `ElementList`: an element or a UI component of an element added or removed in a canvas component. By the component, not by element name: an element is
      *   renamed after it is added, and a key by name would miss it.
      * - `ChildAdded`: the node is the parent, `child` the runtime id of the new child. `ChildRemoved`: the node is the parent, `name` the name of what went.
@@ -40,14 +41,14 @@ namespace BECore {
         EditKeyKind kind = EditKeyKind::Field;
         /// ChildAdded: the runtime id of the child
         uint64_t child = 0;
-        /// ChildRemoved: the name of the child
+        /// ChildRemoved: the name of the child. ComponentRemoved: the identity of the component
         PoolString name;
 
         [[nodiscard]] static EditKey OfComponent(uint64_t node, StringView type, uint32_t ordinal = 0);
         [[nodiscard]] static EditKey OfElementList(uint64_t node, StringView type, uint32_t ordinal);
         [[nodiscard]] static EditKey OfChildAdded(uint64_t parent, uint64_t child);
         [[nodiscard]] static EditKey OfChildRemoved(uint64_t parent, PoolString name);
-        [[nodiscard]] static EditKey OfComponentRemoved(uint64_t node, StringView type, uint32_t ordinal);
+        [[nodiscard]] static EditKey OfComponentRemoved(uint64_t node, StringView type, PoolString identity, uint32_t ordinal);
 
         [[nodiscard]] bool operator==(const EditKey& other) const;
     };
@@ -97,8 +98,8 @@ namespace BECore {
          */
         void Renumber(uint64_t node, StringView type, FunctionRef<Optional<uint32_t>(uint32_t)> renumber, Vector<EditKey>& taken, Vector<EditKey>& added);
 
-        /// The ordinal of the removal record of the component that is at @p ordinal of @p type on @p node: the place it had before the removals on record
-        [[nodiscard]] uint32_t RemovalOrdinal(uint64_t node, StringView type, uint32_t ordinal) const;
+        /// The ordinal of the next removal record of a component of @p type and @p identity on @p node
+        [[nodiscard]] uint32_t RemovalOrdinal(uint64_t node, StringView type, PoolString identity) const;
 
         /// Moves whenever the set changes, for a reader that keeps what it made of Has()
         [[nodiscard]] uint64_t GetVersion() const {

@@ -35,9 +35,10 @@ namespace BECore {
         return key;
     }
 
-    EditKey EditKey::OfComponentRemoved(uint64_t node, StringView type, uint32_t ordinal) {
+    EditKey EditKey::OfComponentRemoved(uint64_t node, StringView type, PoolString identity, uint32_t ordinal) {
         EditKey key = OfComponent(node, type, ordinal);
         key.kind = EditKeyKind::ComponentRemoved;
+        key.name = identity;
         return key;
     }
 
@@ -95,12 +96,12 @@ namespace BECore {
         _version += taken.empty() && added.empty() ? 0u : 1u;
     }
 
-    uint32_t EditJournal::RemovalOrdinal(uint64_t node, StringView type, uint32_t ordinal) const {
-        uint32_t place = 0;
-        while (Has(EditKey::OfComponentRemoved(node, type, place)) || ordinal-- != 0) {
-            ++place;
+    uint32_t EditJournal::RemovalOrdinal(uint64_t node, StringView type, PoolString identity) const {
+        uint32_t ordinal = 0;
+        while (Has(EditKey::OfComponentRemoved(node, type, identity, ordinal))) {
+            ++ordinal;
         }
-        return place;
+        return ordinal;
     }
 
     bool EditJournalCommand::Absorb(IEditCommand& newer) {

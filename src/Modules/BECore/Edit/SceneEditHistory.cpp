@@ -9,6 +9,7 @@
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/SceneReferences.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <EASTL/algorithm.h>
@@ -104,13 +105,30 @@ namespace BECore {
                 eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), [type](const IntrusivePtr<IComponent>& component) { return component->GetTypeMeta().typeName == type; }));
         }
 
-        /// Adds to @p keys those of the fields @p edit changed in @p component
-        void KeysOfEdit(Vector<EditKey>& keys, IComponent& component, const ComponentEdit& edit) {
+        /// The record of the removal of a component of a class that allows several, the one of @p identity
+        EditKey RemovalKey(const EditJournal& journal, uint64_t node, StringView type, PoolString identity) {
+            return EditKey::OfComponentRemoved(node, type, identity, journal.RemovalOrdinal(node, type, identity));
+        }
+
+        /// The identity in @p text, the saved form of the field that holds it
+        PoolString IdentityInText(StringView text) {
+            pugi::xml_document saved;
+            saved.load_buffer(text.data(), text.size());
+            return PoolString::Intern(saved.document_element().attribute(kSeveralIdentityAttribute.data()).value());
+        }
+
+        /// Adds to @p keys those of the fields @p edit changed in @p component, as @p journal stands
+        void KeysOfEdit(Vector<EditKey>& keys, const EditJournal& journal, IComponent& component, const ComponentEdit& edit) {
             const SceneNode& node = component.GetNode();
             const StringView type = component.GetTypeMeta().typeName;
             const uint32_t ordinal = ComponentOrdinalOf(node, component);
             UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
             for (const EditedField& field : edit.fields) {
+                // Another identity is another component to the node file: the old one left, this one came
+                if (component.AllowsSeveral() && !field.element && field.part.empty() && StringView(field.field->name) == kSeveralIdentityAttribute) {
+                    keys.push_back(RemovalKey(journal, node.GetRuntimeId(), type, IdentityInText({field.before.data(), field.before.size()})));
+                    keys.push_back(EditKey::OfComponent(node.GetRuntimeId(), type, ordinal));
+                }
                 EditKey key{node.GetRuntimeId(), type, ordinal, {}, field.part, field.field->name};
                 if (field.element) {
                     if (canvas == nullptr) {
@@ -402,7 +420,7 @@ namespace BECore {
         }
         // The component is gone after the removal: what the journal needs of it is asked first
         const StringView type = component.GetTypeMeta().typeName;
-        const bool allowsSeveral = component.AllowsSeveral();
+        const Optional<PoolString> identity = component.AllowsSeveral() ? Optional<PoolString>(SeveralIdentityOf(component)) : Optional<PoolString>();
         const uint32_t ordinal = ComponentOrdinalOf(node, component);
         UniquePtr<SceneComponentPresenceCommand> removal = MakeUnique<SceneComponentPresenceCommand>(component, false);
         SceneEditEffect effect;
@@ -420,8 +438,7 @@ namespace BECore {
                 return at < ordinal ? at : at - 1;
             });
         }
-        JournalInto(step, {allowsSeveral ? EditKey::OfComponentRemoved(node.GetRuntimeId(), type, _journal.RemovalOrdinal(node.GetRuntimeId(), type, ordinal))
-                                         : EditKey::OfComponent(node.GetRuntimeId(), type, ordinal)});
+        JournalInto(step, {identity ? RemovalKey(_journal, node.GetRuntimeId(), type, *identity) : EditKey::OfComponent(node.GetRuntimeId(), type, ordinal)});
         PushStep(eastl::move(step));
         return true;
     }
@@ -451,6 +468,20 @@ namespace BECore {
                 }
                 return at >= to && at < from ? at + 1 : at;
             });
+            // Which of those that changed places a comparison with the node file takes for moved is its own choice: each of them counts as removed and added
+            Vector<EditKey> keys;
+            uint32_t at = 0;
+            for (const IntrusivePtr<IComponent>& other : node.GetComponents()) {
+                if (other->GetTypeMeta().typeName != type) {
+                    continue;
+                }
+                if (at >= eastl::min(from, to) && at <= eastl::max(from, to)) {
+                    keys.push_back(RemovalKey(_journal, node.GetRuntimeId(), type, SeveralIdentityOf(*other)));
+                    keys.push_back(EditKey::OfComponent(node.GetRuntimeId(), type, at));
+                }
+                ++at;
+            }
+            JournalInto(step, eastl::move(keys));
         }
         PushStep(eastl::move(step));
         return true;
@@ -613,7 +644,7 @@ namespace BECore {
                 MarkChangedOutside();
             }
             if (!edit.fields.empty()) {
-                KeysOfEdit(keys, component, edit);
+                KeysOfEdit(keys, _journal, component, edit);
                 step.commands.push_back(MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit)));
             }
         }
