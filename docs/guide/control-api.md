@@ -140,9 +140,9 @@ When you want to try something several times from the same point, save the momen
             assert session.call("status")["frame"] == frame
 ```
 
-The file holds the scenes with the nodes made while the app runs, the clock, the UI variables and the windows. It does not hold everything, and both answers list what is missing under `unsaved`: physics velocities and the state of scripts among them. Animation clips go on from their times, but a fade between them does not. Look at that list before you trust a return to a moment.
+The file holds the scenes with the nodes made while the app runs, the clock, the UI variables and the windows, the velocities of physics bodies, where the animation clips are and the random generator of the scripts. A script keeps its own state when it has `save` and `restore`; without them it starts again from `start`. State that an app holds outside its nodes comes back only when its C++ code saves it (`IApp::SaveRunState`). Not everything is held, and both answers list what is missing under `unsaved`: particles, held input and the inner state of the physics solver among them. A fade between two animation clips is not held either. Look at that list before you trust a return to a moment.
 
-A dump is not a save of the player's game. Only the build and the app that wrote a file read it, and a file that cannot be taken whole is refused with a sentence that says why, the app left as it was. In the editor you can dump and load only while the app plays.
+A dump is not a save of the player's game. Only the build and the app that wrote a file read it, and a file that cannot be taken whole is refused with a sentence that says why, the app left as it was. In the editor you can dump and load only while the app plays, also without a script: [Save State and Load State](editor.md#4-commands-and-hotkeys) of the `App` menu do it.
 
 ## An app you started by hand
 

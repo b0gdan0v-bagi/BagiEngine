@@ -26,7 +26,7 @@ log_mark() before a run, log_since(mark) after it: a clean run is `errors: 0` an
 
 ## Return to a moment
 
-state_dump(path) writes the moment of the running app to a file ending in `.state.xml`: the scenes with the nodes made while playing, the clock, the UI variables and the windows. state_load(path) puts the running app back to it and the app goes on from there: dump ahead of what you want to try more than once, and load before each try. The `unsaved` rows of both answers name what does not come back, such as physics velocities and script state, so check what you depend on after a load. Only the build and the app that wrote a dump read it.
+state_dump(path) writes the moment of the running app to a file ending in `.state.xml`: the scenes with the nodes made while playing, the clock, the UI variables and the windows. state_load(path) puts the running app back to it and the app goes on from there: dump ahead of what you want to try more than once, and load before each try. Physics velocities, animation times, what a script's `save` gives, `math.random` and what the app saves itself come back too. The `unsaved` rows of both answers name what does not, such as particles, physics solver state and a script without `save` and `restore`, so check what you depend on after a load. Only the build and the app that wrote a dump read it.
 
 ## Keep a bug as a test
 

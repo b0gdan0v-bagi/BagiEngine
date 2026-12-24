@@ -41,7 +41,7 @@ def main() -> int:
             frame = session.call("status")["frame"]
             for row in saved["unsaved"]:
                 print(f"not saved: {row['what']} ({row['why']})")
-            assert saved["unsaved"]
+            assert "held input" in [row["what"] for row in saved["unsaved"]]
 
             session.call("scene_set", {**TITLE, "value": "Changed"})
             session.step(30, FRAME_SECONDS)
