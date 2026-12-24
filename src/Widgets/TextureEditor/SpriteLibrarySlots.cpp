@@ -146,10 +146,13 @@ namespace BECore {
         if (ImGui::IsItemActivated()) {
             _drag.Press(point, Vec2(_imageScaleX, _imageScaleY), Vec2(textureWidth, textureHeight));
         }
+        const bool released = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+        // The item and not the mouse button: a later press on something else holds the button too
+        _drag.SetButton(ImGui::IsItemActive(), released);
         if (!_drag.IsPressed()) {
             return;
         }
-        // A lost focus takes the pointer away: that is no move of it, so a held press does not turn into a drag
+        // A pointer ImGui has no position for is no move of it: the drag keeps its last point
         if (ImGui::IsMousePosValid()) {
             _drag.Move(point, ImGui::GetIO().MouseDragThreshold);
         }
@@ -162,7 +165,7 @@ namespace BECore {
             drawList.AddRect(screenMin, screenMax, ImGui::GetColorU32(accent), 0.0f, 0, kRectThickness);
         }
 
-        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        if (released) {
             if (const Optional<Rect> rect = _drag.Release()) {
                 _model.NoteDraggedRect(*rect);
             }

@@ -58,4 +58,22 @@ namespace BECore::Tests {
         EXPECT_EQ(drag.Release(), Rect(20, 20, 4, 2));
     }
 
+    TEST(SpriteRectDragTest, APressWhoseReleaseWasNotSeenIsNotDraggedOnByALaterMove) {
+        SpriteRectDrag drag = PressedAt(Vec2(10, 10));
+        drag.SetButton(false, false);
+        drag.Move(Vec2(30, 30), kThreshold);
+
+        EXPECT_FALSE(drag.GetRect().has_value());
+        EXPECT_FALSE(drag.Release().has_value());
+    }
+
+    TEST(SpriteRectDragTest, AHeldButtonAndTheFrameOfItsReleaseKeepTheDrag) {
+        SpriteRectDrag drag = PressedAt(Vec2(10, 10));
+        drag.SetButton(true, false);
+        drag.Move(Vec2(30, 30), kThreshold);
+        drag.SetButton(false, true);
+
+        EXPECT_EQ(drag.Release(), Rect(20, 20, 40, 40));
+    }
+
 }  // namespace BECore::Tests

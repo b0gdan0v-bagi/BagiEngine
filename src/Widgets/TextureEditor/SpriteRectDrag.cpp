@@ -13,6 +13,12 @@ namespace BECore {
         _isDrag = false;
     }
 
+    void SpriteRectDrag::SetButton(bool held, bool released) {
+        if (!held && !released) {
+            Cancel();
+        }
+    }
+
     void SpriteRectDrag::Move(Vec2 point, float threshold) {
         if (!_isPressed) {
             return;
