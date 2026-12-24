@@ -69,7 +69,7 @@ namespace BECore {
     }
 
     void ModelAssetInspector::DrawClips(const ModelData& data) {
-        ImGui::SeparatorText("Animation");
+        SectionTitle("Animation");
         if (BeginAssetList("##clips", kClipsHeightLines)) {
             const Optional<uint32_t> selected = _preview.GetClip();
             if (ImGui::Selectable("Rest pose", !selected)) {

@@ -35,8 +35,8 @@ namespace BECore {
     };
 
     /**
-     * @brief Draws the card of one component: a framed header (the category stripe, the class icon and name, the flash of a touched component, a checkbox and a
-     * "..." menu) and, while it is open, what @p body draws
+     * @brief Draws the card of one component: a section header with no fill or frame (the class icon in its category's colour, the name, the flash of a touched
+     * component, a checkbox and a "..." menu) and, while it is open, what @p body draws, with a gap above the card
      *
      * The header's item label is `<glyph> <type name>##card`, the checkbox's ends with `##card_enabled` and the menu button's with `##card_menu`
      * (`tools/qa/bagi_qa_editor.py` reads them). The checkbox is there when the component CanBeDisabled(); a click calls SetEnabled() and

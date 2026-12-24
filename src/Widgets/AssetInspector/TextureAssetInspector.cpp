@@ -7,6 +7,7 @@
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
+#include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/TextureEditor/SpriteLibraryPanel.h>
 #include <Widgets/TextureEditor/SpriteLibraryView.h>
@@ -88,7 +89,7 @@ namespace BECore {
         } else {
             DrawAssetWarning("The picture could not be loaded; the log says why");
         }
-        ImGui::SeparatorText("Sprites on this picture");
+        SectionTitle("Sprites on this picture");
         DrawSprites();
     }
 

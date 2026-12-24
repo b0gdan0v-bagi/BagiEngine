@@ -52,6 +52,8 @@ namespace BECore {
         constexpr float kGrabMinSize = 12.0f;
         constexpr float kTabBarOverlineSize = 2.0f;
         constexpr float kDockingSeparatorSize = 3.0f;  // wide enough to read as a gap between panels
+        // A section title starts where the content under it does, with room above and below in place of a line
+        constexpr ImVec2 kSeparatorTextPadding{0.0f, 6.0f};
 
         // The Touch profile replaces these sizes (same unit): a frame is about 40 high with the font factor, a scrollbar and a grab are wide enough for a fingertip
         constexpr ImVec2 kTouchWindowPadding{12.0f, 10.0f};
@@ -178,6 +180,11 @@ namespace BECore {
             style.GrabMinSize = kGrabMinSize;
             style.TabBarOverlineSize = kTabBarOverlineSize;
             style.DockingSeparatorSize = kDockingSeparatorSize;
+            // Spacing and the heading font part the sections of a panel, not lines. A child with borders needs
+            // ImGuiChildFlags_AlwaysUseWindowPadding to keep its padding without one
+            style.ChildBorderSize = 0.0f;
+            style.SeparatorTextBorderSize = 0.0f;
+            style.SeparatorTextPadding = kSeparatorTextPadding;
 
             if (profile == ImGuiSizeProfile::Touch) {
                 style.WindowPadding = kTouchWindowPadding;

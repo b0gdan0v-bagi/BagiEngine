@@ -1120,7 +1120,7 @@ namespace BECore {
             DeleteSelection(*scene);
         }
 
-        ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), true);
+        ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
 
         HierarchyPanel::Draw(*scene, _hierarchy, _selection, History());
 
@@ -1135,7 +1135,7 @@ namespace BECore {
         AnnounceUIElement(scene);
 
         ImGui::SameLine();
-        ImGui::BeginChild("##inspector", ImVec2(0.0f, 0.0f), true);
+        ImGui::BeginChild("##inspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
 
         DrawSelectionPath(*scene);
         if (_hierarchy.selected != nullptr && _uiSelectionNode != _hierarchy.selected) {
@@ -1239,12 +1239,12 @@ namespace BECore {
         bool changed = false;
         if (ImGui::TreeNodeEx("UI elements", ImGuiTreeNodeFlags_DefaultOpen)) {
             DrawUIFileStatus();
-            ImGui::BeginChild("##ui_tree", ImVec2(0.0f, kUITreeHeight), true);
+            ImGui::BeginChild("##ui_tree", ImVec2(0.0f, kUITreeHeight), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
             DrawUIElementTree(canvas, _selectedUIElement);
             ImGui::EndChild();
 
             if (_selectedUIElement) {
-                if (ImGui::CollapsingHeader("Rect", ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (SectionHeader("Rect", ImGuiTreeNodeFlags_DefaultOpen)) {
                     const UIRectSpec before = _selectedUIElement->style.rect;
                     changed = InspectUIRect(canvas, *_selectedUIElement, _inexactUIElement);
                     if (changed) {

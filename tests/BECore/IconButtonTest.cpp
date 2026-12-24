@@ -26,7 +26,7 @@ namespace BECore::Tests {
         };
 
         /// The fonts and the theme of the editor in a context with no backend
-        class IconButtonTest : public ::testing::TestWithParam<std::tuple<float, ImGuiSizeProfile>> {
+        class IconButtonTest : public ::testing::TestWithParam<std::tuple<float, ImGuiSizeProfile>> {  //-NoStd: what gtest's Combine yields
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();

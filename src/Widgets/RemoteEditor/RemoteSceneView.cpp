@@ -106,7 +106,7 @@ namespace BECore {
         // A link that is not up takes no click, a selection included: the components of another node could not be read
         ImGui::BeginDisabled(session.GetState() != RemoteSessionState::Attached);
 
-        ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), true);
+        ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         RemoteHierarchySource source(session);
         if (_reveal) {
             if (const Optional<HierarchyRow> row = source.Reveal(*_reveal)) {
@@ -119,7 +119,7 @@ namespace BECore {
         AnnounceSelection(session);
 
         ImGui::SameLine();
-        ImGui::BeginChild("##inspector", ImVec2(0.0f, 0.0f), true);
+        ImGui::BeginChild("##inspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         if (!PanelBarsRegistry::Draw(inspectorAsset)) {
             DrawComponents(session);
         }

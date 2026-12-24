@@ -181,7 +181,7 @@ namespace BECore {
         if (_place == InstancePlaceKind::Outside || _place == InstancePlaceKind::Generated) {
             return;
         }
-        if (!ImGui::CollapsingHeader(ICON_LC_PACKAGE " Prefab overrides##prefab_overrides", ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (!SectionHeader(ICON_LC_PACKAGE " Prefab overrides##prefab_overrides", ImGuiTreeNodeFlags_DefaultOpen)) {
             return;
         }
         ImGui::Indent();

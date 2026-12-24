@@ -3,6 +3,7 @@
 #include <BECore/Profiler/Ring/TimelineView.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/Profiler/ProfilerPanelModel.h>
 #include <imgui.h>
@@ -186,7 +187,7 @@ namespace BECore {
     }
 
     void ProfilerFramePlot::DrawCounters(const Vector<FrameStats>& history, const RingSnapshot& snapshot, Optional<uint64_t> selectedFrame) {
-        if (!ImGui::CollapsingHeader("Counters")) {
+        if (!SectionHeader("Counters")) {
             return;
         }
         const uint64_t newestFrame = history.empty() ? 0 : history.back().frame;
