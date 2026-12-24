@@ -119,10 +119,6 @@ namespace BECore {
         /// The first result of the method, empty for `nil`. With @p sealed the script may not edit the tree from it, as in `stop`
         [[nodiscard]] std::expected<LuauRef, String> CallForValue(ScriptHook hook, bool sealed = false);
 
-        [[nodiscard]] ScriptRuntime& GetRuntime() const {
-            return *_runtime;
-        }
-
         /// Calls a handler of `self:on` with the instance and the fields of the event
         [[nodiscard]] std::expected<void, String> CallWithEvent(const LuauRef& function, const EventView& event);
 

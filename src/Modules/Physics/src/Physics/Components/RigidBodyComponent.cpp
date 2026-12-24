@@ -3,6 +3,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/RunStateNotes.h>
 #include <BECore/Scene/Scene.h>
 #include <Generated/RigidBodyComponent.gen.hpp>
 #include <Physics/Internal/PhysicsPose.h>
