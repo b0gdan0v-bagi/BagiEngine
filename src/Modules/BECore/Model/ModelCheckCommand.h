@@ -20,13 +20,15 @@ namespace BECore {
     /// The counts of a model as the engine holds it
     struct ModelCounts {
         size_t meshes = 0;
-        size_t vertices = 0;   ///< over every primitive of every mesh: levels of detail included, a shared mesh counted once
+        /// Over every primitive of every mesh: levels of detail included, a shared mesh counted once, a mesh that only collision parts use left out
+        size_t vertices = 0;
         size_t triangles = 0;  ///< as vertices
         size_t materials = 0;
         size_t images = 0;
         size_t skins = 0;
         size_t joints = 0;  ///< of the largest skin
         size_t clips = 0;
+        size_t collisionParts = 0;  ///< nodes, so two parts of one mesh are two
     };
 
     [[nodiscard]] ModelCounts CountModel(const ModelData& model);

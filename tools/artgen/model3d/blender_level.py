@@ -27,6 +27,7 @@ import blender_clean  # noqa: E402
 import blender_live  # noqa: E402
 import blender_publish  # noqa: E402
 import level_layout  # noqa: E402
+from collision_names import is_part  # noqa: E402
 
 REPORT_PREFIX = "BAGI_LEVEL "
 # Objects that draw something and are no mesh: they are not pieces, and the person has to hear of it
@@ -75,12 +76,16 @@ def _export_level(app_root, name, update_models, report):
     settings = blender_clean.load_settings()
     with blender_live.object_mode(), tempfile.TemporaryDirectory() as temporary:
         visible = sorted((obj for obj in bpy.context.view_layer.objects if obj.visible_get()), key=lambda obj: obj.name)
+        loose = [obj for obj in visible if is_part(obj)]
+        report["problems"] += [f"'{obj.name}' is a collision part by itself, which is no place: put it into the collection of its piece"
+                               for obj in loose]
+        visible = [obj for obj in visible if not is_part(obj)]
         pieces = _pieces(visible, report["problems"])
         for piece in pieces:
             if not piece.refused:
                 _write_model(Path(temporary), settings, piece, app_root, update_models, report)
         exported = Path(temporary) / "layout.glb"
-        _export_layout(exported, settings, [obj for piece in pieces if piece.collection for obj in piece.objects])
+        _export_layout(exported, settings, [obj for piece in pieces if piece.collection for obj in piece.objects], loose)
         models = {obj.name: piece.model for piece in pieces for obj in piece.objects}
         stripped = Path(temporary) / "stripped.glb"
         stripped.write_bytes(level_layout.strip_layout(exported.read_bytes(), models))
@@ -208,15 +213,19 @@ def _export_piece(path, settings, piece):
         bpy.data.scenes.remove(scene)
 
 
-def _export_layout(path, settings, instances):
-    """Exports the visible scene with its cameras and lights. `instances` draw nothing meanwhile: the exporter would write what they
-    instance as their children, and move their own transform by the collection's offset."""
+def _export_layout(path, settings, instances, hidden):
+    """Exports the visible scene with its cameras and lights, `hidden` left out. `instances` draw nothing meanwhile: the exporter would
+    write what they instance as their children, and move their own transform by the collection's offset."""
     lighting = bpy.ops.export_scene.gltf.get_rna_type().properties.get("export_import_convert_lighting_mode")
     if lighting is None or UNITLESS_LIGHTING not in lighting.enum_items.keys():
         raise level_layout.LayoutError("the glTF exporter of this Blender has no unitless lighting mode")
+    # Hiding deselects, and the person's selection stays theirs
+    selected = [obj for obj in hidden if obj.select_get()]
     try:
         for obj in instances:
             obj.instance_type = "NONE"
+        for obj in hidden:
+            obj.hide_set(True)
         blender_live.export_glb(
             path,
             settings,
@@ -231,6 +240,10 @@ def _export_layout(path, settings, instances):
     finally:
         for obj in instances:
             obj.instance_type = "COLLECTION"
+        for obj in hidden:
+            obj.hide_set(False)
+        for obj in selected:
+            obj.select_set(True)
 
 
 def main(argv):

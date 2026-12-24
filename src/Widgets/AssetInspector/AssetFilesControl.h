@@ -40,6 +40,7 @@ namespace BECore {
         BE_CLASS(ModelReportAnswer)
 
         BE_REFLECT_FIELD uint64_t clips = 0;
+        BE_REFLECT_FIELD uint64_t collisionParts = 0;
         BE_REFLECT_FIELD uint64_t images = 0;
         BE_REFLECT_FIELD uint64_t joints = 0;  ///< of the largest skin
         BE_REFLECT_FIELD uint64_t materials = 0;

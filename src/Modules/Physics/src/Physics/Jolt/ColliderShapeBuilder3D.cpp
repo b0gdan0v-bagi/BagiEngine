@@ -97,11 +97,15 @@ namespace BECore {
                std::abs(centre.GetZ()) + extent <= PhysicsLimits::kMaxMetres;
     }
 
-    void ColliderShapeBuilder3D::Place(JPH::Ref<JPH::Shape> shape, const JPH::Quat& inner) {
-        if (shape->GetType() == JPH::EShapeType::Convex) {
-            static_cast<JPH::ConvexShape&>(*shape).SetDensity(_density);
+    void ColliderShapeBuilder3D::Dress(JPH::Shape& shape) const {
+        if (shape.GetType() == JPH::EShapeType::Convex) {
+            static_cast<JPH::ConvexShape&>(shape).SetDensity(_density);
         }
-        shape->SetUserData(_userData);
+        shape.SetUserData(_userData);
+    }
+
+    void ColliderShapeBuilder3D::Place(JPH::Ref<JPH::Shape> shape, const JPH::Quat& inner) {
+        Dress(*shape);
         const JPH::Quat turn = (_placement.node.rotation * inner).Normalized();
         const JPH::Vec3 centre = _placement.Centre();
         if (centre == JPH::Vec3::sZero() && turn == JPH::Quat::sIdentity()) {
@@ -177,7 +181,7 @@ namespace BECore {
             });
             return;
         }
-        ModelShapeCache3D::Result cooked = _cache->Find(_model, kind, _placement.MetresPerUnit());
+        ModelShapeCache3D::Result cooked = _cache->Find(_model, kind, _placement.MetresPerUnit(), [this](JPH::Shape& leaf) { Dress(leaf); });
         if (!cooked) {
             Refuse("model", [&] { return Format("'{}': {}: no shape is made", _modelPath.CStr(), cooked.error()); });
             return;
@@ -188,6 +192,7 @@ namespace BECore {
             Refuse("model", [] { return OutOfReach("model"); });
             return;
         }
+        _madeOfParts = (*cooked)->GetType() == JPH::EShapeType::Compound;
         Place(*cooked, JPH::Quat::sIdentity());
     }
 

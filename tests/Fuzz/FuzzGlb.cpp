@@ -1,3 +1,4 @@
+#include <BECore/Model/GltfCollision.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/ModelPose.h>
 #include <Fuzz/FuzzChecks.h>
@@ -142,6 +143,19 @@ namespace BECore::Fuzz {
             }
         }
 
+        void CheckCollision(const ModelData& model) {
+            size_t parts = 0;
+            for (const ModelNode& node : model.nodes) {
+                if (!node.collision) {
+                    continue;
+                }
+                ++parts;
+                FUZZ_CHECK(*node.collision < model.meshes.size());
+                FUZZ_CHECK(!node.mesh && !node.skin && !node.lod && !node.isLowerLevel);
+            }
+            FUZZ_CHECK(parts <= kMaxCollisionParts);
+        }
+
         void CheckClips(const ModelData& model) {
             size_t keys = 0;
             for (const ModelClip& clip : model.clips) {
@@ -247,6 +261,7 @@ namespace BECore::Fuzz {
                 addIndex(node.mesh);
                 addIndex(node.skin);
                 addIndex(node.lod);
+                addIndex(node.collision);
                 digest.Add(node.isLowerLevel);
                 digest.Add(node.rest.translation);
                 digest.Add(node.rest.rotation);
@@ -308,6 +323,7 @@ namespace BECore::Fuzz {
         CheckMaterials(model, size);
         CheckSkeleton(model);
         CheckLods(model);
+        CheckCollision(model);
         CheckClips(model);
         FUZZ_CHECK(DigestModel(model) == DigestModel(*second));
         SampleClips(model);

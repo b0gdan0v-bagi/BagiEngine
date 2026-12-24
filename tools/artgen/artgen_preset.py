@@ -41,8 +41,10 @@ MAX_EXTRA = 16
 MODEL_REFUSED_KEYS = ("size", CHECKS_KEY, "regenerate", REFERENCE_KEY, "accept", "atlas")
 # A model preset's key: the cleanup in Blender (model3d/CLAUDE.md), an object of CLEANUP_NAMES; absent is no cleanup
 CLEANUP_KEY = "cleanup"
-CLEANUP_NAMES = ("triangles",)
+CLEANUP_NAMES = ("triangles", "collisionParts")
 MAX_CLEANUP_TRIANGLES = 1_000_000
+# The most collision parts a preset or a command may ask a cleanup for (MAX_PARTS of model3d/collision/)
+MAX_COLLISION_PARTS = 32
 # The length of a sound in seconds, a param of a sound preset
 DURATION_INPUT = "duration"
 # What a preset is called on disk and in a request: a safe file name on every platform
@@ -131,6 +133,9 @@ def _parse_cleanup(value, label):
     triangles = value.get("triangles")
     if "triangles" in value and (type(triangles) is not int or not 1 <= triangles <= MAX_CLEANUP_TRIANGLES):
         raise PresetError(f"{where}: \"triangles\" must be an integer from 1 to {MAX_CLEANUP_TRIANGLES}")
+    parts = value.get("collisionParts")
+    if "collisionParts" in value and (type(parts) is not int or not 0 <= parts <= MAX_COLLISION_PARTS):
+        raise PresetError(f"{where}: \"collisionParts\" must be an integer from 0 to {MAX_COLLISION_PARTS}")
     return dict(value)
 
 

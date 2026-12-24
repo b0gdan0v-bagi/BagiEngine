@@ -108,6 +108,7 @@ namespace BECore {
         [[nodiscard]] ModelReportAnswer MakeModelAnswer(const ModelReport& report) {
             ModelReportAnswer answer;
             answer.clips = report.counts.clips;
+            answer.collisionParts = report.counts.collisionParts;
             answer.images = report.counts.images;
             answer.joints = report.counts.joints;
             answer.materials = report.counts.materials;

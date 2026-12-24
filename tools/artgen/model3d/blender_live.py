@@ -27,6 +27,7 @@ for folder in (MODEL3D.parent, MODEL3D):
 import blend_source  # noqa: E402
 import blender_clean  # noqa: E402
 import blender_publish  # noqa: E402
+from collision_names import is_part  # noqa: E402
 
 # Custom properties of the scene, so that a .blend holds its link without this script and without a path of one machine
 APP_PROPERTY = "bagi_game"
@@ -173,7 +174,7 @@ def export_glb(path, settings, **overrides):
 
 def _exported_meshes(collection):
     objects = bpy.data.collections[collection].all_objects if collection else [o for o in bpy.context.view_layer.objects if o.visible_get()]
-    return [obj for obj in objects if obj.type == "MESH"]
+    return [obj for obj in objects if obj.type == "MESH" and not is_part(obj)]
 
 
 def _budget_warnings(metrics, meshes, settings):

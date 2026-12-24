@@ -172,17 +172,19 @@ def test_a_failing_cleanup_is_exit_1_and_stages_nothing(game, model, tmp_path, e
     assert not (game / "artgen").exists() and editor.runs == []
 
 
-def test_the_budget_reaches_the_script(game, model, tmp_path, editor, capsys):
+def test_the_budgets_reach_the_script(game, model, tmp_path, editor, capsys):
     (tmp_path / "blender").mkdir()
     record = tmp_path / "args.json"
     body = f"import json\njson.dump(sys.argv, open({str(record)!r}, 'w'))\n"
     recording = blender_in(tmp_path / "blender", body + CLEANS)
-    assert artgen.main(arguments(model, game, "--exe", "editor", "--clean", "--blender", str(recording), "--triangles", "1234")) == artgen.EXIT_OK
+    budgets = ["--triangles", "1234", "--collision-parts", "3"]
+    assert artgen.main(arguments(model, game, "--exe", "editor", "--clean", "--blender", str(recording), *budgets)) == artgen.EXIT_OK
     args = json.loads(record.read_text(encoding="utf-8"))
-    assert args[args.index("--triangles") + 1] == "1234"
+    assert args[args.index("--triangles") + 1] == "1234" and args[args.index("--collision-parts") + 1] == "3"
 
 
-@pytest.mark.parametrize("flags", [["--triangles", "100"], ["--blender", "blender"], ["--clean", "--triangles", "0"]])
+@pytest.mark.parametrize("flags", [["--triangles", "100"], ["--collision-parts", "1"], ["--blender", "blender"], ["--clean", "--triangles", "0"],
+                                   ["--clean", "--collision-parts", "33"]])
 def test_the_budget_and_the_program_belong_to_clean_and_the_budget_is_in_range(game, model, capsys, flags):
     assert artgen.main(arguments(model, game, "--dry-run", *flags)) == artgen.EXIT_USAGE
     assert capsys.readouterr().err.startswith("error: ")

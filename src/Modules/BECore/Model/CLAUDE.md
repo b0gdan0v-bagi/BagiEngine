@@ -18,7 +18,7 @@ A model or layout file is content from anywhere: a bad one is a refusal with a s
 
 | File | Does |
 |------|------|
-| `GltfImport.h` | `ImportGlb()`: the whole file into `ModelData`; the materials and images in its `.cpp`, the meshes in `GltfMeshes.cpp`, nodes and skins in `GltfSkeleton.cpp`, levels of detail in `GltfLods.cpp`, clips in `GltfAnimations.cpp` |
+| `GltfImport.h` | `ImportGlb()`: the whole file into `ModelData`; the materials and images in its `.cpp`, the meshes in `GltfMeshes.cpp`, nodes and skins in `GltfSkeleton.cpp`, levels of detail in `GltfLods.cpp`, clips in `GltfAnimations.cpp`, collision parts in `GltfCollision.cpp` |
 | `GltfLayout.h` | `ReadGlbLayout()`: where the nodes, cameras and lights of a file stand ("Layouts") |
 | `GlbContainer.h` | Splits the file into its JSON and BIN chunks; a chunk of an unknown type is skipped |
 | `GltfJson.h` | Checked reads of a member: absent is the default of glTF, a wrong kind is a refusal |
@@ -44,6 +44,10 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 - Of a level only the mesh and the skin are used, at the place of the level-0 node, so it is that node a clip animates.
 - Refused: a node that lists itself, levels on a node that is itself a level or below one (so no list leads back), an index out of range or a member of the wrong kind.
 - A warning: levels of a node without a mesh (the listed nodes stay hidden), a level with children or a transform of its own, a coverage list of the wrong length or not descending (the defaults of `GltfLods.h` are used), the extension on a material.
+
+## Collision parts (`GltfCollision.h`)
+
+A node whose name starts with `UCX_` and has a mesh is a collision part (Unreal's convention, so authored stock models work as they are): the points of its mesh, placed by the node hierarchy, are one convex part of the model's simplified shape. The 3D convex hull collider is what builds from them (`Physics/src/Physics/Jolt/CLAUDE.md`, "3D world"). The import moves the node's `mesh` to `ModelNode::collision` and drops its skin and levels, so drawing, picking, boxes, culling and the mesh collider, which all read `mesh`, never see it, and a part does not follow a skin. A node that is a lower level of detail stays a level, whatever its name. `--check-model` counts the parts (`collisionParts`) and leaves a mesh only they use out of `vertices` and `triangles`. More than `kMaxCollisionParts` parts is a refusal, because each is a shape that contacts are found with.
 
 ## Layouts (`GltfLayout.h`)
 

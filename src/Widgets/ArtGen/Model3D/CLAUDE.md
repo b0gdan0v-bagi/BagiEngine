@@ -11,7 +11,7 @@ A run of `model` variants (`.glb`, `tools/artgen/model3d/CLAUDE.md`) goes throug
 
 ## The contract
 
-`artgen_accept {seed, name, useOnSelected?}` of a model answers `{model (the virtual path), file, reloadedModels, meshes, vertices, triangles, materials, images, skins, joints, clips, usedOn?}`; the counts are `ModelCounts` (`BECore/Model/ModelCheckCommand.h`). `name` is a sprite name (`IsValidSpriteName`). A `sprite` or `clip` for a model, a bad name, a file the engine refuses and a selected node without a `ModelRendererComponent` are `artgen_accept_failed`; no `name` is `invalid_params`.
+`artgen_accept {seed, name, useOnSelected?}` of a model answers `{model (the virtual path), file, reloadedModels, meshes, vertices, triangles, materials, images, skins, joints, clips, collisionParts, usedOn?}`; the counts are `ModelCounts` (`BECore/Model/ModelCheckCommand.h`). `name` is a sprite name (`IsValidSpriteName`). A `sprite` or `clip` for a model, a bad name, a file the engine refuses and a selected node without a `ModelRendererComponent` are `artgen_accept_failed`; no `name` is `invalid_params`.
 
 ## Accept
 

@@ -206,7 +206,8 @@ def parse_cleanup(game, cleanup):
     return artgen_preset.parse_preset({**PRESET, "cleanup": cleanup}, "toy", game).cleanup
 
 
-@pytest.mark.parametrize("cleanup", [{}, {"triangles": 5000}, {"triangles": artgen_preset.MAX_CLEANUP_TRIANGLES}])
+@pytest.mark.parametrize("cleanup", [{}, {"triangles": 5000}, {"triangles": artgen_preset.MAX_CLEANUP_TRIANGLES}, {"collisionParts": 0},
+                                     {"collisionParts": artgen_preset.MAX_COLLISION_PARTS, "triangles": 5000}])
 def test_a_model_preset_may_ask_for_a_cleanup(game, cleanup):
     assert parse_cleanup(game, cleanup) == cleanup
     assert artgen_preset.find_preset("toy", game).cleanup is None
@@ -217,7 +218,9 @@ def test_a_model_preset_may_ask_for_a_cleanup(game, cleanup):
     ({"triangles": artgen_preset.MAX_CLEANUP_TRIANGLES + 1}, 'must be an integer from 1 to'),
     ({"triangles": "5000"}, 'must be an integer from 1 to'),
     ({"triangles": True}, 'must be an integer from 1 to'),
-    ({"joints": 64}, "has no key 'joints' \\(it has: triangles\\)"),
+    ({"collisionParts": artgen_preset.MAX_COLLISION_PARTS + 1}, 'must be an integer from 0 to'),
+    ({"collisionParts": "8"}, 'must be an integer from 0 to'),
+    ({"joints": 64}, "has no key 'joints' \\(it has: triangles, collisionParts\\)"),
     (True, "must be an object"),
 ])
 def test_a_bad_cleanup_is_refused_with_the_file_named(game, cleanup, message):
@@ -275,15 +278,15 @@ def test_a_cleanup_writes_the_raw_file_then_the_cleaned_one_and_judges_the_clean
     assert events[0]["checks"] == {"passed": True, "failed": []} and events[0]["path"] == str(cleaned)
 
 
-def test_the_triangles_of_the_preset_reach_the_script(game, tmp_path):
-    write_model_preset(game, cleanup={"triangles": 1234})
+def test_the_numbers_of_the_preset_reach_the_script(game, tmp_path):
+    write_model_preset(game, cleanup={"triangles": 1234, "collisionParts": 0})
     record = tmp_path / "args.json"
     body = f"import json\njson.dump(sys.argv, open({str(record)!r}, 'w'))\n" + CLEANS
     folder = tmp_path / "blender"
     folder.mkdir()
     run(game, tmp_path / "out", blender_program=blender_in(folder, body))
     args = json.loads(record.read_text(encoding="utf-8"))
-    assert args[args.index("--triangles") + 1] == "1234"
+    assert args[args.index("--triangles") + 1] == "1234" and args[args.index("--collision-parts") + 1] == "0"
 
 
 def test_a_failing_cleanup_keeps_the_raw_bytes_as_the_variant_and_fails_the_checks(cleaning_game, tmp_path):
@@ -453,6 +456,7 @@ def test_clean_refuses_what_it_can_see_is_wrong_with_exit_2(glb, tmp_path, place
         ([str(glb), "--out", str(glb), "--blender", blender], "never overwritten"),
         ([str(glb), "--out", str(tmp_path / "o.txt"), "--blender", blender], "must name a .glb"),
         ([str(glb), "--out", str(tmp_path / "o.glb"), "--blender", blender, "--triangles", "0"], "--triangles must be 1 to"),
+        ([str(glb), "--out", str(tmp_path / "o.glb"), "--blender", blender, "--collision-parts", "-1"], "--collision-parts must be 0 to"),
         ([str(glb), "--out", str(tmp_path / "o.glb")], "no Blender found"),
     ]
     for arguments, said in cases:

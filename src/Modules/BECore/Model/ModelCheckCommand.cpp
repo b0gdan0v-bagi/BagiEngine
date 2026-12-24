@@ -22,6 +22,7 @@ namespace BECore {
             writer.Member("skins", counts.skins);
             writer.Member("joints", counts.joints);
             writer.Member("clips", counts.clips);
+            writer.Member("collisionParts", counts.collisionParts);
             writer.Key("warnings");
             writer.BeginArray();
             for (const String& warning : report.warnings) {
@@ -34,9 +35,23 @@ namespace BECore {
 
     ModelCounts CountModel(const ModelData& model) {
         ModelCounts counts;
+        Vector<uint8_t> drawn(model.meshes.size(), 0);
+        Vector<uint8_t> collides(model.meshes.size(), 0);
+        for (const ModelNode& node : model.nodes) {
+            if (node.mesh) {
+                drawn[*node.mesh] = 1;
+            }
+            if (node.collision) {
+                collides[*node.collision] = 1;
+                ++counts.collisionParts;
+            }
+        }
         size_t indices = 0;
-        for (const ModelMesh& mesh : model.meshes) {
-            for (const ModelPrimitive& primitive : mesh.primitives) {
+        for (size_t i = 0; i < model.meshes.size(); ++i) {
+            if (collides[i] != 0 && drawn[i] == 0) {
+                continue;
+            }
+            for (const ModelPrimitive& primitive : model.meshes[i].primitives) {
                 counts.vertices += primitive.mesh.vertices.size();
                 indices += primitive.mesh.indices.size();
             }
