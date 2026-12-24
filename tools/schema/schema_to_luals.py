@@ -176,9 +176,26 @@ function bagi.charts.add(name, x, y) end
 ---@param n integer
 function bagi.charts.limit(name, n) end
 
----Drops the points of the series; with no name, every series and its limit.
+---Drops the points of the series and the values of the grid of that name; with no name, every series with its limit and every grid.
 ---@param name? string
 function bagi.charts.clear(name) end
+
+---Makes the grid of values of that name, or resizes it: another size empties it. x0, x1, y0 and y1, all or none, say what part of the chart it covers.
+---@param name string
+---@param columns integer
+---@param rows integer
+---@param x0? number
+---@param x1? number
+---@param y0? number
+---@param y1? number
+function bagi.charts.grid(name, columns, rows, x0, x1, y0, y1) end
+
+---Sets one cell of a grid that was made. Column and row count from 1, row 1 at the bottom.
+---@param name string
+---@param column integer
+---@param row integer
+---@param value number
+function bagi.charts.cell(name, column, row, value) end
 """
 
 STORE_LIBRARY = """---@class storelib

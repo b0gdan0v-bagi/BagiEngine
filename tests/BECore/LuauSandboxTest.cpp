@@ -99,6 +99,7 @@ namespace BECore::Tests {
             refused(function() bagi.vars.set = nil end)
             refused(function() bagi.vars.mine = 1 end)
             refused(function() bagi.charts.add = nil end)
+            refused(function() bagi.charts.cell = nil end)
             refused(function() bagi.charts.mine = 1 end)
             refused(function() input.down = nil end)
             refused(function() rawset(table, "mine", 1) end)

@@ -64,6 +64,15 @@ namespace BECore {
             return StringView(text, size);
         }
 
+        /// The number in the slot when it is one with no fraction
+        Optional<double> ToWholeNumber(lua_State* state, int index) {
+            if (lua_type(state, index) != LUA_TNUMBER) {
+                return std::nullopt;
+            }
+            const double number = lua_tonumber(state, index);
+            return std::isfinite(number) && number == std::floor(number) ? Optional<double>(number) : std::nullopt;
+        }
+
         /// The key in the slot as a message shows it
         String ShownKey(lua_State* state, int index) {
             if (const Optional<StringView> key = ToText(state, index)) {
@@ -195,13 +204,17 @@ namespace BECore {
         // The sandbox freezes only the tables that are globals
         lua_setreadonly(state, -1, true);
         lua_setfield(state, -2, "vars");
-        lua_createtable(state, 0, 3);
+        lua_createtable(state, 0, 5);
         lua_pushcfunction(state, &Shell<&LuauBinding::ChartsAdd>, "bagi.charts.add");
         lua_setfield(state, -2, "add");
         lua_pushcfunction(state, &Shell<&LuauBinding::ChartsLimit>, "bagi.charts.limit");
         lua_setfield(state, -2, "limit");
         lua_pushcfunction(state, &Shell<&LuauBinding::ChartsClear>, "bagi.charts.clear");
         lua_setfield(state, -2, "clear");
+        lua_pushcfunction(state, &Shell<&LuauBinding::ChartsGrid>, "bagi.charts.grid");
+        lua_setfield(state, -2, "grid");
+        lua_pushcfunction(state, &Shell<&LuauBinding::ChartsCell>, "bagi.charts.cell");
+        lua_setfield(state, -2, "cell");
         lua_setreadonly(state, -1, true);
         lua_setfield(state, -2, "charts");
         lua_pop(state, 1);
@@ -452,12 +465,84 @@ namespace BECore {
         }
         const Optional<StringView> name = ToText(state, 1);
         if (!name || name->empty()) {
-            return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.charts.clear takes the name of a series or nothing");
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.charts.clear takes the name of a series or a grid, or nothing");
         }
-        // Found, never interned: a name the pool does not have has no series
+        // Found, never interned: a name the pool does not have names nothing
         if (const Optional<PoolString> series = PoolString::Find(*name)) {
             CoreManager::GetUIChartData().Clear(*series);
         }
+        return 0;
+    }
+
+    int LuauBinding::ChartsGrid(lua_State* state) {
+        constexpr int kFirstEnd = 4;
+        constexpr int kEnds = 4;
+        const Optional<StringView> name = ToText(state, 1);
+        const Optional<double> columns = ToWholeNumber(state, 2);
+        const Optional<double> rows = ToWholeNumber(state, 3);
+        int given = 0;
+        double ends[kEnds] = {};
+        bool numbers = true;
+        for (int i = 0; i < kEnds; ++i) {
+            if (lua_isnoneornil(state, kFirstEnd + i)) {
+                continue;
+            }
+            ++given;
+            numbers = numbers && lua_type(state, kFirstEnd + i) == LUA_TNUMBER;
+            ends[i] = lua_tonumber(state, kFirstEnd + i);
+        }
+        if (!name || name->empty() || !columns || !rows || *columns < 1.0 || *rows < 1.0 || !numbers || (given != 0 && given != kEnds)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments,
+                             "bagi.charts.grid takes the name of a grid, its columns and rows (whole numbers, 1 or more) and, together or not at all, the numbers x0, x1, y0 and y1");
+        }
+        const Optional<UIChartArea> area = given == 0 ? Optional<UIChartArea>() : UIChartArea{ends[0], ends[1], ends[2], ends[3]};
+        // A side past the bound would not fit the integer it becomes
+        const bool sides = *columns <= UIChartData::kMaxGridSide && *rows <= UIChartData::kMaxGridSide;
+        // Before the name: a refused grid must not grow the pool
+        const UIChartResult checked = sides ? UIChartData::CheckGrid(static_cast<uint32_t>(*columns), static_cast<uint32_t>(*rows), area) : UIChartResult::OutOfRange;
+        if (checked == UIChartResult::NotFinite) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.charts.grid takes finite numbers only");
+        }
+        if (checked == UIChartResult::EmptyArea) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "the area of a grid goes from x0 up to a greater x1 and from y0 up to a greater y1");
+        }
+        if (checked != UIChartResult::Ok) {
+            return PushError(state, kRaise, ScriptStatus::limit_exceeded,
+                             Format("a grid has at most {} columns or rows and {} cells, and an end of its area is at most {} in magnitude", UIChartData::kMaxGridSide, UIChartData::kMaxGridCells,
+                                    UIChartData::kMaxMagnitude));
+        }
+        const Optional<PoolString> grid = InternUnderBudget(*name);
+        if (!grid) {
+            return PushNameRefused(state, kRaise, "grid");
+        }
+        if (CoreManager::GetUIChartData().MakeGrid(*grid, static_cast<uint32_t>(*columns), static_cast<uint32_t>(*rows), area) != UIChartResult::Ok) {
+            return PushError(state, kRaise, ScriptStatus::limit_exceeded, Format("there are at most {} chart grids", UIChartData::kMaxGrids));
+        }
+        return 0;
+    }
+
+    int LuauBinding::ChartsCell(lua_State* state) {
+        const Optional<StringView> name = ToText(state, 1);
+        const Optional<double> column = ToWholeNumber(state, 2);
+        const Optional<double> row = ToWholeNumber(state, 3);
+        const double value = lua_type(state, 4) == LUA_TNUMBER ? lua_tonumber(state, 4) : 0.0;
+        if (!name || name->empty() || !column || !row || lua_type(state, 4) != LUA_TNUMBER || !std::isfinite(value)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.charts.cell takes the name of a grid, a column and a row (whole numbers from 1) and a finite value");
+        }
+        if (UIChartData::CheckValue(value) != UIChartResult::Ok) {
+            return PushError(state, kRaise, ScriptStatus::limit_exceeded, Format("a value of a grid is at most {} in magnitude", UIChartData::kMaxMagnitude));
+        }
+        UIChartData& data = CoreManager::GetUIChartData();
+        // Found, never interned: a name the pool does not have has no grid
+        const Optional<PoolString> grid = PoolString::Find(*name);
+        const UIChartGrid shape = grid ? data.ReadGrid(*grid) : UIChartGrid{};
+        if (shape.columns == 0) {
+            return PushError(state, kRaise, ScriptStatus::not_found, Format("there is no chart grid '{}': bagi.charts.grid makes one", ShownName(*name)));
+        }
+        if (*column < 1.0 || *column > shape.columns || *row < 1.0 || *row > shape.rows) {
+            return PushError(state, kRaise, ScriptStatus::out_of_range, Format("the grid '{}' has {} columns and {} rows, counted from 1", ShownName(*name), shape.columns, shape.rows));
+        }
+        data.SetCell(*grid, static_cast<uint32_t>(*column) - 1, static_cast<uint32_t>(*row) - 1, value);
         return 0;
     }
 

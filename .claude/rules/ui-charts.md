@@ -14,6 +14,8 @@ The way round of `UIVars`: `CoreManager::GetUIChartData().Add("foxes"_intern, ti
 
 A script feeds the same store with `bagi.charts.add(name, x, y)`, `limit(name, n)` and `clear(name?)`. A name new to the pool is charged to the binding's budget of `bagi.vars`: `add` and `limit` intern it, so a limit set before the first point holds, while `clear` of an unknown name does nothing.
 
+The store also holds grids of values for a heat map, under names apart from those of the series: `MakeGrid(name, columns, rows, area?)` makes or resizes one (another size unsets every cell, the same one keeps them), `SetCell` counts from 0 with row 0 at the bottom, and a cell never set is NaN. The area is the part of the data plane the grid covers, a unit per cell from the origin unless given. Grids, their sides and cells are bounded like the series. Scripts call `bagi.charts.grid(name, columns, rows, x0?, x1?, y0?, y1?)` and `cell(name, column, row, value)` with column and row from 1; `cell` of a grid nobody made is an error and interns nothing. `Clear(name)` empties the series and the grid of the name.
+
 ## The component
 
 ```xml

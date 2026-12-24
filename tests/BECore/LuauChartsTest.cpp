@@ -41,6 +41,11 @@ namespace BECore::Tests {
                 return series ? CoreManager::GetUIChartData().Read(*series) : UIChartPoints{};
             }
 
+            static UIChartGrid GridOf(StringView name) {
+                const Optional<PoolString> grid = PoolString::Find(name);
+                return grid ? CoreManager::GetUIChartData().ReadGrid(*grid) : UIChartGrid{};
+            }
+
             ControlRoots _roots;
             ScriptHost _host{_roots};
             LuauVm _vm{_host};
@@ -146,6 +151,105 @@ namespace BECore::Tests {
                    kRefused, FreshText("script_series_budget"), ScriptHost::kMaxInternedBytes));
 
         EXPECT_EQ(PointsOf("known").size(), 2u);
+    }
+
+    TEST_F(LuauChartsTest, AGridIsMadeAndItsCellsAreCountedFromOne) {
+        const String name = FreshText("script_grid");
+
+        Run(Format(R"(
+            bagi.charts.grid("{0}", 3, 2)
+            bagi.charts.cell("{0}", 1, 1, 5)
+            bagi.charts.cell("{0}", 3, 2, -2.5)
+        )",
+                   name));
+        const UIChartGrid grid = GridOf(StringView(name));
+        ASSERT_EQ(grid.cells.size(), 6u);
+        EXPECT_EQ(grid.cells[0], 5.0f);
+        EXPECT_EQ(grid.cells[5], -2.5f);
+        EXPECT_EQ(grid.area, (UIChartArea{0.0, 3.0, 0.0, 2.0}));
+
+        Run(Format(R"(bagi.charts.grid("{0}", 3, 2, -1, 1, 0, 100))", name));
+        EXPECT_EQ(GridOf(StringView(name)).area, (UIChartArea{-1.0, 1.0, 0.0, 100.0}));
+        EXPECT_EQ(GridOf(StringView(name)).cells[0], 5.0f);
+
+        Run(Format(R"(bagi.charts.clear("{0}"))", name));
+        EXPECT_TRUE(std::isnan(GridOf(StringView(name)).cells[0]));
+    }
+
+    TEST_F(LuauChartsTest, ARefusedGridOrCellStoresNothingAndInternsNoName) {
+        const String unknown = FreshText("script_grid");
+        Run(R"(bagi.charts.grid("made", 2, 2))");
+        const uint64_t version = CoreManager::GetUIChartData().GetVersion();
+
+        Run(Format(R"({0}
+            local name = "{1}"
+            refused("bad_arguments", function() bagi.charts.grid("", 2, 2) end)
+            refused("bad_arguments", function() bagi.charts.grid(name, 2) end)
+            refused("bad_arguments", function() bagi.charts.grid(name, 0, 2) end)
+            refused("bad_arguments", function() bagi.charts.grid(name, 2, 1.5) end)
+            refused("bad_arguments", function() bagi.charts.grid(name, "2", 2) end)
+            refused("bad_arguments", function() bagi.charts.grid(name, 2, 2, 0, 1) end)
+            refused("bad_arguments", function() bagi.charts.grid(name, 2, 2, 0, 1, 0, "1") end)
+            refused("bad_arguments", function() bagi.charts.grid(name, 2, 2, 0, 0 / 0, 0, 1) end)
+            refused("bad_arguments", function() bagi.charts.grid(name, 2, 2, 1, 1, 0, 1) end)
+            refused("limit_exceeded", function() bagi.charts.grid(name, 2, 2, 0, {2} * 2, 0, 1) end)
+            refused("limit_exceeded", function() bagi.charts.grid(name, {3} + 1, 1) end)
+            refused("limit_exceeded", function() bagi.charts.grid(name, 1e30, 1) end)
+            refused("limit_exceeded", function() bagi.charts.grid(name, {3}, {3}) end)
+            refused("limit_exceeded", function() bagi.charts.grid(name .. string.rep("n", {4}), 1, 1) end)
+            refused("not_found", function() bagi.charts.cell(name, 1, 1, 1) end)
+            refused("bad_arguments", function() bagi.charts.cell("made", 1, 1) end)
+            refused("bad_arguments", function() bagi.charts.cell("made", 1.5, 1, 1) end)
+            refused("bad_arguments", function() bagi.charts.cell("made", 1, 1, 0 / 0) end)
+            refused("limit_exceeded", function() bagi.charts.cell("made", 1, 1, {2} * 2) end)
+            refused("out_of_range", function() bagi.charts.cell("made", 0, 1, 1) end)
+            refused("out_of_range", function() bagi.charts.cell("made", 3, 1, 1) end)
+            refused("out_of_range", function() bagi.charts.cell("made", 1, 3, 1) end)
+            refused("out_of_range", function() bagi.charts.cell("made", 1, 1e30, 1) end)
+        )",
+                   kRefused, unknown, UIChartData::kMaxMagnitude, UIChartData::kMaxGridSide, ReaderLimits::kMaxPoolStringBytes));
+
+        EXPECT_EQ(CoreManager::GetUIChartData().GetVersion(), version);
+        EXPECT_FALSE(PoolString::Find(StringView(unknown)).has_value());
+    }
+
+    TEST_F(LuauChartsTest, AFullStoreRefusesANewGridAndStillFeedsTheOldOnes) {
+        Run(Format(R"({0}
+            for i = 1, {1} do bagi.charts.grid("grid" .. i, 2, 2) end
+            refused("limit_exceeded", function() bagi.charts.grid("one more grid", 2, 2) end)
+            bagi.charts.cell("grid1", 1, 1, 3)
+        )",
+                   kRefused, UIChartData::kMaxGrids));
+
+        EXPECT_EQ(GridOf("grid1").cells[0], 3.0f);
+    }
+
+    TEST_F(LuauChartsTest, ASetOfACellAllocatesNothing) {
+        ASSERT_TRUE(_vm.Run("warm", R"(
+            bagi.charts.grid("heat", 8, 8)
+            local n = 0
+            function step()
+                n += 1
+                bagi.charts.cell("heat", n % 8 + 1, n % 3 + 1, n)
+            end
+        )")
+                        .has_value());
+        const auto step = [this] { EXPECT_TRUE(_vm.CallGlobal("step").has_value()); };
+        step();
+        step();
+        _vm.SetGarbageCollection(false);
+        const LuauMemoryStats before = _vm.GetMemoryStats();
+
+        ExpectNoAllocations([&step] {
+            for (int i = 0; i < 16; ++i) {
+                step();
+            }
+        });
+
+        const LuauMemoryStats after = _vm.GetMemoryStats();
+        _vm.SetGarbageCollection(true);
+        EXPECT_EQ(after.allocations, before.allocations);
+        EXPECT_EQ(after.heapBytes, before.heapBytes);
     }
 
     TEST_F(LuauChartsTest, AnAddToAFullSeriesAllocatesNothing) {

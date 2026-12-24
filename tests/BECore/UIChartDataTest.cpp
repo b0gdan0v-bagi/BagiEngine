@@ -19,6 +19,15 @@ namespace BECore::Tests {
             return values;
         }
 
+        /// The cells row by row from the bottom, an unset one as @p unset
+        Vector<float> CellsOf(const UIChartData& data, PoolString name, float unset = -1.0f) {
+            Vector<float> cells;
+            for (const float cell : data.ReadGrid(name).cells) {
+                cells.push_back(std::isnan(cell) ? unset : cell);
+            }
+            return cells;
+        }
+
         void AddRange(UIChartData& data, PoolString name, int first, int last) {
             for (int i = first; i <= last; ++i) {
                 ASSERT_EQ(data.Add(name, i, i), UIChartResult::Ok);
@@ -144,6 +153,120 @@ namespace BECore::Tests {
             AddRange(data, name, 1, kLimit);
             data.Clear();
             AddRange(data, name, 1, kLimit);
+        });
+    }
+
+    TEST(UIChartDataTest, AGridKeepsItsCellsForTheSameSizeAndUnsetsThemForAnother) {
+        UIChartData data;
+        const PoolString name = "a"_intern;
+        ASSERT_EQ(data.MakeGrid(name, 3, 2), UIChartResult::Ok);
+        EXPECT_EQ(data.ReadGrid(name).area, (UIChartArea{0.0, 3.0, 0.0, 2.0}));
+        EXPECT_EQ(CellsOf(data, name), Vector<float>(6, -1.0f));
+        ASSERT_EQ(data.SetCell(name, 2, 1, 7.0), UIChartResult::Ok);
+        ASSERT_EQ(data.SetCell(name, 1, 0, 4.0), UIChartResult::Ok);
+        EXPECT_EQ(CellsOf(data, name), (Vector<float>{-1, 4, -1, -1, -1, 7}));
+
+        const UIChartArea area{-1.0, 1.0, 10.0, 20.0};
+        ASSERT_EQ(data.MakeGrid(name, 3, 2, area), UIChartResult::Ok);
+        EXPECT_EQ(data.ReadGrid(name).area, area);
+        EXPECT_EQ(CellsOf(data, name), (Vector<float>{-1, 4, -1, -1, -1, 7}));
+
+        ASSERT_EQ(data.MakeGrid(name, 2, 3, area), UIChartResult::Ok) << "as many cells, another shape";
+        EXPECT_EQ(data.ReadGrid(name).columns, 2u);
+        EXPECT_EQ(data.ReadGrid(name).rows, 3u);
+        EXPECT_EQ(CellsOf(data, name), Vector<float>(6, -1.0f));
+    }
+
+    TEST(UIChartDataTest, ARefusedGridOrCellStoresNothing) {
+        UIChartData data;
+        const PoolString name = "a"_intern;
+        constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+        constexpr uint32_t kSide = UIChartData::kMaxGridSide;
+        const uint32_t tallest = static_cast<uint32_t>(UIChartData::kMaxGridCells / kSide);
+
+        EXPECT_EQ(data.MakeGrid(name, 0, 1), UIChartResult::OutOfRange);
+        EXPECT_EQ(data.MakeGrid(name, 1, 0), UIChartResult::OutOfRange);
+        EXPECT_EQ(data.MakeGrid(name, kSide + 1, 1), UIChartResult::OutOfRange);
+        EXPECT_EQ(data.MakeGrid(name, 1, kSide + 1), UIChartResult::OutOfRange);
+        EXPECT_EQ(data.MakeGrid(name, kSide, tallest + 1), UIChartResult::OutOfRange);
+        EXPECT_EQ(data.MakeGrid(name, 2, 2, UIChartArea{0.0, kNan, 0.0, 1.0}), UIChartResult::NotFinite);
+        EXPECT_EQ(data.MakeGrid(name, 2, 2, UIChartArea{0.0, 1.0, -2.0 * UIChartData::kMaxMagnitude, 1.0}), UIChartResult::OutOfRange);
+        EXPECT_EQ(data.MakeGrid(name, 2, 2, UIChartArea{1.0, 1.0, 0.0, 1.0}), UIChartResult::EmptyArea);
+        EXPECT_EQ(data.MakeGrid(name, 2, 2, UIChartArea{0.0, 1.0, 1.0, 0.0}), UIChartResult::EmptyArea);
+        EXPECT_EQ(data.SetCell(name, 0, 0, 1.0), UIChartResult::NoGrid);
+        EXPECT_EQ(data.ReadGrid(name).columns, 0u);
+        EXPECT_EQ(data.GetVersion(), 0u);
+
+        ASSERT_EQ(data.MakeGrid(name, kSide, tallest), UIChartResult::Ok);
+        const uint64_t made = data.GetGridVersion(name);
+        EXPECT_EQ(data.SetCell(name, kSide, 0, 1.0), UIChartResult::OutsideGrid);
+        EXPECT_EQ(data.SetCell(name, 0, tallest, 1.0), UIChartResult::OutsideGrid);
+        EXPECT_EQ(data.SetCell(name, 0, 0, kNan), UIChartResult::NotFinite);
+        EXPECT_EQ(data.SetCell(name, 0, 0, 2.0 * UIChartData::kMaxMagnitude), UIChartResult::OutOfRange);
+        EXPECT_EQ(data.GetGridVersion(name), made);
+    }
+
+    TEST(UIChartDataTest, TheGridPastTheBoundIsRefusedUntilAllAreCleared) {
+        UIChartData data;
+        for (size_t i = 0; i < UIChartData::kMaxGrids; ++i) {
+            ASSERT_EQ(data.MakeGrid(PoolString::Intern("grid{}"_format(i)), 1, 1), UIChartResult::Ok);
+        }
+        const PoolString extra = "extra"_intern;
+        EXPECT_EQ(data.MakeGrid(extra, 1, 1), UIChartResult::TooManyGrids);
+        EXPECT_EQ(data.Add(extra, 0.0, 0.0), UIChartResult::Ok) << "grids take no series";
+
+        data.Clear();
+        EXPECT_EQ(data.ReadGrid("grid0"_intern).columns, 0u);
+        EXPECT_EQ(data.MakeGrid(extra, 1, 1), UIChartResult::Ok);
+    }
+
+    TEST(UIChartDataTest, AGridsVersionMovesWithWhatItHoldsOnly) {
+        UIChartData data;
+        const PoolString name = "a"_intern;
+        EXPECT_EQ(data.GetGridVersion(name), 0u);
+        ASSERT_EQ(data.MakeGrid(name, 2, 2), UIChartResult::Ok);
+        uint64_t last = data.GetGridVersion(name);
+        const auto moved = [&] {
+            const uint64_t version = data.GetGridVersion(name);
+            const bool newer = version > last && version == data.GetVersion();
+            last = version;
+            return newer;
+        };
+
+        ASSERT_EQ(data.SetCell(name, 0, 0, 1.0), UIChartResult::Ok);
+        EXPECT_TRUE(moved());
+        ASSERT_EQ(data.SetCell(name, 0, 0, 1.0), UIChartResult::Ok);
+        ASSERT_EQ(data.MakeGrid(name, 2, 2), UIChartResult::Ok);
+        ASSERT_EQ(data.Add(name, 1.0, 1.0), UIChartResult::Ok) << "the series of the same name is another thing";
+        EXPECT_EQ(data.GetGridVersion(name), last);
+        ASSERT_EQ(data.MakeGrid(name, 2, 2, UIChartArea{0.0, 1.0, 0.0, 1.0}), UIChartResult::Ok);
+        EXPECT_TRUE(moved()) << "another area";
+
+        const uint64_t series = data.GetSeriesVersion(name);
+        EXPECT_TRUE(data.Clear(name));
+        EXPECT_TRUE(moved());
+        EXPECT_GT(data.GetSeriesVersion(name), series);
+        EXPECT_EQ(CellsOf(data, name), Vector<float>(4, -1.0f));
+        EXPECT_EQ(data.ReadGrid(name).columns, 2u);
+        EXPECT_TRUE(data.Clear(name)) << "an empty grid is still there";
+        EXPECT_EQ(data.GetGridVersion(name), last);
+    }
+
+    TEST(UIChartDataTest, CellsAreSetAndAGridRefilledWithoutAllocating) {
+        UIChartData data;
+        const PoolString name = "a"_intern;
+        constexpr uint32_t kSide = 16;
+        ASSERT_EQ(data.MakeGrid(name, kSide, kSide), UIChartResult::Ok);
+
+        ExpectNoAllocations([&] {
+            for (uint32_t i = 0; i < kSide * kSide; ++i) {
+                data.SetCell(name, i % kSide, i / kSide, i);
+            }
+            data.Clear(name);
+            data.MakeGrid(name, kSide, kSide / 2);
+            data.Clear();
+            data.MakeGrid(name, kSide, kSide);
+            data.SetCell(name, 0, 0, 1.0);
         });
     }
 

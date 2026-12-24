@@ -115,6 +115,10 @@ namespace BECore {
         int ChartsLimit(lua_State* state);
         /// `bagi.charts.clear(name)`
         int ChartsClear(lua_State* state);
+        /// `bagi.charts.grid(name, columns, rows, x0, x1, y0, y1)`
+        int ChartsGrid(lua_State* state);
+        /// `bagi.charts.cell(name, column, row, value)`
+        int ChartsCell(lua_State* state);
         /// The pooled @p name, interned under the budget when the pool has none; empty when it is too long or the budget is spent
         Optional<PoolString> InternUnderBudget(StringView name);
         /// The metatable, the members and the weak cache of the node values
