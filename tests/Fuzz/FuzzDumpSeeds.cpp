@@ -21,6 +21,13 @@ namespace BECore::Fuzz {
   </children>
 </node></scene></scenes>)";
 
+        /// Components with what they keep outside their fields, below a `<node>` that has children too
+        constexpr StringView kRunStateBody = R"(<scenes active="Main"><scene name="Main"><node name="root">
+  <components><component type="ChangeToRandomColorDebugComponent"/></components>
+  <runState><component type="ChangeToRandomColorDebugComponent"><rng seed="789" counter="18446744073709551615"/></component></runState>
+  <children><node name="Box"/></children>
+</node></scene></scenes>)";
+
         /// The parts of the run: a clock in the middle of a fixed step, variables, open windows and a queue
         constexpr StringView kRunBody = R"(<clock totalTime="12.5" frameCount="750" accumulator="0.005" fixedDeltaTime="0.016666666666666666" timeScale="2"/>
 <uiVars><var name="coins" value="120"/><var name="title" value="Level &lt;1&gt;&#10;"/></uiVars>
@@ -76,6 +83,7 @@ namespace BECore::Fuzz {
         const String good = DumpText(kSceneBody);
         seeds.push_back({kDumpFolder, "dump-scene.xml", TextBytes(good)});
         seeds.push_back({kDumpFolder, "dump-generated.xml", TextBytes(DumpText(kGeneratedBody))});
+        seeds.push_back({kDumpFolder, "dump-run-state.xml", TextBytes(DumpText(kRunStateBody))});
 
         // Refused, each for one stamp: no build has a format, an engine or a content version of zero
         seeds.push_back({kDumpFolder, "other-format.xml", TextBytes(With(good, "<stateDump version=\"1\"", "<stateDump version=\"0\""))});

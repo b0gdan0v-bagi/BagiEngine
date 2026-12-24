@@ -24,8 +24,9 @@ namespace BECore {
             {"physics velocities and solver state", "a load makes the bodies anew from their components"},
             {"script state", "scripts start again, and what `start` spawns is made a second time"},
             {"script globals and bagi.store", "a dump holds nodes, not what a script or the store keeps"},
-            {"random generators", "no generator is saved, so what is drawn after a load differs"},
-            {"component state outside reflected fields", "only reflected fields are kept, so positions of animations and particles start over"},
+            {"component state outside reflected fields",
+             "a component keeps only what it saves beside its reflected fields, so positions of animations and particles start over, and nodes it makes after it is "
+             "attached are made a second time unless it takes them back"},
             {"the app's own state", "nothing asks the app for what it holds outside its nodes"},
             {"held input", "by design: a load releases what is held"},
             {"canvas elements made by code or from a source file", "a dump holds them only as the component's fields do"},
@@ -60,7 +61,7 @@ namespace BECore {
     StateDump CaptureStateDump(StringView app, const SceneManager& scenes) {
         StateDump dump;
         dump.app.assign(app.data(), app.size());
-        AppendSceneDump(dump.body, scenes);
+        AppendSceneDump(dump.body, scenes, dump.unsaved);
         AppendRunDump(dump.body);
         AppendUnsaved(dump.unsaved);
         return dump;

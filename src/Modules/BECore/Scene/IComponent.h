@@ -13,6 +13,9 @@ namespace pugi {
 namespace BECore {
 
     class ComponentProblems;
+    class IDeserializer;
+    class ISerializer;
+    class RunStateNotes;
     class Scene;
     class SceneNode;
 
@@ -93,6 +96,30 @@ namespace BECore {
          * The component's own fields that are defaults are left out before the call; one that holds objects of a factory overrides it.
          */
         virtual void DropNestedDefaults(pugi::xml_node fields) const;
+
+        /**
+         * @brief Writes for a state dump what this component holds at run time outside its reflected fields (`Dump/CLAUDE.md`, "Run state"); nothing by default
+         *
+         * Asked of an attached component. What it holds and cannot write it names in @p notes. The attribute `type` of the object written is the dump's.
+         */
+        virtual void SaveRunState(ISerializer& /*serializer*/, RunStateNotes& /*notes*/) {}
+
+        /**
+         * @brief Reads what SaveRunState() wrote into a detached component of this class that has the dumped fields, which only keeps the values
+         *
+         * The text is untrusted. False, or an error of the reader, refuses the whole dump with the live app untouched, so a component that writes a run state
+         * overrides this one.
+         */
+        virtual bool ReadRunState(IDeserializer& /*deserializer*/) {
+            return false;
+        }
+
+        /**
+         * @brief Takes over on the live component what @p dumped, of the same class, read; once every node of every dumped scene stands, in tree order
+         *
+         * Called only when the dump holds a run state of the component: one that has to learn that there is nothing writes it so.
+         */
+        virtual void ApplyRunState(const IComponent& /*dumped*/) {}
 
         /**
          * @brief Draw this component. Called once per frame while its scene is the active one, in the draw order of Scene::Draw().

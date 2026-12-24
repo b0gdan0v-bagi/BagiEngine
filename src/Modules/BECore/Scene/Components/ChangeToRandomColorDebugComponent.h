@@ -23,6 +23,9 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString _actionFilter;
 
         void OnAttached() override;
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
 
     private:
         void OnAction(const InputEvents::ActionEvent& e);

@@ -11,6 +11,7 @@ A dump is a file of one moment of a running app, for a person or an agent to ret
 | `SceneDump.{h,cpp}` | the `<scenes>` part: capture and the detached read (`SceneDump`) with its apply over the live scenes |
 | `RunDump.{h,cpp}` | the `<clock>`, `<uiVars>` and `<uiWindows>` parts, the same way (`RunDump`) |
 | `AppDump.{h,cpp}` | `CaptureStateDump()` and `LoadStateDump()`: all parts together and the rows of what is not saved |
+| `RngState.{h,cpp}` | `WriteRng()` / `ReadRng()`: a generator in a run state |
 
 Tests: `tests/BECore/StateDumpFileTest.cpp`, `tests/BECore/StateDumpSceneTest.{h,cpp}`, `tests/BECore/StateDumpStateTest.cpp`, `tests/BECore/StateDumpControlTest.{h,cpp}`; fuzz target `StateDump` (`tests/Fuzz/CLAUDE.md`).
 
@@ -43,15 +44,24 @@ Nothing: the file may be edited or damaged. The size is checked before the file 
 
 ## Scenes
 
-Every loaded scene from its root node down, generated nodes included and those pending removal left out: each node in the form of a scene file, with every component field (the ones a file does not keep too) and, as `run-*` attributes, what no file holds (generated, visible, draw key, editor flags).
+Every loaded scene from its root node down, generated nodes included and those pending removal left out: each node in the form of a scene file, with every component field (the ones a file does not keep too) and, as `run-*` attributes, what no file holds (generated, visible, draw key, editor flags). What a component holds outside its fields is its run state.
 
-**A load** reads every part first, every node detached, and refuses the whole dump, the live app untouched, on any reader error (an attribute or element nothing reads is one; a value outside a field's `range` is not, since a live app may hold it), an unknown type or a scene that is not loaded. A bare `IComponent` is not an unknown type: it is what a content load makes of one, so it is in the dumps of a running app. Then it is a restart of the run (`Edit/CLAUDE.md`, "Play session"):
+**A load** reads every part first, every node detached, and refuses the whole dump, the live app untouched, on any reader error (an attribute or element nothing reads is one; a value outside a field's `range` or a missing `required` field is not, since a live app may hold it), an unknown type or a scene that is not loaded. A bare `IComponent` is not an unknown type: it is what a content load makes of one, so it is in the dumps of a running app. Then it is a restart of the run (`Edit/CLAUDE.md`, "Play session"):
 
 - The top-level nodes of the dumped scenes go and the authored ones come from the dump, so components are attached and make their own nodes as at a start.
 - A generated node is **matched**, among the children of one parent, by name, class and ordinal: the node a component has just made takes the dumped values in place, so the pointer its maker holds stays good. One with no match is removed, a dumped one with no match is inserted, and siblings end in the order of the dump.
 - On a matched node a component is written only where its text differs, field by field, with `OnPropertyWritten`; components are added and removed until the node has the dumped ones.
 
-**What does not come back:** runtime ids (a load gives new ones), the own fields of a `Scene`, state held outside reflected fields and the run values above, pointers into the removed objects, and canvas elements that code made or a `source` file holds. A field whose `load` of an empty value keeps what is there (an `Optional`) is not cleared on a matched node. A loaded scene the dump does not have is left as it is.
+**What does not come back:** runtime ids (a load gives new ones), the own fields of a `Scene`, state outside reflected fields that its component has no run state for, pointers into the removed objects, and canvas elements that code made or a `source` file holds. A node a C++ component makes after it is attached (in an update, in a handler) is made a second time unless its run state takes it back: the live component has made none when it is matched, so the dumped one is inserted. A field whose `load` of an empty value keeps what is there (an `Optional`) is not cleared on a matched node. A loaded scene the dump does not have is left as it is.
+
+## Run state
+
+A component writes it in `SaveRunState()`; the file has it as `<runState><component type=".."/></runState>` under the `<node>`, so the `<components>` elements stay the content form. The contract of the three virtuals is in `Scene/IComponent.h`.
+
+- **Written after every node**, so what a component does while it writes shows in no element of another.
+- **Read on the detached component** (`ReadRunState()`), strictly as a node is, before the live app changes: a run state of a component the node does not have, two of one type, or one the component does not take whole refuses the dump.
+- **Applied on the live one** (`ApplyRunState()`) once every node of every dumped scene stands, so it finds the nodes it made among those of the dump and can take them back.
+- What a component cannot write it names in `RunStateNotes`: a row of `<unsaved>` with the scene, the node path and the type.
 
 ## Clock, variables and windows
 

@@ -10,8 +10,11 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/Components/ChangeToRandomColorDebugComponent.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/RunStateNotes.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeInstance.h>
@@ -21,6 +24,8 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <EASTL/algorithm.h>
+#include <Events/InputEvents.h>
+#include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Fuzz/FuzzSeeds.h>
 #include <Fuzz/FuzzTargets.h>
@@ -39,6 +44,41 @@ namespace BECore::Tests {
         if (!removes.Empty()) {
             SceneNode& root = Require(GetNode().TryGetScene()).GetRootNode();
             root.RemoveChild(FindNodeBelow(root, removes.CStr()));
+        }
+    }
+
+    void DumpSpawnerTestComponent::OnAttached() {
+        SubscribeInScene<SceneEvents::SceneUpdateEvent, &DumpSpawnerTestComponent::OnUpdate>(this);
+    }
+
+    void DumpSpawnerTestComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
+        while (static_cast<int32_t>(made.size()) < shots) {
+            made.push_back(GetNode().AddChild("Shot"_intern));
+        }
+    }
+
+    void DumpSpawnerTestComponent::SaveRunState(ISerializer& serializer, RunStateNotes& notes) {
+        serializer.WriteAttribute("made", static_cast<int32_t>(made.size()));
+        serializer.WriteAttribute("charges", charges);
+        if (holdsAHandle) {
+            notes.CannotSave("the handle", "it names something of this run");
+        }
+    }
+
+    bool DumpSpawnerTestComponent::ReadRunState(IDeserializer& deserializer) {
+        const bool hasShots = deserializer.ReadAttribute("made", _dumpedShots);
+        const bool hasCharges = deserializer.ReadAttribute("charges", charges);
+        return hasShots && hasCharges && _dumpedShots >= 0;
+    }
+
+    void DumpSpawnerTestComponent::ApplyRunState(const IComponent& dumped) {
+        const DumpSpawnerTestComponent& kept = static_cast<const DumpSpawnerTestComponent&>(dumped);
+        charges = kept.charges;
+        made.clear();
+        for (const IntrusivePtr<SceneNode>& child : GetNode().GetChildren()) {
+            if (static_cast<int32_t>(made.size()) < kept._dumpedShots && child->GetName() == "Shot"_intern) {
+                made.push_back(child);
+            }
         }
     }
 
@@ -144,6 +184,17 @@ namespace BECore::Tests {
 
         float X(const char* name, PoolString scene = "Main"_intern) {
             return Transform(name, scene).GetPosition2D().x;
+        }
+
+        DumpSpawnerTestComponent& AddSpawner(const char* name, int32_t shots) {
+            const IntrusivePtr<DumpSpawnerTestComponent> spawner = New<DumpSpawnerTestComponent>();
+            spawner->shots = shots;
+            Node(name).AddComponent(spawner);
+            return *spawner;
+        }
+
+        DumpSpawnerTestComponent& Spawner(const char* name) {
+            return Require(Node(name).GetComponent<DumpSpawnerTestComponent>());
         }
 
         PlaySession _session;
@@ -318,6 +369,92 @@ namespace BECore::Tests {
         Load(dumped);
 
         EXPECT_FLOAT_EQ(Maker().share, 2.0f);
+    }
+
+    TEST_F(StateDumpSceneTest, WhatAComponentKeepsOutsideItsFieldsComesBackAndWhatItCannotKeepIsARow) {
+        DumpSpawnerTestComponent& spawner = AddSpawner("B2", 0);
+        spawner.charges = 3;
+        spawner.holdsAHandle = true;
+        const StateDump captured = CaptureStateDump("TestApp", *_manager);
+        const String dumped = Dump();
+
+        spawner.charges = 9;
+        Load(dumped);
+
+        EXPECT_EQ(Spawner("B2").charges, 3);
+        const auto row =
+            eastl::find_if(captured.unsaved.begin(), captured.unsaved.end(), [](const StateDumpUnsaved& unsaved) { return unsaved.what == "the handle (DumpSpawnerTestComponent on 'Main/B/B2')"; });
+        ASSERT_NE(row, captured.unsaved.end());
+        EXPECT_EQ(row->why, String("it names something of this run"));
+    }
+
+    TEST_F(StateDumpSceneTest, TheNodesAComponentTakesBackAreNotMadeASecondTime) {
+        AddSpawner("B2", 2);
+        _manager->UpdateAll();
+        ASSERT_EQ(Node("B2").GetChildren().size(), 2u);
+        const String dumped = Dump();
+
+        for (int32_t load = 0; load < 2; ++load) {
+            Load(dumped);
+            _manager->UpdateAll();
+            _manager->UpdateAll();
+
+            EXPECT_EQ(Node("B2").GetChildren().size(), 2u);
+            ASSERT_EQ(Spawner("B2").made.size(), 2u);
+            EXPECT_EQ(Spawner("B2").made[0].Get(), Node("B2").GetChildren().front().Get());
+            EXPECT_EQ(Dump(), dumped);
+        }
+    }
+
+    TEST_F(StateDumpSceneTest, ARunStateThatCannotBeTakenRefusesTheDumpAndChangesNothing) {
+        AddSpawner("B2", 0).charges = 3;
+        const String dumped = Dump();
+        Spawner("B2").charges = 9;
+        const IntrusivePtr<SceneNode> kept(&Node("B2"));
+        const RestoreListener listener;
+
+        const auto refused = [&](const String& from, const String& to, StringView said) {
+            const auto loaded = TryLoad(Replaced(dumped, from, to));
+            ASSERT_FALSE(loaded.has_value()) << "expected: " << said.data();
+            EXPECT_EQ(loaded.error().kind, StateDumpErrorKind::Invalid);
+            EXPECT_NE(loaded.error().detail.find(said.data(), 0, said.size()), String::npos) << loaded.error().detail.c_str();
+        };
+        const String state = "<component type=\"DumpSpawnerTestComponent\" made=";
+        refused("charges=\"3\"", "charges=\"three\"", "cannot be read");
+        refused("charges=\"3\"", "charges=\"3\" extra=\"1\"", "extra");
+        refused("charges=\"3\"", "", "not one the component takes");
+        refused(state, "<component type=\"NoSuchComponent\" made=", "which it does not have");
+        refused(state, "<component type=\"TransformComponent\" made=", "which it does not have");
+        refused(state, "<other/>" + state, "something but <component>");
+        refused(state, "<component type=\"DumpSpawnerTestComponent\" made=\"0\" charges=\"1\"/>" + state, "two run states");
+        refused("<runState>", "<runState at=\"1\">", "has an attribute");
+        refused("<runState>", "<runState/><runState>", "more than one <runState>");
+        // A component with no run state of its own takes none
+        refused("<node name=\"B1\" />", "<node name=\"B1\"><components><component type=\"RectComponent\"/></components><runState><component type=\"RectComponent\"/></runState></node>",
+                "not one the component takes");
+
+        EXPECT_EQ(listener.restores, 0);
+        EXPECT_EQ(kept.Get(), &Node("B2"));
+        EXPECT_EQ(Spawner("B2").charges, 9);
+    }
+
+    TEST_F(StateDumpSceneTest, AGeneratorDrawsAfterALoadWhatItDrewAfterTheDump) {
+        Node("A").AddComponent(New<QuadRendererComponent>());
+        Node("A").AddComponent(New<ChangeToRandomColorDebugComponent>());
+        const auto paint = [&] {
+            InputEvents::ActionEvent::Emit("Paint"_intern);
+            const Color color = Require(Node("A").GetComponent<QuadRendererComponent>())._color;
+            return Format("{} {} {}", color.r, color.g, color.b);
+        };
+        const String first = paint();
+        const String dumped = Dump();
+        const String next = paint();
+        ASSERT_NE(next, first);
+        (void)paint();
+
+        Load(dumped);
+
+        EXPECT_EQ(paint(), next);
     }
 
     TEST_F(StateDumpSceneTest, ANodeThatCannotBeMadeIsNamedByTheLoad) {

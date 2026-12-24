@@ -7,6 +7,10 @@
 #include <BECore/Types/Types.h>
 #include <cstdint>
 
+namespace BECore::SceneEvents {
+    struct SceneUpdateEvent;
+}  // namespace BECore::SceneEvents
+
 namespace BECore::Tests {
 
     /// Makes @c count children of its node in OnAttached and keeps pointers to them; each has a transform and a maker that makes nothing
@@ -34,6 +38,32 @@ namespace BECore::Tests {
         void OnPropertyWritten(StringView field) override {
             written.emplace_back(field.data(), field.size());
         }
+    };
+
+    /// Makes @c shots children of its node in its updates and takes them back after a load, which it can by keeping in a run state how many there are
+    class DumpSpawnerTestComponent : public IComponent {
+        BE_CLASS(DumpSpawnerTestComponent)
+    public:
+        DumpSpawnerTestComponent() = default;
+        ~DumpSpawnerTestComponent() override = default;
+
+        BE_REFLECT_FIELD int32_t shots = 0;
+
+        Vector<IntrusivePtr<SceneNode>> made;
+        /// Held outside reflected fields
+        int32_t charges = 0;
+        /// Says in its run state that it holds something no dump can
+        bool holdsAHandle = false;
+
+        void OnAttached() override;
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
+
+    private:
+        void OnUpdate(const SceneEvents::SceneUpdateEvent& event);
+
+        int32_t _dumpedShots = 0;
     };
 
 }  // namespace BECore::Tests

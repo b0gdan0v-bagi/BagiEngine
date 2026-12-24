@@ -176,7 +176,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(dumped.IsOk()) << dumped.ErrorMessage().c_str();
         EXPECT_EQ(StringOf(dumped.Result(), "app"), "FakeControllable");
         EXPECT_EQ(StringOf(dumped.Result(), "path"), first);
-        EXPECT_NE(RawOf(dumped.Result(), "unsaved").find("\"what\":\"random generators\""), String::npos) << dumped.Text().data();
+        EXPECT_NE(RawOf(dumped.Result(), "unsaved").find("\"what\":\"held input\""), String::npos) << dumped.Text().data();
         const int32_t updatesAtFirst = Updates();
         ASSERT_NO_FATAL_FAILURE(Step(kFrames));
         ASSERT_TRUE(Call("state_dump", PathParams(second)).IsOk());
