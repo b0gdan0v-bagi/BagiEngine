@@ -12,6 +12,7 @@
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/Input/InputActions.h>
 #include <BECore/Logger/LoggerManager.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Tests/TestList.h>
 #include <BECore/Widgets/WidgetList.h>
@@ -55,6 +56,7 @@ namespace BECore {
         const CookableConfig<WidgetList> kPlayWidgetsConfig{"PlayWidgetsConfig"};
         const CookableConfig<AudioSettings> kAudioConfig{"AudioConfig"};
         const CookableConfig<InputActions> kInputActionsConfig{"InputActions"};
+        const CookableConfig<RenderQualitySettings> kRenderQualityConfig{"RenderQualityConfig"};
         const CookableConfigWith kTextureLibrary{ContentCooker{kTextureLibraryStem, kTextureLibraryRootType, &CookTextureLibrary, &DescribeTextureLibrary, false}};
 
         // `WidgetsConfig` has no registrar: the editor widgets start their runtime in `Initialize` (ImGui's style, the user's preferences folder,

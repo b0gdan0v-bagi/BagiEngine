@@ -108,6 +108,7 @@ ENGINE_CONFIG_BINDINGS = {
     "PlayWidgetsConfig": Binding("WidgetList"),
     "SDLWindowConfig": Binding("SDLWindowConfig", "window"),
     "AudioConfig": Binding("AudioSettings"),
+    "RenderQualityConfig": Binding("RenderQualitySettings"),
 }
 ENGINE_CONFIG_BY_HAND = {"ParticlePresets", "TextConfig", "UIConfig"}  # read by hand: no reflected type named like the file, so no XSD
 EDITOR_WIDGETS_CONFIG = "WidgetsConfig"  # the widgets of the Editor run mode

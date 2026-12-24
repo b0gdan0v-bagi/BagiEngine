@@ -26,6 +26,7 @@ ls config assets tools/demo/config tools/demo/assets
 | `TextureLibrary.xml` | the sprite library: which rectangle of which picture a sprite id is | [Your first scene](first-scene.md) |
 | `ApplicationConfig.xml` | the application: the run mode, the renderer, the window file | [Config and reflection](config-and-reflection.md) |
 | `SDLWindowConfig.xml`, `AudioConfig.xml`, `UIConfig.xml`, `TextConfig.xml`, `LoggerConfig.xml` | the window, the volumes, the UI scale and touch size, the fonts, the log sinks | [Config and reflection](config-and-reflection.md) |
+| `RenderQualityConfig.xml` | the quality levels of the 3D picture and the level each platform starts with | [Config and reflection](config-and-reflection.md) |
 | `docs/guide/examples/ui-screen/assets/ui/settings.ui.html` and `settings.css` | a screen: its tree in HTML and its style sheet | [A UI screen](ui-screen.md) |
 | `docs/guide/examples/ui-screen/config/UIStrings.xml` and `UIThemes.xml` | the words per language and the colours per theme; the engine ships neither, an app has its own | [A UI screen](ui-screen.md) |
 | `config/panels/` | the editor's own panels | [The editor](editor.md) |

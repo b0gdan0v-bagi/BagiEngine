@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- The quality levels of the 3D picture (BECore/Renderer/Render3D/RenderQuality.h): what each level draws at most of what a scene asks for,
+     and the level each platform starts with. An app's own RenderQualityConfig.xml replaces this file whole; it is read at start.
+     A level only lowers. An attribute left out limits nothing; shadowDistance and shadowResolution of 0 are no limit too. -->
+<root desktop="High" android="Medium" ios="Medium" web="Medium">
+  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" />
+  <medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" />
+  <high />
+</root>
