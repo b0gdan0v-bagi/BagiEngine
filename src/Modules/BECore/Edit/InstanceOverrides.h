@@ -79,6 +79,8 @@ namespace BECore {
     private:
         friend class InstanceOverrides;
 
+        bool _removalApart = false;  // ComponentRemoved of a class that allows several: MakeEditKey() is of its removal record
+
         // Where a revert acts, good while the list that holds the item is: places in the live lists, objects of the prefab
         UIElementPath _indices;                        // into `elements` of the canvas, down to the element with the field or with the list
         size_t _at = 0;                                // the place in the live list: of what was added, or where what was removed goes back

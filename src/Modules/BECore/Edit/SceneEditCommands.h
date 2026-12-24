@@ -57,6 +57,23 @@ namespace BECore {
         ComponentSnapshot _snapshot;
     };
 
+    /// A component that has another place among those of its node
+    class SceneComponentMoveCommand : public SceneEditCommand {
+    public:
+        /// Of @p component, which has moved already; @p before is the place it had among all components of its node
+        SceneComponentMoveCommand(const IComponent& component, size_t before);
+
+        [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
+
+        [[nodiscard]] bool HasNoChange() const override {
+            return _before == _after.index;
+        }
+
+    private:
+        ComponentAddress _after;
+        size_t _before;
+    };
+
     class SceneNodeMoveCommand : public SceneEditCommand {
     public:
         SceneNodeMoveCommand(uint64_t node, const NodePlace& before, const NodePlace& after) : _node(node), _before(before), _after(after) {}

@@ -211,9 +211,13 @@ namespace BECore {
         if (it == _components.end()) {
             return false;
         }
+        const size_t place = eastl::min(index, _components.size() - 1);
+        if (place == static_cast<size_t>(it - _components.begin())) {
+            return true;  // ordering the updates anew would move the node's ahead of the others
+        }
         const IntrusivePtr<IComponent> moved = *it;
         _components.erase(it);
-        _components.insert(_components.begin() + static_cast<ptrdiff_t>(eastl::min(index, _components.size())), moved);
+        _components.insert(_components.begin() + static_cast<ptrdiff_t>(place), moved);
         RefreshGeometry();
         if (_scene) {
             _scene->ComponentsChanged(*moved, {});

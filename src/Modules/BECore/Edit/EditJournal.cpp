@@ -35,6 +35,12 @@ namespace BECore {
         return key;
     }
 
+    EditKey EditKey::OfComponentRemoved(uint64_t node, StringView type, uint32_t ordinal) {
+        EditKey key = OfComponent(node, type, ordinal);
+        key.kind = EditKeyKind::ComponentRemoved;
+        return key;
+    }
+
     bool EditKey::operator==(const EditKey& other) const {
         return kind == other.kind && node == other.node && child == other.child && name == other.name && componentOrdinal == other.componentOrdinal && componentType == other.componentType &&
                part == other.part && field == other.field && elements == other.elements;
@@ -55,9 +61,51 @@ namespace BECore {
         return seed;
     }
 
+    void EditJournal::Renumber(uint64_t node, StringView type, FunctionRef<Optional<uint32_t>(uint32_t)> renumber, Vector<EditKey>& taken, Vector<EditKey>& added) {
+        Vector<EditKey> old;
+        Vector<EditKey> renumbered;
+        for (const EditKey& key : _keys) {
+            if (key.node != node || key.componentType != type || key.kind == EditKeyKind::ComponentRemoved) {
+                continue;
+            }
+            const Optional<uint32_t> ordinal = renumber(key.componentOrdinal);
+            if (ordinal == key.componentOrdinal) {
+                continue;
+            }
+            old.push_back(key);
+            if (ordinal) {
+                renumbered.push_back(key);
+                renumbered.back().componentOrdinal = *ordinal;
+            }
+        }
+        // All out before any goes in: two that swap their places would meet
+        for (const EditKey& key : old) {
+            _keys.erase(key);
+        }
+        for (EditKey& key : renumbered) {
+            if (_keys.insert(key).second && eastl::find(old.begin(), old.end(), key) == old.end()) {
+                added.push_back(eastl::move(key));
+            }
+        }
+        for (EditKey& key : old) {
+            if (!Has(key)) {
+                taken.push_back(eastl::move(key));
+            }
+        }
+        _version += taken.empty() && added.empty() ? 0u : 1u;
+    }
+
+    uint32_t EditJournal::RemovalOrdinal(uint64_t node, StringView type, uint32_t ordinal) const {
+        uint32_t place = 0;
+        while (Has(EditKey::OfComponentRemoved(node, type, place)) || ordinal-- != 0) {
+            ++place;
+        }
+        return place;
+    }
+
     bool EditJournalCommand::Absorb(IEditCommand& newer) {
         auto* const other = dynamic_cast<EditJournalCommand*>(&newer);
-        if (other == nullptr) {
+        if (other == nullptr || !_taken.empty() || !other->_taken.empty()) {
             return false;
         }
         _added.insert(_added.end(), eastl::make_move_iterator(other->_added.begin()), eastl::make_move_iterator(other->_added.end()));
@@ -66,14 +114,14 @@ namespace BECore {
     }
 
     void EditJournalCommand::Apply(EditJournal& journal, EditSide side) const {
-        for (const EditKey& key : _added) {
-            if (side == EditSide::Before) {
-                journal.Forget(key);
-            } else {
-                journal.Add(key);
-            }
+        const bool forward = side == EditSide::After;
+        for (const EditKey& key : forward ? _taken : _added) {
+            journal.Forget(key);
         }
-        if (side == EditSide::After) {
+        for (const EditKey& key : forward ? _added : _taken) {
+            journal.Add(key);
+        }
+        if (forward) {
             for (const EditKey& key : _forgotten) {
                 journal.Forget(key);
             }

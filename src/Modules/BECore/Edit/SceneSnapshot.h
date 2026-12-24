@@ -88,7 +88,7 @@ namespace BECore {
         /**
          * @brief Makes the component again through the loader and puts it on its node in @p scene, at its index (clamped)
          *
-         * @return The component; null, with nothing changed, when the node is not in the scene or holds the type already, or the XML cannot be read
+         * @return The component; null, with nothing changed, when the node is not in the scene or already holds one of a type that allows only one, or the XML cannot be read
          */
         [[nodiscard]] IComponent* Restore(Scene& scene) const;
 

@@ -199,8 +199,12 @@ namespace BECore {
 
     EditKey InstanceOverride::MakeEditKey() const {
         switch (kind) {
-            case InstanceOverrideKind::ComponentAdded:
             case InstanceOverrideKind::ComponentRemoved:
+                if (_removalApart) {
+                    return EditKey::OfComponentRemoved(node, componentType, componentOrdinal);
+                }
+                return EditKey::OfComponent(node, componentType, componentOrdinal);
+            case InstanceOverrideKind::ComponentAdded:
             case InstanceOverrideKind::WholeComponent:
                 return EditKey::OfComponent(node, componentType, componentOrdinal);
             case InstanceOverrideKind::ElementAdded:
@@ -395,6 +399,7 @@ namespace BECore {
                 item.label = Labelled(path, "{} removed"_format(item.componentType));
                 item._at = PlaceBack(pairs.liveOf, j, [&live](size_t at) { return live[at].at; });
                 item._prefabComponent = &removed;
+                item._removalApart = removed.AllowsSeveral();
                 if (item.componentOrdinal > 0) {
                     item.refusal = kSecondOfType;
                 } else if (CountOfKey(live, base[j].key) > 0) {

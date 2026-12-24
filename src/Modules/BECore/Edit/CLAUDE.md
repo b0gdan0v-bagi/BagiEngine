@@ -34,6 +34,7 @@ A field edit is a state diff, so one mechanism serves whatever writes an object:
 - A Play ends an open group as `EndGroup`; a `Bind` to another scene and `DropSteps` drop it and mark the scene changed outside.
 - **A control client's writes** are one step each, never merged; a generated node, or one below it, is written with no step and no mark.
 - **A reference** (`Scene/CLAUDE.md`, "Object references") is made inside a field edit: `MakeReference` gives the node ids its text needs and `CommitEdit` puts them into the field's step, so one undo takes back both.
+- **Components of a class that allows several** (`IComponent::AllowsSeveral()`) are added beside the others, and each is removed (`RemoveComponent` by the component) and moved (`MoveComponent`) alone.
 - **A list element** insert or removal is one step. In a canvas's element tree the step holds saved data and brings back a new object; any other list is a change of the field that holds it.
 - **Unsaved** (`IsDirty`): away from the saved point, a group holding a command, or `MarkChangedOutside` since the last `MarkSaved` (a write that is no step).
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, hence `CollectUnsavedRects`.
@@ -50,7 +51,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 
 ## The edit journal
 
-`SceneEditHistory::GetJournal()` keys every field and structure change that went through the history. A write that is no step (a draw, a component's `Update`, a Play) is not in it: that is what tells an edit from a value the app wrote. It is fed at the commit points, not scanned from `GetSteps()`, which lose steps at the cap and at a swap. The element lists of a canvas are keyed by the component, since an element is renamed after it is added and a name key would miss it. A step's undo takes out the keys it was the first to add, redo puts them back. A revert journals nothing and `ForgetEdit`s its key, which its undo does not bring back: that value may be code's. `Bind` to another scene and `Clear` empty it, `DropSteps` keeps it; a trial has its own.
+`SceneEditHistory::GetJournal()` keys every field and structure change that went through the history. A write that is no step (a draw, a component's `Update`, a Play) is not in it: that is what tells an edit from a value the app wrote. It is fed at the commit points, not scanned from `GetSteps()`, which lose steps at the cap and at a swap. The element lists of a canvas are keyed by the component, since an element is renamed after it is added and a name key would miss it. A step's undo takes out the keys it was the first to add, redo puts them back. A key names a component by its class and its place among those of the class, so an insert, a removal or a move renumbers the keys of the others, under a `JournalPause` too. The removal of one of a class that allows several is a record apart (`EditKeyKind::ComponentRemoved`) that counts the removals before it, so it still names the component of the node file. A revert journals nothing and `ForgetEdit`s its key, which its undo does not bring back: that value may be code's. `Bind` to another scene and `Clear` empty it, `DropSteps` keeps it; a trial has its own.
 
 ## A changed node file
 
@@ -71,7 +72,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 - **Base and prefab.** A node is read against the file of the outermost instance at or above it, expanded without overrides from the images: what a file overrides in an instance it nests is no item, what the scene writes there is. A child pairs with the prefab's by the n-th of a name, its class and its node file; an unpaired one is added, an added instance being a base of its own.
 - **A whole component** is one item where a canvas's element lists cannot be read item by item (reordered, or names that do not tell items apart).
 - **Revert** is one step of the scene history. Drawn values give way to authored ones first, so an undo brings back no drawn value.
-- **Refused** (`InstanceOverride::refusal`): a second component of one type, which the history cannot address; an own field of a node but name and layer; what was removed while something added holds its type or name, until that is reverted.
+- **Refused** (`InstanceOverride::refusal`): a second component of one type; an own field of a node but name and layer; what was removed while something added holds its type or name, until that is reverted.
 - **Apply to prefab** (`ApplyToPrefab`) writes what a person edited into the node file; **its undo** (`UndoApplyToPrefab`) is a record, no scene step. What each takes, skips and refuses: `.claude/rules/edit-prefab-apply.md`.
 
 ## Play session
