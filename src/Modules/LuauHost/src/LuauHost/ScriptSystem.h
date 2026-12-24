@@ -234,7 +234,7 @@ namespace BECore {
         /// Ends the handles of the components: a held component holds its instance, which holds this
         void ReleaseHandles();
 
-        std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type) override;
+        std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type, Optional<StringView> script) override;
         std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) override;
         std::expected<void, ScriptError> Listen(uint32_t instance, StringView name, LuauRef handler) override;
         std::expected<void, ScriptError> Emit(uint32_t instance, StringView name, LuauArguments arguments) override;
@@ -248,8 +248,8 @@ namespace BECore {
         uint64_t HandOut(SceneNode& node) override;
         void HandOutById(uint32_t instance, uint64_t node) override;
         SceneNode* ResolveNode(uint64_t node) override;
-        std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) override;
-        std::expected<int, ScriptError> CallScript(uint64_t node, StringView method, LuauArguments arguments) override;
+        std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type, Optional<StringView> script) override;
+        std::expected<int, ScriptError> CallScript(uint64_t node, Optional<StringView> script, StringView method, LuauArguments arguments) override;
         std::expected<Optional<ScriptHandle>, ScriptError> ElementOf(SceneNode& node, StringView name) override;
         std::expected<Optional<ScriptHandle>, ScriptError> ElementComponent(ScriptHandle element, StringView type) override;
         std::expected<void, ScriptError> RemoveNode(uint64_t node) override;
@@ -311,6 +311,8 @@ namespace BECore {
         uint64_t _warnedFrame = 0;
         /// The names of the last node path, kept so that `find` allocates nothing
         String _segment;
+        /// The script components CallScript() goes through, one run above another for calls inside calls; kept so that a call allocates nothing
+        Vector<IntrusivePtr<ScriptComponent>> _called;
     };
 
     /// While one lives, the runtime is starting scripts for a load of a state dump: many start in one frame, so neither budget of a frame counts them

@@ -51,8 +51,13 @@ namespace BECore {
     /// What answers the methods an instance has besides its class's own, `component`, `find`, `on`, `listen` and `emit`; an instance is named by the number it was made with
     class ILuauInstanceHost {
     public:
-        /// The component @p type of the node of @p instance, or of the node at @p path of its scene when a path is given; empty for none
-        [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type) = 0;
+        /**
+         * @brief The component @p type of the node of @p instance, or of the node at @p path of its scene when a path is given; empty for none
+         *
+         * @p script picks one of the ScriptComponents of the node by its file, `bad_arguments` with another type. Without it the script component is
+         * that of @p instance when no path is given, else the first.
+         */
+        [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t instance, Optional<StringView> path, StringView type, Optional<StringView> script) = 0;
 
         /// Calls @p handler on each event @p event, a global one or the member @p event of @p object, while @p instance lives
         [[nodiscard]] virtual std::expected<void, ScriptError> Subscribe(uint32_t instance, Optional<ScriptHandle> object, StringView event, LuauRef handler) = 0;

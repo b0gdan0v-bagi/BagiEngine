@@ -295,7 +295,7 @@ namespace BECore {
         }
     }
 
-    std::expected<int, ScriptError> ScriptComponent::CallFromScript(StringView method, LuauArguments arguments) {
+    std::expected<Optional<int>, ScriptError> ScriptComponent::CallFromScript(StringView method, LuauArguments arguments) {
         const auto refused = [](ScriptStatus code, String reason) { return std::unexpected(ScriptError{code, std::move(reason)}); };
         if (_script.empty()) {
             return refused(ScriptStatus::not_found, String("its ScriptComponent names no script"));
@@ -322,13 +322,13 @@ namespace BECore {
             return refused(ScriptStatus::script_error, has.error());
         }
         if (!*has) {
-            return refused(ScriptStatus::unknown_method, String("the script has no such function"));
+            return Optional<int>{};
         }
         auto returned = instance->CallForAll(method, arguments);
         if (!returned) {
             return refused(ScriptStatus::script_error, std::move(returned.error()));
         }
-        return *returned;
+        return Optional<int>(*returned);
     }
 
     void ScriptComponent::StartIfNeeded() {

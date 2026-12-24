@@ -68,11 +68,12 @@ function bagi.store.clear() end
 ---@field visible boolean
 local ScriptNode = {}
 
----The component of that type of the node, nil when there is none.
+---The component of that type of the node, nil when there is none; with `script`, the ScriptComponent of that file.
 ---@generic T
 ---@param type `T`
+---@param script? string
 ---@return T|nil
-function ScriptNode:component(type) end
+function ScriptNode:component(type, script) end
 
 ---The node at the path below this one, this one for "", nil when there is none.
 ---@param path string
@@ -129,11 +130,18 @@ function ScriptSelf:listen(name, handler) end
 ---@param ... any
 function ScriptSelf:emit(name, ...) end
 
----Calls a function of the script of the node, which starts first if it has not, and gives all its results.
+---Calls a function of the first script of the node that has it, which starts first if it has not, and gives all its results.
 ---@param method string
 ---@param ... any
 ---@return any ...
 function ScriptNode:call(method, ...) end
+
+---The same of the script of the node that runs that file.
+---@param script string
+---@param method string
+---@param ... any
+---@return any ...
+function ScriptNode:callScript(script, method, ...) end
 
 ---The first UI element of that name of the canvas of the node, nil when there is none.
 ---@param name string

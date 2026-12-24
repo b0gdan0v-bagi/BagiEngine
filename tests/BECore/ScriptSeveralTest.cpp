@@ -6,6 +6,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/ScriptSceneFixture.h>
+#include <Common/AllocCheck.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -75,6 +76,26 @@ namespace BECore::Tests {
                 }
                 return scripts;
             }
+
+            /// The file @p name, whose `who` answers the name, with @p members besides
+            void WriteCalled(const char* name, StringView members = {}) {
+                WriteScript(Format("{}.luau", name).c_str(), Format("function S:who() return '{}' end\n{}", name, members));
+            }
+
+            /// `Actor` with the given scripts, none of which runs on its own, so that only a call starts one
+            void LoadResting(StringView scripts, StringView others) {
+                Load(Format("{}{}", others, Actor(scripts)));
+                for (ScriptComponent* const script : ScriptsOf(Node("Actor"))) {
+                    script->SetEnabled(false);
+                }
+            }
+
+            static constexpr StringView kCode = R"(
+local function code(f)
+    local ok, message = pcall(f)
+    return ok and "ok" or (string.match(message, ": ([%a_]+): ") or message)
+end
+)";
 
         private:
             Vector<Path> _engineLayers;
@@ -192,6 +213,114 @@ return S
         TakeNotes();
         Frame();
         EXPECT_EQ(TakeNotes(), "a~ b~ a~ b~ a b a b");
+    }
+
+    TEST_F(ScriptSeveralTest, ACallGoesToTheFirstScriptThatHasTheFunctionAndStartsNoLaterOne) {
+        WriteCalled("walk", "function S:start() self:note('walk+') end");
+        WriteCalled("health", "function S:start() self:note('health+') end\nfunction S:damage(amount) return amount * 2, self:node():call('who') end\nfunction S:fail() error('boom') end");
+        WriteCalled("last", "function S:start() self:note('last+') end\nfunction S:fail() return 'the second' end");
+        WriteScript("caller.luau", Format(R"({}
+function S:update()
+    if self.done then return end
+    self.done = true
+    local actor = self:node('Actor')
+    self:note(actor:call('who'))
+    local doubled, who = actor:call('damage', 4)
+    self:note(doubled .. ' ' .. who)
+    self:note(actor:callScript('{}', 'who'))
+    self:note(code(function() actor:call('fail') end))
+    self:note(code(function() actor:call('nothing') end))
+    self:note(code(function() actor:callScript('{}', 'damage', 1) end))
+    self:note(code(function() actor:callScript('nowhere', 'who') end))
+end)",
+                                          kCode, VirtualPath("health.luau"), VirtualPath("walk.luau")));
+        LoadResting(Format("{}{}{}{}", Component("walk"), Component("health"), Component("last"), Component("health")), ScriptNode("Caller", "caller.luau"));
+
+        Frame();
+        // `damage` starts the second script and no later one; `nothing` asks every one, so it starts the rest
+        EXPECT_EQ(TakeNotes(), "walk+ walk health+ 8 walk health script_error last+ health+ unknown_method unknown_method not_found");
+        EXPECT_EQ(Script("Caller")._error, "");
+    }
+
+    TEST_F(ScriptSeveralTest, ACallPassesOverAFailedScriptAndSaysSoWhenNoOtherHasTheFunction) {
+        WriteCalled("broken", "function S:start() error('boom') end\nfunction S:lost() end");
+        WriteCalled("walk");
+        WriteScript("caller.luau", Format(R"({}
+function S:update()
+    local actor = self:node('Actor')
+    self:note(actor:call('who'))
+    self:note(code(function() actor:call('lost') end))
+    self:note(code(function() actor:callScript('{}', 'who') end))
+end)",
+                                          kCode, VirtualPath("broken.luau")));
+        LoadResting(Format("{}{}", Component("broken"), Component("walk")), ScriptNode("Caller", "caller.luau"));
+
+        Frame();
+        EXPECT_EQ(TakeNotes(), "walk not_callable not_callable");
+        EXPECT_EQ(Script("Caller")._error, "");
+    }
+
+    TEST_F(ScriptSeveralTest, AStartThatSpendsABudgetFailsNoOtherScriptOfTheNode) {
+        WriteCalled("endless", "function S:start() while true do end end");
+        WriteCalled("walk");
+        WriteScript("caller.luau", "function S:update() self:node('Actor'):call('who') end");
+        LoadResting(Format("{}{}", Component("endless"), Component("walk")), ScriptNode("Caller", "caller.luau"));
+
+        Frame();
+        const Vector<ScriptComponent*> scripts = ScriptsOf(Node("Actor"));
+        EXPECT_NE(scripts[0]->_error, "");
+        EXPECT_EQ(scripts[1]->_error, "");
+    }
+
+    TEST_F(ScriptSeveralTest, AComponentCallGivesTheScriptItsOwnTheFirstOrTheOneOfTheFile) {
+        WriteCalled("walk");
+        WriteScript("asker.luau", Format(R"({}
+local function file(script) return script and string.match(script.script, '([%a]+)%.luau$') or 'none' end
+function S:update()
+    local me = self:node()
+    self:note(file(self:component('ScriptComponent')))
+    self:note(file(me:component('ScriptComponent')))
+    self:note(file(self:find('Actor', 'ScriptComponent')))
+    self:note(file(self:component('ScriptComponent', '{}')))
+    self:note(file(me:component('ScriptComponent', '{}')))
+    self:note(file(self:find('Actor', 'ScriptComponent', '{}')))
+    self:note(file(me:component('ScriptComponent', 'nowhere')))
+    self:note(code(function() me:component('TransformComponent', 'nowhere') end))
+    self:note(code(function() self:component('ScriptComponent', 1) end))
+end)",
+                                         kCode, VirtualPath("asker.luau"), VirtualPath("walk.luau"), VirtualPath("asker.luau")));
+        Load(Actor(Format("{}{}", Component("walk"), Component("asker"))));
+
+        Frame();
+        EXPECT_EQ(TakeNotes(), "asker walk walk asker walk asker none bad_arguments bad_arguments");
+    }
+
+    TEST_F(ScriptSeveralTest, ASteadyFrameOfScriptsThatCallEachOtherAllocatesNothing) {
+        WriteCalled("walk");
+        WriteScript("steps.luau", "function S:step(amount) return amount end");
+        WriteScript("caller.luau", Format(R"(
+function S:start() self.walk = '{}' end
+function S:update()
+    local actor = self:node('Actor')
+    actor:call('damage', 1)
+    actor:callScript(self.walk, 'who')
+    self.theirs = actor:component('ScriptComponent', self.walk)
+    self.found = self:find('Actor', 'ScriptComponent', self.walk)
+    self.own = self:component('ScriptComponent')
+end)",
+                                          VirtualPath("walk.luau")));
+        WriteCalled("health", Format("function S:damage(amount) return self:node():callScript('{}', 'step', amount) end", VirtualPath("steps.luau")));
+        LoadResting(Format("{}{}{}", Component("walk"), Component("health"), Component("steps")), ScriptNode("Caller", "caller.luau"));
+        for (int i = 0; i < 4; ++i) {
+            Frame();
+        }
+        ASSERT_EQ(Script("Caller")._error, "");
+
+        ExpectNoAllocations([this] {
+            for (int i = 0; i < 16; ++i) {
+                Frame();
+            }
+        });
     }
 
     TEST_F(ScriptSeveralTest, OfAnyOtherTypeANodeStillKeepsOne) {

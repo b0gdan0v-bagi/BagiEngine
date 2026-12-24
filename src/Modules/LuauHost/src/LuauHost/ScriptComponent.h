@@ -87,12 +87,13 @@ namespace BECore {
         void Hear(ScriptInstance& instance, const LuauRef& function, const ScriptMessage& message);
 
         /**
-         * @brief `node:call` of the script of this node: started first when nothing runs, a disabled one too
+         * @brief `node:call` as this script answers it: started first when nothing runs, a disabled one too
          *
          * Calls its function @p method with @p arguments of the running thread and leaves what it returns on top of it, giving the count.
-         * An error of the method is the caller's and does not stop the script.
+         * An error of the method is the caller's and does not stop the script. Empty when the script has no such function, with no message made: a node
+         * asks its next script then, in a steady frame too.
          */
-        [[nodiscard]] std::expected<int, ScriptError> CallFromScript(StringView method, LuauArguments arguments);
+        [[nodiscard]] std::expected<Optional<int>, ScriptError> CallFromScript(StringView method, LuauArguments arguments);
 
     private:
         struct AppliedField {

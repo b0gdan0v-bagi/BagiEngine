@@ -59,11 +59,14 @@ function Coin:update(dt) self:emit("scored", 5) end
 
 ```lua
 local points, left = self:node("Gold"):call("take", 1)   -- all the results
+self:node("Gold"):callScript("assets/scripts/coin.luau", "take", 1)
 ```
 
-- `node:call` calls a function of the instance of the node's `ScriptComponent`, inherited and built-in ones too. It runs as the target: what it listens to and `self:component` are the target's.
+- `node:call` calls a function of the first script of the node, in node order, that has it, inherited and built-in ones too; `node:callScript` names the script by its file, the first of two. It runs as the target: what it listens to and `self:component` are the target's.
 - A target not started yet is started first (chunk, fields, `start`), so a node just spawned answers; a disabled one answers too. A pending reload is not taken: the call reaches the instance that is there.
-- Each refusal names the method and both sides: `not_found` (no `ScriptComponent` or `script`), `unknown_method`, `not_callable` (the target failed, in a start this call made too; a start asked from a `stop` hook; a target whose class chunk is running), `stale_handle` (the node is removed) and `script_error` (the method raised: the target goes on, and the message has its `path:line: message` with no stack, a long one cut in the middle).
+- With several scripts `node:call` asks them in turn, so those before the one that answers start too. A failed one is passed over, and no other is started after a start tripped a limit, which is sticky. An error of the method ends the call: no later script is tried.
+- Each refusal names the method and both sides: `not_found` (no `ScriptComponent` or `script`, no script of that file), `unknown_method`, `not_callable` (the target failed, in a start this call made too; a start asked from a `stop` hook; a target whose class chunk is running), `stale_handle` (the node is removed) and `script_error` (the method raised: the target goes on, and the message has its `path:line: message` with no stack, a long one cut in the middle).
+- With several and none to answer it is `not_callable` when one of them failed, else `unknown_method`.
 - A call that comes back into a script inside its own `start` reaches it half started. Calls without end run out of stack.
 
 ## UI elements by name
@@ -116,6 +119,7 @@ local c = self:clone("Board/Template", door)   -- a copy of a node of the scene 
 ```
 
 - **`x`, `y`, `z` of a `TransformComponent` are local** to the nearest node above with one; `worldPosition` composes them, `nil` for a node with none.
+- **Which script:** `component("ScriptComponent")` of `self` is the caller's own, of a node value and of `self:find` the node's first. A last argument names one by its file (`self:find(path, type, script)`), `bad_arguments` with another type.
 - **A node value is not an object value.** It is its own userdata that names the node by `SceneNode::GetRuntimeId()`, so no reflected field of `SceneNode` shows: a write by reflection would pass its setters by. `bagi.get`, `bagi.set` and `self:on` given one are `bad_arguments`.
 - **One value per node** while a script holds it (a weak cache), so `==` and table keys work.
 - **A removed node** (by anyone) or one being removed: every member but `exists` and `remove` (which then does nothing) is `stale_handle`, its component objects too, and `self:find`, `self:node` and `self:component` answer `nil` for it.
