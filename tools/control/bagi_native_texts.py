@@ -147,7 +147,7 @@ TEXTS: dict[str, Text] = {
             "fields": "extra: parent, purpose, icon, abstract, creatable, fields, methods",
         },
     ),
-    "describe_type": Text("Describes a type: bases, fields and their ranges.", {"fields": "extra: methods, allEvents, derived, help"}),
+    "describe_type": Text("Describes a type: bases, fields and their ranges.", {"fields": "methods, allEvents, derived, help, example"}),
     "editor_state": Text("Lists the editor's documents and their unsaved changes."),
     "script_list": Text("Lists the Luau script files."),
     "script_read": Text("Reads a Luau script file.", {"path": "assets/...luau"}),

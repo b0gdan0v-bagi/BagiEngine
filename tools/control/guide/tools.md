@@ -309,7 +309,8 @@ Lists the reflected types in tiers: the type names a `scene_add_component` `comp
 Describes one reflected type: `{name, parent?, bases, purpose, icon, abstract, creatable, factoryBase?, derivedCount, allFields}`.
 
 - An `allFields` entry is `{name, type, owner, attributes}`: range, read only, hidden; the fields of the type itself are those whose `owner` is its name. A math value is a `type` of kind `opaque` with its name in `object` and the parts a path reaches in `members` (`size.x`).
-- `fields`: extras to add, any of `methods`, `allEvents`, `derived` (the direct derived types) and `help` (the help text of the fields that have one).
+- `fields`: extras to add, any of `methods`, `allEvents`, `derived` (the direct derived types), `help` (the help text of the fields that have one) and `example`.
+- `example` is a new object of the class with its default values, as `scene_put` and `scene_add_node` take it: a component entry, or for a UI element or UI component class an entry of `elements` or of an element's `components`. A type that is not made from data has none.
 - Errors: `unknown_type`, `invalid_params` (an unknown argument too).
 
 ## editor_state

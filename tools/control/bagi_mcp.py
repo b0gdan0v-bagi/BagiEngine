@@ -1019,7 +1019,8 @@ def describe_type(name: str, fields: list[str] | None = None) -> dict[str, Any]:
     """Describes one reflected type: {name, parent?, bases, purpose, icon, abstract, creatable, factoryBase?, derivedCount, allFields}.
 
     An allFields entry is {name, type, owner, attributes}: range, read only, hidden. fields adds members: methods, allEvents, derived (the direct derived
-    types) and help (the help text of the fields that have one). Errors: unknown_type, invalid_params (an unknown argument too).
+    types), help (the help text of the fields that have one) and example (of a component, UI element or UI component class: a new object with its default
+    values as scene_put and scene_add_node take it). Errors: unknown_type, invalid_params (an unknown argument too).
     """
     return session.call("describe_type", given(name=name, fields=fields))
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/JsonPayload.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
@@ -233,6 +234,8 @@ namespace BECore {
         /// The direct derived types by name, an extra; `derivedCount` is always there
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> derived;
         BE_REFLECT_FIELD uint64_t derivedCount = 0;
+        /// An extra: the entry of a new object as `scene_put` takes it (MakeSceneEntryExample()); absent for a type that has none
+        BE_REFLECT_FIELD Optional<JsonPayload> example;
         BE_REFLECT_FIELD Optional<TextView> factoryBase;
         /// The type's own methods
         BE_REFLECT_FIELD Optional<ArenaVector<TypeSchemaMethod>> methods;
