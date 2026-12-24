@@ -2,6 +2,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
+#include <Widgets/PanelAssets/MenuOpenTracker.h>
 
 namespace BECore::Tests {
 
