@@ -81,14 +81,14 @@ namespace BECore::Tests {
 
     /// DrawIndexed is a draw of any instance count
     CORE_ENUM(GpuCommandKind, uint8_t, BeginPass, EndPass, SetPipeline, SetVertexBuffer, SetIndexBuffer, SetFrameGeometry, SetTexture, SetDepthTexture, SetTargetTexture, SetConstants, SetViewport,
-              SetScissor, DrawIndexed, AddFrameInstances, SetFrameInstances, AddFrameStorage, SetFrameStorage)
+              SetScissor, DrawIndexed, AddFrameInstances, SetFrameInstances, AddFrameStorage, SetFrameStorage, SetInstanceBuffer)
 
     /// One call of AddFrameInstances() or AddFrameStorage(), or of the recording part of IGpuDevice; only the fields of its kind are set
     struct GpuCommand {
         GpuCommandKind kind = GpuCommandKind::BeginPass;
         PassDesc pass;                                       ///< BeginPass
         const IGpuPipeline* pipeline = nullptr;              ///< SetPipeline
-        const IGpuBuffer* buffer = nullptr;                  ///< SetVertexBuffer, SetIndexBuffer
+        const IGpuBuffer* buffer = nullptr;                  ///< SetVertexBuffer, SetIndexBuffer, SetInstanceBuffer
         IndexType indexType = IndexType::Uint32;             ///< SetIndexBuffer
         Vector<std::byte> frameVertices;                     ///< SetFrameGeometry
         Vector<uint32_t> frameIndices;                       ///< SetFrameGeometry
@@ -103,8 +103,8 @@ namespace BECore::Tests {
         uint32_t firstIndex = 0;                             ///< DrawIndexed
         int32_t vertexOffset = 0;                            ///< DrawIndexed
         uint32_t instanceCount = 0;                          ///< DrawIndexed
-        GpuFrameInstances instances;                         ///< AddFrameInstances, SetFrameInstances
-        uint32_t firstInstance = 0;                          ///< SetFrameInstances
+        GpuFrameInstances instances;                         ///< AddFrameInstances, SetFrameInstances; SetInstanceBuffer: the count and the stride
+        uint32_t firstInstance = 0;                          ///< SetFrameInstances, SetInstanceBuffer
         GpuFrameStorage storage;                             ///< AddFrameStorage, SetFrameStorage
     };
 
@@ -126,10 +126,12 @@ namespace BECore::Tests {
         uint32_t firstIndex = 0;
         int32_t vertexOffset = 0;
         uint32_t instanceCount = 0;
-        GpuFrameInstances instances;      ///< the block bound at the draw, empty when none was
-        Vector<std::byte> instanceBytes;  ///< what the draw read of it: instanceCount strides from the first instance, empty without an instance layout
-        GpuFrameStorage storage;          ///< the storage block bound at the draw, empty when none was
-        Vector<std::byte> storageBytes;   ///< the whole block, empty when the pipeline reads no storage
+        GpuFrameInstances instances;                 ///< what was bound at the draw, block or buffer, empty when neither was
+        const IGpuBuffer* instanceBuffer = nullptr;  ///< of SetInstanceBuffer(), null over a frame block
+        uint32_t firstInstance = 0;                  ///< of the bind the draw saw
+        Vector<std::byte> instanceBytes;             ///< what the draw read: instanceCount strides from the first instance, empty without an instance layout
+        GpuFrameStorage storage;                     ///< the storage block bound at the draw, empty when none was
+        Vector<std::byte> storageBytes;              ///< the whole block, empty when the pipeline reads no storage
 
         /// The instance @p index of the draw read back as a @p T (zero past the last)
         template <typename T>
@@ -358,10 +360,34 @@ namespace BECore::Tests {
                 }
             }
             _state.instances = instances;
+            _state.instanceBuffer = {};
             _state.firstInstance = firstInstance;
             GpuCommand command;
             command.kind = GpuCommandKind::SetFrameInstances;
             command.instances = instances;
+            command.firstInstance = firstInstance;
+            commands.push_back(std::move(command));
+        }
+
+        void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) override {
+            if (!RequirePass("SetInstanceBuffer")) {
+                return;
+            }
+            if (dynamic_cast<const RecordedGpuBuffer*>(&buffer) == nullptr) {
+                Fail("SetInstanceBuffer got no vertex buffer of this device");
+                return;
+            }
+            if (GpuValidation valid = ValidateInstanceBuffer(buffer.GetDesc(), stride, firstInstance); !valid) {
+                Fail(valid.error());
+                return;
+            }
+            _state.instances = {buffer.GetDesc().size / stride, stride};
+            _state.instanceBuffer = IntrusivePtr<IGpuBuffer>(&buffer);
+            _state.firstInstance = firstInstance;
+            GpuCommand command;
+            command.kind = GpuCommandKind::SetInstanceBuffer;
+            command.buffer = &buffer;
+            command.instances = _state.instances;
             command.firstInstance = firstInstance;
             commands.push_back(std::move(command));
         }
@@ -526,8 +552,10 @@ namespace BECore::Tests {
             RecordedDraw draw;
             draw.instanceCount = instanceCount;
             draw.instances = _state.instances;
+            draw.instanceBuffer = _state.instanceBuffer.Get();
+            draw.firstInstance = _state.firstInstance;
             if (desc.IsInstanced()) {
-                const Vector<std::byte>& block = _instanceBlocks[_state.instances.index].bytes;
+                const Vector<std::byte>& block = _state.instanceBuffer ? static_cast<const RecordedGpuBuffer*>(_state.instanceBuffer.Get())->GetBytes() : _instanceBlocks[_state.instances.index].bytes;
                 const auto first = block.begin() + size_t{_state.firstInstance} * _state.instances.stride;
                 draw.instanceBytes.assign(first, first + size_t{instanceCount} * _state.instances.stride);
             }
@@ -609,6 +637,7 @@ namespace BECore::Tests {
             Rect viewport;
             Rect scissor;
             GpuFrameInstances instances;
+            IntrusivePtr<IGpuBuffer> instanceBuffer;  // held: a caller may release it before the draw
             uint32_t firstInstance = 0;
             GpuFrameStorage storage;
         };

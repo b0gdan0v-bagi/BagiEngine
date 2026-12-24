@@ -51,6 +51,12 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(SdlGpuInstancingTest, AnInstanceBufferDrawsFromAnyFirstInstanceInAnyFrame) {
+        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
+            GpuPass::ExpectAnInstanceBufferToDrawFromAnyFirstInstanceInAnyFrame(backend, SdlGpuRendererBackend::kMaxFramesInFlight);
+        });
+    }
+
     TEST(SdlGpuInstancingTest, AnInstancedDepthPassShadowsWhatTheSameBlockDraws) {
         ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
             GpuPass::ExpectAnInstancedDepthPassToShadowWhatTheSameBlockDraws(backend, SdlGpuRendererBackend::kMaxFramesInFlight);

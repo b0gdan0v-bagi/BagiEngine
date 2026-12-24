@@ -53,6 +53,10 @@ namespace BECore {
     /// IGpuDevice::SetFrameInstances() starts at an instance the block of @p instanceCount holds
     [[nodiscard]] GpuValidation ValidateFirstInstance(uint32_t firstInstance, uint32_t instanceCount);
 
+    /// IGpuDevice::SetInstanceBuffer(): a vertex buffer, a stride that is a multiple of 4 above 0, and a first instance among the size / stride the
+    /// buffer holds
+    [[nodiscard]] GpuValidation ValidateInstanceBuffer(const BufferDesc& desc, uint32_t stride, uint32_t firstInstance);
+
     /// What a draw of @p instanceCount instances asks of the pipeline and of what is bound: with an instance layout a block of its stride
     /// (@p bound, empty for none) that holds them all from @p firstInstance; without one at most one instance
     [[nodiscard]] GpuValidation ValidateInstancedDraw(const PipelineDesc& desc, const GpuFrameInstances& bound, uint32_t firstInstance, uint32_t instanceCount);

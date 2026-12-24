@@ -493,6 +493,27 @@ namespace BECore {
         _bound.instanceBuffer = range.buffer;
         // GL ES 3.0 has no base instance: the attributes start at the first one
         _bound.instanceOffset = range.offset + firstInstance * instances.stride;
+        _bound.heldInstances = {};
+    }
+
+    void WebGlDevice::SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) {
+        if (!RequirePass("SetInstanceBuffer")) {
+            return;
+        }
+        auto* webGlBuffer = dynamic_cast<WebGlBuffer*>(&buffer);
+        if (webGlBuffer == nullptr || !webGlBuffer->IsOwnedBy(*_objects)) {
+            Report(WebGlFault::Buffer, "SetInstanceBuffer got no vertex buffer of this device");
+            return;
+        }
+        if (const GpuValidation valid = ValidateInstanceBuffer(buffer.GetDesc(), stride, firstInstance); !valid) {
+            Report(WebGlFault::Buffer, valid.error());
+            return;
+        }
+        _bound.instances = {buffer.GetDesc().size / stride, stride};
+        _bound.firstInstance = firstInstance;
+        _bound.instanceBuffer = webGlBuffer->GetGlBuffer();
+        _bound.instanceOffset = firstInstance * stride;
+        _bound.heldInstances = IntrusivePtr<WebGlBuffer>(webGlBuffer);
     }
 
     void WebGlDevice::SetFrameStorage(const GpuFrameStorage& storage) {

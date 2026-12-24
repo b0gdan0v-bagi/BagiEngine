@@ -227,6 +227,16 @@ namespace BECore {
         return {};
     }
 
+    GpuValidation ValidateInstanceBuffer(const BufferDesc& desc, uint32_t stride, uint32_t firstInstance) {
+        if (desc.usage != BufferUsage::Vertex) {
+            return std::unexpected(String("SetInstanceBuffer got a buffer that is not a vertex buffer"));
+        }
+        if (stride == 0 || stride % kFloatBytes != 0) {
+            return std::unexpected(Format("an instance stride of {} bytes is not a multiple of {} above 0", stride, kFloatBytes));
+        }
+        return ValidateFirstInstance(firstInstance, desc.size / stride);
+    }
+
     GpuValidation ValidateInstancedDraw(const PipelineDesc& desc, const GpuFrameInstances& bound, uint32_t firstInstance, uint32_t instanceCount) {
         if (!desc.IsInstanced()) {
             if (instanceCount > 1) {

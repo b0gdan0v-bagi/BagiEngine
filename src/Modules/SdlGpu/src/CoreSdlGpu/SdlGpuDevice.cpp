@@ -400,6 +400,28 @@ namespace BECore {
         _bound.firstInstance = firstInstance;
         _bound.instanceBuffer = range.buffer;
         _bound.instanceOffset = range.offset + firstInstance * instances.stride;
+        _bound.heldInstanceBuffer = {};
+        _bound.staleInstances = true;
+    }
+
+    void SdlGpuDevice::SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) {
+        if (!RequirePass("SetInstanceBuffer")) {
+            return;
+        }
+        const auto* sdlBuffer = dynamic_cast<const SdlGpuBuffer*>(&buffer);
+        if (sdlBuffer == nullptr || !sdlBuffer->IsOwnedBy(*_objects)) {
+            Report(SdlGpuFault::Buffer, "SetInstanceBuffer got no vertex buffer of this device");
+            return;
+        }
+        if (const GpuValidation valid = ValidateInstanceBuffer(buffer.GetDesc(), stride, firstInstance); !valid) {
+            Report(SdlGpuFault::Buffer, valid.error());
+            return;
+        }
+        _bound.instances = {buffer.GetDesc().size / stride, stride};
+        _bound.firstInstance = firstInstance;
+        _bound.instanceBuffer = sdlBuffer->GetSdlBuffer();
+        _bound.instanceOffset = firstInstance * stride;
+        _bound.heldInstanceBuffer = IntrusivePtr<IGpuBuffer>(&buffer);
         _bound.staleInstances = true;
     }
 

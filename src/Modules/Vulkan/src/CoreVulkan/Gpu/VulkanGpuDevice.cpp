@@ -344,6 +344,26 @@ namespace BECore {
         _bound.firstInstance = firstInstance;
     }
 
+    void VulkanGpuDevice::SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) {
+        if (!RequirePass("SetInstanceBuffer")) {
+            return;
+        }
+        const auto* vkBuffer = dynamic_cast<const VulkanGpuBuffer*>(&buffer);
+        if (vkBuffer == nullptr || vkBuffer->GetVkBuffer() == VK_NULL_HANDLE) {
+            Report(VulkanGpuFault::Buffer, "SetInstanceBuffer got no vertex buffer of this device");
+            return;
+        }
+        if (const GpuValidation valid = ValidateInstanceBuffer(buffer.GetDesc(), stride, firstInstance); !valid) {
+            Report(VulkanGpuFault::Buffer, valid.error());
+            return;
+        }
+        const VkBuffer handle = vkBuffer->GetVkBuffer();
+        const VkDeviceSize offset = VkDeviceSize{firstInstance} * stride;
+        vkCmdBindVertexBuffers(_cmd, kVulkanInstanceBinding, 1, &handle, &offset);
+        _bound.instances = {buffer.GetDesc().size / stride, stride};
+        _bound.firstInstance = firstInstance;
+    }
+
     GpuFrameStorage VulkanGpuDevice::AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) {
         if (_backend == nullptr || !_backend->IsFrameOpen({})) {
             return {};

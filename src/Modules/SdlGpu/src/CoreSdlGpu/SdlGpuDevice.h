@@ -97,6 +97,7 @@ namespace BECore {
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
         void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override;
         void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override;
+        void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) override;
         void SetFrameStorage(const GpuFrameStorage& storage) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
@@ -136,6 +137,8 @@ namespace BECore {
             uint32_t firstInstance = 0;
             SDL_GPUBuffer* instanceBuffer = nullptr;
             uint32_t instanceOffset = 0;  // bytes, of the first instance
+            // The caller's buffer behind instanceBuffer, empty over a frame block
+            IntrusivePtr<IGpuBuffer> heldInstanceBuffer;
             // The instances are bound at the draw, together with the vertices
             bool staleInstances = false;
             GpuFrameStorage storage;  // empty without one

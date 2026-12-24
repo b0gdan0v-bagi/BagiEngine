@@ -1053,6 +1053,35 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device.draws.size(), 1u);
     }
 
+    TEST(GpuInterfaceInstanceTest, AnInstanceBufferIsTheSameBindingAsABlockAndKeepsOverAFrame) {
+        InstancedFixture f;
+        const Vector<std::byte> bytes = MakeBytes(3 * kInstanceStride, 7);
+        const IntrusivePtr<IGpuBuffer> buffer = f.device.CreateBuffer({BufferUsage::Vertex, 3 * kInstanceStride, {}}, {bytes.data(), bytes.size()});
+        const IntrusivePtr<IGpuBuffer> indices = f.device.CreateBuffer({BufferUsage::Index, 3 * kInstanceStride, {}}, {});
+        f.device.NewFrame();
+        const GpuFrameInstances block = f.Add(4);
+        f.BeginSet();
+
+        f.device.SetInstanceBuffer(*buffer, kInstanceStride, 1);
+        f.Draw(2);
+        f.device.SetInstanceBuffer(*indices, kInstanceStride, 0);  // refused, as are the three below
+        f.device.SetInstanceBuffer(*buffer, 0, 0);
+        f.device.SetInstanceBuffer(*buffer, kInstanceStride + 2, 0);
+        f.device.SetInstanceBuffer(*buffer, kInstanceStride, 3);
+        f.Draw(2);  // the refused calls left the binding
+        f.Draw(3);  // past the buffer
+        f.device.SetFrameInstances(block, 0);
+        f.Draw(4);
+        f.device.EndPass();
+
+        EXPECT_EQ(f.device.errors.size(), 5u);
+        ASSERT_EQ(f.device.draws.size(), 3u);
+        EXPECT_EQ(f.device.draws[0].instanceBuffer, buffer.Get());
+        EXPECT_EQ(f.device.draws[0].instanceBytes, (Vector<std::byte>(bytes.begin() + kInstanceStride, bytes.end())));
+        EXPECT_EQ(f.device.draws[1].instanceBytes, f.device.draws[0].instanceBytes);
+        EXPECT_EQ(f.device.draws[2].instanceBuffer, nullptr);
+    }
+
     TEST(GpuInterfaceStorageTest, ABlockAddedOutsideAPassIsSeenInEveryLaterOneAndKeptOverAPipeline) {
         StorageFixture f;
         const GpuFrameStorage first = f.Add(2, 1);
