@@ -457,15 +457,21 @@ namespace BECore::Tests {
     // The registration names this module's log category, so the service finds the errors of scripts
     TEST_F(ScriptControlTest, AScriptErrorStandsInTheAnswerOfTheStepAfterIt) {
         RegisterControlBuiltins(_service);
+        const IntrusivePtr<ControlClient> client = _service.OpenLocalClient("agent");
+        const auto step = [this, &client] {
+            String reply;
+            _service.Post(MakeRequestText(1, "step"), [&reply](const String& text) { reply = text; }, client);
+            _service.Drain();
+            _service.EndFrame();
+            return reply;
+        };
+        // The errors that earlier tests of the process left in the log queue go to this answer
+        step();
         WriteScript("bad.luau", "function S:update() print('said') error('boom') end");
         Load(ScriptNode("Actor", "bad.luau"));
         Frame();
 
-        String reply;
-        _service.Post(MakeRequestText(1, "step"), [&reply](const String& text) { reply = text; }, _service.OpenLocalClient("agent"));
-        _service.Drain();
-        _service.EndFrame();
-
+        const String reply = step();
         const ControlReply answer(reply);
         Vector<String> messages;
         for (const JsonView message : MemberOf(answer.Result(), "scriptErrors").Items()) {

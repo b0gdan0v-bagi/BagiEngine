@@ -198,15 +198,15 @@ namespace BECore::Tests {
 
     TEST_F(SceneControlPutTest, ARefusalNamesEveryBadFieldOfEveryComponentWithWhatItWants) {
         String edited = With(Snapshot("Box"), R"("x":10.0,)", R"("x":"left",)");
-        edited = With(edited, R"("rotation":{"w":1.0,"x":0.0,"y":0.0,"z":0.0})", R"("rotation":45)");
+        edited = With(edited, R"("rotation":{"w":1.0,"x":0.0,"y":0.0,"z":0.0})", R"("rotation":true)");
         edited = With(edited, R"("level":500)", R"("level":-1)");
         edited = With(edited, R"("layer":0)", R"("layer":"top")");
 
         const ControlReply reply = Put("Box", edited);
 
         EXPECT_EQ(reply.ErrorCode(), "bad_snapshot");
-        for (const StringView fault : {"components[0].x: wants a number; got the string 'left'", "components[0].rotation: wants a quaternion {x, y, z, w}, not degrees; got the number 45",
-                                       "components[4].level: Value -1 is outside the range [0, 100]", "layer: "}) {
+        for (const StringView fault :
+             {"components[0].x: wants a number; got the string 'left'", "components[0].rotation: a turn takes degrees", "components[4].level: Value -1 is outside the range [0, 100]", "layer: "}) {
             EXPECT_TRUE(Contains(reply.ErrorMessage(), fault)) << reply.ErrorMessage().c_str();
         }
     }

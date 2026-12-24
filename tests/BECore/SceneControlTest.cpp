@@ -554,9 +554,9 @@ namespace BECore::Tests {
         EXPECT_EQ(Set("TransformComponent", "x", R"("wide")", client).ErrorCode(), "type_mismatch");
         EXPECT_EQ(Set("QuadRendererComponent", "color.r", "300", client).ErrorCode(), "out_of_range");
         EXPECT_EQ(Set("ParticleEmitterComponent", "effect", "1", client).ErrorCode(), "not_a_value");
-        const ControlReply degrees = Set("TransformComponent", "rotation", "45", client);
-        EXPECT_EQ(degrees.ErrorCode(), "type_mismatch");
-        EXPECT_TRUE(Contains(degrees.ErrorMessage(), "wants a quaternion {x, y, z, w}, not degrees")) << degrees.ErrorMessage().c_str();
+        const ControlReply turn = Set("TransformComponent", "rotation", "true", client);
+        EXPECT_EQ(turn.ErrorCode(), "type_mismatch");
+        EXPECT_TRUE(Contains(turn.ErrorMessage(), "a turn takes degrees")) << turn.ErrorMessage().c_str();
         EXPECT_EQ(Set("QuadRendererComponent", "colour", "1", client).ErrorCode(), "not_found");
         EXPECT_EQ(Set("TransformComponent", "x", "[1]", client).ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("scene_set", R"({"node":"Thing","component":"TransformComponent","value":1})").ErrorCode(), "invalid_params");
