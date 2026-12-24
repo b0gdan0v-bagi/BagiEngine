@@ -98,13 +98,15 @@ def _discard(path):
         pass
 
 
-def clean_model(program, source, target, triangles=None, timeout=CLEAN_TIMEOUT_S, settings=None):
+def clean_model(program, source, target, triangles=None, timeout=CLEAN_TIMEOUT_S, settings=None, collision_parts=None):
     """Cleans the `.glb` at `source` into `target` with the script of model3d/ in `program`: {"ok": True, "report": {...}} (the
     script's report: triangles, joints and images before and after, the bounding box) or {"ok": False, "error": "<one sentence>"}.
-    `triangles` replaces the settings' budget, `settings` names another settings file. Blender writes beside `target` and the file is
-    moved on success, so a failed run leaves no half file and a target of an earlier run is never taken for this one's. Nothing is
-    raised."""
+    `triangles` replaces the settings' budget, `collision_parts` their most collision parts, `settings` names another settings
+    file. Blender writes beside `target` and the file is moved on success, so a failed run leaves no half file and a target of an
+    earlier run is never taken for this one's. Nothing is raised."""
     arguments = [] if triangles is None else ["--triangles", str(triangles)]
+    if collision_parts is not None:
+        arguments += ["--collision-parts", str(collision_parts)]
     return _run_script(program, SCRIPT, REPORT_PREFIX, ("cleanup", "cleaned"), source, target, arguments, settings, timeout)
 
 
@@ -161,4 +163,7 @@ def summary(report):
         counts = report.get(key)
         if isinstance(counts, dict) and "before" in counts and "after" in counts:
             parts.append(f"{key} {counts['before']} -> {counts['after']}")
+    collision = report.get("collision")
+    if isinstance(collision, dict) and "parts" in collision:
+        parts.append(f"collision parts {collision['parts']}")
     return ", ".join(parts) or "cleaned"

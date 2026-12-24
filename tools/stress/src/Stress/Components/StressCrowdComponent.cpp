@@ -118,6 +118,10 @@ namespace BECore::Stress {
             return;  // no step: the camera keeps what the scene file says
         }
         const PostSettings settings = MakePostSettings(post);
+        // As in DropCulling(), the system is there. The view is not a field of a camera
+        if (SceneSpatialSystem* const spatial = GetScene().FindSystem<SceneSpatialSystem>()) {
+            spatial->SetPostView(settings.view);
+        }
         for (const auto& node : GetScene().GetRootNode().GetChildren()) {
             if (const auto camera = node->GetComponent<Camera3DComponent>()) {
                 camera->_tonemap = settings.tonemap;

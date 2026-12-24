@@ -17,6 +17,7 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "changelog"))
 
+import app_permissions  # noqa: E402
 import changelog  # noqa: E402
 import package_desktop  # noqa: E402
 import scenes  # noqa: E402
@@ -182,7 +183,8 @@ def commit_count(root: Path) -> int:
     return int(count) if completed.returncode == 0 and count.isdigit() and int(count) > 0 else 1
 
 
-def info_plist(executable: str, version: str, build: int, *, name: str, bundle_id: str, documents_usage: str | None) -> str:
+def info_plist(executable: str, version: str, build: int, *, name: str, bundle_id: str, documents_usage: str | None,
+               usage: dict[str, str]) -> str:
     # Written by hand: plistlib needs pyexpat, which a Homebrew Python can lack (scenes.py)
     values = {
         "CFBundleDevelopmentRegion": "en",
@@ -199,6 +201,8 @@ def info_plist(executable: str, version: str, build: int, *, name: str, bundle_i
     }
     if documents_usage:
         values["NSDocumentsFolderUsageDescription"] = documents_usage
+    # After the line above: the app's own text wins over the engine's for the same key
+    values.update(usage)
     entries = "".join(f"  <key>{key}</key>\n  <string>{html.escape(value, quote=False)}</string>\n" for key, value in values.items())
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
@@ -207,14 +211,15 @@ def info_plist(executable: str, version: str, build: int, *, name: str, bundle_i
             "</dict>\n</plist>\n")
 
 
-def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: bool, checkpoint: Callable[[], None]) -> list[Path]:
+def _assemble(manifest: Manifest, app: Path, version: str, build: int, play: bool, usage: dict[str, str],
+              checkpoint: Callable[[], None]) -> list[Path]:
     """Makes the bundle and returns its binaries, the libraries first and the executable last."""
     binaries_folder = app / "Contents" / "MacOS"
     resources = app / "Contents" / "Resources"
     binaries_folder.mkdir(parents=True)
     resources.mkdir()
     plist = info_plist(manifest.executable.name, version, build, name=app.stem, bundle_id=play_bundle_id(app.stem) if play else editor_bundle_id(manifest.executable.name),
-                       documents_usage=None if play else DOCUMENTS_USAGE)
+                       documents_usage=None if play else DOCUMENTS_USAGE, usage=usage)
     (app / "Contents" / "Info.plist").write_text(plist, encoding="utf-8")
     binaries = []
     for library in manifest.libraries:
@@ -341,6 +346,8 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     build = build_number(manifest.app_root if play else manifest.engine_root)
     # Read before anything is written, so a game without a usable file is refused at once
     play_config = play_application_config(manifest) if play else b""
+    # The editor's app of an app too: it runs the app's code, and macOS ends a program that uses a protected device without the text
+    usage = app_permissions.read(manifest.app_root).usage
     name = manifest.executable.name if play else APP_NAME
     bundle = f"{name}.app"
     archive = archive_name or (play_zip_name(name) if play else zip_name(version))
@@ -353,7 +360,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         # First: it makes what a killed export leaves behind replaceable
         (partial / MARKER_NAME).write_text(f"{bundle}/Contents/MacOS/{manifest.executable.name}\n", encoding="utf-8")
         app = partial / bundle
-        binaries = _assemble(manifest, app, version, build, play, checkpoint)
+        binaries = _assemble(manifest, app, version, build, play, usage, checkpoint)
         _relocate(binaries, runner, otool)
         # Before the cook: the system kills a program whose binary changed after it was signed
         for binary in binaries:

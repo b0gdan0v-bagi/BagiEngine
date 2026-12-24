@@ -42,6 +42,13 @@
 - Every shown mesh covers what is behind it, with or without a click component; UI and 2D click targets come first.
 - A mesh is hit at its shape: a `RoundedBox` misses where its rounding took the corner off. A model is hit at **boxes** (one per joint), so it takes clicks in the air beside it. For an exact shape give its node a solid collider of a static body: `PhysicsWorld3DComponent` on one node of the scene; on the model's node `RigidBodyComponent` (`bodyType` `Static`) and, for a ball, `SphereColliderComponent`. A collider with no body does nothing.
 
+## Solid 3D models
+<!-- keywords: collision, collider, hull, mesh collider, UCX, physics, rigid body, concave -->
+
+- One node of the scene has `PhysicsWorld3DComponent`. On the model's node, `RigidBodyComponent` and `ConvexHullColliderComponent`: the collider takes the model of the node's renderer.
+- A model with collision parts (nodes named `UCX_*` in the `.glb`, which the art pipeline's cleanup makes) collides as one hull per part, with no field to set. Without them it is one hull, so a hollow is filled in. Parts are never drawn.
+- Ground and scenery that never move may use `MeshColliderComponent` instead (`bodyType` `Static`): the drawn triangles, parts left out.
+
 ## Turn a 3D camera from a script
 <!-- keywords: turn camera, orbit, rotate, script, luau, quaternion -->
 

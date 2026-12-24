@@ -247,6 +247,19 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(Parse({"--stress-post=all"})->post, (StressPost{true, true, true, true, true}));
     }
 
+    TEST(StressSettingsTest, AViewIsReadBesideTheStepsAndImpliesTheTonemap) {
+        EXPECT_EQ(Parse({"--stress-post=depth"})->post, (StressPost{.tonemap = true, .view = PostView::Depth}));
+        EXPECT_EQ(Parse({"--stress-post=Normals,normals"})->post, (StressPost{.tonemap = true, .view = PostView::Normals}));
+        EXPECT_EQ(Parse({"--stress-post=all"})->post.view, PostView::Picture) << "a view replaces the picture, so `all` asks for none";
+        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=normals,fxaa"})->post), "tonemap,fxaa,normals");
+        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=depth"})->post), "tonemap,depth");
+    }
+
+    TEST(StressSettingsTest, TwoViewsAtOnceAreAnError) {
+        ExpectErrorNaming({"--stress-post=depth,normals"}, "--stress-post");
+        ExpectErrorNaming({"--stress-post=normals,tonemap,depth"}, "--stress-post");
+    }
+
     TEST(StressSettingsTest, ThePostListTakesAnyOrderAnyCaseAndDuplicates) {
         const StressPost expected{.tonemap = true, .bloom = true, .lut = true};
         EXPECT_EQ(Parse({"--stress-post=lut,bloom"})->post, expected);

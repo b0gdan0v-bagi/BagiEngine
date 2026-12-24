@@ -3,6 +3,7 @@
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
@@ -377,6 +378,79 @@ namespace BECore::Tests {
 
         EXPECT_EQ(f.device->pipelinesCreated, pipelines);
         EXPECT_TRUE(f.device->errors.empty());
+    }
+
+    TEST(Renderer3DPostTest, WithoutAViewTheLitPassDepthIsNotRead) {
+        PostFixture f;
+        f.scene.light.direction = Vec3{-1.0f, -2.0f, -2.0f};
+        f.scene.light.shadow = DirectionalShadow{.radius = kShadowRadius, .resolution = kShadowResolution};
+        f.scene.post = Settings(Tonemap::Aces);
+        ASSERT_TRUE(f.Render().has_value());
+
+        const auto depthBinds = f.device->CommandsOf(GpuCommandKind::SetDepthTexture);
+        ASSERT_EQ(depthBinds.size(), 1u);  // the shadow map
+        EXPECT_EQ(depthBinds[0]->depthTexture->GetWidth(), kShadowResolution);
+        EXPECT_EQ(f.device->pipelinesCreated, 3u);  // the shadow map's, the lit one and the tonemap
+    }
+
+    TEST(Renderer3DPostTest, AViewOfTheDepthIsTheOnlyPassAfterTheLitOneAndReadsItsDepthWithTheCameraProjection) {
+        PostFixture f;
+        f.scene.camera.nearPlane = 0.5f;
+        f.scene.camera.farPlane = 40.0f;
+        f.scene.camera.fovYRadians = 1.0f;
+        f.scene.post = WithLdr(Tonemap::Aces, true, 0.5f);
+        f.scene.post.bloom.strength = 1.0f;
+        f.scene.post.view = PostView::Normals;
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 2u);
+        ASSERT_TRUE(passes[0]->pass.depth.has_value());
+        EXPECT_EQ(passes[1]->pass.target, nullptr);
+        EXPECT_FALSE(passes[1]->pass.depth.has_value());
+        EXPECT_EQ(f.renderer.colorTargetsMade, 1u);  // the float target alone: no level of the bloom, no LDR target
+        EXPECT_EQ(f.device->pipelinesCreated, 3u);   // the lit one, the tonemap and the view
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        const RecordedDraw& view = f.device->draws[1];
+        EXPECT_EQ(view.pipeline->GetDesc().shader, ShaderIds::sceneNormalView);
+        EXPECT_EQ(view.depthTextures[0], passes[0]->pass.depth->texture);
+        const SceneDepthConstants constants = view.ConstantsAs<SceneDepthConstants>(ConstantsSlot::Frame);
+        EXPECT_EQ(constants.nearPlane, 0.5f);
+        EXPECT_EQ(constants.farPlane, 40.0f);
+        EXPECT_FLOAT_EQ(constants.tanHalfFovY, std::tan(0.5f));
+        EXPECT_FLOAT_EQ(constants.aspect, static_cast<float>(kOutputWidth) / static_cast<float>(kOutputHeight));
+        EXPECT_FLOAT_EQ(constants.texelSize.x, 1.0f / static_cast<float>(kOutputWidth));
+        EXPECT_FLOAT_EQ(constants.texelSize.y, 1.0f / static_cast<float>(kOutputHeight));
+    }
+
+    TEST(Renderer3DPostTest, AViewWithNoTonemapIsTheStraightPass) {
+        PostFixture f;
+        f.scene.post.view = PostView::Depth;
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_EQ(f.Shape(), kPlainShape);
+        EXPECT_EQ(f.device->pipelinesCreated, 1u);
+        EXPECT_EQ(f.renderer.colorTargetsMade, 0u);
+    }
+
+    TEST(Renderer3DPostTest, AViewPipelineTheDeviceRefusesGivesThePictureWithItsStepsAndOneWarning) {
+        PostFixture f;
+        f.device->refusePipeline = [](const PipelineDesc& desc) { return desc.shader == PoolString(ShaderIds::sceneDepthView); };
+        f.scene.post = WithLdr(Tonemap::Aces, true, 0.0f);
+        f.scene.post.view = PostView::Depth;
+        LogRecorder log;
+
+        ASSERT_TRUE(f.Render().has_value());
+        ASSERT_TRUE(f.Render().has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 6u);
+        EXPECT_EQ(f.device->draws[4].pipeline->GetDesc().shader, ShaderIds::tonemapAces);
+        EXPECT_EQ(f.device->draws[5].pipeline->GetDesc().shader, ShaderIds::fxaa);
+        EXPECT_TRUE(f.device->errors.empty());
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"PostChain", "view"}), 1u);
     }
 
 }  // namespace BECore::Tests

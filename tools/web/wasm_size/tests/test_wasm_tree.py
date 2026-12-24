@@ -150,6 +150,15 @@ def test_a_function_without_a_name_is_unnamed_and_the_headers_count_the_code_sec
     assert tree.children["(headers)"].total == header_bytes
 
 
+def test_a_code_count_padded_beyond_its_shortest_form_is_counted_in_the_headers():
+    body = b"\x00\x0b"
+    data = fx.module(extra_sections=(fx.section(10, b"\x81\x80\x00" + fx.uleb(len(body)) + body),))
+    module = read_module(data)
+    tree = wasm_tree.build_tree(module, {})
+    assert tree.total == len(data)
+    assert tree.children["(headers)"].total == 8 + sum(section.header_size for section in module.sections) + 3
+
+
 def test_two_functions_with_one_name_share_a_leaf():
     module = functions_module(bodies=2)
     tree = wasm_tree.build_tree(module, {0: "ns::f()", 1: "ns::f()"})

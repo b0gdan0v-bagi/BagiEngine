@@ -72,6 +72,25 @@ namespace BECore {
 
     }  // namespace
 
+    Vector<ModelPart3D> CollectModelParts3D(const ModelData& model) {
+        Vector<ModelPart3D> parts;
+        const Vector<JPH::Mat44> world = ComposeNodes(model);
+        for (size_t index = 0; index < model.nodes.size(); ++index) {
+            const ModelNode& node = model.nodes[index];
+            if (!node.collision) {
+                continue;
+            }
+            ModelPart3D& part = parts.emplace_back();
+            part.node = node.name;
+            for (const ModelPrimitive& primitive : model.meshes[*node.collision].primitives) {
+                for (const Vertex3D& vertex : primitive.mesh.vertices) {
+                    part.points.push_back(Place(world[index], false, vertex.position));
+                }
+            }
+        }
+        return parts;
+    }
+
     void AppendModelPoints3D(const ModelData& model, Vector<JPH::Float3>& points) {
         ForEachPlacedPrimitive(model, [&](const ModelPrimitive& primitive, const JPH::Mat44& matrix, bool skinned) {
             for (const Vertex3D& vertex : primitive.mesh.vertices) {

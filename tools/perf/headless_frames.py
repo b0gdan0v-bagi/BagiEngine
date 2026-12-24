@@ -9,7 +9,7 @@ without it is not an error: the line `skip: <the app's own words>` and exit code
 Starts the app `--headless --manual-clock` on a free port, runs the `--call`s (method and JSON params, in order; a `step` follows each so
 the scene reacts), steps `--warmup` frames, then `--frames` frames in steps of at most `--chunk`, and prints **one JSON line**: the wall
 time of the measured steps (`framesPerSecond`, `wallMsPerFrame`) and the means of `frame_stats` over the measured frames (`cpuMs`, the
-stage times, `workMs` (the CPU time without the present, which headless is the software renderer's copy and most of the frame), draw calls, primitives, triangles, texture switches, batch breaks by reason (`batchBreak<Reason>`), upload bytes, allocations; the allocations are 0 without `ENGINE_PROFILER_ALLOC`; `gpuMs` over the frames that have a value, 0 when none, so 0 on the headless software renderer). The frames
+stage times, `workMs` (the CPU time without the present, which headless is the software renderer's copy and most of the frame, and without the wait for a GPU), draw calls, primitives, triangles, texture switches, batch breaks by reason (`batchBreak<Reason>`), upload bytes, allocations; the allocations are 0 without `ENGINE_PROFILER_ALLOC`; `gpuMs` over the frames that have a value, 0 when none, so 0 on the headless software renderer). The frames
 have `dt` 1/60 of game time, so animations run as in a real app; the wall time is the CPU of the frames, nothing waits for a display.
 `--trace FILE` passes `--trace=FILE` to the app (a profile build), recorded over the whole run; `MarkTraceStart` is not reachable from
 here, so the warm-up is in the trace too.
@@ -66,8 +66,8 @@ def summarize_frames(frames: list[dict]) -> dict:
         result[f"batchBreak{reason}"] = mean([frame["batchBreaks"][reason] for frame in frames])
     for stage in frames[0]["stagesMs"] if frames else {}:
         result[f"{stage}Ms"] = mean([frame["stagesMs"][stage] for frame in frames])
-    # Headless, the present of the software renderer is most of a frame and does not depend on the scene: `workMs` is the rest
-    result["workMs"] = result["cpuMs"] - result.get("PresentMs", 0.0)
+    # Neither follows the scene: the present (headless the software renderer's copy, most of a frame) and the wait for a GPU
+    result["workMs"] = result["cpuMs"] - result.get("PresentMs", 0.0) - result.get("WaitMs", 0.0)
     return result
 
 

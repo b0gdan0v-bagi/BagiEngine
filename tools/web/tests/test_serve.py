@@ -622,7 +622,7 @@ class ArgumentsTest(unittest.TestCase):
 
 
 class EditorPageTest(unittest.TestCase):
-    """main() with a root whose manifest says `editor`; no server is started."""
+    """main() with a root that holds an editor page or one without; no server is started."""
 
     BASIC = {"BASIC_AUTH_USER": "studio", "BASIC_AUTH_PASSWORD": "password"}
     SIGN_IN = {"GOOGLE_CLIENT_ID": "client", "GOOGLE_CLIENT_SECRET": "secret", "PUBLIC_URL": "https://studio.example.com",
@@ -634,9 +634,11 @@ class EditorPageTest(unittest.TestCase):
         self.addCleanup(self._temp.cleanup)
         self.root = Path(self._temp.name)
 
-    def start(self, host: str, environ: dict, manifest: dict) -> tuple[int, bool, str]:
-        """(exit code, whether a server was made, stderr)"""
-        (self.root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    def start(self, host: str, environ: dict, manifest: dict | str | None) -> tuple[int, bool, str]:
+        """(exit code, whether a server was made, stderr); a `str` is the manifest's text as it is, None leaves no manifest."""
+        if manifest is not None:
+            text = manifest if isinstance(manifest, str) else json.dumps(manifest)
+            (self.root / "manifest.json").write_text(text, encoding="utf-8")
         server = unittest.mock.MagicMock()
         server.server_address = (host, 1)
         errors = io.StringIO()
@@ -671,8 +673,28 @@ class EditorPageTest(unittest.TestCase):
                 self.assertEqual((code, made), (0, True), errors)
 
     def test_a_page_without_the_editor_starts_open_as_before(self):
-        code, made, errors = self.start("0.0.0.0", {"RAILWAY_SERVICE_ID": "x"}, {"threads": True})
-        self.assertEqual((code, made), (0, True), errors)
+        for name, manifest in (("a manifest of a page", {"threads": True}), ("no manifest", None)):
+            with self.subTest(name):
+                (self.root / "manifest.json").unlink(missing_ok=True)
+                code, made, errors = self.start("0.0.0.0", {"RAILWAY_SERVICE_ID": "x"}, manifest)
+                self.assertEqual((code, made), (0, True), errors)
+
+    def test_a_page_that_nothing_clears_of_the_editor_is_not_served_open(self):
+        cases = {
+            "a truncated manifest": (None, '{"editor": true, "files": {'),
+            "a manifest that is no object": (None, "[]"),
+            "the build's marker without a manifest": ("BagiDemo.editor", None),
+            "the build's marker beside a manifest that says nothing": ("BagiDemo.editor", "{}"),
+        }
+        for name, (marker, manifest) in cases.items():
+            with self.subTest(name):
+                for left in self.root.iterdir():
+                    left.unlink()
+                if marker:
+                    (self.root / marker).write_bytes(b"")
+                code, made, errors = self.start("0.0.0.0", {}, manifest)
+                self.assertEqual((code, made), (1, False))
+                self.assertIn("editor page", errors)
 
 
 class StandaloneTest(unittest.TestCase):

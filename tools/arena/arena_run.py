@@ -3,16 +3,20 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import itertools
 import json
+import math
 import os
 import shutil
 import subprocess
+import sys
 import time
 import traceback
 from pathlib import Path
+from typing import Callable, Iterator
 
 import arena_api
 import arena_host
@@ -40,6 +44,8 @@ TOOL_NEIGHBOURS = (Path("alltests") / "alltests_host.py",)
 ENGINE_DIR = arena_project.ARENA_DIR.parent.parent
 GIT_SECONDS = 5
 STDERR_TAIL_CHARACTERS = 2000
+# How often a run that answers from its journal lets its `Control` act
+REPLAY_LOOK_SECONDS = 0.25
 
 
 class Stopped(BaseException):
@@ -67,6 +73,9 @@ class Control:
     def before_portion(self) -> int:
         """Called before a portion that is not in the journal: may wait, raises `Stopped`, returns the portion's threads."""
         return self.threads
+
+    def replaying(self) -> None:
+        """Called now and then while the journal answers the portions: may wait, raises `Stopped`."""
 
     def stop_requested(self) -> bool:
         """Asked again and again while a portion plays; true kills it."""
@@ -221,6 +230,18 @@ def read_info(folder: Path) -> dict:
     return info
 
 
+@contextlib.contextmanager
+def run_adapter(folder: Path, info: dict) -> Iterator[arena_api.Arena]:
+    """The run's own copy of the adapter, for a command that leaves the run as it is and prints only its own lines: inside the
+    block no import writes byte code into the run's folder and what is printed to stdout goes to stderr."""
+    written, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            yield arena_project.load_adapter(folder / ADAPTER_DIR / info["adapter"])
+    finally:
+        sys.dont_write_bytecode = written
+
+
 # The journal
 
 
@@ -237,7 +258,7 @@ def _encoded(cells: Cells) -> list:
     return [{"own": metrics(entry.own), "paired": None if entry.paired is None else metrics(entry.paired)} for entry in cells]
 
 
-def _decoded(record: dict) -> tuple[str, Cells]:
+def decoded(record: dict) -> tuple[str, Cells]:
     """The key and the cells of a line of the journal; raises for anything that is not such a line."""
     key, portion = record["key"], record["portion"]
     if key != portion_key(portion):
@@ -268,7 +289,7 @@ class Journal:
                 os.fsync(file.fileno())
         for number, line in enumerate(whole.split(b"\n")[:-1], 1):
             try:
-                key, cells = _decoded(arena_schema.parse(line.decode("utf-8")))
+                key, cells = decoded(arena_schema.parse(line.decode("utf-8")))
             except Exception as error:  # never skipped: its portion would be played twice, or the file is not this journal
                 raise ArenaError(f"{path}:{number}: a broken line of the journal: {_described(error)}") from error
             self._cells[key] = cells
@@ -285,7 +306,7 @@ class Journal:
             file.write(line.encode("utf-8") + b"\n")
             file.flush()
             os.fsync(file.fileno())
-        key, kept = _decoded(json.loads(line))
+        key, kept = decoded(json.loads(line))
         self._cells[key] = kept
         return kept
 
@@ -296,6 +317,37 @@ class Journal:
 def _check_participants(participants) -> None:
     if isinstance(participants, str) or not participants or not all(isinstance(name, str) for name in participants):
         raise ArenaError(f"the participants of a portion must be a list of names, not {participants!r}")
+
+
+def portion_call(portion: dict, root: Path, threads: int) -> Call:
+    """The call of a portion as the journal holds it, played in `root` on `threads` threads."""
+    participants = tuple(portion["participants"])
+    if "case" in portion:
+        return Call(participants, 0, 0, None, threads, portion["fields"], root, Case(**portion["case"]))
+    return Call(participants, portion["first"], portion["seeds"], portion["others"], threads, portion["fields"], root)
+
+
+def play_call(adapter: arena_api.Arena, program: str, call: Call, stop_requested: Callable[[], bool]) -> tuple[Cells, float]:
+    """The cells the program, `program` below `call.root`, answers `call` with, and the seconds it ran. Raises `Stopped` when
+    `stop_requested` says so, and `ArenaError` with the end of the program's stderr when it fails or its answer cannot be read."""
+    argv = arena_project.program_argv(call.root / program, adapter.command(call))
+    started = time.monotonic()
+    finished = arena_host.run_portion(argv, call.root, stop_requested)
+    seconds = time.monotonic() - started
+    if finished is None:
+        raise Stopped()
+    tail = finished.errors.decode("utf-8", errors="replace").strip()[-STDERR_TAIL_CHARACTERS:]
+    said = f"\n{tail}" if tail else ""
+    if finished.returncode:
+        raise ArenaError(f"the program exited with {finished.returncode}{said}")
+    try:
+        cells = adapter.read(call, finished.output.decode("utf-8"))
+        if not isinstance(cells, Cells):
+            raise ArenaError(f"read() returned {type(cells).__name__}, not Cells")
+        cells.check(call.participants, call.case is not None)
+    except Exception as error:
+        raise ArenaError(f"the answer of the program cannot be read: {_described(error)}{said}") from error
+    return cells, seconds
 
 
 class Context:
@@ -322,11 +374,13 @@ class Context:
         self._register = arena_seeds.Register(folder.parent / arena_seeds.LOCAL_NAME, game_list)
         self._journal = Journal(folder / JOURNAL_FILE)
         self._asked: set[str] = set()
+        self._looked = -math.inf
         self._pairs_asked = 0
         self._cases = list(kind.cases(self.task))
         self.has_cases = bool(self._cases)
         if self.has_cases:
-            self.unit = "cases/s"
+            # A case counts once per participant, so the speed is not one of cases.
+            self.unit = "case plays/s"
             # The share of the cases this run plays, so that a rehearsal's progress reaches 1.
             self._work = kind.work(self.task, []) * len(self.cases()) // len(self._cases)
         else:
@@ -395,7 +449,13 @@ class Context:
         portion = json.loads(json.dumps(portion, allow_nan=False))
         key = portion_key(portion)
         cells = self._journal.get(key)
-        return key, self._play_new(portion) if cells is None else cells
+        if cells is None:
+            return key, self._play_new(portion)
+        # A replay plays nothing, so only here can a long one be paused or stopped.
+        if time.monotonic() - self._looked >= REPLAY_LOOK_SECONDS:
+            self._looked = time.monotonic()
+            self._control.replaying()
+        return key, cells
 
     def _count(self, key: str, pairs: int) -> None:
         if key not in self._asked:
@@ -411,37 +471,16 @@ class Context:
 
     def _play_new(self, portion: dict) -> Cells:
         threads = self._control.before_portion()
-        participants = tuple(portion["participants"])
-        case = Case(**portion["case"]) if "case" in portion else None
-        if case is None:
-            first, seeds, others = portion["first"], portion["seeds"], portion["others"]
-            self._claim(first, seeds)
-            asked, played_on = seeds, f"{seeds} seeds from {first}"
+        call = portion_call(portion, self.folder / FILES_DIR, threads)
+        if call.case is None:
+            self._claim(call.first, call.seeds)
+            asked, played_on = call.seeds, f"{call.seeds} seeds from {call.first}"
         else:
-            first, seeds, others = 0, 0, None
-            asked, played_on = 1, f"the case '{case.name}'"
-        root = self.folder / FILES_DIR
-        call = Call(participants, first, seeds, others, threads, portion["fields"], root, case)
-        argv = arena_project.program_argv(root / self._info["program"], self._adapter.command(call))
-        started = time.monotonic()
-        finished = arena_host.run_portion(argv, root, self._control.stop_requested)
-        seconds = time.monotonic() - started
-        if finished is None:
-            raise Stopped()
-        tail = finished.errors.decode("utf-8", errors="replace").strip()[-STDERR_TAIL_CHARACTERS:]
-        said = f"\n{tail}" if tail else ""
-        if finished.returncode:
-            raise ArenaError(f"the program exited with {finished.returncode}{said}")
-        try:
-            cells = self._adapter.read(call, finished.output.decode("utf-8"))
-            if not isinstance(cells, Cells):
-                raise ArenaError(f"read() returned {type(cells).__name__}, not Cells")
-            cells.check(participants, case is not None)
-        except Exception as error:
-            raise ArenaError(f"the answer of the program cannot be read: {_described(error)}{said}") from error
+            asked, played_on = 1, f"the case '{call.case.name}'"
+        cells, seconds = play_call(self._adapter, self._info["program"], call, self._control.stop_requested)
         cells = self._journal.append(portion, cells, seconds, threads)
-        self.log(f"played {','.join(participants)} on {played_on} in {seconds:.1f} s")
-        self._control.played(self, len(participants) * asked, seconds)
+        self.log(f"played {','.join(call.participants)} on {played_on} in {seconds:.1f} s")
+        self._control.played(self, len(call.participants) * asked, seconds)
         return cells
 
     def stage(self, name: str, index: int, count: int) -> None:
@@ -464,7 +503,8 @@ class Context:
         append_log(self.folder, line)
 
 
-def _check_copies(folder: Path, info: dict) -> None:
+def check_copies(folder: Path, info: dict) -> None:
+    """Raises `ArenaError` when a file the run copied is gone or changed."""
     for name, digest in info["copies"].items():
         path = folder / name
         if not path.is_file() or _digest(path) != digest:
@@ -478,7 +518,7 @@ def execute(folder: Path, control: Control | None = None) -> Context:
     info = read_info(folder)
     control = control or Control()
     try:
-        _check_copies(folder, info)
+        check_copies(folder, info)
         adapter = arena_project.load_adapter(folder / ADAPTER_DIR / info["adapter"])
         kind = arena_tasks.kinds_of(adapter)[info["task"]["kind"]]
         context = Context(folder, info, adapter, kind, control)

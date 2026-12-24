@@ -10,7 +10,7 @@
 
 Basic and sign-in exclude each other (the server does not start with both). Without `SIGNIN_ALLOW` sign-in is **identity, not a closed door**: any account of a configured provider comes in, and so does a guest; its purpose is that a match a signed-in visitor sends carries who sent it. With `SIGNIN_ALLOW` it is a closed door (below).
 
-**An editor page** (`"editor": true` in the package's `manifest.json`) is published only behind a closed door: Basic, or sign-in **with** `SIGNIN_ALLOW`. `serve.py` does not start it otherwise, unless `--host` is a loopback address and no `RAILWAY_*` marker is set, and `build_and_deploy.py --deploy` refuses the service first (`DEPLOY.md`, "The editor page"). Whoever passes the door can change everything the page can.
+**An editor page** (`"editor": true` in the package's `manifest.json`; a `*.editor` marker in the folder or a `manifest.json` that cannot be read counts too) is published only behind a closed door: Basic, or sign-in **with** `SIGNIN_ALLOW`. `serve.py` does not start it otherwise, unless `--host` is a loopback address and no `RAILWAY_*` marker is set, and `build_and_deploy.py --deploy` refuses the service first (`DEPLOY.md`, "The editor page"). Whoever passes the door can change everything the page can.
 
 ## Sign-in
 

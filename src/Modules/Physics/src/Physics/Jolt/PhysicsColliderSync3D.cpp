@@ -23,6 +23,7 @@ namespace BECore {
             record.material = CheckMaterial(component, problems);
             if (record.tag == nullptr) {
                 record.tag = MakeUnique<ColliderTag3D>();
+                record.tag->serial = state.nextTagSerial++;
             }
             record.tag->collider = &component;
             record.tag->category = state.layers.GetBit(component.GetCollisionLayer());
@@ -38,6 +39,7 @@ namespace BECore {
                     ReportFlatShape3D(problems);
                 }
             }
+            record.tag->perCollider = builder.IsMadeOfParts();
             Report(record, problems);
             // A sensor's shape stays out of its body's, so that it adds no mass and pushes nothing
             const bool sensor = component.IsSensor();

@@ -48,12 +48,12 @@ def wait_at(gate: Path, mark: str, threads: int) -> bool:
 
 
 def solve(name: str, case: dict, strength: dict) -> dict:
-    """What a participant gets on a case: an `error` that shrinks with `step`, smaller for a stronger participant, and the
-    `work` the step costs. The participant a case names in `diverges` has no error."""
+    """What a participant gets on a case: an `error` that shrinks with `step` and grows with `stiffness`, smaller for a
+    stronger participant, and the `work` the step costs. The participant a case names in `diverges` has no error."""
     step = case.get("step", 1.0)
     own = {"work": 1.0 / step}
     if case.get("diverges") != name:
-        own["error"] = step * step * (1.0 - strength.get(name, 0.0))
+        own["error"] = step * step * (1.0 - strength.get(name, 0.0)) * case.get("stiffness", 1.0)
     return own
 
 

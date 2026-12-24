@@ -38,6 +38,7 @@ namespace BECore::Stress {
         if (post.vignette) {
             settings.ldr.vignette = VignetteSettings{kVignetteStrength, kVignetteRadius};
         }
+        settings.view = post.view;
         return settings;
     }
 

@@ -244,6 +244,9 @@ class _Worker(arena_run.Control):
         self.publish(RUNNING, now=True)
         return self.threads
 
+    def replaying(self) -> None:
+        self.before_portion()
+
     def stop_requested(self) -> bool:
         self.look()
         self.publish(RUNNING)

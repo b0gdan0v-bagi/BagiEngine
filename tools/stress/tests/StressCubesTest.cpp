@@ -298,6 +298,17 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(shaders[firstPost + 5], ShaderIds::fxaa) << "last: it reads display values";
     }
 
+    TEST_F(StressCubesTest, AViewIsOnePassInThePlaceOfThePictureAndItsSteps) {
+        StartCubes({"--stress-post=all,depth"});
+        const auto device = GiveADevice();
+
+        const Vector<PoolString> shaders = ShadersOfAFrame(*device);
+
+        EXPECT_TRUE(device->errors.empty());
+        ASSERT_EQ(shaders.size(), 3u);
+        EXPECT_EQ(shaders.back(), ShaderIds::sceneDepthView);
+    }
+
     TEST_F(StressCubesTest, TheColourTableIsMadeOnceNotPerFrame) {
         StartCubes({"--stress-post=lut"});
         const auto device = GiveADevice();

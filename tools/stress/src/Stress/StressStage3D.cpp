@@ -58,7 +58,7 @@ namespace BECore::Stress {
     void StressStage3D::Make(IRenderer& renderer) {
         const std::expected<IGpuDevice*, String> device = RequireGpuDevice(renderer);
         if (!device) {
-            LOG_ERROR("{}: cannot draw in 3D: {}", _owner, device.error());
+            LOG_ERROR("{}: cannot draw in 3D: {}", _owner, renderer.GetNoGpuDeviceReason());
             return;
         }
         const Vector<uint8_t> pixels = MakeCheckerPixels();

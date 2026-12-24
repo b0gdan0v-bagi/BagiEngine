@@ -70,7 +70,7 @@ namespace BECore {
         CharacterControllerComponent* character = nullptr;  // in place of an owner: of the character node it is on or below; read with `owner`
         JPH::ShapeRefC shape;                               // of a solid collider: null while it has none
         JPH::ShapeRefC sensorShape;                         // of a sensor: not in its body, which has no mass or response for it; null while it has none
-        Vector<PhysicsVisitor3D> visitors;                  // what the sensor has in it, sorted by (body, sub shape)
+        Vector<PhysicsVisitor3D> visitors;                  // what the sensor has in it, sorted by (body, shape)
         UniquePtr<ColliderTag3D> tag;                       // the user data of its leaf shape: made with the first shape and kept at its address while the record lives
         PhysicsMaterial material;                           // as last checked
         ColliderPlacement3D built;                          // with shape: what the last try to make the shape was for
@@ -106,6 +106,7 @@ namespace BECore {
         PhysicsRecords<PhysicsCharacterRecord3D, true> characters;
         PhysicsRecords<PhysicsRopeRecord3D, true> ropes;
         uint32_t nextCharacterId = 1;       // Jolt's id of the next character the world makes
+        uint32_t nextTagSerial = 0;         // of the next ColliderTag3D
         String pathSegment;                 // scratch of the paths of the joints and of the pins of ropes
         ModelShapeCache3D modelShapes;      // a restored shape never refers to it, so the order is free
         ModelShapeCache3D previewShapes;    // of the shapes made without a world, so that they leave the cooks of the steps alone

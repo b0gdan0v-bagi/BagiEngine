@@ -3,6 +3,8 @@ A Blender script that writes the models test_artgen_blender.py cleans, so that n
 
     blender --background --factory-startup --python blender_models.py -- --out DIR [--image-side N] heavy skinned small
 
+The shapes of the collision parts (box, ell, horseshoe, cup, torus, sheet, authored, waving, bent, monkey,
+trinket) are said at their functions.
 heavy: a sphere of about 300,000 triangles with a Principled material that has a base colour, a normal, a metallic-roughness, an
 occlusion and an emissive image. skinned: a chain of 200 bones, a long tube bound to it, a clip, and a second mesh whose vertices
 have six influences. small: a sphere under any budget the tests use.
@@ -14,6 +16,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
+from mathutils import Matrix
 
 BONES = 200
 BONE_LENGTH = 0.1
@@ -23,6 +26,13 @@ HEAVY_RINGS = 300
 EXTRA_INFLUENCES = 6
 ANIMATED_BONES = (10, 50, 100, 150)
 CLIP_END_FRAME = 20
+PRISM_DEPTH = 0.4
+CUP_SIDES = 24
+CUP_RADIUS = 0.5
+CUP_WALL = 0.08
+WAVE_HEIGHT = 3.0
+BEND = 1.5
+SMALL = 0.03
 
 
 def reset():
@@ -179,7 +189,118 @@ def skinned(_side):
     clip(holder)
 
 
-BUILDERS = {"heavy": heavy, "skinned": skinned, "small": small}
+def solid(name, faces_of):
+    """A mesh object of what `faces_of` puts into a bmesh, its faces turned out."""
+    builder = bmesh.new()
+    faces_of(builder)
+    bmesh.ops.recalc_face_normals(builder, faces=builder.faces)
+    mesh = bpy.data.meshes.new(name)
+    builder.to_mesh(mesh)
+    builder.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def prism(name, outline):
+    """The outline in the XZ plane, PRISM_DEPTH deep."""
+
+    def build(builder):
+        face = builder.faces.new([builder.verts.new((x, -PRISM_DEPTH / 2, z)) for x, z in outline])
+        raised = bmesh.ops.extrude_face_region(builder, geom=[face])["geom"]
+        bmesh.ops.translate(builder, vec=(0.0, PRISM_DEPTH, 0.0), verts=[v for v in raised if isinstance(v, bmesh.types.BMVert)])
+
+    return solid(name, build)
+
+
+def box(_side):
+    bpy.ops.mesh.primitive_cube_add()
+
+
+def ell(_side):
+    prism("Ell", [(0, 0), (1, 0), (1, 0.3), (0.3, 0.3), (0.3, 1), (0, 1)])
+
+
+def horseshoe(_side):
+    prism("Horseshoe", [(0, 0), (1, 0), (1, 1), (0.7, 1), (0.7, 0.3), (0.3, 0.3), (0.3, 1), (0, 1)])
+
+
+def cup(_side):
+    """A round cup, open at the top, its walls and floor thick."""
+
+    def build(builder):
+        def ring(radius, height):
+            angles = (math.tau * k / CUP_SIDES for k in range(CUP_SIDES))
+            return [builder.verts.new((math.cos(a) * radius, math.sin(a) * radius, height)) for a in angles]
+
+        rings = [ring(CUP_RADIUS, 0.0), ring(CUP_RADIUS, 1.0), ring(CUP_RADIUS - CUP_WALL, 1.0), ring(CUP_RADIUS - CUP_WALL, CUP_WALL)]
+        for lower, upper in zip(rings, rings[1:]):
+            for k in range(CUP_SIDES):
+                n = (k + 1) % CUP_SIDES
+                builder.faces.new((lower[k], lower[n], upper[n], upper[k]))
+        builder.faces.new(rings[0][::-1])
+        builder.faces.new(rings[-1])
+
+    solid("Cup", build)
+
+
+def torus(_side):
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.2, major_segments=96, minor_segments=24)
+
+
+def sheet(_side):
+    bpy.ops.mesh.primitive_plane_add()
+
+
+def authored(_side):
+    """The horseshoe with one collision part somebody made: a cube, dense enough that a decimate would show."""
+    horseshoe(_side)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=0.5, location=(0.5, 0.0, 0.5))
+    bpy.context.active_object.name = "UCX_Mine"
+
+
+def waving(_side):
+    """An L that an animation moves off its rest place."""
+    ell(_side)
+    obj = bpy.data.objects["Ell"]
+    bpy.context.view_layer.objects.active = obj
+    for frame, height in ((1, WAVE_HEIGHT), (CLIP_END_FRAME, 2 * WAVE_HEIGHT)):
+        obj.location = (0.0, 0.0, height)
+        obj.keyframe_insert("location", frame=frame)
+
+
+def bent(_side):
+    """The chain's tube as the only mesh, held in a bend by its clip from the first frame."""
+    holder = bone_chain()
+    tube(holder)
+    bpy.context.view_layer.objects.active = holder
+    bpy.ops.object.mode_set(mode="POSE")
+    pose = holder.pose.bones[f"b{BONES // 2:03}"]
+    pose.rotation_mode = "XYZ"
+    pose.rotation_euler = (BEND, 0.0, 0.0)
+    for frame in (1, CLIP_END_FRAME):
+        pose.keyframe_insert("rotation_euler", frame=frame)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def monkey(_side):
+    """A dense, many-sided concave shape: the decimate leaves it a torn and uneven surface to decompose."""
+    bpy.ops.mesh.primitive_monkey_add()
+    obj = bpy.context.active_object
+    obj.modifiers.new("Subdivision", "SUBSURF").levels = 3
+    bpy.ops.object.modifier_apply(modifier="Subdivision")
+
+
+def trinket(_side):
+    """The horseshoe at SMALL, its arms thinner than a part may be."""
+    horseshoe(_side)
+    obj = bpy.data.objects["Horseshoe"]
+    obj.data.transform(Matrix.Scale(SMALL, 4))
+
+
+BUILDERS = {"heavy": heavy, "skinned": skinned, "small": small, "box": box, "ell": ell, "horseshoe": horseshoe, "cup": cup,
+            "torus": torus, "sheet": sheet, "authored": authored, "waving": waving, "bent": bent,
+            "monkey": monkey, "trinket": trinket}
 
 
 def write(name, folder, side):

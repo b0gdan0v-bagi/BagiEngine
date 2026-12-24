@@ -118,7 +118,7 @@ In Tracy every `Mutex` and `SharedMutex` is a lockable named after its `BE_LOCK_
 
 ### CPU-bound or GPU-bound
 
-Settle this before optimising either side. The numbers are those of `frame_stats` and of the `BagiStress` line, in ms: `cpuMs` is the frame on the main thread, `Wait` and `Present` are stages inside it, `workMs` is `cpuMs` without both, `gpuMs` is the GPU's span above. The line of `headless_frames.py` is the exception: its `workMs` is `cpuMs` without `Present` alone, and headless there is no GPU to ask. `frameMs` also holds the time between frames (on the manual clock the idle between `step`s), so it decides nothing.
+Settle this before optimising either side. The numbers are those of `frame_stats` and of the `BagiStress` line, in ms: `cpuMs` is the frame on the main thread, `Wait` and `Present` are stages inside it, `workMs` is `cpuMs` without both (in the line of `headless_frames.py` too), `gpuMs` is the GPU's span above. `frameMs` also holds the time between frames (on the manual clock the idle between `step`s), so it decides nothing.
 
 Measure uncapped, so that no display paces the frame: `--hidden-window` turns vsync off (`tools/perf/stress_frames.py --backend` runs this way). Vulkan, which has both the stage and the GPU time:
 

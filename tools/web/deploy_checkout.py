@@ -66,10 +66,16 @@ def lock_path(checkout_dir: Path) -> Path:
 @contextlib.contextmanager
 def lock(checkout_dir: Path) -> Iterator[None]:
     """Holds the lock of the checkout for the whole run; a second run at the same time is refused with the pid of the first."""
-    held = alltests.Lock(lock_path(checkout_dir))
+    path = lock_path(checkout_dir)
+    held = alltests.Lock(path)
     try:
         held.__enter__()
-    except (alltests.RunError, OSError, ValueError) as error:
+    except alltests.RunError as error:
+        # The lock is the class of `alltests`, whose own text would blame a test run
+        pid = alltests.read_lock(path)[0]
+        holder = f"another deploy run (pid {pid})" if pid else "another deploy run"
+        raise CheckoutError(f"{holder} holds {path}") from error
+    except (OSError, ValueError) as error:
         raise CheckoutError(str(error)) from error
     try:
         yield

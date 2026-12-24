@@ -76,7 +76,7 @@ The order of the steps matters:
 
 **Versions in `Info.plist`** (the editor's and an app's macOS app): `CFBundleShortVersionString` is the engine version in the editor's app and the app's own `version` of the manifest (`VERSION` of `be_add_app_executable`, default the engine's) in an app's macOS app, which people see; `CFBundleVersion` is the commit count of HEAD (`git rev-list --count`) of the app's repository (the engine's for the editor), the rule of the APK's version code (`tools/mobile/apk_target.py`). The site orders a page's apps by it, refuses one that is not a whole number above its newest and names the file after it, so a dotted version is refused (422). Outside a git checkout it is 1.
 
-`Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
+`Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out"). Both macOS apps also carry the `apple.usage` texts of the app's `permissions.json` (`app_permissions.py`; format: `NEW_APP.md`): the editor's runs the app's code, and macOS ends a program that uses a protected device without its text.
 
 ## An app's macOS app
 

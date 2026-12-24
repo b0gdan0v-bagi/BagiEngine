@@ -10,6 +10,7 @@
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <Common/Printers.h>
+#include <Physics/Components/BoxColliderComponent.h>
 #include <Physics/Components/ConvexHullColliderComponent.h>
 #include <Physics/Components/MeshColliderComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
@@ -34,8 +35,58 @@ namespace BECore::Tests {
             return Format(R"(<component type="{}" {} {}/>)", type, model.empty() ? String() : Format(R"(model="{}")", model), attributes);
         }
 
+        /// A node at (@p x, @p y, 0) with a body and a sphere of radius @p radius
+        String SmallBall(StringView name, float x, float y, float radius = 0.2f, StringView body = {}) {
+            return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}"/><component type="RigidBodyComponent">{}</component>
+                <component type="SphereColliderComponent" radius="{}"/></components></node>)",
+                          name, x, y, body, radius);
+        }
+
         class PhysicsModelCollider3DTest : public PhysicsModelScene3DTest {
         protected:
+            /// cup.glb: a floor and two walls as collision parts about a notch 0.6 m wide, and a drawn slab at the bottom; solid.glb: the same three boxes
+            /// drawn, so without parts; planks.glb: two parts side by side that make one board of 2 by 0.5 m; plate.glb: a drawn box and a flat part
+            void SetUp() override {
+                PhysicsModelScene3DTest::SetUp();
+                constexpr BoxNode3D kCup[] = {{"Slab", {0.0f, -0.45f, 0.0f}, {1.0f, 0.1f, 1.0f}},
+                                              {"UCX_Floor", {0.0f, -0.4f, 0.0f}, {1.0f, 0.2f, 1.0f}},
+                                              {"UCX_Left", {-0.4f, 0.1f, 0.0f}, {0.2f, 0.8f, 1.0f}},
+                                              {"UCX_Right", {0.4f, 0.1f, 0.0f}, {0.2f, 0.8f, 1.0f}}};
+                constexpr BoxNode3D kSolid[] = {
+                    {"Floor", {0.0f, -0.4f, 0.0f}, {1.0f, 0.2f, 1.0f}}, {"Left", {-0.4f, 0.1f, 0.0f}, {0.2f, 0.8f, 1.0f}}, {"Right", {0.4f, 0.1f, 0.0f}, {0.2f, 0.8f, 1.0f}}};
+                constexpr BoxNode3D kPlanks[] = {{"UCX_West", {-0.5f, 0.0f, 0.0f}, {1.0f, 0.5f, 1.0f}}, {"UCX_East", {0.5f, 0.0f, 0.0f}, {1.0f, 0.5f, 1.0f}}};
+                constexpr BoxNode3D kPlate[] = {{"Box", {}, {1.0f, 1.0f, 1.0f}}, {"UCX_Sound", {}, {1.0f, 1.0f, 1.0f}}, {"UCX_Plate", {}, {1.0f, 0.0f, 1.0f}}};
+                WriteModel("cup.glb", BoxNodesGlb(kCup));
+                WriteModel("solid.glb", BoxNodesGlb(kSolid));
+                WriteModel("planks.glb", BoxNodesGlb(kPlanks));
+                WriteModel("plate.glb", BoxNodesGlb(kPlate));
+            }
+
+            struct Tally {
+                size_t begun = 0;
+                size_t ended = 0;
+                size_t hit = 0;
+            };
+
+            /// Steps @p steps times and counts the contacts of the two kinds @p begin and @p end, and the hits, that have @p node on a side
+            Tally CountWith(StringView node, int steps, PhysicsContactKind begin = PhysicsContactKind::BeginTouch, PhysicsContactKind end = PhysicsContactKind::EndTouch) {
+                const auto count = [&](PhysicsContactKind kind) {
+                    size_t found = 0;
+                    for (const PhysicsContact& contact : Contacts(kind)) {
+                        found += NameOf(contact.a) == node || NameOf(contact.b) == node ? 1 : 0;
+                    }
+                    return found;
+                };
+                Tally tally;
+                for (int i = 0; i < steps; ++i) {
+                    Step();
+                    tally.begun += count(begin);
+                    tally.ended += count(end);
+                    tally.hit += count(PhysicsContactKind::Hit);
+                }
+                return tally;
+            }
+
             /// Writes @p bytes over the model @p name and takes the file in as the editor does; false when it is refused
             bool Reload(const char* name, const String& bytes) const {
                 WriteModel(name, bytes);
@@ -298,6 +349,108 @@ namespace BECore::Tests {
         Only(PhysicsContactKind::SensorBegin, "Zone", "Ball");
         ASSERT_NO_FATAL_FAILURE(StepUntil(PhysicsContactKind::SensorEnd));
         Only(PhysicsContactKind::SensorEnd, "Zone", "Ball");
+    }
+
+    TEST_F(PhysicsModelCollider3DTest, TheCollisionPartsLeaveTheirNotchOpenWhereTheOneHullOfAModelWithoutThemKeepsABallOnTop) {
+        const String solid = Placed("Solid", 0.5f, Format(R"(<component type="RigidBodyComponent"/>{})", ModelCollider("ConvexHullColliderComponent", ModelFile("solid.glb"))), R"(x="5")");
+        ASSERT_NO_FATAL_FAILURE(
+            Load(Format("{}{}{}{}{}{}", kWorld3D, ContactFloor3D(), Hull("Cup", 0.5f, ModelFile("cup.glb")), solid, SmallBall("InCup", 0.0f, 2.0f), SmallBall("OnSolid", 5.0f, 2.0f))));
+        Step(kSettle3D);
+
+        EXPECT_NEAR(Position3D("Cup").y, 0.5f, kRest);
+        EXPECT_NEAR(Position3D("InCup").y, 0.4f, kRest);
+        EXPECT_NEAR(Position3D("OnSolid").y, 1.2f, kRest);
+        EXPECT_EQ(CookCount(), 2u) << "a model of parts is one cook";
+    }
+
+    TEST_F(PhysicsModelCollider3DTest, AMeshColliderIsOfTheDrawnMeshesAndLeavesTheCollisionPartsOut) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, Ground("Ground", ModelFile("cup.glb")), SmallBall("Ball", 0.4f, 2.0f))));
+        Step(kSettle3D);
+        // On the slab, whose top is at -0.4, and not on the right wall, whose top is at 0.5
+        EXPECT_NEAR(Position3D("Ball").y, -0.2f, kRest);
+    }
+
+    TEST_F(PhysicsModelCollider3DTest, ABallWedgedBetweenTwoPartsBeginsHitsAndEndsOneTouchWithTheCollider) {
+        // The ball is wider than the notch, so it rests on both walls at once, each a contact of its own direction
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, Hull("Cup", 0.0f, ModelFile("cup.glb"), R"(bodyType="Static")"), SmallBall("Ball", 0.0f, 1.2f, 0.35f))));
+
+        Tally tally = CountWith("Ball", kSettle3D);
+        EXPECT_EQ(tally.begun, 1u);
+        EXPECT_EQ(tally.hit, 1u);
+        EXPECT_EQ(tally.ended, 0u) << "also after the ball fell asleep";
+
+        // Jolt loses the contacts of both parts in one step
+        Component<RigidBodyComponent>("Ball").SetLinearVelocity({0.0f, 3.0f, 0.0f});
+        tally = CountWith("Ball", kSettle3D);
+        EXPECT_EQ(tally.ended, 1u);
+        EXPECT_EQ(tally.begun, 1u) << "it landed again";
+
+        // A sleeping body that is moved ends its touches itself, without Jolt
+        Require(Node("Ball").FindTransform()).SetPosition({0.0f, 3.0f, 0.0f});
+        tally = CountWith("Ball", 2);
+        EXPECT_EQ(tally.ended, 1u);
+        EXPECT_EQ(tally.begun, 0u);
+
+        EXPECT_EQ(CountWith("Ball", kSettle3D).begun, 1u);
+        Main().GetRootNode().RemoveChild(&Node("Ball"));
+        EXPECT_EQ(CountWith("Ball", 3).ended, 1u);
+    }
+
+    TEST_F(PhysicsModelCollider3DTest, ABallThatRollsFromOnePartToTheNextStaysInTouchWithTheCollider) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWorld3D, ContactFloor3D(), Hull("Planks", 1.0f, ModelFile("planks.glb"), R"(bodyType="Static")"),
+                                            SmallBall("Ball", -0.7f, 1.45f, 0.2f, R"(<linearVelocity x="2" y="0" z="0"/>)"))));
+        const Tally tally = CountWith("Planks", 3 * kStepsPerSecond);
+
+        ASSERT_GT(Position3D("Ball").x, 1.2f) << "the ball rolled over the seam and off the far end";
+        EXPECT_EQ(tally.begun, 1u);
+        EXPECT_EQ(tally.ended, 1u);
+    }
+
+    TEST_F(PhysicsModelCollider3DTest, ASensorSeesOneVisitOfAColliderOfSeveralPartsAndSuchASensorOneOfItsVisitor) {
+        const String zone =
+            Placed("Zone", 3.0f, R"(<component type="RigidBodyComponent" bodyType="Static"/><component type="BoxColliderComponent" sensor="true"><size x="4" y="0.2" z="4"/></component>)");
+        // The ball is wide enough to reach the floor and both walls of the cup at once
+        const String cup =
+            Placed("CupZone", 3.0f, Format(R"(<component type="RigidBodyComponent" bodyType="Static"/>{})", ModelCollider("ConvexHullColliderComponent", ModelFile("cup.glb"), R"(sensor="true")")),
+                   R"(x="10")");
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}{}", kWorld3D, zone, cup, Hull("Cup", 5.0f, ModelFile("cup.glb")), SmallBall("Ball", 10.0f, 5.0f, 0.35f))));
+
+        Tally falling;
+        Tally visiting;
+        for (int i = 0; i < 2 * kStepsPerSecond; ++i) {
+            Step();
+            for (const PhysicsContactKind kind : {PhysicsContactKind::SensorBegin, PhysicsContactKind::SensorEnd}) {
+                for (const PhysicsContact& contact : Contacts(kind)) {
+                    Tally& tally = NameOf(contact.a) == "Zone" || NameOf(contact.b) == "Zone" ? falling : visiting;
+                    (kind == PhysicsContactKind::SensorBegin ? tally.begun : tally.ended) += 1;
+                }
+            }
+        }
+
+        EXPECT_EQ(falling.begun, 1u);
+        EXPECT_EQ(falling.ended, 1u);
+        EXPECT_EQ(visiting.begun, 1u);
+        EXPECT_EQ(visiting.ended, 1u);
+    }
+
+    TEST_F(PhysicsModelCollider3DTest, AQueryAnswersAColliderOfSeveralPartsOnce) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld3D, Hull("Cup", 0.0f, ModelFile("cup.glb"), R"(bodyType="Static")"))));
+        Step();
+
+        Vector<PhysicsQueryHit> hits;
+        Physics3D().Overlap(PhysicsQueryShape::Box({4.0f, 4.0f, 4.0f}), {}, {}, hits);
+        EXPECT_EQ(hits.size(), 1u);
+        // Through both walls
+        Physics3D().RayCastAll({-3.0f, 0.2f, 0.0f}, {3.0f, 0.2f, 0.0f}, {}, hits);
+        EXPECT_EQ(hits.size(), 1u);
+    }
+
+    TEST_F(PhysicsModelCollider3DTest, ACollisionPartWithNoVolumeRefusesTheWholeShapeByTheNameOfItsNode) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}", kWorld3D, Hull("Plate", 0.0f, ModelFile("plate.glb"), R"(bodyType="Static")"))));
+        Step();
+
+        EXPECT_TRUE(RecordOf<ConvexHullColliderComponent>("Plate").shape == nullptr);
+        EXPECT_EQ(CountFindings(Validate(), ContentSeverity::Error, "Plate", "model", "UCX_Plate"), 1u);
     }
 
     TEST_F(PhysicsModelCollider3DTest, TheSameModelOfTenCollidersIsCookedOnceAndItsEntryGoesWhenNoColliderAsksAgain) {

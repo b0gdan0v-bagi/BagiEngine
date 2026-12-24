@@ -5,9 +5,10 @@
     android_apk.py run   --apk <apk> [--device <serial>] [--seconds 20] [--screenshot <png>]
 
 `build` reads the description CMake writes for the app (cmake/BagiAndroid.cmake) and packs, with the build tools of the Android SDK
-and no Gradle: the app's library and SDL's, SDL's Java activity with the engine's (mobile/android/), the content as the bundle that
-src/main.cpp unpacks (BECore/FileSystem/BundledContent.h) and the third-party notices. It signs with the debug key unless a key is named;
-the passwords of a named key are read from environment variables, never from an argument. Standard library only.
+and no Gradle: the app's library and SDL's, SDL's Java activity with the engine's (mobile/android/) and the app's own classes, the content
+as the bundle that src/main.cpp unpacks (BECore/FileSystem/BundledContent.h) and the third-party notices. The manifest takes the
+permissions and features of the app's permissions.json. It signs with the debug key unless a key is named; the passwords of a named key
+are read from environment variables, never from an argument. Standard library only.
 
 `run` installs the APK with adb, starts it, reads logcat until the engine logs the start of the app (or an error, or the time is up),
 and takes a screenshot. Exit codes: 0 ok, 1 a failure (named), 2 a bad argument, 77 no SDK tool or no device.
@@ -32,7 +33,8 @@ from typing import Callable, Iterable, Sequence
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "export"))
-from package_desktop import SKIPPED_NAMES, SKIPPED_SUFFIXES  # noqa: E402  (the skip rules of the desktop export, one list for both)
+import app_permissions  # noqa: E402
+from package_desktop import SKIPPED_NAMES, SKIPPED_SUFFIXES, PackageError  # noqa: E402  (the skip rules of the desktop export, one list for both)
 
 # The names src/main.cpp and BECore read: BundleLayout (BundledContent.h) and PackageLayout (PackagedContent.h)
 BUNDLE_FOLDER = "bagi"
@@ -362,14 +364,37 @@ def default_names(target: str, editor: bool) -> ApkNames:
 PACKAGE_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$")
 
 
-def manifest_text(*, package: str, library: str, orientation: str, editor: bool = False) -> str:
+# A feature or permission the template declares by name; the kind is the first group
+_DECLARED_ELEMENT = re.compile(r'<uses-(feature|permission)\s+android:name="([^"]+)"')
+
+
+def _app_elements(declarations: app_permissions.Declarations, template: str) -> str:
+    """The app's lines of the manifest, each after a line break; refuses a name the template already has, since which of the two
+    conditions would hold is anyone's guess."""
+    taken = set(_DECLARED_ELEMENT.findall(template))
+    for kind, entries in (("feature", declarations.features), ("permission", declarations.permissions)):
+        for entry in entries:
+            if (kind, entry.name) in taken:
+                raise ApkError(f"{entry.name} is already declared by the engine's manifest (mobile/android/AndroidManifest.xml.in): "
+                               f"take it out of {app_permissions.FILE_NAME}")
+    lines = [f'<uses-feature android:name="{feature.name}" android:required="{"true" if feature.required else "false"}" />'
+             for feature in declarations.features]
+    for permission in declarations.permissions:
+        limit = "" if permission.max_sdk is None else f' android:maxSdkVersion="{permission.max_sdk}"'
+        flags = ' android:usesPermissionFlags="neverForLocation"' if permission.never_for_location else ""
+        lines.append(f'<uses-permission android:name="{permission.name}"{limit}{flags} />')
+    return "".join(f"\n    {line}" for line in lines)
+
+
+def manifest_text(*, package: str, library: str, orientation: str, editor: bool = False,
+                  declarations: app_permissions.Declarations = app_permissions.Declarations()) -> str:
     if not PACKAGE_PATTERN.match(package):
         raise ApkError(f"'{package}' is not an Android package name (two or more dot-separated names)")
     if orientation not in ORIENTATIONS:
         raise ApkError(f"orientation '{orientation}': one of {', '.join(ORIENTATIONS)}")
     text = (ENGINE_ANDROID / "AndroidManifest.xml.in").read_text(encoding="utf-8")
     values = {"@PACKAGE@": package, "@LIBRARY@": library, "@ORIENTATION@": ORIENTATIONS[orientation],
-              "@EDITOR@": "true" if editor else "false"}
+              "@EDITOR@": "true" if editor else "false", "@APP_ELEMENTS@": _app_elements(declarations, text)}
     for name, value in values.items():
         text = text.replace(name, value)
     return text
@@ -387,16 +412,24 @@ def write_resources(folder: Path, label: str) -> None:
         encoding="utf-8")
 
 
-def compile_java(tools: Tools, work: Path, min_sdk: int, runner: Runner | None = None) -> Path:
+def _java_sources(app_root: Path) -> list[str]:
+    sources = [path for root in (SDL_JAVA, ENGINE_ANDROID / "java") for path in root.rglob("*.java")]
+    own = app_root / "mobile" / "android" / "java"
+    # The engine's own apps may have the engine's root as theirs: javac refuses a class it is given twice
+    if own.is_dir() and not own.samefile(ENGINE_ANDROID / "java"):
+        sources += [path for path in _files_below(own) if path.suffix == ".java"]
+    return sorted(str(path) for path in sources)
+
+
+def compile_java(tools: Tools, work: Path, min_sdk: int, app_root: Path, runner: Runner | None = None) -> Path:
     classes = work / "classes"
     dex = work / "dex"
     for folder in (classes, dex):
         if folder.exists():
             shutil.rmtree(folder)
         folder.mkdir(parents=True)
-    sources = sorted(str(path) for root in (SDL_JAVA, ENGINE_ANDROID / "java") for path in root.rglob("*.java"))
     run_tool([tools.javac, "--release", JAVA_RELEASE, "-nowarn", "-encoding", "UTF-8", "-classpath", str(tools.android_jar), "-d",
-              str(classes), *sources], runner)
+              str(classes), *_java_sources(app_root)], runner)
     class_files = sorted(str(path) for path in classes.rglob("*.class"))
     run_tool([tools.tool("d8"), "--release", "--min-api", str(min_sdk), "--lib", str(tools.android_jar), "--output", str(dex),
               *class_files], runner)
@@ -424,6 +457,13 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
         raise ApkError(f"{build.notices} is not built (the third-party notices of {build.target})")
     if options.version_code < 1:
         raise ApkError("the version code must be 1 or more")
+    # Before the work folder and the tools: a wrong permissions.json is refused at once
+    try:
+        declarations = app_permissions.read(build.app_root)
+    except PackageError as error:
+        raise ApkError(str(error)) from error
+    manifest_source = manifest_text(package=options.package, library=build.target, orientation=options.orientation,
+                                    editor=build.editor, declarations=declarations)
 
     work = options.out.parent / f"{options.out.stem}.work"
     if work.exists():
@@ -435,12 +475,11 @@ def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signi
     stamp = write_bundle(build, assets / BUNDLE_FOLDER)
     shutil.copyfile(build.notices, assets / NOTICES_NAME)
 
-    log("java: SDL's activity and the engine's")
-    dex = compile_java(tools, work, build.min_sdk, runner)
+    log("java: SDL's activity, the engine's and the app's own")
+    dex = compile_java(tools, work, build.min_sdk, build.app_root, runner)
 
     manifest = work / "AndroidManifest.xml"
-    manifest.write_text(manifest_text(package=options.package, library=build.target, orientation=options.orientation,
-                                      editor=build.editor), encoding="utf-8")
+    manifest.write_text(manifest_source, encoding="utf-8")
     resources = work / "res"
     write_resources(resources, options.label)
     compiled = work / "res.zip"

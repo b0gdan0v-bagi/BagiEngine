@@ -120,8 +120,17 @@ world: {'awakeBodies': 14, 'bodies': 28, 'built': True, 'contacts': 27, 'paused'
 
 A box, a sphere and a capsule are made from a few numbers. A model is made from its points, and there are two shapes for it:
 
-- A **hull** (`ConvexHullColliderComponent`) wraps the model in the smallest convex solid, as if it were shrink-wrapped. It is solid and cheap, and it can sit on any body, moving ones too. A crystal or a rock is a good hull. A hollow or concave model is filled in: a bowl as a hull is a lump.
+- A **hull** (`ConvexHullColliderComponent`) wraps the model in the smallest convex solid, as if it were shrink-wrapped. It is solid and cheap, and it can sit on any body, moving ones too. A crystal or a rock is a good hull. A hollow or concave model is filled in, unless it has collision parts (below): a bowl as one hull is a lump.
 - A **mesh** (`MeshColliderComponent`) is the triangles of the model themselves, hollow and concave, for ground and scenery. A mesh has no mass, so it goes on a **Static or Kinematic** body only, never a moving one, and it cannot be a sensor.
+
+A model can bring **collision parts**: nodes of the `.glb` whose name starts with `UCX_`, each the mesh of one convex piece. The hull collider then builds one hull for each part, and they collide as one collider, so a bowl stays hollow and a chair keeps the room between its legs. A part is never drawn, and the mesh collider leaves it out. You can make the parts by hand in Blender, or the model cleanup makes them for you. It needs Blender installed:
+
+<!-- command -->
+```bash
+python3 tools/artgen/artgen.py clean tools/demo/assets/models/demo_crystal.glb --out $HOME/crystal-with-parts.glb
+```
+
+`--collision-parts` says how many parts it may make at most (`0` for none). A file that already has `UCX_` nodes keeps them as they are.
 
 Both read the model **at rest**: the file's own nodes are applied, and an animation moves nothing of the shape. The scale of the nodes is baked into the shape. A mesh is **one-sided**: a triangle holds what is on the side it faces, and a body that gets behind it passes through, so the triangles of a floor must face up. A model that does not load, or has nothing to build a shape from, gives no shape and one error in the log. A mesh also reports its contacts one triangle at a time: a ball that rolls over an edge ends one touch and begins another with the same collider.
 

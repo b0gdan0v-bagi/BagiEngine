@@ -9,8 +9,8 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--min-pass N] [--extra N] [--max-cost USD]
                                             [--reference-image <path> [--reference-mode init] [--reference-weight 0.4]]
                                             [--engine <an app executable>] [--blender <Blender>]
-    python3 tools/artgen/artgen.py clean    <in.glb> --out <out.glb> [--triangles N] [--blender <Blender>] [--engine <an app executable>]
-                                            [--json]
+    python3 tools/artgen/artgen.py clean    <in.glb> --out <out.glb> [--triangles N] [--collision-parts N] [--blender <Blender>]
+                                            [--engine <an app executable>] [--json]
     python3 tools/artgen/artgen.py rig      <in.glb> --out <out.glb> [--blender <Blender>] [--engine <an app executable>] [--json]
     python3 tools/artgen/artgen.py views    <file.glb|folder> --out <folder> [--blender <Blender>]
     python3 tools/artgen/artgen.py scene    <folder> --out <file.blend> [--texture-size N] [--blender <Blender>]
@@ -23,7 +23,7 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--bagi-ci <program>]
     python3 tools/artgen/artgen.py stock    <file.glb> --app-root <app repository> --name <name> --title <title> --author <author>
                                             --source <url> --licence CC0-1.0|CC-BY-3.0|CC-BY-4.0 [--exe <the app's Debug editor>]
-                                            [--replace] [--dry-run] [--clean [--triangles N] [--blender <Blender>]]
+                                            [--replace] [--dry-run] [--clean [--triangles N] [--collision-parts N] [--blender <Blender>]]
     python3 tools/artgen/artgen.py source   <file.glb|folder>... [--root <folder of your .blend files>] [--json]
 
 `check` runs the cut-out checks (artgen_checks.py) on files already on disk: exit 0 when every file passes or has no alpha
@@ -33,7 +33,8 @@ program instead (tools/artgen/model3d/CLAUDE.md): `--engine`, else `engineProgra
 `clean` makes a `.glb` the engine takes out of a heavy or over-jointed one in headless Blender (tools/artgen/model3d/CLAUDE.md): it
 says the triangles and joints before and after and the engine's verdict on the result (`not checked` without `--engine` or
 `engineProgram`). Exit 0, 1 (the cleanup failed, or the engine refuses the result or gives no verdict), 2 (a refusal: no such file, not a `.glb`, no
-Blender, `--out` the input, a bad `--triangles`). A preset's `cleanup` makes `generate` do the same to each model, with `--blender`.
+Blender, `--out` the input, a bad `--triangles` or `--collision-parts`). A preset's `cleanup` makes `generate` do the same to each
+model, with `--blender`.
 
 `rig` gives a static humanoid `.glb` in a T or A pose a skeleton and the clips `idle` and `walk` in headless Blender
 (tools/artgen/model3d/rig/CLAUDE.md): it says the joints, the clips and the engine's verdict, and warns of vertices the automatic
@@ -294,13 +295,21 @@ def run_in_blender(args, refusal, step, run, lines):
     return EXIT_OK
 
 
+def cleanup_refusal(args):
+    """The sentence of a number of `clean` or `stock --clean` that is out of range, else None."""
+    if args.triangles is not None and not 1 <= args.triangles <= artgen_preset.MAX_CLEANUP_TRIANGLES:
+        return f"--triangles must be 1 to {artgen_preset.MAX_CLEANUP_TRIANGLES}"
+    if args.collision_parts is not None and not 0 <= args.collision_parts <= artgen_preset.MAX_COLLISION_PARTS:
+        return f"--collision-parts must be 0 to {artgen_preset.MAX_COLLISION_PARTS}"
+    return None
+
+
 def cmd_clean(args):
     """A given `.glb` through the cleanup of artgen_blender; the refusals (exit 2) are found before Blender starts."""
-    refusal = model_refusal(args, "cleaned")
-    if refusal is None and args.triangles is not None and not 1 <= args.triangles <= artgen_preset.MAX_CLEANUP_TRIANGLES:
-        refusal = f"--triangles must be 1 to {artgen_preset.MAX_CLEANUP_TRIANGLES}"
+    refusal = model_refusal(args, "cleaned") or cleanup_refusal(args)
     return run_in_blender(args, refusal, "cleanup",
-                          lambda blender, source, target: artgen_blender.clean_model(blender, source, target, triangles=args.triangles),
+                          lambda blender, source, target: artgen_blender.clean_model(blender, source, target, triangles=args.triangles,
+                                                                                     collision_parts=args.collision_parts),
                           lambda report: [artgen_blender.summary(report)])
 
 
@@ -380,11 +389,11 @@ def cmd_accept(args):
 def stock_cleaner(args):
     """The Blender a `stock --clean` runs, None without `--clean`; a PicksRefused for flags that need it and a missing Blender."""
     if not args.clean:
-        if args.triangles is not None or args.blender:
-            raise artgen_picks.PicksRefused("--triangles and --blender belong to --clean")
+        if args.triangles is not None or args.collision_parts is not None or args.blender:
+            raise artgen_picks.PicksRefused("--triangles, --collision-parts and --blender belong to --clean")
         return None
-    if args.triangles is not None and not 1 <= args.triangles <= artgen_preset.MAX_CLEANUP_TRIANGLES:
-        raise artgen_picks.PicksRefused(f"--triangles must be 1 to {artgen_preset.MAX_CLEANUP_TRIANGLES}")
+    if refusal := cleanup_refusal(args):
+        raise artgen_picks.PicksRefused(refusal)
     blender = artgen_blender.find_blender(args.blender)
     if blender is None:
         raise artgen_picks.PicksRefused(f"no Blender found: pass --blender or set \"{artgen_blender.BLENDER_SETTING}\" in local.json")
@@ -414,7 +423,7 @@ def cmd_stock(args):
         notices = app_root / artgen_stock.NOTICES_FILE
         had_notices = notices.is_file()
         with tempfile.TemporaryDirectory(prefix="artgen-stock-") as scratch:
-            taken, cleanup = (artgen_stock.clean(source, Path(scratch), blender, args.triangles) if blender else (source, None))
+            taken, cleanup = (artgen_stock.clean(source, Path(scratch), blender, args.triangles, args.collision_parts) if blender else (source, None))
             verdict = artgen_stock.check(taken, engine)
             print(artgen_stock.describe(source, args.name, attribution, verdict, cleanup=cleanup), flush=True)
             with artgen_import.launch_editor(args.exe, app_root) as editor:
@@ -563,6 +572,7 @@ def main(argv=None):
     clean.add_argument("file", help="the .glb to clean")
     clean.add_argument("--out", required=True, help="where the cleaned .glb is written")
     clean.add_argument("--triangles", type=int, help="the triangle budget (default: triangleBudget of model3d/export_settings.json)")
+    clean.add_argument("--collision-parts", type=int, help="the most collision parts, 0 for none (default: collision.parts of the settings file)")
     clean.add_argument("--blender", help="the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
     clean.add_argument("--engine", help="the app executable that judges the result (default: engineProgram of local.json)")
     clean.add_argument("--json", action="store_true")
@@ -612,6 +622,7 @@ def main(argv=None):
     stock.add_argument("--dry-run", action="store_true", help="check and list, change nothing in the app")
     stock.add_argument("--clean", action="store_true", help="clean the file in Blender first (heavy or over-jointed models); the original is kept")
     stock.add_argument("--triangles", type=int, metavar="N", help="with --clean: the triangle budget (default: the settings file's)")
+    stock.add_argument("--collision-parts", type=int, metavar="N", help="with --clean: the most collision parts, 0 for none (default: the settings file's)")
     stock.add_argument("--blender", metavar="PROGRAM", help="with --clean: the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
     source = sub.add_parser("source", help="say where the .blend of a model is and whether this machine has it unchanged")
     source.add_argument("paths", nargs="*", metavar="file.glb|folder")

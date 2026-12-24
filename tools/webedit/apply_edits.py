@@ -238,12 +238,17 @@ class Base:
         done = self._run("cat-file", "--filters", f"{self._commit}:{self._prefix}{path}")
         return done.stdout if done is not None and done.returncode == 0 else None
 
-    def migrate(self, paths: Sequence[str], migrate_xml: BaseMigrator) -> None:
+    def migrate(self, paths: Sequence[str], migrate_xml: BaseMigrator, warnings: list[str]) -> None:
         """Remembers the `*.xml` files among `paths` as `migrate_xml` brings them to the engine's format: the checkout of an app that
-        updated its engine holds them migrated, and the base would otherwise never equal it."""
+        updated its engine holds them migrated, and the base would otherwise never equal it. A base that does not migrate is a warning
+        and counts as committed only, which can add conflicts and never an overwrite."""
         old = {path: data for path in paths if path.endswith(".xml") and (data := self.read(path)) is not None}
         if old:
-            migrated = migrate_xml(old)
+            try:
+                migrated = migrate_xml(old)
+            except ApplyError as error:
+                warnings.append(f"the base, the files of the page's app commit {self._commit}, does not migrate and counts as committed only: {error}")
+                return
             self._migrated = {path: data for path, data in migrated.items() if data != old[path]}
 
     def versions(self, path: str) -> list[bytes]:
@@ -338,7 +343,7 @@ def plan_changes(package: Package, app_root: AppRoot, git: GitRunner = run_git, 
     commits = package.manifest.commits
     base = Base(git, root, commits.get("game"), plan.warnings)
     if migrate_base is not None:
-        base.migrate([*package.files, *package.manifest.deleted], migrate_base)
+        base.migrate([*package.files, *package.manifest.deleted], migrate_base, plan.warnings)
     warning = _engine_warning(git, engine_root, commits.get("engine"))
     if warning:
         plan.warnings.append(warning)
@@ -437,8 +442,7 @@ def migrate_files(files: dict[str, bytes], engine_root: Path) -> tuple[dict[str,
         except OSError as error:
             raise ApplyError(f"migrate.py cannot be run: {error}") from None
         if done.returncode != 0:
-            raise ApplyError(f"migrate.py failed on the files of the package (exit {done.returncode}), nothing is written:\n"
-                             f"{(done.stderr + done.stdout).strip()}")
+            raise ApplyError(f"migrate.py failed (exit {done.returncode}):\n{(done.stderr + done.stdout).strip()}")
         migrated = {**files, **{path: (stage / path).read_bytes() for path in xml}}
     # The closing line only counts files; the report has its own summary
     lines = [line for line in done.stdout.splitlines() if line.strip() and not line.startswith("migrate:")]
@@ -512,7 +516,10 @@ def main(argv: Sequence[str] | None = None, engine_root: Path = ENGINE_ROOT, git
                   f"update the engine of this checkout first; nothing is written", file=sys.stderr)
             return EXIT_REFUSED
         app_root = find_app(args.root, args.as_app or package.manifest.app, args.content_root)
-        migrated, notes = migrate_files(package.files, engine_root)
+        try:
+            migrated, notes = migrate_files(package.files, engine_root)
+        except ApplyError as error:
+            raise ApplyError(f"the files of the package are not migrated, nothing is written: {error}") from None
         plan = plan_changes(replace(package, files=migrated), app_root, git, engine_root,
                             migrate_base=lambda files: migrate_files(files, engine_root)[0])
     except ApplyError as error:

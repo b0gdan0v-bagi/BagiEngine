@@ -23,7 +23,7 @@ Access control is optional HTTP Basic: with BASIC_AUTH_USER and BASIC_AUTH_PASSW
 GET /healthz needs them (401 and `WWW-Authenticate` otherwise, the isolation headers included); with neither set the server is open;
 with one only, it does not start. The secret lives in the variables of the service, never in a file of the image.
 
-An editor page (`"editor": true` in manifest.json, package.py) can change everything, so the server does not start with it unless Basic
+An editor page (`manifest_editor`) can change everything, so the server does not start with it unless Basic
 auth or sign-in with SIGNIN_ALLOW is on, or --host is a loopback address outside Railway.
 
 Match logs (off unless MATCH_STORE names a folder; behind the same Basic auth when it is set, without it every endpoint below is open
@@ -87,6 +87,8 @@ DEFAULT_PORT = 8080
 DEFAULT_HOST = "0.0.0.0"
 INDEX_NAME = "index.html"
 MANIFEST_NAME = "manifest.json"
+# The build writes <game>.editor beside a page that has the editor (cmake/BagiWeb.cmake)
+EDITOR_MARKER_SUFFIX = ".editor"
 COOP_COEP_VARIABLE = "COOP_COEP"
 BASIC_AUTH_USER_VARIABLE = "BASIC_AUTH_USER"
 BASIC_AUTH_PASSWORD_VARIABLE = "BASIC_AUTH_PASSWORD"
@@ -1580,8 +1582,17 @@ def manifest_threads(root: Path) -> bool | None:
 
 
 def manifest_editor(root: Path) -> bool:
-    """Whether manifest.json in `root` says `editor`: the page has the editor and needs editor_door()."""
-    return bool(read_manifest(root).get("editor"))
+    """Whether `root` holds a page with the editor, which needs editor_door(): a build's marker lies there or manifest.json says
+    `editor`. A manifest that is there but cannot be read counts too, since nothing then says the page has no editor."""
+    if any(root.glob(f"*{EDITOR_MARKER_SUFFIX}")):
+        return True
+    try:
+        manifest = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    return not isinstance(manifest, dict) or bool(manifest.get("editor"))
 
 
 def editor_door(basic_auth: tuple[str, str] | None, sign_in: dict | None) -> str | None:

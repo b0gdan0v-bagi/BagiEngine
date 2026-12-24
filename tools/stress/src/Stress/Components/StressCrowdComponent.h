@@ -23,7 +23,7 @@ namespace BECore::Stress {
      *
      * Nodes are made and removed only when `StressState::Version()` moved. Camera, light and floor are the scene file's; the light loses its
      * shadow under `--stress-no-shadow`, and the scene's 3D passes draw what is out of view too under `--stress-no-culling`; its camera gets the
-     * steps of `--stress-post` (StressPost.h). Does nothing without a stress context (`FindStressContext`).
+     * steps of `--stress-post` (StressPost.h) and its 3D system the view. Does nothing without a stress context (`FindStressContext`).
      */
     class StressCrowdComponent : public IComponent {
         BE_CLASS(StressCrowdComponent, CATEGORY = animation)

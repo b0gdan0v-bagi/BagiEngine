@@ -6,6 +6,7 @@
 The environment variable FAKE_GAME_EXIT makes it exit at once (code 3) like --exit-immediately. FAKE_GAME_PICTURE names a PNG file that `screenshot` serves instead of
 the 2x1 one (a test makes the picture of the game change this way); FAKE_GAME_WINDOW_PICTURE does the same for a start without `--headless` (a window), and
 FAKE_GAME_NO_WINDOW makes such a start exit at once (no display). FAKE_GAME_NO_PICTURE makes `screenshot` answer without a picture.
+FAKE_GAME_EDITOR_DIR_OUT names a file the game writes the BAGI_EDITOR_DIR it was started with into (empty when it had none).
 
 Methods: ping, status (also `log`: the totals of warnings and errors, and `window`), set_window (the limits of WindowLimits; on a start without `--headless`
 `not_headless`; `--window=WxH` and `--density=D` give the start size, the picture served by `screenshot` keeps its own size), list_apps, get_state (echoes the flags), list_actions, perform_action (a refusal for {"type": "bad"}, and for
@@ -210,6 +211,8 @@ def main() -> int:
     if "--headless" not in args and os.environ.get("FAKE_GAME_NO_WINDOW"):
         print("fake game: no display for a window", flush=True)
         return 3
+    if os.environ.get("FAKE_GAME_EDITOR_DIR_OUT"):
+        Path(os.environ["FAKE_GAME_EDITOR_DIR_OUT"]).write_text(os.environ.get("BAGI_EDITOR_DIR", ""), encoding="utf-8")
     port = next((int(arg.split("=", 1)[1]) for arg in args if arg.startswith("--control-port=")), 0)
     manual_clock = "--manual-clock" in args
     headless = "--headless" in args

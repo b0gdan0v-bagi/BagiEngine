@@ -152,11 +152,8 @@ def entry_prefix(area: str) -> str:
 
 
 def entry_id(test: str, area: str = DEFAULT_AREA) -> str:
-    prefix = entry_prefix(area)
-    if test in SPECIAL_IDS:
-        return prefix + SPECIAL_IDS[test]
-    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", test).strip("-") or "unnamed"
-    name = prefix + slug
+    slug = SPECIAL_IDS.get(test) or re.sub(r"[^A-Za-z0-9_-]+", "-", test).strip("-") or "unnamed"
+    name = entry_prefix(area) + slug
     if len(name) > MAX_ID_LENGTH:
         digest = hashlib.sha1(test.encode("utf-8")).hexdigest()[:ID_HASH_LENGTH]
         name = name[: MAX_ID_LENGTH - ID_HASH_LENGTH - 1].rstrip("-") + "-" + digest

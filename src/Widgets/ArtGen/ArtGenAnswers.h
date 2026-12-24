@@ -117,6 +117,7 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<uint32_t> channels;
         BE_REFLECT_FIELD Optional<String> clip;
         BE_REFLECT_FIELD Optional<uint32_t> clips;
+        BE_REFLECT_FIELD Optional<uint32_t> collisionParts;
         BE_REFLECT_FIELD Optional<String> file;
         BE_REFLECT_FIELD Optional<uint32_t> height;
         BE_REFLECT_FIELD Optional<uint32_t> images;

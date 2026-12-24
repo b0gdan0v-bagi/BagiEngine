@@ -9,8 +9,9 @@ the row, then every distinct licence text once. A licence that lives in a source
 line saying so; a missing licence file is an error, except inside a submodule that is not checked out. The file is written only when
 its content changed, so a build that finds nothing new does not touch it.
 
-`verify` checks a bundle against the tables: every path of a row that ships on the platform is in it, and so is the first line of each
-licence text. Both exit 0, or 1 with one line per problem; `verify --skip-missing` exits 77 when there is no bundle yet.
+`verify` checks a bundle against the tables: every path of a row that ships on the platform is in it, and so are the `Licence file:`
+heading and the first line of each licence text (several licences share a first line, which alone misses a cut section). Both exit 0,
+or 1 with one line per problem; `verify --skip-missing` exits 77 when there is no bundle yet.
 
     python3 CI/scripts/third_party_notices_bundle.py build --root <engine> --out <file> [--platform web] [--app-notices <file> [--app-root <dir>]]
     python3 CI/scripts/third_party_notices_bundle.py verify --root <engine> --bundle <file> [--platform web] [--app-notices <file> [--app-root <dir>]]
@@ -45,6 +46,7 @@ LINE_COMMENT = "//"
 SKIPPED = 77
 RULE = "=" * 78
 SUB_RULE = "-" * 78
+LICENCE_HEADING = "Licence file: "
 NO_LICENCE_FILE = "no licence file is included for this component"
 NOT_CHECKED_OUT = "licence file not available: the submodule is not checked out in this build"
 
@@ -200,7 +202,7 @@ def render(rows: list[Row], licences: list[Licence], platform: str | None) -> st
     out += ["", RULE, "Licence texts", RULE]
     for licence in licences:
         out += ["", SUB_RULE]
-        out.append(f"Licence file: {licence.key}" if licence.key else "No licence file")
+        out.append(f"{LICENCE_HEADING}{licence.key}" if licence.key else "No licence file")
         out.append("Used by: " + "; ".join(user.component for user in licence.users))
         out += [SUB_RULE, ""]
         out.append(licence.text if licence.text is not None else f"({licence.note})")
@@ -232,7 +234,10 @@ def verify(root: Path, bundle: Path, app_notices: Path | None, app_root: Path | 
         if row.ships(platform) and f"path: {row.path}\n" not in text:
             problems.append(f"{row.path}: not in {bundle.name}")
     for licence in licences:
-        if licence.text is not None and first_line(licence.text) not in text:
+        if not licence.key:
+            continue
+        cut = f"\n{LICENCE_HEADING}{licence.key}\n" not in text
+        if cut or (licence.text is not None and first_line(licence.text) not in text):
             problems.append(f"{licence.key}: the licence text is not in {bundle.name}")
     return problems
 

@@ -59,6 +59,7 @@ namespace BECore {
      * output's size instead (its pipelines are made for that format) and the PostChain draws the tonemapped picture over the whole output after
      * it, which replaces what the output held: that target starts with the clear colour of @p base, or with IRenderer::GetOutputClearColor()
      * when @p base loads. Where the chain cannot run (the device lacks the format, no target) the pass is the plain one and one warning says why.
+     * The chain is also given the lit pass's depth with the camera's projection (SceneDepth), which `post.view` can show in the picture's place.
      */
     class Renderer3D {
     public:

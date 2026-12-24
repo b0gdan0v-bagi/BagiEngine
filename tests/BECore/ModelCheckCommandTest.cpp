@@ -72,7 +72,26 @@ namespace BECore::Tests {
         EXPECT_EQ(Number(doc, "skins"), 2);
         EXPECT_EQ(Number(doc, "joints"), 2);
         EXPECT_EQ(Number(doc, "clips"), 0);
+        EXPECT_EQ(Number(doc, "collisionParts"), 0);
         EXPECT_EQ(Require(doc.Root().Find("warnings")).Size(), 1u) << verdict->json.c_str();
+    }
+
+    TEST(ModelCheckCommandTest, CollisionPartsAreCountedAndTheirOwnMeshesAreNotPartOfTheShownModel) {
+        GlbBuilder glb;
+        const uint32_t triangle = glb.Accessor<float>("VEC3", {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f});
+        // Mesh 0 is drawn and also stands as a part, mesh 1 is only two parts
+        const String members = Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}},{{"primitives":[{{"attributes":{{"POSITION":{}}}}}]}}],)"
+                                      R"("nodes":[{{"mesh":0}},{{"name":"UCX_0","mesh":0}},{{"name":"UCX_1","mesh":1}},{{"name":"UCX_2","mesh":1}}])",
+                                      triangle, triangle);
+        const Vector<uint8_t> bytes = glb.Build(members);
+
+        const std::expected<ModelReport, String> report = InspectModel({bytes.data(), bytes.size()});
+
+        ASSERT_TRUE(report.has_value()) << report.error().c_str();
+        EXPECT_EQ(report->counts.collisionParts, 3u);
+        EXPECT_EQ(report->counts.meshes, 2u);
+        EXPECT_EQ(report->counts.vertices, 3u);
+        EXPECT_EQ(report->counts.triangles, 1u);
     }
 
     TEST(ModelCheckCommandTest, ARefusedFileIsAnsweredWithTheSentenceOfTheImport) {

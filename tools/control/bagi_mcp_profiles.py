@@ -51,7 +51,7 @@ NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start 
 _APP_CLASSES = """\
 Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
 Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_insert, doc_list_remove, script_write; save (scene_save, doc_save) only when asked.
-Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_back, click_at, key_down, input_play.
+Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_type, ui_back, click_at, drag_at, key_down, input_play.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never without wait. An answer may carry `next`: the likely next call.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
 Scripts: guide("scripts") and script_guide first; a script is on disk at once, no undo. Not served: image generation, the app's files.
@@ -73,14 +73,14 @@ REMOTE_NOT_REACHABLE = (
 
 # The editor's own MCP server, which the editor serves itself (tools/control/export_mcp.py)
 APP_INSTRUCTIONS = f"""\
-The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of your running BagiEngine editor, through its control API.
+The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of your running BagiEngine editor.
 Call guide() first; guide("tools") says what each tool takes and answers. Look for what to do with howto(query), then read the hit with guide(topic, recipe).
 {_APP_CLASSES}Each scene or doc write is its own step of the editor's history; undo takes one back.
 """
 
 # The editor's own chat over that server: a turn of the chat is one history step
 CHAT_INSTRUCTIONS = f"""\
-The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of the running BagiEngine editor, through its control API.
+The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of the running BagiEngine editor.
 Call guide() first; guide("tools") says what each tool takes and answers. Look for what to do with howto(query), then read the hit with guide(topic, recipe).
 {_APP_CLASSES}The scene and doc writes of a turn are one step of the editor's history: the server opens it at your first write and commits it when the turn ends or before undo, redo and the saves.
 """

@@ -110,9 +110,11 @@ def _text(value):
     return value if isinstance(value, str) else ""
 
 
-def _json_object(payload):
+def _json_object(payload, key):
+    """The JSON object of an answer, None when it is none. The key is hidden in the parsed strings too: an echo of it may be escaped,
+    which a scrub of the bytes does not see."""
     try:
-        value = json.loads(payload)
+        value = _scrubbed(json.loads(payload), key)
     except (ValueError, RecursionError):
         return None
     return value if isinstance(value, dict) else None
@@ -149,8 +151,15 @@ def parse_interaction(answer):
     )
 
 
-def _scrubbed(text, key):
-    return text.replace(key, HIDDEN)
+def _scrubbed(value, key):
+    """`value` with the key hidden in every string of it, the names of an object's members included."""
+    if isinstance(value, str):
+        return value.replace(key, HIDDEN)
+    if isinstance(value, list):
+        return [_scrubbed(item, key) for item in value]
+    if isinstance(value, dict):
+        return {_scrubbed(name, key): _scrubbed(item, key) for name, item in value.items()}
+    return value
 
 
 def _state_of(http_status, code, message):
@@ -185,7 +194,7 @@ def _refusal(error, key):
     if error.code < HTTPStatus.BAD_REQUEST:
         return GeminiError(f"Gemini answered with HTTP {error.code}, a redirect that is not followed: the key goes to one address only; "
                            "the request may have been billed")
-    answer = _json_object(payload.replace(key.encode("ascii"), HIDDEN.encode("ascii")))
+    answer = _json_object(payload.replace(key.encode("ascii"), HIDDEN.encode("ascii")), key)
     found = _dict(_dict(answer).get("error"))
     # "status" is where the older answers of Google's APIs name the code, beside a numeric "code"
     named = next((value for value in (found.get("code"), found.get("status")) if isinstance(value, str) and value), "")
@@ -343,7 +352,7 @@ class GeminiClient:
             raise GeminiError(f"Gemini's answer did not arrive: {reason}; the request may have been billed") from None
         if len(payload) > MAX_ANSWER_BYTES:
             raise GeminiError(f"Gemini's answer is over {MAX_ANSWER_BYTES} bytes; the request may have been billed")
-        answer = _json_object(payload.replace(key.encode("ascii"), HIDDEN.encode("ascii")))
+        answer = _json_object(payload.replace(key.encode("ascii"), HIDDEN.encode("ascii")), key)
         if answer is None:
             raise GeminiError("Gemini's answer is no JSON object (cut off, or not the API's); the request may have been billed")
         return answer

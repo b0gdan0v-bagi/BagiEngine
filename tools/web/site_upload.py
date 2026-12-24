@@ -31,6 +31,8 @@ import json
 import os
 import re
 import shutil
+import socket
+import ssl
 import subprocess
 import tarfile
 import time
@@ -330,7 +332,7 @@ def drive_put(page: str, path: Path, sha256: str, size: int, which=shutil.which,
     error text is built from fixed words, the exit code and the type of the error, never from what the command printed."""
     command = [find_bagi_ci(which), "drive", "put", page, str(path)]
     try:
-        completed = runner(command, stdout=subprocess.PIPE, text=True, check=False)
+        completed = runner(command, stdout=subprocess.PIPE, text=True, errors="replace", check=False)
     except OSError as error:
         raise UploadError(f"cannot run {BAGI_CI}: {_error_text(error)}") from None
     if completed.returncode != 0:
@@ -404,8 +406,9 @@ def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, con
     closed app never lands on an open page by a mistake of either side.
     A 502, 503 or 504 and a connection that cannot be made or broke repeat the POST on a new connection after each of `retry_waits`
     seconds (`sleep(seconds)` waits; `()` means one try only); the Drive step is not repeated. The error of the last try is raised,
-    with the number of tries. A timeout, any other status and every local error end the upload at once. `which` and `runner` stand for
-    `shutil.which` and `subprocess.run` when `bagi-ci` is looked for and started."""
+    with the number of tries. A timeout, a refused certificate, a host name that does not exist, any other status and every local
+    error end the upload at once. `which` and `runner` stand for `shutil.which` and `subprocess.run` when `bagi-ci` is looked for and
+    started."""
     tar_path, size = _checked_file(page, tar_path, sha256, token, access)
     drive = drive_put(page, tar_path, sha256, size, which, runner)["drive"]
     body = json.dumps({"drive": drive, "sha256": sha256, "size": size}).encode()
@@ -423,7 +426,7 @@ def upload_put(site: str, page: str, tar_path: Path, sha256: str, token: str, *,
     closed app never lands on an open page by a mistake of either side.
     A 502, 503 or 504 and a connection that cannot be made or broke are tried again, each time from the first byte on a new connection,
     after each of `retry_waits` seconds (`sleep(seconds)` waits; `()` means one try only); the error of the last try is raised, with the
-    number of tries. A timeout, any other status and every local error end the upload at once."""
+    number of tries. What `upload` ends at once on ends here at once too."""
     tar_path, size = _checked_file(page, tar_path, sha256, token, access)
     return _retrying(lambda: _try_upload(site, page, tar_path, size, sha256, token, connect, timeout, kind, access), retry_waits, sleep)
 
@@ -436,6 +439,9 @@ def _exchange(connection: http.client.HTTPConnection, site: str, token: str, tim
     except TimeoutError:
         raise UploadError(f"sending to {site} stopped: no progress within {timeout:g} s") from None
     except OSError as error:
+        # Neither a certificate that is refused nor a name that does not exist gets better by waiting
+        if isinstance(error, ssl.SSLCertVerificationError) or (isinstance(error, socket.gaierror) and error.errno == socket.EAI_NONAME):
+            raise UploadError(f"cannot connect to {site}: {_error_text(error)}") from None
         # The site may have answered before the body ended (401, 409 and 413 do) and closed: that answer says why, a broken pipe
         # does not. Socket readability is no sign of an answer: TLS 1.3 sends session tickets after the handshake.
         if connection.sock is None:

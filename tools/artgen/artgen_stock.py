@@ -58,12 +58,12 @@ def check(path, program):
     return verdict
 
 
-def clean(path, folder, blender, triangles=None):
+def clean(path, folder, blender, triangles=None, collision_parts=None):
     """Cleans the file in Blender (artgen_blender.py) into `folder` and returns the new path and the `cleanup` record of its
     provenance: the script's report and `raw`, the original's name, size and sha256, as the service writes them. The original is
     only read. A PicksError with the sentence when the cleanup fails."""
     target = Path(folder) / path.name
-    answer = artgen_blender.clean_model(blender, path, target, triangles=triangles)
+    answer = artgen_blender.clean_model(blender, path, target, triangles=triangles, collision_parts=collision_parts)
     if not answer["ok"]:
         raise PicksError(f"the cleanup of {path.name} failed: {answer['error']}")
     data = path.read_bytes()

@@ -8,7 +8,9 @@
 #include <Jolt/Geometry/IndexedTriangle.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
+#include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 // clang-format on
+#include <BECore/UI/UITidyMessage.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/JoltRuntime.h>
 #include <Physics/Jolt/ModelShapeSource3D.h>
@@ -78,71 +80,119 @@ namespace BECore {
             return std::abs(value.x) <= PhysicsLimits::kMaxMetres && std::abs(value.y) <= PhysicsLimits::kMaxMetres && std::abs(value.z) <= PhysicsLimits::kMaxMetres;
         }
 
-        String FarVertex() {
-            return Format("a vertex of the model is not a number or is farther than {} m from its origin", PhysicsLimits::kMaxMetres);
+        String FarVertex(StringView subject) {
+            return Format("a vertex of {} is not a number or is farther than {} m from its origin", subject, PhysicsLimits::kMaxMetres);
         }
 
-        /// The cooked shape of @p model scaled by @p metresPerUnit; the message of why not in @p error
-        JPH::Ref<JPH::Shape> Cook(const ModelData& model, ModelShapeKind3D kind, float metresPerUnit, String& error) {
-            JPH::ShapeSettings::ShapeResult result;
-            if (kind == ModelShapeKind3D::Hull) {
-                Vector<JPH::Float3> points;
-                AppendModelPoints3D(model, points);
-                if (points.empty()) {
-                    error = "the model has no vertices to build a hull from";
-                    return {};
-                }
-                JPH::Array<JPH::Vec3> scaled;
-                scaled.reserve(points.size());
-                for (const JPH::Float3& point : points) {
-                    const JPH::Float3 metres = ScaleToMetres(point, metresPerUnit);
-                    if (!IsReachable(metres)) {
-                        error = FarVertex();
-                        return {};
-                    }
-                    scaled.push_back(JPH::Vec3(metres));
-                }
-                result = JPH::ConvexHullShapeSettings(scaled, PhysicsLimits::kHullConvexRadiusMetres).Create();
-            } else {
-                ModelTriangles3D triangles;
-                AppendModelTriangles3D(model, triangles);
-                if (triangles.indices.empty()) {
-                    error = "the model has no triangles to build a mesh from";
-                    return {};
-                }
-                JPH::VertexList vertices;
-                vertices.reserve(triangles.vertices.size());
-                for (const JPH::Float3& vertex : triangles.vertices) {
-                    const JPH::Float3 metres = ScaleToMetres(vertex, metresPerUnit);
-                    if (!IsReachable(metres)) {
-                        error = FarVertex();
-                        return {};
-                    }
-                    vertices.push_back(metres);
-                }
-                JPH::IndexedTriangleList list;
-                list.reserve(triangles.indices.size() / 3);
-                for (size_t corner = 0; corner + 2 < triangles.indices.size(); corner += 3) {
-                    list.push_back(JPH::IndexedTriangle(triangles.indices[corner], triangles.indices[corner + 1], triangles.indices[corner + 2], 0));
-                }
-                result = JPH::MeshShapeSettings(std::move(vertices), std::move(list)).Create();
-            }
+        /// What a message calls the model or one collision part of it
+        String PartSubject(PoolString node) {
+            return Format("the collision part '{}'", UIText::Excerpt(node.ToStringView()));
+        }
+
+        /// What Jolt made of @p settings; null with the message in @p error, which calls the shape @p name
+        JPH::Ref<JPH::Shape> Built(const JPH::ShapeSettings& settings, StringView name, String& error) {
+            const JPH::ShapeSettings::ShapeResult result = settings.Create();
             if (result.HasError()) {
-                error = Format("Jolt cannot build the {}: {}", kind == ModelShapeKind3D::Hull ? "hull" : "mesh", result.GetError().c_str());
+                error = Format("Jolt cannot build the {}: {}", name, result.GetError().c_str());
                 return {};
             }
-            const JPH::Ref<JPH::Shape> shape = result.Get();
-            if (kind == ModelShapeKind3D::Hull && shape->GetInnerRadius() < PhysicsLimits::kMinHullInnerRadiusMetres) {
-                error =
-                    Format("the hull has no volume: the largest ball inside it has a radius of {} m, and the least held is {} m", shape->GetInnerRadius(), PhysicsLimits::kMinHullInnerRadiusMetres);
+            return result.Get();
+        }
+
+        /// The hull of @p points scaled by @p metresPerUnit; null with the message in @p error, which says whose points they are by @p subject
+        JPH::Ref<JPH::Shape> CookHull(const Vector<JPH::Float3>& points, float metresPerUnit, StringView subject, StringView name, String& error) {
+            if (points.empty()) {
+                error = Format("{} has no vertices to build a hull from", subject);
+                return {};
+            }
+            JPH::Array<JPH::Vec3> scaled;
+            scaled.reserve(points.size());
+            for (const JPH::Float3& point : points) {
+                const JPH::Float3 metres = ScaleToMetres(point, metresPerUnit);
+                if (!IsReachable(metres)) {
+                    error = FarVertex(subject);
+                    return {};
+                }
+                scaled.push_back(JPH::Vec3(metres));
+            }
+            JPH::Ref<JPH::Shape> shape = Built(JPH::ConvexHullShapeSettings(scaled, PhysicsLimits::kHullConvexRadiusMetres), name, error);
+            if (shape != nullptr && shape->GetInnerRadius() < PhysicsLimits::kMinHullInnerRadiusMetres) {
+                error = Format("the {} has no volume: the largest ball inside it has a radius of {} m, and the least held is {} m", name, shape->GetInnerRadius(),
+                               PhysicsLimits::kMinHullInnerRadiusMetres);
                 return {};
             }
             return shape;
         }
 
+        JPH::Ref<JPH::Shape> CookMesh(const ModelData& model, float metresPerUnit, String& error) {
+            ModelTriangles3D triangles;
+            AppendModelTriangles3D(model, triangles);
+            if (triangles.indices.empty()) {
+                error = "the model has no triangles to build a mesh from";
+                return {};
+            }
+            JPH::VertexList vertices;
+            vertices.reserve(triangles.vertices.size());
+            for (const JPH::Float3& vertex : triangles.vertices) {
+                const JPH::Float3 metres = ScaleToMetres(vertex, metresPerUnit);
+                if (!IsReachable(metres)) {
+                    error = FarVertex("the model");
+                    return {};
+                }
+                vertices.push_back(metres);
+            }
+            JPH::IndexedTriangleList list;
+            list.reserve(triangles.indices.size() / 3);
+            for (size_t corner = 0; corner + 2 < triangles.indices.size(); corner += 3) {
+                list.push_back(JPH::IndexedTriangle(triangles.indices[corner], triangles.indices[corner + 1], triangles.indices[corner + 2], 0));
+            }
+            return Built(JPH::MeshShapeSettings(std::move(vertices), std::move(list)), "mesh", error);
+        }
+
+        /// The cooked leaves of @p model scaled by @p metresPerUnit: one, or a hull per collision part; none with the message of why not in @p error
+        Vector<JPH::Ref<JPH::Shape>> Cook(const ModelData& model, ModelShapeKind3D kind, float metresPerUnit, String& error) {
+            Vector<JPH::Ref<JPH::Shape>> leaves;
+            const auto add = [&](JPH::Ref<JPH::Shape> shape) {
+                if (shape != nullptr) {
+                    leaves.push_back(std::move(shape));
+                }
+                return error.empty();
+            };
+            if (kind == ModelShapeKind3D::Mesh) {
+                add(CookMesh(model, metresPerUnit, error));
+                return leaves;
+            }
+            const Vector<ModelPart3D> parts = CollectModelParts3D(model);
+            if (parts.empty()) {
+                Vector<JPH::Float3> points;
+                AppendModelPoints3D(model, points);
+                add(CookHull(points, metresPerUnit, "the model", "hull", error));
+                return leaves;
+            }
+            for (const ModelPart3D& part : parts) {
+                const String subject = PartSubject(part.node);
+                const String name = Format("hull of {}", subject);
+                if (!add(CookHull(part.points, metresPerUnit, subject, name, error))) {
+                    leaves.clear();
+                    break;
+                }
+            }
+            return leaves;
+        }
+
+        /// A leaf made anew from @p blob
+        ModelShapeCache3D::Result Restore(const Vector<uint8_t>& blob) {
+            BlobReader reader(blob);
+            JPH::Shape::ShapeResult restored = JPH::Shape::sRestoreFromBinaryState(reader);
+            if (restored.HasError()) {
+                return std::unexpected(Format("Jolt cannot restore the cooked shape: {}", restored.GetError().c_str()));
+            }
+            return restored.Get();
+        }
+
     }  // namespace
 
-    ModelShapeCache3D::Result ModelShapeCache3D::Find(const IntrusivePtr<ModelResource>& model, ModelShapeKind3D kind, float metresPerUnit) {
+    ModelShapeCache3D::Result ModelShapeCache3D::Find(const IntrusivePtr<ModelResource>& model, ModelShapeKind3D kind, float metresPerUnit, FunctionRef<void(JPH::Shape&)> dress) {
         if (!model) {
             return std::unexpected(String("there is no model"));
         }
@@ -160,10 +210,9 @@ namespace BECore {
             made.model = model;
             made.kind = kind;
             made.scaleBits = scaleBits;
-            const JPH::Ref<JPH::Shape> cooked = Cook(model->GetData(), kind, metresPerUnit, made.error);
-            if (cooked != nullptr) {
-                BlobWriter writer(made.blob);
-                cooked->SaveBinaryState(writer);
+            for (const JPH::Ref<JPH::Shape>& leaf : Cook(model->GetData(), kind, metresPerUnit, made.error)) {
+                BlobWriter writer(made.blobs.emplace_back());
+                leaf->SaveBinaryState(writer);
             }
             ++_cookCount;
             _entries.push_back(std::move(made));
@@ -173,12 +222,28 @@ namespace BECore {
         if (!entry->error.empty()) {
             return std::unexpected(entry->error);
         }
-        BlobReader reader(entry->blob);
-        JPH::Shape::ShapeResult restored = JPH::Shape::sRestoreFromBinaryState(reader);
-        if (restored.HasError()) {
-            return std::unexpected(Format("Jolt cannot restore the cooked shape: {}", restored.GetError().c_str()));
+        if (entry->blobs.size() == 1) {
+            Result leaf = Restore(entry->blobs.front());
+            if (leaf) {
+                dress(**leaf);
+            }
+            return leaf;
         }
-        return restored.Get();
+        JPH::StaticCompoundShapeSettings compound;
+        for (const Vector<uint8_t>& blob : entry->blobs) {
+            Result leaf = Restore(blob);
+            if (!leaf) {
+                return leaf;
+            }
+            dress(**leaf);
+            compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), leaf->GetPtr());
+        }
+        String error;
+        const JPH::Ref<JPH::Shape> joined = Built(compound, "compound of the collision parts", error);
+        if (joined == nullptr) {
+            return std::unexpected(std::move(error));
+        }
+        return joined;
     }
 
     void ModelShapeCache3D::Keep(const ModelResource& model, float metresPerUnit) {

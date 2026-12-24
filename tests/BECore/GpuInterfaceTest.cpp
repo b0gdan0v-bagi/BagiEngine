@@ -1191,6 +1191,8 @@ namespace BECore::Tests {
                                          Renderer3D::MakeBillboardPipelineDesc(BlendMode::Alpha, ColorFormat::Output),
                                          PostChain::MakeTonemapPipelineDesc(Tonemap::Aces),
                                          PostChain::MakeTonemapPipelineDesc(Tonemap::Agx),
+                                         PostChain::MakeViewPipelineDesc(PostView::Depth),
+                                         PostChain::MakeViewPipelineDesc(PostView::Normals),
                                          BloomChain::MakePipelineDesc(BloomStep::Threshold),
                                          BloomChain::MakePipelineDesc(BloomStep::Downsample),
                                          BloomChain::MakePipelineDesc(BloomStep::Upsample),

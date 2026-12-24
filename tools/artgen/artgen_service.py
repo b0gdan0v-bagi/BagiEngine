@@ -153,7 +153,8 @@ def clean_variant(request, raw_bytes, raw_path, path):
     the run: the raw bytes are written as the variant itself, so what was waited or paid for is kept."""
     raw_path.write_bytes(raw_bytes)
     raw = {"file": raw_path.name, "bytes": len(raw_bytes), "sha256": hashlib.sha256(raw_bytes).hexdigest()}
-    answer = artgen_blender.clean_model(request.blender_program, raw_path, path, triangles=request.preset.cleanup.get("triangles"))
+    answer = artgen_blender.clean_model(request.blender_program, raw_path, path, triangles=request.preset.cleanup.get("triangles"),
+                                        collision_parts=request.preset.cleanup.get("collisionParts"))
     if not answer["ok"]:
         path.write_bytes(raw_bytes)
         return {"ok": False, "error": answer["error"], "raw": raw}

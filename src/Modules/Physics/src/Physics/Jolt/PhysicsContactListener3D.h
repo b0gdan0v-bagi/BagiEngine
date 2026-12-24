@@ -41,9 +41,11 @@ namespace BECore {
         PhysicsPairKey3D key;
         PhysicsContactSide a;
         PhysicsContactSide b;
-        Vec3 point;          // in scene units: where the touch began, or where a step last saw it while the listener kept places
-        Vec3 normal;         // from a to b, of the same moment as the point
-        bool ended = false;  // scratch of the read of a step
+        Vec3 point;   // in scene units: where the touch began, or where a step last saw it while the listener kept places
+        Vec3 normal;  // from a to b, of the same moment as the point
+        // A side is a shape of several parts (ColliderTag3D::perCollider): the touches of the two colliders begin, hit and end as one
+        bool perCollider = false;
+        bool ended = false;  // scratch of PhysicsContacts3D
     };
 
     CORE_ENUM(PhysicsRawContactKind, uint8_t, Added, Persisted, Removed)

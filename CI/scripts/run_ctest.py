@@ -13,13 +13,15 @@ script waits up to `--grace` seconds for ctest to go; then it scans for stuck pr
 prints `stuck: <pid> <age> <command>` for each.
 
 Exit code: ctest's own (128 + the signal when a signal killed it); 128 + the signal when this script got SIGTERM or SIGHUP, after the
-group of ctest was killed; 124 when the deadline passed; 125 when it passed and processes under `--root` are stuck (only a reboot clears
-them); 2 when ctest cannot be started or the arguments are wrong. Standard library only.
+group of ctest was killed (a signal the script started with ignored, as SIGHUP under `nohup`, stays ignored); 124 when the deadline
+passed; 125 when it passed and processes under `--root` are stuck (only a reboot clears them); 2 when ctest cannot be started or the
+arguments are wrong. Standard library only.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import signal
 import subprocess
@@ -79,7 +81,8 @@ def run(ctest: str, ctest_args: List[str], root: Path, deadline: float, grace: f
         scan: Callable[[Path], List[stuck_processes.Stuck]] = default_scan) -> int:
     # ctest has a session of its own, so a signal to this script would not reach it: SIGTERM and SIGHUP (what a caller's own
     # timeout sends) end the group the way Ctrl-C does
-    previous = {number: signal.signal(number, raise_terminated) for number in (signal.SIGTERM, signal.SIGHUP)}
+    previous = {number: signal.signal(number, raise_terminated) for number in (signal.SIGTERM, signal.SIGHUP)
+                if signal.getsignal(number) != signal.SIG_IGN}
     process = None
     try:
         process = subprocess.Popen([ctest, *ctest_args], cwd=root, start_new_session=True)
@@ -95,6 +98,9 @@ def run(ctest: str, ctest_args: List[str], root: Path, deadline: float, grace: f
         if process is not None:
             kill_group(process)
             wait_gone(process, grace)
+        # A hangup may have taken the terminal with it: the line is then lost, the exit code must not be
+        with contextlib.suppress(OSError):
+            print(f"run_ctest: got {signal.Signals(signalled.signum).name}, killed the process group of ctest", file=sys.stderr)
         return 128 + signalled.signum
     except KeyboardInterrupt:
         if process is not None:

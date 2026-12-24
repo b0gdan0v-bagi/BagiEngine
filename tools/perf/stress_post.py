@@ -30,6 +30,8 @@ NONE_ROW = "none"
 ROWS = (
     (NONE_ROW, None),
     ("tonemap", "tonemap"),
+    ("tonemap+depth", "tonemap,depth"),
+    ("tonemap+normals", "tonemap,normals"),
     ("tonemap+bloom", "tonemap,bloom"),
     ("tonemap+fxaa", "tonemap,fxaa"),
     ("tonemap+lut", "tonemap,lut"),

@@ -452,6 +452,22 @@ def test_a_required_identity_that_is_missing_fails_before_anything_is_built(tmp_
     assert tree(tmp_path) == before
 
 
+def broken_security(arguments):
+    raise package_app.PackageError("security find-identity failed: the keychain\nis locked")
+
+
+@pytest.mark.parametrize("required, expected", [((), 0), (("--require-identity",), 1)])
+def test_a_security_that_fails_is_the_reason_of_an_ad_hoc_signature(tmp_path, capsys, required, expected):
+    tools = FakeTools()
+
+    code = export_app(MacGame(tmp_path, preset="preset-app"), tools, broken_security, *required)
+
+    assert code == expected
+    assert signers(tools) == ([] if required else ["-"] * 3)
+    (line,) = [line for line in capsys.readouterr().out.splitlines() if "the keychain is locked" in line]
+    assert ("--require-identity" if required else "signed ad hoc") in line
+
+
 def test_a_dry_run_does_not_ask_the_keychain(tmp_path):
     security = FakeSecurity()
 
