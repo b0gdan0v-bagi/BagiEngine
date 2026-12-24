@@ -9,18 +9,6 @@ namespace BECore {
         constexpr float kHalf = 0.5f;
         constexpr Array<float, 3> kAnchorSnapValues = {0.0f, 0.5f, 1.0f};
 
-        const UIElement* FindParent(const UIElement& node, const UIElement& target) {
-            for (const auto& child : node.children) {
-                if (child.Get() == &target) {
-                    return &node;
-                }
-                if (const UIElement* found = FindParent(*child, target)) {
-                    return found;
-                }
-            }
-            return nullptr;
-        }
-
         bool Contains(const Rect& rect, const Vec2& point) {
             return point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
         }
@@ -108,7 +96,7 @@ namespace BECore {
         if (!canvas.HasLayout() || !canvas.root) {
             return {};
         }
-        const UIElement* parent = FindParent(*canvas.root, element);
+        const UIElement* parent = canvas.root->FindParentOf(element);
         if (!parent) {
             return {};
         }

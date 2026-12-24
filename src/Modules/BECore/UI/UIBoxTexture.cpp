@@ -12,6 +12,7 @@ namespace BECore {
         constexpr int kSafetyPixels = 1;  ///< added to every reach, so a rounding never cuts an edge of the paint
         constexpr int kChannels = 4;
         constexpr float kMaxChannel = 255.0f;
+        constexpr float kMinByteAlpha = 0.5f;  ///< in steps of a byte: an alpha under this rounds to 0
 
         CORE_ENUM(Side, uint8_t, Left, Right, Top, Bottom)
 
@@ -220,7 +221,7 @@ namespace BECore {
         }
 
         [[nodiscard]] uint8_t ToByte(float unit) {
-            return static_cast<uint8_t>(std::clamp(std::lround(unit * kMaxChannel), 0L, 255L));
+            return static_cast<uint8_t>(std::clamp<long>(std::lround(unit * kMaxChannel), std::numeric_limits<uint8_t>::min(), std::numeric_limits<uint8_t>::max()));
         }
 
         struct Segment {
@@ -311,13 +312,7 @@ namespace BECore {
 
         Vector<GeometryVertex> vertices;
         Vector<int> indices;
-        UIBoxMesh::AppendShadow(vertices, indices, rect, look.corners, look.shadow, scale);
-        UIBoxMesh::AppendShadow(vertices, indices, rect, look.corners, look.glow, scale);
-        UIBoxMesh::AppendFill(vertices, indices, rect, look.corners, look.fill, UIGradientSpec{look.gradientDirection, look.gradientEnd}, scale);
-        if (look.borderWidth > 0.0f) {
-            UIBoxMesh::AppendBorder(vertices, indices, rect, look.corners, look.borderWidth, look.borderColor, scale);
-        }
-        UIBoxMesh::AppendHighlight(vertices, indices, rect, look.corners, look.highlight, scale);
+        UIBoxMesh::AppendBox(vertices, indices, rect, look.MakePaint(), scale);
 
         Canvas canvas;
         canvas.width = layout.Width();
@@ -337,7 +332,7 @@ namespace BECore {
         Vector<uint8_t> rgba(canvas.pixels.size());
         for (size_t i = 0; i < canvas.pixels.size(); i += kChannels) {
             const float alpha = canvas.pixels[i + 3];
-            if (alpha * kMaxChannel < 0.5f) {
+            if (alpha * kMaxChannel < kMinByteAlpha) {
                 continue;  // stays 0: fully transparent
             }
             rgba[i] = ToByte(canvas.pixels[i] / alpha);
