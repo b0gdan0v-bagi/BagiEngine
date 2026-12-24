@@ -13,7 +13,7 @@ import artgen_preset
 from glb_reader import Glb
 from test_artgen_blender import BLENDER, MODEL3D, MODELS_SCRIPT, RUN_LIMIT_S, blender, clean, engine_metrics, needs_blender, settings_file
 
-SHAPES = ("box", "ell", "horseshoe", "cup", "torus", "sheet", "authored", "waving", "bent")
+SHAPES = ("box", "ell", "horseshoe", "cup", "torus", "sheet", "authored", "waving", "bent", "monkey", "trinket")
 # The points of the shapes are written in Blender's axes; the file and the parts are in glTF's
 TOLERANCE = 1e-4
 
@@ -44,12 +44,12 @@ class Part:
         indices = [row[0] for row in glb._read(primitive["indices"])]
         self.faces = [indices[i : i + 3] for i in range(0, len(indices), 3)]
 
-    def holds(self, point):
+    def holds(self, point, tolerance=TOLERANCE):
         """Behind every face: the faces of a part are wound outward."""
         for face in self.faces:
             a, b, c = (self.points[i] for i in face)
             normal = cross(subtract(b, a), subtract(c, a))
-            if dot(normal, subtract(point, a)) > TOLERANCE * math.sqrt(dot(normal, normal)):
+            if dot(normal, subtract(point, a)) > tolerance * math.sqrt(dot(normal, normal)):
                 return False
         return True
 
@@ -143,6 +143,21 @@ def test_a_ring_keeps_its_hole(shapes, tmp_path):
     around = [math.tau * k / 16 for k in range(16)]
     assert_covered(parts, [(math.cos(a), math.sin(a), 0) for a in around])
     assert_free(parts, [(0, 0, 0)] + [(0.6 * math.cos(a), 0.6 * math.sin(a), 0) for a in around])
+
+
+@needs_blender
+@pytest.mark.parametrize("name", ["monkey", "trinket"])
+def test_no_part_of_the_surface_is_left_without_a_collider(shapes, tmp_path, name):
+    """A dense shape and one whose cuts would leave sides too thin to be written."""
+    _, parts, target = cleaned(shapes, tmp_path, name)
+    glb = Glb(target)
+    (node,) = [n for n in glb.json["nodes"] if "mesh" in n and not n.get("name", "").startswith("UCX_")]
+    drawn = [p for primitive in glb.json["meshes"][node["mesh"]]["primitives"] for p in glb._read(primitive["attributes"]["POSITION"])]
+    box = bounds(drawn)
+    # A part cut down to its vertex budget lies a little inside the surface
+    near = 0.05 * max(box[i + 3] - box[i] for i in range(3))
+    bare = [p for p in drawn if not any(part.holds(p, near) for part in parts)]
+    assert parts and not bare, (len(bare), len(drawn), bare[:5])
 
 
 @needs_blender

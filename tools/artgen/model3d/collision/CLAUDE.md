@@ -16,8 +16,9 @@ The cleanup (`../blender_clean.py`) gives a model the simplified shape the engin
 - **Split:** the piece with the most waste is cut by an axis plane until no hull reaches farther than the threshold into empty space, to more pieces than asked: a ring or a cup gains nothing from its first cut. Cuts through coordinates that many vertices share are tried, so a step or a wall is cut exactly.
 - **Merge:** pieces whose joint hull stays within the threshold are joined, then the cheapest pairs down to the number asked. So a budget smaller than the shape needs fills part of a hollow.
 - A hull is reduced to the vertex budget by keeping the points farthest out, so a part is never larger than its piece.
+- **No cut loses geometry:** one that would leave a side too thin to be written is not made, so a concave model of a few centimetres or with thin walls keeps fuller parts instead of gaps.
 
-No library (CoACD, V-HACD): `bmesh`, `mathutils` and the numpy Blender ships.
+No library (CoACD, V-HACD): `mathutils` and the numpy Blender ships. The hull is its own: `bmesh.ops.convex_hull` returns broken hulls for points that nearly coincide.
 
 ## The other scripts
 

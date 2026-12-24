@@ -1,6 +1,6 @@
 """
 The collision parts of a model: an approximate convex decomposition of its drawn meshes (CLAUDE.md of this folder), written as
-`UCX_` objects. blender_clean.py runs it inside Blender; `bmesh`, `mathutils` and the numpy Blender ships, nothing else.
+`UCX_` objects. blender_clean.py runs it inside Blender; `mathutils` and the numpy Blender ships, nothing else.
 """
 
 import itertools
@@ -9,7 +9,6 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
-import bmesh
 import bpy
 import numpy
 from mathutils.bvhtree import BVHTree
@@ -36,6 +35,10 @@ SNAPS = 6
 SNAP_SHARE = 0.1
 # Cuts whose waste differs by less than this share of the piece's are as good as each other
 TIE_SHARE = 0.05
+# A hull stops growing when no point is farther out of it than this share of the points' extent. A face is seen from a point above
+# it by more than rounding: a looser test would fold the hull over points that are nearly in one plane
+HULL_TOLERANCE = 1e-6
+ROUNDING = 1e-12
 # The collection the glTF importer puts its bone shapes into
 HELPER_COLLECTION = "glTF_not_exported"
 
@@ -68,43 +71,91 @@ class _Hull:
     volume: float
 
 
-def _hull(points):
-    """The convex hull of the points, None when it is thinner than MIN_THICKNESS."""
+def _seen(faces, distance, eps):
+    """The faces the farthest point sees, grown from the one it is farthest from over shared edges, so that they are one patch."""
+    beyond = distance > eps
+    owner = {(face[i], face[(i + 1) % 3]): index for index, face in enumerate(faces) for i in range(3)}
+    start = int(numpy.argmax(distance))
+    seen, pending = {start}, [start]
+    while pending:
+        face = faces[pending.pop()]
+        for i in range(3):
+            other = owner[face[(i + 1) % 3], face[i]]
+            if beyond[other] and other not in seen:
+                seen.add(other)
+                pending.append(other)
+    return seen
+
+
+def _convex_hull(points, budget):
+    """The triangles (indices into the points, facing out) of their convex hull, None for points in a plane. It grows by the point
+    farthest outside, so stopping at `budget` corners keeps those farthest out. (`bmesh.ops.convex_hull` returns broken hulls for
+    points that nearly coincide, which two joined pieces have along their cut.)"""
+    extent = numpy.ptp(points, axis=0).max()
+    eps = extent * ROUNDING
+    first = int(numpy.argmin(points[:, 0]))
+    offsets = points - points[first]
+    second = int(numpy.argmax(numpy.linalg.norm(offsets, axis=1)))
+    line = offsets[second] / max(numpy.linalg.norm(offsets[second]), 1e-12)
+    third = int(numpy.argmax(numpy.linalg.norm(offsets - numpy.outer(offsets @ line, line), axis=1)))
+    normal = numpy.cross(line, offsets[third])
+    heights = offsets @ (normal / max(numpy.linalg.norm(normal), 1e-12))
+    fourth = int(numpy.argmax(numpy.abs(heights)))
+    if abs(heights[fourth]) <= eps:
+        return None
+    if heights[fourth] > 0.0:
+        second, third = third, second
+    faces = [(first, second, third), (first, fourth, second), (second, fourth, third), (third, fourth, first)]
+    left = numpy.ones(len(points), dtype=bool)
+    left[[first, second, third, fourth]] = False
+    corners = 4
+    while left.any() and corners != budget:
+        normals, offsets = _planes(points, numpy.array(faces))
+        distance = points @ normals.T - offsets
+        outside = numpy.where(left, distance.max(axis=1), -numpy.inf)
+        farthest = int(numpy.argmax(outside))
+        if outside[farthest] <= extent * HULL_TOLERANCE:
+            break
+        seen = _seen(faces, distance[farthest], eps)
+        edges = [(faces[index][i], faces[index][(i + 1) % 3]) for index in sorted(seen) for i in range(3)]
+        inner = set(edges)
+        # The rim of the patch, each edge joined to the point
+        rim = [(a, b, farthest) for a, b in edges if (b, a) not in inner]
+        faces = [face for index, face in enumerate(faces) if index not in seen] + rim
+        left[farthest] = False
+        corners += 1
+    return numpy.array(faces)
+
+
+def _planes(points, faces):
+    a, b, c = (points[faces[:, i]] for i in range(3))
+    normals = numpy.cross(b - a, c - a)
+    normals /= numpy.maximum(numpy.linalg.norm(normals, axis=1), 1e-30)[:, None]
+    return normals, numpy.einsum("ij,ij->i", normals, a)
+
+
+def _hull(points, budget=None):
+    """The convex hull of the points, of at most `budget` corners; None when it is thinner than MIN_THICKNESS."""
     if len(points) < 4:
         return None
     centred = points - points.mean(axis=0)
     axes = numpy.linalg.svd(centred, full_matrices=False)[2]
     if numpy.ptp(centred @ axes[2]) < MIN_THICKNESS:
         return None
-    builder = bmesh.new()
-    try:
-        corners = [builder.verts.new(point) for point in points.tolist()]
-        made = bmesh.ops.convex_hull(builder, input=corners)
-        builder.verts.index_update()
-        faces = [[vertex.index for vertex in face.verts] for face in made["geom"] if isinstance(face, bmesh.types.BMFace)]
-    finally:
-        builder.free()
-    triangles = numpy.array([(face[0], face[i], face[i + 1]) for face in faces for i in range(1, len(face) - 1)], dtype=int)
-    if len(triangles) < 4:
+    triangles = _convex_hull(points, budget)
+    if triangles is None:
         return None
     used, triangles = numpy.unique(triangles, return_inverse=True)
     triangles = triangles.reshape(-1, 3)
     points = points[used]
     inside = points.mean(axis=0)
-    a, b, c = (points[triangles[:, i]] for i in range(3))
-    normals = numpy.cross(b - a, c - a)
-    inward = numpy.einsum("ij,ij->i", normals, a - inside) < 0.0
-    triangles[inward] = triangles[inward][:, ::-1]
-    normals[inward] *= -1.0
-    lengths = numpy.linalg.norm(normals, axis=1)
-    flat = lengths > 1e-12
-    normals = normals[flat] / lengths[flat][:, None]
-    offsets = numpy.einsum("ij,ij->i", normals, a[flat])
-    volumes = numpy.abs(numpy.einsum("ij,ij->i", a - inside, numpy.cross(b - inside, c - inside))) / 6.0
+    normals, offsets = _planes(points, triangles)
+    a, b, c = (points[triangles[:, i]] - inside for i in range(3))
+    volumes = numpy.abs(numpy.einsum("ij,ij->i", a, numpy.cross(b, c))) / 6.0
     volume = volumes.sum()
     if volume <= 0.0:
         return None
-    centre = ((inside + a + b + c) / 4.0 * volumes[:, None]).sum(axis=0) / volume
+    centre = inside + ((a + b + c) / 4.0 * volumes[:, None]).sum(axis=0) / volume
     # The engine measures the same: the largest ball around the centre of the volume
     if (offsets - normals @ centre).min() < MIN_THICKNESS / 2.0:
         return None
@@ -182,7 +233,6 @@ class _Piece:
 @dataclass
 class _Cut:
     waste: float
-    thin: bool  # a side of it has no hull and would be lost
     axis: int
     position: float
     extent: float
@@ -216,20 +266,19 @@ def _side_points(piece, distance, whole, crossing, eps):
 
 
 def _try_cut(field, piece, axis, position, low, high, eps):
-    """The waste of the two sides of a cut, None when it is no cut."""
+    """The waste of the two sides of a cut, None when it is no cut: a side without a hull would be lost."""
     extent = float(high - low)
     if not low + MIN_THICKNESS < position < high - MIN_THICKNESS:
         return None
-    waste, thin = 0.0, False
+    waste = 0.0
     for _sign, distance, whole, crossing in _sides(piece, axis, position, eps):
         if not whole.any() and not crossing.any():
             return None
         hull = _hull(_support(_side_points(piece, distance, whole, crossing, eps)))
         if hull is None:
-            thin = True
-        else:
-            waste += field.waste(hull)[0]
-    return _Cut(waste, thin, axis, float(position), extent, abs(float(position - low) / extent - 0.5))
+            return None
+        waste += field.waste(hull)[0]
+    return _Cut(waste, axis, float(position), extent, abs(float(position - low) / extent - 0.5))
 
 
 def _best_cut(field, piece, eps):
@@ -242,7 +291,6 @@ def _best_cut(field, piece, eps):
     cuts = [c for c in cuts if c is not None]
     if not cuts:
         return None
-    cuts = [c for c in cuts if not c.thin] or cuts
     tolerance = max(field.cell * 2.0, piece.waste * TIE_SHARE)
     least = min(c.waste for c in cuts)
     # Of the cuts as good as each other the one through the middle of the longest side: it is the one a later cut gains from
@@ -258,7 +306,7 @@ def _best_cut(field, piece, eps):
         if (snap := cut(axis, value)) is not None:
             snap.snapped = True
             near.append(snap)
-    pool = [chosen] + [c for c in near if c is not None and (chosen.thin or not c.thin)]
+    pool = [chosen] + [c for c in near if c is not None]
     least = min(c.waste for c in pool)
     return min((c for c in pool if c.waste <= least + field.cell), key=lambda c: (not c.snapped, abs(c.position - chosen.position), c.position))
 
@@ -313,8 +361,11 @@ def _split(field, root, parts, threshold):
             continue
         children = [_piece(field, *_clip(worst, distance, whole, crossing, eps))
                     for _sign, distance, whole, crossing in _sides(worst, cut.axis, cut.position, eps)]
+        if None in children:
+            worst.stuck = True
+            continue
         at = pieces.index(worst)
-        pieces[at : at + 1] = [child for child in children if child is not None]
+        pieces[at : at + 1] = children
     return pieces
 
 
@@ -335,7 +386,9 @@ def _merge(field, pieces, parts, threshold):
                     continue
             if (i, j) not in joined:
                 hull = _hull(_support(numpy.concatenate((first.points, second.points))))
-                joined[i, j] = (hull, *field.waste(hull))
+                joined[i, j] = (hull, *field.waste(hull)) if hull is not None else None
+            if joined[i, j] is None:
+                continue
             hull, waste, depth = joined[i, j]
             if not forced and depth > threshold:
                 continue
@@ -349,42 +402,7 @@ def _merge(field, pieces, parts, threshold):
         del alive[i], alive[j]
         alive[serial] = merged
         serial += 1
-    return [hull for hull, _waste, _depth in alive.values()]
-
-
-def _reduce(points, budget):
-    """At most `budget` of the points: four that span a volume, then again and again the one farthest outside their hull."""
-    if len(points) <= budget:
-        return points
-    first = int(numpy.argmin(points[:, 0]))
-    offsets = points - points[first]
-    second = int(numpy.argmax(numpy.linalg.norm(offsets, axis=1)))
-    line = offsets[second] / numpy.linalg.norm(offsets[second])
-    third = int(numpy.argmax(numpy.linalg.norm(offsets - numpy.outer(offsets @ line, line), axis=1)))
-    normal = numpy.cross(line, offsets[third])
-    fourth = int(numpy.argmax(numpy.abs(offsets @ (normal / numpy.linalg.norm(normal)))))
-    chosen = [first, second, third, fourth]
-    while len(chosen) < budget:
-        builder = bmesh.new()
-        try:
-            corners = [builder.verts.new(point) for point in points[chosen].tolist()]
-            bmesh.ops.convex_hull(builder, input=corners)
-            builder.normal_update()
-            inside = points[chosen].mean(axis=0)
-            outside = numpy.full(len(points), -numpy.inf)
-            for face in builder.faces:
-                normal = numpy.array(face.normal)
-                corner = numpy.array(face.verts[0].co)
-                if normal @ (corner - inside) < 0.0:
-                    normal = -normal
-                outside = numpy.maximum(outside, (points - corner) @ normal)
-        finally:
-            builder.free()
-        farthest = int(numpy.argmax(outside))
-        if outside[farthest] <= 1e-6 or farthest in chosen:
-            break
-        chosen.append(farthest)
-    return points[chosen]
+    return sorted((hull for hull, _waste, _depth in alive.values()), key=lambda hull: -hull.volume)[:parts]
 
 
 def _world_triangles(meshes):
@@ -421,7 +439,7 @@ def decompose(vertices, triangles, parts, budget, concavity):
         return []
     threshold = concavity * field.size
     hulls = _merge(field, _split(field, root, parts, threshold), parts, threshold)
-    reduced = (_hull(_reduce(hull.points, budget)) for hull in hulls)
+    reduced = (_hull(hull.points, budget) for hull in hulls)
     return [(hull.points, hull.faces) for hull in reduced if hull is not None]
 
 

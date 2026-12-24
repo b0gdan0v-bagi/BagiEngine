@@ -3,7 +3,8 @@ A Blender script that writes the models test_artgen_blender.py cleans, so that n
 
     blender --background --factory-startup --python blender_models.py -- --out DIR [--image-side N] heavy skinned small
 
-The shapes of the collision parts (box, ell, horseshoe, cup, torus, sheet, authored, waving, bent) are said at their functions.
+The shapes of the collision parts (box, ell, horseshoe, cup, torus, sheet, authored, waving, bent, monkey,
+trinket) are said at their functions.
 heavy: a sphere of about 300,000 triangles with a Principled material that has a base colour, a normal, a metallic-roughness, an
 occlusion and an emissive image. skinned: a chain of 200 bones, a long tube bound to it, a clip, and a second mesh whose vertices
 have six influences. small: a sphere under any budget the tests use.
@@ -15,6 +16,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
+from mathutils import Matrix
 
 BONES = 200
 BONE_LENGTH = 0.1
@@ -30,6 +32,7 @@ CUP_RADIUS = 0.5
 CUP_WALL = 0.08
 WAVE_HEIGHT = 3.0
 BEND = 1.5
+SMALL = 0.03
 
 
 def reset():
@@ -280,8 +283,24 @@ def bent(_side):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
+def monkey(_side):
+    """A dense, many-sided concave shape: the decimate leaves it a torn and uneven surface to decompose."""
+    bpy.ops.mesh.primitive_monkey_add()
+    obj = bpy.context.active_object
+    obj.modifiers.new("Subdivision", "SUBSURF").levels = 3
+    bpy.ops.object.modifier_apply(modifier="Subdivision")
+
+
+def trinket(_side):
+    """The horseshoe at SMALL, its arms thinner than a part may be."""
+    horseshoe(_side)
+    obj = bpy.data.objects["Horseshoe"]
+    obj.data.transform(Matrix.Scale(SMALL, 4))
+
+
 BUILDERS = {"heavy": heavy, "skinned": skinned, "small": small, "box": box, "ell": ell, "horseshoe": horseshoe, "cup": cup,
-            "torus": torus, "sheet": sheet, "authored": authored, "waving": waving, "bent": bent}
+            "torus": torus, "sheet": sheet, "authored": authored, "waving": waving, "bent": bent,
+            "monkey": monkey, "trinket": trinket}
 
 
 def write(name, folder, side):
