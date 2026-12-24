@@ -13,8 +13,9 @@ namespace BECore {
     inline constexpr float kMonoFontSize = 13.0f;
     /// The icon glyphs are drawn at this size inside the UI font (the merged source is rasterized at kIconFontSize / kUiFontSize)
     inline constexpr float kIconFontSize = 16.0f;
-    /// Lucide glyphs sit a little low or high on the Inter text line; this lifts or lowers them (pixels at kUiFontSize)
-    inline constexpr float kIconGlyphOffsetY = 0.0f;
+    /// Lucide glyphs sit high on the Inter text line; this lowers them to the middle of it (units at kUiFontSize). ImGui scales it with the size and snaps it
+    /// to whole units, and the value is picked for what that gives at the sizes of both profiles and of the empty-state icon
+    inline constexpr float kIconGlyphOffsetY = 3.3f;
 
     /// Virtual paths of the font files (the layered file system: a game's assets/fonts/ with the same name replaces the engine's)
     struct ImGuiFontPaths {

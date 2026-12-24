@@ -94,7 +94,10 @@ namespace BECore {
         char label[kLabelSize];
         snprintf(label, sizeof(label), "%s##%s", icon, id);
         const float side = ImGui::GetFrameHeight();
+        // A glyph is wider than what the padding leaves of the square, and ImGui then starts it at the padding instead of centring it
+        ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, 0.0f);
         const bool clicked = BlendedButton(label, side, side);
+        ImGui::PopStyleVar();
         ItemTooltip(tooltip);
         return clicked;
     }

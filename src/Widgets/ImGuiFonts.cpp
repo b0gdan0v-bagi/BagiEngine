@@ -78,6 +78,8 @@ namespace BECore {
                 iconConfig.MergeMode = true;
                 iconConfig.ExtraSizeScale = kIconFontSize / kUiFontSize;
                 iconConfig.GlyphMinAdvanceX = kIconFontSize;
+                // A whole advance at every size: a button rounds the text's width up and would set the icon off its middle
+                iconConfig.PixelSnapH = true;
                 iconConfig.GlyphOffset.y = kIconGlyphOffsetY;
                 AddFontSource(io, buffers.icons, kUiFontSize, iconConfig, kIconGlyphRanges);
             }
