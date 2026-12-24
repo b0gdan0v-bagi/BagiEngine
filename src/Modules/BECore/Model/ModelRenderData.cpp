@@ -381,14 +381,15 @@ namespace BECore {
         });
     }
 
-    void ModelRenderData::AppendLevels(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<ModelLevelPart>& parts) const {
+    void ModelRenderData::AppendLevels(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<ModelLevelPart>& parts,
+                                       bool isLastOpen) const {
         Vector<MeshInstance> instances;
         ForEachShownNode(model, [&](size_t i, const ModelNode& node) {
             const ModelLod* const lod = node.lod ? &model.lods[*node.lod] : nullptr;
             const size_t count = lod != nullptr ? lod->screenSizes.size() : 1;
             for (size_t level = 0; level < count; ++level) {
                 const float nearScreenSize = level > 0 ? lod->screenSizes[level - 1] : 0.0f;
-                const float farScreenSize = lod != nullptr ? lod->screenSizes[level] : 0.0f;
+                const float farScreenSize = lod != nullptr && !(isLastOpen && level + 1 == count) ? lod->screenSizes[level] : 0.0f;
                 // No size is left for it: a LodFade would read its bound of 0 as none
                 if (level > 0 && !(std::max(farScreenSize, 0.0f) < nearScreenSize)) {
                     continue;

@@ -98,6 +98,7 @@
     <item component="ModelScatterComponent" field="density" text="The share of the copies that is drawn, from 0 to 1, spread evenly. A lower value takes copies away and moves none of those that stay." />
     <item component="ModelScatterComponent" field="densityMap" text="A picture whose red channel says where copies grow: white keeps all of them, black none. Its left edge is at -X and its top edge at -Z. Empty keeps all." />
     <item component="ModelScatterComponent" field="drawDistance" text="How far from the camera copies are drawn: they fade out before it and none is drawn past it. 0: no limit." />
+    <item component="ModelScatterComponent" field="flatSize" text="The share of the picture's height a copy covers below which a flat picture of its model, two crossed planes, is drawn in place of its meshes. 0: never." />
     <item component="ModelScatterComponent" field="groupSize" text="The side of the square cells the copies are grouped into. A group is culled and casts its shadow as a whole." />
     <item component="ModelScatterComponent" field="maxScale" text="The largest factor a copy is scaled by." />
     <item component="ModelScatterComponent" field="maxTurn" text="A copy is turned about the vertical axis by up to this many degrees to either side; 180 turns it any way." />

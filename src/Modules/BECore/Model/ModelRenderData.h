@@ -94,8 +94,11 @@ namespace BECore {
          *
          * The parameters are those of AppendInstances(). A node without levels has one, with no bound; a level that no size on screen asks
          * for is left out. A skinned instance has no `bounds`.
+         *
+         * @param isLastOpen something else stands for the model below its levels (a flat picture): the last level of a node is given with no
+         * far bound, its own value not read
          */
-        void AppendLevels(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<ModelLevelPart>& parts) const;
+        void AppendLevels(const ModelData& model, Span<const Mat4> world, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix, Vector<ModelLevelPart>& parts, bool isLastOpen = false) const;
         /// The box of every pose of the model that its skinned instances take; none without a skinned primitive
         [[nodiscard]] const Optional<Aabb>& GetSkinBounds() const {
             return _skinBounds;

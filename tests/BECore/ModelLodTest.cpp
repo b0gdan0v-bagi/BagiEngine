@@ -324,6 +324,20 @@ namespace BECore::Tests {
         EXPECT_EQ(levelsOf("[0.5,0,0]"), (Vector<uint32_t>{0, 1}));
     }
 
+    TEST(ModelLodTest, AnOpenLastLevelHasNoFarBoundAndItsOwnSizeIsNotRead) {
+        const ModelData model = Require(ImportNodes(R"({"mesh":0,"extensions":{"MSFT_lod":{"ids":[1,2]}},"extras":{"MSFT_screencoverage":[0.5,0.2,0.2]}},{"mesh":1},{"mesh":2})"));
+        const Drawn drawn(model);
+        const Vector<Mat4> world(model.nodes.size(), Mat4::Identity());
+        Vector<ModelLevelPart> parts;
+
+        drawn.data->AppendLevels(model, {world.data(), world.size()}, {}, Mat4::Identity(), parts, true);
+
+        // By its own size the last level would have none left, and a flat picture below the levels gives it one
+        ASSERT_EQ(parts.size(), 3u);
+        EXPECT_EQ(At(parts, 2).nearScreenSize, 0.2f);
+        EXPECT_EQ(At(parts, 2).farScreenSize, 0.0f);
+    }
+
     namespace {
 
         /// A model of three rigid triangles as the levels of one node, with the thresholds @p coverage, seen at a chosen size on screen

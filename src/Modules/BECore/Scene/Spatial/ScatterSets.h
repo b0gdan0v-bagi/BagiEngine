@@ -6,9 +6,12 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/Gpu/IGpuBuffer.h>
+#include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/Render3D/InstanceSet.h>
 #include <BECore/Renderer/Render3D/Material.h>
+#include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
 
@@ -19,12 +22,18 @@ namespace BECore {
     class ModelScatterComponent;
     struct ScatterField;
 
+    /// What an instance set of a field draws: a level of a model, a level of a model that has a flat picture below it, or that picture
+    CORE_ENUM(ScatterSetKind, uint8_t, Level, LevelOverPicture, Picture)
+
     /**
      * @brief The instance sets of the ModelScatterComponents of one scene: placed and written into buffers once, then handed to every frame.
      *
      * A field is built again for another revision of its component or another world matrix of its node. A model gives a set for each primitive
      * of each of its levels, all of the same copies in the same order, so that a density thins them alike. The sets draw the meshes of
      * ModelRenderData the owner holds: Fill() asks for each at every call, so that the owner keeps it.
+     *
+     * A model with a `flatSize` also gives a set of its flat picture (BakeModelImpostor()), made once here and kept while a field draws the
+     * model. Its textures are let go only after IRenderer::WaitIdle(), by Fill() and, before Release(), by the owner.
      */
     class ScatterSets {
     public:
@@ -47,17 +56,25 @@ namespace BECore {
         /// The fields that place the reloaded file take the new model
         void OnModelReloaded(PoolString path);
 
-        /// Lets go of what was made on a renderer; the next Fill() places again
+        /// Lets go of what was made on a renderer; the next Fill() places again. The GPU must be idle
         void Release();
 
     private:
-        /// One primitive of one level of a model, drawn as one InstanceSet
+        /// One primitive of one level of a model, or its flat picture, drawn as one InstanceSet
         struct Primitive {
             IntrusivePtr<IGpuBuffer> buffer;
             Mesh* mesh = nullptr;  // of the render data of a model of the field
             Material material;
             Vector<InstanceGroup> groups;
-            LodFade fade;  // of its level; the draw distance is the component's, taken at every Fill()
+            LodFade fade;  // of its level; the draw distance and the flat size are the component's, taken at every Fill()
+            ScatterSetKind kind = ScatterSetKind::Level;
+        };
+
+        /// The flat picture of a model on the renderer
+        struct FlatPicture {
+            IntrusivePtr<ModelResource> resource;  // held, so that no other model gets its address while it is the key
+            IntrusivePtr<Mesh> card;               // empty with the texture when there is no picture, which is kept so as not to try again
+            IntrusivePtr<ITexture> texture;
         };
 
         struct Field {
@@ -75,10 +92,16 @@ namespace BECore {
         };
 
         void Build(Field& field, const Mat4& world, IRenderer& renderer, IGpuDevice& device, TakeModel takeModel, Report report);
-        /// The sets of the primitives of the model @p model of @p placed
-        void BuildModel(Field& field, IGpuDevice& device, const ModelResource& resource, const ModelRenderData& data, const ScatterField& placed, uint32_t model, Report report);
+        /// The sets of the primitives of the model @p model of @p placed, and that of @p picture when it has a card
+        void BuildModel(Field& field, IGpuDevice& device, const ModelResource& resource, const ModelRenderData& data, const FlatPicture& picture, const ScatterField& placed, uint32_t model,
+                        Report report);
+        /// The picture of the model, baked at the first call for it; why there is none is one warning
+        FlatPicture FindOrMakePicture(IRenderer& renderer, IGpuDevice& device, const IntrusivePtr<ModelResource>& resource);
+        /// Waits for the GPU and lets go of the pictures of the models no field draws any more
+        void DropUnusedPictures(IRenderer& renderer);
 
         Vector<Field> _fields;
+        Vector<FlatPicture> _pictures;
         Vector<PoolString> _warnedSkinned;  // the models whose skinned primitives were reported as left out
     };
 

@@ -14,6 +14,9 @@ namespace BECore {
     /// The most sample tests of one bake, a vertex and a triangle counting as one at least: what bounds its time whatever the model holds
     inline constexpr uint64_t kMaxImpostorSampleTests = uint64_t{1} << 26;
 
+    /// The Material::alphaCutoff a card is drawn with: low, so that a far crown does not thin out where the mips average its alpha
+    inline constexpr float kImpostorCutoff = 0.35f;
+
     /// A flat picture of a model and the card that shows it
     struct ModelImpostor {
         PixelBuffer picture;  ///< straight alpha, the colour sRGB: the view along -Z in the left part, the one along -X in the right one

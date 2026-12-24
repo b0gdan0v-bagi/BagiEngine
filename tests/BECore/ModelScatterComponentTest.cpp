@@ -1,6 +1,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Model/ModelImpostor.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -56,7 +57,7 @@ namespace BECore::Tests {
     </components></node>
     <node name="Field"><components>
       <component type="TransformComponent" x="10"/>
-      <component type="ModelScatterComponent" shadowDistance="50">
+      <component type="ModelScatterComponent" shadowDistance="50" flatSize="0">
         <models><item model="{}"/></models>
         <places><item turn="90" scale="2"><position x="1"/></item><item><position x="-1"/></item></places>
       </component>
@@ -162,6 +163,18 @@ namespace BECore::Tests {
                                                               square, indices, triangle, coverage));
             Field()._models[0].model = PoolString::Intern(StringView(_folder.Write("levels.glb", String(reinterpret_cast<const char*>(file.data()), file.size()))));
             Field().OnPropertyWritten("models");
+        }
+
+        /// Writes `flatSize` as the inspector does
+        void UseFlat(float flatSize) {
+            Field()._flatSize = flatSize;
+            Field().OnPropertyWritten("flatSize");
+        }
+
+        /// The texture of the flat picture, the set of it being the last of the next frame
+        IntrusivePtr<ITexture> Picture() {
+            const Vector<InstanceSet>& sets = Fill();
+            return Back(sets).material.texture;
         }
 
         /// The set of the part of UsePlant() whose middle is @p height above the origin of the model
@@ -300,7 +313,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Fill().empty()) << "no model yet";
         added._models.emplace_back().model = PoolString::Intern(StringView(_model));
         added.Rebuild();
-        ASSERT_EQ(Fill().size(), 1u);
+        ASSERT_EQ(Fill().size(), 2u) << "the mesh and, by default, the flat picture";
         EXPECT_EQ(CountOf(At(Fill(), 0)), 100u) << "the default area and spacing";
     }
 
@@ -434,9 +447,178 @@ namespace BECore::Tests {
         EXPECT_EQ(_device->buffersCreated, made);
     }
 
+    TEST_F(ModelScatterComponentTest, TheFlatPictureStandsForACopyBelowTheFlatSize) {
+        const IntrusivePtr<IGpuBuffer> mesh = Buffer();
+        UseFlat(0.1f);
+
+        const Vector<InstanceSet>& sets = Fill();
+
+        ASSERT_EQ(sets.size(), 2u);
+        const LodFade near = Require(At(sets, 0).fade);
+        const LodFade far = Require(At(sets, 1).fade);
+        EXPECT_EQ(near.farScreenSize, 0.1f);
+        EXPECT_EQ(far.nearScreenSize, 0.1f);
+        EXPECT_EQ(far.farScreenSize, 0.0f);
+        EXPECT_EQ(far.radius, near.radius);
+        const Material& card = At(sets, 1).material;
+        EXPECT_NE(card.texture.Get(), nullptr);
+        EXPECT_EQ(card.alphaCutoff, kImpostorCutoff);
+        EXPECT_EQ(At(sets, 1).shadowDistance, 50.0f);
+        // The card is in the space of the model: the copy places it, and the node of the square does not
+        const Vector<InstanceData> copies = Instances(At(sets, 1));
+        ASSERT_EQ(copies.size(), 2u);
+        ExpectVecNear(copies[0].model.TransformPoint({}), {9.0f, 0.0f, 0.0f});
+        ExpectVecNear(At(sets, 1).groups[0].bounds.min, {8.5f, 0.0f, 0.0f});
+        ExpectVecNear(At(sets, 1).groups[0].bounds.max, {9.5f, 1.5f, 0.0f});
+        EXPECT_EQ(copies[0].params.x, Instances(At(sets, 0))[0].params.x);
+        EXPECT_NE(At(sets, 0).instances, mesh.Get());
+
+        GetScene().Draw();
+        EXPECT_TRUE(_device->errors.empty()) << _device->errors.front().c_str();
+    }
+
+    TEST_F(ModelScatterComponentTest, WithAFlatPictureTheLevelsEndAtTheFlatSizeAsItIsWritten) {
+        UseLevels("[0.2,0.05]");
+        UseFlat(0.1f);
+        ASSERT_EQ(Fill().size(), 3u);
+        const IntrusivePtr<IGpuBuffer> buffer = Buffer();
+        const uint32_t made = _device->buffersCreated;
+        const auto farSizes = [this](float flatSize) {
+            Field()._flatSize = flatSize;
+            // As the inspector writes, with no name
+            Field().OnPropertyWritten("");
+            Vector<Array<float, 2>> ranges;
+            for (const InstanceSet& set : Fill()) {
+                const LodFade fade = Require(set.fade);
+                ranges.push_back({fade.nearScreenSize, fade.farScreenSize});
+            }
+            return ranges;
+        };
+
+        // The own last size of the node, 0.05, is not read: its last level lasts down to the picture
+        EXPECT_EQ(farSizes(0.01f), (Vector<Array<float, 2>>{{0.0f, 0.2f}, {0.2f, 0.01f}, {0.01f, 0.0f}}));
+        // A flat size above a threshold leaves no size to the level below it
+        EXPECT_EQ(farSizes(0.3f), (Vector<Array<float, 2>>{{0.0f, 0.3f}, {0.3f, 0.0f}}));
+        EXPECT_EQ(farSizes(0.2f), (Vector<Array<float, 2>>{{0.0f, 0.2f}, {0.2f, 0.0f}}));
+        EXPECT_EQ(At(Fill(), 0).instances, buffer.Get());
+        EXPECT_EQ(_device->buffersCreated, made);
+    }
+
+    TEST_F(ModelScatterComponentTest, AFlatSizeOfZeroPlacesAgainWithNoPictureAndTheSizesOfTheFile) {
+        UseLevels("[0.2,0.05]");
+        UseFlat(0.05f);
+        ASSERT_EQ(Fill().size(), 3u);
+        const uint32_t textures = _renderer->texturesCreated;
+
+        UseFlat(0.0f);
+        ASSERT_EQ(Fill().size(), 2u);
+        EXPECT_EQ(Require(At(Fill(), 1).fade).farScreenSize, 0.05f);
+
+        UseFlat(0.05f);
+        EXPECT_EQ(Fill().size(), 3u);
+        EXPECT_EQ(_renderer->texturesCreated, textures) << "the picture is kept while the field draws the model";
+    }
+
+    TEST_F(ModelScatterComponentTest, AFlatPictureIsBakedOnceForTheFieldsOfAModelAndAgainAfterAReload) {
+        UseFlat(0.05f);
+        const IntrusivePtr<ITexture> picture = Picture();
+        const IntrusivePtr<ModelScatterComponent> second = New<ModelScatterComponent>();
+        Node("Sun").AddComponent(second);
+        second->_models.emplace_back().model = PoolString::Intern(StringView(_model));
+        second->Rebuild();
+        Require(Node("Field").FindTransform()).SetPosition({10.0f, 5.0f, 0.0f});
+        ASSERT_EQ(Fill().size(), 4u);
+        EXPECT_EQ(Picture(), picture);
+        EXPECT_EQ(At(Fill(), 3).material.texture, picture);
+        EXPECT_EQ(_renderer->texturesCreated, 1u);
+
+        // As a changed file is taken in: the next load is a new resource
+        CoreManager::GetResourceManager().ClearCache();
+        ModelEvents::ModelReloadedEvent::Emit(PoolString::Intern(StringView(_model)));
+        const uint32_t waits = _renderer->waitIdleCalls;
+        EXPECT_NE(Picture(), picture);
+        EXPECT_GT(_renderer->waitIdleCalls, waits);
+        EXPECT_EQ(picture->GetRefCount(), 1u);
+        EXPECT_EQ(_renderer->texturesCreated, 2u);
+    }
+
+    TEST_F(ModelScatterComponentTest, AFlatPictureGoesWithItsFieldAndWithItsRendererAfterAWait) {
+        UseFlat(0.05f);
+        const IntrusivePtr<ITexture> first = Picture();
+
+        UseNewRenderer();
+        const IntrusivePtr<ITexture> second = Picture();
+        EXPECT_NE(second, first);
+        EXPECT_EQ(first->GetRefCount(), 1u);
+
+        Node("Field").RemoveComponent("ModelScatterComponent"_intern);
+        const uint32_t waits = _renderer->waitIdleCalls;
+        EXPECT_TRUE(Fill().empty());
+        EXPECT_GT(_renderer->waitIdleCalls, waits);
+        EXPECT_EQ(second->GetRefCount(), 1u);
+    }
+
+    TEST_F(ModelScatterComponentTest, AModelWithNoFlatPictureKeepsItsLevelsWithOneWarning) {
+        // A square that lies flat has a box of no height
+        GlbBuilder builder;
+        const uint32_t square = builder.Accessor<float>("VEC3", {-0.5f, 0.0f, -0.5f, 0.5f, 0.0f, -0.5f, 0.5f, 0.0f, 0.5f, -0.5f, 0.0f, 0.5f});
+        const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 2, 3});
+        const Vector<uint8_t> file = builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}}],"nodes":[{{"mesh":0}}])", square, indices));
+        const LogRecorder log;
+        Field()._models[0].model = PoolString::Intern(StringView(_folder.Write("ground.glb", String(reinterpret_cast<const char*>(file.data()), file.size()))));
+        Field().OnPropertyWritten("models");
+        UseFlat(0.05f);
+
+        ASSERT_EQ(Fill().size(), 1u);
+        EXPECT_FALSE(At(Fill(), 0).fade.has_value());
+        Field().Rebuild();
+        Fill();
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"no flat picture", "ground.glb"}), 1u);
+    }
+
+    TEST_F(ModelScatterComponentTest, TheFlatPictureLetsLightThroughOnlyForAModelWithLeaves) {
+        Field()._translucency = 0.5f;
+        UseFlat(0.05f);
+        ASSERT_EQ(Fill().size(), 2u);
+        EXPECT_EQ(At(Fill(), 1).material.translucency, 0.0f) << "an opaque square";
+
+        UsePlant();
+        ASSERT_EQ(Fill().size(), 4u);
+        EXPECT_EQ(At(Fill(), 3).material.translucency, 0.5f);
+        EXPECT_EQ(Instances(At(Fill(), 3))[0].emissive.w, 0.5f);
+    }
+
+    TEST_F(ModelScatterComponentTest, TheFlatPictureShowsTheColourImagesOfTheModel) {
+        const std::expected<PngImage, String> png = EncodePng(PixelBuffer{1, 1, {200, 0, 0, 255}}, 0);
+        ASSERT_TRUE(png);
+        GlbBuilder builder;
+        const uint32_t square = builder.Accessor<float>("VEC3", {-0.5f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.5f, 1.0f, 0.0f, -0.5f, 1.0f, 0.0f});
+        const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 2, 3});
+        const uint32_t image = builder.View(png->bytes.data(), png->bytes.size());
+        const Vector<uint8_t> file = builder.Build(Format(R"("images":[{{"bufferView":{},"mimeType":"image/png"}}],"textures":[{{"source":0}}],)"
+                                                          R"("materials":[{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":0}}}}}}],)"
+                                                          R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{},"material":0}}]}}],"nodes":[{{"mesh":0}}])",
+                                                          image, square, indices));
+        Field()._models[0].model = PoolString::Intern(StringView(_folder.Write("red.glb", String(reinterpret_cast<const char*>(file.data()), file.size()))));
+        Field().OnPropertyWritten("models");
+        UseFlat(0.05f);
+
+        const IntrusivePtr<ITexture> picture = Picture();
+
+        ASSERT_NE(picture.Get(), nullptr);
+        const Vector<uint8_t>& pixels = static_cast<const RecordedTexture*>(picture.Get())->GetPixels();
+        const size_t middle = (static_cast<size_t>(picture->GetHeight() / 2) * static_cast<size_t>(picture->GetWidth()) + 100) * 4;
+        ASSERT_LT(middle + 3, pixels.size());
+        EXPECT_EQ(pixels[middle], 200);
+        EXPECT_EQ(pixels[middle + 1], 0);
+        EXPECT_EQ(pixels[middle + 3], 255);
+    }
+
     TEST_F(ModelScatterComponentTest, ASteadyFrameAllocatesNothingAndMakesNoBuffer) {
         UseLevels("[0.2,0.05]");
         Field()._drawDistance = 20.0f;
+        UseFlat(0.1f);
         UseArea();
         Fill();
         const uint32_t made = _device->buffersCreated;
@@ -510,7 +692,8 @@ namespace BECore::Tests {
         call("scene_add_component", R"({"node":"Sun","type":"ModelScatterComponent"})");
         call("scene_list_insert", R"({"node":"Sun","component":"ModelScatterComponent","path":"models"})");
         call("scene_set", Format(R"({{"node":"Sun","component":"ModelScatterComponent","path":"models[0].model","value":"{}"}})", _model));
-        ASSERT_EQ(Fill().size(), 2u);
+        // The second field has a flat picture too
+        ASSERT_EQ(Fill().size(), 3u);
         EXPECT_EQ(CountOf(At(Fill(), 1)), 100u);
     }
 
