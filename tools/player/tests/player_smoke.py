@@ -427,11 +427,41 @@ def check_chart(client: BagiControlClient, project: Path) -> None:
     check([series["label"] for series in later] == ["Rabbits", "Foxes"], f"the chart lists other series: {chart}")
     check(all(now["count"] > then["count"] > 0 for then, now in zip(early, later)), f"the series do not grow: {early} then {later}")
     check(chart["y"]["min"] == 0 and chart["x"]["max"] == later[0]["last"]["x"], f"the axes do not follow the data: {chart}")
+    check_chart_heat_map(client)
+    check_chart_pointer(client)
     error = node_value(client, "Screen", "ScriptComponent", "error")
     check(error == "", f"the chart script failed: {error}")
     client.call("stop")
     check_checkout_unchanged(before, "the chart")
     check_clean_log(client)
+
+
+def check_chart_heat_map(client: BagiControlClient) -> None:
+    """The second panel of the recipe fills while the model runs."""
+    early = shown(client, "Visits")["chart"]["heatmap"]
+    check((early["data"], early["columns"], early["rows"], early["min"]) == ("visits", 24, 14, 0), f"the heat map is another one: {early}")
+    check(early["max"] > 0, f"no cell of the heat map is set: {early}")
+    # longer than a cycle of the model, so that it comes back to cells it has been in
+    client.call("step", {"frames": 300, "dt": 1 / 60})
+    later = shown(client, "Visits")["chart"]["heatmap"]
+    check(later["max"] > early["max"], f"the heat map does not fill: {early} then {later}")
+
+
+def check_chart_pointer(client: BagiControlClient) -> None:
+    """The wheel and the pointer on the line chart of the recipe, as a person uses them."""
+    element = shown(client, "Population")
+    rect = element["outputRect"]
+    middle = {"x": rect["x"] + rect["w"] / 2, "y": rect["y"] + rect["h"] / 2}
+    whole = element["chart"]["x"]
+    client.call("wheel_at", {**middle, "dy": 3})
+    zoomed = shown(client, "Population")["chart"]
+    check(zoomed["moved"] and zoomed["x"]["max"] - zoomed["x"]["min"] < whole["max"] - whole["min"], f"the wheel does not zoom: {whole} then {zoomed}")
+
+    client.call("click_at", middle)
+    pointer = shown(client, "Population")["chart"].get("pointer")
+    check(pointer is not None, "no value under the pointer after a click on the chart")
+    check(zoomed["x"]["min"] < pointer["x"] < zoomed["x"]["max"], f"the pointer is not on the shown range: {pointer} of {zoomed}")
+    check([point["data"] for point in pointer["points"]] == ["rabbits", "foxes"], f"the pointer reads other series: {pointer}")
 
 
 def check_new_project(client: BagiControlClient, project: Path) -> None:

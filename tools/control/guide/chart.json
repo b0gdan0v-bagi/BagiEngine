@@ -1,6 +1,8 @@
 [
-{"type": "UIElement", "name": "Population", "anchor": "Center", "width": "900", "height": "480", "color": "24,28,36,255", "components": [
-  {"type": "UIChartComponent", "yMin": 0, "xTitle": "Days", "yTitle": "Animals", "series": [
+{"type": "UIElement", "name": "Population", "anchor": "Left", "x": "30", "width": "760", "height": "480", "color": "24,28,36,255", "components": [
+  {"type": "UIChartComponent", "yMin": 0, "xTitle": "Days", "yTitle": "Animals", "zoom": "X", "series": [
     {"data": "rabbits", "label": "Rabbits", "color": "230,205,140,255"},
-    {"data": "foxes", "label": "Foxes", "color": "240,120,60,255", "mode": "Line", "width": 3}]}]}
+    {"data": "foxes", "label": "Foxes", "color": "240,120,60,255", "mode": "Line", "width": 3}]}]},
+{"type": "UIElement", "name": "Visits", "anchor": "Right", "x": "-30", "width": "440", "height": "480", "color": "24,28,36,255", "components": [
+  {"type": "UIChartComponent", "xTitle": "Rabbits", "yTitle": "Foxes", "heatmap": "visits", "valueMin": 0}]}
 ]
