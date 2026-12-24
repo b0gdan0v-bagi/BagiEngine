@@ -5,6 +5,7 @@
 #include <BECore/UI/UIAmbient.h>
 #include <BECore/UI/UIKeyedTables.h>
 #include <BECore/UI/UIPlural.h>
+#include <BECore/UI/UIStringGaps.h>
 #include <cstdint>
 
 namespace BECore {
@@ -117,6 +118,9 @@ namespace BECore {
         [[nodiscard]] const Vector<MissingString>& GetMissing() const {
             return _missing;
         }
+
+        /// What FindUIStringGaps() finds in the table, `language` an index into GetLanguages(); empty for a complete table. A test of an app asserts that. Builds a list: not for a frame
+        [[nodiscard]] Vector<UIStringGap> FindGaps() const;
 
         /// Drops every language, the default and the current language, and the record of missing keys. The version grows
         void Clear();

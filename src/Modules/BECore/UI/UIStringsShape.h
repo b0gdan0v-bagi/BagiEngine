@@ -17,6 +17,9 @@ namespace BECore {
      */
     [[nodiscard]] Vector<String> CheckUIStrings(const XmlShapeElement& root);
 
+    /// The gaps of the table in @p root (`UIStringGaps.h`), each at its string, or at its language when there is none; of the strings and languages `UIStrings` would load
+    [[nodiscard]] Vector<XmlShapeWarning> FindUIStringsShapeGaps(const XmlShapeElement& root);
+
     /// Adds the shape of `UIStrings` to @p registry unless the file has an entry already; called by `XmlShapeDocumentSource`
     void AddUIStringsShape(XmlShapeRegistry& registry);
 

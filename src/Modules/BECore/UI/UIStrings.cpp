@@ -233,6 +233,21 @@ namespace BECore {
         ResolveInto(text, &variables, out);
     }
 
+    Vector<UIStringGap> UIStrings::FindGaps() const {
+        Vector<StringView> languages;
+        Vector<UIStringGapSource> strings;
+        for (const PoolString language : _tables.GetIds()) {
+            const size_t index = languages.size();
+            languages.push_back(language.ToStringView());
+            const UnorderedPoolMap<Value>* values = _tables.FindValues(language);
+            ASSERT(values, "a listed language has a table");
+            for (const auto& [key, value] : *values) {
+                strings.push_back({index, key.ToStringView(), value.has == 0, value.has});
+            }
+        }
+        return FindUIStringGaps(languages, strings);
+    }
+
     void UIStrings::Clear() {
         _missing.clear();
         _tables.Clear();

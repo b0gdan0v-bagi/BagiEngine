@@ -63,6 +63,12 @@ namespace BECore {
             return pooledKey ? FindIn(FindTable(id), *pooledKey) : nullptr;
         }
 
+        /// The entries of the table @p id; null when there is no table
+        [[nodiscard]] const UnorderedPoolMap<TValue>* FindValues(PoolString id) const {
+            const Table* table = FindTable(id);
+            return table ? &table->values : nullptr;
+        }
+
         /// Drops the value of @p key from the table @p id; false when there is none. The table stays. Interns nothing
         bool Remove(PoolString id, StringView key) {
             const auto pooledKey = PoolString::Find(key);

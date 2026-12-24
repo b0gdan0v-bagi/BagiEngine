@@ -236,7 +236,7 @@ A counted word needs a form for each kind of number: Russian says `1 очко`, 
 </language>
 ```
 
-Which number takes which form is the rule of the language, so 21 is `one` in Russian and `other` in English. A language without the form for a number leaves that number to the default language.
+Which number takes which form is the rule of the language, so 21 is `one` in Russian and `other` in English. A language without the form for a number leaves that number to the default language. The engine can tell you where that happens: `content_validate` of the string table warns of every key and form that a language lacks, and a test of an app can assert that `UIStrings::FindGaps()` is empty.
 
 A key that no language has is shown as the key, and the engine says so. Change `{#settings.ok}` in `settings.ui.html` to `{#settings.okay}` and run: the button reads `settings.okay`, and the log has
 
