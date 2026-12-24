@@ -219,6 +219,72 @@ namespace BECore::Tests {
         EXPECT_EQ(counted.culledShadowInstances, 0u);
     }
 
+    TEST(Renderer3DInstanceSetTest, AFadingSetTakesTheFadePipelinesAndItsBordersInBothPasses) {
+        SetFixture f;
+        f.scene.light.shadow = TestShadow();
+        InstanceSet& set = f.AddSet({kLeft, kRight});
+        set.fade = LodFade{.radius = 1.0f, .farScreenSize = 0.01f, .drawDistance = 50.0f};
+        f.Render();
+
+        const ShaderId shadow = ShaderIds::shadowDepth3DFadeInstanced;
+        const ShaderId lit = ShaderIds::lit3DSurfaceShadowedFadeInstanced;
+        EXPECT_EQ(f.DrawShaders(), (Vector<ShaderId>{shadow, shadow, lit, lit}));
+        const LodFadeConstants wanted = MakeLodFadeConstants(f.scene.camera.position, MakeLodFadeBorders(*set.fade, std::tan(f.scene.camera.fovYRadians * 0.5f)));
+        for (const RecordedDraw& draw : f.device->draws) {
+            const auto written = draw.ConstantsAs<LodFadeConstants>(ConstantsSlot::Draw);
+            EXPECT_EQ(std::memcmp(&written, &wanted, sizeof(wanted)), 0);
+        }
+        // Set once for the groups of the set, in each pass
+        const auto isFadeBlock = [](const GpuCommand& command) { return command.kind == GpuCommandKind::SetConstants && command.constantsSlot == ConstantsSlot::Draw; };
+        EXPECT_EQ(std::count_if(f.device->commands.begin(), f.device->commands.end(), isFadeBlock), 2);
+        EXPECT_FLOAT_EQ(wanted.borders.w, 50.0f);
+        EXPECT_GT(wanted.borders.y, 0.0f);
+
+        const uint32_t buffers = f.device->buffersCreated;
+        const uint32_t pipelines = f.device->pipelinesCreated;
+        f.Render();
+        EXPECT_EQ(f.device->buffersCreated, buffers);
+        EXPECT_EQ(f.device->pipelinesCreated, pipelines);
+        EXPECT_EQ(f.device->CountCommands(GpuCommandKind::AddFrameInstances), 0u);
+    }
+
+    TEST(Renderer3DInstanceSetTest, AFadingSetOfTwoSidesIsCulledByNeitherPass) {
+        SetFixture f;
+        f.scene.light.shadow = TestShadow();
+        f.AddSet({kLeft}, Material{.doubleSided = true}).fade = LodFade{.drawDistance = 50.0f};
+        f.Render();
+
+        ASSERT_EQ(f.DrawShaders(), (Vector<ShaderId>{ShaderIds::shadowDepth3DFadeInstanced, ShaderIds::lit3DSurfaceShadowedFadeInstanced}));
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().cullMode, CullMode::None);
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().cullMode, CullMode::None);
+    }
+
+    TEST(Renderer3DInstanceSetTest, ASwayingSetThatFadesCastsWithTheDepthShaderOfTheFade) {
+        SetFixture f;
+        f.scene.light.shadow = TestShadow();
+        f.AddSet({kLeft}, Material{}, kSway).fade = LodFade{.drawDistance = 50.0f};
+        f.scene.wind.strength = 1.0f;
+        f.Render();
+
+        ASSERT_EQ(f.DrawShaders(), (Vector<ShaderId>{ShaderIds::shadowDepth3DFadeInstanced, ShaderIds::lit3DSurfaceShadowedFadeInstanced}));
+        const auto shadow = f.device->draws[0].ConstantsAs<ShadowPassWindConstants>(ConstantsSlot::Frame);
+        const WindConstants wind = MakeWindConstants(f.scene.wind);
+        EXPECT_EQ(std::memcmp(&shadow.wind, &wind.wind, sizeof(Vec4)), 0);
+    }
+
+    TEST(Renderer3DInstanceSetTest, TheFadeOfASetLeavesTheInstancesOfTheListAsTheyWere) {
+        SetFixture f;
+        f.scene.light.shadow = TestShadow();
+        const Material leaves{.alphaCutoff = 0.5f};
+        f.scene.instances.push_back(MeshInstance{f.cube.Get(), leaves, Mat4::Identity()});
+        f.AddSet({kLeft}, leaves).fade = LodFade{.drawDistance = 50.0f};
+        f.Render();
+
+        // The set's draw of each pass comes before the list's
+        ASSERT_EQ(f.DrawShaders(), (Vector<ShaderId>{ShaderIds::shadowDepth3DCutoutInstanced, ShaderIds::shadowDepth3DFadeInstanced, ShaderIds::lit3DSurfaceShadowedFadeInstanced,
+                                                     ShaderIds::lit3DSurfaceShadowedInstanced}));
+    }
+
     TEST(Renderer3DInstanceSetTest, TheCascadesAreFittedToTheGroupsThatCastAndEachDrawsThem) {
         SetFixture f;
         f.scene.light.shadow = DirectionalShadow{.resolution = kShadowResolution, .cascades = 2, .distance = 20.0f};

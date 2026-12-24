@@ -26,6 +26,11 @@ namespace BECore {
         /// A box in the space of `model` that holds the mesh in every pose it is drawn in, which WorldBounds() takes instead of asking the mesh:
         /// a skinned mesh's own box is one per joint, placed by `joints` at every call. None: the mesh's own
         Optional<Aabb> bounds{};
+        /// The share of the pixels it keeps, by a screen pattern, in [-1, 1] (beyond is the end): 0 solid; t above 0 coming in, keeps the
+        /// pixels below t; -t going out, keeps those at or above t, so two instances with t and -t share every pixel between them. Not finite
+        /// is 0. The shadow map takes only the side with the larger share (t >= 0.5 the incoming one, else the outgoing); a material with a
+        /// shader of its own cannot fade and is drawn by that side alone, whole
+        float fade = 0.0f;
     };
 
     /// The box of @p instance in the space of its `model`, in its pose: the one it names, else its mesh's; none without a mesh, or when neither

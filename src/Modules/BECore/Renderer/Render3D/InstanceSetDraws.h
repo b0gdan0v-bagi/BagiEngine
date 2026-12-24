@@ -14,6 +14,7 @@ namespace BECore {
         uint32_t set = 0;  ///< in the list of sets
         uint32_t firstInstance = 0;
         uint32_t instanceCount = 0;
+        LodFadeBorders fade;  ///< what the set's copies are kept by, when its binding fades
     };
 
     /**
@@ -27,7 +28,8 @@ namespace BECore {
         /// What a picture and its shadow map look through
         struct View {
             Vec3 cameraPosition;
-            Optional<Frustum> camera;     ///< none: nothing is culled, though a set's shadow distance still holds
+            float tanHalfFovY = 1.0f;     ///< of the camera's vertical field of view, what a fading set's screen sizes are distances by
+            Optional<Frustum> camera;     ///< none: nothing is culled, though a set's shadow distance and fade still hold
             Span<const Frustum> light{};  ///< the light's box, or one frustum per cascade; not read without a camera
             bool shadow = false;          ///< a shadow map is drawn
             /// MaxWindFactor() of the picture's wind: a group of a sway takes a box wider by so much, and its set sways; 0 for no wind
@@ -39,8 +41,9 @@ namespace BECore {
         [[nodiscard]] static bool IsDrawable(const InstanceSet& set);
         /// How many instances of @p group a set of @p density draws
         [[nodiscard]] static uint32_t DrawnCount(const InstanceGroup& group, float density);
-        /// Appends to @p casters the boxes of the groups that cast for a camera at @p cameraPosition, for the fit of the cascades
-        static void AppendCasterBounds(Span<const InstanceSet> sets, const Vec3& cameraPosition, float windFactor, Vector<Optional<Aabb>>& casters);
+        /// Appends to @p casters the boxes of the groups that cast, for the fit of the cascades; of @p view the camera's place and field of view
+        /// and the wind are read
+        static void AppendCasterBounds(Span<const InstanceSet> sets, const View& view, Vector<Optional<Aabb>>& casters);
         /// The box of @p group with all the wind may move of it: its own, wider in X and Z by InstanceGroup::sway times @p windFactor
         [[nodiscard]] static Aabb SwayedBounds(const InstanceGroup& group, float windFactor);
 

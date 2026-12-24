@@ -35,9 +35,15 @@ namespace BECore {
         // Lit3D.slang compiled with SURFACE and INSTANCED: a normal map (the last texture slot), an alpha cutoff, both sides lit
         static constexpr auto lit3DSurfaceInstanced = "Lit3DSurfaceInstanced"_intern;
         static constexpr auto lit3DSurfaceShadowedInstanced = "Lit3DSurfaceShadowedInstanced"_intern;
+        // The two compiled with FADE, and ShadowDepth3D.slang with FADE, CUTOUT, INSTANCED and WIND: the passes of a fading instance set
+        static constexpr auto lit3DSurfaceFadeInstanced = "Lit3DSurfaceFadeInstanced"_intern;
+        static constexpr auto lit3DSurfaceShadowedFadeInstanced = "Lit3DSurfaceShadowedFadeInstanced"_intern;
+        static constexpr auto shadowDepth3DFadeInstanced = "ShadowDepth3DFadeInstanced"_intern;
         // Lit3D.slang compiled with SKINNED, SURFACE and INSTANCED: the vertices follow the joint matrices of the frame storage block
         static constexpr auto lit3DSkinned = "Lit3DSkinned"_intern;
         static constexpr auto lit3DSkinnedShadowed = "Lit3DSkinnedShadowed"_intern;
+        static constexpr auto lit3DSkinnedFade = "Lit3DSkinnedFade"_intern;
+        static constexpr auto lit3DSkinnedShadowedFade = "Lit3DSkinnedShadowedFade"_intern;
         static constexpr auto shadowDepth3DSkinned = "ShadowDepth3DSkinned"_intern;  ///< ShadowDepth3D.slang compiled with SKINNED and INSTANCED
         // The sky of the lit pass (Renderer3D): config/shaders/Sky.slang, a full-screen triangle that reads the environment texture by direction
         static constexpr auto sky = "Sky"_intern;

@@ -43,6 +43,10 @@ namespace BECore {
      * within the set's shadow distance (InstanceSetDraws); the groups that cast are casters of the cascade fit. Their draws come after the sky and
      * before every instance of the list, so what is translucent there and the billboards stay over them. They take no local light.
      *
+     * A set with a fade (InstanceSet::fade) takes surface pipelines whose vertex stage gives each copy its share of the pixels by its distance
+     * from the camera and whose fragment stage drops the rest by a screen pattern, depth written, nothing blended or sorted; the shadow map
+     * drops the same way, seen from the same camera. The Draw block (LodFadeConstants) is set once for a set.
+     *
      * Scene3D::wind bends the instances of a set that carry a bend (InstanceSet), in both passes; a group of them is culled by its box with
      * the wind's reach.
      *
@@ -166,17 +170,29 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeInstancedSurfaceLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeInstancedSurfaceShadowedLitPipelineDesc();
 
+        /// The pipelines of a fading instance set (`Lit3DSurfaceFadeInstanced`, `Lit3DSurfaceShadowedFadeInstanced` and, depth only with a
+        /// fragment stage for every caster of such a set, `ShadowDepth3DFadeInstanced`): the surface ones and the cut-out one of the wind, with
+        /// LodFadeConstants in `Draw`
+        [[nodiscard]] static PipelineDesc MakeInstancedFadeLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeInstancedShadowedFadeLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeInstancedFadeShadowDepthPipelineDesc();
+
         /// The surface pipelines of skinned meshes (the shaders `Lit3DSkinned` and `Lit3DSkinnedShadowed`) and that of their shadow map
         /// (`ShadowDepth3DSkinned`): the SkinnedVertex3D layout, and in the storage block the joint matrices, from InstanceData::params.x on
         [[nodiscard]] static PipelineDesc MakeSkinnedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeSkinnedShadowedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeSkinnedShadowDepthPipelineDesc();
 
+        /// The pipelines of a skinned instance that fades (`Lit3DSkinnedFade`, `Lit3DSkinnedShadowedFade`): the skinned ones with no Draw
+        /// block, the share being the instance's own
+        [[nodiscard]] static PipelineDesc MakeSkinnedFadeLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeSkinnedShadowedFadeLitPipelineDesc();
+
     private:
         /// The lit pipelines there are, each in an unshadowed and a shadowed form: the plain one, the surface one, that without culling, and
-        /// the skinned one with and without culling
-        static constexpr size_t kLitVariantCount = 5;
-        static constexpr size_t kShadowVariantCount = 8;  ///< static, skinned, static cut out and static bent by the wind, each with and without culling
+        /// the skinned, the fading and the skinned fading one, each with and without culling
+        static constexpr size_t kLitVariantCount = 9;
+        static constexpr size_t kShadowVariantCount = 10;  ///< static, skinned, static cut out, static bent by the wind and fading, each with and without culling
 
         static constexpr size_t kCullChunkBlocks = 8;  ///< blocks of _bounds that one box in _chunkBounds stands for
         static constexpr size_t kCullChunkInstances = kCullChunkBlocks * AabbBlock::kLanes;
@@ -192,10 +208,13 @@ namespace BECore {
         /// The box MeasureBounds() found for instance @p index, the WorldBounds() of it
         [[nodiscard]] Optional<Aabb> MeasuredBounds(size_t index) const;
         /// The cascades of the shadow of @p scene, which has them, for a target of @p aspect. After MeasureBounds()
-        ShadowCascades FitCascades(const Scene3D& scene, float aspect, float windFactor);
+        ShadowCascades FitCascades(const Scene3D& scene, float aspect, const InstanceSetDraws::View& setView);
         /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect. After MeasureBounds() and with
         /// _cascades of this scene
         CulledCounts Cull(const Scene3D& scene, float aspect);
+        /// Takes from _visibility the passes MeshInstance::fade leaves an instance out of, filling it with every pass first unless @p filled
+        /// says Cull() wrote it. Whether it took any
+        bool ApplyFades(Span<const MeshInstance> instances, bool filled, bool shadowed);
         /// Chooses the local lights of the picture and, into _objectLights, those of each instance the lit pass draws. _objectLights is left
         /// empty when the picture gets none. After Cull() where culling is on
         void ChooseLights(const Scene3D& scene, float aspect);
@@ -229,8 +248,8 @@ namespace BECore {
         void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
         /// The depth-only pass that draws @p instances of the built batches and the shadow draws of @p sets as the light sees them: through
         /// @p lightViewProjection into the whole shadow map, or with _cascades through the matrix of each into its tile of @p resolution texels a side
-        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Mat4& lightViewProjection,
-                           const WindConstants& wind, uint32_t resolution);
+        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
+                           const Mat4& lightViewProjection, const WindConstants& wind, uint32_t resolution);
         /// What the shadow map of @p scene looks through, its box or its cascades, into @p frustums; how many there are. After FitCascades()
         uint32_t LightFrustums(const Scene3D& scene, Array<Frustum, kMaxShadowCascades>& frustums) const;
 

@@ -47,6 +47,7 @@ namespace BECore::Tests {
             InstanceSetDraws::View View(bool shadow) const {
                 InstanceSetDraws::View view;
                 view.cameraPosition = camera.position;
+                view.tanHalfFovY = std::tan(camera.fovYRadians * 0.5f);
                 view.camera = Frustum::FromViewProjection(Renderer3D::ViewProjection(camera, kAspect));
                 view.light = {light.data(), light.size()};
                 view.shadow = shadow;
@@ -74,6 +75,28 @@ namespace BECore::Tests {
             InstanceSetDraws draws;
         };
 
+        // With the tangent 1 and the radius 1 a screen size s is the distance 1 / s: the near border of a copy of size 1 is 10, the far one 20
+        constexpr LodFade kBetween{.radius = 1.0f, .nearScreenSize = 0.1f, .farScreenSize = 0.05f};
+
+        /// The groups of @p set drawn when each is the one point at a distance of @p distances from the camera, straight ahead
+        Vector<float> DrawnAt(SetFixture& f, std::initializer_list<float> distances, float minSize, float maxSize) {
+            f.groups.clear();
+            for (const float distance : distances) {
+                const Vec3 place = f.camera.position - Vec3{0.0f, 0.0f, distance};
+                f.groups.push_back(InstanceGroup{Aabb{place, place}, static_cast<uint32_t>(f.groups.size()) * kPerGroup, kPerGroup, 0.0f, 0.0f, minSize, maxSize});
+            }
+            f.set.groups = {f.groups.data(), f.groups.size()};
+            InstanceSetDraws::View view = f.View(false);
+            view.tanHalfFovY = 1.0f;
+            view.camera.reset();
+            f.draws.Build(f.Sets(), view);
+            Vector<float> drawn;
+            for (const InstanceSetDraw& draw : f.draws.LitDraws()) {
+                drawn.push_back(*(distances.begin() + draw.firstInstance / kPerGroup));
+            }
+            return drawn;
+        }
+
         Vector<uint32_t> Firsts(Span<const InstanceSetDraw> draws) {
             Vector<uint32_t> firsts;
             for (const InstanceSetDraw& draw : draws) {
@@ -96,7 +119,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(f.draws.ShadowDraws().empty());
         EXPECT_FALSE(f.draws.Bindings()[0].sways);
         Vector<Optional<Aabb>> casters;
-        InstanceSetDraws::AppendCasterBounds(f.Sets(), f.camera.position, 0.0f, casters);
+        InstanceSetDraws::AppendCasterBounds(f.Sets(), view, casters);
         EXPECT_TRUE(casters.empty());
 
         view.windFactor = 1.0f;
@@ -104,7 +127,7 @@ namespace BECore::Tests {
         EXPECT_EQ(f.draws.LitDraws().size(), 1u);
         EXPECT_EQ(f.draws.ShadowDraws().size(), 1u);
         EXPECT_TRUE(f.draws.Bindings()[0].sways);
-        InstanceSetDraws::AppendCasterBounds(f.Sets(), f.camera.position, 1.0f, casters);
+        InstanceSetDraws::AppendCasterBounds(f.Sets(), view, casters);
         ASSERT_EQ(casters.size(), 1u);
         ASSERT_TRUE(casters[0]);
         EXPECT_FLOAT_EQ(casters[0]->min.x, f.groups[0].bounds.min.x - kSway);
@@ -144,7 +167,7 @@ namespace BECore::Tests {
             EXPECT_EQ(f.draws.CulledShadowInstances(), kPerGroup);
             EXPECT_EQ(f.draws.LitDraws().size(), 1u);
             Vector<Optional<Aabb>> casters;
-            InstanceSetDraws::AppendCasterBounds(f.Sets(), f.camera.position, 0.0f, casters);
+            InstanceSetDraws::AppendCasterBounds(f.Sets(), f.View(true), casters);
             EXPECT_TRUE(casters.empty());
         }
 
@@ -224,9 +247,90 @@ namespace BECore::Tests {
         EXPECT_EQ(f.draws.CulledShadowInstances(), 0u);
     }
 
+    TEST(InstanceSetDrawsTest, AFadingSetDrawsAGroupOnlyWhereACopyOfItsSizesMayKeepAPixel) {
+        SetFixture f;
+        f.set.fade = kBetween;
+
+        // The bands are 9 to 11 and 18 to 22, times the size of a copy
+        EXPECT_EQ(DrawnAt(f, {8.9f, 9.1f, 15.0f, 21.9f, 22.1f}, 1.0f, 1.0f), (Vector<float>{9.1f, 15.0f, 21.9f}));
+        EXPECT_EQ(DrawnAt(f, {4.4f, 4.6f, 10.9f, 11.1f}, 0.5f, 0.5f), (Vector<float>{4.6f, 10.9f}));
+        EXPECT_EQ(DrawnAt(f, {17.9f, 18.1f, 43.9f, 44.1f}, 2.0f, 2.0f), (Vector<float>{18.1f, 43.9f}));
+        // A group of copies of several sizes is drawn where any of them may be
+        EXPECT_EQ(DrawnAt(f, {4.4f, 4.6f, 43.9f, 44.1f}, 0.5f, 2.0f), (Vector<float>{4.6f, 43.9f}));
+
+        EXPECT_EQ(f.draws.DrawnInstances(), 2 * kPerGroup);
+        EXPECT_EQ(f.draws.CulledInstances(), 0u) << "what is out of the range is counted nowhere";
+        ASSERT_EQ(f.draws.LitDraws().size(), 2u);
+        EXPECT_FLOAT_EQ(f.draws.LitDraws()[0].fade.nearBorder, 10.0f);
+        EXPECT_FLOAT_EQ(f.draws.LitDraws()[0].fade.farBorder, 20.0f);
+        EXPECT_TRUE(f.draws.Bindings()[0].fades);
+        EXPECT_TRUE(f.draws.Bindings()[0].surface);
+    }
+
+    TEST(InstanceSetDrawsTest, ABoxThatReachesIntoTheRangeIsDrawn) {
+        SetFixture f;
+        f.set.fade = kBetween;
+        f.set.groups = {};
+        // From 5 to 15 in front of the camera: its near end is below the range, its far one in it
+        const Vec3 near = f.camera.position - Vec3{0.0f, 0.0f, 5.0f};
+        const Vec3 far = f.camera.position - Vec3{0.0f, 0.0f, 15.0f};
+        f.groups = {InstanceGroup{Aabb{far, near}, 0, kPerGroup}};
+        f.set.groups = {f.groups.data(), f.groups.size()};
+        InstanceSetDraws::View view = f.View(false);
+        view.tanHalfFovY = 1.0f;
+
+        f.draws.Build(f.Sets(), view);
+
+        EXPECT_EQ(f.draws.LitDraws().size(), 1u);
+    }
+
+    TEST(InstanceSetDrawsTest, TheDrawDistanceLeavesOutTheGroupsPastIt) {
+        SetFixture f;
+        f.set.fade = LodFade{.drawDistance = 30.0f};
+
+        EXPECT_EQ(DrawnAt(f, {0.0f, 29.0f, 31.0f}, 1.0f, 1.0f), (Vector<float>{0.0f, 29.0f}));
+        // It is the same for every size
+        EXPECT_EQ(DrawnAt(f, {29.0f, 31.0f}, 3.0f, 3.0f), (Vector<float>{29.0f}));
+    }
+
+    TEST(InstanceSetDrawsTest, AGroupOutOfTheRangeCastsNoShadow) {
+        SetFixture f;
+        f.set.fade = kBetween;
+        f.light = {SetFixture::LightBox(Vec3{}, 100.0f)};
+        const Vec3 near = f.camera.position - Vec3{0.0f, 0.0f, 5.0f};
+        const Vec3 between = f.camera.position - Vec3{0.0f, 0.0f, 15.0f};
+        f.groups = {InstanceGroup{Aabb{near, near}, 0, kPerGroup}, InstanceGroup{Aabb{between, between}, kPerGroup, kPerGroup}};
+        f.set.groups = {f.groups.data(), f.groups.size()};
+        InstanceSetDraws::View view = f.View(true);
+        view.tanHalfFovY = 1.0f;
+
+        f.draws.Build(f.Sets(), view);
+
+        EXPECT_EQ(Firsts(f.draws.ShadowDraws()), Vector<uint32_t>{kPerGroup});
+        EXPECT_EQ(f.draws.CulledShadowInstances(), 0u);
+        Vector<Optional<Aabb>> casters;
+        InstanceSetDraws::AppendCasterBounds(f.Sets(), view, casters);
+        ASSERT_EQ(casters.size(), 1u);
+        EXPECT_FLOAT_EQ(casters[0]->min.z, between.z);
+
+        // The shadow distance holds on top of the range
+        f.set.shadowDistance = 12.0f;
+        f.draws.Build(f.Sets(), view);
+        EXPECT_TRUE(f.draws.ShadowDraws().empty());
+        EXPECT_EQ(f.draws.CulledShadowInstances(), kPerGroup);
+    }
+
+    TEST(InstanceSetDrawsTest, ASetWithoutAFadeDrawsEveryGroupWholeAndIsBoundAsItsMaterialSays) {
+        SetFixture f;
+        EXPECT_EQ(DrawnAt(f, {0.0f, 8.0f, 50.0f}, 0.5f, 2.0f), (Vector<float>{0.0f, 8.0f, 50.0f}));
+        EXPECT_FALSE(f.draws.Bindings()[0].fades);
+        EXPECT_FALSE(f.draws.Bindings()[0].surface);
+    }
+
     TEST(InstanceSetDrawsTest, ABuildOfNoMoreThanTheOneBeforeAllocatesNothing) {
         SetFixture f;
         f.Place({kAtTheOrigin, kFarAside});
+        f.set.fade = LodFade{.drawDistance = 1000.0f};
         f.draws.Build(f.Sets(), f.View(true));
         const InstanceSetDraws::View view = f.View(true);
 

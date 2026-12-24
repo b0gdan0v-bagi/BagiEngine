@@ -515,7 +515,6 @@ namespace BECore {
     void SceneSpatialSystem::Release() {
         _scene3D.instances.clear();  // they hold the textures of their materials
         _scene3D.instanceSets.clear();
-        _scatter.Release();
         _scene3D.billboardGroups.clear();
         _scene3D.post.ldr.grade.lut = {};
         _scene3D.environment.reset();
@@ -523,11 +522,16 @@ namespace BECore {
         _lutPath = {};
         _environment.reset();
         _environmentPath = {};
-        if (_meshes.empty() && _models.empty() && !_rendered) {
-            return;
+        // A flat picture of _scatter comes with a model of _models, so there is nothing a frame may still draw when these are empty
+        const bool isHeld = !_meshes.empty() || !_models.empty() || _rendered;
+        if (isHeld) {
+            if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
+                renderer->WaitIdle();
+            }
         }
-        if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
-            renderer->WaitIdle();
+        _scatter.Release();
+        if (!isHeld) {
+            return;
         }
         _meshes.clear();
         _models.clear();
