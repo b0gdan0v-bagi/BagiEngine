@@ -72,7 +72,7 @@ namespace BECore {
             const Entry& entry = _entries[index];
             UIElement& element = *entry.element;
 
-            const float factor = IRenderer::ClampOpacity(element.opacity);
+            const float factor = IRenderer::ClampOpacity(element.activePaint.opacity.value_or(element.opacity));
             const bool transitioning = entry.transition && entry.transition->run.IsTransitioning(now);
             if (factor != 1.0f || transitioning) {
                 Scope& scope = _scopes.emplace_back();

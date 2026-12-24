@@ -133,6 +133,7 @@ namespace BECore {
 
         void ClearResults(UIElement& element) {
             element.active = {};
+            element.activePaint = {};
             element.rect = {};
             element.inputLocked = false;
             for (const auto& child : element.GetShownChildren()) {

@@ -1,8 +1,14 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/UI/UICanvasLayout.h>
+#include <BECore/UI/UIDrawList.h>
+#include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITransitionComponent.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -36,6 +42,20 @@ namespace BECore::Tests {
             return variant;
         }
 
+        constexpr Color kBlue{0, 0, 200, 255};
+        constexpr Color kRed{200, 0, 0, 255};
+        constexpr Color kGreen{0, 200, 0, 255};
+
+        UIVariant Repaint(const char* when, const char* element, const UIPaintOverride& paint) {
+            UIElementOverride override;
+            override.element = PoolString::Intern(element);
+            override.paint = paint;
+            UIVariant variant;
+            variant.when = Condition(when);
+            variant.overrides.push_back(override);
+            return variant;
+        }
+
         // Two cards with a title each, so a state of one card can be told from a state of the other
         class UIStatesTest : public ::testing::Test {
         protected:
@@ -58,6 +78,16 @@ namespace BECore::Tests {
                 return card.Get();
             }
 
+            /// The colour of the one rect the screen draws after the next Update(): the title's fill, the only box with a colour
+            Color DrawnColor() {
+                _layout.Update(_context);
+                _drawList.Rebuild(*_layout.root);
+                _renderer->calls.clear();
+                _drawList.Draw(*_renderer, 0.0, _themes);
+                EXPECT_EQ(_renderer->calls.size(), 1u);
+                return _renderer->calls.empty() ? Color{} : _renderer->calls.front().color;
+            }
+
             /// The width the title has in the layout that the next Update() leaves
             float TitleWidth() {
                 _layout.Update(_context);
@@ -70,6 +100,9 @@ namespace BECore::Tests {
             UIElement* _title = nullptr;
             UIElement* _other = nullptr;
             UIElement* _otherTitle = nullptr;
+            UIDrawList _drawList;
+            UIThemes _themes;
+            IntrusivePtr<RecordingRenderer> _renderer = BECore::New<RecordingRenderer>();
         };
 
     }  // namespace
@@ -198,6 +231,104 @@ namespace BECore::Tests {
         ASSERT_TRUE(_layout.root->FindPathTo(*_otherTitle, path));
         UIVariants::Sources(variants, bounds, "Title"_intern, sources, path);
         EXPECT_TRUE(sources.empty());
+    }
+
+    TEST(UIStatesConditionTest, EveryLookAttributeOfAnOverrideSurvivesTheFileRoundTrip) {
+        UIElementOverride all;
+        all.element = "Card"_intern;
+        all.paint.color = UIColor(kRed);
+        all.paint.hoverColor = UIColor(1, 2, 3, 4);
+        all.paint.pressedColor = UIColor(5, 6, 7, 8);
+        all.paint.disabledColor = UIColor(9, 10, 11, 12);
+        all.paint.selectedColor = UIColor(13, 14, 15, 16);
+        all.paint.gradientColor = UIColor(17, 18, 19, 20);
+        all.paint.borderColor = UIColor::FromToken("accent"_intern);
+        all.paint.borderWidth = 0.0f;  // an explicit "no border" is the author's choice
+        all.paint.highlight = UIColor(21, 22, 23, 24);
+        all.paint.shadow = UIPaintShadow{{1.0f, 2.0f, 3.0f, 4.0f, kGreen}, {}};
+        all.paint.glow = UIPaintShadow{{0.0f, 0.0f, 6.0f, 0.0f, Color{0, 0, 0, 0}}, "accent"_intern};
+        all.paint.opacity = 0.5f;
+        all.paint.textColor = UIColor(25, 26, 27, 28);
+        all.paint.tint = UIColor(29, 30, 31, 32);
+        UIVariant variant;
+        variant.when = Condition("state:hinted");
+        variant.overrides.push_back(all);
+
+        XmlSerializer serializer;
+        ASSERT_TRUE(serializer.BeginObject("variant"));
+        variant.Serialize(serializer);
+        serializer.EndObject();
+        const String xml = serializer.SaveToString();
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(StringView(xml)));
+        UIVariant loaded;
+        ASSERT_TRUE(deserializer.BeginObject("variant"));
+        loaded.Deserialize(deserializer);
+        deserializer.EndObject();
+
+        EXPECT_FALSE(deserializer.HasErrors());
+        EXPECT_TRUE(loaded == variant) << xml.c_str();
+    }
+
+    TEST_F(UIStatesTest, AStateLookIsDrawnWhileTheStateIsOnAndTheAuthoredOneStaysInTheElement) {
+        _title->style.rect.height = UILength::Px(10.0f);
+        _title->color = kBlue;
+        UIPaintOverride paint;
+        paint.color = UIColor(kRed);
+        paint.opacity = 0.5f;
+        _layout.variants.push_back(Repaint("state:hinted", "Title", paint));
+        ASSERT_TRUE(ColorsEqual(DrawnColor(), kBlue));
+
+        _card->SetState("hinted"_intern, true);
+        const Color hinted = DrawnColor();
+        EXPECT_EQ(hinted.r, kRed.r);
+        EXPECT_NEAR(hinted.a, 127, 1);
+        EXPECT_TRUE(ColorsEqual(_title->color, kBlue));
+        EXPECT_FLOAT_EQ(_title->opacity, 1.0f);
+
+        _card->SetState("hinted"_intern, false);
+        EXPECT_TRUE(ColorsEqual(DrawnColor(), kBlue));
+    }
+
+    TEST_F(UIStatesTest, ATokenOfAStateLookFollowsTheTheme) {
+        _themes.Set("day"_intern, "accent", kRed);
+        _themes.Set("night"_intern, "accent", kGreen);
+        _themes.SetDefaultTheme("day"_intern);
+        _title->style.rect.height = UILength::Px(10.0f);
+        _title->color = kBlue;
+        UIPaintOverride paint;
+        paint.color = UIColor::FromToken("accent"_intern);
+        _layout.variants.push_back(Repaint("state:hinted", "Title", paint));
+        ASSERT_TRUE(ColorsEqual(DrawnColor(), kBlue));  // resolved once already, before the token arrives
+
+        _title->SetState("hinted"_intern, true);
+        EXPECT_TRUE(ColorsEqual(DrawnColor(), kRed));
+
+        ASSERT_TRUE(_themes.SetTheme("night"_intern));
+        EXPECT_TRUE(ColorsEqual(DrawnColor(), kGreen));
+    }
+
+    // Named states change the base; the hover look is derived over it, and an authored hover colour stays until a state replaces it too
+    TEST_F(UIStatesTest, TheHoverLookIsTakenOverTheStateColour) {
+        _title->color = kBlue;
+        _title->AddComponent<UIInputClicker>();
+        UIPaintOverride red;
+        red.color = UIColor(kRed);
+        UIPaintOverride greenHover;
+        greenHover.hoverColor = UIColor(kGreen);
+        _layout.variants.push_back(Repaint("state:hinted", "Title", red));
+        _layout.variants.push_back(Repaint("state:low", "Title", greenHover));
+        _title->SetState("hinted"_intern, true);
+        _layout.Update(_context);
+        _title->hovered = true;
+        EXPECT_TRUE(ColorsEqual(_title->GetStateLook().fill, ShiftColor(kRed, kHoverBrighten)));
+
+        _title->hoverColor = kBlue;
+        EXPECT_TRUE(ColorsEqual(_title->GetStateLook().fill, kBlue));
+
+        _title->SetState("low"_intern, true);
+        _layout.Update(_context);
+        EXPECT_TRUE(ColorsEqual(_title->GetStateLook().fill, kGreen));
     }
 
 }  // namespace BECore::Tests

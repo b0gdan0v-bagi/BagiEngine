@@ -238,8 +238,18 @@ namespace BECore {
         return tooltip ? tooltip->text : none;
     }
 
+    UIStateLook::Look UIElement::GetBaseLook() const {
+        UIStateLook::Look look{box, activePaint.color.value_or(color), {}};
+        activePaint.ApplyTo(look.box);
+        look.gradientEnd = look.box.gradientColor;
+        return look;
+    }
+
     UIStateLook::Look UIElement::GetStateLook() const {
-        return UIStateLook::ResolveBox(box, color, {hoverColor, pressedColor, disabledColor, selectedColor}, GetVisualState(), GetStateAccent());
+        const UIStateLook::Look base = GetBaseLook();
+        const UIStateLook::Colors stateColors{activePaint.hoverColor.value_or(hoverColor), activePaint.pressedColor.value_or(pressedColor), activePaint.disabledColor.value_or(disabledColor),
+                                              activePaint.selectedColor.value_or(selectedColor)};
+        return UIStateLook::ResolveBox(base.box, base.fill, stateColors, GetVisualState(), GetStateAccent());
     }
 
     Color UIElement::GetStateAccent() const {
@@ -312,6 +322,7 @@ namespace BECore {
         themes.Resolve(disabledColor);
         themes.Resolve(selectedColor);
         box.ResolveTheme(themes);
+        activePaint.ResolveTheme(themes);
         for (const auto& component : components) {
             component->ApplyTheme(themes);
         }
@@ -420,7 +431,8 @@ namespace BECore {
             DrawStateBox(renderer);
             return;
         }
-        DrawBox(renderer, box, color, box.gradientColor);
+        const UIStateLook::Look base = GetBaseLook();
+        DrawBox(renderer, base.box, base.fill, base.gradientEnd);
     }
 
     UIContentFit UIElement::CheckContent(float width, float height, float scale) const {

@@ -134,10 +134,11 @@ namespace BECore {
         state.disabled = disabled;
         state.hovered = hovered;
         state.pressed = pressed && hovered;
-        UIStateLook::Look look = UIStateLook::ResolveBox(box, color, {}, state, {});
+        const UIStateLook::Look base = GetBaseLook();
+        UIStateLook::Look look = UIStateLook::ResolveBox(base.box, base.fill, {}, state, {});
         if (!disabled) {
-            // Only the fill of a header answers the pointer: the border, highlight, shadow and glow stay as authored
-            look.box = box;
+            // Only the fill of a header answers the pointer: the border, highlight, shadow and glow stay as they are outside it
+            look.box = base.box;
             if (look.box.gradientDirection != UIGradientDirection::None) {
                 look.box.gradientColor = look.gradientEnd;  // the look says the far end twice, as a button's does
             }

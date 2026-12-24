@@ -6,7 +6,8 @@
 namespace BECore {
 
     /// The properties of an element that a variant can override, named as in a file (`visible`, `anchorMin`, ...) with the first letter in capitals
-    CORE_ENUM(UIOverrideProperty, uint8_t, Visible, Anchor, AnchorMin, AnchorMax, Pivot, X, Y, Width, Height, Margin, Region, Direction, FontSize)
+    CORE_ENUM(UIOverrideProperty, uint8_t, Visible, Anchor, AnchorMin, AnchorMax, Pivot, X, Y, Width, Height, Margin, Region, Direction, FontSize, Color, HoverColor, PressedColor, DisabledColor,
+              SelectedColor, GradientColor, BorderColor, BorderWidth, Highlight, Shadow, Glow, Opacity, TextColor, Tint)
 
     /// A set of UIOverrideProperty, a bit per property (`1 << property`)
     using UIOverrideMask = uint32_t;
@@ -31,10 +32,15 @@ namespace BECore {
         Optional<PoolString> region;  ///< an empty name clears the region of the element
         Optional<UIStackDirection> direction;
         Optional<float> fontSize;
+        UIPaintOverride paint;  ///< the look, flat among the attributes above in a file
 
+        /// The style part alone
         void ApplyTo(UIElementStyle& style) const;
 
-        /// The properties this override sets, the same ones ApplyTo() writes
+        /// Writes what is set over `active` and `activePaint` of @p element
+        void ApplyTo(UIElement& element) const;
+
+        /// The properties this override sets, the same ones ApplyTo(UIElement&) writes
         [[nodiscard]] UIOverrideMask Properties() const;
 
         /// In a file: `<set element="Hud" anchor="Top" x="0" width="90%"/>`, only the set properties are attributes
@@ -85,7 +91,7 @@ namespace BECore {
     class UIVariants {
     public:
         /**
-         * @brief Puts into `active` of every element of the tree under @p root the authored `style` with the matching variants applied.
+         * @brief Puts into `active` of every element of the tree under @p root the authored `style` with the matching variants applied, and into `activePaint` the look they override.
          *
          * Variants apply in the order of the list, so a later one wins where two set the same property, like CSS. An override names an element;
          * one that names none is ignored. Always starts from `style`, so a shape that no variant matches any more comes back. A variant with states

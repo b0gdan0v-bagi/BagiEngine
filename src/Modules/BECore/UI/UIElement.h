@@ -6,6 +6,7 @@
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIComponent.h>
 #include <BECore/UI/UIElementStyle.h>
+#include <BECore/UI/UIPaintOverride.h>
 #include <BECore/UI/UIStateBlend.h>
 #include <BECore/UI/UIStateLook.h>
 
@@ -39,6 +40,8 @@ namespace BECore {
      * `active`, and a canvas that goes back to a shape no variant touches gets `style` again. `rect` is the result of the layout,
      * in the units of the canvas, in canvas coordinates (not relative to the parent). Public fields, like the scene components: after changing
      * one, call UICanvasComponent::Invalidate().
+     *
+     * `activePaint` is what the matching variants override of the colours, the box and the opacity: whoever draws takes it over the authored field, which a variant never writes.
      *
      * **In a file.** An element is `<element type="UIPanel" name="Hud" ...>` and its authored state is reflected: `name`, `layout`, the style as flat
      * attributes (UIElementStyle), `color`, the box as flat attributes too (UIBoxStyle: rounded corners, border, gradient, shadow, glow, highlight), `blocksInput`, `interactive`, `ignoreSafeArea` and
@@ -77,6 +80,7 @@ namespace BECore {
         BE_REFLECT_FIELD UILayoutKind layout = UILayoutKind::Anchor;
         BE_REFLECT_FIELD UIElementStyle style;
         UIElementStyle active;
+        UIPaintOverride activePaint;                ///< what the matching variants override of the look; empty: the authored one
         BE_REFLECT_FIELD UIColor color;             ///< the fill the canvas draws for this element; a transparent color draws nothing
         BE_REFLECT_FIELD UIBoxStyle box;            ///< the shape of the fill and its paint around it; the default is the plain rect of `color`
         BE_REFLECT_FIELD bool blocksInput = false;  ///< a hit test finds it: a click on it does not reach what is below
@@ -344,6 +348,9 @@ namespace BECore {
 
         /// A ring of @p width units inside the rect, following the corners of the box: the frame of the field that is typed into
         void DrawFrame(IRenderer& renderer, const Color& color, float width);
+
+        /// The box, the fill and the gradient end with what `activePaint` overrides, outside any visual state
+        [[nodiscard]] UIStateLook::Look GetBaseLook() const;
 
         /// The box, the fill and the gradient end for the state the element is in now (pure: reads the state and changes nothing)
         [[nodiscard]] UIStateLook::Look GetStateLook() const;

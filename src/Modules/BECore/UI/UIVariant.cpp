@@ -14,22 +14,6 @@ namespace BECore {
         constexpr StringView kOverrideItem = "set";
         constexpr StringView kVariantItem = "variant";
 
-        /// A set optional is written even when it equals T{}: an override "x is 0" must survive
-        template <typename T>
-        void SaveOptional(ISerializer& s, StringView key, const Optional<T>& value) {
-            if (value) {
-                Ser::DataAccessor<T>::Save(s, *value, key);
-            }
-        }
-
-        template <typename T>
-        void LoadOptional(IDeserializer& d, StringView key, Optional<T>& out) {
-            T value{};
-            if (Ser::DataAccessor<T>::Load(d, value, key)) {
-                out = value;
-            }
-        }
-
         template <typename T>
         void SaveItems(ISerializer& s, const Vector<T>& items, StringView key, StringView itemName) {
             size_t count = items.size();
@@ -65,6 +49,7 @@ namespace BECore {
 
         void ResetActive(UIElement& element) {
             element.active = element.style;
+            element.activePaint = {};
             for (const auto& child : element.children) {
                 ResetActive(*child);
             }
@@ -92,7 +77,7 @@ namespace BECore {
             const Lineage lineage{element, parent};
             bool applied = false;
             if (element.name == override.element && AreAllOn(lineage, states)) {
-                override.ApplyTo(element.active);
+                override.ApplyTo(element);
                 applied = true;
             }
             for (const auto& child : element.children) {
@@ -145,6 +130,14 @@ namespace BECore {
         }
     }
 
+    void UIElementOverride::ApplyTo(UIElement& element) const {
+        ApplyTo(element.active);
+        if (!paint.IsEmpty()) {
+            paint.MergeInto(element.activePaint);
+            element.ResetTheme();  // a token among the new values has no channels yet
+        }
+    }
+
     UIOverrideMask UIElementOverride::Properties() const {
         UIOverrideMask mask = 0;
         const auto add = [&mask](bool isSet, UIOverrideProperty property) {
@@ -165,13 +158,27 @@ namespace BECore {
         add(region.has_value(), UIOverrideProperty::Region);
         add(direction.has_value(), UIOverrideProperty::Direction);
         add(fontSize.has_value(), UIOverrideProperty::FontSize);
+        add(paint.color.has_value(), UIOverrideProperty::Color);
+        add(paint.hoverColor.has_value(), UIOverrideProperty::HoverColor);
+        add(paint.pressedColor.has_value(), UIOverrideProperty::PressedColor);
+        add(paint.disabledColor.has_value(), UIOverrideProperty::DisabledColor);
+        add(paint.selectedColor.has_value(), UIOverrideProperty::SelectedColor);
+        add(paint.gradientColor.has_value(), UIOverrideProperty::GradientColor);
+        add(paint.borderColor.has_value(), UIOverrideProperty::BorderColor);
+        add(paint.borderWidth.has_value(), UIOverrideProperty::BorderWidth);
+        add(paint.highlight.has_value(), UIOverrideProperty::Highlight);
+        add(paint.shadow.has_value(), UIOverrideProperty::Shadow);
+        add(paint.glow.has_value(), UIOverrideProperty::Glow);
+        add(paint.opacity.has_value(), UIOverrideProperty::Opacity);
+        add(paint.textColor.has_value(), UIOverrideProperty::TextColor);
+        add(paint.tint.has_value(), UIOverrideProperty::Tint);
         return mask;
     }
 
     void UIElementOverride::Serialize(ISerializer& s) const {
         Ser::DataAccessor<PoolString>::Save(s, element, "element");
-        SaveOptional(s, "visible", visible);
-        SaveOptional(s, "anchor", anchor);
+        UIAttr::WriteOptional(s, "visible", visible);
+        UIAttr::WriteOptional(s, "anchor", anchor);
         UIAttr::WriteOptionalVec2Fraction(s, "anchorMin", anchorMin);
         UIAttr::WriteOptionalVec2Fraction(s, "anchorMax", anchorMax);
         UIAttr::WriteOptionalVec2Fraction(s, "pivot", pivot);
@@ -188,15 +195,16 @@ namespace BECore {
             UIAttr::WriteLength(s, "height", *height);
         }
         UIAttr::WriteOptionalEdges(s, "margin", margin);
-        SaveOptional(s, "region", region);
-        SaveOptional(s, "direction", direction);
-        SaveOptional(s, "fontSize", fontSize);
+        UIAttr::WriteOptional(s, "region", region);
+        UIAttr::WriteOptional(s, "direction", direction);
+        UIAttr::WriteOptional(s, "fontSize", fontSize);
+        paint.Serialize(s);
     }
 
     void UIElementOverride::Deserialize(IDeserializer& d) {
         Ser::Load(d, element, "element");
-        LoadOptional(d, "visible", visible);
-        LoadOptional(d, "anchor", anchor);
+        UIAttr::ReadOptional(d, "visible", visible);
+        UIAttr::ReadOptional(d, "anchor", anchor);
         UIAttr::ReadOptionalVec2Fraction(d, "anchorMin", anchorMin);
         UIAttr::ReadOptionalVec2Fraction(d, "anchorMax", anchorMax);
         UIAttr::ReadOptionalVec2Fraction(d, "pivot", pivot);
@@ -205,9 +213,10 @@ namespace BECore {
         UIAttr::ReadOptionalLength(d, "width", width);
         UIAttr::ReadOptionalLength(d, "height", height);
         UIAttr::ReadOptionalEdges(d, "margin", margin);
-        LoadOptional(d, "region", region);
-        LoadOptional(d, "direction", direction);
-        LoadOptional(d, "fontSize", fontSize);
+        UIAttr::ReadOptional(d, "region", region);
+        UIAttr::ReadOptional(d, "direction", direction);
+        UIAttr::ReadOptional(d, "fontSize", fontSize);
+        paint.Deserialize(d);
     }
 
     void UIVariant::Serialize(ISerializer& s) const {
