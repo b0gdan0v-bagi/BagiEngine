@@ -109,7 +109,7 @@ namespace BECore {
         /**
          * @brief Writes for a state dump what this component holds at run time outside its reflected fields (`Dump/CLAUDE.md`, "Run state"); nothing by default
          *
-         * Asked of an attached component. What it holds and cannot write it names in @p notes. The attribute `type` of the object written is the dump's.
+         * Asked of an attached component. What it holds and cannot write it names in @p notes. The attributes `type` and `index` of the object written are the dump's.
          */
         virtual void SaveRunState(ISerializer& /*serializer*/, RunStateNotes& /*notes*/) {}
 

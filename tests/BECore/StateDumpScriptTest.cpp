@@ -1,5 +1,6 @@
 // Scripts in a state dump (ScriptComponent's run state, the matching of SceneDump): a script that ran is started again, what its `start` spawns
-// takes the dumped node, `restore` gets what `save` gave and `math.random` goes on; what cannot come back is a row of the dump
+// takes the dumped node, `restore` gets what `save` gave and `math.random` goes on; several scripts of a node each get their own back; what
+// cannot come back is a row of the dump
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Dump/AppDump.h>
@@ -9,6 +10,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Memory/FrameArena.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/ScriptSceneFixture.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -133,6 +135,28 @@ end
 function S:save() return { count = self.count, roll = self.roll } end
 function S:restore(state) self.count = state.count self.roll = state.roll end
 )");
+            }
+
+            /// `counter.luau` counts by its field `step` and notes the count
+            void WriteCounter() {
+                WriteFile(_dir / "counter.luau", R"(local S = { fields = { step = 1 } }
+function S:start() self.count = 0 end
+function S:update() self.count = self.count + self.step self:find('Log', 'ScriptProbeComponent'):Note('' .. self.count) end
+function S:save() return { count = self.count } end
+function S:restore(state) self.count = state.count end
+return S
+)");
+            }
+
+            String CounterElement(int32_t step, StringView more = {}) {
+                return Format(R"(<component type="ScriptComponent" script="{}"{}><values><item name="step" type="number" value="{}"/></values></component>)", VirtualPath("counter.luau"), more, step);
+            }
+
+            IntrusivePtr<IComponent> MakeCounter(int32_t step) {
+                pugi::xml_document document;
+                const String text = CounterElement(step);
+                EXPECT_TRUE(document.load_buffer(text.data(), text.size()));
+                return DeserializeComponent(document.document_element(), "test");
             }
 
             String SpawnerScene() {
@@ -315,6 +339,88 @@ function S:restore() end
         EXPECT_EQ(loaded.error().kind, StateDumpErrorKind::Invalid);
         Frames(1);
         EXPECT_EQ(Require(Node("Spawner").GetComponent<TransformComponent>()).GetPosition().x, before + 1.0f);
+    }
+
+    TEST_F(StateDumpScriptTest, EachScriptOfANodeGetsItsOwnStateErrorAndValuesBack) {
+        WriteCounter();
+        WriteScript("broken.luau", "function S:update() error('boom') end");
+        // The first has no run state, the two last are one file
+        Play(Format(R"(<node name="Unit"><components>{}<component type="ScriptComponent" script="{}"/>{}{}</components></node>)", CounterElement(1, R"( enabled="false")"), VirtualPath("broken.luau"),
+                    CounterElement(10), CounterElement(100)));
+        Frames(2);
+        const String a = Dump();
+        TakeNotes();
+        Frames(1);
+        EXPECT_EQ(TakeNotes(), "30 300");
+        const String b = Dump();
+
+        ASSERT_TRUE(TryLoadDump(a).has_value());
+
+        EXPECT_EQ(Dump(), a);
+        TakeNotes();
+        Frames(1);
+        EXPECT_EQ(TakeNotes(), "30 300");
+        EXPECT_EQ(Dump(), b);
+    }
+
+    TEST_F(StateDumpScriptTest, ScriptsASpawnedNodeGainedOrLostSinceItsFileComeBack) {
+        WriteCounter();
+        WriteFile(_dir / "config" / "nodes" / "DumpPair.xml", Format(R"(<node contentVersion="{}" name="Made"><components><component type="TransformComponent"/>{}{}</components></node>)",
+                                                                     kContentVersion, CounterElement(10), CounterElement(100)));
+        WriteScript("pairs.luau", R"(
+function S:start() self:spawn("nodes/DumpPair", "Less") self:spawn("nodes/DumpPair", "More") end
+function S:save() return {} end
+function S:restore() end
+)");
+        Play(Format(R"(<node name="Less"/><node name="More"/>{})", ScriptNode("Spawner", "pairs.luau")));
+        Frames(2);
+        SceneNode& less = *Node("Less").GetChildren().front();
+        less.RemoveComponent(*less.GetComponent("ScriptComponent"));
+        // A third one behind the two, and the transform behind it: the file's node has it ahead of them
+        SceneNode& more = *Node("More").GetChildren().front();
+        more.AddComponent(MakeCounter(7));
+        ASSERT_TRUE(more.MoveComponent(*more.GetComponent("TransformComponent"), more.GetComponents().size() - 1));
+        Frames(2);
+        const String a = Dump();
+        TakeNotes();
+        Frames(2);
+        const String b = Dump();
+        ASSERT_TRUE(Has(TakeNotes(), "600")) << b.c_str();
+
+        LoadDump(a);
+
+        EXPECT_EQ(Dump(), a);
+        Frames(2);
+        EXPECT_EQ(Dump(), b);
+    }
+
+    TEST_F(StateDumpScriptTest, ARunStateThatNamesNoOneComponentRefusesTheDump) {
+        WriteCounter();
+        Play(Format(R"(<node name="Unit"><components><component type="TransformComponent"/>{}{}</components></node>)", CounterElement(10), CounterElement(100)));
+        Frames(2);
+        const String a = Dump();
+
+        const auto refusal = [&](StringView what, StringView by) {
+            String bad = a;
+            const size_t at = bad.find(what.data(), 0, what.size());
+            EXPECT_NE(at, String::npos) << bad.c_str();
+            if (at == String::npos) {
+                return String{};
+            }
+            bad.replace(at, what.size(), by.data(), by.size());
+            const auto loaded = TryLoadDump(bad);
+            EXPECT_FALSE(loaded.has_value());
+            return loaded.has_value() ? String{} : loaded.error().detail;
+        };
+        const String second = refusal(R"( index="1")", "");
+        EXPECT_TRUE(Has(second, "two run states of one component")) << second.c_str();
+        const String beyond = refusal(R"( index="1")", R"( index="2")");
+        EXPECT_TRUE(Has(beyond, "which it does not have")) << beyond.c_str();
+        const String unread = refusal(R"( index="1")", R"( index="-1")");
+        EXPECT_TRUE(Has(unread, "index does not read")) << unread.c_str();
+        const String twice = refusal(R"(<component type="TransformComponent")", R"(<component type="TransformComponent"/><component type="TransformComponent")");
+        EXPECT_TRUE(Has(twice, "two components of the type")) << twice.c_str();
+        ASSERT_TRUE(TryLoadDump(a).has_value());
     }
 
 }  // namespace BECore::Tests
