@@ -28,6 +28,7 @@ return Patrol                                          -- or `return { fields = 
 - **`values`** holds what was written, saved as `<values><item name type value/></values>` and left out when empty; the history and a node file's override take it whole.
 - **`declared`** lists every field with what it holds (`{name, type, value, set}`), for a client that asks what it can set. **`warning`** is a text: each declaration problem and each unused value with why. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
 - **`content_validate`** reports the same as warnings, from the text the file holds at the call.
+- **`script_write` and `script_reload`** answer the unused values of the loaded scenes per script (`ScriptControl.h`), so that who renames a field hears it at once.
 
 **While a script runs** each declared field is a member of `self` with its effective value, set before `start`, so a `restore` may put its own over it.
 

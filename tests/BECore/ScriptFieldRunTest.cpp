@@ -12,6 +12,8 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <Events/InputEvents.h>
 #include <LuauHost/ScriptControl.h>
 #include <gtest/gtest.h>
@@ -191,6 +193,26 @@ end)");
         EXPECT_TRUE(Has(notes, "Template=4")) << notes.c_str();
         EXPECT_TRUE(Has(notes, "Spawned=3")) << notes.c_str() << Script("Actor")._error.c_str();
         EXPECT_TRUE(Has(notes, "Cloned=4")) << notes.c_str();
+    }
+
+    TEST_F(ScriptFieldComponentRunTest, TheScriptOfTheGuidesFieldsRecipeMovesEachNodeByItsOwnSpeed) {
+        const Path root = AbsoluteNormalPath(Path(__FILE__).Parent().Parent().Parent());
+        const String text = ReadFile(root / "tools" / "control" / "guide" / "scripts.md");
+        const StringView guide(text);
+        constexpr StringView kOpen = "```lua\n";
+        const size_t recipe = guide.find("## One script, its own values on each node");
+        ASSERT_NE(recipe, StringView::npos);
+        const size_t open = guide.find(kOpen, recipe);
+        const size_t end = guide.find("\n```", open + kOpen.size());
+        ASSERT_NE(end, StringView::npos);
+        WriteFile(_dir / "patrol.luau", guide.substr(open + kOpen.size(), end - open - kOpen.size()));
+
+        Load(Format("{}{}", FieldNode("Slow", "patrol.luau"), FieldNode("Fast", "patrol.luau", Entry("speed", "number", "200"))));
+        Frame();
+
+        EXPECT_EQ(Script("Fast")._error, "");
+        EXPECT_GT(X("Slow"), 0.0f);
+        EXPECT_GT(X("Fast"), X("Slow"));
     }
 
     TEST_F(ScriptFieldComponentRunTest, ASteadyFrameOfAScriptWithFieldsAllocatesNothing) {

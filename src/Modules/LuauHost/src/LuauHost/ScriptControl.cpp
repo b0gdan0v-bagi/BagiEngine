@@ -18,6 +18,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <LuauHost/LuauVm.h>
@@ -41,6 +42,8 @@ namespace BECore {
 
         constexpr size_t kMaxScriptPathBytes = 256;
         constexpr size_t kMaxScriptBytes = 64 * 1024;
+        /// The warnings of one script past these are only counted: the copies a game spawned each hold the same stale value
+        constexpr size_t kMaxScriptWarnings = 32;
 
         /// The rows of each list of a `script_profile` answer
         constexpr int64_t kDefaultProfileRows = 30;
@@ -50,6 +53,9 @@ namespace BECore {
         struct ReloadedScript {
             StringView path;
             StringView error;
+            /// The stored values on the nodes of this script that its declarations leave unused
+            Vector<String> warnings;
+            size_t omittedWarnings = 0;
             bool swapped = false;
         };
 
@@ -101,6 +107,44 @@ namespace BECore {
             }
         }
 
+        /// Gives the rows their warnings from @p node and what is below it; @p scripts is sorted by path. A row with an error gets none: its text is not in force
+        void CollectWarnings(const SceneNode& node, StringView scene, Vector<ReloadedScript>& scripts) {
+            if (const IntrusivePtr<ScriptComponent> script = node.GetComponent<ScriptComponent>()) {
+                const StringView path(script->_script);
+                const auto row = eastl::lower_bound(scripts.begin(), scripts.end(), path, [](const ReloadedScript& a, StringView b) { return a.path < b; });
+                if (row != scripts.end() && row->path == path && row->error.empty()) {
+                    String nodePath;
+                    AppendSceneNodePath(nodePath, node);
+                    script->_values.ForEachUnused([&](StringView line) {
+                        if (row->warnings.size() < kMaxScriptWarnings) {
+                            row->warnings.push_back("scene '{}', node '{}': {}"_format(scene, nodePath, line));
+                        } else {
+                            ++row->omittedWarnings;
+                        }
+                    });
+                }
+            }
+            for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
+                CollectWarnings(*child, scene, scripts);
+            }
+        }
+
+        void WriteWarnings(JsonWriter& writer, const ReloadedScript& script) {
+            if (script.warnings.empty()) {
+                return;
+            }
+            writer.Key("warnings");
+            writer.BeginArray();
+            for (const String& warning : script.warnings) {
+                writer.Value(StringView(warning));
+            }
+            if (script.omittedWarnings != 0) {
+                const String omitted = "{} more"_format(script.omittedWarnings);
+                writer.Value(StringView(omitted));
+            }
+            writer.EndArray();
+        }
+
         /// Reads again the files of the classes the scenes hold, of @p path only when one is given; one entry per path, sorted
         ReloadedScripts ReloadScripts(Optional<StringView> path) {
             ReloadedScripts reloaded;
@@ -132,6 +176,12 @@ namespace BECore {
                 reloaded.scripts.push_back({.path = script.path, .error = script.error});
             }
             eastl::sort(reloaded.scripts.begin(), reloaded.scripts.end(), [](const ReloadedScript& a, const ReloadedScript& b) { return a.path < b.path; });
+            // Asked again: a chunk that ran may have unloaded a scene
+            if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
+                for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
+                    CollectWarnings(scene->GetRootNode(), scene->GetName().ToStringView(), reloaded.scripts);
+                }
+            }
             return reloaded;
         }
 
@@ -162,6 +212,7 @@ namespace BECore {
                     if (!script.error.empty()) {
                         writer.Member("error", script.error);
                     }
+                    WriteWarnings(writer, script);
                     writer.EndObject();
                 }
                 writer.EndArray();
@@ -267,6 +318,7 @@ namespace BECore {
                 writer.Member("file", target.View());
                 writer.Member("path", StringView(*path));
                 writer.Member("swapped", script.swapped);
+                WriteWarnings(writer, script);
                 writer.EndObject();
             });
         }
@@ -464,11 +516,14 @@ namespace BECore {
 
         service.DescribeMethod("script_list", {"Lists the script files under assets/ as virtual paths", {}, /*quiet=*/true});
         service.DescribeMethod("script_read", {"Answers the text of a script file", {{"path", "string", true, "The virtual path of the script, assets/...luau"}}, /*quiet=*/true});
-        service.DescribeMethod("script_write", {"Writes a script file to disk (no undo), reloads it where it runs; answers whether it was created and swapped, and why it does not compile",
-                                                {{"path", "string", true, "The virtual path of the script, assets/...luau"},
-                                                 {"text", "string", true, Format("The whole text of the file, at most {} bytes", kMaxScriptBytes)}}});
-        service.DescribeMethod("script_reload", {"Reads the changed script files again and replaces the running code; answers per script whether it was swapped and why it could not be",
-                                                 {{"path", "string", false, "The virtual path of one script; every script of every scene when omitted"}}});
+        service.DescribeMethod(
+            "script_write",
+            {"Writes a script file to disk (no undo), reloads it where it runs; answers whether it was created and swapped, why it does not compile and which field values on nodes it no longer uses",
+             {{"path", "string", true, "The virtual path of the script, assets/...luau"}, {"text", "string", true, Format("The whole text of the file, at most {} bytes", kMaxScriptBytes)}}});
+        service.DescribeMethod(
+            "script_reload",
+            {"Reads the changed script files again and replaces the running code; answers per script whether it was swapped, why it could not be and which field values on nodes it no longer uses",
+             {{"path", "string", false, "The virtual path of one script; every script of every scene when omitted"}}});
         service.DescribeMethod("script_guide", {"The script API of this app: the roots, events and components; with a type its fields and methods, and those of its ancestors",
                                                 {{"type", "string", false, "A type of the app; the index of the API when omitted or empty"}},
                                                 /*quiet=*/true});

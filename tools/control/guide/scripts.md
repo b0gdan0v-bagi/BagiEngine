@@ -40,6 +40,29 @@ return Look
 
 A component is an object: read and write its fields, call its methods with `:`. Keep it in `self` in `start` rather than asking every frame. Nodes themselves, new ones too: the recipe "Spawn and remove nodes".
 
+## One script, its own values on each node
+<!-- keywords: script fields, declare, values, inspector, speed per node, rename a field, unused -->
+
+The `fields` table of the class declares what each node can set; `self.speed` holds the node's value in every hook:
+
+```lua
+local Patrol = {
+    fields = {
+        speed = 80,   -- also a string, a boolean, vector.create(x, y, z)
+        tint = { type = "color", default = "#ff8800" },
+        range = { type = "number", default = 100, min = 0, max = 500, tooltip = "pixels" },
+    },
+}
+function Patrol:update(dt) self:component("TransformComponent").x += self.speed * dt end
+return Patrol
+```
+
+Put the script on two nodes and give one its own value, while editing or while it runs: `scene_set(node="Fast", component="ScriptComponent", path="values.speed", value=200)`. The other keeps the default. `scene_get` without `path` lists every field in `declared`.
+
+- The table is read, not run: write literals in the table the script returns. A bad field is left out; the component's `warning` says why.
+- A field takes the place of a method of the same name, and `self.speed = v` in the script is never saved.
+- A renamed, retyped or removed field keeps the stored value: `script_write` answers `warnings` with the node and the field. Set the value under the new name, then drop the old one: `scene_list_remove(node="Fast", component="ScriptComponent", path="values.unused", at=0)`.
+
 ## Spawn and remove nodes
 <!-- keywords: spawn, remove, node, bullet, enemy, self:spawn, self:node -->
 
