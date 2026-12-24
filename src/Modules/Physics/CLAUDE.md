@@ -73,6 +73,8 @@ The pause and the single step: `PhysicsSimulation.h`. Besides it:
 - A handler may remove either body or the world node, spawn bodies, write settings. Dropping or stepping the world from a handler ends the delivery.
 - The solver has already pushed the shapes apart: no one-sided platform can be made with it.
 
+**`TouchEvent`** is the begin and the end of a touch for scripts and data, which name no C++ type: the same sides as `NodeId`s (`Events/CLAUDE.md`, "The node of an event"), sent right after the `PhysicsContactEvent` of its side under the same conditions. No hits.
+
 **Contact actions** (`ColliderComponent.h`) are the same from data, sent as `InputEvents::ActionEvent`. **For sensors and rare hits, not thousands a frame:** every listener filters all.
 
 - The value is the other side's body node name; each side sends its own by the rules of the event, after it.

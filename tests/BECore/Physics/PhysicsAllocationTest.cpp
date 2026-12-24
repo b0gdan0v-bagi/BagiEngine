@@ -28,6 +28,7 @@ namespace BECore::Tests {
         public:
             ContactCounter() {
                 Subscribe<PhysicsContactEvent, &ContactCounter::OnContact>(this);
+                Subscribe<TouchEvent, &ContactCounter::OnTouch>(this);  // a step that also has someone to tell must stay free of the heap
             }
 
             int Count(PhysicsContactKind kind) const {
@@ -41,6 +42,8 @@ namespace BECore::Tests {
             void OnContact(const PhysicsContactEvent& event) {
                 ++_counts[static_cast<size_t>(event.kind)];
             }
+
+            void OnTouch(const TouchEvent& /*event*/) {}
 
             Array<int, EnumUtils<PhysicsContactKind>::Count()> _counts{};
         };

@@ -188,7 +188,21 @@ function Door:onAction(event)
 end
 ```
 
-A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe, only these actions and `BackEvent` ("Sound, themes, Back").
+A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe: of the input, only these actions and `BackEvent` ("Sound, themes, Back").
+
+Physics sends `TouchEvent` when a touch begins and when it ends, for each collider that has `reportContacts` on (without it a script hears nothing of that collider). `event.node` is the node of that collider, `event.other` of what it touches, `event.body` and `event.otherBody` the nodes of their bodies, all node values; `event.began` is false at the end, `event.sensor` says that one of the two is a sensor. It is one event for every collider, so keep those of your own node:
+
+```lua
+function Coin:start() self:on("TouchEvent", self.onTouch) end
+
+function Coin:onTouch(event)
+    if event.node == self:node() and event.began and event.other.name == "Player" then
+        self:node():remove()
+    end
+end
+```
+
+A touch also ends when the other side is removed: then `event.other:exists()` is false, and the value equals the one the begin gave.
 
 ## Scripts that talk
 <!-- keywords: emit, listen, node:call, several scripts, split, message between scripts -->

@@ -296,6 +296,7 @@ end)");
         Load(Format("{}{}", ScriptNode("Actor", "action.luau"), kTarget));
         Frame();
         const NodeId target = Node("Target").GetNodeId();
+        const NodeId kid = Require(FindNodeBelow(Node("Target"), "Kid")).GetNodeId();
 
         // No script has a value of the target yet: the event makes it
         InputEvents::ActionEvent::Emit("target"_intern, PoolString{}, target);
@@ -304,9 +305,10 @@ end)");
         Require(_manager->GetSceneByName("Main"_intern)).RemoveNodeLater(Node("Target"));
         Frame();
         InputEvents::ActionEvent::Emit("gone"_intern, PoolString{}, target);
+        InputEvents::ActionEvent::Emit("unseen"_intern, PoolString{}, kid);
 
         EXPECT_EQ(Script("Actor")._error, "");
-        EXPECT_EQ(TakeNotes(), "target false true true own true false true key nil gone false false false");
+        EXPECT_EQ(TakeNotes(), "target false true true own true false true key nil gone false false false unseen false false false") << "the last node had left before any value of it was made";
     }
 
     TEST_F(ScriptNodeTest, ASteadyFrameThatReadsNodeValuesAllocatesNothing) {

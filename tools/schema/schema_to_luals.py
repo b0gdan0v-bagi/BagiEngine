@@ -89,7 +89,7 @@ function ScriptSelf:on(event, handler) end
 """
 
 # The node value and the calls of an instance that give one: ScriptGuide.cpp writes the same annotations
-NODE_LIBRARY = """---A node of the scene, from `self:node`, `self:spawn`, `self:clone`, a `node` field or an event (`node` of ActionEvent). Once it is removed, only `exists` answers.
+NODE_LIBRARY = """---A node of the scene, from `self:node`, `self:spawn`, `self:clone`, a `node` field or an event (`node` of ActionEvent, `other` of TouchEvent). Once it is removed, only `exists` answers.
 ---@class ScriptNode
 ---@field name string # read-only
 ---@field layer integer
