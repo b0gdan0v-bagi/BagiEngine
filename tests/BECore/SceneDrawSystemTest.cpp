@@ -563,6 +563,43 @@ namespace BECore::Tests {
         EXPECT_EQ(_renderer->GetBlendMode(), BlendMode::Alpha);
     }
 
+    TEST_F(SceneDrawSystemTest, AnEllipseIsOneUntexturedGeometryCallAndARectangleStaysARect) {
+        AddQuad(*_scene, nullptr, "Rectangle", 1.0f);
+        auto node = AddTurnedQuad(*_scene, 10.0f, 20.0f, 0.0f);
+        auto& quad = Require(node->GetComponent<QuadRendererComponent>());
+        quad._shape = QuadShape::Ellipse;
+        quad._blend = BlendMode::Add;
+
+        Draw();
+
+        ASSERT_EQ(_renderer->calls.size(), 2u);
+        EXPECT_EQ(At(_renderer->calls, 0).kind, DrawKind::Rect);
+        const DrawCall& call = At(_renderer->calls, 1);
+        EXPECT_EQ(call.kind, DrawKind::Geometry);
+        EXPECT_EQ(call.texture, nullptr);
+        EXPECT_EQ(call.blend, BlendMode::Add);
+        // The box of the node and half a pixel of feather around it
+        EXPECT_NEAR(call.rect.x, 9.5f, kCornerTolerance);
+        EXPECT_NEAR(call.rect.y, 19.5f, kCornerTolerance);
+        EXPECT_NEAR(call.rect.w, kNodeWidth + 1.0f, kCornerTolerance);
+        EXPECT_NEAR(call.rect.h, kNodeHeight + 1.0f, kCornerTolerance);
+    }
+
+    TEST_F(SceneDrawSystemTest, ASteadyFrameWithAnEllipseAllocatesNothing) {
+        _renderer->SetBatchingEnabled(true);
+        auto node = AddTurnedQuad(*_scene, 0.0f, 0.0f, kTurn);
+        Require(node->GetComponent<QuadRendererComponent>())._shape = QuadShape::Ellipse;
+        const auto frame = [&] {
+            _renderer->ClearCalls();
+            _scene->Draw();
+            _renderer->TakeRenderCounters();
+        };
+        for (int i = 0; i < kWarmFrames; ++i) {
+            frame();
+        }
+        ExpectNoAllocations(frame);
+    }
+
     TEST_F(SceneDrawSystemTest, ARotationSetBetweenTwoDrawsShowsInTheSecond) {
         auto node = AddTurnedQuad(*_scene, 0.0f, 0.0f, 0.0f);
         Draw();

@@ -1,0 +1,13 @@
+[
+{"type": "UIElement", "name": "Sound", "anchor": "Center", "y": "-80", "width": "360", "height": "64", "color": "@panel", "layout": "Stack", "direction": "Horizontal", "padding": "16,0,16,0", "components": [
+  {"type": "UIInputClicker"}, {"type": "UIToggleComponent", "bind": "sound", "action": "SetSound"}], "children": [
+  {"type": "UIElement", "name": "SoundCaption", "flex": 1, "height": "100%", "components": [{"type": "UITextComponent", "text": "Sound", "textColor": "@text", "verticalAlign": "Center"}]},
+  {"type": "UIElement", "name": "SoundSwitch", "height": "100%", "aspectRatio": 1.25, "components": [{"type": "UISwitchComponent", "trackColor": "@track", "fillColor": "@accent"}]}]},
+{"type": "UIElement", "name": "Volume", "anchor": "Center", "width": "360", "height": "64", "color": "@panel", "components": [
+  {"type": "UIInputClicker", "stateLook": false},
+  {"type": "UISliderComponent", "bind": "volume", "action": "SetVolume", "maxValue": 10, "step": 1, "trackColor": "@track", "fillColor": "@accent", "thumbColor": "@accent"}]},
+{"type": "UIElement", "name": "Dark", "anchor": "Center", "y": "80", "width": "360", "height": "64", "color": "@panel", "layout": "Stack", "direction": "Horizontal", "padding": "16,0,16,0", "components": [
+  {"type": "UIInputClicker"}, {"type": "UIToggleComponent", "bind": "dark", "action": "SetDark"}], "children": [
+  {"type": "UIElement", "name": "DarkCaption", "flex": 1, "height": "100%", "components": [{"type": "UITextComponent", "text": "Dark theme", "textColor": "@text", "verticalAlign": "Center"}]},
+  {"type": "UIElement", "name": "DarkSwitch", "height": "100%", "aspectRatio": 1.25, "components": [{"type": "UISwitchComponent", "trackColor": "@track", "fillColor": "@accent"}]}]}
+]

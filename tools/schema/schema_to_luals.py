@@ -180,6 +180,44 @@ function bagi.store.set(name, value) end
 function bagi.store.clear() end
 """
 
+# `bagi.audio`, `bagi.theme` and `bagi.takeBack`: ScriptGuide.cpp writes the same annotations
+APP_LIBRARY = """---@class audiolib
+bagi.audio = {}
+
+---The slider position, 0 to 1, of the level "master", "sfx", "music" or "ui".
+---@param bus string
+---@return number
+function bagi.audio.volume(bus) end
+
+---Sets the slider position of the level; a number past 0 to 1 is clamped.
+---@param bus string
+---@param level number
+function bagi.audio.setVolume(bus, level) end
+
+---@param bus string
+---@return boolean
+function bagi.audio.muted(bus) end
+
+---@param bus string
+---@param muted boolean
+function bagi.audio.setMuted(bus, muted) end
+
+---@class themelib
+bagi.theme = {}
+
+---The current UI theme; "" in an app with no themes.
+---@return string
+function bagi.theme.get() end
+
+---Switches the UI theme, one of config/UIThemes.xml.
+---@param name string
+function bagi.theme.set(name) end
+
+---In a handler of BackEvent: takes the Back, so that nothing else answers it and the app does not quit. False outside one and when another took it first.
+---@return boolean
+function bagi.takeBack() end
+"""
+
 BAGI_ROOT_DOC = "---The object of a root of the control API; it follows the root (a restarted app is the new app).\n"
 
 BAGI_ACCESS = """---A field, or a path with indexes and keys such as "items[2].name".
@@ -335,6 +373,7 @@ def build_stubs(schema: dict[str, Any]) -> str:
     blocks += [class_block(types[name], types) for name in sorted(types)]
     blocks.append(bagi_library(schema.get("roots", []), types))
     blocks.append(VARS_LIBRARY)
+    blocks.append(APP_LIBRARY)
     return "\n".join(blocks)
 
 

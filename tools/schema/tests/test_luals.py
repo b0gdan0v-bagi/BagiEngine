@@ -125,6 +125,17 @@ def test_the_vars_library_is_declared_after_the_table_it_is_in(stubs):
     assert lines.index("bagi = {}") < lines.index("bagi.vars = {}")
 
 
+def test_the_app_library_is_declared_after_the_table_it_is_in(stubs):
+    # The names a script calls (LuauBinding.cpp)
+    lines = lines_of(stubs)
+    for line in ("function bagi.audio.volume(bus) end", "function bagi.audio.setVolume(bus, level) end", "function bagi.audio.muted(bus) end",
+                 "function bagi.audio.setMuted(bus, muted) end", "function bagi.theme.get() end", "function bagi.theme.set(name) end",
+                 "function bagi.takeBack() end"):
+        assert line in lines
+    assert lines.index("bagi = {}") < lines.index("bagi.audio = {}")
+    assert lines.index("bagi = {}") < lines.index("bagi.theme = {}")
+
+
 def test_the_order_of_types_and_roots_does_not_show(script_schema, stubs):
     script_schema["types"].reverse()
     script_schema["roots"].reverse()

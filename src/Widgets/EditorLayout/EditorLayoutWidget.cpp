@@ -125,6 +125,7 @@ namespace BECore {
     EditorLayoutWidget::~EditorLayoutWidget() {
         if (_backHandler != 0) {
             CoreManager::GetLifecycle().RemoveBackHandler(_backHandler);
+            CoreManager::GetLifecycle().RemoveBackHandler(_backGuard);
         }
         if (_commandControlRegistered) {
             UnregisterEditorCommandControl(CoreManager::GetControlService());
@@ -220,7 +221,9 @@ namespace BECore {
             [] { return GetUnsavedEditIds(CoreManager::GetEditorDocuments(), CoreManager::GetSceneEditHistory().IsDirty()); });
         RegisterPanelRootControl(CoreManager::GetControlService());
         _commandControlRegistered = true;
-        _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(); });
+        _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(EditorBackAction::ClosePopup); });
+        // A guard, so that a script played with unsaved edits hears Back before the question
+        _backGuard = CoreManager::GetLifecycle().AddBackGuard([this] { return OnBack(EditorBackAction::AskToQuit); });
         return true;
     }
 
@@ -243,10 +246,10 @@ namespace BECore {
         SetActiveImGuiSizeProfile(layout == EditorLayoutKind::Phone ? ImGuiSizeProfile::Touch : ImGuiSizeProfile::Pointer);
     }
 
-    bool EditorLayoutWidget::OnBack() {
+    bool EditorLayoutWidget::OnBack(EditorBackAction stage) {
         const bool popupOpen = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
         const EditorBackAction action = DecideEditorBack(popupOpen, ShouldAskBeforeLeaving());
-        if (action == EditorBackAction::Pass) {
+        if (action != stage) {
             return false;
         }
         _backAction = action;

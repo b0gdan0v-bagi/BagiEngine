@@ -69,7 +69,7 @@ With scene_set the members of an element are `elements[0].anchor`, `elements[0].
 
 - One node of the scene holds `PhysicsWorld2DComponent` (2D) or `PhysicsWorld3DComponent` (3D).
 - A body is `TransformComponent` (the position), `RigidBodyComponent` (`bodyType`: `Static`, `Kinematic` or `Dynamic`) and a collider. `BoxColliderComponent` takes the size of the node's `RectComponent` unless its `size` is set; list_types(base="ColliderComponent") lists the others.
-- A 2D body is seen only with something that draws it, such as `QuadRendererComponent` (`color`).
+- A 2D body is seen only with something that draws it, such as `QuadRendererComponent` (`color`); a ball is its `shape` set to `Ellipse`, a circle in a square box.
 - Units by default: a 2D world has +Y down, `gravity` (0, 9.81) and `unitsPerMeter` 100 (scene units to a metre); a 3D world has +Y up, `gravity` (0, -9.81) and `unitsPerMeter` 1. `gravity` is in metres per second squared; sizes and velocities are in scene units.
 
 ## Physics hits and moving a body

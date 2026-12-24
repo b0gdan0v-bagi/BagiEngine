@@ -203,6 +203,10 @@ namespace BECore::Fuzz::ScriptCallInput {
                     return ScriptValue(Raw<Vec4d>());
                 case 17:
                     return ScriptValue(Raw<Quatd>());
+                case 18: {
+                    const Color color = Raw<Color>();
+                    return ScriptValue(ScriptColor{color, Name()});
+                }
                 default:
                     return ScriptValue();
             }

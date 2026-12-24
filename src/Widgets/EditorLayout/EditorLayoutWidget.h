@@ -90,8 +90,9 @@ namespace BECore {
         void OnViewportInputModeChanged(const ViewportInputModeChangedEvent& event);
         /// Appends the command to the saved Console history and saves the preferences
         void OnConsoleCommandSubmitted(const ConsoleCommandSubmittedEvent& event);
-        /// The Back handler: decides only, because Back arrives with the system events, outside an ImGui frame. True when it took the press
-        bool OnBack();
+        /// The Back handler and guard: decides only, because Back arrives with the system events, outside an ImGui frame. True when @p stage is what the
+        /// press does, and so was taken
+        bool OnBack(EditorBackAction stage);
         /// Carries out what OnBack decided, before this widget's popups and the panels are drawn
         void ApplyBack();
         /// "Quit with unsaved changes?", opened by Back
@@ -162,6 +163,7 @@ namespace BECore {
         bool _reloadNoticeOffersBase = false;  // the window of two builds: the page's own line and the three buttons under the text
         String _reloadNoticeBaseText;          // the page's line naming both builds, made once
         uint32_t _backHandler = 0;
+        uint32_t _backGuard = 0;
         Optional<EditorBackAction> _backAction;  // decided by OnBack, carried out by the next Update
         bool _quitOpenPending = false;
         bool _discardOpenPending = false;

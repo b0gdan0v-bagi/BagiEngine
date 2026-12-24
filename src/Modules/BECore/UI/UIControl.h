@@ -31,9 +31,9 @@ namespace BECore {
      * `not_text_field`, `no_focus`, `invalid_params` |
      * | ui_back  | none | {"taken"}; error `no_active_app` (`FailClickWhileEditing`) |
      *
-     * `ui_back` is the Back of a phone (`AppLifecycle::OfferBack`): a focused text field loses the focus, else the top window that a canvas shows closes, else the app's handlers are asked; a Back
-     * nobody takes quits nothing. "windows" is `UIWindows` at this moment, also the ids that no canvas shows; the layers and their `WindowDim` element are in "elements" in draw order, as of the last
-     * draw.
+     * `ui_back` is the Back of a phone (`AppLifecycle::OfferBack`): a focused text field loses the focus, else the top window that a canvas shows closes, else the app's handlers are asked, then
+     * `InputEvents::BackEvent` is delivered; a Back nobody takes quits nothing. "windows" is `UIWindows` at this moment, also the ids that no canvas shows; the layers and their `WindowDim` element
+     * are in "elements" in draw order, as of the last draw.
      *
      * Canvas: {"node", "space", "visible", "modal", "inputEnabled", "takesInput", "inputOrder", "laidOut"} and, once laid out, "scale" (output pixels per UI
      * unit), "bounds", "safeBounds", "contentBounds" (rects in UI units), "elements" (the tree) and "issues" (the layout validator's findings: {"kind",

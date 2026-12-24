@@ -30,9 +30,24 @@ A document with any mistake is refused as a whole, and the app's log says where 
 ## What can be called
 <!-- keywords: bind button, scene switch, call a method, app.ShowScene, what can be called -->
 
-- An object of type `BindingUi`, by convention `ui`, works on the scene of the component: `ui.SetCanvasVisible` (node, visible), `ui.SetElementVisible` (element, visible), `ui.SetVar` (name, value), `ui.SetVarBool`, `ui.SetVarInt`, `ui.Act` (action, value), `ui.OpenWindow` (window), `ui.CloseWindow` (window), `ui.QueueWindow` (window, value), `ui.ClearWindows`: a window is a child of a `UIWindowLayer` element of a UI, by its name, and `on="UIWindowClosedEvent"` hears a close (`event.window`). A text `{name}` in a UI shows the variable. A new project's document declares `ui`. An older one may not, and no tool adds it: its rules cannot call `ui`, and a script still sets variables.
+- An object of type `BindingUi`, by convention `ui`, works on the scene of the component: `ui.SetCanvasVisible` (node, visible), `ui.SetElementVisible` (element, visible), `ui.SetVar` (name, value), `ui.SetVarBool`, `ui.SetVarInt`, `ui.SetVarFloat`, `ui.SetVolume` (bus, level), `ui.SetMuted` (bus, muted), `ui.SetTheme` (theme), `ui.TakeBack`, `ui.Act` (action, value), `ui.OpenWindow` (window), `ui.CloseWindow` (window), `ui.QueueWindow` (window, value), `ui.ClearWindows`: a window is a child of a `UIWindowLayer` element of a UI, by its name, and `on="UIWindowClosedEvent"` hears a close (`event.window`). A text `{name}` in a UI shows the variable. A new project's document declares `ui`. An older one may not, and no tool adds it: its rules cannot call `ui`, and a script still sets variables.
 - A component type, for example `anim="AnimationPlayerComponent"`: the first such component on the node, else the first in the scene. describe_type(name) lists its methods.
 - In a data-only app, `app="ProjectGame"`: `app.ShowScene` with the scene name in single quotes shows that scene. A C++ app has no `ProjectGame` (`describe_type` answers `unknown_type`), and its own type is the one `editor_state` calls `appType` while it plays.
+
+## Sound, themes, Back
+<!-- keywords: bindings sound, volume, mute, SetTheme, BackEvent, back button, dark theme -->
+
+- `ui.SetVolume` takes `master`, `sfx`, `music` or `ui` and the slider position 0 to 1 (clamped), `ui.SetMuted` the same names and `true` or `false`, `ui.SetTheme` a theme of `UIThemes.xml` (topic `scripts`, recipe "A dark theme with tokens"). A control sends text, so `args="'music', event.value"` passes it on.
+- A rule reads them as fields: `ui.theme`, `ui.masterVolume`, `ui.sfxVolume`, `ui.musicVolume`, `ui.uiVolume`, `ui.masterMuted`, `ui.sfxMuted`, `ui.musicMuted`, `ui.uiMuted`. `ui.SetVarFloat` with `args="'music', ui.musicVolume"` shows a level on a slider bound to `music`. Nothing is kept between launches.
+- `on="BackEvent"` is the Back of a phone that no text field and no window took. `ui.TakeBack` takes it; a Back that nobody takes quits the app. A state machine takes it only where there is something to leave: here a transition from the settings page does, and the exit action takes the Back.
+
+```xml
+<state id="settings">
+  <enter><action call="ui.SetVar" args="'page', 'settings'"/></enter>
+  <exit><action call="ui.SetVar" args="'page', 'home'"/><action call="ui.TakeBack"/></exit>
+  <transitions><transition to="home" on="BackEvent"/></transitions>
+</state>
+```
 
 ## Examples
 <!-- keywords: bindings example, button to scene, tween, state machine example -->

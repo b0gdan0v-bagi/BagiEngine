@@ -12,6 +12,8 @@
 
 namespace BECore {
 
+    struct UIColor;
+
     CORE_ENUM(ScriptSlotKind, uint8_t, Free, Root, Attached, Followed, Child)
 
     /**
@@ -121,8 +123,12 @@ namespace BECore {
         static void NotifyWritten(const Target& target, StringView path);
         /// `MethodInterns`, asked once per method: it allocates
         bool Interns(const MethodDesc& method);
-        /// A value as a by-name read gave it; a text moves into the scratch
-        std::expected<ScriptValue, ScriptError> FromRead(std::expected<PropertyValue, PropertyError> read);
+        /// What a by-name read of @p path of @p object gave, as a value: a text moves into the scratch, and a read refused because a UI colour stands there takes the colour whole
+        std::expected<ScriptValue, ScriptError> FromRead(TypedRef object, StringView path, std::expected<PropertyValue, PropertyError> read);
+        /// Writes @p value, a colour text or a `ScriptColor`, into @p color; a refused one changes nothing and interns nothing
+        std::expected<void, ScriptError> WriteColor(bool allowInterning, StringView path, UIColor& color, const ScriptValue& value);
+        /// `WriteColor` of the colour that stands at @p path of @p object, under the checks of a by-name write; tells the followed object of @p target
+        std::expected<void, ScriptError> WriteColorAt(const Target& target, TypedRef object, StringView path, const ScriptValue& value);
 
         const ControlRoots& _roots;
         const TypeRegistry& _registry;

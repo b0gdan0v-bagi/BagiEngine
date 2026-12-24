@@ -9,7 +9,9 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/InputEvents.h>
 #include <Events/RenderEvents.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorBack.h>
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
 #include <Widgets/ImGuiFonts.h>
@@ -26,6 +28,22 @@ namespace BECore::Tests {
         EXPECT_EQ(DecideEditorBack(false, true), EditorBackAction::AskToQuit);
         EXPECT_EQ(DecideEditorBack(false, false), EditorBackAction::Pass);
     }
+
+    namespace {
+
+        class BackTaker : public SubscriptionHolder {
+        public:
+            BackTaker() {
+                Subscribe<InputEvents::BackEvent, &BackTaker::OnBack>(this);
+            }
+
+        private:
+            void OnBack(const InputEvents::BackEvent& /*event*/) {
+                CoreManager::GetLifecycle().TakeBack();
+            }
+        };
+
+    }  // namespace
 
     /// The real layout widget over a folder of its own in an ImGui context with no backend, and the lifecycle that the system's Back reaches
     class EditorBackWidgetTest : public ::testing::Test {
@@ -111,6 +129,14 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(Back());
         ASSERT_TRUE(IsAskingToQuit());
+
+        EXPECT_TRUE(Back());
+        EXPECT_EQ(TopPopup(), nullptr);
+    }
+
+    TEST_F(EditorBackWidgetTest, ASubscriberOfBackEventThatTakesThePressIsNotAskedOver) {
+        const EditorDocumentsHandle dirty = CoreManager::GetEditorDocuments().Add([](Vector<EditorDocumentState>& documents) { documents.emplace_back().dirty = true; });
+        BackTaker taker;
 
         EXPECT_TRUE(Back());
         EXPECT_EQ(TopPopup(), nullptr);

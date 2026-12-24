@@ -10,6 +10,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <Events/ApplicationEvents.h>
+#include <Events/InputEvents.h>
 
 namespace BECore {
 
@@ -47,8 +48,16 @@ namespace BECore {
     }
 
     uint32_t AppLifecycle::AddBackHandler(BackHandler handler) {
+        return AddBack(std::move(handler), false);
+    }
+
+    uint32_t AppLifecycle::AddBackGuard(BackHandler guard) {
+        return AddBack(std::move(guard), true);
+    }
+
+    uint32_t AppLifecycle::AddBack(BackHandler handler, bool guard) {
         const uint32_t id = _nextId++;
-        _backHandlers.push_back(Handler{id, std::move(handler)});
+        _backHandlers.push_back(Handler{id, std::move(handler), guard});
         return id;
     }
 
@@ -91,16 +100,38 @@ namespace BECore {
         } else {
             taken = CoreManager::GetUIInput().DispatchBack();
         }
-        // By index from the top as it was at the press: a handler added meanwhile is above it and waits for the next press
-        for (size_t index = _backHandlers.size(); index > 0 && !taken; --index) {
-            Handler& handler = _backHandlers[index - 1];
-            if (handler.id != 0) {
-                taken = handler.call();
-            }
-        }
+        // The top as it was at the press: a handler added meanwhile is above it and waits for the next press
+        const size_t count = _backHandlers.size();
+        taken = taken || AskBack(count, false) || EmitBack() || AskBack(count, true);
         _handlingBack = false;
         eastl::erase_if(_backHandlers, [](const Handler& handler) { return handler.id == 0; });
         return taken;
+    }
+
+    bool AppLifecycle::AskBack(size_t count, bool guards) {
+        for (size_t index = count; index > 0; --index) {
+            Handler& handler = _backHandlers[index - 1];
+            if (handler.id != 0 && handler.guard == guards && handler.call()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool AppLifecycle::EmitBack() {
+        _backTaken = false;
+        _deliveringBack = true;
+        InputEvents::BackEvent::Emit();
+        _deliveringBack = false;
+        return _backTaken;
+    }
+
+    bool AppLifecycle::TakeBack() {
+        if (!_deliveringBack || _backTaken) {
+            return false;
+        }
+        _backTaken = true;
+        return true;
     }
 
     size_t AppLifecycle::GetBackHandlerCount() const {
@@ -115,6 +146,8 @@ namespace BECore {
         _backHandlers.clear();
         _inBackground = false;
         _handlingBack = false;
+        _deliveringBack = false;
+        _backTaken = false;
     }
 
 }  // namespace BECore

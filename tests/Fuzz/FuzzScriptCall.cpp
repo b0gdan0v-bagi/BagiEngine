@@ -102,6 +102,10 @@ namespace BECore::Fuzz {
                 FuzzDigest hasher;
                 hasher.AddText(*text);
             }
+            if (const ScriptColor* color = std::get_if<ScriptColor>(&value)) {
+                FuzzDigest hasher;
+                hasher.AddText(color->token);
+            }
         }
 
     }  // namespace

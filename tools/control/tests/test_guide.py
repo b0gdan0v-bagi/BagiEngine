@@ -22,7 +22,7 @@ PROFILES = (LOCAL, APP, EDITOR, NATIVE)
 CALL = re.compile(r"(?<![\w.:])([a-z][a-z0-9_]*)\(")
 # The topics that write Luau calls with no object, which are no tools: the hooks of a script, a handler, a builtin
 LUAU_TOPICS = ("scripts",)
-LUAU_NAMES = {"start", "update", "stop", "save", "restore", "handler", "print"}
+LUAU_NAMES = {"start", "update", "stop", "save", "restore", "handler", "print", "tonumber"}
 REPOSITORY_REFERENCE = re.compile(r"\.claude|CLAUDE\.md|AGENTS\.md|README|\.md\b|\bdocs/|\bskill", re.IGNORECASE)
 
 

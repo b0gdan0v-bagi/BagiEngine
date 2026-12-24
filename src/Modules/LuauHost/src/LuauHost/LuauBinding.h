@@ -23,7 +23,8 @@ namespace BECore {
      * pushed. The VM is built with `LUA_USE_LONGJMP`, so `lua_error` jumps over destructors: only the shell, which holds nothing,
      * raises.
      *
-     * The table `bagi.vars` is over `CoreManager::GetUIVars()`.
+     * The table `bagi.vars` is over `CoreManager::GetUIVars()`, `bagi.audio` over `CoreManager::GetAudio()` and `bagi.theme` over
+     * `CoreManager::GetUIThemes()`.
      */
     class LuauBinding {
     public:
@@ -109,6 +110,20 @@ namespace BECore {
         int VarsGet(lua_State* state);
         /// `bagi.vars.set(name, value)`
         int VarsSet(lua_State* state);
+        /// `bagi.audio.volume(bus)`
+        int AudioVolume(lua_State* state);
+        /// `bagi.audio.setVolume(bus, level)`
+        int AudioSetVolume(lua_State* state);
+        /// `bagi.audio.muted(bus)`
+        int AudioMuted(lua_State* state);
+        /// `bagi.audio.setMuted(bus, muted)`
+        int AudioSetMuted(lua_State* state);
+        /// `bagi.theme.get()`
+        int ThemeGet(lua_State* state);
+        /// `bagi.theme.set(name)`
+        int ThemeSet(lua_State* state);
+        /// `bagi.takeBack()`
+        int TakeBack(lua_State* state);
         /// The metatable, the members and the weak cache of the node values
         void InstallNodes(lua_State* state);
         /// `self:node(path)`

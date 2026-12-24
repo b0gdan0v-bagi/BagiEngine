@@ -15,6 +15,7 @@ The sound of an app: `CoreManager::GetAudio()` (`AudioManager`) plays `AudioClip
 | `AudioEvents.h` | `PlaySoundEvent{clip, bus, volume}`, `StopAllSoundsEvent`, `PlayMusicEvent{clip, volume, loop, fadeSeconds}`, `StopMusicEvent{fadeSeconds}`: asked for by code that does not hold the manager |
 | `AudioSourceComponent.h/.cpp` | The sound of a scene node: `clip`, `bus`, `volume`, `playOnStart`, `playAction` |
 | `AudioPreferences.h/.cpp` | The player's levels in a save slot: `SaveAudioPreferences`, `LoadAudioPreferences` |
+| `AudioLevels.h/.cpp` | A level by the name the control API, scripts and bindings give it (`master`, `sfx`, `music`, `ui`): find, read, set |
 | `AudioControl.h/.cpp` | The control API: `audio_state`, `audio_set` |
 
 ## Rules

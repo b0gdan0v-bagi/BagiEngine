@@ -1403,7 +1403,8 @@ namespace BECore {
                                              {"expand", "boolean", false, "With node: expands or collapses it, presses nothing"},
                                              {"select", "string", false, "With node: add, remove, toggle or range, as a modified click"},
                                              {"rename", "boolean", false, "With node: starts its rename"}}});
-        service.DescribeMethod("ui_back", {"Presses Back as a phone does: leaves a text field, else closes the top window, else asks the app's Back handlers; never quits"});
+        service.DescribeMethod(
+            "ui_back", {"Presses Back as a phone does: leaves a text field, else closes the top window, else asks the app's Back handlers, then its scripts and bindings (BackEvent); never quits"});
         service.DescribeMethod("ui_type", {"Types into a text field as a person would: clicks the named one, else the one that has the focus",
                                            {{"name", "string", false, "The name of the field to click first"},
                                             {"canvas", "string", false, "The scene node of the canvas, when the name is not unique"},

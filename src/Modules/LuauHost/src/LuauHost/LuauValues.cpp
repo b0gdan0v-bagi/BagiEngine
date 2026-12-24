@@ -194,6 +194,42 @@ namespace BECore {
         return Refuse(PropertyErrorCode::type_mismatch, Format("a {} is no value", lua_typename(state, type)));
     }
 
+    std::expected<ScriptValue, LeafRefusal> ReadLuauWriteValue(lua_State* state, int index, Optional<MathType> target) {
+        if (target || lua_type(state, index) != LUA_TTABLE) {
+            return ReadLuauValue(state, index, target);
+        }
+        const int table = lua_absindex(state, index);
+        lua_pushliteral(state, "token");
+        lua_rawget(state, table);
+        const int tokenType = lua_type(state, -1);
+        if (tokenType != LUA_TNIL) {
+            size_t size = 0;
+            // The text stays alive in the table, which outlives the write
+            const char* text = tokenType == LUA_TSTRING ? lua_tolstring(state, -1, &size) : nullptr;
+            lua_pop(state, 1);
+            if (size == 0) {
+                return Refuse(PropertyErrorCode::type_mismatch, "the 'token' of a colour is the name of a theme token");
+            }
+            return ScriptValue(ScriptColor{Color{}, StringView(text, size)});
+        }
+        lua_pop(state, 1);
+
+        lua_pushliteral(state, "r");
+        lua_rawget(state, table);
+        const bool channels = !lua_isnil(state, -1);
+        lua_pop(state, 1);
+        if (!channels) {
+            return ReadLuauValue(state, table, target);
+        }
+        Color color;
+        TableReader reader(state, table);
+        color.Deserialize(reader);
+        if (reader.Refusal()) {
+            return std::unexpected(std::move(*reader.Refusal()));
+        }
+        return ScriptValue(ScriptColor{color, {}});
+    }
+
     Optional<LeafRefusal> PushLuauValue(lua_State* state, const ScriptValue& value) {
         return std::visit(
             [state](const auto& held) -> Optional<LeafRefusal> {
@@ -214,6 +250,14 @@ namespace BECore {
                     PushVector(state, held.x, held.y, held.z);
                 } else if constexpr (std::is_same_v<T, IVec2>) {
                     return PushCell(state, held);
+                } else if constexpr (std::is_same_v<T, ScriptColor>) {
+                    lua_createtable(state, 0, 5);
+                    TableWriter writer(state);
+                    held.color.Serialize(writer);
+                    if (!held.token.empty()) {
+                        lua_pushlstring(state, held.token.data(), held.token.size());
+                        lua_setfield(state, -2, "token");
+                    }
                 } else {
                     lua_createtable(state, 0, 4);
                     TableWriter writer(state);

@@ -120,11 +120,16 @@ By convention the level `ui` is of the type `BindingUi`. Its methods work on the
 |--------|------|
 | `SetCanvasVisible(node, visible)` | every canvas on a node of that name |
 | `SetElementVisible(element, visible)` | in every canvas, its first element of that name; one that says so already is not laid out again |
-| `SetVar(name, value)`, `SetVarBool`, `SetVarInt` | a variable of `UIVars` |
+| `SetVar(name, value)`, `SetVarBool`, `SetVarInt`, `SetVarFloat` | a variable of `UIVars` |
+| `SetVolume(bus, level)`, `SetMuted(bus, muted)` | a level of the mixer, `master`, `sfx`, `music` or `ui` (`Audio/CLAUDE.md`); `level` is the slider position, clamped to 0 to 1, and `muted` is `true` or `false` |
+| `SetTheme(theme)` | the UI theme (`.claude/rules/ui-controls.md`, "Themes") |
+| `TakeBack()` | takes the Back of a delivery of `BackEvent` (`mobile/CLAUDE.md`), so the app does not quit: a rule `on="BackEvent"`, or an exit action of the state its transition leaves. Outside a Back it does nothing |
 | `Act(action, value)` | emits `ActionEvent`, as a widget does |
 | `OpenWindow(window)`, `CloseWindow(window)`, `QueueWindow(window, value)`, `ClearWindows()` | the windows and pop-ups of `UIWindows` (`.claude/rules/ui-windows.md`) |
 
-A canvas or element name that finds nothing is one warning.
+A canvas or element name that finds nothing is one warning, and so is a level, a theme or a value that does not read, which changes nothing. Their parameters are text, since a control sends text (`args="'music', event.value"`).
+
+A rule reads the sound and the theme as read-only fields of `ui`: `theme` (empty in an app with no themes), `masterVolume`, `sfxVolume`, `musicVolume`, `uiVolume`, `masterMuted`, `sfxMuted`, `musicMuted` and `uiMuted`. They are what the services say when the rule gathers its levels, so a rule sees what an earlier one of the same event set. `SetVarFloat` puts a volume into the variable a slider is bound to: `args="'music', ui.musicVolume"`.
 
 ## Sources
 

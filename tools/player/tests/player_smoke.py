@@ -43,6 +43,7 @@ EDITED_WIDTH = 1000  # a referenceWidth that neither scene file holds
 SPRITE_LIBRARY = Path("config") / "TextureLibrary.xml"
 PICTURE = ENGINE_DIR / "tools" / "demo" / "assets" / "textures" / "demo_grade_lut.png"  # any picture outside the new project
 SETTINGS_SCRIPT = "assets/scripts/settings.luau"
+THEMES = Path("config") / "UIThemes.xml"
 PUSH_SCRIPT = "assets/scripts/push.luau"
 PUSH_SOURCE = """local Push = {}
 
@@ -363,12 +364,35 @@ def shown(client: BagiControlClient, element: str) -> dict:
     return found
 
 
+def make_settings_project(folder: Path) -> None:
+    """A new project with the theme file of the guide, which the program reads only when it starts."""
+    create_project(folder, "Settings")
+    (folder / THEMES).write_text(recipe_block("a-dark-theme-with-tokens", "xml"), encoding="utf-8")
+
+
+def check_master(client: BagiControlClient, volume: float, muted: bool, what: str) -> None:
+    level = client.call("audio_state")["levels"]["master"]
+    check(abs(level["volume"] - volume) < 0.01 and level["muted"] is muted, f"{what}: the master level is {level}, not {volume} with muted {muted}")
+
+
+def check_page(client: BagiControlClient, page: str, what: str) -> None:
+    """A hidden page is still in the tree, so which one shows is said by `visible`."""
+    visible = {name: shown(client, name)["visible"] for name in ("home", "settings")}
+    check(visible == {name: name == page for name in visible}, f"{what}: the pages show as {visible}, not {page}")
+
+
+def check_theme(client: BagiControlClient, mark: int, theme: str) -> None:
+    lines = script_lines(client, mark)
+    check(f"theme: {theme}" in lines, f"the script did not say the theme is {theme}: {lines}")
+
+
 def check_settings(client: BagiControlClient, project: Path) -> None:
-    """The two settings screen recipes of the topic `scripts` on a new project, and a rule that calls `ui`."""
+    """The settings screen recipes of the topic `scripts` on a new project, and a rule that calls `ui`."""
     before = checkout_files()
-    canvas = {"node": "Screen", "component": "UICanvasComponent", "path": "elements"}
-    for entry in json.loads(recipe_block("a-settings-screen-the-controls", "json")):
-        client.call("scene_list_insert", {**canvas, "value": entry})
+    canvas = {"node": "Screen", "component": "UICanvasComponent"}
+    for recipe, path in (("a-settings-screen-the-pages", "elements"), ("a-settings-screen-the-controls", "elements[0].children[1].children")):
+        for entry in json.loads(recipe_block(recipe, "json")):
+            client.call("scene_list_insert", {**canvas, "path": path, "value": entry})
     written = client.call("script_write", {"path": SETTINGS_SCRIPT, "text": recipe_block("a-settings-screen-the-script", "luau")})
     check("error" not in written, f"script_write answered {written}")
     client.call("scene_add_component", {"node": "Screen", "type": "ScriptComponent"})
@@ -382,23 +406,53 @@ def check_settings(client: BagiControlClient, project: Path) -> None:
     client.call("doc_list_insert", {"document": f"config:{Path(BINDINGS_FILE).stem}", "path": "bindings", "value": rule})
     client.call("doc_save", {"document": f"config:{Path(BINDINGS_FILE).stem}"})
 
+    mark = client.call("script_log")["next"]
     client.call("play")
+    check_page(client, "home", "the start of the screen")
+    check_theme(client, mark, "light")
+    check_master(client, 0.7, False, "the start of the script")
+    click(client, "OpenSettings", "ShowPage")
+    check_page(client, "settings", "the button of the first page")
+
     check(shown(client, "Sound")["checked"] is True, "the script did not turn the sound on")
     for expected in (False, True):
         client.call("ui_click", {"name": "Sound"})
         sound = shown(client, "Sound")
         check(sound["checked"] is expected, f"a click did not flip the toggle to {expected}: {sound}")
+        check_master(client, 0.7, not expected, "the sound toggle")
 
     check(abs(shown(client, "Volume")["fraction"] - 0.7) < 0.01, "the script did not set the volume")
     client.call("ui_click", {"name": "Volume", "at": 0.2})
     moved = shown(client, "Volume")["fraction"]
     check(moved < 0.5 and shown(client, "Volume")["fraction"] == moved, f"the slider did not move and stay: {moved}")
+    check_master(client, moved, False, "the volume slider")
 
     client.call("ui_type", {"name": "NameField", "text": "Ada", "keys": ["Enter"]})
     greeting = shown(client, "Greeting")
     check(greeting["text"] == "Hello, Ada!", f"the label does not greet: {greeting}")
+
+    mark = client.call("script_log")["next"]
+    client.call("ui_click", {"name": "Dark"})
+    check(shown(client, "Dark")["checked"] is True, "the switch did not turn the dark theme on")
+    check_theme(client, mark, "dark")
+
+    back = client.call("ui_back")
+    check(back == {"taken": True}, f"Back on the settings page answered {back}")
+    check_page(client, "home", "Back on the settings page")
+    back = client.call("ui_back")
+    check(back == {"taken": False}, f"Back on the first page answered {back}")
+
     error = node_value(client, "Screen", "ScriptComponent", "error")
     check(error == "", f"the settings script failed: {error}")
+    client.call("stop")
+
+    # The next Play takes the choices from the store, not from the levels as they were left
+    client.call("audio_set", {"bus": "master", "volume": 1.0, "muted": True})
+    mark = client.call("script_log")["next"]
+    client.call("play")
+    client.call("step", {"frames": 2})
+    check_theme(client, mark, "dark")
+    check_master(client, moved, False, "the second Play")
     client.call("stop")
     check_checkout_unchanged(before, "the settings screen")
     check_clean_log(client)
@@ -618,7 +672,7 @@ def main() -> int:
         create_project(fresh, "New 2D")
 
         settings = work / "settings"
-        create_project(settings, "Settings")
+        make_settings_project(settings)
 
         editor = ["--manual-clock", "--editor"]
         games = [template for template in template_ids() if template != "empty"]

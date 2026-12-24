@@ -554,7 +554,7 @@ Presses the visible button, toggle or slider called `name` of the playing app, a
 
 Presses Back in the playing app, as a phone does, and answers `{taken}`.
 
-- A focused text field takes it first and loses the focus, then the top window closes, else the app's Back handlers are asked. A Back nobody takes quits nothing.
+- A focused text field takes it first and loses the focus, else the top window closes, else the app's Back handlers are asked, then its scripts and bindings hear `BackEvent` and one may take it, else an editor with unsaved edits asks about them. A Back nobody takes quits nothing.
 - While the scenes are edited it is refused with `no_active_app`.
 
 ## ui_type
