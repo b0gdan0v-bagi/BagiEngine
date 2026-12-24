@@ -237,6 +237,30 @@ namespace BECore::Tests {
         EXPECT_EQ(Read<double>(store, "best"), 2.0);
     }
 
+    TEST_F(ScriptStoreTest, AStoreKeptToTheTestSideNeverTouchesThePersons) {
+        {
+            ScriptStore person;
+            Place(person, _saves);
+            ASSERT_TRUE(person.Set("best", 7.0).has_value());
+            person.Flush(WriteDurability::Flushed);
+        }
+        ScriptStore store;
+        Place(store, _saves);
+        store.KeepToTestSide();
+        store.UseSide(ScriptStoreSide::Person);  // what the end of a Play asks for
+
+        EXPECT_EQ(store.GetSide(), ScriptStoreSide::Test);
+        EXPECT_EQ(store.Get("best"), nullptr);
+        ASSERT_TRUE(store.Set("best", 1.0).has_value());
+        store.Clear(ScriptStoreSide::Person);
+        EXPECT_EQ(store.Get("best"), nullptr);
+        store.Flush(WriteDurability::Flushed);
+
+        ScriptStore later;
+        Place(later, _saves);
+        EXPECT_EQ(Read<double>(later, "best"), 7.0);
+    }
+
     TEST_F(ScriptStoreTest, TheFolderIsMadeAtTheFirstUse) {
         ScriptStore store;
         Place(store, _saves);

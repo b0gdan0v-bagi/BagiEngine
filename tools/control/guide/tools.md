@@ -494,7 +494,7 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 
 Starts the app from the scenes being edited and answers `{paused, playState: "Play", testValues}`. Until `stop` the scene cannot be saved.
 
-- Your Play reads and writes values of `bagi.store` of its own, so the person's saved values stay as they are. `testValues` is false when the person's Play was running already: it uses the person's, so leave it.
+- Your Play reads and writes values of `bagi.store` of its own, so the person's saved values stay as they are. `testValues` is false when the person's Play was running already: it uses the person's, so leave it. A program that your own tools launched uses yours for its whole run, in the Play run mode too.
 - A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ app shows its own scene.
 - It acts at once, and the app then runs on by itself, between your calls too: `play(paused=true)` holds it, `play(paused=false)` or `stop` releases it, and `editor_command("play.timeScale", argument=4)` speeds it up (see `step`). When `status` already says `Play` the person is playing: leave it.
 - The pause holds from the next frame: on the real clock the first frame of a new Play (a script's `start`) may run before it. On the manual clock the app is always held, and `paused=false` is `manual_clock` with nothing started.
@@ -565,6 +565,7 @@ Sets the volume or the mute of the master or of one bus and answers the levels, 
 
 - `bus`: `master`, `sfx`, `music` or `ui`. Give `volume` (0 to 1, a slider position: the gain is its cube), `muted`, or both; anything else is `invalid_params` and changes nothing.
 - It changes the levels of the running program and writes no config file: the levels an app starts with are `config/AudioConfig.xml`.
+- The `stop` of a Play of yours puts back the levels it started with. A level set otherwise (while no Play runs, in the person's Play, in the Play run mode) stays, and an app may save it: set it back when you are done. An app that saves each change may have saved yours before the `stop`: there set it back before you stop.
 
 ## ui_tree
 <!-- keywords: ui_tree, ui tree, canvas, elements, buttons, text -->

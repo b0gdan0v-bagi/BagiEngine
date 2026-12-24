@@ -100,6 +100,7 @@ def launch_app(
     project: str = "",
 ) -> dict[str, Any]:
     """Starts an app executable with the control API and connects to it (an app started earlier by this server is stopped).
+    Its whole run, in either mode, has values of `bagi.store` of its own: the person's saved values are neither read nor changed.
 
     exe: path of the built app, relative to where this server runs (the repository root) or absolute.
     preset, app: instead of exe, the CMake preset that built it and the name of the program (build/<preset>/bin/<app>). Give exe or both of these.

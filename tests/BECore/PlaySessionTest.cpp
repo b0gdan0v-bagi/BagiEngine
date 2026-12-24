@@ -284,6 +284,42 @@ namespace BECore::Tests {
         EXPECT_EQ(store.GetSide(), ScriptStoreSide::Person) << "the side is of the request, not of the last Play";
     }
 
+    TEST_F(PlaySessionTest, TheStopOfAPlayOnTheTestValuesPutsTheAudioLevelsBack) {
+        /// A game that saves its levels as it stops
+        struct SavingHost : IPlayHost {
+            void StartPlay() override {}
+
+            void StopPlay() override {
+                mutedAtStop = CoreManager::GetAudio().GetSettings()._master._muted;
+            }
+
+            bool mutedAtStop = false;
+        };
+        SavingHost host;
+        AudioManager& audio = CoreManager::GetAudio();
+        const AudioSettings before = audio.GetSettings();
+        audio.SetMasterVolume(0.5f);
+        _session.SetHost(&host);
+        _session.BeginEditing();
+
+        _session.Play(true, ScriptStoreSide::Test);
+        audio.SetMasterMuted(true);
+        audio.SetBusVolume(AudioBus::Music, 0.25f);
+        _session.Stop();
+
+        EXPECT_FALSE(host.mutedAtStop) << "the levels are back before the game stops";
+        EXPECT_FALSE(audio.GetSettings()._master._muted);
+        EXPECT_EQ(audio.GetSettings()._master._volume, 0.5f) << "as at the start of the Play, not the config's";
+        EXPECT_EQ(audio.GetSettings()._music._volume, before._music._volume);
+
+        _session.Play(true);
+        audio.SetMasterMuted(true);
+        _session.Stop();
+
+        EXPECT_TRUE(audio.GetSettings()._master._muted) << "what the person set in a Play of their own stays";
+        audio.ApplySettings(before);
+    }
+
     TEST_F(PlaySessionTest, TheHistoryOfAPlayIsThrownAwayWithIt) {
         _session.BeginEditing();
         ASSERT_TRUE(History().SetNodeLayer(Main(), Node(), 3));

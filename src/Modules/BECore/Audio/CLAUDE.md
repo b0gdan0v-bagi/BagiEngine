@@ -44,7 +44,7 @@ The sound of an app: `CoreManager::GetAudio()` (`AudioManager`) plays `AudioClip
 
 ## The player's levels
 
-The config holds the defaults; the player's choice is the slot `audio` (`kAudioPreferencesSlot`, schema `{"BagiAudio", 1, 1}`: the engine's in every app) of the app's own `SaveGameService` folder. The app decides when and whether, under its own gate (as an app keeps control and test runs away from a person's saves): `LoadAudioPreferences` at the start (into a temporary, applied after a success, so `NotFound` or a refused file changes nothing), `SaveAudioPreferences` when `GetLevelsRevision()` moved. Only the four levels are saved: the backend and the voice count stay the config's.
+The config holds the defaults; the player's choice is the slot `audio` (`kAudioPreferencesSlot`, schema `{"BagiAudio", 1, 1}`: the engine's in every app) of the app's own `SaveGameService` folder. The app decides when and whether, under its own gate (as an app keeps control and test runs away from a person's saves): `LoadAudioPreferences` at the start (into a temporary, applied after a success, so `NotFound` or a refused file changes nothing), `SaveAudioPreferences` when `GetLevelsRevision()` moved. Only the four levels are saved: the backend and the voice count stay the config's. The `Stop` of a Play on the test values puts the levels back (`Edit/CLAUDE.md`, "Play session"), after any save the app made while it ran: an app that saves as the revision moves skips that while `ScriptStore::GetSide()` says `Test`.
 
 ## Control API
 

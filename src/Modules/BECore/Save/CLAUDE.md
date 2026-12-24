@@ -79,6 +79,7 @@ The file is input nobody trusts: a player edits it, a disk damages it, an update
 
 - **Its own `FileSystem`.** The `SaveGameService` inside takes the mount point `saves` of the file system it is given, so it never gets the global one: that would take away the folder of an app's own saves.
 - **Two sides** (`ScriptStoreSide`) share nothing: the person's values, and the test values that a Play an agent starts reads and writes (`PlaySession`, `Edit/CLAUDE.md`), so such a Play never changes or deletes the person's file. The test side starts empty, not as a copy, and is kept like the other, in the slot `<slot>-test`. Every call but `Flush()` and `Clear(side)` acts on the side in use; `UseSide()` writes the side left and carries no value over, and before the first use asks for no location. A store with no file keeps both in memory.
+- **A run an agent launched** (`--test-values`, which `AppSession.launch` passes) keeps to the test side from start to end (`KeepToTestSide`): in the Play run mode there is no `play` to ask for it, and nothing tells a person's Play from a click of the agent's. So a person who plays in such a window plays on the test values too.
 - **Where** is asked at the first use (`ResolveScriptStoreLocation`). `Application` sets the resolver, since `--record` and `--replay` are not for `BECore` to know. With no resolver the store lives in memory, so the gtest executable writes nothing into the home folder.
 
   | Run | Folder of the file |

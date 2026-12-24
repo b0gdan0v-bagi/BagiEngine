@@ -27,6 +27,9 @@ namespace BECore {
     /// Which values a run reads and writes: the person's, or those a test plays with
     CORE_ENUM(ScriptStoreSide, uint8_t, Person, Test)
 
+    /// The start flag of a run that an agent launched (`AppSession.launch`): the run keeps to the test values (ScriptStore::KeepToTestSide)
+    inline constexpr StringView kTestValuesFlag = "--test-values";
+
     /// Why ScriptStore::Set() refused a value
     CORE_ENUM(ScriptStoreRefusal, uint8_t, EmptyName, NameTooLong, TextTooLong, NotFinite, TooManyValues)
 
@@ -89,6 +92,10 @@ namespace BECore {
         /// The side in use from now on. What the side left has not written is written; nothing goes from one side to the other
         void UseSide(ScriptStoreSide side);
 
+        /// The test side for the rest of the store's life: what asks for the person's side, to use or to clear, gets the test one. For a run that is a test
+        /// as a whole, where nothing tells a person's action from the agent's
+        void KeepToTestSide();
+
         [[nodiscard]] ScriptStoreSide GetSide() const {
             return _side;
         }
@@ -130,6 +137,7 @@ namespace BECore {
         SideValues _person;
         SideValues _test;
         ScriptStoreSide _side = ScriptStoreSide::Person;
+        bool _keptToTest = false;
         bool _located = false;
     };
 

@@ -54,6 +54,8 @@ IMGUI_WAIT_FRAMES = 600  # kMaxImGuiWaitFrames: the frames the app's own wait ma
 WINDOW_FLAG = "--window="
 DENSITY_FLAG = "--density="
 EDITOR_FLAG = "--editor"
+# A launched app is a test run from start to end, the Play run mode too: what the person saved by playing stays as it was
+TEST_VALUES_FLAG = "--test-values"
 PROJECT_FLAG = "--project="
 CONTENT_OVERLAY_FLAG = "--content-overlay="
 EDITOR_STATE_METHOD = "editor_state"
@@ -157,6 +159,7 @@ class AppSession:
         `content_overlay` is a folder (made when missing) that every write through the config save, the node-file save and the mounted paths goes into instead of the content files, in either run mode (`--content-overlay=`; the Generate panel's presets and sets are not redirected); it has to lie outside every git work tree, so that a QA session never leaves a change
         in a repository, and it is not part of a recording's header (a path of this machine). `project` is a project folder for the app to run
         (`--project=`), not part of the header for the same reason. `extra` are more start flags for the app. `record` is the path of a scenario file to record the session to (start_recording).
+        The app keeps to the test values of `bagi.store` (`--test-values`) in either run mode: the person's are neither read nor changed.
         """
         by_path = bool(exe)
         by_preset = bool(preset) or bool(app)
@@ -174,7 +177,7 @@ class AppSession:
             raise SessionError(f"there is no app executable at {exe_path}{hint}")
 
         port = free_port()
-        process = AppProcess(build_app_command(exe_path, port, headless, manual_clock, (*window_flags, *overlay_flags, *project_flags, *extra)), cwd=exe_path.parent)
+        process = AppProcess(build_app_command(exe_path, port, headless, manual_clock, (TEST_VALUES_FLAG, *window_flags, *overlay_flags, *project_flags, *extra)), cwd=exe_path.parent)
         try:
             process.start()
             client = process.connect(port, startup_timeout, self._client_name)

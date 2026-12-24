@@ -25,7 +25,7 @@ namespace BECore {
      * without it the pause stays as it is. `false` on the manual clock is `manual_clock` and starts nothing.
      *
      * A Play this method starts reads and writes the test values of `bagi.store` (`Save/CLAUDE.md`, "The script store"). `testValues` is false when a
-     * Play on the person's values was running already.
+     * Play on the person's values was running already, never in a run kept to the test values.
      *
      * A Play the program started in has nothing to go back to: `stop` leaves it and answers `Play`.
      *

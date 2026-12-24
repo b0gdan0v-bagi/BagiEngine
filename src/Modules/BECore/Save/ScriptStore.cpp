@@ -188,7 +188,7 @@ namespace BECore {
     }
 
     ScriptStore::SideValues& ScriptStore::Values(ScriptStoreSide side) {
-        return side == ScriptStoreSide::Test ? _test : _person;
+        return side == ScriptStoreSide::Test || _keptToTest ? _test : _person;
     }
 
     ScriptStore::SideValues& ScriptStore::Open() {
@@ -271,11 +271,16 @@ namespace BECore {
     }
 
     void ScriptStore::UseSide(ScriptStoreSide side) {
-        if (side == _side) {
+        if (side == _side || _keptToTest) {
             return;
         }
         Flush(WriteDurability::Flushed);
         _side = side;
+    }
+
+    void ScriptStore::KeepToTestSide() {
+        UseSide(ScriptStoreSide::Test);
+        _keptToTest = true;
     }
 
     void ScriptStore::Flush(WriteDurability durability) {
