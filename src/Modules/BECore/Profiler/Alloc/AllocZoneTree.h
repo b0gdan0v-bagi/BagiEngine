@@ -51,8 +51,8 @@ namespace BECore {
 
         constexpr AllocZoneTree() = default;
 
-        /// Counts one call of @p site made at @p parent and returns its position. When the table is full or the path is kMaxDepth deep the
-        /// answer is @p parent, no call is counted and the zone adds one to GetDropped()
+        /// Counts one call of @p site made at @p parent and returns its position. When the path gets no node (a full or crowded table) or is
+        /// kMaxDepth deep the answer is @p parent, no call is counted and the zone adds one to GetDropped()
         [[nodiscard]] Position Enter(Position parent, const ProfileSite& site);
 
         /// Counts one allocation of @p bytes made while @p node was the innermost one
@@ -76,7 +76,7 @@ namespace BECore {
             std::atomic<uint64_t> selfBytes{0};
         };
 
-        /// The node of @p key, claimed on first use; kRoot when the table is full
+        /// The node of @p key, claimed on first use; kRoot when its probes find neither the key nor a free slot
         uint32_t FindOrClaim(uint64_t key);
 
         Node _nodes[kNodes]{};

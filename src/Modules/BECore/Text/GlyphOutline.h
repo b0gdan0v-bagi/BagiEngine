@@ -40,6 +40,9 @@ namespace BECore {
             ArenaVector<float> _weights;
         };
 
+        /// The box of the picture `Dilate` makes of a glyph with ink in the box @p ink: @p radius pixels (not negative) more on every side
+        [[nodiscard]] static GlyphBox GrownBox(const GlyphBox& ink, int radius);
+
         /// Dilate() of a glyph bitmap on the heap; builds its kernel for the call
         [[nodiscard]] static GlyphBitmap Dilate(const GlyphBitmap& glyph, int radius);
 
