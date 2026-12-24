@@ -1,4 +1,4 @@
-// The script errors in the answers of the control calls after which the app may have run (Control/ControlScriptErrors)
+// The script errors and warnings in the answers of the control calls after which the app may have run (Control/ControlScriptErrors)
 
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
@@ -61,6 +61,10 @@ namespace BECore::Tests {
                 return RawOf(ControlReply(reply).Result(), "scriptErrors");
             }
 
+            static String WarningsOf(const String& reply) {
+                return RawOf(ControlReply(reply).Result(), "scriptWarnings");
+            }
+
             ControlService _service;
             IntrusivePtr<ControlClient> _client = _service.OpenLocalClient("one");
             Vector<String> _replies;
@@ -74,7 +78,6 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("move", _client), clean);
 
         ScriptError("boom \"here\"\nstack traceback:\n  more");
-        ScriptError("a warning is no error", kScriptFile, LogLevel::Warning);
         ScriptError("of another module", kOtherFile);
 
         // A read and a refused call neither tell it nor take it
@@ -87,6 +90,35 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("move", _client), clean);
         EXPECT_EQ(Call("move", other), told);
         EXPECT_EQ(Call("move", other), clean);
+    }
+
+    TEST_F(ControlScriptErrorsTest, AWarningIsToldApartFromTheErrorsAndOnce) {
+        EXPECT_EQ(ErrorsOf(Call("move", _client)), "");
+        const uint64_t mark = _service.GetScriptErrorMark();
+
+        ScriptError("careful\nmore", kScriptFile, LogLevel::Warning);
+        ScriptError("of another module", kOtherFile, LogLevel::Warning);
+        EXPECT_FALSE(_service.HasScriptErrorsSince(mark)) << "a warning stops no input_play";
+        EXPECT_EQ(Call("move", _client), R"({"id":1,"ok":true,"result":{"scriptWarnings":["careful"]}})");
+        EXPECT_EQ(Call("move", _client), R"({"id":1,"ok":true,"result":{}})");
+
+        ScriptError("again", kScriptFile, LogLevel::Warning);
+        ScriptError("boom");
+        EXPECT_EQ(Call("move", _client), R"({"id":1,"ok":true,"result":{"scriptErrors":["boom"],"scriptWarnings":["again"]}})");
+    }
+
+    TEST_F(ControlScriptErrorsTest, TheWarningsHaveACapOfTheirOwn) {
+        for (size_t i = 0; i < kMaxAnswerScriptErrors + 1; ++i) {
+            ScriptError(Format("warning {}", i), kScriptFile, LogLevel::Warning);
+        }
+        ScriptError("boom");
+
+        const ControlReply reply(Call("move", _client));
+
+        EXPECT_EQ(IntOf(reply.Result(), "moreScriptWarnings"), Optional<int64_t>(1));
+        EXPECT_EQ(IntOf(reply.Result(), "moreScriptErrors"), Optional<int64_t>());
+        EXPECT_EQ(RawOf(reply.Result(), "scriptErrors"), R"(["boom"])");
+        EXPECT_TRUE(StringView(RawOf(reply.Result(), "scriptWarnings")).starts_with(R"(["warning 1",)"));
     }
 
     TEST_F(ControlScriptErrorsTest, ACallWithNoClientOrAServiceWithNoCategoryCarriesNone) {

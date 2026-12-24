@@ -26,20 +26,20 @@ namespace BECore {
             return room;
         }
 
-        /// `print`: the arguments as Luau's own writes them, into the engine log, so many lines a frame and each so long
-        int Print(lua_State* state) {
+        /// The arguments of a `print` or `warn` call as Luau's own `print` writes them, cut at what a log line takes. False when the frame
+        /// has spent the lines both of them share
+        bool ReadPrintLine(lua_State* state, char (&line)[kMaxPrintLineBytes], size_t& length) {
             auto* const binding = static_cast<LuauBinding*>(lua_callbacks(state)->userdata);
             const LuauPrint slot = binding->Guard().TakePrintLine();
             if (slot != LuauPrint::Write) {
                 if (slot == LuauPrint::Notice) {
-                    LOG_WARNING("print: more than {} lines in a frame, the rest of them are dropped", kMaxPrintLinesPerFrame);
+                    LOG_WARNING("print and warn: more than {} lines in a frame, the rest of them are dropped", kMaxPrintLinesPerFrame);
                 }
-                return 0;
+                return false;
             }
 
             const int count = lua_gettop(state);
-            char line[kMaxPrintLineBytes];
-            size_t length = 0;
+            length = 0;
             bool cut = false;
             for (int i = 1; !cut && i <= count; ++i) {
                 if (i > 1 && length < kMaxPrintLineBytes) {
@@ -53,7 +53,25 @@ namespace BECore {
                 cut = taken < size;
                 lua_pop(state, 1);
             }
-            LOG_INFO("{}", StringView(line, length));
+            return true;
+        }
+
+        int Print(lua_State* state) {
+            char line[kMaxPrintLineBytes];
+            size_t length = 0;
+            if (ReadPrintLine(state, line, length)) {
+                LOG_INFO("{}", StringView(line, length));
+            }
+            return 0;
+        }
+
+        /// A Warning line of the log, so it also stands in the answer of a control call (Control/ControlScriptErrors.h)
+        int Warn(lua_State* state) {
+            char line[kMaxPrintLineBytes];
+            size_t length = 0;
+            if (ReadPrintLine(state, line, length)) {
+                LOG_WARNING("{}", StringView(line, length));
+            }
             return 0;
         }
 
@@ -150,6 +168,8 @@ namespace BECore {
     void InstallBoundedLuauLibrary(lua_State* state) {
         lua_pushcfunction(state, &Print, "print");
         lua_setglobal(state, "print");
+        lua_pushcfunction(state, &Warn, "warn");
+        lua_setglobal(state, "warn");
         lua_getglobal(state, "setfenv");
         lua_pushcclosure(state, &SetEnvironment, "setfenv", 1);
         lua_setglobal(state, "setfenv");

@@ -16,9 +16,49 @@ namespace BECore {
             return record.level >= LogLevel::Error && history.GetCategoryName(record.category) == category;
         }
 
+        [[nodiscard]] bool IsScriptWarning(const LogHistory& history, const LogRecord& record, StringView category) {
+            return record.level == LogLevel::Warning && history.GetCategoryName(record.category) == category;
+        }
+
         /// A script error is its message and a stack trace; the message alone says what failed and where
         StringView FirstLine(StringView message) {
             return CutControlText(message.substr(0, message.find_first_of("\r\n")), kMaxScriptErrorBytes);
+        }
+
+        /// Adds to the open result object of @p response the newest lines of [@p from, @p next) that @p matches, under @p key, and the count
+        /// of the older ones under @p moreKey. Writes nothing when none match
+        void AppendLines(String& response, const LogHistory& history, uint64_t from, uint64_t next, StringView key, StringView moreKey, FunctionRef<bool(const LogRecord&)> matches) {
+            const uint64_t oldest = next - history.Size();
+            size_t count = 0;
+            for (uint64_t sequence = from; sequence < next; ++sequence) {
+                count += matches(history.At(static_cast<size_t>(sequence - oldest))) ? 1 : 0;
+            }
+            if (count == 0) {
+                return;
+            }
+
+            if (response.back() != '{') {
+                response += ',';
+            }
+            size_t left = count > kMaxAnswerScriptErrors ? count - kMaxAnswerScriptErrors : 0;
+            if (left > 0) {
+                AppendFormat(response, "{}{},", moreKey, left);
+            }
+            response.append(key.data(), key.size());
+            JsonWriter writer(response);
+            writer.BeginArray();
+            for (uint64_t sequence = from; sequence < next; ++sequence) {
+                const LogRecord& record = history.At(static_cast<size_t>(sequence - oldest));
+                if (!matches(record)) {
+                    continue;
+                }
+                if (left > 0) {
+                    --left;
+                    continue;
+                }
+                writer.Value(FirstLine(StringView(record.message.data(), record.message.size())));
+            }
+            writer.EndArray();
         }
 
     }  // namespace
@@ -35,38 +75,9 @@ namespace BECore {
         const uint64_t from = std::max(mark, oldest);
         mark = next;
 
-        const auto isScriptError = [&history, category](const LogRecord& record) { return IsScriptError(history, record, category); };
-        size_t count = 0;
-        for (uint64_t sequence = from; sequence < next; ++sequence) {
-            count += isScriptError(history.At(static_cast<size_t>(sequence - oldest))) ? 1 : 0;
-        }
-        if (count == 0) {
-            return;
-        }
-
         response.resize(response.size() - kObjectResultEnd.size());
-        if (response.back() != '{') {
-            response += ',';
-        }
-        size_t left = count > kMaxAnswerScriptErrors ? count - kMaxAnswerScriptErrors : 0;
-        if (left > 0) {
-            AppendFormat(response, R"("moreScriptErrors":{},)", left);
-        }
-        response += R"("scriptErrors":)";
-        JsonWriter writer(response);
-        writer.BeginArray();
-        for (uint64_t sequence = from; sequence < next; ++sequence) {
-            const LogRecord& record = history.At(static_cast<size_t>(sequence - oldest));
-            if (!isScriptError(record)) {
-                continue;
-            }
-            if (left > 0) {
-                --left;
-                continue;
-            }
-            writer.Value(FirstLine(StringView(record.message.data(), record.message.size())));
-        }
-        writer.EndArray();
+        AppendLines(response, history, from, next, R"("scriptErrors":)", R"("moreScriptErrors":)", [&](const LogRecord& record) { return IsScriptError(history, record, category); });
+        AppendLines(response, history, from, next, R"("scriptWarnings":)", R"("moreScriptWarnings":)", [&](const LogRecord& record) { return IsScriptWarning(history, record, category); });
         response.append(kObjectResultEnd.data(), kObjectResultEnd.size());
     }
 

@@ -461,7 +461,7 @@ namespace BECore::Tests {
         LOG_INFO("before the mark");
         const Optional<int64_t> mark = IntOf(Call("script_log").Result(), "next");
         ASSERT_TRUE(mark);
-        WriteScript("say.luau", "function S:start() print('said') end function S:update() error('boom') end");
+        WriteScript("say.luau", "function S:start() print('said') warn('careful') end function S:update() error('boom') end");
         Load(ScriptNode("Actor", "say.luau"));
         Frame();
         LOG_INFO("a line of another module");
@@ -470,10 +470,11 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
         const Vector<String> lines = LinesOf(reply);
-        ASSERT_EQ(lines.size(), 2u) << String(reply.Text()).c_str();
+        ASSERT_EQ(lines.size(), 3u) << String(reply.Text()).c_str();
         EXPECT_EQ(lines[0], "info said");
-        EXPECT_TRUE(StringView(lines[1]).starts_with("error ") && Has(lines[1], "assets/say.luau:2: boom")) << lines[1].c_str();
-        EXPECT_EQ(IntOf(reply.Result(), "next"), Optional<int64_t>(*mark + 2));
+        EXPECT_EQ(lines[1], "warning careful");
+        EXPECT_TRUE(StringView(lines[2]).starts_with("error ") && Has(lines[2], "assets/say.luau:2: boom")) << lines[2].c_str();
+        EXPECT_EQ(IntOf(reply.Result(), "next"), Optional<int64_t>(*mark + 3));
         EXPECT_EQ(IntOf(reply.Result(), "dropped"), Optional<int64_t>(0));
     }
 
