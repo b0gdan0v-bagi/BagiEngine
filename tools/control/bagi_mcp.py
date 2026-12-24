@@ -1037,8 +1037,8 @@ def script_read(path: str) -> dict[str, Any]:
 def script_guide(type: str = "") -> str:
     """The guide of the Luau script API of this app; read it before you write a script.
 
-    With no type: how a script runs, a worked example, and the roots, global events and components this app has, with their fields, and the paths
-    to the elements of a UI canvas.
+    With no type: the index of the roots, global events and components this app has, with their fields, and the paths to the elements of a UI
+    canvas. How a script runs, with a worked example, is guide("scripts").
     type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
     """
     return bagi_scripts.script_guide(session.call, type)
@@ -1047,7 +1047,7 @@ def script_guide(type: str = "") -> str:
 @server.tool()
 @reports_errors
 def script_write(path: str, text: str) -> dict[str, Any]:
-    """Writes a whole Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}. Read script_guide first.
+    """Writes a whole Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}. Read guide("scripts") and script_guide first.
 
     path: assets/...luau (folders are made). text: the whole file, at most 64 KiB; script_read first when the file exists. The file is on disk at once:
     it is no edit of the scene, so no undo takes it back. created: there was no such file. swapped: a running or loaded script took

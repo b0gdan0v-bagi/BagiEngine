@@ -11,7 +11,7 @@ import pytest
 import bagi_guide
 import bagi_scripts
 
-PROSE = bagi_guide.without_keywords(bagi_guide.load(bagi_scripts.GUIDE_FILE))
+PROSE = bagi_guide.without_keywords(bagi_guide.load(bagi_guide.GUIDE_DIR / "scripts.md"))
 
 
 class FakeProgram:
@@ -25,10 +25,11 @@ class FakeProgram:
         return {"text": f"the API of '{params.get('type')}'\n"}
 
 
-def test_with_no_type_the_guide_is_the_prose_and_then_the_programs_text():
+def test_with_no_type_the_guide_is_one_line_that_names_the_topic_and_then_the_programs_text():
     program = FakeProgram()
 
-    assert bagi_scripts.script_guide(program.call) == f"{PROSE}\n\nthe API of ''\n"
+    assert bagi_scripts.script_guide(program.call) == f"{bagi_scripts.INDEX_HEAD}\n\nthe API of ''\n"
+    assert 'guide("scripts")' in bagi_scripts.INDEX_HEAD and "\n" not in bagi_scripts.INDEX_HEAD
     assert program.calls == [("script_guide", {"type": ""})]
 
 

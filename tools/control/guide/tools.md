@@ -358,9 +358,9 @@ What scripts printed and their errors (with file and line): `{lines: [{sequence,
 ## script_guide
 <!-- keywords: script_guide, script guide, luau reference, script api -->
 
-The guide of the Luau script API of this app; read it before you write a script.
+The Luau script API of this app. How a script runs, with a worked example, is guide("scripts"): read both before you write a script.
 
-- With no `type`: how a script runs, a worked example, the roots, global events and components this app has, with their fields, and for an app with UI canvases their element types, what an element is made of and the paths to it.
+- With no `type`: a line that names that topic, then the index: the roots, global events and components this app has, with their fields, and for an app with UI canvases their element types, what an element is made of and the paths to it.
 - `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
 
 ## editor_selection
@@ -511,6 +511,24 @@ The editor's clock (`frame`, `time`, the manual clock), `playState`, `runMode`, 
 
 - `runMode` "Editor" or "Play"; `playState` "Play" while an app runs.
 
+## frame_stats
+<!-- keywords: frame_stats, performance, frame time, fps, draw calls, allocations -->
+
+What the last frames cost, oldest first: `{frames: [...], allocTracking, arenas, pools}`.
+
+- `frames`: how many, 1 to 240, default 1. Each has `frameMs` (end to end), `cpuMs`, `stagesMs`, `gpuMs` (0: no value), `drawCalls`, `triangles`, `textureSwitches`, `allocCount`, `allocBytes` and `counters`.
+- It times the whole editor frame, panels included, and `frameMs` also waits for the display: compare `cpuMs` and `drawCalls` of one scene before and after a change, while it plays.
+- Times mean something only in an optimized build; the allocation numbers only when `allocTracking`.
+
+## script_profile
+<!-- keywords: script_profile, slow script, performance, hot function, profiling -->
+
+Where the time of scripts goes: `{enabled, functions: [{path, name, line, selfMs, samples}], hooks: [{path, hook, calls, totalMs, maxMs}]}`, both hottest first.
+
+- Profiling is off at start: `script_profile(enable=true)`, `play()`, `step(frames=120)`, then `script_profile()` reads the record; `script_profile(enable=false)` ends it.
+- A function's time is its own, without what it called; a hook's (`start`, `update`, `fixedUpdate`, ..., or an event's type name for its handlers) holds all its call did. Profiling inflates the times: compare them with each other.
+- With `reset=true` the record is dropped after the answer. `limit`: the rows of each list. Errors: `invalid_params`.
+
 ## screenshot
 <!-- keywords: screenshot, screenshot, picture, window, look at the app -->
 
@@ -527,6 +545,14 @@ What the app played, the way to check a sound you cannot hear: `{backend?, voice
 - `recent`: the last requests, oldest first, `{index, clip, bus, volume, played}`; `played` is false when nothing sounded (no audio device, a clip that did not load).
 - `levels`: `master`, `sfx`, `music` and `ui`, each `{volume, muted}`; `music`: `{clip?, playing, loop, volume, fading}`; `backend` is left out without an audio device.
 - To check a press: read `requested`, press, `step()`, read again: the new entry of `recent` names the clip and the bus.
+
+## audio_set
+<!-- keywords: audio_set, set volume, mute, unmute, sound level -->
+
+Sets the volume or the mute of the master or of one bus and answers the levels, as `audio_state` has them.
+
+- `bus`: `master`, `sfx`, `music` or `ui`. Give `volume` (0 to 1, a slider position: the gain is its cube), `muted`, or both; anything else is `invalid_params` and changes nothing.
+- It changes the levels of the running program and writes no config file: the levels an app starts with are `config/AudioConfig.xml`.
 
 ## ui_tree
 <!-- keywords: ui_tree, ui tree, canvas, elements, buttons, text -->

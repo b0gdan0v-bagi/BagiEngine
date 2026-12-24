@@ -1027,8 +1027,10 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(McpProtocolTest, TheScriptGuideIsHowAScriptRunsAndTheIndexOfTheApiOrOneTypeAlone) {
-        ASSERT_FALSE(_table->GetScriptGuide().empty());
+    TEST_F(McpProtocolTest, TheScriptGuideIsAPointerToTheTopicAndTheIndexOfTheApiOrOneTypeAlone) {
+        const StringView pointer = _table->GetScriptGuide();
+        EXPECT_NE(pointer.find(R"(guide("scripts"))"), StringView::npos);
+        EXPECT_EQ(pointer.find('\n'), StringView::npos);
         const String head = "{}\n\n## This app's API\n"_format(_table->GetScriptGuide());
         for (const StringView arguments : {StringView("{}"), StringView(R"({"type":""})"), StringView(R"({"type":null})")}) {
             const String index = ContentOf(CallTool("script_guide", arguments), "text");

@@ -123,7 +123,7 @@ def build() -> dict[str, Any]:
             for item in bagi_guide.recipes(profile.guide)
         ],
         "prompts": prompt_rows(bagi_native_prompts, {(item.topic, item.recipe) for item in bagi_guide.recipes(profile.guide)}),
-        "scriptGuide": bagi_guide.without_keywords(bagi_guide.load(bagi_scripts.GUIDE_FILE)),
+        "scriptGuide": bagi_scripts.INDEX_HEAD,
         "hints": bagi_hints.hints_for(True),
         "deniedBuiltIns": list(DENIED_BUILT_INS),
     }

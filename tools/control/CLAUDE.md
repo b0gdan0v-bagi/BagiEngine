@@ -83,7 +83,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 A model that connects to a server has no file of this repository: the instructions, `guide(topic="start")` and the tool descriptions are all it knows. **A change of a tool, a UI or bindings grammar or a content rule updates its topic.** `guide/<topic>.md` is a topic, `guide/<topic>.<profile>.md` its ending for one profile: `local` (this server, which starts apps), `editor` (the remote gateway: content only), `app` (content and scripts, after the `editor` ending) or `native` (the editor's own server, which also runs commands, sets panel fields and plays). The native server reads only the first of `native`, `app`, `editor` a topic has.
 
-- `guide/scripts.md` is also the prose `script_guide` answers, its includes resolved, so what it includes is read by every agent that writes a script.
+- `guide/scripts.md` is how a script runs. `script_guide` does not repeat it: with no type it answers the program's index behind one line that sends to the topic (`INDEX_HEAD` of `bagi_scripts.py`, the table's `scriptGuide`).
 - A `## ` section is a recipe; its slug is the lower-cased heading (`## Node paths` is `node-paths`). `tests/test_recipes.py` bounds the keywords and the size of a native recipe.
 - A call written as `name(...)` has to be a tool of every server that serves the text, and no text names a repository document (`tests/test_guide.py`).
 - `BagiPlayerControlSmoke` runs the `python` block of `guide/project.md` call by call: a tool there is named as its control method.

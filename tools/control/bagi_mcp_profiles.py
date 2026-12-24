@@ -54,7 +54,7 @@ Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_inser
 Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, ui_back, click_at, key_down, input_action.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never without wait. An answer may carry `next`: the likely next call.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
-Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the app's files.
+Scripts: guide("scripts") and script_guide first; a script is on disk at once, no undo. Not served: image generation, the app's files.
 """
 
 # What a client of the remote gateway is told: the content tools alone
@@ -219,8 +219,8 @@ def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
     def script_guide(type: str = "") -> str:
         """The guide of the Luau script API of this app; read it before you write a script.
 
-        With no type: how a script runs, a worked example, and the roots, global events and components this app has, with their fields, and the paths
-        to the elements of a UI canvas.
+        With no type: the index of the roots, global events and components this app has, with their fields, and the paths to the elements of a
+        UI canvas. How a script runs, with a worked example, is guide("scripts").
         type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
         """
         return bagi_scripts.script_guide(call, type)
@@ -449,6 +449,16 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("status", {})
 
     @reports_refusals
+    def frame_stats(frames: int | None = None) -> dict[str, Any]:
+        """What the last frames of the editor cost, oldest first: {frames: [...], allocTracking, arenas, pools}. frames: 1 to 240, default 1."""
+        return call("frame_stats", bagi_mcp.given(frames=frames))
+
+    @reports_refusals
+    def script_profile(enable: bool | None = None, reset: bool | None = None, limit: int | None = None) -> dict[str, Any]:
+        """Where the time of scripts goes: {enabled, functions, hooks}, hottest first. Off at start: enable=True, play, step, then call again."""
+        return call("script_profile", bagi_mcp.given(enable=enable, reset=reset, limit=limit))
+
+    @reports_refusals
     def screenshot(max_size: int | None = None) -> list[str | Image]:
         """A picture of the whole editor window as it is presented, panels included, then a note when the picture lacks something (3D). The Viewport's own picture is viewport_screenshot.
 
@@ -492,6 +502,11 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def audio_state() -> dict[str, Any]:
         """What the app played: {backend, voices, playing, started, requested, levels, music, recent}."""
         return call("audio_state", {})
+
+    @reports_refusals
+    def audio_set(bus: str, volume: float | None = None, muted: bool | None = None) -> dict[str, Any]:
+        """Sets the volume (a slider position, 0 to 1) or the mute of "master", "sfx", "music" or "ui" and answers the levels."""
+        return call("audio_set", bagi_mcp.given(bus=bus, volume=volume, muted=muted))
 
     @reports_refusals
     def scene_click(node: bagi_mcp.NodeRef, button: str | None = None) -> dict[str, Any]:
@@ -555,7 +570,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, status, screenshot, audio_state, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_state, log_mark, log_since)
+    run = (play, stop, step, status, frame_stats, script_profile, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

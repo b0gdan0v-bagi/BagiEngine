@@ -151,12 +151,12 @@ TEXTS: dict[str, Text] = {
     "script_list": Text("Lists the Luau script files."),
     "script_read": Text("Reads a Luau script file.", {"path": "assets/...luau"}),
     "script_write": Text(
-        "Writes a whole Luau script file, with no undo; read script_guide first.",
+        'Writes a whole Luau script file, with no undo; first guide("scripts") and script_guide.',
         {"path": "assets/...luau", "text": "the whole file"},
     ),
     "script_reload": Text("Reloads changed script files into the running code."),
     "script_log": Text("Reads what scripts printed and their errors.", {"mark": "the `next` of a script_log answer"}),
-    "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the overview"}),
+    "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the index"}),
     "editor_selection": Text("The person's selection; `primary` is their \"this\"."),
     "viewport_screenshot": Text("Picture of the Viewport: the app without gizmos or panels."),
     "asset_list": Text(
@@ -204,8 +204,11 @@ TEXTS: dict[str, Text] = {
         {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
     ),
     "status": Text("Clock, playState, runMode, window and log counts."),
+    "frame_stats": Text("Cost of the last frames: times, draws, allocations.", {"frames": "1 to 240"}),
+    "script_profile": Text("Where scripts spend time, while enabled."),
     "screenshot": Text("Picture of the editor window.", {"max_size": "longer side, default 1024"}),
     "audio_state": Text("Recent sounds, music and levels of the app."),
+    "audio_set": Text("Sets a volume or mute.", {"bus": "master, sfx, music or ui", "volume": "0 to 1"}),
     "ui_tree": Text("The app UI of the active scene, as last drawn."),
     "ui_click": Text(
         "Presses a button, toggle, slider or tree node.",
@@ -227,7 +230,7 @@ TEXTS: dict[str, Text] = {
     "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(
         "Warnings and errors logged since a mark.",
-        {"mark": "from log_mark; 0 is the start", "level": "warning (default) or error"},
+        {"mark": "from log_mark; 0 is the start", "level": "warning or error"},
     ),
     "guide": Text(
         "How to use these tools; read it first.",
