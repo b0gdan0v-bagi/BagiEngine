@@ -325,7 +325,7 @@ namespace BECore {
         SceneEvents::SceneNodeRemovingEvent::Emit(&scene, &node);
         String label = "Delete {}"_format(node.GetName().CStr());
         // The node is gone after the removal: its parent and its name are asked first
-        EditKey removed = EditKey::OfChildRemoved(node.GetParent()->GetRuntimeId(), node.GetName());
+        EditKey removed = _journal.NextChildRemoval(node.GetParent()->GetRuntimeId(), node.GetName());
         UniquePtr<SceneNodePresenceCommand> removal = MakeUnique<SceneNodePresenceCommand>(node, false);
         SceneEditEffect effect;
         if (!removal->Apply(scene, EditSide::After, effect)) {
@@ -363,7 +363,7 @@ namespace BECore {
         // Removed from the old parent by name, added to the new one by id
         const NodePlace after = PlaceOf(node);
         Record("Move {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeMoveCommand>(node.GetRuntimeId(), before, after), {},
-               {EditKey::OfChildRemoved(before.parent, node.GetName()), EditKey::OfChildAdded(after.parent, node.GetRuntimeId())});
+               {_journal.NextChildRemoval(before.parent, node.GetName()), EditKey::OfChildAdded(after.parent, node.GetRuntimeId())});
         return true;
     }
 

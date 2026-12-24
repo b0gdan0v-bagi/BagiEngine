@@ -27,11 +27,12 @@ namespace BECore {
         return key;
     }
 
-    EditKey EditKey::OfChildRemoved(uint64_t parent, PoolString name) {
+    EditKey EditKey::OfChildRemoved(uint64_t parent, PoolString name, uint32_t ordinal) {
         EditKey key;
         key.kind = EditKeyKind::ChildRemoved;
         key.node = parent;
         key.name = name;
+        key.componentOrdinal = ordinal;
         return key;
     }
 
@@ -98,8 +99,12 @@ namespace BECore {
 
     namespace {
 
+        bool IsRemovalRecord(const EditKey& key) {
+            return key.kind == EditKeyKind::ComponentRemoved || key.kind == EditKeyKind::ChildRemoved;
+        }
+
         bool IsRemovalOfSame(const EditKey& key, const EditKey& record) {
-            return key.kind == EditKeyKind::ComponentRemoved && key.node == record.node && key.name == record.name && key.componentType == record.componentType;
+            return key.kind == record.kind && key.node == record.node && key.name == record.name && key.componentType == record.componentType;
         }
 
     }  // namespace
@@ -109,7 +114,7 @@ namespace BECore {
     }
 
     Optional<EditKey> EditJournal::ForgetRecord(const EditKey& key) {
-        if (key.kind != EditKeyKind::ComponentRemoved) {
+        if (!IsRemovalRecord(key)) {
             return Forget(key) ? Optional<EditKey>(key) : Optional<EditKey>();
         }
         if (key.componentOrdinal >= CountRemovals(key)) {
@@ -127,11 +132,18 @@ namespace BECore {
     }
 
     uint32_t EditJournal::RemovalOrdinal(uint64_t node, StringView type, PoolString identity, const Vector<EditKey>& pending) const {
-        EditKey key = EditKey::OfComponentRemoved(node, type, identity, 0);
-        while (Has(key) || eastl::find(pending.begin(), pending.end(), key) != pending.end()) {
-            ++key.componentOrdinal;
+        return FirstFree(EditKey::OfComponentRemoved(node, type, identity, 0), pending).componentOrdinal;
+    }
+
+    EditKey EditJournal::NextChildRemoval(uint64_t parent, PoolString name) const {
+        return FirstFree(EditKey::OfChildRemoved(parent, name), {});
+    }
+
+    EditKey EditJournal::FirstFree(EditKey record, const Vector<EditKey>& pending) const {
+        while (Has(record) || eastl::find(pending.begin(), pending.end(), record) != pending.end()) {
+            ++record.componentOrdinal;
         }
-        return key.componentOrdinal;
+        return record;
     }
 
     bool EditJournalCommand::Absorb(IEditCommand& newer) {

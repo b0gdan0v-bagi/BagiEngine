@@ -21,12 +21,14 @@ namespace BECore {
      *   the edit: a later rename makes another element of it to a node file, so the keys of the old name are never asked for again.
      * - `Component`: a component added, removed or replaced on a node, by its class and its place among those of the class.
      * - `ComponentRemoved`: the removal of a component of a class that allows several (IComponent::AllowsSeveral()), by its identity (SeveralIdentityOf())
-     *   in `name`, so it names the one the node file holds whatever leaves or joins beside it. The records of one identity are interchangeable: the ordinal
-     *   only keeps them apart, and what counts is how many there are (EditJournal::CountRemovals()).
+     *   in `name`, so it names the one the node file holds whatever leaves or joins beside it.
      *   A change of the identity and a move are removals too: the node file then holds what the node no longer has at that place.
      * - `ElementList`: an element or a UI component of an element added or removed in a canvas component. By the component, not by element name: an element is
      *   renamed after it is added, and a key by name would miss it.
      * - `ChildAdded`: the node is the parent, `child` the runtime id of the new child. `ChildRemoved`: the node is the parent, `name` the name of what went.
+     *
+     * `ComponentRemoved` and `ChildRemoved` are removal records, one for each removal. Those of one identity or name on a node are interchangeable:
+     * `componentOrdinal` only keeps them apart, and what counts is how many there are (EditJournal::CountRemovals()).
      */
     struct EditKey {
         /// `SceneNode::GetRuntimeId()`; of the parent for a child kind
@@ -48,7 +50,7 @@ namespace BECore {
         [[nodiscard]] static EditKey OfComponent(uint64_t node, StringView type, uint32_t ordinal = 0);
         [[nodiscard]] static EditKey OfElementList(uint64_t node, StringView type, uint32_t ordinal);
         [[nodiscard]] static EditKey OfChildAdded(uint64_t parent, uint64_t child);
-        [[nodiscard]] static EditKey OfChildRemoved(uint64_t parent, PoolString name);
+        [[nodiscard]] static EditKey OfChildRemoved(uint64_t parent, PoolString name, uint32_t ordinal = 0);
         [[nodiscard]] static EditKey OfComponentRemoved(uint64_t node, StringView type, PoolString identity, uint32_t ordinal);
 
         [[nodiscard]] bool operator==(const EditKey& other) const;
@@ -87,13 +89,13 @@ namespace BECore {
             return erased;
         }
 
-        /// The removal records of the node, class and identity of @p record, whatever their ordinals: an undo and redo after a revert can leave a gap
+        /// The removal records of the kind, node, class and identity or name of @p record, whatever their ordinals: an undo and redo after a revert can leave a gap
         [[nodiscard]] uint32_t CountRemovals(const EditKey& record) const;
 
         /**
          * @brief Takes back one edit of @p key and answers the key that left
          *
-         * A removal record stands for the place `componentOrdinal` among the removals of its identity: while there are more records than that, one of them leaves,
+         * A removal record stands for the place `componentOrdinal` among the removals of its identity or name: while there are more records than that, one of them leaves,
          * the last, so that the places of the others stay. Any other key leaves as Forget() takes it.
          */
         Optional<EditKey> ForgetRecord(const EditKey& key);
@@ -114,6 +116,9 @@ namespace BECore {
         /// to be added: two of one identity that leave in one step are two records
         [[nodiscard]] uint32_t RemovalOrdinal(uint64_t node, StringView type, PoolString identity, const Vector<EditKey>& pending) const;
 
+        /// The record of the next removal of a child of @p name from @p parent, past those held here
+        [[nodiscard]] EditKey NextChildRemoval(uint64_t parent, PoolString name) const;
+
         /// Moves whenever the set changes, for a reader that keeps what it made of Has()
         [[nodiscard]] uint64_t GetVersion() const {
             return _version;
@@ -124,6 +129,9 @@ namespace BECore {
         }
 
     private:
+        /// @p record with the first ordinal that neither this nor @p pending holds
+        [[nodiscard]] EditKey FirstFree(EditKey record, const Vector<EditKey>& pending) const;
+
         HashSet<EditKey, EditKeyHash> _keys;
         uint64_t _version = 0;
     };
