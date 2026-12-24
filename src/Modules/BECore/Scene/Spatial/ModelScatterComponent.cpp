@@ -68,7 +68,7 @@ namespace BECore {
     }
 
     ModelScatterComponent::Inputs ModelScatterComponent::MakeInputs() const {
-        return {_models, _places, _area, _spacing, _densityMap, _seed, _minScale, _maxScale, _maxTurn, _groupSize};
+        return {_models, _places, _area, _spacing, _densityMap, _seed, _minScale, _maxScale, _maxTurn, _groupSize, _bend, _translucency};
     }
 
     void ModelScatterComponent::ReportProblems(const SceneNode& /*node*/, ComponentProblems& problems) const {

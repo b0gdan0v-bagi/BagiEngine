@@ -27,6 +27,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 - **A seed gives one field.** Each number is a function of (seed, candidate index): the same fields give the same bits on every platform, and an edit of the map moves no copy that stays.
 - **Placed once** (`ScatterSets`): an instance buffer per primitive of a model, at level 0 in the rest pose, drawn and culled by groups (`InstanceSet`); skinned primitives are left out. Placed again when a field it is placed from changes (`OnPropertyWritten()`; code calls `Rebuild()`), the node's world matrix changes, a model reloads or the renderer goes: a field is meant to stand still.
 - `density` and `shadowDistance` are read at every draw. A hidden one keeps its buffers.
+- **In the wind** (`bend`) what bends is the height above the model's **origin**, over all its parts: a plant stays one, and is modelled with its origin at the root. `translucency` goes to its two-sided and cut-out parts.
 - The copies take no point or spot light, are not picked and have no collision.
 
 ## The animator
@@ -98,7 +99,6 @@ What is hit is what the picture shows:
 - The target of a mesh or model is the first enabled one on its node or above, so one target serves a tile built of several meshes.
 - **Every shown mesh and model covers what is behind it,** with a target or without: a target holds a point only where the nearest one is its own.
 - One pick per event: `FindTargetAt()` keeps its answer under `UIInput::GetDispatchSerial()` for the other targets of the dispatch, and drops it when a mesh or model renderer, a camera or a target joins or leaves. What a callback only moves, or does to a shape, is seen from the next event.
-- A script clicks a node by name with `scene_click` (`SceneClickControl.h`; `.claude/rules/control-scene-api.md`).
 
 ## Materials
 
@@ -112,7 +112,7 @@ A `materialPath` draws with a material file (`Renderer/Material/CLAUDE.md`), so 
 
 Textures and material files are loaded at the attach and on `OnPropertyWritten()`; code that writes one calls `ReloadTextures()`, on a model renderer `ReloadModel()`.
 
-`content_validate` reports a size that draws nothing (`ReportProblems()`) and, as for every `drawer(sprite)` field, an unknown sprite. An `EnvironmentComponent` whose `.env` is missing or is not a file of the cook is an `Error` on `environment` that names the cook (a `.env` older than its source is not seen: the cook reports it), and so is an intensity, sky intensity or fog density that is negative or not a number.
+`content_validate` reports a size that draws nothing (`ReportProblems()`) and, as for every `drawer(sprite)` field, an unknown sprite. An `EnvironmentComponent` whose `.env` is missing or is not a file of the cook is an `Error` on `environment` that names the cook (a `.env` older than its source is not seen: the cook reports it).
 
 ## Moving a node
 
@@ -124,4 +124,3 @@ An app tweens a 3D node through its `TransformComponent` on `CoreManager::GetTwe
 - Models: one `ModelRenderData` per `ModelResource` and scene, so the nodes of one file upload it once and are one instanced draw per primitive, in as many poses; scattered copies share it. It is made by the first draw that shows the model, which also decodes its images: a large one is a hitch there. A refusal is kept and reported once.
 - A hidden renderer keeps its mesh or model; one no component has a use for goes after `WaitIdle()`. Everything goes the same way for another renderer, with the scene, on `ApplicationCleanUpEvent` and on a `RenderEvents::DeviceResetEvent` of the whole device; the next draw makes it again.
 - A renderer without 3D (the SDL renderers, as in headless runs) or a failing `Render()` is one `LOG_ERROR` per renderer and reason; the 2D draws go on. A log line is not seen by who drives the app, so `MakeUndrawn3DNote()` says it in the answers of `play` and of the two pictures.
-- A steady `Fill()` allocates nothing.

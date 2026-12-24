@@ -144,6 +144,19 @@ namespace BECore {
         Vector<MeshInstance> parts;
         data.AppendInstances(source, {nodes.data(), nodes.size()}, {palettes.data(), palettes.size()}, Mat4::Identity(), parts);
 
+        const ModelScatterComponent& component = *field.component;
+        const float bend = component._bend > 0.0f ? std::min(component._bend, 1.0f) : 0.0f;
+        // Of the whole model above its origin, so that the parts of a copy bend as one plant
+        float height = 0.0f;
+        for (const MeshInstance& part : parts) {
+            if (part.mesh->JointCount() != 0) {
+                continue;
+            }
+            if (const Optional<Aabb> bounds = WorldBounds(part)) {
+                height = std::max(height, bounds->max.y);
+            }
+        }
+
         Vector<InstanceData> instances;
         for (const MeshInstance& part : parts) {
             if (part.mesh->JointCount() != 0) {
@@ -157,7 +170,11 @@ namespace BECore {
             if (!bounds) {
                 continue;
             }
-            Primitive primitive{.mesh = part.mesh, .material = part.material};
+            Material material = part.material;
+            if (component._translucency > 0.0f && (material.doubleSided || material.alphaCutoff > 0.0f)) {
+                material.translucency = std::max(material.translucency, component._translucency);
+            }
+            Primitive primitive{.mesh = part.mesh, .material = material};
             instances.clear();
             for (const ScatterGroup& group : placed.groups) {
                 if (group.model != model) {
@@ -165,10 +182,22 @@ namespace BECore {
                 }
                 InstanceGroup made{.first = static_cast<uint32_t>(instances.size()), .count = group.count, .phase = group.phase};
                 for (uint32_t i = group.first; i < group.first + group.count; ++i) {
+                    const Mat4 plant = field.world * placed.instances[i].ToMatrix();
                     MeshInstance copy = part;
-                    copy.model = field.world * placed.instances[i].ToMatrix() * part.model;
-                    instances.push_back(InstanceBatches::MakeData(copy));
+                    copy.material = material;
+                    copy.model = plant * part.model;
+                    InstanceData data = InstanceBatches::MakeData(copy);
                     const Aabb box = TransformBounds(copy.model, *bounds);
+                    const float plantHeight = height * plant.TransformDirection({0.0f, 1.0f, 0.0f}).Length();
+                    if (bend > 0.0f && plantHeight > 0.0f) {
+                        const float perMetre = bend / plantHeight;
+                        const Vec3 root = plant.TransformPoint({});
+                        InstanceBatches::Bend(data, perMetre, root, placed.instances[i].phase);
+                        // By the box in the world, which a tilted node raises above the height of an upright plant
+                        const float above = std::max(0.0f, box.max.y - root.y);
+                        made.sway = std::max(made.sway, perMetre * above * above);
+                    }
+                    instances.push_back(data);
                     if (i == group.first) {
                         made.bounds = box;
                     } else {

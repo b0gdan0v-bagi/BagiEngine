@@ -10,6 +10,7 @@
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
+#include <Common/AsksForAFrame.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/RecordingGpuDevice.h>
@@ -36,20 +37,6 @@ namespace BECore::Tests {
   </components></node>
   <node name="Second"><components><component type="WindComponent" strength="0.5"/></components></node>
 </nodes></scene></scenes></SceneManager>)";
-
-        /// Whether what @p frame does in a frame makes the loop run another one after those it owes anyway
-        template <typename TFrame>
-        bool AsksForAFrame(FrameDemand& demand, TFrame&& frame) {
-            const FrameDemand::Clock::time_point now{std::chrono::hours(1)};
-            for (int i = 0; i <= FrameDemand::kSettleFrames; ++i) {
-                demand.BeginFrame(now);
-                demand.EndFrame();
-            }
-            demand.BeginFrame(now);
-            frame();
-            demand.EndFrame();
-            return demand.Plan(now, {}).kind != FramePlanKind::Sleep;
-        }
 
         class WindComponentTest : public ::testing::Test {
         protected:

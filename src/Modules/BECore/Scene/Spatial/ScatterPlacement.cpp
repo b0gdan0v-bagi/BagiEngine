@@ -11,7 +11,7 @@ namespace BECore {
 
     /// The independent numbers one candidate or place asks for. A new one goes at the end: the position is part of the hash, so the fields
     /// already authored stay where they are
-    CORE_ENUM(ScatterStream, uint8_t, JitterX, JitterZ, Keep, Scale, Turn, Model, Order, Phase)
+    CORE_ENUM(ScatterStream, uint8_t, JitterX, JitterZ, Keep, Scale, Turn, Model, Order, Phase, Sway)
 
     namespace {
 
@@ -115,7 +115,7 @@ namespace BECore {
                 // fmod is exact, so a turn of many times around is the same turn on every platform
                 const float degrees = std::fmod(turn, kDegreesPerTurn) + std::fmod(varied, kDegreesPerTurn);
                 const SinCos turned = MakeSinCos(degrees * kRadiansPerDegree);
-                placed.instance = {position, turned.sine, turned.cosine, scale * factor};
+                placed.instance = {position, turned.sine, turned.cosine, scale * factor, Unit(seed, index, ScatterStream::Sway)};
                 if (!IsFinite(position) || !std::isfinite(turn) || !std::isfinite(placed.instance.scale)) {
                     return Format("instance {} has a value that is not a finite number", index);
                 }

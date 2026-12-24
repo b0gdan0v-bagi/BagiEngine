@@ -75,6 +75,10 @@ namespace BECore {
         /// The share of the copies drawn, spread evenly: what a lower value draws stays where it is at a higher one
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _density = 1.0f;
         BE_REFLECT_FIELD float _shadowDistance = 30.0f;  ///< from the camera, past which a group casts no shadow; 0: none casts
+        /// How far the top of a copy leans in a wind of strength 1, as a share of its height above the model's origin; 0: the copies stand still
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _bend = 0.0f;
+        /// The least Material::translucency of the parts that are two-sided or cut out: the leaves
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _translucency = 0.0f;
 
     private:
         /// The fields the copies are placed from, as Rebuild() last saw them
@@ -89,6 +93,8 @@ namespace BECore {
             float maxScale = 0.0f;
             float maxTurn = 0.0f;
             float groupSize = 0.0f;
+            float bend = 0.0f;
+            float translucency = 0.0f;
 
             [[nodiscard]] bool operator==(const Inputs&) const = default;
         };

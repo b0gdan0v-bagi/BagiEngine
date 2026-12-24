@@ -61,6 +61,7 @@ namespace BECore {
         float sine = 0.0f;  ///< of the turn about +Y
         float cosine = 1.0f;
         float scale = 1.0f;
+        float phase = 0.0f;  ///< 0 to below 1: its own turn of the sway in the wind (InstanceBatches::Bend())
 
         /// The instance in the space of the node
         [[nodiscard]] Mat4 ToMatrix() const;
