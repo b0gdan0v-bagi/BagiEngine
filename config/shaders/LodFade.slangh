@@ -2,8 +2,9 @@
 
 static const float kLodFadeMargin = 0.1;
 
-// LodFadeConstants of Renderer3DConstants.h, field by field: the Draw block of a fading set
-struct LodFadeConstants {
+// LodFadeConstants of Renderer3DConstants.h, field by field: the Draw block of a fading set. WebGL finds the Draw slot by the name of the type
+// (GlslEsBlockSlot()), so this one is named as every Draw block is; a variant with FADE declares no other
+struct DrawConstants {
     float4 camera;   // xyz: the place of the camera the picture is seen from, in the shadow pass too
     float4 borders;  // x: the near border of a copy of size 1, y: its far one, z and w: where the fade to the draw distance starts and ends; 0: none
 };
@@ -14,7 +15,7 @@ float LodFadeRamp(float dist, float start, float end) {
 
 // x: the share of the copy's pixels switched in past the near border, y: the share gone past the far one or the draw distance. Of a copy whose
 // root is `root` and whose size is `size`, above 0
-float2 LodFadeShares(LodFadeConstants fade, float3 root, float size) {
+float2 LodFadeShares(DrawConstants fade, float3 root, float size) {
     const float dist = length(root - fade.camera.xyz);
     float2 shares = float2(1.0, 0.0);
     if (fade.borders.x > 0.0) {
