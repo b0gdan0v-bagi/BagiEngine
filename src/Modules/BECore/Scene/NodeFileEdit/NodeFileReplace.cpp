@@ -50,6 +50,7 @@ namespace BECore {
             return std::unexpected(eastl::move(why));
         };
 
+        // Keeps the node alive past RemoveNode: the refusal below still names it
         const IntrusivePtr<SceneNode> old(&node);
         SceneNode* const parent = node.GetParent();
         const size_t index = IndexAmongSiblings(node);

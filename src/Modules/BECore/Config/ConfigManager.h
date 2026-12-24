@@ -1,7 +1,6 @@
 #pragma once
 
 #include <BECore/Config/XmlDocument.h>
-#include <BECore/Cook/ContentRoot.h>
 #include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
@@ -19,6 +18,8 @@
 
 namespace BECore {
 
+    class ContentRootRegistry;
+    struct ContentRoot;
     struct ContentRootDocument;
 
     /// The bare command-line flag that makes the findings of a config load errors (ConfigManager::GetDiagnostics) and its layout strict (IsStrictLayout)
@@ -81,7 +82,10 @@ namespace BECore {
          * a release pay nothing; the Config Editor does. Not watched: StartWatching() stays on the `config` mount, and a document edited
          * on disk is read again with ReloadConfig().
          */
-        void LoadContentRoots(const ContentRootRegistry& roots = ContentRootRegistry::GetInstance());
+        void LoadContentRoots(const ContentRootRegistry& roots);
+
+        /// LoadContentRoots of the registry of the process (ContentRootRegistry::GetInstance)
+        void LoadContentRoots();
 
         /// The root of a loaded XML config by name (file stem), or an invalid node when the name is unknown or the config is a `.bin`
         XmlNode GetConfig(PoolString name) const;

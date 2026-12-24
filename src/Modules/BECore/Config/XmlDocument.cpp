@@ -157,16 +157,6 @@ namespace BECore {
     }
 
     bool XmlDocument::SaveToFile(const Path& filepath) const {
-        // The rename that ends an atomic write would put a plain file in the place of a link, so the file the link names is the target
-        Path target = filepath;
-        if (IsSymbolicLink(filepath)) {
-            auto linked = CanonicalPath(filepath);
-            if (!linked) {
-                return false;
-            }
-            target = Path(eastl::move(*linked));
-        }
-
         // The text stays on the heap, as it outlives the scratch scope. It is reserved like the file that is there: a hand-laid file is about as
         // long as its canonical text, so a save grows it rarely
         String text;
@@ -175,7 +165,7 @@ namespace BECore {
         // documents and its canonical texts on the heap (pugixml's allocator, and Strings the comparison with the DOM needs)
         {
             ScratchScope scratch;
-            const auto read = ReadFileBytesScratch(target, scratch.GetArena(), kMaxScratchSaveBytes, ReaderLimits::kMaxXmlDocumentBytes);
+            const auto read = ReadFileBytesScratch(filepath, scratch.GetArena(), kMaxScratchSaveBytes, ReaderLimits::kMaxXmlDocumentBytes);
             const Span<const uint8_t> bytes = read ? read->Bytes() : Span<const uint8_t>{};
             const StringView onDisk(reinterpret_cast<const char*>(bytes.data()), bytes.size());
             text = SerializeCanonical(_doc, _hasByteOrderMark, onDisk.size());
@@ -192,7 +182,7 @@ namespace BECore {
             }
         }
 
-        return WriteFileAtomically(target, StringView(text)).has_value();
+        return WriteFileAtomicallyThroughLink(filepath, StringView(text)).has_value();
     }
 
     XmlNode XmlDocument::GetRoot() const {

@@ -8,6 +8,7 @@ The engine's own file layer over SDL3 (`SDL_IOStream`, `SDL_GetPathInfo`, `SDL_R
 |-----|------|
 | `File::Open(path, FileMode)` | one open file, move-only, closed by the destructor; `Read`, `Write`, `Flush`, `Sync`, `Size`, `Close` |
 | `GetFileInfo(path)` | `Optional<FileInfo>` (kind, size, mtime); nullopt for a missing or unreadable path; allocates nothing on POSIX |
+| `IsDirectory(path)` | whether `GetFileInfo` finds a folder there |
 | `CreateDirectories`, `RemoveFile`, `RenameFile` | folder tree, one file, a rename that replaces a file |
 | `WalkDirectory(folder, WalkMode, visit)` | the entries of a folder or of a tree through a `FunctionRef<bool(relativePath, FileKind)>`; false from `visit` stops, as a success |
 | `IsSymbolicLink(path)` (and on Windows `WideToUtf8(text, length)`) | whether the path is itself a link (`lstat`; a reparse point on Windows), which `GetFileInfo` and the walk cannot tell: they report a link with its target's kind; UTF-16 names of the Windows APIs as UTF-8 |
@@ -17,6 +18,7 @@ The engine's own file layer over SDL3 (`SDL_IOStream`, `SDL_GetPathInfo`, `SDL_R
 | `ReadFileBytes`, `ReadTextFile` | a whole file in one allocation, refused above `maxBytes` (default `kDefaultMaxFileBytes`) before anything is allocated |
 | `ReadFileBytesScratch(path, arena, maxScratchBytes)` | `ReadFileBytes` into the caller's `LinearArena` (a `ScratchScope`) when the file is at most `maxScratchBytes`, else into a heap block the `ScratchFileBytes` owns; `Bytes()` is the span either way |
 | `WriteFileAtomically` | folder made, `<path>.tmp` written, synced (not with `WriteDurability::Flushed`), closed, renamed over the target |
+| `WriteFileAtomicallyThroughLink(path, text)` | the same for a file a person may reach through a symbolic link: the link stays, the file it names is replaced, a link that leads nowhere is refused |
 | `WritePrivateFile` | a secret (a token): the file is made with mode 0600 and renamed over the target; on Windows it takes the rights of its folder |
 | `IsPrivateFile` | whether group and others have no right by the file's mode, asked before a kept secret is used again; on Windows true for a file that is there |
 | `FileSyncCount()` | the calls of `File::Sync` in the process, failed ones included |

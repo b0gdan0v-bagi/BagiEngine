@@ -209,8 +209,12 @@ namespace BECore {
         Begin({true, *name});
     }
 
+    NodeFileLoader ScenesPanelModel::MakeNodeFileLoader() const {
+        return _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+    }
+
     std::expected<PoolString, String> ScenesPanelModel::CheckTemplate() {
-        const NodeFileLoader loader = _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+        const NodeFileLoader loader = MakeNodeFileLoader();
         const std::expected<PoolString, String> ref = ValidateSceneTemplate(loader, StringView(_view.templateRef.data(), _view.templateRef.size()));
         if (!ref) {
             _view.templateError = ref.error();
@@ -289,7 +293,7 @@ namespace BECore {
         String why;
         if (!templateRef->Empty()) {
             const PoolString path = PoolString::Intern(Format("{}/{}{}", MountPoints::config.ToPoolString().ToStringView(), templateRef->ToStringView(), kNodeFileExtension));
-            const NodeFileLoader loader = _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+            const NodeFileLoader loader = MakeNodeFileLoader();
             const std::expected<SceneNode*, String> placed = AddSceneNodeOfAsset(*made, SceneAssetDrop{AssetKind::Node, path, Vec2{}, Vec2{}, true}, loader);
             if (!placed) {
                 why = Format("The template '{}' could not be placed, so the scene '{}' was not made: {}", templateRef->ToStringView(), name.ToStringView(), placed.error());

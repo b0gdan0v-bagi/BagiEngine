@@ -38,11 +38,6 @@ namespace BECore {
             return left.size() == right.size() && eastl::equal(left.begin(), left.end(), right.begin(), [](const AssetUseRow& a, const AssetUseRow& b) { return a.text == b.text; });
         }
 
-        bool IsFolderOnDisk(const Path& path) {
-            const Optional<FileInfo> info = GetFileInfo(path.View());
-            return info && info->kind == FileKind::Directory;
-        }
-
     }  // namespace
 
     void AssetBrowserPanelModel::Initialize() {
@@ -186,7 +181,7 @@ namespace BECore {
             return;
         }
         // A folder that was renamed or moved may be reported as itself and not file by file
-        if (!_catalog.HasFolder(virtualPath) && !IsFolderOnDisk(Files().ResolvePath(virtualPath))) {
+        if (!_catalog.HasFolder(virtualPath) && !IsDirectory(Files().ResolvePath(virtualPath))) {
             return;
         }
         _catalogStale = true;
