@@ -8,13 +8,13 @@
 - Right-handed, **Y up**, in world units, not pixels. 2D reads the same transform with y down, so make a node one or the other: no 3D node under a 2D parent, no `RectComponent` on it. 2D and UI are drawn over all the 3D.
 - A headless run draws no 3D: `status` says `draws3D: false` and the pictures come with a `note`. Check values and `scene_click` then, not the picture.
 - Without a shown `Camera3DComponent` nothing 3D is drawn. It looks along its node's -Z with +Y up, so an unturned camera at `z` 10 sees the origin. `fovYDegrees` is the vertical angle.
-- `rotation` is a quaternion (`rotation.x`, `.y`, `.z`, `.w`). A turn by an angle `a` about one axis is `math.sin(a/2)` in that member and `math.cos(a/2)` in `w`. A camera looking 30 degrees down at the origin: `y` 5, `z` 8.66, `rotation.x` -0.259, `rotation.w` 0.966.
+- `scene_set` and `scene_put` take `rotation` in degrees: "x,y,z", the inspector's angles (positive x tips the view up, positive y turns it left, z rolls), or a number about Z. A camera looking 30 degrees down at the origin: `y` 5, `z` 8.66, `rotation` "-30,0,0". `scene_get` shows the quaternion.
 - To turn about a point, make an empty node there (the pivot), put the camera below it and turn the pivot.
 
 ## 3D light and shadow
 <!-- keywords: light, shadow, sun, lamp, point light, spot light, ambient -->
 
-- `DirectionalLightComponent` is the sun: its light travels along its node's -Z, so turn the node down (`rotation.x` -0.423, `rotation.w` 0.906 is 50 degrees). `color`, `intensity`; `ambientColor` and `ambientIntensity` light the sides it does not reach.
+- `DirectionalLightComponent` is the sun: its light travels along its node's -Z, so turn the node down (`rotation` "-50,0,0"). `color`, `intensity`; `ambientColor` and `ambientIntensity` light the sides it does not reach.
 - Shadows are off until `castShadow` is true. They cover `shadowRadius` world units around the sun's node, so put that node in the middle of what you show.
 - `PointLightComponent` shines all round from its node: `color`, `intensity`, `range` (world units). `SpotLightComponent` is a cone along the node's -Z (`innerAngle`, `outerAngle` in degrees).
 
@@ -38,10 +38,10 @@
 ## Turn a 3D camera from a script
 <!-- keywords: turn camera, orbit, rotate, script, luau, quaternion -->
 
-Attach this to the pivot node (the camera is below it). `rotation` is written as a whole table:
+Attach this to the pivot node (the camera is below it). `bagi.turn` makes the `rotation`; `vector.create(x, y, z)` written to it takes the three angles:
 
 ```lua
-local Orbit = { speed = 0.5, angle = 0 }   -- radians a second, about Y
+local Orbit = { speed = 30, angle = 0 }   -- degrees a second, about Y
 
 function Orbit:start()
     self.place = self:component("TransformComponent")
@@ -49,8 +49,7 @@ end
 
 function Orbit:update(dt)
     self.angle += self.speed * dt
-    local half = self.angle / 2
-    self.place.rotation = { x = 0, y = math.sin(half), z = 0, w = math.cos(half) }
+    self.place.rotation = bagi.turn.about(vector.create(0, 1, 0), self.angle)
 end
 
 return Orbit

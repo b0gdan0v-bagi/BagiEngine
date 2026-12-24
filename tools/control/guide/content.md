@@ -26,6 +26,11 @@
 - A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number) and each node's `id`: a child entry without one is a new node, and what a given `children` or `components` list leaves out is removed, a node with all below it (the answer names it in `removed` and `removedComponents`). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.
 - History: undo(), redo(), history().
 
+## Turn a node
+<!-- keywords: turn a node, rotate, rotation, angle, degrees, 2d -->
+
+`rotation` of the `TransformComponent` turns a node about its pivot: `scene_set` it to 45 (degrees, clockwise on a 2D screen); a script writes `place.rotation = 45`.
+
 ## UI screens and elements
 <!-- keywords: ui, screen, canvas, UICanvasComponent, element, text, image, button -->
 
@@ -71,6 +76,7 @@ With scene_set the members of an element are `elements[0].anchor`, `elements[0].
 - A body is `TransformComponent` (the position), `RigidBodyComponent` (`bodyType`: `Static`, `Kinematic` or `Dynamic`) and a collider. `BoxColliderComponent` takes the size of the node's `RectComponent` unless its `size` is set; list_types(base="ColliderComponent") lists the others.
 - A 2D body is seen only with something that draws it, such as `QuadRendererComponent` (`color`); a ball is its `shape` set to `Ellipse`, a circle in a square box.
 - Units by default: a 2D world has +Y down, `gravity` (0, 9.81) and `unitsPerMeter` 100 (scene units to a metre); a 3D world has +Y up, `gravity` (0, -9.81) and `unitsPerMeter` 1. `gravity` is in metres per second squared; sizes and velocities are in scene units.
+- While the scene plays, `scene_get` of a `RigidBodyComponent` answers what its body has reached in `live`. A script pushes a body with its `AddForce`, `AddImpulse` and `AddTorque`.
 
 ## Physics hits and moving a body
 <!-- keywords: hitAction, collision sound, playAction, move a body, velocity, teleport, stop a body -->

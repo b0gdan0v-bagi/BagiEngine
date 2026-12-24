@@ -180,6 +180,41 @@ An app with no file of its own has the engine's: `MoveX` and `MoveY` (arrows, A/
 
 A row has one source: `key` (SDL scancode name, a place on the keyboard), `mouse` (`left`, `right`, `middle`), `button` (SDL gamepad button name) or `gamepadAxis` (for an action with a `threshold`, whose sign is the direction). A click that a button on the screen takes fires no `mouse` binding. A bad row is skipped with an error in the log.
 
+## Roll a ball
+<!-- keywords: roll a ball, AddForce, AddImpulse, jump, push, velocity, physics script -->
+
+`MoveX` rolls it, `Jump` jumps, in a 2D world (guide topic `content`, "Physics"). The ball: `TransformComponent`, `RectComponent` 40 by 40, `RigidBodyComponent`, `SphereColliderComponent`, something that draws it, this script. The floor: a `Static` body with a `BoxColliderComponent`.
+
+```lua
+local Ball = { push = 60, jump = 60, maxSpeed = 400 }
+
+function Ball:start()
+    self.body = self:component("RigidBodyComponent")
+    self:on("ActionEvent", self.onAction)
+end
+
+function Ball:fixedUpdate(dt)
+    local side = input:axis("MoveX")
+    if side * self.body:GetLinearVelocity().x < self.maxSpeed then
+        self.body:AddForce(vector.create(side * self.push, 0, 0))
+    end
+end
+
+function Ball:onAction(event)
+    -- on the ground the vertical speed is small (at the top of a jump too); y grows downwards, so up is negative
+    if event.action == "Jump" and math.abs(self.body:GetLinearVelocity().y) < 50 then
+        self.body:AddImpulse(vector.create(0, -self.jump, 0))
+    end
+end
+
+return Ball
+```
+
+- `AddForce` lasts one step, so push in `fixedUpdate`; `AddImpulse` changes the velocity once, at the next step.
+- An impulse is mass times velocity: this ball weighs about 0.13, so 60 lifts it off at about 480 units a second.
+- `GetLinearVelocity()` is what the body has now, a push included after the next step; the field `linearVelocity` is what was written last.
+- In 3D the same calls take `z` too, and y grows upwards.
+
 ## Sound, themes, Back
 <!-- keywords: bagi.audio, bagi.theme, BackEvent, back button, mute, sound volume, switch theme -->
 
@@ -316,7 +351,7 @@ return Best
 - Numbers, booleans and texts are Luau's own; an enum is its name as a string.
 - `Vec2`, `Vec3`, `IVec2` are a `vector` (`vector.create(x, y, z)`; `z` 0 for the two-component ones).
 - `Vec4`, `Quat`, `Rect`, `Color` are a table with every field by name, such as `{ r = 255, g = 0, b = 0, a = 255 }`.
-- A `Quat` field (a `rotation`) is also written in degrees: a number turns about Z (clockwise on a 2D screen), a `vector` holds the angles x, y, z. Read, it is the table. `bagi.turn.of(numberOrVector)` and `bagi.turn.about(axis, degrees)` make such a table, `bagi.turn.mul(a, b)` turns `b`, then `a`.
+- A `Quat` field (a `rotation`) is also written in degrees. A 2D turn is `place.rotation = 45`, clockwise on the screen; a `vector` holds the angles x, y, z. Read, it is the table. `bagi.turn.of(numberOrVector)` and `bagi.turn.about(axis, degrees)` make such a table, `bagi.turn.mul(a, b)` turns `b`, then `a`.
 - `Vec2d`, `Vec3d`, `Vec4d`, `Quatd` are such a table too, in double precision. A `vector` holds floats and is refused for them.
 - A math value you read is a copy: assign the whole value back to change it.
 - A colour of the UI (`color`, `textColor` and the others of an element or a component), read by its path, is `{ r, g, b, a }` in the current theme, plus `token = "accent"` when it names one. Write it a text, `"#RRGGBB"`, `"#RRGGBBAA"`, `"r,g,b,a"` or `"@accent"`, or such a table: with `token` it is the token, else the four channels.
