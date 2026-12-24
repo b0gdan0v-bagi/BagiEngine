@@ -109,6 +109,7 @@
     <item component="ModelScatterComponent" field="shadowDistance" text="Groups farther than this from the camera cast no shadow; 0: the copies cast none." />
     <item component="ModelScatterComponent" field="spacing" text="One candidate is placed in every square of this side, at a random point of it: smaller means denser." />
     <item component="ModelScatterComponent" field="translucency" text="The share of the sun that passes through the parts that are two-sided or cut out, from 0 to 1: leaves lit from behind. A material with more keeps its own." />
+    <item component="OriginShiftComponent" field="shiftDistance" text="How far from zero, horizontally and in world units, this node (a camera or a player) may get before the scene origin moves under it and every scene position is shifted back; 0 is off." />
     <item component="ParticleEmitter3DComponent" field="lit" text="The scene's light (the sky or the ambient, the sun, the local lights) falls on the particles; off, they show the effect's colour. The fog covers them either way." />
     <item component="ParticleEmitterBaseComponent" field="burstAction" text="An action of this name fires a burst of the effect's burst count at the centre of the node; empty means none." />
     <item component="ParticleEmitterBaseComponent" field="effect" text="The particle effect as data: how many particles, where they are born, how they move and look. A 3D emitter reads its lengths in world units." />

@@ -2,6 +2,8 @@
 
 #include <BECore/Config/XmlNode.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec3d.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
@@ -25,6 +27,7 @@ namespace BECore {
     class SceneManager;
     class SceneDrawSystem;
     class IComponent;
+    class OriginShiftComponent;
     class TransformComponent;
 
     class Scene : public RefCounted {
@@ -64,8 +67,28 @@ namespace BECore {
          *
          * Reads the frame from CoreManager::GetTime(), so call it once per frame, after Time advanced. First it sends
          * SceneEvents::SceneViewChangedEvent when the active view changed since the last send (decided in Draw(), announced here).
+         * Then, while the scene is active, the origin moves when an OriginShiftComponent asks (`Scene/Origin/CLAUDE.md`).
          */
         void Update();
+
+        /// The place where the scene positions are counted from; zero until an origin shift. Not saved
+        [[nodiscard]] const Vec3d& GetOrigin() const {
+            return _origin;
+        }
+
+        /// The scene position of @p place, rounded to float: exact enough near the origin only
+        [[nodiscard]] Vec3 ToScene(const Vec3d& place) const {
+            return (place - _origin).ToFloat();
+        }
+
+        /// The place of the scene position @p position: what an origin shift does not move
+        [[nodiscard]] Vec3d ToPlace(const Vec3& position) const {
+            return Vec3d(position) + _origin;
+        }
+
+        /// Called by OriginShiftComponent only, as it joins and leaves the tree of the scene
+        void AddOriginFocus(const OriginShiftComponent& component, PassKey<OriginShiftComponent>);
+        void RemoveOriginFocus(const OriginShiftComponent& component, PassKey<OriginShiftComponent>);
 
         /**
          * @brief Draw every component in draw order: by SceneNode::GetLayer(), then scene order (depth-first, a parent before its children).
@@ -414,6 +437,11 @@ namespace BECore {
         /// The removals of RemoveNodeLater(); nothing inside a nested Update(), whose caller may be walking the tree or a list
         void FlushRemovals();
 
+        /// Moves the origin when the node of the first enabled focus is further from zero than it asks
+        void ShiftOriginWhenFar();
+        /// Takes @p offset off every scene position: the transforms, the components, the systems, then the event
+        void ShiftOrigin(const Vec3& offset);
+
         /**
          * @brief Makes @p node, which has no parent yet, the child of @p parent at @p index (clamped): its references are checked, then its components
          * are attached, and only then is it among the children. Its ids are found from the first of those steps
@@ -442,6 +470,8 @@ namespace BECore {
         ViewTransform _cameraTransform;  // the camera alone, set by Draw()
         Vec2 _drawOutputSize;
         int32_t _activeViewIndex = -1;  // index in _viewVariants, -1 the default view; set by Draw()
+        Vec3d _origin;
+        Vector<const OriginShiftComponent*> _originFocuses;  // in the order they were attached
         uint32_t _viewVersion = 0;
         uint32_t _announcedViewVersion = 0;  // the version Update() last sent SceneViewChangedEvent for
         Optional<int32_t> _viewOverride;     // a tool's forced view, see SetViewOverride(); never saved

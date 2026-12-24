@@ -1,0 +1,34 @@
+# Origin shift
+
+Far from zero 32-bit positions jitter, so a scene can move its origin with a camera or a player. Positions stay floats; only the accumulated origin (`Vec3d`) and what an app converts are doubles.
+
+## Two kinds of position
+
+- A **scene position** is what `TransformComponent`, `GetWorldMatrix()`, queries, events and the control API say. "World" in the code means this space.
+- A **place** (`Vec3d`) is counted from the zero the scene started with, and a shift never moves it: `Scene::ToPlace()` / `ToScene()`, `Scene::GetOrigin()`. An app keeps places in whatever outlives a run (its saves, `bagi.store`).
+
+## Asking for it
+
+An `OriginShiftComponent` on the node to follow, `shiftDistance` in world units (0 is off); the first enabled one of the scene wins, and without one nothing ever moves. A script converts through it (`GetOrigin`, `ToScene`, `ToPlace`).
+
+## When and in which order
+
+At the start of `Scene::Update()` of the active scene, before the fixed steps, once the focus is further than `shiftDistance` from zero over the ground. The offset has no Y (large worlds are wide, so height fog, water levels and particle gravity keep their numbers) and is a multiple of a power of two, so positions near the focus lose it exactly and a pattern of the world position whose period divides it (a custom shader's) keeps its phase.
+
+1. `SceneSystem::BeforeOriginShift()`: nothing has moved, for a system that compares what it last took from a node.
+2. Every transform with no transform above it is moved; the nodes below follow with their local numbers. Disabled and hidden nodes too.
+3. `IComponent::OnOriginShift()` of every component: only what it keeps in scene positions itself.
+4. `SceneSystem::OnOriginShift()` of every system, **the one place a system registers**. Each overrides it, empty if it keeps no positions; the base logs an error, so a system nobody taught is not silently off.
+5. The global `SceneOriginShiftedEvent` (`offset`), which a script hears by name.
+
+The hooks of 1, 3 and 4 do not edit the tree.
+
+## What is not moved
+
+- A node laid out on the screen (a 2D box or a 2D camera, `IComponent::KeepsPlaceOnOriginShift()`) with nothing spatial on it or below it. A focus on such a node shifts nothing.
+- A 2D physics world does not follow: it logs an error, and its bodies pull their nodes back.
+
+## Traps
+
+- A tween or an animation clip that writes the position of a node with no transform above writes scene positions from before the shift: put an animated node under a parent, or start it again on the event.
+- A node file spawned at run time takes scene positions: convert a place with `ToScene`.

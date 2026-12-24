@@ -35,6 +35,10 @@ namespace BECore {
         Drop();
     }
 
+    void PhysicsWorld2D::OnOriginShift(const OriginShift& /*shift*/) {
+        LOG_ERROR("A 2D physics world does not follow an origin shift: its bodies pull their nodes back to where they were");
+    }
+
     void PhysicsWorld2D::DrawOverlay(IRenderer& renderer) {
         const PhysicsDebugDrawOptions& options = PhysicsDebugDraw::GetInstance().GetOptions();
         // The 3D world draws its own scenes: the preview of this one would outline them flat

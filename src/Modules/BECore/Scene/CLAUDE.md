@@ -83,6 +83,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 A `TransformComponent` holds a position, a rotation (`Quat`) and a scale against the nearest ancestor node that has one. In a file position and scale are flat attributes, the rotation is the child `<rotation x y z w/>`. Accessors are local; scene values: `NodeBox.h`, `GetWorldPlacement()`. Origin, pivot, caching and invalidation: `TransformComponent.h`; a write of the fields by reflection needs `OnPropertyWritten()`.
 
+- **Far from zero** a scene can move its origin (`Origin/CLAUDE.md`).
 - **Seen in 2D** as the XY projection of the world matrix: an upright rect, a turn and mirror flags. An uneven scale above a turn shears, which only `GetWorld2D()` says. A scale of zero leaves no area: quad, sprite, text and node shapes show and hit nothing.
 
 ## Object model

@@ -16,6 +16,7 @@ namespace BECore {
     class IDeserializer;
     class ISerializer;
     class JsonWriter;
+    struct OriginShift;
     class RunStateNotes;
     class Scene;
     class SceneNode;
@@ -176,6 +177,22 @@ namespace BECore {
         [[nodiscard]] virtual bool IsSpatial() const {
             return false;
         }
+
+        /**
+         * @brief True when the node of the component is laid out on the screen, so its position is no place in the world: an origin shift leaves it,
+         * unless something on the node or below it IsSpatial()
+         */
+        [[nodiscard]] virtual bool KeepsPlaceOnOriginShift() const {
+            return false;
+        }
+
+        /**
+         * @brief The scene's origin moved: every scene position lost `shift.offset` (`Scene/Origin/CLAUDE.md`)
+         *
+         * The transforms moved already, so only what the component keeps in scene positions itself moves here. Called for every component of the
+         * tree, disabled ones too. The handler does not edit the tree.
+         */
+        virtual void OnOriginShift(const OriginShift& /*shift*/) {}
 
         /**
          * @brief The node and the scene of an attached component. Both assert where the matching TryGet is null.
