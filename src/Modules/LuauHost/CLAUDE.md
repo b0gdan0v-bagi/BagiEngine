@@ -99,7 +99,7 @@ function Door:start()
     self:on("ActionEvent", self.onAction)                                  -- a global event by its name
     self:on(self:find("Board", "BoardComponent"), "changed", self.onChange) -- an event member of an object
 end
-function Door:onAction(event) end                                          -- event.action, event.value
+function Door:onAction(event) end -- event.action, value, node: Events/CLAUDE.md "The node of an event"
 ```
 
 - The handler is `fn(self, event)`; `event` is a new table of the payload's reflected fields (`PushLuauTable`), a copy: writing it changes nothing.
