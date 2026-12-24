@@ -66,6 +66,8 @@ namespace BECore {
         void OnDetached() override;
         void OnPropertyWritten(StringView field) override;
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
+        /// `{angularVelocity, awake, linearVelocity}` while there is a body that is switched on
+        void WriteLiveMember(JsonWriter& writer) const override;
         bool WantsInspectorWrites() const override {
             return true;
         }
@@ -132,6 +134,10 @@ namespace BECore {
     private:
         template <typename Record, bool kIn3D>
         friend class PhysicsRecords;
+
+        /// Empty while there is no body or it is switched off
+        [[nodiscard]] Optional<Vec3> FindLiveLinearVelocity() const;
+        [[nodiscard]] Optional<Vec3> FindLiveAngularVelocity() const;
 
         /// Adds @p value to the @p part of the waiting pushes; @p what names it in the log
         void Push(Vec3 RigidBodyPushes::* part, const Vec3& value, StringView what);

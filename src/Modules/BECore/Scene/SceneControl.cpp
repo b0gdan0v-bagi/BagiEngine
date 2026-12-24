@@ -111,6 +111,7 @@ namespace BECore {
                     writer.Key("fields");
                     target->component->WriteJson(writer);
                     writer.Member("id", target->node.id);
+                    target->component->WriteLiveMember(writer);
                     writer.Member("node", StringView(target->node.path));
                     writer.EndObject();
                 });
@@ -211,7 +212,7 @@ namespace BECore {
                                               {{"node", "any", false, "The path (a string) or the id (an integer) of a node: only it and what is below it"},
                                                {"limit", "integer", false, Format("The most nodes to list, {} by default", SceneControlLimits::kDefaultTreeNodes)}},
                                               /*quiet=*/true});
-        service.DescribeMethod("scene_get", {"The fields of a component of a node, or one of them by its path",
+        service.DescribeMethod("scene_get", {"The fields of a component of a node, or one of them by its path; `live` beside all fields is what a physics body has reached",
                                              {node, component, index, {"path", "string", false, "The field, as in get_property; all fields without it"}},
                                              /*quiet=*/true});
         service.DescribeMethod("scene_set",

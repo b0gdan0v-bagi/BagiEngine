@@ -57,7 +57,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 |--------|--------|--------|
 | `scene_tree` | `{node?, limit?}` | `{nodes: [{components: [type], id, layer, name, path}], scene, truncated}` |
 | `scene_find` | `{name?, component?, field?, value?, limit?}` | as `scene_tree` |
-| `scene_get` | `{node, component, index?, path?}` | with `path`: `{component, id, node, path, value}`; without: `{component, fields, id, node}` |
+| `scene_get` | `{node, component, index?, path?}` | with `path`: `{component, id, node, path, value}`; without: `{component, fields, id, live?, node}` |
 | `scene_set` | `{node, component, index?, path, value}` | `{component, id, node, path, value}`: what the field holds after the write |
 | `scene_set_node` | `{node, layer}` | `{id, layer, node}` |
 | `scene_add_node` | `{name, parent?, index?}` | `{id, node}` |
@@ -88,6 +88,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 - `scene_find` lists the nodes of the whole active scene that meet **every** criterion given, with the entries, the order, `limit` and `truncated` of `scene_tree` (one listing, `SceneTreeListing`); generated nodes are searched too (a read), and a node with no match is no entry while its children are still looked at. `name` is a text the node's name contains (case-sensitive, compared as text, nothing interned); `component` is a type name the node holds (exact, as `scene_get` takes it); `field` with `value` (both, and `component`) is a property path of one component of that type whose value equals `value`: a number equals a number of any width (`3` finds a float `3.0`), a string a string, a bool a bool, with no coercion between kinds, and a component without that path does not match. No criterion, `field` without `value` or `component`, a member that is none of the five, or a `value` that is no scalar is `invalid_params` (the first points at `scene_tree`), a malformed `field` `invalid_path`.
 - `component` is a type name (`TransformComponent`); `index` picks among several of that type on one node, from 0.
 - `path` of `scene_get` and `scene_set` is a property path as in `get_property` (`color.r`, `viewWidth`; a transform's `rotation` is a quaternion, an object of `x y z w` written a leaf at a time) with its rules (`Reflection/CLAUDE.md`, "Reflection methods"); `fields` is every reflected field of the component as saved. The saved form may name a member flat that a path nests: a UI element saves its style as attributes (`width`), and the path goes through `style` (`elements[0].style.width.value`, `.unit`). To `scene_get` the flat name is `not_found`, whose message names the path; `scene_set` takes it ("Writing").
+- `live` is what a component has reached at run time where its fields do not say it (`IComponent::WriteLiveMember`). A `RigidBodyComponent` answers `{angularVelocity: {x, y, z}, awake, linearVelocity: {x, y, z}}` while its body exists and is switched on; a component with nothing to add has no member. A snapshot has none, since it goes back through `scene_put`.
 - An answer names the node both ways, `id` and the string `node`: the text of a request by path, the node's path now for a request by id.
 
 ## Writing (`scene_set`)

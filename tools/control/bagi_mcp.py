@@ -545,6 +545,8 @@ def scene_find(
 def scene_get(node: NodeRef, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
     """Reads a component of a node of the active scene: {node, id, component, path, value} with `path`, else {node, id, component, fields} with every saved field.
 
+    A RigidBodyComponent with a simulated body also answers `live` {angularVelocity, awake, linearVelocity}: what it has reached, while `fields` keeps what was written.
+
     node: a node path (a string: '/' between names, [n] for a later namesake) or a node id (a number), as scene_tree lists them; the answer has both, and
     `node` is the node's path now when you gave the id. component: a type name of the node's components
     ("TransformComponent"); index: which of several of that type, from 0. path: one field ("x", "color.r").

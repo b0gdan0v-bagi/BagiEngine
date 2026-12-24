@@ -13,6 +13,7 @@ namespace pugi {
 namespace BECore {
 
     class ComponentProblems;
+    class JsonWriter;
     class Scene;
     class SceneNode;
 
@@ -76,6 +77,14 @@ namespace BECore {
          * file system.
          */
         virtual void ReportProblems(const SceneNode& /*node*/, ComponentProblems& /*problems*/) const {}
+
+        /**
+         * @brief Writes into the open object of a `scene_get` answer the member `live`: what the component has reached at run time where its fields do
+         * not say it, or nothing
+         *
+         * The keys of the object are written in byte order. It is no part of a snapshot, which has to go back through `scene_put`.
+         */
+        virtual void WriteLiveMember(JsonWriter& /*writer*/) const {}
 
         /**
          * @brief Whether the serialized field @p field goes into a scene file; @p field is its serialized name. May depend on the component's state.

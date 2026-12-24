@@ -1,5 +1,6 @@
 #include "RigidBodyComponent.h"
 
+#include <BECore/Control/JsonWriter.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -79,6 +80,28 @@ namespace BECore {
         }
     }
 
+    void RigidBodyComponent::WriteLiveMember(JsonWriter& writer) const {
+        const Optional<Vec3> linear = FindLiveLinearVelocity();
+        const Optional<Vec3> angular = FindLiveAngularVelocity();
+        if (!linear || !angular) {
+            return;
+        }
+        const auto writeVector = [&writer](StringView key, const Vec3& value) {
+            writer.Key(key);
+            writer.BeginObject();
+            writer.Member("x", value.x);
+            writer.Member("y", value.y);
+            writer.Member("z", value.z);
+            writer.EndObject();
+        };
+        writer.Key("live");
+        writer.BeginObject();
+        writeVector("angularVelocity", *angular);
+        writer.Member("awake", IsAwake());
+        writeVector("linearVelocity", *linear);
+        writer.EndObject();
+    }
+
     void RigidBodyComponent::OnEnabledChanged() {
         if (_world != nullptr) {
             _world->ApplyEnabled(*this, {});
@@ -89,16 +112,17 @@ namespace BECore {
     }
 
     Vec3 RigidBodyComponent::GetLinearVelocity() const {
+        return FindLiveLinearVelocity().value_or(_linearVelocity);
+    }
+
+    Optional<Vec3> RigidBodyComponent::FindLiveLinearVelocity() const {
         if (_world3D != nullptr && _world3D->IsBuilt()) {
-            if (const Optional<Vec3> live = _world3D->FindLinearVelocity(*this, {})) {
-                return *live;
-            }
-        } else if (_world != nullptr) {
-            if (const Optional<Vec3> live = _world->FindLinearVelocity(*this, {})) {
-                return *live;
-            }
+            return _world3D->FindLinearVelocity(*this, {});
         }
-        return _linearVelocity;
+        if (_world != nullptr) {
+            return _world->FindLinearVelocity(*this, {});
+        }
+        return {};
     }
 
     void RigidBodyComponent::SetLinearVelocity(const Vec3& velocity) {
@@ -112,16 +136,17 @@ namespace BECore {
     }
 
     Vec3 RigidBodyComponent::GetAngularVelocity() const {
+        return FindLiveAngularVelocity().value_or(_angularVelocity);
+    }
+
+    Optional<Vec3> RigidBodyComponent::FindLiveAngularVelocity() const {
         if (_world3D != nullptr && _world3D->IsBuilt()) {
-            if (const Optional<Vec3> live = _world3D->FindAngularVelocity(*this, {})) {
-                return *live;
-            }
-        } else if (_world != nullptr) {
-            if (const Optional<Vec3> live = _world->FindAngularVelocity(*this, {})) {
-                return *live;
-            }
+            return _world3D->FindAngularVelocity(*this, {});
         }
-        return _angularVelocity;
+        if (_world != nullptr) {
+            return _world->FindAngularVelocity(*this, {});
+        }
+        return {};
     }
 
     void RigidBodyComponent::SetAngularVelocity(const Vec3& velocity) {
