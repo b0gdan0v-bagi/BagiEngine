@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/File/File.h>
 #include <BECore/Logger/LogHistory.h>
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -383,6 +384,18 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsPrivateFile(Format("{}/{}", folder.PathOf("journal"), names.front())));
     }
 #endif
+
+    TEST(McpJournalTest, AFailedCallIsNeitherAWarningNorAnErrorOfTheLog) {
+        const LogRecorder log;
+        McpJournal journal({});
+
+        journal.Record(CallOf("agent-1", "put", false, "no such node"));
+        LogEvent::Flush();
+
+        EXPECT_NE(log.Find(LogLevel::Info, {"put failed", "no such node"}), nullptr);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"no such node"}), 0u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"no such node"}), 0u);
+    }
 
     TEST(McpJournalTest, TheLoggerLinesAreOfTheCategoryAgent) {
         LogHistory history(4);

@@ -2,6 +2,7 @@
 
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Memory/FrameArena.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <Events/InputEvents.h>
 #include <Events/SceneEvents.h>
@@ -66,7 +67,11 @@ namespace BECore {
     }
 
     void AudioSourceComponent::OnAction(const InputEvents::ActionEvent& e) {
-        if (!_playAction.Empty() && e.action == _playAction) {
+        if (_playAction.Empty() || e.action != _playAction) {
+            return;
+        }
+        if (const uint64_t frame = FrameArena::GetFrameNumber(); frame != _actionFrame) {
+            _actionFrame = frame;
             Play();
         }
     }

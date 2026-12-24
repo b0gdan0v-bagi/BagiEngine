@@ -76,7 +76,7 @@ With scene_set the members of an element are `elements[0].anchor`, `elements[0].
 <!-- keywords: hitAction, collision sound, playAction, move a body, velocity, teleport, stop a body -->
 
 - A collider's `hitAction` names an action (`ActionEvent`) sent when its shape is hit at `hitActionMinSpeed` or faster; the world's `hitSpeedThreshold` is the floor under it. `enterAction` and `exitAction` are sent when a touch begins and ends.
-- A sound on a hit: an `AudioSourceComponent` with a `clip` and `playAction` set to the same name.
+- A sound on a hit: an `AudioSourceComponent` with a `clip` and `playAction` set to the same name. Every source of the scene with that `playAction` plays, and one source once a frame, however many shapes are hit in it.
 - A script moves a body by writing its transform: that teleports it and **keeps its velocity**. To stop it there, zero the velocities too:
 
 ```lua
