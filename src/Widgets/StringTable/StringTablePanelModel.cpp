@@ -124,7 +124,11 @@ namespace BECore {
         Subscribe<ConfigEvents::ConfigChangedEvent, &StringTablePanelModel::OnConfigChanged>(this);
         // The running table was loaded by the game, which may have set strings of its own since: nothing is put there
         Load(false);
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); },
+                                                           [this](StringView) {
+                                                               _slot.CommitPending();
+                                                               Save();
+                                                           });
         _slot.Register();
     }
 

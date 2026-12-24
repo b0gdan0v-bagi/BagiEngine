@@ -24,6 +24,14 @@ namespace BECore {
             static constexpr auto editor = "editor"_intern;
         };
 
+        /// Whether the write of one dirty row would drop the edits of the other
+        bool Overwrites(const EditorDocumentState& a, const EditorDocumentState& b) {
+            if (a.kind == EditorDocumentKind::NodeFile && b.kind == EditorDocumentKind::NodeFile) {
+                return false;
+            }
+            return a.id == b.id || (!a.path.empty() && a.path == b.path);
+        }
+
     }  // namespace
 
     PoolString EditorDocumentKindName(EditorDocumentKind kind) {
@@ -85,9 +93,9 @@ namespace BECore {
         }
     }
 
-    EditorDocumentsHandle EditorDocuments::Add(Source source) {
+    EditorDocumentsHandle EditorDocuments::Add(Source source, Saver saver) {
         const uint64_t token = _nextToken++;
-        _sources.push_back(Entry{token, std::move(source)});
+        _sources.push_back(Entry{token, std::move(source), std::move(saver)});
         return EditorDocumentsHandle(this, token);
     }
 
@@ -106,6 +114,32 @@ namespace BECore {
         }
         eastl::sort(all.begin(), all.end(), [](const EditorDocumentState& a, const EditorDocumentState& b) { return a.id < b.id; });
         return all;
+    }
+
+    void EditorDocuments::SaveAll() {
+        // Read before the first write, which changes what the sources report
+        Vector<Vector<EditorDocumentState>> rows(_sources.size());
+        for (size_t i = 0; i < _sources.size(); ++i) {
+            _sources[i].source(rows[i]);
+        }
+        const auto isHeldElsewhere = [&rows](size_t own, const EditorDocumentState& state) {
+            for (size_t i = 0; i < rows.size(); ++i) {
+                if (i != own && eastl::any_of(rows[i].begin(), rows[i].end(), [&state](const EditorDocumentState& other) { return other.dirty && Overwrites(state, other); })) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (size_t i = 0; i < _sources.size(); ++i) {
+            if (!_sources[i].saver) {
+                continue;
+            }
+            for (const EditorDocumentState& state : rows[i]) {
+                if (state.dirty && !isHeldElsewhere(i, state)) {
+                    _sources[i].saver(state.id);
+                }
+            }
+        }
     }
 
     void EditorDocuments::Remove(uint64_t token) {

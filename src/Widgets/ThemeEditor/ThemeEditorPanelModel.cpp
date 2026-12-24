@@ -56,7 +56,7 @@ namespace BECore {
         Subscribe<ConfigEvents::ConfigChangedEvent, &ThemeEditorPanelModel::OnConfigChanged>(this);
         // The running table was loaded by the game, which may have set colours of its own since: nothing is put there
         Load(Show::Nothing);
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView) { Save(); });
         _slot.Register();
     }
 

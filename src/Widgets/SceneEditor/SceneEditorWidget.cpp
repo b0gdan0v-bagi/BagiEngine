@@ -24,6 +24,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/ScenePick.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SceneEvents.h>
 #include <Generated/SceneEditorWidget.gen.hpp>
@@ -174,7 +175,7 @@ namespace BECore {
         _prefabOverrides = MakeUnique<PrefabOverridesInspector>(_nodeFileImages != nullptr ? *_nodeFileImages : CoreManager::GetNodeFileImages(),
                                                                 _contentDocuments != nullptr ? *_contentDocuments : CoreManager::GetContentDocuments(),
                                                                 _nodeFileSync != nullptr ? *_nodeFileSync : CoreManager::GetNodeFileSync());
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView id) { SaveDocument(id); });
         _hostHandle = SceneEditorHostRegistry::GetInstance().Register(*this);
         if (_control == nullptr) {
             _control = &CoreManager::GetControlService();
@@ -258,6 +259,14 @@ namespace BECore {
     void SceneEditorWidget::AppendDocuments(Vector<EditorDocumentState>& out) {
         if (Scene* const scene = FindActiveScene()) {
             AppendSceneDocuments(out, Configs(), *scene, History().IsDirty(), _uiFileSession);
+        }
+    }
+
+    void SceneEditorWidget::SaveDocument(StringView id) {
+        // A dirty scene is written for its own row alone, which EditorDocuments may hold back; that save takes the pending elements with it
+        if (DocumentIdName(EditorDocumentKind::Scene, id) || (!History().IsDirty() && _uiFileSession.PendingCount() > 0)) {
+            // False leaves the rows dirty, which is all the caller of SaveAll needs to know
+            static_cast<void>(SaveActiveScene());
         }
     }
 

@@ -67,25 +67,37 @@ namespace BECore {
     };
 
     /**
-     * @brief The documents the editor panels have open, for the control method `editor_state`. `CoreManager::GetEditorDocuments()`.
+     * @brief The documents the editor panels have open, for the control method `editor_state` and for a save of everything unsaved.
+     * `CoreManager::GetEditorDocuments()`.
      *
      * A panel adds a source that appends the state of its documents when asked: the data is the panel's own flags, not drawn state, so a closed panel
-     * keeps reporting. Main thread only.
+     * keeps reporting. Its saver writes one of them by id; a document that stays unsaved (no saver, a refusal, a failed write) stays dirty in the
+     * source, which is how a caller learns of it. Main thread only.
      */
     class EditorDocuments {
     public:
         /// Appends the documents of one panel to the vector
         using Source = MoveOnlyFunction<void(Vector<EditorDocumentState>&)>;
+        /// Writes the unsaved document @p id that the source of the same Add() reported
+        using Saver = MoveOnlyFunction<void(StringView id)>;
 
         EditorDocuments() = default;
         EditorDocuments(const EditorDocuments&) = delete;
         EditorDocuments& operator=(const EditorDocuments&) = delete;
 
-        /// Registers @p source until the handle ends. Sources must not add or remove sources while they run
-        [[nodiscard]] EditorDocumentsHandle Add(Source source);
+        /// Registers @p source until the handle ends. Sources and savers must not add or remove sources while they run
+        [[nodiscard]] EditorDocumentsHandle Add(Source source, Saver saver = {});
 
         /// The documents of every source sorted by `id`; of two with the same `id` the one of the earlier source stays
         [[nodiscard]] Vector<EditorDocumentState> Collect() const;
+
+        /**
+         * @brief Calls the saver of each source once for every dirty row the source reports, the rows read before the first write
+         *
+         * A document dirty in two sources, by its id or by the file (`path`) a save writes, is saved by neither: the write of one makes the other drop
+         * its edits. The exception is a `nodeFile` row held twice: each writer of a node file keeps the other's changes, so both save it.
+         */
+        void SaveAll();
 
     private:
         friend class EditorDocumentsHandle;
@@ -93,6 +105,7 @@ namespace BECore {
         struct Entry {
             uint64_t token = 0;
             Source source;
+            Saver saver;
         };
 
         void Remove(uint64_t token);

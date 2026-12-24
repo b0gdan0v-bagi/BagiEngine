@@ -309,6 +309,9 @@ namespace BECore {
          */
         bool SaveScene();
 
+        /// The saver of the source of `editor_state`: the scene, or the node files that wait for a clean one
+        void SaveDocument(StringView id);
+
         /// The primary node when the active scene is the one the selection belongs to and the node is alive in its tree, else null; null in remote mode. The models of the
         /// panel assets are updated before this widget, so its own Update has not yet dropped a node that died or a scene that was replaced
         [[nodiscard]] SceneNode* FindInspected() const;
