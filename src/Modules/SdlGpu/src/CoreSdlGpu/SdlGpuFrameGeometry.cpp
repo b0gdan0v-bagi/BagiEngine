@@ -1,6 +1,7 @@
 #include "SdlGpuFrameGeometry.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Memory/MemTag.h>
 #include <SDL3/SDL_gpu.h>
 
 namespace BECore {
@@ -94,6 +95,7 @@ namespace BECore {
             return _pass;
         }
         if (!_copies) {
+            BE_MEM_TAG(Driver);
             _copies = SDL_AcquireGPUCommandBuffer(_device);
         }
         _pass = _copies ? SDL_BeginGPUCopyPass(_copies) : nullptr;
@@ -115,7 +117,12 @@ namespace BECore {
         if (!_copies) {
             return;
         }
-        if (!SDL_SubmitGPUCommandBuffer(_copies)) {
+        bool submitted = false;
+        {
+            BE_MEM_TAG(Driver);
+            submitted = SDL_SubmitGPUCommandBuffer(_copies);
+        }
+        if (!submitted) {
             LOG_ERROR("SDL GPU: the frame geometry was not submitted: {}", SDL_GetError());
         }
         _copies = nullptr;
@@ -139,7 +146,10 @@ namespace BECore {
         const uint32_t offset = stream.used;
         const SDL_GPUTransferBufferLocation from{stream.source, offset};
         const SDL_GPUBufferRegion to{stream.buffer, offset, static_cast<uint32_t>(size)};
-        SDL_UploadToGPUBuffer(&pass, &from, &to, cycle);
+        {
+            BE_MEM_TAG(Driver);
+            SDL_UploadToGPUBuffer(&pass, &from, &to, cycle);
+        }
         stream.used += static_cast<uint32_t>(size);
         return offset;
     }

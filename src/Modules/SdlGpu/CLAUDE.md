@@ -61,11 +61,19 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 ## Life
 
 - `InitializeOffscreen(width, height, driver)` (`SdlGpuDriver`: `Metal`, `Vulkan`) tells `SdlGpuError::NoDriver`, a fact about the machine (the video system cannot start, or SDL offers no device of that driver), from `Failed`. A failed start leaves nothing behind.
-- The offscreen device is always in SDL's **debug mode**, a window's only without `NDEBUG`.
+- The offscreen device is in SDL's **debug mode** unless `InitializeOffscreen()` is told otherwise, a window's only without `NDEBUG`.
 - `Destroy()` releases every SDL object the backend made, cancels an open frame, answers a pending capture with an error and gives back its reference on the video subsystem; the backend can start again.
 - **Frames:** `BeginFrame()` waits for the fence of the frame slot (`kMaxFramesInFlight`) and takes a command buffer; `Present()` submits it with a fence. `EndFrame()` submits nothing. A frame that nothing wrote into the back buffer is cleared at `Present()`.
 - **Capture:** the copy of the back buffer, or of the target of `RequestTargetCapture()`, goes into the same command buffer, into a download buffer made for it (a target may be larger than the back buffer); `Present()` waits for its fence and calls back (a stall). A target nothing has written is an error, and the ImGui shutdown answers a pending capture of a target with one.
 - **Colour:** the back buffer is `R8G8B8A8_UNORM_SRGB` (red first, so the read-back needs no swizzle), and the clear colour is handed to SDL linear.
+
+## Allocations
+
+A steady frame reads 0 allocations (`FrameStats::allocCount`). What Metal, or a Vulkan driver over it, allocates with `operator new` below a call is under `MemTag::Driver`, held around these calls alone: the acquire of a command buffer, the upload of the frame geometry, the begin of a render pass, the blit into the swapchain and the submits. A new SDL call that allocates below gets the tag there.
+
+- **SDL's own `SDL_malloc`** is counted with the call it runs in: under `FrameStats::allocCount` in a call without the tag (map of a transfer buffer, binds, uniform pushes, draws), under `MemTag::Driver` (`driverAllocCount`) inside a tagged one. SDL 3.2.0 grows its pools (tracking arrays, descriptor caches, cycled buffers) when the GPU falls behind, not at every frame, so a rise of `driverAllocCount` may be those. A tag hides such a block, so before tagging a call see that SDL does not allocate in it at every frame.
+- **Counting by test** needs a device without debug mode, in a process where none was made in it: the validation layers allocate inside calls that otherwise do not (`tests/SdlGpu/SdlGpuFrameAllocTest.cpp`).
+- Measured on macOS only; the ImGui frame of the editor is not.
 
 ## Window
 
