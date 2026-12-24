@@ -42,8 +42,30 @@ namespace BECore::Tests {
 </UIStrings>
 )";
 
+        constexpr StringView kPlural = R"(<UIStrings default="en">
+  <language id="en">
+    <string key="points" one="{n} point" other="{n} points"/>
+  </language>
+  <language id="ru">
+    <string key="points" one="Очко" other="{n} очка"/>
+  </language>
+  <language id="ja">
+    <string key="points" text="{n}点"/>
+  </language>
+</UIStrings>
+)";
+
         constexpr size_t kEn = 0;
         constexpr size_t kRu = 1;
+        constexpr size_t kJa = 2;
+
+        UIPlural::Categories Forms(std::initializer_list<UIPluralCategory> categories) {
+            UIPlural::Categories forms = 0;
+            for (const UIPluralCategory category : categories) {
+                forms |= UIPlural::Bit(category);
+            }
+            return forms;
+        }
 
         void Load(StringTableDocument& table, StringView text) {
             String error;
@@ -63,6 +85,10 @@ namespace BECore::Tests {
 
         String Text(const StringTableDocument& table, StringView key, size_t language) {
             return String{table.GetText(Row(table, key), language).value_or("<missing>")};
+        }
+
+        String Form(const StringTableDocument& table, StringView key, size_t language, UIPluralCategory form) {
+            return String{table.GetText(Row(table, key), language, form).value_or("<missing>")};
         }
 
         Vector<String> Keys(const StringTableDocument& table) {
@@ -88,18 +114,21 @@ namespace BECore::Tests {
             return rng.UniformInt<size_t>(0, bound - 1);
         }
 
+        /// The last has no plural rules
+        constexpr StringView kGeneratedIds[] = {"en", "ru", "xx"};
+
         /// A file as a person might lay it out: split lines, elements side by side, comments, empty languages, duplicates
         String GenerateFile(Rng& rng) {
             const StringView lineBreak = Below(rng, 2) == 0 ? "\n" : "\r\n";
-            String text = Format("<UIStrings default=\"l0\">{}", lineBreak);
+            String text = Format("<UIStrings default=\"en\">{}", lineBreak);
             const size_t languages = 1 + Below(rng, 3);
             for (size_t language = 0; language < languages; ++language) {
                 const size_t form = Below(rng, 8);
                 if (form == 0) {
-                    text.append(Format("  <language id=\"l{}\"/>{}", language, lineBreak));
+                    text.append(Format("  <language id=\"{}\"/>{}", kGeneratedIds[language], lineBreak));
                     continue;
                 }
-                text.append(Format("  <language id=\"l{}\">", language));
+                text.append(Format("  <language id=\"{}\">", kGeneratedIds[language]));
                 for (size_t i = 0, count = form == 1 ? 0 : Below(rng, 6); i < count; ++i) {
                     if (Below(rng, 4) != 0) {
                         text.append(Format("{}    ", lineBreak));
@@ -108,7 +137,14 @@ namespace BECore::Tests {
                         text.append("<!-- note --> ");
                     }
                     const size_t key = Below(rng, 6);
-                    text.append(Below(rng, 6) == 0 ? Format("<string key=\"k{}\"/>", key) : Format("<string key=\"k{}\" text=\"t{}\"></string>", key, i));
+                    const size_t kind = Below(rng, 8);
+                    if (kind == 0) {
+                        text.append(Format("<string key=\"k{}\"/>", key));
+                    } else if (kind == 1) {
+                        text.append(Format("<string key=\"k{}\" one=\"f{}\" other=\"o\"/>", key, i));
+                    } else {
+                        text.append(Format("<string key=\"k{}\" text=\"t{}\"></string>", key, i));
+                    }
                     if (Below(rng, 4) == 0) {
                         text.append(" <!-- trailing -->");
                     }
@@ -123,7 +159,7 @@ namespace BECore::Tests {
             constexpr StringView kValues[] = {"", "x", "a & \"b\" <c>", "{n}", "one\ntwo"};
             String error;
             for (size_t i = 0, count = 1 + Below(rng, 12); i < count; ++i) {
-                const size_t operation = Below(rng, 8);
+                const size_t operation = Below(rng, 10);
                 const String name = Format("k{}", Below(rng, 12));
                 if (operation == 0 || table.GetRowCount() == 0) {
                     table.AddKey(name, error);
@@ -134,6 +170,11 @@ namespace BECore::Tests {
                     table.DeleteKey(row);
                 } else if (operation == 2) {
                     table.RenameKey(row, name, error);
+                } else if (operation == 3) {
+                    table.MakePlural(row, error);
+                } else if (operation == 4) {
+                    const auto form = static_cast<UIPluralCategory>(Below(rng, EnumUtils<UIPluralCategory>::Count()));
+                    table.SetText(row, Below(rng, table.GetLanguages().size()), kValues[Below(rng, eastl::size(kValues))], form);
                 } else {
                     table.SetText(row, Below(rng, table.GetLanguages().size()), kValues[Below(rng, eastl::size(kValues))]);
                 }
@@ -435,6 +476,103 @@ namespace BECore::Tests {
         EXPECT_FALSE(table.AddKey("a", error));
     }
 
+    TEST(StringTableDocumentTest, APluralKeyIsReadByFormAndAFormIsWrittenIntoItsString) {
+        StringTableDocument table;
+        Load(table, kPlural);
+        const size_t row = Row(table, "points");
+
+        EXPECT_TRUE(table.IsPlural(row));
+        EXPECT_FALSE(table.GetText(row, kEn)) << "a cell with forms has no plain text";
+        EXPECT_EQ(Form(table, "points", kEn, UIPluralCategory::One), "{n} point");
+        EXPECT_EQ(Form(table, "points", kJa, UIPluralCategory::Other), "{n}点");
+        using enum UIPluralCategory;
+        EXPECT_EQ(table.GetRowForms(row), Forms({One, Few, Many, Other}));
+        EXPECT_EQ(table.GetCellForms(row, kEn), Forms({One, Other}));
+        EXPECT_EQ(table.GetCellForms(row, kJa), Forms({Other}));
+        EXPECT_TRUE(table.IsMissing(row)) << "ru lacks few and many";
+        EXPECT_FALSE(table.PlaceholdersDiffer(row)) << "one form without {n} is fine";
+        EXPECT_TRUE(table.Matches(row, "Очко"));
+        EXPECT_FALSE(table.IsDirty());
+        EXPECT_EQ(Build(table), kPlural);
+
+        table.SetText(row, kRu, "{n} очка", Few);
+        table.SetText(row, kRu, "{n} очков", Many);
+
+        EXPECT_FALSE(table.IsMissing(row));
+        EXPECT_NE(Build(table).find("<string key=\"points\" one=\"Очко\" other=\"{n} очка\" few=\"{n} очка\" many=\"{n} очков\"/>"), String::npos) << Build(table).c_str();
+    }
+
+    TEST(StringTableDocumentTest, AFormBesideAPlainTextMovesItIntoOtherAndALanguageWithoutTheKeyGetsAString) {
+        StringTableDocument table;
+        Load(table, R"(<UIStrings default="en">
+  <language id="en">
+    <string key="points" one="{n} point" other="{n} points"/>
+  </language>
+  <language id="ru">
+    <string key="points" text="Очки: {n}"/>
+  </language>
+  <language id="de"/>
+</UIStrings>)");
+        const size_t row = Row(table, "points");
+
+        table.SetText(row, kRu, "Очки: {n}!", UIPluralCategory::Other);
+        EXPECT_EQ(table.GetForms(row, kRu), 0u) << "other alone stays a plain text";
+
+        table.SetText(row, kRu, "{n} очко", UIPluralCategory::One);
+        table.SetText(row, 2, "{n} Punkt", UIPluralCategory::One);
+
+        EXPECT_EQ(Form(table, "points", kRu, UIPluralCategory::Other), "Очки: {n}!");
+        const String text = Build(table);
+        UIStrings strings;
+        ASSERT_NO_FATAL_FAILURE(LoadStrings(strings, text));
+        strings.SetDefaultLanguage("ru"_intern);
+        EXPECT_EQ(Find(strings, "points"), "Очки: {n}!");
+        EXPECT_NE(text.find("<string key=\"points\" one=\"{n} очко\" other=\"Очки: {n}!\"/>"), String::npos) << text.c_str();
+        EXPECT_NE(text.find("<string key=\"points\" one=\"{n} Punkt\"/>"), String::npos) << text.c_str();
+    }
+
+    TEST(StringTableDocumentTest, AKeyMadePluralKeepsItsTextsAsOtherThroughARenameAndADeletion) {
+        StringTableDocument table;
+        Load(table, R"(<UIStrings default="en">
+  <language id="en">
+    <string key="points" text="Points" />
+    <string key="other" text="Other" />
+  </language>
+  <language id="xx">
+    <string key="points" text="Xx" />
+  </language>
+</UIStrings>)");
+        String error;
+
+        ASSERT_TRUE(table.MakePlural(Row(table, "points"), error)) << error.c_str();
+        EXPECT_FALSE(table.MakePlural(Row(table, "points"), error));
+        ASSERT_TRUE(table.RenameKey(Row(table, "points"), "score", error)) << error.c_str();
+
+        String text = Build(table);
+        EXPECT_NE(text.find("<string key=\"score\" other=\"Points\" />"), String::npos) << text.c_str();
+        EXPECT_NE(text.find("<string key=\"score\" text=\"Xx\" />"), String::npos) << "no plural rules, so no form: " << text.c_str();
+
+        table.DeleteKey(Row(table, "score"));
+        text = Build(table);
+        EXPECT_EQ(text.find("score"), String::npos) << text.c_str();
+        EXPECT_NE(text.find("<string key=\"other\" text=\"Other\" />"), String::npos) << text.c_str();
+    }
+
+    TEST(StringTableDocumentTest, AnAddedKeyIsMadePluralAndALanguageWithNoRulesMakesNone) {
+        StringTableDocument table;
+        Load(table, kStressShape);
+        String error;
+        ASSERT_TRUE(table.AddKey("points", error)) << error.c_str();
+
+        ASSERT_TRUE(table.MakePlural(Row(table, "points"), error)) << error.c_str();
+        EXPECT_NE(Build(table).find("<string key=\"points\" other=\"\" />"), String::npos) << Build(table).c_str();
+
+        Load(table, R"(<UIStrings><language id="xx"><string key="a" text="A"/></language></UIStrings>)");
+        EXPECT_FALSE(table.MakePlural(Row(table, "a"), error));
+        EXPECT_FALSE(error.empty());
+        EXPECT_FALSE(table.IsDirty());
+    }
+
     TEST(StringTableDocumentTest, AGeneratedFileReadsBackAsTheEditedTableAndKeepsItsComments) {
         constexpr uint64_t kCases = 2000;
         for (uint64_t seed = 0; seed < kCases; ++seed) {
@@ -455,6 +593,10 @@ namespace BECore::Tests {
                 ASSERT_TRUE(found) << String{table.GetKey(row)}.c_str();
                 for (size_t language = 0; language < table.GetLanguages().size(); ++language) {
                     ASSERT_EQ(read.GetText(*found, language), table.GetText(row, language)) << String{table.GetKey(row)}.c_str() << " in language " << language;
+                    ASSERT_EQ(read.GetForms(*found, language), table.GetForms(row, language)) << String{table.GetKey(row)}.c_str() << " in language " << language;
+                    for (const UIPluralCategory form : EnumUtils<UIPluralCategory>::Values()) {
+                        ASSERT_EQ(read.GetText(*found, language, form), table.GetText(row, language, form)) << String{table.GetKey(row)}.c_str() << " in language " << language;
+                    }
                 }
             }
             ASSERT_EQ(CountOf(built, "<!--"), CountOf(text, "<!--"));

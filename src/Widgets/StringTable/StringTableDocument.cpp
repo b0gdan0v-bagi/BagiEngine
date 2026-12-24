@@ -1,6 +1,7 @@
 #include "StringTableDocument.h"
 
 #include <BECore/Config/XmlTextPatch.h>
+#include <BECore/UI/UIStringGaps.h>
 #include <BECore/UI/UIStrings.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -52,13 +53,88 @@ namespace BECore {
 
     }  // namespace
 
-    const StringTableDocument::FileString& StringTableDocument::Shown(const Cell& cell) {
-        for (const FileString& copy : cell.copies) {
-            if (copy.element.attribute(kTextAttribute)) {
-                return copy;
+    const char* StringTableDocument::AttributeName(size_t index) {
+        // The names of the forms are literals, so their views end in a NUL
+        return index == kTextIndex ? kTextAttribute : UIPlural::GetName(static_cast<UIPluralCategory>(index - 1)).data();
+    }
+
+    size_t StringTableDocument::ShownIndex(const Cell& cell) {
+        for (size_t i = 0; i < cell.copies.size(); ++i) {
+            for (size_t index = 0; index < kValueCount; ++index) {
+                if (cell.copies[i].element.attribute(AttributeName(index))) {
+                    return i;
+                }
             }
         }
-        return cell.copies.front();
+        return 0;
+    }
+
+    Optional<StringView> StringTableDocument::Read(const Cell& cell, size_t index) const {
+        if (cell.copies.empty()) {
+            if (!cell.added || !(*cell.added)[index]) {
+                return std::nullopt;
+            }
+            return StringView{*(*cell.added)[index]};
+        }
+        const FileString& shown = cell.copies[ShownIndex(cell)];
+        if (const String* staged = _staged.Get(shown.valueKeys[index])) {
+            return StringView{*staged};
+        }
+        if (index == kTextIndex && shown.textMoved) {
+            return std::nullopt;
+        }
+        const pugi::xml_attribute held = shown.element.attribute(AttributeName(index));
+        return held ? Optional<StringView>(StringView{held.value()}) : std::nullopt;
+    }
+
+    UIPlural::Categories StringTableDocument::FormsOf(const Cell& cell) const {
+        UIPlural::Categories forms = 0;
+        for (const UIPluralCategory category : EnumUtils<UIPluralCategory>::Values()) {
+            if (Read(cell, FormIndex(category))) {
+                forms |= UIPlural::Bit(category);
+            }
+        }
+        return forms;
+    }
+
+    bool StringTableDocument::AnyText(const Cell& cell, FunctionRef<bool(StringView)> visit) const {
+        const bool plain = FormsOf(cell) == 0;
+        for (size_t index = plain ? kTextIndex : kTextIndex + 1; index < (plain ? kTextIndex + 1 : kValueCount); ++index) {
+            if (const Optional<StringView> text = Read(cell, index); text && visit(*text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void StringTableDocument::Write(Cell& cell, size_t index, StringView value) {
+        if (cell.copies.empty()) {
+            if (!cell.added) {
+                cell.added.emplace();
+                ++_addedCount;
+            }
+            (*cell.added)[index] = String{value};
+            return;
+        }
+        const FileString& shown = cell.copies[ShownIndex(cell)];
+        const pugi::xml_attribute held = shown.element.attribute(AttributeName(index));
+        if (held && value == StringView{held.value()}) {
+            _staged.Remove(shown.valueKeys[index]);
+        } else {
+            _staged.Set(shown.valueKeys[index], held, value);
+        }
+    }
+
+    void StringTableDocument::MoveTextToOther(Cell& cell) {
+        const String text{Read(cell, kTextIndex).value_or(StringView{})};
+        Write(cell, FormIndex(UIPluralCategory::Other), text);
+        if (cell.copies.empty()) {
+            (*cell.added)[kTextIndex].reset();
+            return;
+        }
+        FileString& shown = cell.copies[ShownIndex(cell)];
+        _staged.Remove(shown.valueKeys[kTextIndex]);
+        shown.textMoved = true;
     }
 
     void StringTableDocument::Reset() {
@@ -145,11 +221,14 @@ namespace BECore {
                 if (isNew) {
                     _rows.push_back(Row{String{key}, String{key}, Vector<Cell>(_languageIds.size())});
                 }
-                FileString copy{entry, path, {}};
-                StagedChanges::AppendChildPath(copy.textKey, kStringElement, index);
-                copy.keyKey = copy.textKey;
-                StagedChanges::AppendAttributeKey(copy.textKey, kTextAttribute);
+                String elementPath = path;
+                StagedChanges::AppendChildPath(elementPath, kStringElement, index);
+                FileString copy{entry, {}, elementPath};
                 StagedChanges::AppendAttributeKey(copy.keyKey, kKeyAttribute);
+                for (size_t value = 0; value < kValueCount; ++value) {
+                    copy.valueKeys[value] = elementPath;
+                    StagedChanges::AppendAttributeKey(copy.valueKeys[value], AttributeName(value));
+                }
                 _rows[found->second].cells[language].copies.push_back(eastl::move(copy));
             }
         }
@@ -172,35 +251,90 @@ namespace BECore {
         return std::nullopt;
     }
 
-    Optional<StringView> StringTableDocument::GetText(size_t row, size_t language) const {
+    Optional<StringView> StringTableDocument::GetText(size_t row, size_t language, Optional<UIPluralCategory> form) const {
         const Cell& cell = _rows[row].cells[language];
-        if (cell.copies.empty()) {
-            return cell.added ? Optional<StringView>(StringView{*cell.added}) : std::nullopt;
+        if (FormsOf(cell) != 0) {
+            return form ? Read(cell, FormIndex(*form)) : std::nullopt;
         }
-        const FileString& shown = Shown(cell);
-        if (const String* staged = _staged.Get(shown.textKey)) {
-            return StringView{*staged};
-        }
-        const pugi::xml_attribute text = shown.element.attribute(kTextAttribute);
-        return text ? Optional<StringView>(StringView{text.value()}) : std::nullopt;
+        return !form || *form == UIPluralCategory::Other ? Read(cell, kTextIndex) : std::nullopt;
     }
 
-    void StringTableDocument::SetText(size_t row, size_t language, StringView text) {
+    void StringTableDocument::SetText(size_t row, size_t language, StringView text, Optional<UIPluralCategory> form) {
         Cell& cell = _rows[row].cells[language];
-        if (cell.copies.empty()) {
-            if (!cell.added) {
-                ++_addedCount;
-            }
-            cell.added = String{text};
+        if (!form && !IsPlural(row)) {
+            Write(cell, kTextIndex, text);
             return;
         }
-        const FileString& shown = Shown(cell);
-        const pugi::xml_attribute attribute = shown.element.attribute(kTextAttribute);
-        if (attribute && text == StringView{attribute.value()}) {
-            _staged.Remove(shown.textKey);
-        } else {
-            _staged.Set(shown.textKey, attribute, text);
+        const UIPluralCategory category = form.value_or(UIPluralCategory::Other);
+        if (FormsOf(cell) == 0) {
+            const bool plain = Read(cell, kTextIndex).has_value();
+            if (category == UIPluralCategory::Other && (plain || !UIPlural::FindRule(_languageIds[language].ToStringView()))) {
+                Write(cell, kTextIndex, text);
+                return;
+            }
+            if (plain) {
+                MoveTextToOther(cell);
+            }
         }
+        Write(cell, FormIndex(category), text);
+    }
+
+    bool StringTableDocument::HasString(size_t row, size_t language) const {
+        const Cell& cell = _rows[row].cells[language];
+        return Read(cell, kTextIndex).has_value() || FormsOf(cell) != 0;
+    }
+
+    bool StringTableDocument::IsPlural(size_t row) const {
+        return eastl::any_of(_rows[row].cells.begin(), _rows[row].cells.end(), [this](const Cell& cell) { return FormsOf(cell) != 0; });
+    }
+
+    UIPlural::Categories StringTableDocument::GetForms(size_t row, size_t language) const {
+        return FormsOf(_rows[row].cells[language]);
+    }
+
+    UIPlural::Categories StringTableDocument::GetCellForms(size_t row, size_t language) const {
+        const Optional<UIPluralRule> rule = UIPlural::FindRule(_languageIds[language].ToStringView());
+        const UIPlural::Categories asked = rule ? UIPlural::GetCategories(*rule) : UIPlural::Bit(UIPluralCategory::Other);
+        return static_cast<UIPlural::Categories>(asked | GetForms(row, language));
+    }
+
+    UIPlural::Categories StringTableDocument::GetRowForms(size_t row) const {
+        UIPlural::Categories forms = 0;
+        for (size_t language = 0; language < _languageIds.size(); ++language) {
+            forms |= GetCellForms(row, language);
+        }
+        return forms;
+    }
+
+    bool StringTableDocument::MakePlural(size_t row, String& error) {
+        if (IsPlural(row)) {
+            error = Format("the key '{}' is plural already", GetKey(row));
+            return false;
+        }
+        Vector<bool> ruled;
+        Optional<size_t> first;
+        for (size_t language = 0; language < _languageIds.size(); ++language) {
+            ruled.push_back(UIPlural::FindRule(_languageIds[language].ToStringView()).has_value());
+            if (ruled.back() && (!first || language == _defaultLanguage)) {
+                first = language;
+            }
+        }
+        if (!first) {
+            error = "the plural rules of no language of the table are known";
+            return false;
+        }
+        bool moved = false;
+        for (size_t language = 0; language < _languageIds.size(); ++language) {
+            Cell& cell = _rows[row].cells[language];
+            if (ruled[language] && Read(cell, kTextIndex)) {
+                MoveTextToOther(cell);
+                moved = true;
+            }
+        }
+        if (!moved) {
+            Write(_rows[row].cells[*first], FormIndex(UIPluralCategory::Other), {});
+        }
+        return true;
     }
 
     bool StringTableDocument::CheckNewKey(StringView key, bool anyCharacters, String& error) const {
@@ -253,7 +387,9 @@ namespace BECore {
     void StringTableDocument::DeleteKey(size_t row) {
         for (const Cell& cell : _rows[row].cells) {
             for (const FileString& copy : cell.copies) {
-                _staged.Remove(copy.textKey);
+                for (const String& valueKey : copy.valueKeys) {
+                    _staged.Remove(valueKey);
+                }
                 _staged.Remove(copy.keyKey);
                 _removed.push_back(copy.element);
             }
@@ -279,22 +415,40 @@ namespace BECore {
     }
 
     bool StringTableDocument::IsMissing(size_t row) const {
-        for (size_t language = 0; language < _languageIds.size(); ++language) {
-            if (!GetText(row, language)) {
-                return true;
+        if (!IsPlural(row)) {
+            for (size_t language = 0; language < _languageIds.size(); ++language) {
+                if (!GetText(row, language)) {
+                    return true;
+                }
             }
+            return false;
         }
-        return false;
+        Vector<StringView> languages;
+        Vector<UIStringGapSource> strings;
+        for (size_t language = 0; language < _languageIds.size(); ++language) {
+            const Cell& cell = _rows[row].cells[language];
+            languages.push_back(_languageIds[language].ToStringView());
+            strings.push_back({language, GetKey(row), Read(cell, kTextIndex).has_value(), FormsOf(cell)});
+        }
+        const Vector<UIStringGap> gaps = FindUIStringGaps(languages, strings);
+        // Unknown rules are a fault of the language, not of the key
+        return eastl::any_of(gaps.begin(), gaps.end(), [](const UIStringGap& gap) { return gap.kind != UIStringGapKind::UnknownRules; });
     }
 
     bool StringTableDocument::PlaceholdersDiffer(size_t row) const {
         Optional<Vector<StringView>> first;
         for (size_t language = 0; language < _languageIds.size(); ++language) {
-            const auto text = GetText(row, language);
-            if (!text) {
+            if (!HasString(row, language)) {
                 continue;
             }
-            Vector<StringView> names = Placeholders(*text);
+            Vector<StringView> names;
+            (void)AnyText(_rows[row].cells[language], [&names](StringView text) {
+                const Vector<StringView> found = Placeholders(text);
+                names.insert(names.end(), found.begin(), found.end());
+                return false;
+            });
+            eastl::sort(names.begin(), names.end());
+            names.erase(eastl::unique(names.begin(), names.end()), names.end());
             if (!first) {
                 first = eastl::move(names);
             } else if (*first != names) {
@@ -308,13 +462,8 @@ namespace BECore {
         if (ContainsIgnoringAsciiCase(_rows[row].key, search)) {
             return true;
         }
-        for (size_t language = 0; language < _languageIds.size(); ++language) {
-            const auto text = GetText(row, language);
-            if (text && ContainsIgnoringAsciiCase(*text, search)) {
-                return true;
-            }
-        }
-        return false;
+        return eastl::any_of(_rows[row].cells.begin(), _rows[row].cells.end(),
+                             [&](const Cell& cell) { return AnyText(cell, [search](StringView text) { return ContainsIgnoringAsciiCase(text, search); }); });
     }
 
     bool StringTableDocument::BuildText(String& out, String& error) const {
@@ -326,8 +475,13 @@ namespace BECore {
                     if (const String* key = _staged.Get(copy.keyKey)) {
                         attributes.push_back({kKeyAttribute, *key});
                     }
-                    if (const String* text = _staged.Get(copy.textKey)) {
-                        attributes.push_back({kTextAttribute, *text});
+                    if (copy.textMoved) {
+                        attributes.push_back({kTextAttribute, std::nullopt});
+                    }
+                    for (size_t value = 0; value < kValueCount; ++value) {
+                        if (const String* staged = _staged.Get(copy.valueKeys[value])) {
+                            attributes.push_back({AttributeName(value), *staged});
+                        }
                     }
                     if (!attributes.empty()) {
                         edits.push_back({copy.element, eastl::move(attributes)});
@@ -344,14 +498,20 @@ namespace BECore {
             for (const Row& row : _rows) {
                 const Cell& cell = row.cells[language];
                 if (!cell.copies.empty()) {
-                    after = Shown(cell).element;
+                    after = cell.copies[ShownIndex(cell)].element;
                     inRun = false;
                 } else if (cell.added) {
                     if (!inRun) {
                         insertions.push_back({after ? after.parent() : _languageElements[language].front().first, after, {}});
                         inRun = true;
                     }
-                    insertions.back().elements.push_back({kStringElement, {{kKeyAttribute, row.key}, {kTextAttribute, *cell.added}}});
+                    XmlTextPatch::NewElement element{kStringElement, {{kKeyAttribute, row.key}}};
+                    for (size_t value = 0; value < kValueCount; ++value) {
+                        if ((*cell.added)[value]) {
+                            element.attributes.push_back({AttributeName(value), *(*cell.added)[value]});
+                        }
+                    }
+                    insertions.back().elements.push_back(eastl::move(element));
                 }
             }
         }

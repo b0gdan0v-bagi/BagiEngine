@@ -61,7 +61,7 @@ namespace BECore {
         }
         if (HasPendingChange()) {
             const CellAddress cell = *FindEdited();
-            _model.SetText(cell.row, cell.language, StringView{_editBuffer.data()});
+            _model.SetText(cell.row, cell.language, StringView{_editBuffer.data()}, cell.form);
         }
         DropPending();
     }
@@ -78,7 +78,7 @@ namespace BECore {
             return false;
         }
         const Optional<CellAddress> cell = FindEdited();
-        return cell && _model.GetDocument().GetText(cell->row, cell->language).value_or(StringView{}) != StringView{_editBuffer.data()};
+        return cell && _model.GetDocument().GetText(cell->row, cell->language, cell->form).value_or(StringView{}) != StringView{_editBuffer.data()};
     }
 
     Optional<StringTableSlot::CellAddress> StringTableSlot::FindEdited() const {
@@ -89,7 +89,7 @@ namespace BECore {
         if (!row || language == languages.end()) {
             return std::nullopt;
         }
-        return CellAddress{*row, static_cast<size_t>(language - languages.begin())};
+        return CellAddress{*row, static_cast<size_t>(language - languages.begin()), _editForm};
     }
 
     void StringTableSlot::Draw() {
@@ -139,22 +139,30 @@ namespace BECore {
                 const StringView key = document.GetKey(shown.row);
                 ImGui::TableNextRow();
                 ImGui::PushID(key.data(), key.data() + key.size());
+                // 0 for a plain key, so the forms of one key have ids of their own however long it is
+                ImGui::PushID(shown.form ? static_cast<int>(*shown.form) + 1 : 0);
                 ImGui::TableNextColumn();
-                DrawKey(shown.row, shown.differs);
+                DrawKey(shown.row, shown.form, shown.differs);
                 for (size_t language = 0; language < languages.size(); ++language) {
                     ImGui::TableNextColumn();
-                    DrawCell(shown.row, language);
+                    DrawCell(shown.row, language, shown.form);
                 }
+                ImGui::PopID();
                 ImGui::PopID();
             }
         }
         ImGui::EndTable();
     }
 
-    void StringTableSlot::DrawKey(size_t row, bool differs) {
+    void StringTableSlot::DrawKey(size_t row, Optional<UIPluralCategory> form, bool differs) {
         const StringView key = _model.GetDocument().GetKey(row);
         char label[kLabelBytes];
-        ImFormatString(label, sizeof(label), "%.*s##key", static_cast<int>(key.size()), key.data());
+        if (form) {
+            const StringView name = UIPlural::GetName(*form);
+            ImFormatString(label, sizeof(label), "%.*s [%.*s]##key", static_cast<int>(key.size()), key.data(), static_cast<int>(name.size()), name.data());
+        } else {
+            ImFormatString(label, sizeof(label), "%.*s##key", static_cast<int>(key.size()), key.data());
+        }
         ImGui::AlignTextToFramePadding();
         if (differs) {
             ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().warning);
@@ -168,17 +176,20 @@ namespace BECore {
         }
     }
 
-    void StringTableSlot::DrawCell(size_t row, size_t language) {
+    void StringTableSlot::DrawCell(size_t row, size_t language, Optional<UIPluralCategory> form) {
         const StringTableDocument& document = _model.GetDocument();
         const PoolString languageId = document.GetLanguages()[language];
         const StringView key = document.GetKey(row);
-        const Optional<StringView> text = document.GetText(row, language);
+        const Optional<StringView> text = document.GetText(row, language, form);
+        const bool taken = !form || (document.GetCellForms(row, language) & UIPlural::Bit(*form)) != 0;
+        const bool missing = taken && !text;
         const StringView value = text.value_or(StringView{});
 
         ImGui::PushID(languageId.CStr());
-        // The key and the language are in the label too: the control API finds a cell by a part of it
+        // The key, the language and the form are in the label too: the control API finds a cell by a part of it
+        const StringView formName = form ? UIPlural::GetName(*form) : StringView{};
         char label[kLabelBytes];
-        ImFormatString(label, sizeof(label), "##%.*s:%s", static_cast<int>(key.size()), key.data(), languageId.CStr());
+        ImFormatString(label, sizeof(label), "##%.*s:%s%s%.*s", static_cast<int>(key.size()), key.data(), languageId.CStr(), form ? ":" : "", static_cast<int>(formName.size()), formName.data());
         const ImGuiID id = ImGui::GetID(label);
         const bool edited = id == _editId;
         const bool tooLong = value.size() >= kCellBytes;
@@ -187,14 +198,16 @@ namespace BECore {
             CopyText(shown, value);
         }
 
-        if (!text) {
+        if (missing) {
             ImVec4 fill = GetImGuiPalette().warning;
             fill.w = kMissingAlpha;
             ImGui::PushStyleColor(ImGuiCol_FrameBg, fill);
         }
         ImGui::SetNextItemWidth(-FLT_MIN);
-        ImGui::InputTextWithHint(label, text ? "" : "missing", edited ? _editBuffer.data() : shown, kCellBytes, tooLong ? ImGuiInputTextFlags_ReadOnly : ImGuiInputTextFlags_None);
-        if (!text) {
+        ImGui::BeginDisabled(!taken);
+        ImGui::InputTextWithHint(label, missing ? "missing" : "", edited ? _editBuffer.data() : shown, kCellBytes, tooLong ? ImGuiInputTextFlags_ReadOnly : ImGuiInputTextFlags_None);
+        ImGui::EndDisabled();
+        if (missing) {
             ImGui::PopStyleColor();
         }
         if (!edited) {
@@ -208,6 +221,7 @@ namespace BECore {
             const StringView editedKey = document.GetKey(row);
             _editKey.assign(editedKey.data(), editedKey.size());
             _editLanguage = languageId;
+            _editForm = form;
             CopyText(_editBuffer, shown);
         }
         ImGui::PopID();

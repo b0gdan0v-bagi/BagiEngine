@@ -48,6 +48,7 @@ namespace BECore::Tests {
         constexpr StringView kSaveButton = " Save";
         constexpr StringView kDeleteButton = " Delete";
         constexpr StringView kDeleteAnyway = " Delete Anyway";
+        constexpr StringView kMakePluralButton = " Make Plural";
         constexpr size_t kRu = 1;
 
         Path ShippedAssetFile() {
@@ -247,6 +248,33 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click(kDeleteAnyway));
 
         EXPECT_FALSE(Model().GetDocument().FindRow("menu.start"));
+    }
+
+    TEST_F(StringTableAssetTest, AKeyIsMadePluralAndOnlyTheFormsOfALanguageTakeText) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_NO_FATAL_FAILURE(Click(kStartKey));
+        ASSERT_NO_FATAL_FAILURE(Click(kMakePluralButton));
+        ASSERT_NO_FATAL_FAILURE(Click("##menu.start:ru:few"));
+        TypeText("Начала");
+        PressKey(ImGuiKey_Enter);
+        ASSERT_NO_FATAL_FAILURE(Click("##menu.start:en:few"));
+        TypeText("x");
+        PressKey(ImGuiKey_Enter);
+
+        const Optional<size_t> row = Model().GetDocument().FindRow("menu.start");
+        ASSERT_TRUE(row);
+        EXPECT_EQ(Model().GetDocument().GetText(*row, kRu, UIPluralCategory::Few), StringView{"Начала"});
+        EXPECT_EQ(Model().GetDocument().GetText(*row, kRu, UIPluralCategory::Other), StringView{"Начать"});
+        EXPECT_FALSE(Model().GetDocument().GetText(*row, 0, UIPluralCategory::Few)) << "en takes no few";
+
+        _index.Disarm();
+        Settle();
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
     }
 
     TEST_F(StringTableAssetTest, ASettledFrameAllocatesNothing) {
