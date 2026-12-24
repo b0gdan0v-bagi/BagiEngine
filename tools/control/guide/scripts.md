@@ -9,7 +9,7 @@ function Spin:update(dt) end
 return Spin
 ```
 
-The component `ScriptComponent` runs it on its node: its field `script` is the file's path, its field `error` (read only) the last error. A node holds one `ScriptComponent`, so one script per node: put everything that node does into it. Each component has its own instance, a table that reads the class: a write to `self` stays in the instance.
+The component `ScriptComponent` runs it on its node: its field `script` is the file's path, its field `error` (read only) the last error. A node holds one `ScriptComponent`, and behaviour lives with its node: give each thing that acts on its own a node and a script, and a rule of the whole game (the score, the turns, the end) a node of its own ("Scripts that talk"). Each component has its own instance, a table that reads the class: a write to `self` stays in the instance.
 
 ## When the engine calls what
 <!-- keywords: luau, script hooks, start, update, stop, save, restore -->
@@ -134,11 +134,111 @@ Nodes of one file share its name. When a contact action must say which one was h
 ## Events
 <!-- keywords: script events, self:on, ActionEvent, button action, handler -->
 
-`self:on(name, handler)` calls `handler(self, event)` on each global event of that name; `self:on(object, member, handler)` on an event member of an object. `event` is a new table of the event's fields. Subscribe in `start`. A handler is called while the component is enabled and its scene active; an event that comes otherwise is lost.
+`self:on(name, handler)` calls `handler(self, event)` on each global event of that name; `self:on(object, member, handler)` on an event member of an object. `event` is a new table of the event's fields. Subscribe in `start`. A handler is called while the component is enabled and its scene active; an event that comes otherwise is lost. These are the events of the engine and of objects; what one script tells another is `self:listen` and `self:emit` ("Scripts that talk").
 
 A button sends `ActionEvent`, and `event.action` is the action name the button was given (read it from the button's canvas with `scene_get`; do not guess it).
 
 A key or a gamepad button that the app maps to an action sends the same event (recipe "Keyboard input"). A script hears no raw key and no swipe, only these actions and `BackEvent` ("Sound, themes, Back").
+
+## Scripts that talk
+<!-- keywords: emit, listen, node:call, several scripts, split, message between scripts -->
+
+Two ways for the scripts of a scene to reach each other:
+
+```lua
+self:listen("scored", self.onScored)         -- in start; the handler gets self, then what was sent
+self:emit("scored", 5)                       -- to every listener of the name, its own too, at once
+local left = self:node("Chest"):call("take", 1)   -- a function of the script of that node
+```
+
+- `emit` says that something happened: the sender knows no listener and gets no answer. Use it when who cares may change.
+- `node:call` asks one node you know to do or to tell something, and returns all its results. A target not started yet is started first; an error inside it reaches the caller as `script_error`.
+- Scripts start in no order to count on, and one not started yet hears nothing: listen in `start`, and do not emit from it.
+- What is sent is passed as it is, a table by reference.
+
+## A UI element by name
+<!-- keywords: element, label, self:element, node:element, set a text, hud -->
+
+```lua
+local total = self:node("Screen"):element("Total")   -- self:element(name): the canvas of its own node
+total.opacity = 0.5
+total:component("UITextComponent").text = "12"       -- nil for a component it has not
+bagi.set(total, "style.visible", false)
+```
+
+The element is the first of that name on the canvas of the node, `nil` when there is none; the items of a list are not found. It can be kept in `self` in `start`; one that left the screen is `stale_handle`.
+
+## A game of several scripts: the mine
+<!-- keywords: example game, one script on several nodes, mine, fields -->
+
+Two mines and a score: one script runs on both mines, each with its own values. Write it with `script_write(path="assets/scripts/mine.luau", text=...)`, before a node names it:
+
+```lua
+local Mine = { fields = { action = "Gold", worth = 1 } }
+
+function Mine:start()
+    self.dug = 0
+    self:on("ActionEvent", self.onAction)
+end
+
+function Mine:onAction(event)
+    if event.action == self.action then
+        self.dug += 1
+        self:emit("mined", self.worth)
+    end
+end
+
+function Mine:count()
+    return self.dug
+end
+
+return Mine
+```
+
+## A game of several scripts: the score
+<!-- keywords: example game, score keeper, rule of the game, total on screen -->
+
+The rule of the whole game, on a node of its own. Write it with `script_write(path="assets/scripts/score.luau", text=...)`:
+
+```lua
+local Score = { total = 0 }
+
+function Score:start()
+    self.label = self:node("Screen"):element("Total"):component("UITextComponent")
+    self:listen("mined", self.onMined)
+end
+
+function Score:onMined(worth)
+    self.total += worth
+    local gold = self:node("Gold"):call("count")
+    local gem = self:node("Gem"):call("count")
+    self.label.text = `Total {self.total}: gold {gold}, gem {gem}`
+end
+
+return Score
+```
+
+## A game of several scripts: the nodes
+<!-- keywords: example game, buttons, nodes with scripts, values per node -->
+
+After both scripts, on a project whose canvas is the node `Screen`: a label, two buttons and the three nodes. `Gold` keeps the default values, `Gem` has its own.
+
+```python
+scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", value={"type": "UIElement", "name": "Total", "anchor": "Center", "y": "-120", "width": "600", "height": "64", "components": [{"type": "UITextComponent", "text": "Total 0", "align": "Center"}]})
+scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", value={"type": "UIElement", "name": "DigGold", "anchor": "Center", "x": "-160", "width": "280", "height": "64", "components": [{"type": "UIInputClicker", "action": "Gold"}, {"type": "UITextComponent", "text": "Gold"}]})
+scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", value={"type": "UIElement", "name": "DigGem", "anchor": "Center", "x": "160", "width": "280", "height": "64", "components": [{"type": "UIInputClicker", "action": "Gem"}, {"type": "UITextComponent", "text": "Gem"}]})
+scene_add_node(name="Score")
+scene_add_component(node="Score", component="ScriptComponent")
+scene_set(node="Score", component="ScriptComponent", path="script", value="assets/scripts/score.luau")
+scene_add_node(name="Gold")
+scene_add_component(node="Gold", component="ScriptComponent")
+scene_set(node="Gold", component="ScriptComponent", path="script", value="assets/scripts/mine.luau")
+scene_add_node(name="Gem")
+scene_add_component(node="Gem", component="ScriptComponent")
+scene_set(node="Gem", component="ScriptComponent", path="script", value="assets/scripts/mine.luau")
+scene_set(node="Gem", component="ScriptComponent", path="values.action", value="Gem")
+scene_set(node="Gem", component="ScriptComponent", path="values.worth", value=5)
+```
 
 ## UI variables
 <!-- keywords: bagi.vars, variables, text field, toggle, slider, bind -->
@@ -370,4 +470,4 @@ The block shows the form only: the roots and their fields differ from app to app
 - The scripts of one frame share a budget. Once it is spent, the other `update`s and handlers of that frame are not called, and their events are lost.
 - Refused: a search (`string.find`, `match`, `gsub`, `split`, ...) of a long pattern in a long text, `table.sort` of long strings without a comparator, a library function given to `table.sort`.
 - `print` writes a limited number of lines a frame and cuts a long one.
-- An instance holds a limited number of `self:on` subscriptions, and the scripts may write a limited amount of new text into name fields (`PoolString`): past either the error is `limit_exceeded`.
+- An instance holds a limited number of subscriptions, `self:on` and `self:listen` together, and the scripts may write a limited amount of new text into name fields (`PoolString`): past either the error is `limit_exceeded`.
