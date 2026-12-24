@@ -1,12 +1,20 @@
 #pragma once
 
+#include <BECore/Text/FontAtlas.h>
+#include <BECore/Text/FontChain.h>
 #include <BECore/Text/TextEffects.h>
 #include <BECore/Text/TextLayout.h>
 
 namespace BECore {
 
-    class FontAtlas;
     class IRenderer;
+
+    /// The atlases of one draw, indexed by PositionedGlyph::font: each is of that font of the chain at the pixel size of the layout.
+    /// A glyph whose fill atlas is null is not drawn
+    struct TextAtlases {
+        Array<IntrusivePtr<FontAtlas>, FontChain::kMaxFonts> fill;
+        Array<IntrusivePtr<FontAtlas>, FontChain::kMaxFonts> outline;  ///< with the outline pixels of the effects; null: no outline for the glyphs of that font
+    };
 
     /**
      * @brief Draws a TextLayoutResult through IRenderer::DrawTexture(), one quad per glyph.
@@ -20,6 +28,8 @@ namespace BECore {
      * With TextEffects the whole layout is drawn in up to three passes, so neighbouring glyphs never paint over each
      * other's effects: the shadow, then the outline, then the fill. The shadow uses the pictures of the outline atlas
      * when there is an outline (so it is the shape of outline and fill together), else those of the fill atlas.
+     *
+     * The single-atlas forms are for a layout of one font: they skip the glyphs of any other font of a chain.
      */
     class TextRenderer {
     public:
@@ -32,6 +42,10 @@ namespace BECore {
         /// that the layout, the atlases and the effects were made for; empty: the scale of the view.
         static size_t Draw(IRenderer& renderer, FontAtlas& fillAtlas, FontAtlas* outlineAtlas, const TextLayoutResult& layout, float originX, float originY, const Color& tint,
                            const TextEffects& effects, Optional<float> layoutScale = {});
+
+        /// The form above for a layout of a chain of fonts. Prepares, in each atlas, the glyphs of its font
+        static size_t Draw(IRenderer& renderer, const TextAtlases& atlases, const TextLayoutResult& layout, float originX, float originY, const Color& tint, const TextEffects& effects = {},
+                           Optional<float> layoutScale = {});
     };
 
 }  // namespace BECore

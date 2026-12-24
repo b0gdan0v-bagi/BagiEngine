@@ -1,4 +1,5 @@
 #include <BECore/Text/Font.h>
+#include <BECore/Text/FontChain.h>
 #include <BECore/Text/TextLayoutCache.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
@@ -49,6 +50,24 @@ namespace BECore::Tests {
         ASSERT_TRUE(other);
         cache.Get(*other, "Score: 11", options);
         EXPECT_EQ(cache.GetLayoutCount(), 4u);
+    }
+
+    TEST_F(TextLayoutCacheTest, AChainIsLaidOutAgainOnlyWhenItsFontsOrShiftsChange) {
+        const auto icons = LoadTestFont(kIconFontPath);
+        ASSERT_TRUE(icons);
+        FontChain chain(*font);
+        ASSERT_TRUE(chain.Add(*icons));
+        cache.Get(chain, kIconText, options);
+        cache.Get(chain, kIconText, options);
+        EXPECT_EQ(cache.GetLayoutCount(), 1u);
+
+        FontChain shifted(*font);
+        ASSERT_TRUE(shifted.Add(*icons, 0.15f));
+        cache.Get(shifted, kIconText, options);
+        EXPECT_EQ(cache.GetLayoutCount(), 2u);
+
+        cache.Get(*font, kIconText, options);
+        EXPECT_EQ(cache.GetLayoutCount(), 3u);
     }
 
     TEST_F(TextLayoutCacheTest, ResetMakesTheNextGetLayOutAgainWithTheSameResult) {

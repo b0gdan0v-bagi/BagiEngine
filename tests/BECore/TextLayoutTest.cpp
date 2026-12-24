@@ -1,7 +1,9 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Text/Font.h>
+#include <BECore/Text/FontChain.h>
 #include <BECore/Text/TextLayout.h>
+#include <BECore/Text/Utf8.h>
 #include <BECore/Threading/Thread.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
@@ -44,6 +46,7 @@ namespace BECore::Tests {
             for (size_t i = 0; i < expected.glyphs.size(); ++i) {
                 EXPECT_EQ(actual.glyphs[i].codePoint, expected.glyphs[i].codePoint);
                 EXPECT_EQ(actual.glyphs[i].glyph, expected.glyphs[i].glyph);
+                EXPECT_EQ(actual.glyphs[i].font, expected.glyphs[i].font);
                 EXPECT_FLOAT_EQ(actual.glyphs[i].x, expected.glyphs[i].x);
                 EXPECT_FLOAT_EQ(actual.glyphs[i].y, expected.glyphs[i].y);
             }
@@ -60,6 +63,7 @@ namespace BECore::Tests {
             EXPECT_FLOAT_EQ(actual.lineHeight, expected.lineHeight);
             EXPECT_EQ(actual.truncated, expected.truncated);
             EXPECT_EQ(actual.overflowed, expected.overflowed);
+            EXPECT_EQ(actual.fontMask, expected.fontMask);
         }
 
     }  // namespace
@@ -584,6 +588,129 @@ namespace BECore::Tests {
                 }
             }
         });
+    }
+
+    // -- A chain of fonts ----------------------------------------------------------------------------------------------
+
+    class TextLayoutChainTest : public TextLayoutTest {
+    protected:
+        static constexpr float kShift = 0.15f;
+
+        void SetUp() override {
+            TextLayoutTest::SetUp();
+            icons = LoadTestFont(kIconFontPath);
+            ASSERT_TRUE(icons);
+            ASSERT_EQ(font->FindGlyph(kIconCodePoint), 0u);
+            ASSERT_NE(icons->FindGlyph(kIconCodePoint), 0u);
+            ASSERT_TRUE(chain.Add(*font));
+            ASSERT_TRUE(chain.Add(*icons, kShift));
+        }
+
+        TextLayoutResult ChainLayout(StringView text) const {
+            return TextLayout::Layout(chain, text, options);
+        }
+
+        IntrusivePtr<Font> icons;
+        FontChain chain;
+    };
+
+    TEST_F(TextLayoutChainTest, AChainTakesOnlyLoadedFontsItDoesNotHaveUpToItsSize) {
+        const auto broken = Font::CreateFromMemory("broken"_intern, Vector<uint8_t>(64, 0x41));
+        EXPECT_FALSE(chain.Add(*broken));
+        EXPECT_FALSE(chain.Add(*icons, 0.5f));
+        EXPECT_EQ(chain.Size(), 2u);
+
+        const auto third = LoadTestFont("assets/fonts/PT_Sans-Web-Bold.ttf");
+        const auto fourth = LoadTestFont("assets/fonts/RussoOne-Regular.ttf");
+        const auto fifth = LoadTestFont("assets/fonts/JetBrainsMono-Regular.ttf");
+        ASSERT_TRUE(third && fourth && fifth);
+        EXPECT_TRUE(chain.Add(*third));
+        EXPECT_TRUE(chain.Add(*fourth));
+        EXPECT_FALSE(chain.Add(*fifth));
+        EXPECT_EQ(chain.Size(), FontChain::kMaxFonts);
+    }
+
+    TEST_F(TextLayoutChainTest, EachGlyphComesFromTheFirstFontThatHasItWithThatFontsAdvance) {
+        const TextLayoutResult result = ChainLayout(String("a") + kIconText + "b");
+
+        ASSERT_EQ(result.glyphs.size(), 3u);
+        EXPECT_EQ(result.glyphs[0].font, 0);
+        EXPECT_EQ(result.glyphs[1].font, 1);
+        EXPECT_EQ(result.glyphs[1].glyph, icons->FindGlyph(kIconCodePoint));
+        EXPECT_EQ(result.glyphs[2].font, 0);
+        EXPECT_EQ(result.fontMask, 0b11);
+        const float first = font->GetAdvance(font->FindGlyph(U'a'), kSize);
+        EXPECT_NEAR(result.glyphs[1].x, first, 0.01f);
+        EXPECT_NEAR(result.glyphs[2].x, first + icons->GetAdvance(result.glyphs[1].glyph, kSize), 0.01f);
+    }
+
+    TEST_F(TextLayoutChainTest, TheLineIsThePrimarysAndAFallbackStandsOffTheBaselineByItsShift) {
+        const TextLayoutResult result = ChainLayout(String("a") + kIconText);
+        const FontVerticalMetrics metrics = font->GetVerticalMetrics(kSize);
+
+        ASSERT_EQ(result.glyphs.size(), 2u);
+        EXPECT_NEAR(result.lineHeight, metrics.LineHeight(), 0.01f);
+        EXPECT_NEAR(At(result.lines, 0).baseline, metrics.ascent, 0.01f);
+        EXPECT_NEAR(result.glyphs[0].y, metrics.ascent, 0.01f);
+        EXPECT_NEAR(result.glyphs[1].y, metrics.ascent + kShift * kSize, 0.01f);
+    }
+
+    TEST_F(TextLayoutChainTest, ACodePointNoFontHasIsThePrimarysPlaceholder) {
+        const TextLayoutResult result = ChainLayout("\xE4\xB8\xAD");  // U+4E2D
+
+        ASSERT_EQ(result.glyphs.size(), 1u);
+        EXPECT_EQ(result.glyphs[0].font, 0);
+        EXPECT_EQ(result.glyphs[0].glyph, font->ResolveGlyph(0x4E2D));
+    }
+
+    TEST_F(TextLayoutChainTest, SpacesAreThePrimarysAndTheEllipsisComesFromTheFontThatHasIt) {
+        FontChain iconsFirst(*icons);  // no space and no U+2026 of its own
+        ASSERT_TRUE(iconsFirst.Add(*font));
+        options.wrap = false;
+        options.overflow = TextOverflow::Ellipsis;
+        options.maxWidth = 80.0f;
+
+        const TextLayoutResult result = TextLayout::Layout(iconsFirst, "A BBBBBBBBBBBBBBBBBBBB", options);  // the icon font has lower case letters
+
+        ASSERT_GE(result.glyphs.size(), 3u);
+        EXPECT_EQ(result.glyphs[1].codePoint, U' ');
+        EXPECT_EQ(result.glyphs[1].font, 0);
+        EXPECT_EQ(result.glyphs.back().codePoint, kEllipsis);
+        EXPECT_EQ(result.glyphs.back().font, 1);
+    }
+
+    TEST_F(TextLayoutChainTest, GlyphsOfTwoFontsAreNotKerned) {
+        // A letter and an icon whose glyph index PT Sans kerns that letter with: the pair a layout that mixed the two up would kern
+        char32_t letter = 0;
+        char32_t icon = 0;
+        for (char32_t left = U'A'; left <= U'Z' && icon == 0; ++left) {
+            for (char32_t right = 0xE000; right < 0xF000; ++right) {
+                const uint32_t glyph = icons->FindGlyph(right);
+                if (glyph != 0 && font->FindGlyph(right) == 0 && font->GetKerning(font->FindGlyph(left), glyph, kSize) != 0.0f) {
+                    letter = left;
+                    icon = right;
+                    break;
+                }
+            }
+        }
+        ASSERT_NE(icon, 0u);
+        String text;
+        Utf8::Append(text, letter);
+        Utf8::Append(text, icon);
+
+        const TextLayoutResult result = ChainLayout(text);
+
+        ASSERT_EQ(result.glyphs.size(), 2u);
+        EXPECT_NEAR(result.glyphs[1].x, font->GetAdvance(font->FindGlyph(letter), kSize), 0.001f);
+    }
+
+    TEST_F(TextLayoutChainTest, AChainOfOneFontLaysOutAsTheFontDoes) {
+        options.maxWidth = 120.0f;
+        options.maxHeight = 50.0f;
+        options.overflow = TextOverflow::Ellipsis;
+        constexpr StringView kText = "To AVoid\ta long\nparagraph \xE4\xB8\xAD that is cut";
+
+        ExpectSameLayout(TextLayout::Layout(FontChain(*font), kText, options), Layout(kText));
     }
 
 }  // namespace BECore::Tests
