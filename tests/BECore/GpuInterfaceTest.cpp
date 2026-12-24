@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <BECore/Renderer/Render3D/UpscalePass.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -1206,7 +1207,8 @@ namespace BECore::Tests {
                                          LdrChain::MakePipelineDesc(LdrPass::Fxaa),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLut),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeVignette),
-                                         LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette)};
+                                         LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette),
+                                         UpscalePass::MakePipelineDesc()};
         for (const PipelineDesc& desc : descs) {
             const Optional<ShaderInterface> declared = FindShaderInterface(desc.shader);
             ASSERT_TRUE(declared.has_value()) << desc.shader.CStr();

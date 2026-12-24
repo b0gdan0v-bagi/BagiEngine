@@ -14,6 +14,7 @@
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Renderer/Render3D/ShadowCascades.h>
+#include <BECore/Renderer/Render3D/UpscalePass.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 #include <expected>
@@ -27,7 +28,7 @@ namespace BECore {
      * shadow map when the light casts a shadow (DirectionalLight::shadow).
      *
      * Needs a renderer that has a device to draw a mesh, an instance set or a billboard (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
-     * made for the last device it drew on (the pipelines it has needed, a depth texture of the target's size, the shadow map, a white 1 x 1
+     * made for the last device it drew on (the pipelines it has needed, a depth texture of the size it draws at, the shadow map, a white 1 x 1
      * texture), and makes it again for another device; a pipeline whose shader was replaced in the ShaderLibrary is made anew at the next
      * Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
      * renderer is destroyed.
@@ -67,6 +68,11 @@ namespace BECore {
      * it, which replaces what the output held: that target starts with the clear colour of @p base, or with IRenderer::GetOutputClearColor()
      * when @p base loads. Where the chain cannot run (the device lacks the format, no target) the pass is the plain one and one warning says why.
      * The chain is also given the lit pass's depth with the camera's projection (SceneDepth), which `post.view` can show in the picture's place.
+     *
+     * With Scene3D::renderScale below 1 the lit pass, its depth and the post chain have the output's size times the scale, the finished picture
+     * goes into a target of that size, and one last pass stretches it over the whole output (UpscalePass), with or without a tonemap. It
+     * replaces what the output held, as a tonemap does. Every aspect stays the output's, and the shadow map keeps its size. Where the target or
+     * the pipeline cannot be made the picture is drawn at the whole size and one warning says why.
      */
     class Renderer3D {
     public:
@@ -78,8 +84,8 @@ namespace BECore {
          * pass.
          *
          * @p base says where the lit pass draws (its `target`, see PassDesc) and what the color attachment does on opening (`colorLoadOp`,
-         * `clearColor`); its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size when it is null),
-         * cleared to 1. An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
+         * `clearColor`); its `depth` is ignored: the pass gets a depth attachment of the size it draws at (that of the target, or the output
+         * size when it is null, times Scene3D::renderScale), cleared to 1. An instance without a mesh is skipped; one without a texture is drawn with a white one, so its tint is its color.
          *
          * A material with content of its own (Material::asset) gives the shader, the state and the parameter block of its instances
          * (`Renderer/Material/CLAUDE.md`, "Drawing").
@@ -197,6 +203,13 @@ namespace BECore {
         static constexpr size_t kCullChunkBlocks = 8;  ///< blocks of _bounds that one box in _chunkBounds stands for
         static constexpr size_t kCullChunkInstances = kCullChunkBlocks * AabbBlock::kLanes;
 
+        /// The size the 3D picture is drawn at, in pixels
+        struct RenderSize {
+            uint32_t width = 0;
+            uint32_t height = 0;
+            bool scaled = false;  ///< below the output's size, so the picture goes through _upscale
+        };
+
         /// How many instances each pass leaves out
         struct CulledCounts {
             uint32_t picture = 0;
@@ -218,7 +231,11 @@ namespace BECore {
         /// Chooses the local lights of the picture and, into _objectLights, those of each instance the lit pass draws. _objectLights is left
         /// empty when the picture gets none. After Cull() where culling is on
         void ChooseLights(const Scene3D& scene, float aspect);
-        std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
+        /// Takes @p device, and makes what every picture for an output of @p width x @p height at @p scale needs: the depth texture and the white
+        /// texture, and for a scaled one what UpscalePass keeps
+        std::expected<RenderSize, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale);
+        /// Whether the picture is drawn below the output's size: asks _upscale to make its part, and says once why it cannot
+        bool PrepareUpscale(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale);
         void FollowShaderReplacements(IGpuDevice& device);
         /// Makes the billboard pipelines of the built draws, and the quad they share, where not made yet
         std::expected<void, String> PrepareBillboards(IGpuDevice& device, ColorFormat format);
@@ -270,6 +287,8 @@ namespace BECore {
         BillboardBatches _billboards;
         MaterialPipelines _materialPipelines;
         PostChain _post;
+        UpscalePass _upscale;
+        bool _upscaleFailureReported = false;      ///< until the pass runs or the scale is whole again
         bool _postFailureReported = false;         ///< until the chain runs again
         bool _environmentFailureReported = false;  ///< until a scene has a usable environment or none
         bool _skyFailureReported = false;          ///< until the sky pipeline is made

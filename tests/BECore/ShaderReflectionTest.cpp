@@ -45,7 +45,8 @@ namespace BECore::Tests {
                     ShaderIds::colorGradeVignette,
                     ShaderIds::colorGradeLutVignette,
                     ShaderIds::sceneDepthView,
-                    ShaderIds::sceneNormalView};
+                    ShaderIds::sceneNormalView,
+                    ShaderIds::upscale};
         }
 
         void ExpectSameInterface(const ShaderInterface& expected, const ShaderInterface& actual, const char* name) {
