@@ -78,6 +78,18 @@ namespace BECore::Tests {
             _model->Update();
         }
 
+        /// The focus arrives at a panel that has been drawn before
+        void Focus() {
+            _model->EndUpdate();
+            _model->OnFocusGained();
+        }
+
+        /// A drag over the preview, as the slot notes it
+        void Drag(const Rect& rect) {
+            _model->NoteDraggedRect(rect);
+            EndFrame();
+        }
+
         static SpriteLibraryDrop DropOf(ArtGenDragKind kind, int row, StringView suggestedName) {
             SpriteLibraryDrop drop;
             drop.row = row;
@@ -431,6 +443,74 @@ namespace BECore::Tests {
         EndFrame();
 
         EXPECT_FALSE(View().dirty);
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, ADragIsOneStepThatUndoTakesBackToACleanLibraryAndRedoPutsAgain) {
+        SelectAndUpdate("rook");
+        Focus();
+        Drag(Rect(2, 3, 10, 20));
+        ASSERT_EQ(_model->GetHistory().GetStepCount(), 1u);
+
+        EXPECT_TRUE(Run(EditorCommandIds::kEditUndo));
+        _model->Update();
+
+        EXPECT_EQ(Entry("rook").srcRect, Rect(1, 2, 3, 4));
+        EXPECT_EQ(View().rectW, 3.0f);
+        EXPECT_FALSE(View().dirty);
+
+        EXPECT_TRUE(Run(EditorCommandIds::kEditRedo));
+        _model->Update();
+
+        EXPECT_EQ(Entry("rook").srcRect, Rect(2, 3, 10, 20));
+        EXPECT_TRUE(View().dirty);
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, EveryDragIsAStepOfItsOwn) {
+        SelectAndUpdate("rook");
+        Focus();
+        Drag(Rect(2, 3, 10, 20));
+        Drag(Rect(4, 5, 6, 7));
+
+        Run(EditorCommandIds::kEditUndo);
+
+        EXPECT_EQ(Entry("rook").srcRect, Rect(2, 3, 10, 20));
+        EXPECT_EQ(_model->GetHistory().GetStepCount(), 2u);
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, UndoIsNotTakenWhileAnotherTargetHasTheFocusOrAfterThePanelClosed) {
+        SelectAndUpdate("rook");
+        Drag(Rect(2, 3, 10, 20));
+        EditorUndoRegistry::GetInstance().FocusScene();
+        EXPECT_FALSE(Run(EditorCommandIds::kEditUndo));
+
+        Focus();
+        _model->OnOpenChanged(false);
+
+        EXPECT_FALSE(Run(EditorCommandIds::kEditUndo));
+        EXPECT_EQ(Entry("rook").srcRect, Rect(2, 3, 10, 20));
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, TheFocusOfTheFirstFrameDoesNotTakeTheUndoTargetAndALaterArrivalDoes) {
+        EditorUndoRegistry::GetInstance().FocusScene();
+
+        _model->OnFocusGained();
+        EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsSceneTarget());
+
+        Focus();
+        EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsTarget(*_model));
+    }
+
+    TEST_F(SpriteLibraryPanelModelTest, AnotherEditOfThePanelDropsTheDragsStepAndStaysUnsaved) {
+        SelectAndUpdate("rook");
+        Focus();
+        Drag(Rect(2, 3, 10, 20));
+
+        Run(EditorCommandIds::kSpriteLibraryAdd);
+        _model->Update();
+
+        EXPECT_EQ(_model->GetHistory().GetStepCount(), 0u);
+        EXPECT_EQ(Entry("rook").srcRect, Rect(2, 3, 10, 20));
+        EXPECT_TRUE(View().dirty);
     }
 
     TEST_F(SpriteLibraryPanelModelTest, ADragOverAPackedEntryChangesNothing) {
