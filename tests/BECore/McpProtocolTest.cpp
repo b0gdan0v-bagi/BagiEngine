@@ -990,6 +990,8 @@ namespace BECore::Tests {
             {"turn the camera from a script", "scene3d", "turn-a-3d-camera-from-a-script"},
             {"collision sound", "content", "physics-hits-and-moving-a-body"},
             {"roll a ball", "scripts", "roll-a-ball"},
+            {"copy an enemy", "scripts", "many-objects-of-one-kind"},
+            {"missing link", "scripts", "a-component-that-knows-no-names"},
         };
         ASSERT_FALSE(_table->GetRecipes().empty());
         for (const Golden& golden : cases) {
