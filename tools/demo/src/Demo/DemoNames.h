@@ -87,6 +87,18 @@ namespace BECore::Demo {
         static constexpr auto crystalPrefab = "nodes/DemoCrystal3D"_intern;
     };
 
+    /// The names of the meadow scene: shared by the command line, its content, its component and the tests
+    struct DemoMeadowNames {
+        static constexpr auto scene = "DemoMeadow"_intern;
+        static constexpr StringView flag = "--meadow";
+        static constexpr auto windAction = "DemoMeadowWind"_intern;
+        static constexpr auto densityAction = "DemoMeadowDensity"_intern;
+        static constexpr auto distanceAction = "DemoMeadowDistance"_intern;
+        static constexpr auto windVar = "demoMeadowWind"_intern;
+        static constexpr auto densityVar = "demoMeadowDensity"_intern;
+        static constexpr auto distanceVar = "demoMeadowDistance"_intern;
+    };
+
     /// The names of the scene dropdown: shared by its screen document, its component, the game and the tests
     struct DemoSwitcherNames {
         static constexpr auto element = "SceneSwitcher"_intern;

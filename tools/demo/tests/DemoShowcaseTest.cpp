@@ -549,6 +549,7 @@ namespace BECore::Demo::Tests {
             {{String(DemoBoardNames::flag)}, DemoBoardNames::scene},
             {{String(DemoPhysicsNames::flag)}, DemoPhysicsNames::scene},
             {{String(DemoPhysics3DNames::flag)}, DemoPhysics3DNames::scene},
+            {{String(DemoMeadowNames::flag)}, DemoMeadowNames::scene},
             {{String(DemoNames::catalogFlag), String(DemoPhysics3DNames::flag)}, DemoPhysics3DNames::scene},
         };
         const auto game = AppManager::GetInstance().GetActive();
