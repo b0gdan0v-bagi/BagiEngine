@@ -322,6 +322,10 @@ namespace BECore::Tests {
         EXPECT_EQ(ClassifyTodoLoginPage("https://todo.example.org:8443/x", "https://todo.example.org:8443"), TodoLoginPageTrust::Open);
         EXPECT_EQ(ClassifyTodoLoginPage("http://localhost:8000/login", "http://localhost:8000"), TodoLoginPageTrust::Open);
         EXPECT_EQ(ClassifyTodoLoginPage("http://127.0.0.1:8000/login#x", "http://127.0.0.1:8000"), TodoLoginPageTrust::Open);
+        EXPECT_EQ(ClassifyTodoLoginPage("HTTP://LocalHost:8000/x", "http://localhost:8000"), TodoLoginPageTrust::Open);
+        EXPECT_EQ(ClassifyTodoLoginPage("https://my_store.example.org:65535/x", "https://my_store.example.org:65535"), TodoLoginPageTrust::Open);
+        // Past the authority a `@` or a backslash names no other host
+        EXPECT_EQ(ClassifyTodoLoginPage("https://todo.example.org/a@b\\c", kAddress), TodoLoginPageTrust::Open);
     }
 
     TEST(TodoSignInTest, PageOfAnotherOriginIsShownNotOpened) {
@@ -343,6 +347,8 @@ namespace BECore::Tests {
                                       "https://todo.example.org\\@evil.org/x",
                                       "https://[::1]/x",
                                       "https://todo.example.org:99999/x",
+                                      "https://todo.example.org:65536/x",
+                                      "https://todo.example.org:0/x",
                                       "https://todo.example.org:/x",
                                       "https://t\xC3\xB6"
                                       "do.example.org/x",

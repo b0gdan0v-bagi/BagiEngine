@@ -375,8 +375,10 @@ namespace BECore {
                         // The terminal is gone: what is left can never be read
                         _inputOffset = _input.size();
                     }
-                    if (_inputOffset == _input.size()) {
-                        _input.clear();
+                    // What was taken goes once it is at least what is left: a queue that is never empty holds under twice its bound, and a byte
+                    // is moved at most once on average
+                    if (_inputOffset >= _input.size() - _inputOffset) {
+                        _input.erase(0, _inputOffset);
                         _inputOffset = 0;
                     }
                 }
@@ -520,6 +522,11 @@ namespace BECore {
         }
         consume(_drained);
         return _drained.size();
+    }
+
+    size_t PtyProcess::GetHeldInputBytes() const {
+        LockGuard lock(_mutex);
+        return _input.size();
     }
 
     size_t PtyProcess::GetBufferedOutputBytes() const {

@@ -183,6 +183,7 @@ namespace BECore {
             UniquePtr<TerminalSession> session;
         };
 
+        [[nodiscard]] Optional<String> LookUpProgram(StringView name);
         [[nodiscard]] size_t IndexOf(TerminalChatId id) const;
         [[nodiscard]] uint32_t NextTitleNumber(TerminalLauncherKind kind) const;
         [[nodiscard]] Chat& Emplace(TerminalChatId id, TerminalLauncherKind kind, String title);

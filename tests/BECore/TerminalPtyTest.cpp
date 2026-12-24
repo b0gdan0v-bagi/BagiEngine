@@ -1,4 +1,5 @@
 #include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <SDL3/SDL_stdinc.h>
@@ -26,6 +27,10 @@ namespace BECore::Tests {
         constexpr size_t kSlowDrainBytes = 4000;
         constexpr size_t kBigWriteLineBytes = 64;
         constexpr size_t kBigWriteBytes = 1024 * 1024;
+        constexpr size_t kStreamBlockBytes = 256 * 1024;
+        constexpr size_t kStreamBytes = 3 * kPtyMaxQueuedInputBytes;
+        /// A prime, so a piece of the stream that is lost, repeated or moved does not line up with the pieces it is written in
+        constexpr size_t kStreamPeriod = 23;
 
         PtyOptions ShellOptions(StringView script) {
             PtyOptions options;
@@ -222,6 +227,34 @@ namespace BECore::Tests {
             const String block(kPtyMaxQueuedInputBytes, 'y');
             EXPECT_TRUE((*pty)->Write(block));
             EXPECT_FALSE((*pty)->Write(block));
+        }
+
+        TEST(TerminalPtyTest, AQueueThatIsNeverEmptyHoldsUnderTwiceItsBoundAndLosesNothing) {
+            TestTempFolder folder("pty_input");
+            const String copy = folder.PathOf("copy");
+            auto pty = StartShell(Format("stty -icanon -echo; echo ready; head -c {} > '{}'; echo copied", kStreamBytes, copy));
+            ASSERT_TRUE(pty.has_value()) << pty.error().c_str();
+            Output output;
+            ASSERT_TRUE(WaitForText(**pty, output, "ready"));
+            String stream;
+            stream.reserve(kStreamBytes);
+            while (stream.size() < kStreamBytes) {
+                stream.push_back(static_cast<char>('a' + stream.size() % kStreamPeriod));
+            }
+
+            // The queue is filled up again before the terminal can empty it, for several times its bound
+            size_t sent = 0;
+            size_t held = 0;
+            EXPECT_TRUE(WaitUntil([&] {
+                while (sent < stream.size() && (*pty)->Write(StringView(stream).substr(sent, kStreamBlockBytes))) {
+                    sent += std::min(kStreamBlockBytes, stream.size() - sent);
+                }
+                held = std::max(held, (*pty)->GetHeldInputBytes());
+                output.Take(**pty);
+                return output.Has("copied");
+            }));
+            EXPECT_LT(held, 2 * kPtyMaxQueuedInputBytes);
+            EXPECT_TRUE(ReadFile(Path(copy)) == stream);
         }
 
         TEST(TerminalPtyTest, DestroyingASleepingProgramReturnsAndLeavesNoZombie) {

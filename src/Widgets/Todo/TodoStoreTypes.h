@@ -32,6 +32,9 @@ namespace BECore {
         String title;
     };
 
+    /// The `status` of an entry put aside
+    inline constexpr StringView kTodoEntryStatusDeferred = "deferred";
+
     /// One entry of the store as the Todo tab shows it; a field the store did not send is empty or zero
     struct TodoEntry {
         String id;
