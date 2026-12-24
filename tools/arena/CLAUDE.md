@@ -34,7 +34,7 @@ The exit codes are those above; the reason of a 1 or a 2 is on standard error.
 
 `list --json` answers `{"contract": 1, "tasks": [...], "runs": [...]}`; every key below is there.
 
-A **task** (they are listed by name): `name`, what `start` takes; `title` and `description`, strings (the title is the name when the file gives none); `estimateSeconds`, the whole task at the speed the game's latest run of seeds measured, null before one has and for a task with cases (a run of cases measures its `speed` in `cases/s`, which stays its own); `problem`, why it cannot start now (all `check` says, in one string), or null.
+A **task** (they are listed by name): `name`, what `start` takes; `title` and `description`, strings (the title is the name when the file gives none); `estimateSeconds`, the whole task at the speed the game's latest run of seeds measured, null before one has and for a task with cases (a run of cases measures its `speed` in `case plays/s`, a case counting once per participant, which stays its own); `problem`, why it cannot start now (all `check` says, in one string), or null.
 
 | A run, the newest first | |
 |-------------------------|-|
@@ -135,7 +135,7 @@ States: `queued`, `running`, `paused` (the live ones), `stopped`, `done`, `faile
 Commands (each refuses an unknown run; what one finds already done is no error):
 
 - `start` returns once the worker has taken the run, or after a while without it (the run stays queued). Refused: a task with a problem or with a live run.
-- `pause` acts after the portion in flight. A run that was playing keeps the PC's lock and lets the PC sleep; one paused in the queue is passed over and keeps its ticket. Refused: stopped, failed, done.
+- `pause` acts after the portion in flight; like `stop` it also holds while a resumed run replays its journal. A run that was playing keeps the PC's lock and lets the PC sleep; one paused in the queue is passed over and keeps its ticket. Refused: stopped, failed, done.
 - `resume` gives a stopped, failed or gone run a new worker and ticket. Refused: done, or another live run of the task.
 - `stop` kills the portion in flight and returns once no worker holds the run. Refused: failed, done.
 - `threads` holds from the next portion on. Refused: done, or a number outside 1 .. processors.

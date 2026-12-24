@@ -396,21 +396,23 @@ class Lease:
         self.root.mkdir()
         (self.root / artgen_setup.PID_FILE).write_text(json.dumps({"pid": 77, "url": "http://x"}), encoding="utf-8")
         self.watch = self.root / artgen_setup.WATCH_FILE
-        self.watch.write_text(json.dumps({"comfyPid": 77, "watchdogPid": 1, "idle": 60}), encoding="utf-8")
+        self.watch.write_text(json.dumps({"comfyPid": 77, "watchdogPid": 1, "idle": 60, "token": "mine"}), encoding="utf-8")
+        self.stop_fn = self.stop
         self.ticks = Ticks()
         self.stopped = []
         self.activity = activity
         self.ours = lambda root, pid: True
         self.events = []
 
-    def stop(self, root):
+    def stop(self, root, pid=None):
+        assert pid == 77
         self.stopped.append(self.ticks.now)
         self.watch.unlink(missing_ok=True)
         return True
 
     def run(self, idle=60, poll=10):
-        return artgen_setup.watch_loop(self.root, "http://x", idle, poll, activity=lambda url: self.activity(self.ticks.now),
-                                       stop_fn=self.stop, ours=lambda root, pid: self.ours(root, pid), clock=self.ticks.clock,
+        return artgen_setup.watch_loop(self.root, "http://x", idle, poll, "mine", activity=lambda url: self.activity(self.ticks.now),
+                                       stop_fn=self.stop_fn, ours=lambda root, pid: self.ours(root, pid), clock=self.ticks.clock,
                                        sleep=self.ticks.sleep, emit=self.events.append)
 
 
@@ -458,6 +460,36 @@ def test_a_lease_of_another_comfyui_or_a_process_that_is_not_ours_stops_nothing(
         lease.ours = lambda root, pid: False
         assert lease.run() == "gone" and not lease.watch.exists()
     assert not lease.stopped
+
+
+def test_a_newer_lease_disarms_the_older_watchdog(tmp_path):
+    lease = Lease(tmp_path, lambda now: IDLE)
+
+    def start_again():
+        (lease.root / artgen_setup.PID_FILE).write_text(json.dumps({"pid": 78}), encoding="utf-8")
+        lease.watch.write_text(json.dumps({"comfyPid": 78, "watchdogPid": 2, "idle": 60, "token": "newer"}), encoding="utf-8")
+
+    lease.ticks.at(30, start_again)
+    assert lease.run() == "disarmed" and lease.watch.is_file()
+    assert not lease.stopped
+
+
+def test_a_comfyui_started_after_the_watchdogs_check_is_not_stopped(tmp_path, monkeypatch):
+    killed = []
+    monkeypatch.setattr(artgen_setup.os, "kill", lambda pid, sig: killed.append(pid))
+    monkeypatch.setattr(artgen_setup, "_ours", lambda root, pid: True)
+    monkeypatch.setattr(artgen_setup, "_process_command_line", lambda pid: "")
+
+    def activity(now):
+        if now >= 60:  # the reading after the watchdog saw its own pid in the file
+            (lease.root / artgen_setup.PID_FILE).write_text(json.dumps({"pid": 78}), encoding="utf-8")
+        return IDLE
+
+    lease = Lease(tmp_path, activity)
+    lease.stop_fn = artgen_setup.stop
+    assert lease.run() == "gone"
+    assert not killed
+    assert lease.watch.is_file() and json.loads((lease.root / artgen_setup.PID_FILE).read_text(encoding="utf-8"))["pid"] == 78
 
 
 def test_an_unreachable_comfyui_counts_as_idle(tmp_path):

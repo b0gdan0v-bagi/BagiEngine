@@ -4,7 +4,7 @@ import pytest
 
 import scenario
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError
-from bagi_session import AppSession
+from bagi_session import AppSession, SessionError
 from fake_control_server import FakeControlServer, FakeError
 
 
@@ -58,6 +58,27 @@ def test_another_refusal_of_the_name_fails_the_connect_and_leaves_no_connection(
     assert refused.value.code == "invalid_params"
     with pytest.raises(ConnectionClosed):
         client.call("ping")
+
+
+def test_a_session_says_that_the_name_was_refused(serve):
+    _, port = serve(FakeError("invalid_params", "'name' has to be shorter"))
+    with pytest.raises(SessionError, match="refused the client name 'agent'.*shorter"):
+        AppSession(client_name="agent").connect(port=port)
+
+
+def test_a_session_tells_a_connection_dropped_during_the_hello_from_one_that_cannot_be_made():
+    def drop(method, params):
+        raise ConnectionAbortedError  # the fake server closes the connection with no answer
+
+    server = FakeControlServer(drop)
+    port = server.start()
+    try:
+        with pytest.raises(SessionError, match="closed the connection while it was told the client name"):
+            AppSession(client_name="agent").connect(port=port)
+    finally:
+        server.stop()
+    with pytest.raises(SessionError, match="nothing accepts a control connection"):
+        AppSession(client_name="agent").connect(port=port)
 
 
 def test_a_session_passes_its_name_on_and_a_recording_never_holds_the_hello(serve, tmp_path):

@@ -53,7 +53,7 @@ Each scene has a node `Field` for the scene's component and a node `Run` (after 
 - **p95, nearest rank:** one slow frame (the OS, a glyph page) must not end the ramp, so not the max; a 60 fps app loses its frame to the tail, so not the mean.
 - **Grow, then bisect:** the cliff can be anywhere, so nothing smarter than a search over a monotone cost is assumed.
 - **The result is re-measured:** one pass can be noise. A failing result steps down and is measured again a bounded number of times, then published with `verified: false`, so a noisy machine never publishes a count the frame does not hold without saying so. Read such a count with `steps` and the repetitions; the ramp benchmarks have no gate.
-- **`capped`** (`kMaxCount` fit), **`aborted`** (`kMaxRampFrames` ran out: the best passing count, `verified: false`) and `objectsAt60fps` 0 (even `kRampStart` fails) are in the line. The stages are the means of the last full step at the published count. `work` does not see the GPU (compare `gpuMs` with the budget); `cpu` includes `Wait`, so a driver that stalls for a refresh fails a small budget at any count.
+- **`capped`** (`kMaxCount` fit), **`aborted`** (`kMaxRampFrames` ran out: the best passing count, `verified: false`) and `objectsAt60fps` 0 (even `kRampStart` fails) are in the line. The stages are the means of a step that passed at the published count (only a count published unverified after the last step-down has those of the step that failed it). `work` does not see the GPU (compare `gpuMs` with the budget); `cpu` includes `Wait`, so a driver that stalls for a refresh fails a small budget at any count.
 - A ramp's count is a number of **this** scene's objects: scenes do not compare with one another.
 
 ## Running it

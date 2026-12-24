@@ -414,6 +414,11 @@ def test_long_names_of_a_game_area_keep_the_limit_and_stay_apart():
     assert ids[0] != ids[1] and all(entry.startswith("alltests-mahjong-") and len(entry) <= alltests.MAX_ID_LENGTH for entry in ids)
 
 
+def test_the_build_and_many_failures_ids_of_a_long_area_keep_the_limit_and_stay_apart():
+    ids = [alltests.entry_id(name, "a" * 100) for name in (alltests.BUILD_FAILURE, alltests.MANY_FAILURES)]
+    assert ids[0] != ids[1] and all(len(entry) <= alltests.MAX_ID_LENGTH for entry in ids)
+
+
 def test_a_game_failure_files_its_own_entry_and_leaves_the_engines_of_the_same_test(rig, monkeypatch):
     monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
     rig.run()

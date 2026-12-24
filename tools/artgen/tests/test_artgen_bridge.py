@@ -316,7 +316,8 @@ def test_a_request_without_the_keys_makes_what_it_asked_for_and_the_preset_may_s
     ({"minPass": True}, "minPass True is not an integer"),
     ({"minPass": 1.0}, "minPass 1.0 is not an integer"),
     ({"extra": 17}, "extra must be 0 to 16"),
-    ({"minPass": 3}, "min_pass must be 1 to the count"),
+    ({"minPass": 3}, "minPass must be 1 to the count (2), not 3"),
+    ({"minPass": 0}, "minPass must be 1 to the count (2), not 0"),
 ])
 def test_a_bad_min_pass_or_extra_fails_the_run_and_the_next_request_still_runs(game, keys, message):
     editor = FakeEditor(game)

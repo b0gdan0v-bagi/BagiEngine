@@ -134,7 +134,7 @@ def test_a_compiler_runtime_is_refused_and_the_old_package_stays(tmp_path, binar
 
 
 def test_the_libraries_of_windows_pass(tmp_path):
-    system = ["msvcrt.dll", "ucrtbase.dll", "api-ms-win-crt-runtime-l1-1-0.dll", "USER32.dll", "bcrypt.dll"]
+    system = ["msvcrt.dll", "msvcp_win.dll", "ucrtbase.dll", "api-ms-win-crt-runtime-l1-1-0.dll", "USER32.dll", "bcrypt.dll"]
 
     make(WindowsGame(tmp_path), tmp_path / "out", imports=imports_of(BagiEngine=system))
 
@@ -386,7 +386,7 @@ def test_run_starts_an_app_package_as_its_own_config_says(tmp_path, monkeypatch,
 
 
 @pytest.mark.parametrize("name", ["../BagiEngine/BagiEngine.exe", "BagiEngine/Other.exe", "x/BagiEngine/BagiEngine.exe",
-                                  "BagiEngine/BagiEngine.bat", "../../..exe", "./..exe", "..\\..\\..exe", "a\\b/a\\b", "/", "Game/"])
+                                  "BagiEngine/BagiEngine.bat", "../../..exe", "./..exe", "..\\..\\..exe", "a\\b/a\\b", "/", "Game/", "C:/C:.exe"])
 def test_only_the_executable_of_the_package_folder_counts(name):
     assert not package_windows.is_app_executable(name)
 

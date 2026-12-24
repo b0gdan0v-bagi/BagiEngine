@@ -150,6 +150,7 @@ class MigrationTest(CommandTest):
         code, _, err = self.run_command()
         self.assertEqual(code, 2)
         self.assertIn("migrate.py failed", err)
+        self.assertIn("files of the package are not migrated, nothing is written", err)
         self.assertEqual((self.read(NODE), self.read("config/notes.txt")), (OTHER_OLD_NODE, NOTES_V1))
 
     def test_a_page_of_the_current_version_is_not_migrated_and_says_nothing_of_it(self):

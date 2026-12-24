@@ -140,7 +140,7 @@ def format_text(summary: dict, top: int) -> str:
         for row in summary["allocNames"][:top]:
             lines.append(f"{row['zone'][:32]:<32} {(row['name'] or '(operator new)')[:28]:<28} {row['allocs']:>9} {row['bytes']:>12}")
     if summary.get("allocSizes"):
-        lines += ["", "allocation sizes (allocs per bucket, upTo bytes; 0 = open)", f"{'zone':<32} {'allocs':>9}  buckets"]
+        lines += ["", "allocation sizes (allocs per bucket; <=N: of at most N bytes, >: larger than the last N)", f"{'zone':<32} {'allocs':>9}  buckets"]
         for row in summary["allocSizes"][:top]:
             buckets = " ".join(f"<={b['upTo']}:{b['allocs']}" if b["upTo"] else f">:{b['allocs']}" for b in row["buckets"])
             lines.append(f"{row['zone'][:32]:<32} {row['allocs']:>9}  {buckets}")

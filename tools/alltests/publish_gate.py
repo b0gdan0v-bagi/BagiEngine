@@ -21,6 +21,7 @@ from typing import Callable, Mapping
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import alltests  # noqa: E402
+import alltests_host  # noqa: E402
 import alltests_results  # noqa: E402
 
 PRIVATE_BRANCH_PREFIX = "todo/"
@@ -100,10 +101,14 @@ def recorded_result(root: Path, commit: str, suite: str = "") -> dict | None:
 def alltests_command(root: Path, commit: str, area: str, suite: str = "") -> list[str]:
     """The test run of `commit` (the full one, or that of `suite`), with --wait: a run that holds the work folder (the build's in
     the background, a hand run) is waited for and its result taken. The repository is the main checkout, whose `.env` the run's
-    todo CLI reads and which outlives the job's worktree."""
+    todo CLI reads and which outlives the job's worktree. The script itself may lie in that worktree, so on macOS it starts out
+    of the background band: a run that had to restart itself would read a file that may be gone by then."""
     repo = owner_checkout(root)
     options = ["--suite", suite] if suite else []
-    return [sys.executable, str(ALLTESTS_SCRIPT), "--repo", str(repo), "--commit", commit, "--area", area, *options, "--wait"]
+    command = [sys.executable, str(ALLTESTS_SCRIPT), "--repo", str(repo), "--commit", commit, "--area", area, *options, "--wait"]
+    if platform.system() == alltests_host.MACOS:
+        return [alltests_host.TASKPOLICY, "-a", *command]
+    return command
 
 
 def start_alltests(root: Path, commit: str, area: str, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
@@ -151,7 +156,7 @@ def start_background_tests(root: Path, area: str, environ: Mapping[str, str] = o
 def branch_refusal(branch: str) -> str:
     """Why `branch` is never published, or "": a command asks it by itself when it has costlier checks before the gate."""
     if branch.startswith(PRIVATE_BRANCH_PREFIX):
-        return f"{branch} is the branch of an entry under review: publish from the base branch, or build the private target"
+        return f"{branch} is the branch of an entry under review: publish from the base branch"
     return ""
 
 

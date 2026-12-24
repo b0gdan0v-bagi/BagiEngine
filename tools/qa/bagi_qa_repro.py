@@ -53,7 +53,7 @@ class ReplayRun:
     """What one play of a scenario came to.
 
     `findings` carry the number of the scenario call (1-based) after which they showed in `call_index`; one that showed only after the app
-    quit has the number of the last call played. `appeared` is the same as the 0-based index of the first finding of each name.
+    quit or was lost has the number of the last call sent, the one that lost it included. `appeared` is the same as the 0-based index of the first finding of each name.
     """
 
     findings: list[Finding] = field(default_factory=list)
@@ -106,11 +106,13 @@ def replay_steps(exe: str | Path, header: scenario.Header, steps: Sequence[scena
         session = QaSession(folder, "replay", invariants, ui_every=1)
         _launch(session, exe, app_flags)
         run = ReplayRun()
+        sent = 0  # the index of the last call sent: what shows only at the end is put on it, also on the call that lost the app
         try:
             if session.app != header.app:
                 raise ReproError(f"the scenario is for the app '{header.app}', but '{exe}' started '{session.app}'")
             for index, step in enumerate(steps):
                 before = len(session.findings)
+                sent = index
                 try:
                     session.replay_call(step.method, step.params)
                 except SessionError:
@@ -122,7 +124,7 @@ def replay_steps(exe: str | Path, header: scenario.Header, steps: Sequence[scena
         finally:
             before = len(session.findings)
             session.finish()
-        _keep(run, session.findings[before:], max(run.played - 1, 0))
+        _keep(run, session.findings[before:], sent)
         run.session_errors = list(session.session_errors)
     return run
 
@@ -190,7 +192,7 @@ def settle(exe: str | Path, header: scenario.Header, calls: Sequence[scenario.St
     that has nothing to do with the finding. ReproError when the app cannot play them.
     """
     result = bagi_play.play(Path(exe).resolve(), merged_header(header, extra), [dataclasses.replace(step, expect={}) for step in calls], update=True)
-    if not result.passed:
+    if not result.passed and not result.exit_code:  # the exit code says nothing about the calls, which were all played
         raise ReproError(f"the app could not play the calls again to settle their expectations: {result.error or result.failure}")
     return result.steps
 
@@ -314,6 +316,8 @@ def command_shrink(args: argparse.Namespace) -> int:
         print(f"ERROR {error}")
         return EXIT_USAGE
     how = f"fails under bagi_play.py ({_expectation_text(shrunk.finding.expect)})" if shrunk.finding.expect is not None else "does not fail under bagi_play.py; reproduce with bagi_qa.py replay"
+    if shrunk.finding.kind in checks.APP_END_KINDS:
+        how = "fails under bagi_play.py (the app's end)"
     limit = f"; stopped at the limit of {args.max_probes} probes, so it may still shrink" if shrunk.limited else ""
     print(f"SHRUNK {out}: {shrunk.original_calls} calls -> {len(calls)} calls, {shrunk.probes} probes{limit}\n  {shrunk.finding.name}: {shrunk.finding.message}\n  the file {how}")
     return EXIT_FOUND

@@ -35,7 +35,7 @@ class CheckoutTest(unittest.TestCase):
         self.base = commit_all(self.repo, "base")
         self.zip = self.temp / "edits.zip"
 
-    def plan(self, files=None, deleted=(), commits="base", git_runner=None, engine_root=None):
+    def plan(self, files=None, deleted=(), commits="base", git_runner=None, engine_root=None, migrate_base=None):
         """The plan of a package made now; `commits` is "base" (the page's commit is the base commit), None or a dict."""
         if commits == "base":
             commits = {"game": self.base}
@@ -43,6 +43,8 @@ class CheckoutTest(unittest.TestCase):
         kwargs = {"engine_root": engine_root} if engine_root else {"engine_root": self.temp / "no-engine"}
         if git_runner:
             kwargs["git"] = git_runner
+        if migrate_base:
+            kwargs["migrate_base"] = migrate_base
         return plan_changes(read_package(self.zip), find_app(self.repo, GAME), **kwargs)
 
     def verdicts(self, plan: Plan) -> dict[str, str]:
@@ -172,6 +174,17 @@ class DeletedTest(CheckoutTest):
         with self.assertRaises(ApplyError):
             apply_plan(plan)
         self.assertEqual(self.read("config/b.xml"), B_V2)
+
+    def test_a_base_that_does_not_migrate_is_a_warning_and_counts_as_committed(self):
+        def fails(files):
+            raise ApplyError("migrate.py failed (exit 1)")
+
+        plan = self.plan({"config/a.xml": A_V2}, deleted=["config/b.xml"], migrate_base=fails)
+        self.assertEqual(self.verdicts(plan), {"config/a.xml": "update", "config/b.xml": "delete"})
+        (warning,) = plan.warnings
+        for part in ("the base", self.base, "migrate.py failed"):
+            self.assertIn(part, warning)
+        self.assertNotIn("the package", warning)
 
     def test_a_deletion_with_no_base_is_a_conflict(self):
         plan = self.plan(deleted=["config/b.xml"], commits=None)

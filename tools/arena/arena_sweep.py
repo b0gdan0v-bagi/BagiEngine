@@ -44,12 +44,13 @@ def _values(axis) -> list:
         return axis
     start, end, count = axis["from"], axis["to"], axis["count"]
     whole = type(start) is int and type(end) is int
-    values = []
-    for index in range(count):
-        # Rounded, so that 0.30000000000000004 names no case and reaches no program.
+    between = []
+    for index in range(1, count - 1):
+        # Rounded, so that 0.30000000000000004 names no case and reaches no program. The ends are not: they are as written.
         value = float(format(start + (end - start) * index / (count - 1), ".12g"))
-        values.append(int(value) if whole and value.is_integer() else value)
-    return values
+        between.append(int(value) if whole and value.is_integer() else value)
+    # An axis with a fraction at one end is one of floats throughout.
+    return [start, *between, end] if whole else [float(start), *between, float(end)]
 
 
 def _text(value) -> str:

@@ -73,6 +73,21 @@ def test_a_dry_run_names_the_commands_of_the_host_and_writes_nothing(tmp_path, c
     assert list(project.iterdir()) == []
 
 
+def test_an_output_folder_below_the_home_folder_may_be_written_with_a_tilde(tmp_path, capsys, monkeypatch):
+    home = tmp_path / "home"
+    project = tmp_path / "project"
+    home.mkdir()
+    project.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+    code = export.main(["build", "--project", str(project), "--target", TARGET, "--config", "debug", "--out", "~/packaged", "--dry-run"],
+                       system="Darwin")
+
+    assert code == 0
+    assert lines_of(capsys)[-1] == f"== export ok: {home.resolve() / 'packaged'}"
+
+
 def test_another_host_needs_a_preset(tmp_path, capsys):
     game = FakeGame(tmp_path)
 

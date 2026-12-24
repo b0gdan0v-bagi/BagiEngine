@@ -22,9 +22,9 @@ APP_FOLDER = package_app.APP_NAME
 ARCHITECTURE = "x64"
 # What the platform layer of the package puts over the game's content
 PLATFORM_CONFIG = Path(__file__).resolve().parent / "windows" / "config"
-# A clean Windows has none of these: they come with a compiler or its redistributable (msvcrt.dll is the system's own)
+# A clean Windows has none of these: they come with a compiler or its redistributable (msvcrt.dll and msvcp_win.dll are the system's own)
 COMPILER_RUNTIME = re.compile(
-    r"vcruntime|msvcp|msvcr\d|concrt|vccorlib|vcomp|ucrtbased\.dll|clang_rt|libc\+\+|libunwind|libgcc|libstdc\+\+|libwinpthread",
+    r"vcruntime|msvcp\d|msvcr\d|concrt|vccorlib|vcomp|ucrtbased\.dll|clang_rt|libc\+\+|libunwind|libgcc|libstdc\+\+|libwinpthread",
     re.IGNORECASE)
 # Not a part of Windows either: a GPU driver installs one, which a machine may not have
 VULKAN_LOADER = "vulkan-1.dll"
@@ -46,8 +46,9 @@ def is_app_executable(name: str) -> bool:
     """Whether the first line of a marker names the executable of this package in its folder, `<folder>/<folder>[.exe]`: the
     editor's or an app's own app, each started as its own config says."""
     folder, separator, executable = name.partition("/")
-    # Nothing that leaves the package folder: a named folder, not . or .., no backslash (a separator on Windows)
-    return bool(separator and folder) and folder not in (".", "..") and "\\" not in name and executable in (folder, f"{folder}.exe")
+    # Nothing that leaves the package folder: a named folder, not . or .., no backslash (a separator on Windows), no colon (a drive)
+    return (bool(separator and folder) and folder not in (".", "..") and "\\" not in name and ":" not in name
+            and executable in (folder, f"{folder}.exe"))
 
 
 def _assemble(manifest: Manifest, folder: Path, executable_name: str, line: str | None) -> list[Path]:

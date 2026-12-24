@@ -80,7 +80,7 @@ def check_name(value, what):
 
 def optional_int(request, key):
     """The integer a request's `key` holds, or None when it has none; a bool, a float or text is refused naming the key (the
-    service checks the range)."""
+    range is not checked)."""
     value = request.get(key)
     if value is not None and type(value) is not int:
         raise artgen_service.RequestError(f"{key} {value!r} is not an integer")
@@ -291,9 +291,14 @@ class Bridge:
             generator = self.providers.get(preset.provider)
             if generator is None:
                 raise artgen_service.RequestError(f"the service has no generator for the provider '{preset.provider}'")
+            count = int(request.get("count") or 1)
+            min_pass = optional_int(request, "minPass")
+            # Not left to the service: its message names its own field, not the key of the request
+            if min_pass is not None and not 1 <= min_pass <= count:
+                raise artgen_service.RequestError(f"minPass must be 1 to the count ({count}), not {min_pass}")
             service_request = artgen_service.Request(
-                preset, request.get("subject", ""), int(request.get("count") or 1), request.get("seed"), out_dir, name,
-                request.get("reference"), Path(self.app_root), min_pass=optional_int(request, "minPass"), extra=optional_int(request, "extra"),
+                preset, request.get("subject", ""), count, request.get("seed"), out_dir, name,
+                request.get("reference"), Path(self.app_root), min_pass=min_pass, extra=optional_int(request, "extra"),
                 max_cost=request.get("maxCost"), engine_program=self.engine_program, blender_program=self.blender_program,
             )
             artgen_service.generate(service_request, generator, progress, cancel, ledger=self.ledger)

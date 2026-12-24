@@ -27,7 +27,7 @@ import bagi_mcp_profiles  # noqa: E402
 import anyio.to_thread  # noqa: E402
 from bagi_mcp_tools import REMOTE_TOOLS  # noqa: E402
 from agentremote_link import CLOSE_POLICY_VIOLATION, RateWindow, TabClient, TabHub, TabLimits  # noqa: E402
-from agentremote_tokens import TokenRecord, Verifier  # noqa: E402
+from agentremote_tokens import StoreError, TokenRecord, Verifier, check_editor  # noqa: E402
 from mcp.server.transport_security import TransportSecuritySettings  # noqa: E402
 from mcp.shared.exceptions import MCPError  # noqa: E402
 from mcp_types import INVALID_REQUEST  # noqa: E402
@@ -305,6 +305,12 @@ class Gateway:
             if wait is not None:
                 return await _answer(send, 429, _retry_after(wait))
             return await _answer(send, 401, (b"www-authenticate", b"Bearer"))
+        try:
+            # A host's own `verify` may answer anything, and the gateway must not become a way into the network behind it
+            check_editor(record.host, record.port)
+        except StoreError as error:
+            LOG.warning("token %s is refused: %s", record.id, error)
+            return await _answer(send, 403)
         window = self._requests.setdefault(record.id, RateWindow(self._requests_per_minute, self._clock))
         wait = window.take()
         if wait is not None:

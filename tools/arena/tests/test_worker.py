@@ -719,6 +719,33 @@ def test_a_worker_keeps_the_pc_awake_only_while_it_plays(game, monkeypatch):
     assert run.state() == "done" and pc_is_free()
 
 
+def test_a_worker_that_replays_its_journal_holds_a_pause_and_a_stop(game, monkeypatch):
+    run = made_run(game, state="queued", ticket=1)
+    arena_run.execute(run.folder)  # a full journal
+    begin = arena_worker._Worker.begin
+    seen = []
+
+    def want(value):
+        arena_host.write_atomic(run.folder / "control.json", json.dumps({"want": value}))
+
+    def stop():
+        seen.append(run.state())
+        want("stop")
+
+    def paused_as_the_replay_begins(worker, context):
+        begin(worker, context)
+        want("pause")
+        threading.Timer(4 * arena_worker.LOOK_SECONDS, stop).start()
+
+    monkeypatch.setattr(arena_worker._Worker, "begin", paused_as_the_replay_begins)
+    with arena_host.FileLock(run.folder / arena_worker.ALIVE_LOCK) as alive:
+        assert alive.take()
+        assert arena_worker.take_over(run.folder) == 0
+    assert seen == ["paused"]
+    status = run.status()
+    assert status["state"] == "stopped" and status["progress"] == 0.0
+
+
 def test_a_run_of_a_task_file_goes_on_after_the_file_is_gone(game, gates, tmp_path):
     gate = gates()
     data = gate.task(portions=2)
@@ -771,7 +798,7 @@ def test_a_sweep_plays_in_its_worker_and_leaves_the_speed_of_the_seeds_alone(swe
     assert {task["name"]: task["estimateSeconds"] for task in answer["tasks"]} == {"seeded": 140.0, "task": None}
     shown, = answer["runs"]
     assert (shown["state"], shown["progress"]) == ("done", 1.0)
-    assert shown["speed"]["unit"] == "cases/s" and shown["speed"]["value"] > 0
+    assert shown["speed"]["unit"] == "case plays/s" and shown["speed"]["value"] > 0
     assert shown["stage"] == {"name": "step=0.25,size=64", "index": 4, "count": 4}
     assert [(table["title"], len(table["rows"])) for table in shown["tables"]] == [("cases", 8)]
 
@@ -784,7 +811,7 @@ def test_a_sweep_pauses_between_cases_and_tells_how_long_it_has(sweeping, gates)
     assert run.state() == "running"
     gate.open("step=0.5")
     status = run.wait("paused")
-    assert status["progress"] == pytest.approx(1 / 3) and status["etaSeconds"] > 0 and status["speed"]["unit"] == "cases/s"
+    assert status["progress"] == pytest.approx(1 / 3) and status["etaSeconds"] > 0 and status["speed"]["unit"] == "case plays/s"
     assert len(journal_of(run.folder)) == 1 and not gate.started("step=0.25")
     gate.open()
     run.do("resume")

@@ -100,6 +100,7 @@ class AppProcess:
         self.env = env
         self._process: subprocess.Popen | None = None
         self._exit_code: int | None = None
+        self._killed_after: float | None = None
         self._log_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # Windows: a killed .bat leaves its child holding the log
         self.log_path = Path(self._log_dir.name) / "app.log"
 
@@ -115,7 +116,13 @@ class AppProcess:
         """None while the app runs (or was never started)."""
         return self._exit_code if self._process is None else self._process.poll()
 
+    @property
+    def killed_after(self) -> float | None:
+        """The seconds stop() waited before it killed the app; None when it did not have to, so `exit_code` is the app's own."""
+        return self._killed_after
+
     def start(self) -> None:
+        self._killed_after = None
         try:
             with open(self.log_path, "wb") as log:
                 self._process = subprocess.Popen(self.command, cwd=self.cwd, env=self.env, stdout=log, stderr=subprocess.STDOUT)
@@ -155,6 +162,7 @@ class AppProcess:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+            self._killed_after = timeout
         self._process = None
         self._exit_code = process.returncode
         return self._exit_code

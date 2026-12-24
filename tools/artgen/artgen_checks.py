@@ -196,7 +196,8 @@ def merge_thresholds(given):
             raise ValueError(f"has no threshold '{name}' (it has: {', '.join(DEFAULTS)})")
         kind, smallest, largest = RANGES[name]
         numeric = type(value) is int if kind is int else type(value) in (int, float)
-        if not numeric or value < smallest or (largest is not None and value > largest):
+        finite = type(value) is not float or math.isfinite(value)  # NaN is outside no range and switches its check off
+        if not numeric or not finite or value < smallest or (largest is not None and value > largest):
             bound = f"from {smallest} to {largest}" if largest is not None else f"{smallest} or more"
             raise ValueError(f"threshold '{name}' must be {'an integer' if kind is int else 'a number'} {bound}")
     return {**DEFAULTS, **given}

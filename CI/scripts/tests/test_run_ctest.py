@@ -97,20 +97,48 @@ def pid_is_gone(pid: int) -> bool:
     return False
 
 
+def start_wrapper(script: Path, ctest: str, root: Path, signum: int, disposition) -> subprocess.Popen:
+    """The script in a process of its own that starts with `disposition` for `signum`, whatever the test run itself inherited."""
+    return subprocess.Popen([sys.executable, str(script), "--ctest", ctest, "--root", str(root), "--"], stderr=subprocess.PIPE,
+                            text=True, preexec_fn=lambda: signal.signal(signum, disposition))
+
+
+def wait_for_pid(pid_file: Path) -> int:
+    until = time.monotonic() + 10
+    while time.monotonic() < until and not (pid_file.exists() and pid_file.read_text().strip()):
+        time.sleep(0.05)
+    return int(pid_file.read_text().strip())
+
+
+def test_an_ignored_hangup_stays_ignored_and_ctest_runs_to_its_end(tmp_path):
+    pid_file, release = tmp_path / "ctest.pid", tmp_path / "release"
+    ctest = fake_ctest(tmp_path, f'#!/bin/sh\necho $$ > "{pid_file}"\nwhile [ ! -f "{release}" ]; do sleep 0.05; done\nexit 3\n')
+    wrapper = start_wrapper(Path(run_ctest.__file__), ctest, tmp_path, signal.SIGHUP, signal.SIG_IGN)
+    try:
+        wait_for_pid(pid_file)
+        wrapper.send_signal(signal.SIGHUP)
+        with pytest.raises(subprocess.TimeoutExpired):
+            wrapper.wait(timeout=0.5)
+        release.touch()
+        assert wrapper.wait(timeout=20) == 3
+    finally:
+        release.touch()
+        if wrapper.poll() is None:
+            wrapper.kill()
+
+
 @pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
 def test_a_signal_to_the_script_kills_ctest_and_its_group(tmp_path, signum):
     pid_file = tmp_path / "ctest.pid"
     ctest = fake_ctest(tmp_path, f'#!/bin/sh\necho $$ > "{pid_file}"\nsleep 60\n')
     script = Path(run_ctest.__file__)
-    wrapper = subprocess.Popen([sys.executable, str(script), "--ctest", ctest, "--root", str(tmp_path), "--"])
+    wrapper = start_wrapper(script, ctest, tmp_path, signum, signal.SIG_DFL)
     fake_pid = None
     try:
-        until = time.monotonic() + 10
-        while time.monotonic() < until and not (pid_file.exists() and pid_file.read_text().strip()):
-            time.sleep(0.05)
-        fake_pid = int(pid_file.read_text().strip())
+        fake_pid = wait_for_pid(pid_file)
         wrapper.send_signal(signum)
         assert wrapper.wait(timeout=20) == 128 + signum
+        assert signum.name in wrapper.stderr.read()
         until = time.monotonic() + 5
         while time.monotonic() < until and not pid_is_gone(fake_pid):
             time.sleep(0.05)

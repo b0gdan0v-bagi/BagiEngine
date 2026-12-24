@@ -127,6 +127,8 @@ class WasmModule:
     sections: list[Section]
     function_imports: int = 0
     bodies: list[FunctionBody] = field(default_factory=list)
+    # Bytes of the code section's count, which a linker may pad beyond the shortest LEB128
+    code_count_size: int = 0
     data_segments: int = 0
     data_bytes: int = 0
     function_names: dict[int, str] = field(default_factory=dict)
@@ -214,8 +216,10 @@ def count_function_imports(data: bytes, start: int, end: int) -> int:
     return functions
 
 
-def read_bodies(data: bytes, start: int, end: int, first_index: int) -> list[FunctionBody]:
+def read_bodies(data: bytes, start: int, end: int, first_index: int) -> tuple[list[FunctionBody], int]:
+    """(the bodies of a code section, the offset after its count)."""
     count, pos = read_uleb(data, start, end)
+    count_end = pos
     bodies = []
     for position in range(count):
         body_offset = pos
@@ -224,7 +228,7 @@ def read_bodies(data: bytes, start: int, end: int, first_index: int) -> list[Fun
         bodies.append(FunctionBody(first_index + position, body_offset, pos - body_offset))
     if pos != end:
         raise WasmError(f"offset {pos}: the code section has {end - pos} bytes after its last body")
-    return bodies
+    return bodies, count_end
 
 
 def skip_init_expression(data: bytes, pos: int, end: int) -> int:
@@ -337,7 +341,8 @@ def read_module(data: bytes) -> WasmModule:
 
     # The imports come before the code in a valid file, but the index of a body must not depend on the order sections are met in
     if code_start >= 0:
-        module.bodies = read_bodies(data, code_start, code_end, module.function_imports)
+        module.bodies, count_end = read_bodies(data, code_start, code_end, module.function_imports)
+        module.code_count_size = count_end - code_start
     if name_range is not None:
         module.function_names = read_function_names(data, *name_range)
     return module
