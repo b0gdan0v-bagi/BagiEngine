@@ -19,9 +19,10 @@ namespace BECore::Tests::GpuScatter {
     inline const Color kFirstTint{240, 150, 110, 255};
     inline const Color kSecondTint{110, 150, 240, 255};
 
-    /// Copies of one cube in a buffer of the device, a group per list of places, as whoever owns an InstanceSet writes them
+    /// Copies of one cube in a buffer of the device, a group per list of places, as whoever owns an InstanceSet writes them; @p fading gives each
+    /// what a set with a LodFade reads, its place as the root
     struct Copies {
-        Copies(IGpuDevice& device, Mesh& cube, const Color& color, const Vector<Vector<Vec3>>& places) : mesh(&cube), tint(color) {
+        Copies(IGpuDevice& device, Mesh& cube, const Color& color, const Vector<Vector<Vec3>>& places, bool fading = false) : mesh(&cube), tint(color) {
             const Vec3 half{kHalf, kHalf, kHalf};
             Vector<InstanceData> data;
             for (const Vector<Vec3>& group : places) {
@@ -29,6 +30,9 @@ namespace BECore::Tests::GpuScatter {
                 const uint32_t first = static_cast<uint32_t>(data.size());
                 for (const Vec3& place : group) {
                     data.push_back(InstanceBatches::MakeData(MeshInstance{mesh, Material{{}, tint}, Mat4::Translation(place) * Mat4::Scale(half * 2.0f)}));
+                    if (fading) {
+                        InstanceBatches::Fade(data.back(), place, 1.0f);
+                    }
                     bounds.Extend(place - half);
                     bounds.Extend(place + half);
                 }
