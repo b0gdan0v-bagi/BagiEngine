@@ -113,11 +113,11 @@ namespace BECore {
 
     void UITextFieldComponent::SetCaretAt(const UIElement& owner, float canvasX, bool extend) {
         PrepareEdit();
-        Font* resolved = _painter.ResolveFont(MakeParams(owner.active.fontSize, {}));
-        if (!resolved) {
+        const TextFonts& fonts = _painter.ResolveFonts(MakeParams(owner.active.fontSize, {}));
+        if (fonts.GetChain().Empty()) {
             return;
         }
-        MeasureLine(*resolved, PixelSize(owner.active.fontSize, _scale));
+        MeasureLine(fonts, PixelSize(owner.active.fontSize, _scale));
         size_t offset = NearestOffset((canvasX - TextArea(owner.rect).x) * _scale + _scroll);
         if (IsComposing()) {
             // The shown line holds the composition where the value holds the selection
@@ -209,11 +209,11 @@ namespace BECore {
         _seenBind = {};     // and that of a bound one is read again
     }
 
-    void UITextFieldComponent::MeasureLine(Font& measured, int pixelSize) {
-        if (_stopsFont.Get() == &measured && _stopsPixelSize == pixelSize && _stopsVersion == _edit.GetVersion()) {
+    void UITextFieldComponent::MeasureLine(const TextFonts& fonts, int pixelSize) {
+        if (_stopsFontLoad == fonts.GetLoadCount() && _stopsPixelSize == pixelSize && _stopsVersion == _edit.GetVersion()) {
             return;
         }
-        _stopsFont = IntrusivePtr<Font>(&measured);
+        _stopsFontLoad = fonts.GetLoadCount();
         _stopsPixelSize = pixelSize;
         _stopsVersion = _edit.GetVersion();
 
@@ -234,19 +234,23 @@ namespace BECore {
             }
         }
 
-        // The pen positions TextLayout gives the glyphs of one line: advances, and the kerning of each pair
+        // The pen positions TextLayout gives the glyphs of one line: each from the font of the chain that has it (a space from the primary), its advance,
+        // and the kerning of each pair of one font
+        const FontChain& chain = fonts.GetChain();
         const float size = static_cast<float>(pixelSize);
         _stops.clear();
         float x = 0.0f;
-        uint32_t previous = 0;
+        FontChain::Glyph previous;
         for (size_t pos = 0; pos < _line.size();) {
             const size_t start = pos;
-            const uint32_t glyph = measured.ResolveGlyph(Utf8::DecodeNext(StringView(_line), pos));
-            if (start > 0) {
-                x += measured.GetKerning(previous, glyph, size);
+            const char32_t codePoint = Utf8::DecodeNext(StringView(_line), pos);
+            const FontChain::Glyph glyph = codePoint == U' ' ? FontChain::Glyph{0, chain.Primary().ResolveGlyph(U' ')} : chain.Resolve(codePoint);
+            const Font& own = chain.GetFont(glyph.font);
+            if (start > 0 && previous.font == glyph.font) {
+                x += own.GetKerning(previous.glyph, glyph.glyph, size);
             }
             _stops.push_back({start, x});
-            x += measured.GetAdvance(glyph, size);
+            x += own.GetAdvance(glyph.glyph, size);
             previous = glyph;
         }
         _stops.push_back({_line.size(), x});
@@ -315,16 +319,16 @@ namespace BECore {
         }
         const Rect area = TextArea(owner.rect);
         const float fontSize = owner.active.fontSize;
-        Font* resolved = area.IsEmpty() ? nullptr : _painter.ResolveFont(MakeParams(fontSize, {}));
-        if (!resolved) {
+        const TextFonts* fonts = area.IsEmpty() ? nullptr : &_painter.ResolveFonts(MakeParams(fontSize, {}));
+        if (!fonts || fonts->GetChain().Empty()) {
             return;
         }
         const int pixelSize = PixelSize(fontSize, scale);
-        MeasureLine(*resolved, pixelSize);
+        MeasureLine(*fonts, pixelSize);
         FollowCaret(area.w * scale);
 
         // The line the painter centres in the height of the rect: the selection, the underline and the caret are as high
-        const float lineHeight = LineHeight(*resolved, pixelSize, scale);
+        const float lineHeight = LineHeight(fonts->GetChain().Primary(), pixelSize, scale);
         const float lineTop = area.y + std::max(0.0f, area.h - lineHeight) * 0.5f;
         const float textX = area.x - _scroll / scale;
         const auto xOf = [&](size_t offset) { return textX + StopX(offset) / scale; };

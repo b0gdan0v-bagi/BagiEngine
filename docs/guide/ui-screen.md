@@ -247,6 +247,8 @@ A key that no language has is shown as the key, and the engine says so. Change `
 
 Put the key back before the next step.
 
+A character that the font of a text lacks comes from a fallback font, which `config/TextConfig.xml` names. So an icon can stand inside any text: write its code as a character reference, `&#xE038;` for the "activity" icon (`src/Widgets/Icons/IconsLucide.h` lists the codes). An app that replaces `TextConfig.xml` repeats its `fallback` attribute and `Lucide` family to keep this.
+
 ## Colours
 
 The plate and the OK button take their colours by name, `var(--plate)` and `var(--ok)`, not as numbers. The names are **tokens** of a theme table, a second file of the app:

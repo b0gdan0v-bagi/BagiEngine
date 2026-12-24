@@ -7,6 +7,7 @@
 namespace BECore {
 
     class Font;
+    class FontChain;
 
     CORE_ENUM(TextAlign, uint8_t, Left, Center, Right)
 
@@ -31,7 +32,8 @@ namespace BECore {
         char32_t codePoint = 0;
         uint32_t glyph = 0;
         float x = 0.0f;
-        float y = 0.0f;
+        float y = 0.0f;    ///< moved off the line's baseline by the shift of its font (FontChain::Add)
+        uint8_t font = 0;  ///< the font of the chain that `glyph` belongs to
     };
 
     struct TextLine {
@@ -51,6 +53,7 @@ namespace BECore {
         float lineHeight = 0.0f;
         bool truncated = false;   ///< text was cut for an ellipsis
         bool overflowed = false;  ///< a line is wider or the text is taller than the box (with Clip, the drawer clips)
+        uint8_t fontMask = 0;     ///< bit i: at least one of `glyphs` is of font i of the chain
 
         /// Every field back to its default; glyphs and lines are emptied with their capacity kept, so the next layout into this result does not allocate
         void Clear() {
@@ -62,6 +65,7 @@ namespace BECore {
             lineHeight = 0.0f;
             truncated = false;
             overflowed = false;
+            fontMask = 0;
         }
     };
 
@@ -70,16 +74,22 @@ namespace BECore {
      *
      * Rules: '\n' ends a line, '\r' is ignored, '\t' is four spaces. With wrap, a line breaks at the last space that
      * fits; the spaces at the break are dropped (they hang off the end of the line and do not count in its width); a
-     * word wider than the box breaks between characters. A code point the font lacks is laid out with its fallback glyph
-     * (Font::ResolveGlyph). Alignment is inside maxWidth, or inside the widest line when there is no maxWidth.
+     * word wider than the box breaks between characters. Alignment is inside maxWidth, or inside the widest line when there is no maxWidth.
+     *
+     * With a FontChain each glyph comes from the first font that has its code point, else it is the placeholder of the primary
+     * (FontChain::Resolve); spaces and tabs are the primary's, and an ellipsis is three dots only when no font has U+2026. The line
+     * metrics are the primary's alone and every glyph stands on the same baseline (plus the shift of its font). Two glyphs are kerned
+     * only when they are of the same font. The `const Font&` forms are a chain of one font.
      */
     class TextLayout {
     public:
         /// Lays @p utf8 out into a new result; a wrapper of the form below
+        [[nodiscard]] static TextLayoutResult Layout(const FontChain& chain, StringView utf8, const TextLayoutOptions& options);
         [[nodiscard]] static TextLayoutResult Layout(const Font& font, StringView utf8, const TextLayoutOptions& options);
 
-        /// Lays @p utf8 out into @p into, which ends as the by-value form returns it (a font that is not loaded or a font size of 0 leaves it empty).
+        /// Lays @p utf8 out into @p into, which ends as the by-value form returns it (an empty chain, a font that is not loaded or a font size of 0 leaves it empty).
         /// The capacity of its glyphs and lines is kept and grown to the laid text, so a text that changes again and again allocates nothing once @p into has held a larger one
+        static void Layout(const FontChain& chain, StringView utf8, const TextLayoutOptions& options, TextLayoutResult& into);
         static void Layout(const Font& font, StringView utf8, const TextLayoutOptions& options, TextLayoutResult& into);
     };
 

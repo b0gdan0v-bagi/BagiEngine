@@ -141,7 +141,8 @@ namespace BECore::Tests {
         EXPECT_NE(snapshot.find(R"("defaultFamily":"PT Sans")"), String::npos) << snapshot.c_str();
         EXPECT_EQ(Snapshot("families[0].name"), "\"PT Sans\"");
         EXPECT_EQ(Snapshot("families[1].faces"), R"([{"weight":400,"path":"assets/fonts/RussoOne-Regular.ttf"}])");
-        EXPECT_EQ(Snapshot("families[2]"), "not_found");
+        EXPECT_EQ(Snapshot("families[2].baselineShift"), "\"0.15\"");
+        EXPECT_EQ(Snapshot("families[3]"), "not_found");
         EXPECT_EQ(Snapshot("preload[4]"), R"({"name":"Numero Sign","from":8470,"to":8470})");
         EXPECT_EQ(Snapshot("preload[5]"), "not_found");
         EXPECT_TRUE(Findings().empty());
@@ -176,7 +177,7 @@ namespace BECore::Tests {
     TEST_F(TextConfigDocumentTest, AFamilyPutWholeAndARangeChangedAreWrittenAndTheCommentsStay) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(Insert("families", {}, R"({"name":"Mono","faces":[{"weight":400,"path":"assets/fonts/Mono.ttf"}]})"), "2/3");
+        EXPECT_EQ(Insert("families", {}, R"({"name":"Mono","faces":[{"weight":400,"path":"assets/fonts/Mono.ttf"}]})"), "3/4");
         EXPECT_EQ(Put("preload[4]", R"({"name":"Numero","from":8470,"to":8471})"), "changed");
         ASSERT_TRUE(_document->Set(At("pageSize"), Number(2048)).has_value());
         ASSERT_TRUE(_document->Save().has_value());
@@ -185,8 +186,8 @@ namespace BECore::Tests {
         EXPECT_NE(text.find("A label names a face by family and weight"), String::npos);
         EXPECT_NE(text.find("Code points whose glyphs are drawn up front"), String::npos);
         const TextSettings settings = SettingsOf(text);
-        ASSERT_EQ(settings.families.size(), 3u);
-        EXPECT_EQ(settings.families[2].name, "Mono"_intern);
+        ASSERT_EQ(settings.families.size(), 4u);
+        EXPECT_EQ(settings.families[3].name, "Mono"_intern);
         EXPECT_EQ(settings.preload.back().last, char32_t{8471});
         EXPECT_EQ(settings.pageSize, 2048u);
     }
@@ -224,11 +225,51 @@ namespace BECore::Tests {
     TEST_F(TextConfigDocumentTest, AFamilyWithNoFaceIsRefusedAtTheSave) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(Insert("families", {}, R"({"name":"Empty","faces":[]})"), "2/3");
+        EXPECT_EQ(Insert("families", {}, R"({"name":"Empty","faces":[]})"), "3/4");
         const String refused = SaveError();
-        EXPECT_NE(refused.find("families[2]: a family needs a face"), String::npos) << refused.c_str();
+        EXPECT_NE(refused.find("families[3]: a family needs a face"), String::npos) << refused.c_str();
         EXPECT_EQ(ReadFile(File()), _original);
         EXPECT_TRUE(_document->GetInfo().dirty);
+    }
+
+    TEST_F(TextConfigDocumentTest, AFallbackThatNamesNoFamilyIsRefused) {
+        String text = Replaced(_original, R"(fallback="PT Sans, Lucide")", R"(fallback="PT Sans, Icons")");
+        text = Replaced(text, R"(<family name="Russo One">)", R"(<family name="Russo One" fallback="Nobody" baselineShift="low">)");
+        ASSERT_NO_FATAL_FAILURE(Start(text));
+
+        const String findings = Findings();
+        EXPECT_NE(findings.find("fallback: 'Icons' is no family of the table"), String::npos) << findings.c_str();
+        EXPECT_NE(findings.find("families[1].fallback: 'Nobody' is no family of the table"), String::npos) << findings.c_str();
+        EXPECT_NE(findings.find("families[1]: baselineShift 'low' is not a number"), String::npos) << findings.c_str();
+        ASSERT_TRUE(_document->Set(At("pageSize"), Number(2048)).has_value());
+        EXPECT_NE(SaveError().find("is no family of the table"), String::npos);
+    }
+
+    TEST_F(TextConfigDocumentTest, AChainThatWouldLoseAFontIsRefused) {
+        // Russo One falls back to two more families: with the two of every text its chain is five fonts long
+        String text = Replaced(_original, R"(<family name="Russo One">)", R"(<family name="Russo One" fallback="One,Two">)");
+        text = Replaced(text, "</families>", R"(<family name="One"><face weight="400" path="one.ttf"/></family><family name="Two"><face weight="400" path="two.ttf"/></family></families>)");
+        ASSERT_NO_FATAL_FAILURE(Start(text));
+
+        const String findings = Findings();
+        EXPECT_NE(findings.find("families[1]: its chain holds 5 fonts, at most 4"), String::npos) << findings.c_str();
+        EXPECT_EQ(findings.find("families[0]"), String::npos) << findings.c_str();
+    }
+
+    TEST_F(TextConfigDocumentTest, EveryTextOfTheShippedFileFallsBackToCyrillicAndIcons) {
+        const TextSettings settings = SettingsOf(_original);
+        const auto files = [&settings](PoolString family, int weight) {
+            const FontChainPaths chain = settings.ResolveFontChain({}, family, weight);
+            Vector<PoolString> paths;
+            for (size_t i = 0; i < chain.size; ++i) {
+                paths.push_back(chain.fonts[i].path);
+            }
+            return paths;
+        };
+
+        EXPECT_EQ(files({}, 400), (Vector<PoolString>{"assets/fonts/PT_Sans-Web-Regular.ttf"_intern, "assets/fonts/lucide.ttf"_intern}));
+        EXPECT_EQ(files({}, 700), (Vector<PoolString>{"assets/fonts/PT_Sans-Web-Bold.ttf"_intern, "assets/fonts/lucide.ttf"_intern}));
+        EXPECT_EQ(files("Russo One"_intern, 700), (Vector<PoolString>{"assets/fonts/RussoOne-Regular.ttf"_intern, "assets/fonts/PT_Sans-Web-Bold.ttf"_intern, "assets/fonts/lucide.ttf"_intern}));
     }
 
 }  // namespace BECore::Tests

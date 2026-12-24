@@ -1,5 +1,6 @@
 #include <BECore/FontAtlasTestSupport.h>
 #include <BECore/Text/FontAtlas.h>
+#include <BECore/Text/FontChain.h>
 #include <BECore/Text/TextLayout.h>
 #include <BECore/Text/TextRenderer.h>
 #include <Common/AllocCheck.h>
@@ -338,6 +339,80 @@ namespace BECore::Tests {
             EXPECT_NEAR(fill.rect.h, glyph.source.h * kStretch, 1e-3f);
             EXPECT_NEAR(shadow.rect.x, 65.0f + (layout.glyphs[i].x + glyph.offsetX) * kStretch, 1e-3f);
         }
+    }
+
+    // -- TextRenderer with a chain of fonts ----------------------------------------------------------------------------
+
+    class TextRendererChainTest : public TextRendererTest {
+    protected:
+        void SetUp() override {
+            TextRendererTest::SetUp();
+            icons = LoadTestFont(kIconFontPath);
+            ASSERT_TRUE(icons);
+            ASSERT_TRUE(chain.Add(*font));
+            ASSERT_TRUE(chain.Add(*icons));
+            TextLayoutOptions options;
+            options.fontSize = 24.0f;
+            mixed = TextLayout::Layout(chain, String("A") + kIconText, options);
+            ASSERT_EQ(mixed.glyphs.size(), 2u);
+        }
+
+        TextAtlases Atlases(int outlinePixels = 0) {
+            TextAtlases atlases;
+            atlases.fill[0] = Atlas();
+            atlases.fill[1] = Library().Get(*renderer, icons, 24);
+            if (outlinePixels > 0) {
+                atlases.outline[0] = Library().Get(*renderer, font, 24, outlinePixels);
+                atlases.outline[1] = Library().Get(*renderer, icons, 24, outlinePixels);
+            }
+            return atlases;
+        }
+
+        IntrusivePtr<Font> icons;
+        FontChain chain;
+        TextLayoutResult mixed;
+    };
+
+    TEST_F(TextRendererChainTest, EachGlyphIsDrawnFromTheAtlasOfItsFont) {
+        const TextAtlases atlases = Atlases();
+        const uint32_t icon = mixed.glyphs[1].glyph;
+        ASSERT_EQ(atlases.fill[1]->Find(icon), nullptr);  // no private use code point is preloaded
+
+        EXPECT_EQ(TextRenderer::Draw(*renderer, atlases, mixed, 0.0f, 0.0f, kFill), 2u);
+
+        ASSERT_EQ(renderer->calls.size(), 2u);
+        const AtlasGlyph& drawn = Require(atlases.fill[1]->Find(icon));
+        EXPECT_EQ(At(renderer->calls, 0).texture, atlases.fill[0]->GetPage(Require(atlases.fill[0]->Find(mixed.glyphs[0].glyph)).page));
+        EXPECT_EQ(At(renderer->calls, 1).texture, atlases.fill[1]->GetPage(drawn.page));
+        EXPECT_FLOAT_EQ(At(renderer->calls, 1).rect.w, drawn.source.w);
+    }
+
+    TEST_F(TextRendererChainTest, ShadowAndOutlineComeFromTheAtlasesOfEachFont) {
+        const TextAtlases atlases = Atlases(kOutlineRadius);
+
+        EXPECT_EQ(TextRenderer::Draw(*renderer, atlases, mixed, 0.0f, 0.0f, kFill, BothEffects()), 6u);
+
+        ASSERT_EQ(renderer->calls.size(), 6u);
+        for (size_t pass = 0; pass < 3; ++pass) {
+            const auto& set = pass < 2 ? atlases.outline : atlases.fill;
+            for (size_t i = 0; i < 2; ++i) {
+                const AtlasGlyph& glyph = Require(set[i]->Find(mixed.glyphs[i].glyph));
+                EXPECT_EQ(At(renderer->calls, pass * 2 + i).texture, set[i]->GetPage(glyph.page)) << pass << " " << i;
+            }
+        }
+    }
+
+    TEST_F(TextRendererChainTest, ASingleAtlasLeavesOutTheGlyphsOfTheOtherFonts) {
+        EXPECT_EQ(TextRenderer::Draw(*renderer, *Atlas(), mixed, 0.0f, 0.0f, kFill), 1u);
+    }
+
+    TEST_F(TextRendererChainTest, ADrawOfGlyphsTheAtlasesHaveAllocatesNothing) {
+        const TextAtlases atlases = Atlases(kOutlineRadius);
+        TextRenderer::Draw(*renderer, atlases, mixed, 0.0f, 0.0f, kFill, BothEffects());
+        renderer->calls.clear();
+        renderer->calls.reserve(mixed.glyphs.size() * 3);  // the recording itself must not count
+
+        ExpectNoAllocations([&] { TextRenderer::Draw(*renderer, atlases, mixed, 0.0f, 0.0f, kFill, BothEffects()); });
     }
 
 }  // namespace BECore::Tests

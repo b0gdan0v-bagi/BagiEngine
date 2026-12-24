@@ -382,6 +382,20 @@ namespace BECore::Tests {
             EXPECT_EQ(toasts.texts.size(), 1u);
         }
 
+        TEST_F(StringTablePanelModelTest, SaveRefusesATextThatCannotBeDrawnAndNamesIt) {
+            StartWithFile();
+            Type("menu.start", kRu, "\u05D0");
+            Type("menu.quit", kEn, "\u4E2D");
+            const Toasts toasts;
+
+            Run(EditorCommandIds::kStringTableSave);
+
+            EXPECT_EQ(ReadFile(TableFile()), kFile);
+            EXPECT_TRUE(View().dirty);
+            ASSERT_EQ(toasts.texts.size(), 1u);
+            EXPECT_EQ(toasts.texts[0], "Not saved: ru: the string 'menu.start' holds Hebrew (U+05D0), which needs shaping that the engine does not do (and 1 more)");
+        }
+
         TEST_F(StringTablePanelModelTest, ADeletionOfANamedKeyAsksFirst) {
             WriteFile(_root / "assets" / "menu.ui.xml", kScreen);
             StartWithFile();

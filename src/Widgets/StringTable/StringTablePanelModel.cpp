@@ -4,6 +4,9 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Text/TextCoverage.h>
+#include <BECore/UI/UIStringGlyphs.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <EASTL/algorithm.h>
@@ -37,6 +40,36 @@ namespace BECore {
                 }
             }
             return put;
+        }
+
+        /// The problems of every text and form of @p file with the fonts the app draws with (FindUIStringGlyphProblem), by key and then by language
+        Vector<String> FindGlyphProblems(const StringTableDocument& file) {
+            const TextCoverage coverage(CoreManager::GetFontAtlasLibrary().GetSettings());
+            Vector<String> problems;
+            for (size_t row = 0; row < file.GetRowCount(); ++row) {
+                for (size_t language = 0; language < file.GetLanguages().size(); ++language) {
+                    const auto check = [&](Optional<UIPluralCategory> form) {
+                        const Optional<StringView> text = file.GetText(row, language, form);
+                        if (!text) {
+                            return;
+                        }
+                        if (Optional<String> problem = FindUIStringGlyphProblem(coverage, file.GetLanguages()[language].ToStringView(), file.GetKey(row), *text, form)) {
+                            problems.push_back(eastl::move(*problem));
+                        }
+                    };
+                    const UIPlural::Categories forms = file.GetForms(row, language);
+                    if (forms == 0) {
+                        check(std::nullopt);
+                        continue;
+                    }
+                    for (const UIPluralCategory category : EnumUtils<UIPluralCategory>::Values()) {
+                        if ((forms & UIPlural::Bit(category)) != 0) {
+                            check(category);
+                        }
+                    }
+                }
+            }
+            return problems;
         }
 
         void FillPlaces(Vector<StringTablePlaceRow>& rows, bool& hasRows, const Vector<StringUse>& uses) {
@@ -240,6 +273,12 @@ namespace BECore {
         String error;
         if (!_document.BuildText(text, error)) {
             EditorToastEvent::Emit(ToastLevel::Error, "Not saved: {}"_format(error));
+            return;
+        }
+        // The whole table, not the edits alone: the whole file is written, and a document save holds it to the same check
+        if (const Vector<String> problems = FindGlyphProblems(_document); !problems.empty()) {
+            const String more = problems.size() > 1 ? " (and {} more)"_format(problems.size() - 1) : String{};
+            EditorToastEvent::Emit(ToastLevel::Error, "Not saved: {}{}"_format(problems.front(), more));
             return;
         }
         const Vector<StringTableDocument::Rename> renames = _document.GetRenames();

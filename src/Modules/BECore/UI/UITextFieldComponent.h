@@ -59,6 +59,11 @@ namespace BECore {
         /// `placeholder` as it is shown, its `{#key}` and `{var}` replaced. Valid until the next call or draw
         [[nodiscard]] StringView GetShownPlaceholder() const;
 
+        /// How many times the value or the placeholder was laid out for a draw (`UITextPainter::GetLayoutCount`)
+        [[nodiscard]] uint32_t GetLayoutCount() const {
+            return _painter.GetLayoutCount();
+        }
+
         [[nodiscard]] bool IsEdited() const {
             return _edited;
         }
@@ -120,8 +125,9 @@ namespace BECore {
         void WriteValue();
         bool CopySelection() const;
 
-        /// Makes the shown line (the value, with the composition in place of the selection) and its caret stops, unless they are of this edit, font and size already
-        void MeasureLine(Font& font, int pixelSize);
+        /// Makes the shown line (the value, with the composition in place of the selection) and its caret stops, unless they are of this edit, these fonts and this size already.
+        /// The chain of @p fonts is not empty
+        void MeasureLine(const TextFonts& fonts, int pixelSize);
         [[nodiscard]] float StopX(size_t offset) const;
         /// The offset in the shown line of the caret stop nearest to @p x
         [[nodiscard]] size_t NearestOffset(float x) const;
@@ -137,7 +143,7 @@ namespace BECore {
 
         String _line;
         Vector<CaretStop> _stops;
-        IntrusivePtr<Font> _stopsFont;  ///< held, so another font cannot take its address while the stops are of it
+        uint32_t _stopsFontLoad = 0;  ///< TextFonts::GetLoadCount() of the fonts the stops are of; 0: no stops yet
         uint64_t _stopsVersion = 0;
         int _stopsPixelSize = 0;
 

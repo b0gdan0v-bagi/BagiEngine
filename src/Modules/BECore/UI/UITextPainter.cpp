@@ -4,7 +4,6 @@
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Memory/ScratchArena.h>
 #include <BECore/Renderer/IRenderer.h>
-#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Text/TextRenderer.h>
 #include <BECore/UI/UIStrings.h>
@@ -74,27 +73,24 @@ namespace BECore {
         return params.literal ? params.text : GetDisplayText(params.text);
     }
 
-    Font* UITextPainter::ResolveFont(const UITextParams& params) {
+    const TextFonts& UITextPainter::ResolveFonts(const UITextParams& params) {
         const FontRequest request{params.font, params.fontFamily, params.fontWeight};
         bool known = true;
-        const PoolString path = CoreManager::GetFontAtlasLibrary().ResolveFontPath(request, &known);
+        const FontChainPaths paths = CoreManager::GetFontAtlasLibrary().ResolveFontChain(request, &known);
         if (request != _fontRequest) {
             _fontRequest = request;
             if (!known) {
                 LOG_WARNING("UIText: no font family '{}' in TextConfig.xml, using the default font", params.fontFamily.ToStringView());
             }
         }
-        if (path != _fontPath) {
-            // First use, or a field was changed. A path that does not load is logged once and tried again only when it changes
-            _fontPath = path;
+        if (paths != _fonts.GetPaths()) {
+            // First use, or a field or the settings changed. A path that does not load is logged once and tried again only when the chain changes
             ResetLayouts();  // a font loaded again can sit at the address of the old one
-            _fontHandle = CoreManager::GetResourceManager().Load<Font>(path.ToStringView());
-            if (!_fontHandle || _fontHandle->GetState() != ResourceState::Loaded) {
-                LOG_ERROR("UIText: cannot load the font '{}'", path.ToStringView());
-                _fontHandle.Reset();
+            if (!_fonts.Load(paths)) {
+                LOG_ERROR("UIText: cannot load the font '{}'", paths.fonts[0].path.ToStringView());
             }
         }
-        return _fontHandle ? _fontHandle.Get() : nullptr;
+        return _fonts;
     }
 
     void UITextPainter::ResetLayouts() {
@@ -104,7 +100,7 @@ namespace BECore {
     }
 
     PoolString UITextPainter::GetResolvedFontPath(const UITextParams& params) {
-        return ResolveFont(params) ? _fontPath : PoolString{};
+        return ResolveFont(params) ? _fonts.GetPaths().fonts[0].path : PoolString{};
     }
 
     void UITextPainter::Draw(IRenderer& renderer, const UITextParams& params, const Rect& area, const Color& color, const Color& fullColor) {
@@ -112,30 +108,23 @@ namespace BECore {
         if (shown.empty() || area.IsEmpty() || color.a == 0) {
             return;
         }
-        Font* resolved = ResolveFont(params);
+        const TextFonts& fonts = ResolveFonts(params);
         const ViewTransform& view = renderer.GetViewTransform();
         const float scale = params.literal || _measured ? view.scale : view.RasterScale();
-        if (!resolved || scale <= 0.0f) {
+        if (fonts.GetChain().Empty() || scale <= 0.0f) {
             return;
         }
 
-        const TextLayoutResult& layout = _layoutCache.Get(*resolved, shown, MakeOptions(params, area.w, area.h, scale));
+        const TextLayoutResult& layout = _layoutCache.Get(fonts.GetChain(), shown, MakeOptions(params, area.w, area.h, scale));
         if (layout.glyphs.empty()) {
-            return;
-        }
-        const int pixelSize = FontAtlasLibrary::QuantizeSize(layout.fontSize);
-        auto atlas = CoreManager::GetFontAtlasLibrary().Get(renderer, IntrusivePtr<Font>(resolved), pixelSize);
-        if (!atlas) {
             return;
         }
 
         // A control that fades its text (a disabled toggle) passes the faded colour: the effects fade by the same share, so no strong outline stays round faded text
         const float fade = fullColor.a > 0 ? std::min(1.0f, static_cast<float>(color.a) / static_cast<float>(fullColor.a)) : 1.0f;
         const TextEffects effects = params.effects.ToPixels(scale, fade);
-        IntrusivePtr<FontAtlas> outlineAtlas;
-        if (effects.HasOutline()) {
-            outlineAtlas = CoreManager::GetFontAtlasLibrary().Get(renderer, IntrusivePtr<Font>(resolved), pixelSize, static_cast<int>(effects.outlineWidth));
-        }
+        const int outlinePixels = effects.HasOutline() ? static_cast<int>(effects.outlineWidth) : 0;
+        const TextAtlases atlases = fonts.GetAtlases(renderer, layout.fontMask, FontAtlasLibrary::QuantizeSize(layout.fontSize), outlinePixels);
 
         // The layout is in output pixels, the origin in the units of the canvas
         const float freeHeight = std::max(0.0f, area.h * scale - layout.height);
@@ -150,7 +139,7 @@ namespace BECore {
         if (clip) {
             renderer.PushClipRect(renderer.GetViewTransform().ToOutput(area.x, area.y, area.w, area.h));
         }
-        TextRenderer::Draw(renderer, *atlas, outlineAtlas.Get(), layout, area.x, area.y + offset / scale, color, effects, scale);
+        TextRenderer::Draw(renderer, atlases, layout, area.x, area.y + offset / scale, color, effects, scale);
         if (clip) {
             renderer.PopClipRect();
         }
@@ -159,23 +148,23 @@ namespace BECore {
     Vec2 UITextPainter::Measure(const UITextParams& params, float maxWidth, float scale) {
         _measured = true;
         const StringView shown = ShownText(params);
-        Font* resolved = shown.empty() ? nullptr : ResolveFont(params);
-        if (!resolved || maxWidth <= 0.0f || scale <= 0.0f) {
+        const TextFonts* fonts = shown.empty() ? nullptr : &ResolveFonts(params);
+        if (!fonts || fonts->GetChain().Empty() || maxWidth <= 0.0f || scale <= 0.0f) {
             return {};
         }
         // No height limit: the text is as tall as its lines
-        const TextLayoutResult& layout = _measureCache.Get(*resolved, shown, MakeOptions(params, maxWidth, 0.0f, scale));
+        const TextLayoutResult& layout = _measureCache.Get(fonts->GetChain(), shown, MakeOptions(params, maxWidth, 0.0f, scale));
         return {layout.width / scale, layout.height / scale};
     }
 
     UIContentFit UITextPainter::Check(const UITextParams& params, float width, float height, float scale) {
         UIContentFit fit;
         const StringView shown = ShownText(params);
-        Font* resolved = shown.empty() ? nullptr : ResolveFont(params);
-        if (!resolved || width <= 0.0f || height <= 0.0f || scale <= 0.0f) {
+        const TextFonts* fonts = shown.empty() ? nullptr : &ResolveFonts(params);
+        if (!fonts || fonts->GetChain().Empty() || width <= 0.0f || height <= 0.0f || scale <= 0.0f) {
             return fit;
         }
-        const TextLayoutResult& layout = _checkCache.Get(*resolved, shown, MakeOptions(params, width, height, scale));
+        const TextLayoutResult& layout = _checkCache.Get(fonts->GetChain(), shown, MakeOptions(params, width, height, scale));
         fit.hasContent = true;
         fit.fits = !layout.overflowed && !layout.truncated;
         fit.canShrink = params.overflow != TextOverflow::Clip;

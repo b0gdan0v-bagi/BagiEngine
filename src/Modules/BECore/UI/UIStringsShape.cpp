@@ -1,7 +1,11 @@
 #include "UIStringsShape.h"
 
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Text/TextCoverage.h>
 #include <BECore/UI/UIPlural.h>
 #include <BECore/UI/UIStringGaps.h>
+#include <BECore/UI/UIStringGlyphs.h>
 #include <BECore/UI/UIStrings.h>
 #include <BECore/Widgets/XmlShapeTree.h>
 #include <EASTL/algorithm.h>
@@ -62,6 +66,48 @@ namespace BECore {
                     }
                 }
             }
+        }
+
+        /// The problems of every text and plural form with the fonts the app draws with (FindUIStringGlyphProblem)
+        void CheckGlyphs(const XmlShapeElement& root, Vector<String>& problems) {
+            const Vector<XmlShapeElement>* languages = root.FindList("languages");
+            if (languages == nullptr) {
+                return;
+            }
+            const TextCoverage coverage(CoreManager::GetFontAtlasLibrary().GetSettings());
+            for (size_t i = 0; i < languages->size(); ++i) {
+                const String* id = (*languages)[i].FindAttribute("id");
+                const Vector<XmlShapeElement>* strings = (*languages)[i].FindList("strings");
+                if (id == nullptr || strings == nullptr) {
+                    continue;
+                }
+                for (size_t j = 0; j < strings->size(); ++j) {
+                    const XmlShapeElement& string = (*strings)[j];
+                    const String* key = string.FindAttribute("key");
+                    if (key == nullptr) {
+                        continue;
+                    }
+                    const auto check = [&](StringView attribute, Optional<UIPluralCategory> form) {
+                        const String* text = string.FindAttribute(attribute);
+                        if (text == nullptr) {
+                            return;
+                        }
+                        if (const Optional<String> problem = FindUIStringGlyphProblem(coverage, *id, *key, *text, form)) {
+                            problems.push_back(Format("languages[{}].strings[{}]: {}", i, j, *problem));
+                        }
+                    };
+                    check("text", std::nullopt);
+                    for (const UIPluralCategory category : EnumUtils<UIPluralCategory>::Values()) {
+                        check(UIPlural::GetName(category), category);
+                    }
+                }
+            }
+        }
+
+        Vector<String> CheckForSave(const XmlShapeElement& root) {
+            Vector<String> problems = CheckUIStrings(root);
+            CheckGlyphs(root, problems);
+            return problems;
         }
 
     }  // namespace
@@ -145,7 +191,7 @@ namespace BECore {
     void AddUIStringsShape(XmlShapeRegistry& registry) {
         if (registry.FindByStem(kStem) == nullptr) {
             registry.Register(
-                {.stem = kStem, .projectFile = {}, .rootElement = "UIStrings", .shape = &GetUIStringsShape(), .check = CheckUIStrings, .saveNote = kSaveNote, .warnings = FindUIStringsShapeGaps});
+                {.stem = kStem, .projectFile = {}, .rootElement = "UIStrings", .shape = &GetUIStringsShape(), .check = CheckForSave, .saveNote = kSaveNote, .warnings = FindUIStringsShapeGaps});
         }
     }
 
