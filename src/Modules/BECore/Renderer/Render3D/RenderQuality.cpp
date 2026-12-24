@@ -4,6 +4,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Renderer/Render3D/UpscalePass.h>
 #include <BECore/Time/FrameDemand.h>
 #include <Generated/RenderQuality.gen.hpp>
 #include <SDL3/SDL_platform_defines.h>
@@ -162,6 +163,11 @@ namespace BECore {
         LimitPost(limits, scene.post);
         for (InstanceSet& set : scene.instanceSets) {
             LimitInstanceSet(limits, set);
+        }
+        if (UpscalePass::IsScaled(limits._renderScale)) {
+            // Every value the renderer draws at the whole size is one the limit lowers, a 0 or a NaN included
+            const float asked = UpscalePass::IsScaled(scene.renderScale) ? scene.renderScale : 1.0f;
+            scene.renderScale = std::min(asked, limits._renderScale);
         }
     }
 

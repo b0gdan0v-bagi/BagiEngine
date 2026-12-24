@@ -29,14 +29,15 @@ namespace BECore {
 
         BE_REFLECT_FIELD bool _shadows = true;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(1, 4)) uint32_t _shadowCascades = kMaxShadowCascades;  ///< of a shadow that has cascades
-        BE_REFLECT_FIELD float _shadowDistance = 0.0f;                                               ///< world units of view depth; 0: no limit
-        BE_REFLECT_FIELD uint32_t _shadowResolution = 0;                                             ///< texels along a side of the shadow map; 0: no limit
+        BE_REFLECT_FIELD float _shadowDistance = 0.0f;    ///< world units of view depth, of a cascaded shadow and of every instance set (under a box shadow too); 0: no limit
+        BE_REFLECT_FIELD uint32_t _shadowResolution = 0;  ///< texels along a side of the shadow map; 0: no limit
         BE_REFLECT_FIELD bool _bloom = true;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(1, 8)) uint32_t _bloomLevels = kMaxBloomLevels;
         BE_REFLECT_FIELD bool _fxaa = true;
         BE_REFLECT_FIELD bool _grade = true;
         BE_REFLECT_FIELD bool _vignette = true;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _instanceDensity = 1.0f;  ///< the most of InstanceSet::density
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _renderScale = 1.0f;      ///< the most of Scene3D::renderScale; 0 or 1: no limit
     };
 
     // The generator reads `range` from the source text, so the bounds are literals: keep them the constants
