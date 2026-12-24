@@ -15,6 +15,7 @@
 #include <BECore/Scene/Spatial/LocalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/ModelScatterComponent.h>
 #include <BECore/Scene/Spatial/ParticleEmitter3DComponent.h>
 #include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
 #include <BECore/Scene/Spatial/SpatialBoxes.h>
@@ -106,7 +107,7 @@ namespace BECore {
 
     bool SceneSpatialSystem::ShowsDrawable() const {
         const auto isShown = [](const IComponent* component) { return IsShown(*component); };
-        return std::any_of(_renderers.begin(), _renderers.end(), isShown) || std::any_of(_emitters.begin(), _emitters.end(), isShown) ||
+        return std::any_of(_renderers.begin(), _renderers.end(), isShown) || std::any_of(_emitters.begin(), _emitters.end(), isShown) || _scatter.ShowsDrawable() ||
                std::any_of(_modelRenderers.begin(), _modelRenderers.end(), [](const ModelRendererComponent* component) { return component->GetModel() && IsShown(*component); });
     }
 
@@ -126,6 +127,7 @@ namespace BECore {
             _reportedNoDevice = false;
         }
         _scene3D.instances.clear();
+        _scene3D.instanceSets.clear();
         _scene3D.localLights.clear();
         _scene3D.billboardGroups.clear();
         ++_fillCount;
@@ -205,8 +207,21 @@ namespace BECore {
                 _scene3D.billboardGroups.push_back(component->BuildGroup({}));
             }
         }
+        const auto takeModel = [this, &renderer](const IntrusivePtr<ModelResource>& resource, bool make) -> const ModelRenderData* {
+            SharedModel* shared = FindModel(*resource);
+            if (shared == nullptr && make) {
+                shared = &MakeModel(renderer, resource);
+            }
+            if (shared == nullptr) {
+                return nullptr;
+            }
+            shared->lastFill = _fillCount;
+            return shared->data.Get();
+        };
+        const auto report = [this](const String& reason) { Report(reason); };
+        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets);
         DropUnused(renderer);
-        if (_scene3D.instances.empty() && _scene3D.billboardGroups.empty()) {
+        if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
             return false;
         }
 
@@ -480,6 +495,8 @@ namespace BECore {
 
     void SceneSpatialSystem::Release() {
         _scene3D.instances.clear();  // they hold the textures of their materials
+        _scene3D.instanceSets.clear();
+        _scatter.Release();
         _scene3D.billboardGroups.clear();
         _scene3D.post.ldr.grade.lut = {};
         _scene3D.environment.reset();
@@ -514,6 +531,7 @@ namespace BECore {
                 const_cast<ModelRendererComponent*>(component)->ReloadModel();
             }
         }
+        _scatter.OnModelReloaded(event.path);
     }
 
     void SceneSpatialSystem::OnApplicationCleanUp() {
@@ -550,6 +568,15 @@ namespace BECore {
 
     void SceneSpatialSystem::OnMaterialChanged(PassKey<MeshRendererComponent>) {
         _scene3D.instances.clear();
+    }
+
+    void SceneSpatialSystem::AddScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>) {
+        _scatter.Add(component);
+    }
+
+    void SceneSpatialSystem::RemoveScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>) {
+        _scatter.Remove(component);
+        _scene3D.instanceSets.clear();  // the sets of the field are gone with it
     }
 
     void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {

@@ -416,6 +416,29 @@ namespace BECore {
         _bound.instanceBuffer = range.buffer;
         _bound.instanceOffset = range.offset + uint64_t{firstInstance} * instances.stride;
         _bound.instanceBytes = uint64_t{instances.count - firstInstance} * instances.stride;
+        _bound.heldInstances = {};
+    }
+
+    void WebGpuDevice::SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) {
+        if (!RequirePass("SetInstanceBuffer")) {
+            return;
+        }
+        auto* webGpuBuffer = dynamic_cast<WebGpuBuffer*>(&buffer);
+        if (webGpuBuffer == nullptr || !webGpuBuffer->IsOwnedBy(_id)) {
+            Report(WebGpuFault::Buffer, "SetInstanceBuffer got no vertex buffer of this device");
+            return;
+        }
+        if (const GpuValidation valid = ValidateInstanceBuffer(buffer.GetDesc(), stride, firstInstance); !valid) {
+            Report(WebGpuFault::Buffer, valid.error());
+            return;
+        }
+        const uint32_t count = buffer.GetDesc().size / stride;
+        _bound.instances = {count, stride};
+        _bound.firstInstance = firstInstance;
+        _bound.instanceBuffer = webGpuBuffer->GetHandle();
+        _bound.instanceOffset = uint64_t{firstInstance} * stride;
+        _bound.instanceBytes = uint64_t{count - firstInstance} * stride;
+        _bound.heldInstances = IntrusivePtr<WebGpuBuffer>(webGpuBuffer);
     }
 
     void WebGpuDevice::SetFrameStorage(const GpuFrameStorage& storage) {

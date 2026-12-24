@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/BillboardBatches.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
+#include <BECore/Renderer/Render3D/InstanceSetDraws.h>
 #include <BECore/Renderer/Render3D/LocalLightSelection.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
@@ -25,7 +26,7 @@ namespace BECore {
      * @brief The 3D renderer, written once for any IGpuDevice: turns a Scene3D into a depth-tested pass, after a depth-only pass that draws the
      * shadow map when the light casts a shadow (DirectionalLight::shadow).
      *
-     * Needs a renderer that has a device to draw a mesh or a billboard (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
+     * Needs a renderer that has a device to draw a mesh, an instance set or a billboard (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
      * made for the last device it drew on (the pipelines it has needed, a depth texture of the target's size, the shadow map, a white 1 x 1
      * texture), and makes it again for another device; a pipeline whose shader was replaced in the ShaderLibrary is made anew at the next
      * Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
@@ -35,6 +36,12 @@ namespace BECore {
      * kMaxLightsPerObject of those (LocalLightSelection). They cast no shadow, and the single-draw pipelines below have none.
      *
      * The passes are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
+     *
+     * Scene3D::instanceSets are drawn group by group from their own buffers (SetInstanceBuffer()), with no work by the instance and nothing of them
+     * written by a frame; each with the pipelines, textures and shadow variant an instance of its mesh and material takes. A group is culled whole by
+     * its box, against the camera's frustum for the picture and against the light's box or every cascade for the shadow map, where it casts only
+     * within the set's shadow distance (InstanceSetDraws); the groups that cast are casters of the cascade fit. Their draws come after the sky and
+     * before every instance of the list, so what is translucent there and the billboards stay over them. They take no local light.
      *
      * Scene3D::environment and Scene3D::fog reach the instanced lit pipelines alone (the plain, surface and skinned ones; not a material's own
      * shader and not the single-draw ones): the environment texture is bound to the last slot of each, the white texture standing in when
@@ -58,7 +65,7 @@ namespace BECore {
         /**
          * @brief Draws @p scene on @p renderer's device.
          *
-         * A scene without an instance that has a mesh and without a billboard succeeds and asks nothing of the renderer: no pass (so `colorLoadOp`
+         * A scene without an instance that has a mesh, without a drawable instance set and without a billboard succeeds and asks nothing of the renderer: no pass (so `colorLoadOp`
          * clears nothing either), no pipeline, no depth texture, so a 2D game pays nothing. One of billboards alone draws them, with no shadow
          * pass.
          *
@@ -184,8 +191,13 @@ namespace BECore {
         void FollowShaderReplacements(IGpuDevice& device);
         /// Makes the billboard pipelines of the built draws, and the quad they share, where not made yet
         std::expected<void, String> PrepareBillboards(IGpuDevice& device, ColorFormat format);
-        /// Makes the pipelines the built batches need and have not been made, and says in _litBindings what each lit batch is drawn with
-        std::expected<void, String> PreparePipelines(IGpuDevice& device, bool shadowed, ColorFormat format);
+        /// Makes the pipelines the built batches and set draws need and have not been made, and says in _litBindings what each lit batch is drawn
+        /// with and in _setBindings what each drawn set is
+        std::expected<void, String> PreparePipelines(IGpuDevice& device, Span<const InstanceSet> sets, bool shadowed, ColorFormat format);
+        /// Makes the pipeline of the shadow map that @p draw takes, where not made yet
+        std::expected<void, String> PrepareShadowPipeline(IGpuDevice& device, const InstanceBatch& draw);
+        /// What the lit pass draws @p draw with, its pipeline made where not yet
+        std::expected<LitBinding, String> PrepareLitBinding(IGpuDevice& device, const InstanceBatch& draw, bool shadowed, ColorFormat format);
         /// The environment of @p scene that the lit pass uses, or null for none: the flat ambient serves when it has none or an intensity of 0, and
         /// when it has a texture of none or with fewer levels than it says, an intensity that is not a number or below 0 or a yaw that is
         /// not finite (one warning says why, until the next scene with a usable environment or none)
@@ -203,9 +215,11 @@ namespace BECore {
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
         /// Binds the parameter block and the textures of a batch drawn by a material's own shader
         void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
-        /// The depth-only pass that draws @p instances of the built batches as the light sees them: through @p lightViewProjection into the whole
-        /// shadow map, or with _cascades through the matrix of each into its tile of @p resolution texels a side
-        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, const Mat4& lightViewProjection, uint32_t resolution);
+        /// The depth-only pass that draws @p instances of the built batches and the shadow draws of @p sets as the light sees them: through
+        /// @p lightViewProjection into the whole shadow map, or with _cascades through the matrix of each into its tile of @p resolution texels a side
+        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Mat4& lightViewProjection, uint32_t resolution);
+        /// What the shadow map of @p scene looks through, its box or its cascades, into @p frustums; how many there are. After FitCascades()
+        uint32_t LightFrustums(const Scene3D& scene, Array<Frustum, kMaxShadowCascades>& frustums) const;
 
         IntrusivePtr<IGpuDevice> _device;
         static constexpr size_t kColorFormatCount = 2;  ///< Output and Rgba16Float
@@ -220,6 +234,7 @@ namespace BECore {
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
         InstanceBatches _batches;
+        InstanceSetDraws _setDraws;
         BillboardBatches _billboards;
         MaterialPipelines _materialPipelines;
         PostChain _post;
@@ -227,6 +242,7 @@ namespace BECore {
         bool _environmentFailureReported = false;  ///< until a scene has a usable environment or none
         bool _skyFailureReported = false;          ///< until the sky pipeline is made
         Vector<LitBinding> _litBindings;           ///< per InstanceBatches::LitDraws()
+        Vector<LitBinding> _setBindings;           ///< per instance set of the scene; meant for those with a lit draw
         Vector<uint8_t> _visibility;               ///< per instance of the scene, for InstanceBatches::Build()
         /// The world box of instance i in lane i % kLanes of block i / kLanes; a lane of an instance without one holds a NaN center, which every
         /// frustum keeps
@@ -236,7 +252,7 @@ namespace BECore {
         /// that holds it keeps every instance of the chunk, so Cull() tests no block of the chunk against it
         Vector<Optional<Aabb>> _chunkBounds;
         ShadowCascades _cascades;              ///< of this Render(); a count of 0 without them
-        Vector<Optional<Aabb>> _casterBounds;  ///< the boxes of the instances with a mesh, for the fit of the cascades
+        Vector<Optional<Aabb>> _casterBounds;  ///< the boxes of the instances with a mesh and of the groups that cast, for the fit of the cascades
         LocalLightSelection _lightSelection;
         Vector<ObjectLights> _objectLights;  ///< per instance of the scene, for InstanceBatches::Build()
         uint64_t _shaderRevision = 0;        ///< of the ShaderLibrary, as the pipelines were last held against it

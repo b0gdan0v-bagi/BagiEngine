@@ -5,6 +5,7 @@
 #include <BECore/Renderer/Render3D/Billboard.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
+#include <BECore/Renderer/Render3D/InstanceSet.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
@@ -51,7 +52,7 @@ namespace BECore {
     };
 
     /**
-     * @brief Everything one 3D pass draws: a camera, the lights, the instances and the billboards.
+     * @brief Everything one 3D pass draws: a camera, the lights, the instances, the instance sets and the billboards.
      *
      * The list order is not the draw order: instances with an opaque tint or an alpha cutoff are drawn first, gathered by mesh and what their
      * material binds (InstanceBatches), then those with a tint alpha below 255 and no cutoff in list order. So an instance whose texels are
@@ -65,6 +66,8 @@ namespace BECore {
      * the translucent ones keep their list order among themselves, and a billboard is drawn before the first of them that is nearer to the camera
      * than it (by the centre of its box along the view), else after the last one. So smoke behind glass shows through it and smoke in front
      * covers it.
+     *
+     * The instance sets are drawn group by group before the instances of the list, in the order of `instanceSets`.
      */
     struct Scene3D {
         Camera3D camera;
@@ -79,6 +82,7 @@ namespace BECore {
         /// Point and spot lights; the renderer chooses which of them the picture and each instance take (LocalLightSelection)
         Vector<LocalLight> localLights;
         Vector<MeshInstance> instances;
+        Vector<InstanceSet> instanceSets;
         Vector<BillboardGroup> billboardGroups;
         /// What follows the 3D pass; the default draws the pass straight into the output
         PostSettings post;

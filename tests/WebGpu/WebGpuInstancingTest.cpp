@@ -24,6 +24,10 @@ namespace BECore::Tests {
         WithPassBackend([](WebGpuRendererBackend& backend) { GpuPass::ExpectInstancesToHaveTheirOwnPlaceTintAndPartOfTheAtlas(backend, kWebGpuFramesInFlight); });
     }
 
+    TEST(WebGpuInstancingTest, AnInstanceBufferDrawsFromAnyFirstInstanceInAnyFrame) {
+        WithPassBackend([](WebGpuRendererBackend& backend) { GpuPass::ExpectAnInstanceBufferToDrawFromAnyFirstInstanceInAnyFrame(backend, kWebGpuFramesInFlight); });
+    }
+
     TEST(WebGpuInstancingTest, AnInstancedDepthPassShadowsWhatTheSameBlockDraws) {
         WithPassBackend([](WebGpuRendererBackend& backend) { GpuPass::ExpectAnInstancedDepthPassToShadowWhatTheSameBlockDraws(backend, kWebGpuFramesInFlight); });
     }

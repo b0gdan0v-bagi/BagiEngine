@@ -61,6 +61,12 @@ namespace BECore {
          */
         bool Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility = {}, Span<const ObjectLights> lights = {});
 
+        /// What the lit pass binds for an instance of @p mesh and @p material: a batch without instances, as a build of such instances makes it
+        [[nodiscard]] static InstanceBatch BindingOf(Mesh& mesh, const Material& material);
+        /// The InstanceData a build writes for @p instance when it takes no local light and its mesh no pose: for a caller that keeps instances in
+        /// a buffer of its own (InstanceSet)
+        [[nodiscard]] static InstanceData MakeData(const MeshInstance& instance);
+
         /// In draw order; both lists of draws are runs of this one array
         [[nodiscard]] Span<const InstanceData> Instances() const {
             return {_data.data(), _data.size()};
@@ -120,7 +126,10 @@ namespace BECore {
             uint32_t groupFirst = 0;  ///< the first index of its whole group
         };
 
-        [[nodiscard]] static Key KeyOf(const MeshInstance& instance);
+        [[nodiscard]] static Key KeyOf(Mesh* mesh, const Material& material);
+        /// The draw of an instance of @p key, without its instances
+        [[nodiscard]] static InstanceBatch DrawOf(const Key& key);
+        [[nodiscard]] static InstanceData DataOf(const MeshInstance& instance, const Vec4& linearTint, uint32_t firstJoint, const ObjectLights& lights);
         [[nodiscard]] bool HasSameKeys(Span<const MeshInstance> instances) const;
         void MakeOrder(Span<const MeshInstance> instances);
         /// Fills `_joints` and says in `_firstJoints` where those of each instance of the list begin. @p kFiltered: leaves out the instances no

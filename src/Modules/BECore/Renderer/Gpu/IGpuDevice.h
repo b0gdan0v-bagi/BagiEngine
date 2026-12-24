@@ -27,9 +27,10 @@ namespace BECore {
      * a multiple of kConstantsAlignment; the pipeline declares the size of each, and SetConstants() takes exactly that many bytes. Constants live until the pass
      * ends or the next SetPipeline() (the layouts of two pipelines may differ), and a draw needs every declared block set.
      *
-     * **Instances.** A pipeline with an instance layout reads a second vertex buffer, one element per instance, from a block of
-     * AddFrameInstances() that SetFrameInstances() binds. A block is added once and may be bound in every later pass of its frame. A draw takes
-     * no base instance (WebGL2 has none): where it starts in the block is part of the bind (ValidateInstancedDraw()).
+     * **Instances.** A pipeline with an instance layout reads a second vertex buffer, one element per instance. It is a block of
+     * AddFrameInstances() that SetFrameInstances() binds (added once, bound in every later pass of its frame), or a vertex buffer of
+     * CreateBuffer() that SetInstanceBuffer() binds, in any pass of any later frame: for instances that do not change. A draw takes no base
+     * instance (WebGL2 has none): where it starts is part of the bind (ValidateInstancedDraw()).
      *
      * **Frame storage.** A pipeline with a storageStride reads an array of such elements in its vertex stage, from a block of
      * AddFrameStorage() that SetFrameStorage() binds. A block is added once and may be bound in every later pass of its frame; the shader reads
@@ -88,6 +89,11 @@ namespace BECore {
         /// Binds the instances of @p instances from @p firstInstance on, until the pass ends or the next call; SetPipeline() keeps them. An empty
         /// block gives up what was bound. Refused and reported: a block of an earlier frame, a first instance the block does not hold.
         virtual void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) = 0;
+        /// Binds @p buffer, a vertex buffer of this device, as the instances from @p firstInstance on, elements @p stride bytes apart: it holds
+        /// size / stride of them. The binding is that of SetFrameInstances() and lasts as long: the later call of the two wins. The caller may
+        /// release the buffer at any time after the call. Refused and reported (ValidateInstanceBuffer(), a buffer of another device), which
+        /// leaves the binding as it was.
+        virtual void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) = 0;
         /// Binds @p storage for the vertex stage, until the pass ends or the next call; SetPipeline() keeps it. An empty block gives up what was
         /// bound. Refused and reported: a block of an earlier frame. A draw whose pipeline reads storage needs a block of that stride
         /// (ValidateStorageDraw()).
