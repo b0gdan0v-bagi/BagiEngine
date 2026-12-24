@@ -116,6 +116,13 @@ class RefusedTest(NewAppTest):
         (folder / ".git").mkdir()
         self.assertEqual(self.linked(folder)[0], 0)
 
+    def test_a_link_that_fails_leaves_no_file_of_the_app(self) -> None:
+        folder = self.temp / "app"
+        with mock.patch.object(new_app, "link_folder", side_effect=OSError("no link")):
+            code, output = self.linked(folder)
+        self.assertEqual(code, new_app.EXIT_FAILED, output)
+        self.assertEqual(list(folder.iterdir()), [])
+
     def test_there_is_no_default_licence(self) -> None:
         code, output = self.run_script(str(self.temp / "app"), "--name", "Sample", "--holder", "A Holder",
                                        "--engine-link", str(CHECKOUT), "--no-input")
