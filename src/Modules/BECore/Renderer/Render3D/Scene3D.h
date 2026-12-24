@@ -94,6 +94,9 @@ namespace BECore {
         Vector<BillboardGroup> billboardGroups;
         /// What follows the 3D pass; the default draws the pass straight into the output
         PostSettings post;
+        /// The share of the output's width and height that the 3D picture is drawn at before it is stretched over the output: above 0 and below
+        /// 1; any other value is the whole size. A scaled picture replaces what the output held before the pass, as a tonemap does
+        float renderScale = 1.0f;
     };
 
 }  // namespace BECore

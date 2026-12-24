@@ -10,6 +10,7 @@
 #include <BECore/FakeAudioBackend.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Save/ScriptStore.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -18,6 +19,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIVars.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -319,6 +321,22 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(audio.GetSettings()._master._muted) << "what the person set in a Play of their own stays";
         audio.ApplySettings(before);
+    }
+
+    TEST_F(PlaySessionTest, TheStopOfAPlayPutsTheQualityLevelBack) {
+        RenderQuality& quality = CoreManager::GetRenderQuality();
+        const QualityLevel before = quality.GetLevel();
+        const ScopeGuard restore([&quality, before] { quality.SetLevel(before); });
+        quality.SetLevel(QualityLevel::Medium);
+        _session.BeginEditing();
+
+        for (const ScriptStoreSide side : {ScriptStoreSide::Person, ScriptStoreSide::Test}) {
+            _session.Play(true, side);
+            quality.SetLevel(QualityLevel::Low);
+            _session.Stop();
+
+            EXPECT_EQ(quality.GetLevel(), QualityLevel::Medium) << "as at the start of the Play, not the platform's default";
+        }
     }
 
     TEST_F(PlaySessionTest, TheHistoryOfAPlayIsThrownAwayWithIt) {

@@ -213,6 +213,14 @@ namespace BECore {
         lua_setreadonly(state, -1, true);
         lua_setfield(state, -2, "theme");
 
+        lua_createtable(state, 0, 2);
+        lua_pushcfunction(state, &Shell<&LuauBinding::QualityGet>, "bagi.quality.get");
+        lua_setfield(state, -2, "get");
+        lua_pushcfunction(state, &Shell<&LuauBinding::QualitySet>, "bagi.quality.set");
+        lua_setfield(state, -2, "set");
+        lua_setreadonly(state, -1, true);
+        lua_setfield(state, -2, "quality");
+
         lua_pushcfunction(state, &Shell<&LuauBinding::TakeBack>, "bagi.takeBack");
         lua_setfield(state, -2, "takeBack");
 

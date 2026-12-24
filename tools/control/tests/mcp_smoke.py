@@ -138,7 +138,7 @@ def check_annotations(client: BagiControlClient) -> None:
     check(VARS_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.vars`:\n{index}")
     check(NODE_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on the scene nodes:\n{index}")
     check(SCRIPT_CALLS_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on script events, calls and elements:\n{index}")
-    check(APP_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.audio`, `bagi.theme` and `bagi.takeBack`:\n{index}")
+    check(APP_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.audio`, `bagi.quality`, `bagi.theme` and `bagi.takeBack`:\n{index}")
     check(TURN_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.turn`:\n{index}")
 
 

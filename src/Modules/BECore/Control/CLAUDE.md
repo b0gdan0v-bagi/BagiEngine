@@ -109,6 +109,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Widgets/DocumentControl` | `doc_list`, `doc_open`, `doc_get`, `doc_set`, `doc_snapshot`, `doc_save`; `control-document-api.md` |
 | `Widgets/ContentValidateControl` | `content_validate`; `control-validate-api.md` |
 | `Audio/AudioControl` | `audio_state`, `audio_set`; `Audio/CLAUDE.md` |
+| `Renderer/Render3D/RenderQualityControl` | `render_quality_state`, `render_quality_set`; `RenderQualityControl.h` |
 | `Bindings/BindingsControl` | `bindings_state`; `Bindings/CLAUDE.md` |
 | `Resource/AssetControl` | `asset_stats`; `Resource/CLAUDE.md` |
 | `Physics/Physics*Control` | `physics_debug_draw`, `physics_pause`, `physics_step`; `Physics/CLAUDE.md` |

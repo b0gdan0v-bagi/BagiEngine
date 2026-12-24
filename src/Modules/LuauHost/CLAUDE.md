@@ -70,7 +70,7 @@ self:find("Board/Door", "AudioSourceComponent")    -- of another node of the sce
 
 Scripts talk to each other by `self:emit` and `self:listen` and by `node:call`: `src/LuauHost/CLAUDE.md`, "Script events" and "A method of the script on a node".
 
-Nodes (`self:node`, `spawn`, `remove`) and UI elements by name (`self:element`): `src/LuauHost/CLAUDE.md`, as are the app's sound levels, UI theme and Back (`bagi.audio`, `bagi.theme`, `bagi.takeBack`).
+Nodes (`self:node`, `spawn`, `remove`) and UI elements by name (`self:element`): `src/LuauHost/CLAUDE.md`, as are the app's sound levels, UI theme, 3D quality and Back (`bagi.audio`, `bagi.theme`, `bagi.quality`, `bagi.takeBack`).
 
 Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `app` root stays as registered.
 

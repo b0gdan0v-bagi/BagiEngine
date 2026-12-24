@@ -65,6 +65,7 @@ The 3D load: `count` cubes over a floor, instances of one mesh, in three instanc
 
 - **The cubes shrink as the count grows** while camera, light and shadow radius stay, so every cube is always in the picture and the count changes the instances, not what is looked at. `--stress-world=W` is the exception, the culling load: field and floor are `W` times wider under the same camera and light box.
 - `--stress-no-shadow` leaves the shadow map out; `--stress-no-culling` (the crowd's too; key `culling`) draws what is out of view.
+- **The quality level** limits this scene as it does a component's (`rendering-module.md`, "Quality levels"): the scene is its own, so the component calls `ApplyRenderQuality()` and builds again when the level changes.
 - **Post chain** (`--stress-post=<steps>`, key `post`; the crowd's too): a comma list of `tonemap`, `bloom`, `fxaa`, `lut`, `vignette` or `all` puts those steps on the 3D camera with fixed settings (`StressPost.h`), and any step turns the tonemap on. `depth` or `normals`, one at a time and not part of `all`, shows that view of the lit pass's depth in the picture's place. The line of a fixed run says `post` and `outputWidth` / `outputHeight` (a step costs per pixel). Cost: `tools/perf/stress_post.py`, `rendering-module.md` "What the steps cost".
 - **Two stages of a run:** the model matrices are `updateMs`, the recording of the passes `drawMs`. A steady update allocates nothing.
 - **No 3D** (as `cube`): one `LOG_ERROR` per renderer and nothing drawn.

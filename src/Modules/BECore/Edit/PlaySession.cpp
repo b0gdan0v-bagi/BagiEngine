@@ -68,6 +68,7 @@ namespace BECore {
         if (store.GetSide() == ScriptStoreSide::Test) {
             _levelsAtTestPlay = CoreManager::GetAudio().GetSettings();
         }
+        _qualityAtPlay = CoreManager::GetRenderQuality().GetLevel();
         _shownByEditor = fromEditor;
         _state = PlayState::Play;
         ScenesCapturedEvent::Emit();
@@ -86,6 +87,10 @@ namespace BECore {
         // Ahead of the host, so that an app that saves its levels as it stops saves the ones from before the test
         if (const Optional<AudioSettings> levels = eastl::exchange(_levelsAtTestPlay, {})) {
             CoreManager::GetAudio().ApplySettings(*levels);
+        }
+        // On either side of the store: the editor has no switch, so a level the game chose would stay in its viewport unseen
+        if (const Optional<QualityLevel> quality = eastl::exchange(_qualityAtPlay, {})) {
+            CoreManager::GetRenderQuality().SetLevel(*quality);
         }
         if (_host != nullptr) {
             _host->StopPlay();
@@ -165,6 +170,7 @@ namespace BECore {
         _snapshot.reset();
         _requested.reset();
         _levelsAtTestPlay.reset();
+        _qualityAtPlay.reset();
         _state = PlayState::Play;
         _shownByEditor = false;
         _stopping = false;

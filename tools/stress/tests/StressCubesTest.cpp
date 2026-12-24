@@ -1,5 +1,7 @@
 #include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <BECore/Utils/ScopeGuard.h>
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
@@ -140,6 +142,42 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(device->pipelinesCreated, pipelines);
         EXPECT_EQ(device->depthTexturesCreated, depthTextures);
         EXPECT_EQ(_renderer->texturesCreated, textures);
+    }
+
+    TEST_F(StressCubesTest, TheQualityLevelLimitsTheShadowMapAndTheRenderSizeInBothDirections) {
+        RenderQuality& quality = CoreManager::GetRenderQuality();
+        const QualityLevel before = quality.GetLevel();
+        const ScopeGuard restore([&] { quality.SetLevel(before); });
+        quality.SetLevel(QualityLevel::High);
+        StartCubes();
+        const auto device = GiveADevice();
+        const auto output = static_cast<uint32_t>(_renderer->GetOutputWidth());
+        // The shadow map and the picture's width of one more frame
+        const auto sizesOfAFrame = [&] {
+            const size_t first = device->CommandsOf(GpuCommandKind::BeginPass).size();
+            Update();
+            Draw();
+            const auto passes = device->CommandsOf(GpuCommandKind::BeginPass);
+            const IRenderTarget* const picture = passes[first + 1]->pass.target;
+            return MakePair(passes[first]->pass.depth->texture->GetWidth(), picture != nullptr ? picture->GetWidth() : output);
+        };
+        const auto own = sizesOfAFrame();
+        ASSERT_EQ(own.second, output);
+
+        quality.SetLevel(QualityLevel::Low);
+        const RenderQualityLimits& low = quality.GetLimits();
+        const auto limited = sizesOfAFrame();
+
+        EXPECT_LT(low._shadowResolution, own.first);
+        EXPECT_EQ(limited.first, low._shadowResolution);
+        EXPECT_EQ(limited.second, static_cast<uint32_t>(std::lround(static_cast<float>(output) * low._renderScale)));
+        EXPECT_EQ(device->draws.back().pipeline->GetDesc().shader, ShaderIds::upscale);
+
+        quality.SetLevel(QualityLevel::High);
+
+        EXPECT_EQ(sizesOfAFrame(), own);
+        EXPECT_NE(device->draws.back().pipeline->GetDesc().shader, ShaderIds::upscale);
+        EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
     }
 
     TEST_F(StressCubesTest, TheCubesTurnWithTheGameClockAndTheFloorStays) {
