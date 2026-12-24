@@ -9,7 +9,7 @@ function Spin:update(dt) end
 return Spin
 ```
 
-The component `ScriptComponent` runs it on its node: its field `script` is the file's path, its field `error` (read only) the last error. A node holds one `ScriptComponent`, and behaviour lives with its node: give each thing that acts on its own a node and a script, and a rule of the whole game (the score, the turns, the end) a node of its own ("Scripts that talk"). Each component has its own instance, a table that reads the class: a write to `self` stays in the instance.
+The component `ScriptComponent` runs it on its node: its field `script` is the file's path, its field `error` (read only) the last error. A node holds as many `ScriptComponent`s as it needs, and behaviour lives with its node: give each thing that acts on its own a node, give each side of it (walking, health) a script of its own ("One object of several scripts"), and a rule of the whole game (the score, the turns, the end) a node of its own. Each component has its own instance, a table that reads the class: a write to `self` stays in the instance.
 
 ## When the engine calls what
 <!-- keywords: luau, script hooks, start, update, stop, save, restore -->
@@ -72,7 +72,7 @@ function Patrol:update(dt) self:component("TransformComponent").x += self.speed 
 return Patrol
 ```
 
-Put the script on two nodes and give one its own value, while editing or while it runs: `scene_set(node="Fast", component="ScriptComponent", path="values.speed", value=200)`. The other keeps the default. `scene_get` without `path` lists every field in `declared`.
+Put the script on two nodes and give one its own value, while editing or while it runs: `scene_set(node="Fast", component="ScriptComponent", path="values.speed", value=200)`. The other keeps the default. `scene_get` without `path` lists every field in `declared`. Of several scripts on a node, `index` (from 0, their order) picks one.
 
 - The table is read, not run: write literals in the table the script returns. A bad field is left out; the component's `warning` says why.
 - A field takes the place of a method of the same name, and `self.speed = v` in the script is never saved.
@@ -217,13 +217,77 @@ Two ways for the scripts of a scene to reach each other:
 ```lua
 self:listen("scored", self.onScored)         -- in start; the handler gets self, then what was sent
 self:emit("scored", 5)                       -- to every listener of the name, its own too, at once
-local left = self:node("Chest"):call("take", 1)   -- a function of the script of that node
+local left = self:node("Chest"):call("take", 1)   -- a function of a script of that node
+self:node("Chest"):callScript("assets/scripts/lock.luau", "open")  -- of the script that runs that file
 ```
 
 - `emit` says that something happened: the sender knows no listener and gets no answer. Use it when who cares may change.
-- `node:call` asks one node you know to do or to tell something, and returns all its results. A target not started yet is started first; an error inside it reaches the caller as `script_error`.
-- Scripts start in no order to count on, and one not started yet hears nothing: listen in `start`, and do not emit from it.
+- `node:call` asks one node you know to do or to tell something (of several scripts, the first in node order that has the function), and returns all its results. A target not started yet is started first; an error inside it reaches the caller as `script_error`.
+- Scripts of different nodes start in no order to count on, and one not started yet hears nothing: listen in `start`, and do not emit from it.
 - What is sent is passed as it is, a table by reference.
+
+## One object of several scripts
+<!-- keywords: several scripts on one node, split a script, health, damage on touch, callScript -->
+
+Each `ScriptComponent` of a node has its own file, values, instance, `error` and `enabled`. They `start` and update in their order on the node (`scene_move_component` changes it). In one of them `self:component("ScriptComponent")` is itself, `self:node():call(name)` asks the first that has the function, `self:node():callScript(file, name)` the one that runs the file. A knight that walks, has health and is hurt by spikes:
+
+```lua
+local Walk = { fields = { speed = 150 } }   -- assets/scripts/walk.luau
+function Walk:start() self.body, self.way = self:component("RigidBodyComponent"), 1 end
+function Walk:fixedUpdate() self.body.linearVelocity = vector.create(self.way * self.speed, 0, 0) end
+function Walk:turn() self.way = -self.way end
+return Walk
+```
+
+```lua
+local Health = { fields = { max = 100 } }   -- assets/scripts/health.luau
+function Health:start() self.hp = self.max end
+function Health:take(amount)
+    self.hp -= amount
+    if self.hp <= 0 then self:node():remove() end
+end
+return Health
+```
+
+```lua
+local Hurt = { fields = { damage = 10 } }   -- assets/scripts/hurt.luau
+function Hurt:start() self:on("TouchEvent", self.onTouch) end
+function Hurt:onTouch(event)
+    if event.node == self:node() and event.began and event.other.name == "Spikes" then
+        self:node():callScript("assets/scripts/walk.luau", "turn")
+        self:node():call("take", self.damage)
+    end
+end
+return Hurt
+```
+
+## One object of several scripts: the node
+<!-- keywords: several ScriptComponent, scene_add_node components, values by index, script order -->
+
+After `script_write` of the three files of "One object of several scripts", in a project with no physics world yet:
+
+```python
+scene_add_node(name="World", components=[{"type": "PhysicsWorld2DComponent"}])
+scene_add_node(name="Knight", components=[
+    {"type": "TransformComponent", "x": 300, "y": 300}, {"type": "RectComponent", "width": 64, "height": 64},
+    {"type": "QuadRendererComponent"},
+    {"type": "RigidBodyComponent", "bodyType": "Dynamic", "gravityScale": 0, "fixedRotation": True},
+    {"type": "BoxColliderComponent", "reportContacts": True},
+    {"type": "ScriptComponent", "script": "assets/scripts/walk.luau"},
+    {"type": "ScriptComponent", "script": "assets/scripts/health.luau"},
+    {"type": "ScriptComponent", "script": "assets/scripts/hurt.luau"}])
+scene_set(node="Knight", component="ScriptComponent", index=1, path="values.max", value=30)
+for x in (100, 600):
+    scene_add_node(name="Spikes", components=[
+        {"type": "TransformComponent", "x": x, "y": 300}, {"type": "RectComponent", "width": 32, "height": 64},
+        {"type": "RigidBodyComponent", "bodyType": "Static"}, {"type": "BoxColliderComponent", "sensor": True}])
+play()
+step(frames=150)
+script_state(node="Knight", index=1)    # hp 20: hurt once, walking back
+stop()
+```
+
+`scene_add_component` puts one more script after those that are there, and `scene_remove_component` takes the one its `index` names.
 
 ## A UI element by name
 <!-- keywords: element, label, self:element, node:element, set a text, hud -->
@@ -623,7 +687,7 @@ The block shows the form only: the roots and their fields differ from app to app
 ## Reading and setting the state
 <!-- keywords: script state, test a script, set a variable, rare state, script_state -->
 
-Keep what a node remembers in fields of `self`: `script_state(node="Board")` shows them while the app plays, and `script_state(node="Board", member="score", value=99)` sets one, so a rare case (the last level, a full board) is tested by setting it instead of playing up to it. A `local` of the chunk is one value for every instance and no tool reaches it.
+Keep what a node remembers in fields of `self`: `script_state(node="Board")` shows them while the app plays, and `script_state(node="Board", member="score", value=99)` sets one, so a rare case (the last level, a full board) is tested by setting it instead of playing up to it. Of several scripts on a node, `index` or `script` (the file) names one. A `local` of the chunk is one value for every instance and no tool reaches it.
 
 ## Errors
 <!-- keywords: script error, path:line, code, message, script log -->
