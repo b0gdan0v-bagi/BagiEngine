@@ -19,6 +19,7 @@ namespace BECore::Fuzz::UiGeometryInput {
     inline constexpr size_t kMaxCanvasChildren = 4;
     inline constexpr size_t kMaxGrandChildren = 3;
     inline constexpr size_t kMaxChartPoints = 12;
+    inline constexpr size_t kMaxChartCells = 12;
 
     /// Reads fields from the bytes of an input
     class Reader {
@@ -162,6 +163,17 @@ namespace BECore::Fuzz::UiGeometryInput {
         float zoomFactor = 1.0f;
         float panShare = 0.0f;
         uint8_t viewBits = 0;  ///< bits: zoom, pan, on y too; then: the data grew to the other range
+
+        // The heat map over the same plot
+        uint8_t gridColumns = 0;
+        uint8_t gridRows = 0;
+        Vec2 areaX;  ///< from, to
+        Vec2 areaY;
+        float cells[kMaxChartCells] = {};  ///< repeated over the grid
+        float valueMin = 0.0f;
+        float valueMax = 0.0f;
+        uint8_t valueBits = 0;  ///< bits: valueMin, valueMax
+        Vec2 phase;
     };
 
     struct RoundCase {
@@ -321,6 +333,17 @@ namespace BECore::Fuzz::UiGeometryInput {
         s.Float(chart.zoomFactor);
         s.Float(chart.panShare);
         s.Byte(chart.viewBits);
+        s.Byte(chart.gridColumns);
+        s.Byte(chart.gridRows);
+        Transfer(s, chart.areaX);
+        Transfer(s, chart.areaY);
+        for (float& cell : chart.cells) {
+            s.Float(cell);
+        }
+        s.Float(chart.valueMin);
+        s.Float(chart.valueMax);
+        s.Byte(chart.valueBits);
+        Transfer(s, chart.phase);
     }
 
     template <typename TStream>

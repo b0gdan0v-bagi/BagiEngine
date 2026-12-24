@@ -175,10 +175,15 @@
     <item component="UIChartComponent" field="axisColor" text="The colour of the two axes; transparent is a translucent white." />
     <item component="UIChartComponent" field="grid" text="Lines across the plot at the ticks." />
     <item component="UIChartComponent" field="gridColor" text="The colour of the grid lines; transparent is a fainter white." />
+    <item component="UIChartComponent" field="heatmap" text="The name of a grid of values the app feeds, drawn as a heat map under the series on the same axes; empty draws none." />
+    <item component="UIChartComponent" field="highColor" text="The colour of the upper end of the heat map's scale; transparent is a light yellow." />
     <item component="UIChartComponent" field="legend" text="A row above the plot that names every series by its colour." />
+    <item component="UIChartComponent" field="lowColor" text="The colour of the lower end of the heat map's scale; transparent is a dark blue." />
     <item component="UIChartComponent" field="readout" text="A mouse over the plot, or a finger held on it, marks the nearest point of each series and names its value on a plate. Off, the pointer goes through the chart to what is below." />
     <item component="UIChartComponent" field="series" text="The series drawn, in this order: the name of the data the app feeds, and the label, colour, mode and width of each." />
     <item component="UIChartComponent" field="textColor" text="The colour of the numbers, titles and names; transparent is white." />
+    <item component="UIChartComponent" field="valueMax" text="The value of the upper end of the colour scale; empty takes the greatest of the cells that are set." />
+    <item component="UIChartComponent" field="valueMin" text="The value of the lower end of the colour scale; empty takes the least of the cells that are set." />
     <item component="UIChartComponent" field="xMax" text="The right end of the x axis; empty follows the data." />
     <item component="UIChartComponent" field="xMin" text="The left end of the x axis; empty follows the data." />
     <item component="UIChartComponent" field="xTitle" text="The text under the x axis; may hold {#key} and {var}." />

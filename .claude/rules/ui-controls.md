@@ -108,7 +108,7 @@ A button is no class but a set of components on one `UIElement` (`<components><c
 | `UIBadgeComponent` | `bind`, `kind` (`Dot`, `Count`), `color`, `textColor`, `size`, `offsetX`, `offsetY` | a dot or a count over its element and the subtree, counted from the variables under `bind` (`ui-tabs-badges.md`, "Badges") |
 | `UICounterComponent` | `bind`, `duration` | the `UITextComponent` beside it shows the number of the variable and rolls to a new one (`ui-tabs-badges.md`, "Counters") |
 | `UITextFieldComponent` | `bind`, `action`, `placeholder`, `maxLength`, `filter`, `allowed`, font and colours | a line a person types into; the one control that writes its bound variable (`ui-text-field.md`) |
-| `UIChartComponent` | `series`, fixed ends, titles, `legend`, `grid`, colors | a chart of the named series the app feeds, drawn over the element's box; with `readout` it shows the value under the pointer, with `zoom` it takes the wheel and drags (`ui-charts.md`) |
+| `UIChartComponent` | `series`, `heatmap`, fixed ends, titles, `legend`, `grid`, colors | a chart of the named series and heat map grid the app feeds, drawn over the element's box; with `readout` it shows the value under the pointer, with `zoom` it takes the wheel and drags (`ui-charts.md`) |
 | `UITableColumnComponent` | `sortKey`, `resizable` | on a header cell of a `UITable`: a click asks for a sort, a triangle shows its direction, a drag of its right edge resizes the column (`ui-table.md`) |
 
 - **One component of each type per element:** `GetComponent<T>()` is the first, `AddComponent<T>()` returns the existing one, a second in a file is logged and dropped.

@@ -1,6 +1,7 @@
 #include "UIChartReadout.h"
 
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/UI/UIChartHeatmap.h>
 #include <BECore/UI/UIGeometryBounds.h>
 #include <BECore/UI/UITooltip.h>
 
@@ -67,6 +68,7 @@ namespace BECore {
         row.nameArea = {};
         row.valueArea = {};
         row.swatch = {};
+        row.markSize = 0.0f;
         return row;
     }
 
@@ -89,6 +91,21 @@ namespace BECore {
         header.name.clear();
         UIChartMath::FormatValue(mapping.XAt(at.x), xTicks, header.value);
         return true;
+    }
+
+    void UIChartReadout::AddCell(const UIChartGrid& grid, StringView name, const UIChartMath::Ticks& ticks, const UIChartMath::Range& scale, const Color& low, const Color& high) {
+        const Optional<UIChartHeatmap::Index> at = UIChartHeatmap::FindCell(grid, _mapping.XAt(_madeFor->x), _mapping.YAt(_madeFor->y));
+        if (!at) {
+            return;
+        }
+        const float value = grid.cells[size_t{at->row} * grid.columns + at->column];
+        if (!std::isfinite(value)) {
+            return;
+        }
+        Row& row = NextRow();
+        row.name.assign(name.data(), name.size());
+        UIChartMath::FormatValue(value, ticks, row.value);
+        row.color = UIChartHeatmap::LevelColor(UIChartHeatmap::Level(value, scale), low, high);
     }
 
     void UIChartReadout::Add(const UIChartPoints& points, bool byDistance, StringView name, const Color& color, float lineMarkSize) {
@@ -160,6 +177,9 @@ namespace BECore {
         const auto square = [&renderer](Vec2 at, float size, const Color& color) { renderer.DrawFilledRect(at.x - size * 0.5f, at.y - size * 0.5f, size, size, color); };
         for (size_t i = 1; i < _count; ++i) {
             const Row& row = *_rows[i];
+            if (row.markSize == 0.0f) {
+                continue;
+            }
             square(row.mark, row.markSize + 2.0f * edge, ring);
             square(row.mark, row.markSize, row.color);
         }
@@ -196,7 +216,9 @@ namespace BECore {
 
     void UIChartReadout::ForEachMark(FunctionRef<void(Vec2, const Color&)> visit) const {
         for (size_t i = 1; i < _count; ++i) {
-            visit(_rows[i]->mark, _rows[i]->color);
+            if (_rows[i]->markSize != 0.0f) {
+                visit(_rows[i]->mark, _rows[i]->color);
+            }
         }
     }
 

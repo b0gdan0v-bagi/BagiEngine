@@ -22,10 +22,10 @@ namespace BECore {
     }  // namespace UIChartText
 
     /**
-     * @brief The value under the pointer of a chart: a mark on the nearest point of each series and a plate with the pointer's x and the value of each.
+     * @brief The value under the pointer of a chart: a mark on the nearest point of each series and a plate with the pointer's x, the value of the heat map's cell and that of each series.
      *
-     * It keeps the pointer's place and what was made for it, no data: Begin() says when the pointer or the chart's build moved, and the owner then gives each series again (Add), so
-     * the answer follows new points under a still pointer. A line is read at the point whose x is nearest, marks by the distance on screen. Nothing is read outside the plot.
+     * It keeps the pointer's place and what was made for it, no data: Begin() says when the pointer or the chart's build moved, and the owner then gives the grid and each series again
+     * (AddCell, Add), so the answer follows new data under a still pointer. A line is read at the point whose x is nearest, marks by the distance on screen. Nothing is read outside the plot.
      * Once the buffers have grown, making it again with texts of the same length and drawing it allocate nothing.
      */
     class UIChartReadout {
@@ -43,9 +43,15 @@ namespace BECore {
 
         /**
          * @brief Starts it again when the pointer or @p build (a number that moves with the chart's data and layout) differs from what it was made for.
-         * @return true when the series are to be given now, with Add() and then Place()
+         * @return true when the data are to be given now, with AddCell(), Add() and then Place()
          */
         [[nodiscard]] bool Begin(uint32_t build, const UIChartMath::Mapping& mapping, const UIChartMath::Ticks& xTicks, const UIChartMath::Ticks& yTicks);
+
+        /**
+         * @brief The cell of the heat map under the pointer, before the series so that a low plate keeps it; nothing over an unset cell or outside the grid.
+         * @param ticks  what its value is rounded by; its colour is that of its level on @p scale
+         */
+        void AddCell(const UIChartGrid& grid, StringView name, const UIChartMath::Ticks& ticks, const UIChartMath::Range& scale, const Color& low, const Color& high);
 
         /// One series in the order of the plate; one with no point on the plot is left out. @p byDistance: the point nearest on screen rather than in x
         void Add(const UIChartPoints& points, bool byDistance, StringView name, const Color& color, float lineMarkSize);
@@ -56,7 +62,7 @@ namespace BECore {
         /// The marks, ringed with @p ring, then the plate
         void Draw(IRenderer& renderer, float fontSize, const Color& ring);
 
-        /// Some point is marked
+        /// There is a value to read
         [[nodiscard]] bool IsShown() const {
             return _count > 0;
         }
@@ -66,14 +72,14 @@ namespace BECore {
             return _plate;
         }
 
-        /// The lines of the plate: first the pointer's x with an empty name, then a name and a value per series
+        /// The lines of the plate: first the pointer's x with an empty name, then a name and a value for the cell and per series
         void ForEachLine(FunctionRef<void(StringView name, StringView value)> visit) const;
 
         /// The marked points in canvas units, with the colour of their series
         void ForEachMark(FunctionRef<void(Vec2, const Color&)> visit) const;
 
     private:
-        /// A line of the plate and the mark of its series; the first one is the x of the pointer and has no mark
+        /// A line of the plate and the mark of its series; the x of the pointer, the first one, and the cell have none (`markSize` 0)
         struct Row {
             UITextPainter namePainter;
             UITextPainter valuePainter;

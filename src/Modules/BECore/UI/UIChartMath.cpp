@@ -224,6 +224,19 @@ namespace BECore::UIChartMath {
         }
     }
 
+    void Extent::Add(const UIChartArea& area) {
+        for (const double end : {area.x0, area.x1}) {
+            if (std::isfinite(end)) {
+                Widen(x, Clamp(end));
+            }
+        }
+        for (const double end : {area.y0, area.y1}) {
+            if (std::isfinite(end)) {
+                Widen(y, Clamp(end));
+            }
+        }
+    }
+
     Range ResolveRange(const Optional<Range>& data, Optional<double> fixedMin, Optional<double> fixedMax) {
         const Optional<double> low = TakeEnd(fixedMin);
         const Optional<double> high = TakeEnd(fixedMax);
@@ -299,6 +312,10 @@ namespace BECore::UIChartMath {
 
     double Mapping::XAt(float canvasX) const {
         return plot.w > 0.0f ? x.min + (static_cast<double>(canvasX) - plot.x) / plot.w * (x.max - x.min) : x.min;
+    }
+
+    double Mapping::YAt(float canvasY) const {
+        return plot.h > 0.0f ? y.min + (static_cast<double>(plot.y) + plot.h - canvasY) / plot.h * (y.max - y.min) : y.min;
     }
 
     Optional<size_t> FindNearestX(const UIChartPoints& points, const Mapping& map, float canvasX) {

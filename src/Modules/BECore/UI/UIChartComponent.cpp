@@ -34,6 +34,14 @@ namespace BECore {
         constexpr float kAxisAlpha = 0.6f;
         constexpr float kGridAlpha = 0.15f;
 
+        /// The bar of the colour scale, in lines of text: between the plot and it, its width, between it and its numbers
+        constexpr float kScaleGap = 0.5f;
+        constexpr float kScaleWidth = 0.75f;
+        constexpr float kScaleTextGap = 0.25f;
+        /// Of a heat map whose colours are not set
+        constexpr Color kLowColor{20, 40, 110, 255};
+        constexpr Color kHighColor{255, 240, 150, 255};
+
         /// The most notches one turn of the wheel counts as
         constexpr double kMaxNotches = 16.0;
         /// The reset mark: its distance from the corner in UI units, and the cross on it in sizes of the mark
@@ -73,6 +81,11 @@ namespace BECore {
             return !rect.IsEmpty() && at.x >= rect.x - reach && at.x <= rect.x + rect.w + reach && at.y >= rect.y - reach && at.y <= rect.y + rect.h + reach;
         }
 
+        /// The part of a pixel an offset of the view moves the pixels by; 0 for one that is no number
+        float Fraction(float value) {
+            return std::isfinite(value) ? value - std::floor(value) : 0.0f;
+        }
+
         double Notches(float turn) {
             return std::isfinite(turn) ? std::clamp(static_cast<double>(turn), -kMaxNotches, kMaxNotches) : 0.0;
         }
@@ -87,7 +100,7 @@ namespace BECore {
 
     UIChartComponent::Ranges UIChartComponent::ResolveRanges() const {
         Ranges ranges = ResolveAutomatic();
-        if (HasPoints()) {
+        if (HasData()) {
             // An axis `zoom` stopped naming since the last draw still holds a range
             if (MovesX()) {
                 ranges.x = _view.Show(UIChartAxis::X, ranges.x);
@@ -106,10 +119,20 @@ namespace BECore {
         for (size_t i = 0; i < count; ++i) {
             extent.Add(data.Read(series[i].data));
         }
+        if (const UIChartGrid shown = ReadHeatmap(); shown.columns > 0) {
+            extent.Add(shown.area);
+        }
         return {UIChartMath::ResolveRange(extent.x, xMin, xMax), UIChartMath::ResolveRange(extent.y, yMin, yMax)};
     }
 
-    bool UIChartComponent::HasPoints() const {
+    UIChartGrid UIChartComponent::ReadHeatmap() const {
+        return heatmap.Empty() ? UIChartGrid{} : CoreManager::GetUIChartData().ReadGrid(heatmap);
+    }
+
+    bool UIChartComponent::HasData() const {
+        if (ReadHeatmap().columns > 0) {
+            return true;
+        }
         const UIChartData& data = CoreManager::GetUIChartData();
         for (size_t i = 0; i < ShownSeries(); ++i) {
             if (!data.Read(series[i].data).empty()) {
@@ -127,11 +150,11 @@ namespace BECore {
         if (!_view.IsMoved()) {
             return;
         }
-        const bool points = HasPoints();
-        if (!points || !MovesX()) {
+        const bool data = HasData();
+        if (!data || !MovesX()) {
             _view.Follow(UIChartAxis::X);
         }
-        if (!points || !MovesY()) {
+        if (!data || !MovesY()) {
             _view.Follow(UIChartAxis::Y);
         }
     }
@@ -146,6 +169,8 @@ namespace BECore {
         themes.Resolve(axisColor);
         themes.Resolve(gridColor);
         themes.Resolve(textColor);
+        themes.Resolve(lowColor);
+        themes.Resolve(highColor);
         for (UIChartSeries& entry : series) {
             themes.Resolve(entry.color);
         }
@@ -213,7 +238,7 @@ namespace BECore {
         }
         _drag->last = {x, y};
         const Rect& plot = _mapping.plot;
-        if (!(plot.w > 0.0f && plot.h > 0.0f) || !HasPoints()) {
+        if (!(plot.w > 0.0f && plot.h > 0.0f) || !HasData()) {
             return;
         }
         // The data follow the pointer, so the range goes the other way; data y grows upwards
@@ -235,7 +260,7 @@ namespace BECore {
         if (zoomNotches == 0.0 && panNotches == 0.0) {
             return false;
         }
-        if (HasPoints()) {
+        if (HasData()) {
             const Ranges automatic = ResolveAutomatic();
             const Rect& plot = _mapping.plot;
             const double factor = std::pow(kZoomPerNotch, zoomNotches);
@@ -255,6 +280,9 @@ namespace BECore {
             return;
         }
         const UIChartData& data = CoreManager::GetUIChartData();
+        if (_scale) {
+            _readout.AddCell(ReadHeatmap(), heatmap.ToStringView(), _scaleTicks, *_scale, LowColor(), HighColor());
+        }
         for (size_t i = 0; i < _versions.size(); ++i) {
             const UIChartSeries& entry = series[i];
             const float width = LineWidth(entry.width);
@@ -265,6 +293,14 @@ namespace BECore {
             _readout.Add(data.Read(entry.data), entry.mode == UIChartMode::Points, StringView(_labels[kFirstLegendLabel + i]->shown), color, width * kMarkWidths);
         }
         _readout.Place(frame.area, _lineHeight, frame.fontSize, frame.pixelsPerUnit);
+    }
+
+    Color UIChartComponent::LowColor() const {
+        return lowColor.a > 0 ? Color(lowColor) : kLowColor;
+    }
+
+    Color UIChartComponent::HighColor() const {
+        return highColor.a > 0 ? Color(highColor) : kHighColor;
     }
 
     size_t UIChartComponent::ShownSeries() const {
@@ -322,7 +358,13 @@ namespace BECore {
         if (_inputs.xMin != xMin || _inputs.xMax != xMax || _inputs.yMin != yMin || _inputs.yMax != yMax || _inputs.series != series) {
             return false;
         }
+        if (_inputs.heatmap != heatmap || _inputs.lowColor != lowColor || _inputs.highColor != highColor || _inputs.valueMin != valueMin || _inputs.valueMax != valueMax) {
+            return false;
+        }
         const UIChartData& data = CoreManager::GetUIChartData();
+        if (data.GetGridVersion(heatmap) != _inputs.gridVersion) {
+            return false;
+        }
         for (size_t i = 0; i < _versions.size(); ++i) {
             if (data.GetSeriesVersion(series[i].data) != _versions[i]) {
                 return false;
@@ -345,7 +387,13 @@ namespace BECore {
         if (_inputs.series != series) {
             _inputs.series = series;
         }
+        _inputs.heatmap = heatmap;
+        _inputs.lowColor = lowColor;
+        _inputs.highColor = highColor;
+        _inputs.valueMin = valueMin;
+        _inputs.valueMax = valueMax;
         const UIChartData& data = CoreManager::GetUIChartData();
+        _inputs.gridVersion = data.GetGridVersion(heatmap);
         _versions.resize(ShownSeries());
         for (size_t i = 0; i < _versions.size(); ++i) {
             _versions[i] = data.GetSeriesVersion(series[i].data);
@@ -440,7 +488,40 @@ namespace BECore {
         }
     }
 
-    void UIChartComponent::LayOut(const Frame& frame, const Ranges& ranges) {
+    bool UIChartComponent::LayOutScale(float fontSize, float pixelsPerUnit, float line) {
+        const size_t first = _labelCount;
+        Label* numbers[2] = {};  // of the upper end, then of the lower one
+        float widest = 0.0f;
+        if (_scale) {
+            for (size_t i = 0; i < std::size(numbers); ++i) {
+                Label& label = NextLabel(i == 0 ? UIChartTextRole::ScaleMax : UIChartTextRole::ScaleMin);
+                UIChartMath::FormatValue(i == 0 ? _scale->max : _scale->min, _scaleTicks, label.shown);
+                const float width = UIChartText::Measure(label.painter, StringView(label.shown), fontSize, pixelsPerUnit).x;
+                label.area = {0.0f, 0.0f, width, line};
+                widest = std::max(widest, width);
+                numbers[i] = &label;
+            }
+        }
+        Rect& plot = _mapping.plot;
+        const float gap = line * kScaleGap;
+        const float width = line * kScaleWidth;
+        const float taken = gap + width + (widest > 0.0f ? line * kScaleTextGap + widest : 0.0f);
+        // The two numbers stand at the ends of the bar, one over the other
+        if (plot.w - taken < line * kMinPlotWidth || plot.h < line * static_cast<float>(std::size(numbers))) {
+            _labelCount = first;
+            return false;
+        }
+        plot.w -= taken;
+        _scaleBar = {plot.x + plot.w + gap, plot.y, width, plot.h};
+        if (_scale) {
+            const float left = _scaleBar.x + width + line * kScaleTextGap;
+            numbers[0]->area = {left, plot.y, numbers[0]->area.w, line};
+            numbers[1]->area = {left, plot.y + plot.h - line, numbers[1]->area.w, line};
+        }
+        return true;
+    }
+
+    void UIChartComponent::LayOut(const Frame& frame, const Ranges& ranges, bool hasGrid) {
         const Rect& area = frame.area;
         const float line = UIChartText::Measure(_probe, kProbeText, frame.fontSize, frame.pixelsPerUnit).y;  // 0 with no font: then there is no text
         const size_t names = _versions.size();
@@ -452,6 +533,7 @@ namespace BECore {
             label.role = i == 0 ? UIChartTextRole::XTitle : (i == 1 ? UIChartTextRole::YTitle : UIChartTextRole::Legend);
         }
         _swatches.clear();
+        _scaleBar = {};
         _mapping = {area, ranges.x, ranges.y};
 
         // The height goes to the numbers first, then to the legend, then to the titles
@@ -481,7 +563,12 @@ namespace BECore {
         if (overhang > 0.0f) {
             LayOutYTicks(frame, line);
         }
-        if (xRow > 0.0f) {
+        bool scaleShown = false;
+        if (hasGrid) {
+            _scaleTicks = UIChartMath::MakeTicks(UIChartMath::ResolveRange(_scale, {}, {}), plot.h, frame.fontSize * kYTickSpacing);
+            scaleShown = legend && text && LayOutScale(frame.fontSize, frame.pixelsPerUnit, line);
+        }
+        if (xRow > 0.0f && !scaleShown) {
             // Half of the last number goes past the end of the axis
             plot.w -= std::clamp(plot.w - line * kMinPlotWidth, 0.0f, line);
         }
@@ -500,8 +587,11 @@ namespace BECore {
 
     void UIChartComponent::Build(const Frame& frame) {
         ++_buildCount;
-        LayOut(frame, ResolveRanges());
+        const UIChartGrid shown = ReadHeatmap();
+        _scale = shown.columns > 0 ? UIChartHeatmap::ResolveScale(shown.cells, valueMin, valueMax) : Optional<UIChartMath::Range>();
+        LayOut(frame, ResolveRanges(), shown.columns > 0);
         BuildGrid(frame.pixelsPerUnit);
+        BuildHeatmap(frame, shown);
         BuildSeries(frame.pixelsPerUnit, frame.detail);
         BuildResetMark();
     }
@@ -551,6 +641,15 @@ namespace BECore {
         }
         _axes.push_back({plot.x - half, plot.y, thickness, plot.h});
         _axes.push_back({plot.x, plot.y + plot.h - half, plot.w, thickness});
+    }
+
+    void UIChartComponent::BuildHeatmap(const Frame& frame, const UIChartGrid& shown) {
+        const UIChartHeatmap::Pixels pixels{frame.pixelsPerUnit, frame.phase};
+        _heatmap.Clear();
+        if (_scale) {
+            _heatmap.Build(shown, _mapping, pixels, *_scale);
+        }
+        _heatmap.BuildBar(_scaleBar, pixels);
     }
 
     void UIChartComponent::BuildSeries(float pixelsPerUnit, GeometryDetail detail) {
@@ -691,6 +790,10 @@ namespace BECore {
         frame.pixelsPerUnit = std::isfinite(scale) ? std::clamp(scale, UIBounds::kMinScale, UIBounds::kMaxScale) : 1.0f;
         frame.detail = renderer.GetGeometryDetail();
         frame.fontSize = UITextPainter::EffectiveFontSize(UIBounds::Bound(owner.active.fontSize));
+        if (!heatmap.Empty()) {
+            const ViewTransform& view = renderer.GetViewTransform();
+            frame.phase = {Fraction(view.offsetX), Fraction(view.offsetY)};
+        }
         DropStaleView();
         const bool textsChanged = RefreshTexts();
         if (textsChanged || !IsCurrent(frame)) {
@@ -702,6 +805,7 @@ namespace BECore {
         for (const Rect& line : _gridLines) {
             renderer.DrawFilledRect(line.x, line.y, line.w, line.h, gridFill);
         }
+        _heatmap.Draw(renderer, LowColor(), HighColor());
         const Color axisFill = axisColor.a > 0 ? Color(axisColor) : WithAlpha(kWhite, kAxisAlpha);
         for (const Rect& line : _axes) {
             renderer.DrawFilledRect(line.x, line.y, line.w, line.h, axisFill);
@@ -709,6 +813,7 @@ namespace BECore {
         if (!_indices.empty()) {
             renderer.DrawGeometry(nullptr, _vertices, _indices, 0.0f, 0.0f);
         }
+        _heatmap.DrawBar(renderer, LowColor(), HighColor());
         DrawTexts(renderer, frame.fontSize);
         if (!_resetMark.IsEmpty()) {
             renderer.DrawFilledRect(_resetMark.x, _resetMark.y, _resetMark.w, _resetMark.h, UITooltip::kPlateColor);

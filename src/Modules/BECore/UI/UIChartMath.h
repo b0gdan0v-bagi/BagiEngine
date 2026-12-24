@@ -37,6 +37,8 @@ namespace BECore::UIChartMath {
         Optional<Range> y;
 
         void Add(const UIChartPoints& points);
+        /// The whole of @p area, as a grid spans it
+        void Add(const UIChartArea& area);
     };
 
     /**
@@ -76,6 +78,7 @@ namespace BECore::UIChartMath {
 
         /// The data value at @p canvasX, the reverse of X()
         [[nodiscard]] double XAt(float canvasX) const;
+        [[nodiscard]] double YAt(float canvasY) const;
     };
 
     struct Segment {

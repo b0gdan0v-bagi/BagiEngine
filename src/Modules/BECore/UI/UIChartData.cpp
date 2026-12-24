@@ -2,7 +2,6 @@
 
 #include <EASTL/algorithm.h>
 #include <cmath>
-#include <limits>
 
 namespace BECore {
 

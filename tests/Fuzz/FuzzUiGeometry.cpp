@@ -1,5 +1,6 @@
 #include <BECore/UI/UIBoxMesh.h>
 #include <BECore/UI/UICanvasLayout.h>
+#include <BECore/UI/UIChartHeatmap.h>
 #include <BECore/UI/UIChartMath.h>
 #include <BECore/UI/UIChartView.h>
 #include <BECore/UI/UIGeometryBounds.h>
@@ -28,6 +29,7 @@ namespace BECore::Fuzz {
         //   UIScrollView     the content of a view that is one of those elements, ScrollTo and ScrollToItem
         //   UIListView       a list or a grid in the place of that view: any count, any size of the item template
         //   UIChartMath      ranges, ticks and labels, the mapping, the reduced and clipped lines and the marks of a series of any floats
+        //   UIChartHeatmap   the colour scale, the rects of the cells and of its bar, and the cell at a point, of a grid of any floats
         // Out of reach (they need a service): the text layout and the fit of a text (fonts), the sizes of a picture (a texture), the draw of the elements (a renderer), UIDropdown
         // popups (LayoutPopup of a control), the numbers of UIProgressBar and UISlider (a variable of UIVars).
         // =============================================================================
@@ -367,6 +369,67 @@ namespace BECore::Fuzz {
             }
         }
 
+        /// Every rect is a rect on whole pixels of @p bounds, give or take the snapping
+        void CheckCells(Span<const UIChartHeatmap::Cell> cells, const Rect& bounds, float pixelsPerUnit) {
+            /// Of the largest coordinate: what the float sums of a rect may leave outside
+            constexpr float kRounding = 1.0e-5f;
+
+            const float pixel = 1.0f / (std::isfinite(pixelsPerUnit) ? std::clamp(pixelsPerUnit, UIBounds::kMinScale, UIBounds::kMaxScale) : 1.0f);
+            const float slackX = pixel + kRounding * (std::abs(bounds.x) + bounds.w);
+            const float slackY = pixel + kRounding * (std::abs(bounds.y) + bounds.h);
+            for (const UIChartHeatmap::Cell& cell : cells) {
+                FUZZ_CHECK(cell.level < UIChartHeatmap::kLevels);
+                FUZZ_CHECK(cell.area.w > 0.0f && cell.area.h > 0.0f);
+                FUZZ_CHECK(cell.area.x >= bounds.x - slackX && cell.area.x + cell.area.w <= bounds.x + bounds.w + slackX);
+                FUZZ_CHECK(cell.area.y >= bounds.y - slackY && cell.area.y + cell.area.h <= bounds.y + bounds.h + slackY);
+            }
+        }
+
+        /// A grid of any floats on the axes of its own area and on those of the series beside it
+        void RunChartHeatmap(const ChartCase& chart, const UIChartMath::Mapping& series) {
+            constexpr uint32_t kMaxColumns = 64;
+            constexpr uint32_t kMaxRows = 16;
+
+            const uint32_t columns = 1 + chart.gridColumns % kMaxColumns;
+            const uint32_t rows = 1 + chart.gridRows % kMaxRows;
+            Vector<float> cells(columns * rows);
+            for (size_t i = 0; i < cells.size(); ++i) {
+                cells[i] = chart.cells[i % kMaxChartCells];
+            }
+            const UIChartGrid grid{.columns = columns, .rows = rows, .area = {chart.areaX.x, chart.areaX.y, chart.areaY.x, chart.areaY.y}, .cells = {cells.data(), cells.size()}};
+
+            const Optional<double> valueMin = (chart.valueBits & 0x01) != 0 ? Optional<double>(chart.valueMin) : Optional<double>();
+            const Optional<double> valueMax = (chart.valueBits & 0x02) != 0 ? Optional<double>(chart.valueMax) : Optional<double>();
+            const Optional<UIChartMath::Range> scale = UIChartHeatmap::ResolveScale(grid.cells, valueMin, valueMax);
+            FUZZ_CHECK(!scale || (std::isfinite(scale->min) && std::isfinite(scale->max) && scale->min <= scale->max));
+
+            UIChartMath::Extent extent;
+            extent.Add(grid.area);
+            UIChartMath::Mapping own;
+            own.plot = UIBounds::Bound(chart.plot);
+            own.x = UIChartMath::ResolveRange(extent.x, {}, {});
+            own.y = UIChartMath::ResolveRange(extent.y, {}, {});
+            FUZZ_CHECK(UIChartMath::IsUsable(own.x));
+            FUZZ_CHECK(UIChartMath::IsUsable(own.y));
+            UIChartMath::Mapping beside = series;
+            beside.plot = own.plot;
+
+            const UIChartHeatmap::Pixels pixels{chart.pixelsPerUnit, chart.phase};
+            UIChartHeatmap heatmap;
+            for (const UIChartMath::Mapping& map : {own, beside}) {
+                if (scale) {
+                    heatmap.Build(grid, map, pixels, *scale);
+                    FUZZ_CHECK(heatmap.GetCells().size() <= cells.size());
+                    CheckCells(heatmap.GetCells(), map.plot, chart.pixelsPerUnit);
+                }
+                const Optional<UIChartHeatmap::Index> at = UIChartHeatmap::FindCell(grid, map.XAt(chart.phase.x), map.YAt(chart.phase.y));
+                FUZZ_CHECK(!at || (at->column < columns && at->row < rows));
+            }
+            heatmap.BuildBar(own.plot, pixels);
+            FUZZ_CHECK(heatmap.GetBar().size() <= UIChartHeatmap::kLevels);
+            CheckCells(heatmap.GetBar(), own.plot, chart.pixelsPerUnit);
+        }
+
         void RunChart(const ChartCase& chart) {
             Vector<UIChartPoint> points;
             const size_t count = chart.pointCount % (kMaxChartPoints + 1);
@@ -390,6 +453,7 @@ namespace BECore::Fuzz {
             CheckTicks(map.x, chart.plot.w, chart.tickSpacing);
             CheckTicks(map.y, chart.plot.h, chart.tickSpacing);
             RunChartView(chart, map.x, map.y);
+            RunChartHeatmap(chart, map);
 
             const Rect plot = UIBounds::Bound(chart.plot);
             Vector<Vec2> line;

@@ -556,7 +556,8 @@ namespace BECore::Tests {
                 {"UIElement",
                  "UIChartComponent",
                  {OfComponent<UIChartComponent>("axisColor", &UIChartComponent::axisColor), OfComponent<UIChartComponent>("gridColor", &UIChartComponent::gridColor),
-                  OfComponent<UIChartComponent>("textColor", &UIChartComponent::textColor)}},
+                  OfComponent<UIChartComponent>("textColor", &UIChartComponent::textColor), OfComponent<UIChartComponent>("lowColor", &UIChartComponent::lowColor),
+                  OfComponent<UIChartComponent>("highColor", &UIChartComponent::highColor)}},
                 {"UIElement", "UIBadgeComponent", {OfComponent<UIBadgeComponent>("color", &UIBadgeComponent::color), OfComponent<UIBadgeComponent>("textColor", &UIBadgeComponent::textColor)}},
             };
         }

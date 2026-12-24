@@ -345,6 +345,18 @@ div { margin: 1em; width: calc(100% - 4px); opacity: .5; transform: rotate(3deg)
             chart.zoomFactor = 0.5f;
             chart.panShare = 0.4f;
             chart.viewBits = 0x0B;
+            // More columns than the plot shows at this zoom of the series beside it, fewer rows; one end of the scale fixed
+            chart.gridColumns = 47;
+            chart.gridRows = 7;
+            chart.areaX = {-2.0f, 8.0f};
+            chart.areaY = {0.0f, 130.0f};
+            for (size_t i = 0; i < kMaxChartCells; ++i) {
+                chart.cells[i] = i % 7 == 3 ? std::numeric_limits<float>::quiet_NaN() : static_cast<float>(i * i % 17);
+            }
+            chart.valueMin = 0.0f;
+            chart.valueMax = 20.0f;
+            chart.valueBits = 0x01;
+            chart.phase = {0.25f, 0.75f};
             return chart;
         }
 

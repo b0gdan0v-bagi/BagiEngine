@@ -6,7 +6,7 @@ paths:
 
 # Charts
 
-The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. Live line and point charts: game code feeds named series, a `UIChartComponent` on a plain `UIElement` draws the ones it lists.
+The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. Live line and point charts and a heat map: game code feeds named series and grids, a `UIChartComponent` on a plain `UIElement` draws the ones it names.
 
 ## Data to widget
 
@@ -35,12 +35,23 @@ The store also holds grids of values for a heat map, under names apart from thos
 | `grid`, `axisColor`, `gridColor`, `textColor` | transparent colours are shades of white, made for a dark plate |
 | `readout` | the value under the pointer ("The pointer"); on unless written off |
 | `zoom` | `None`, `X`, `Y`, `Both`: the axes of "Zoom and pan". `None` unless written, so no chart takes the wheel unasked |
+| `heatmap` | the name of a grid in the store, drawn under the series ("The heat map"); empty: none |
+| `lowColor`, `highColor` | the two ends of the heat map's colours (transparent: a dark blue and a light yellow) |
+| `valueMin`, `valueMax` | the values those colours stand for, each on its own; an end that is not written follows the cells that are set |
 
 Every colour may be a theme token. Titles and labels may hold `{#key}` and `{var}`; numbers and data names are shown as they are. The font size is the element's `fontSize`; the box behind the chart is the element's own.
 
 - A name with no series draws nothing; a series of one point has no line (`Points` shows it).
 - **No room, no text.** The plot keeps a least size; the height goes to the numbers, then to the legend, then to the titles, and a number or a name that would lie on its neighbour is left out. A test reads what was placed with `ForEachText`.
 - A field written by code or in the inspector shows at the next draw with no `Invalidate()`. A token written into a live colour needs `ResetTheme()` of the element, as everywhere.
+
+## The heat map
+
+The grid of `heatmap` lies on the same axes as the series: its area is a part of their data, so it sets the automatic ranges with them, and zoom and pan apply. It is drawn over the grid lines and under the axes and the series; an unset cell is not drawn, a value outside the scale takes the end colour, and a scale of one value gives one colour. Fixed ends the wrong way round are swapped.
+
+- With `legend` a bar beside the plot shows the colours from low to high with the numbers of its ends; with no room it is left out like the other texts.
+- The readout names the value of the cell under the pointer, the cell itself however small it is drawn, under the grid's name; over an unset cell there is none.
+- `UIChartHeatmap` holds the cells, the scale and the finding; a test reads the rects with `GetHeatmap()`.
 
 `ui_tree` answers `chart` for the element (`ui-control-api.md`): the data and the ranges of the moment, not what was last drawn.
 
@@ -65,10 +76,11 @@ With `zoom` the element is interactive. Over the plot the wheel zooms about the 
 
 `UIChartMath` is pure. A line keeps of the consecutive points in one pixel column the first, lowest, highest and last, so peaks survive and a series whose x goes forward costs at most four corners a column whatever its length; a series whose x goes back and forth is not reduced that way. Marks are one per occupied pixel cell. A line is cut to the plot rect; its ink reaches half a width beyond it.
 
-- A draw compares what the geometry was made from (series versions, rect, scale, fields, texts) and builds only when it moved, into buffers it keeps: a steady frame builds, lays out and allocates nothing. A frame with new points walks every point of the shown series for the ranges, and so does a turn of the wheel or a drag step.
+- A heat map is flat rects, not triangles, which the software renderer draws cheaply: a value takes one of `UIChartHeatmap::kLevels` colours and neighbours of one in a row are one rect, its edges on output pixels. Cells smaller than a pixel are merged into blocks that show the mean of their set cells, so the rects are bounded by the plot's pixels and the grid's cells; a build reads every set cell for the scale and those on the plot again. It builds again for a new value of a cell, and with `heatmap` also when a camera moves the view by a part of a pixel.
+- A draw compares what the geometry was made from (series and grid versions, rect, scale, fields, texts) and builds only when it moved, into buffers it keeps: a steady frame builds, lays out and allocates nothing. A frame with new points walks every point of the shown series for the ranges, and so does a turn of the wheel or a drag step.
 - A frame that appends to a series at its limit allocates nothing either, once the axes have shown their longest and most numbers: a text never laid out before may grow its buffers once.
 - The line is triangles with a one-pixel ramp on each side; a renderer that asks for `GeometryDetail::Reduced` (SDL software, where every triangle is dear, `ui-shapes.md`) gets the core alone, jagged.
 
 ## What is not there
 
-Pinch zoom, the heat map, HTML + CSS, bars and pies, a time or a log axis, a turned y title, anti-aliasing of the marks.
+Pinch zoom, more than one heat map or more than two colours of one, HTML + CSS, bars and pies, a time or a log axis, a turned y title, anti-aliasing of the marks.
