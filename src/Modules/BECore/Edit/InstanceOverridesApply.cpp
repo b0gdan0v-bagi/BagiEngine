@@ -36,6 +36,7 @@ namespace BECore {
         constexpr const char* kHoldsComponent = "the node file holds a component of that class: it was moved, so apply its removal first, or revert one of the two";
         constexpr const char* kGuessedPair = "the node differs from the node file in more than one of these scripts, so which of the file's is which cannot be told: undo the change of the one "
                                              "that stays, apply the removal, then make the change again";
+        constexpr const char* kTakenByAnother = "another instance of the node file removes or moves this script in the same apply, so the change of this one is not written";
         constexpr const char* kHoldsChild = "the node file holds a child of that name: it was moved, so apply its removal first, or revert one of the two";
         constexpr const char* kHoldsElement = "the node file holds an element of that name: it was moved, so apply its removal first, or revert one of the two";
         constexpr const char* kNoCanvas = "the node file has no such canvas";
@@ -509,8 +510,9 @@ namespace BECore {
             }
         }
 
-        /// Splices the structural items of @p ref into the document, one step each: the removals first, from the last, so that a place or a number of a namesake still holds when its turn
-        /// comes, and a moved thing is removed before it is added; the rest in the order of the list, so that a place is asked of a form that holds what came before. True when one was written
+        /// Splices the structural items of @p ref into the document, one step each: the removals first, from the last, so that a place or a number of a namesake of one instance still holds
+        /// when its turn comes, and a moved thing is removed before it is added; the rest in the order of the list, so that a place is asked of a form that holds what came before. Every
+        /// instance numbers the scripts of a file as they were before the call, so such a number is counted past what was written (OrdinalAfterRemovals). True when one was written
         bool WriteStructure(NodeFileDocument& document, PoolString ref) {
             Vector<size_t> order;
             for (size_t i = _targets.size(); i-- > 0;) {
@@ -537,6 +539,12 @@ namespace BECore {
                         Skip(item, kNodeIsGone);
                         continue;
                     }
+                    const bool removesByIdentity = item.kind == InstanceOverrideKind::ComponentRemoved && item._identity;
+                    // Another instance took it out in this call: the file holds what this one wants too
+                    if (removesByIdentity && !OrdinalAfterRemovals(target)) {
+                        target.done = true;
+                        continue;
+                    }
                     const auto splice = [this, &target, node](NodeFormEdit& edit) { return Splice(target, *node, edit); };
                     const auto change = [&] { return document.ChangeForm(AddressOf(target.path, {}, 0), splice, Format("Apply {}", item.label)); };
                     const auto written = WriteResolved(document, IsRemoval(item.kind), change);
@@ -549,6 +557,9 @@ namespace BECore {
                         continue;
                     }
                     target.done = true;
+                    if (removesByIdentity) {
+                        _removed.push_back(at);
+                    }
                     if (target.addedIdentity) {
                         _added.push_back(at);
                     }
@@ -589,7 +600,8 @@ namespace BECore {
                     if (!item._identity) {
                         return RemoveComponent(edit.node, item.componentType, item.componentOrdinal);
                     }
-                    const Optional<size_t> held = FindIdentityOrdinal(edit.node, item.componentType, item._identity->ToStringView(), item._identityOrdinal);
+                    const Optional<uint32_t> nth = OrdinalAfterRemovals(target);
+                    const Optional<size_t> held = nth ? FindIdentityOrdinal(edit.node, item.componentType, item._identity->ToStringView(), *nth) : Optional<size_t>();
                     return held ? RemoveComponent(edit.node, item.componentType, *held) : Refused(kNotInFile);
                 }
                 case InstanceOverrideKind::WholeComponent: {
@@ -702,9 +714,16 @@ namespace BECore {
                 writes = NodeFileWrites::CollectNodeWrites(**fileNode, *liveNode);
             } else {
                 IComponent* const live = FindComponentOf(*liveNode, group.componentType, group.ordinal);
-                const InstanceOverride& first = _targets[group.targets.front()].item;
-                IComponent* const file = first._identity ? FindByIdentity(**fileNode, group.componentType, *first._identity, OrdinalAfterAdditions(group, *first._identity, first._identityOrdinal))
-                                                         : FindComponentOf(**fileNode, group.componentType, group.ordinal);
+                const Target& lead = _targets[group.targets.front()];
+                IComponent* file = nullptr;
+                if (!lead.item._identity) {
+                    file = FindComponentOf(**fileNode, group.componentType, group.ordinal);
+                } else if (const Optional<uint32_t> nth = OrdinalAfterRemovals(lead)) {
+                    file = FindByIdentity(**fileNode, group.componentType, *lead.item._identity, OrdinalAfterAdditions(lead, *nth));
+                } else {
+                    SkipGroup(group, kTakenByAnother);
+                    return false;
+                }
                 if (live == nullptr || file == nullptr) {
                     SkipGroup(group, Format("the {} is not in {}", group.componentType, live == nullptr ? "the scene" : "the node file"));
                     return false;
@@ -734,12 +753,34 @@ namespace BECore {
             return !writes->empty();
         }
 
-        /// The number of the component of @p group among those of @p identity in the node file as it is now; @p counted is the one from before the structure was written
-        uint32_t OrdinalAfterAdditions(const Group& group, PoolString identity, uint32_t counted) const {
+        /// Whether the two are about one class on one node of one node file, whichever instances they come from
+        static bool IsOfOneFileNode(const Target& first, const Target& second) {
+            return first.ref == second.ref && first.path == second.path && first.item.componentType == second.item.componentType;
+        }
+
+        /// The number of the component that the item of @p target names among those of its identity, once the removals written so far are out of the file; none when one
+        /// of them took that component
+        Optional<uint32_t> OrdinalAfterRemovals(const Target& target) const {
+            const uint32_t before = target.item._identityOrdinal;
+            uint32_t ahead = 0;
+            for (const size_t at : _removed) {
+                const Target& removed = _targets[at];
+                if (IsOfOneFileNode(removed, target) && removed.item._identity == target.item._identity) {
+                    if (removed.item._identityOrdinal == before) {
+                        return {};
+                    }
+                    ahead += removed.item._identityOrdinal < before ? 1u : 0u;
+                }
+            }
+            return before - ahead;
+        }
+
+        /// @p counted, what OrdinalAfterRemovals() gave for @p target, moved past the namesakes that were added
+        uint32_t OrdinalAfterAdditions(const Target& target, uint32_t counted) const {
             // In the order they went in: each number holds for the file of that moment
             for (const size_t at : _added) {
                 const Target& added = _targets[at];
-                if (added.ref == group.ref && added.item.node == group.node && added.item.componentType == group.componentType && added.addedIdentity == identity && added.addedNth <= counted) {
+                if (IsOfOneFileNode(added, target) && added.addedIdentity == target.item._identity && added.addedNth <= counted) {
                     ++counted;
                 }
             }
@@ -836,7 +877,8 @@ namespace BECore {
         NodeFileSync& _sync;
         PrefabApplyResult _result;
         Vector<Target> _targets;
-        Vector<size_t> _added;  // the targets of the added components of a class that allows several, in the order they went into their files
+        Vector<size_t> _removed;  // the targets whose removal took a component of a class that allows several out of its file
+        Vector<size_t> _added;    // the targets of the added components of such a class, in the order they went into their files
         Vector<Group> _groups;
         Vector<InstanceOverride> _all;  // everything the asked node and below overrode, applied or not
         Vector<EditKey> _forgotten;     // the keys this call took out of the journal

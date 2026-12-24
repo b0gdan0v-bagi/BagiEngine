@@ -30,11 +30,12 @@ namespace BECore::Tests {
 
     namespace {
 
-        // Lacking holds no script b from the start, which no person did in the session
+        // Lacking holds no script b from the start, which no person did in the session. Host carries two instances that one apply covers together
         constexpr const char* kSceneConfig = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes>
   <node ref="nodes/Actor" name="One"/>
   <node ref="nodes/Actor" name="Two"/>
   <node ref="nodes/Actor" name="Lacking"><patch-remove at-path="components[script=scripts/b.luau]"/></node>
+  <node ref="nodes/Actor" name="Host"><patch-add at-path="children[Group]"><node name="Group"><children><node ref="nodes/Actor" name="X"/><node ref="nodes/Actor" name="Y"/></children></node></patch-add></node>
 </nodes></scene></scenes></SceneManager>)";
 
         class ScriptSeveralApplyTest : public ::testing::Test {
@@ -492,6 +493,52 @@ namespace BECore::Tests {
         // One of the two added: with it the file holds as many of the file name as the node does
         EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
         EXPECT_EQ(InFile(), (Scripts{"a=1", "b=2", "b=3", "b=", "b=4 off"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, TwoInstancesThatRemoveTheSameScriptRemoveItOnce) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("X", "b"));
+        ASSERT_NO_FATAL_FAILURE(Remove("Y", "b"));
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfOneInstanceIsWrittenIntoItsScriptWhenAnotherRemovesOneAheadOfIt) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "b"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("X", "b"));
+        Disable(*Node("Y").GetComponents()[3]);
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3 off", "b=4"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfOneInstanceIsWrittenIntoItsScriptWhenAnotherAddsOneAheadOfIt) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b"}));
+        ASSERT_NO_FATAL_FAILURE(Add("X", "b"));
+        ASSERT_TRUE(History().MoveComponent(*_scene, Node("X"), *Node("X").GetComponents().back(), 2));
+        Disable(*Node("Y").GetComponents()[3]);
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_EQ(result.applied, 2u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=", "b=2", "b=3 off"}));
+    }
+
+    TEST_F(ScriptSeveralApplyTest, AnEditOfAScriptThatAnotherInstanceRemovesIsNotWritten) {
+        ASSERT_NO_FATAL_FAILURE(ReloadWith({"a", "b", "b", "c"}));
+        ASSERT_NO_FATAL_FAILURE(Remove("X", "b"));
+        Disable("Y", "b");
+
+        const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(Node("Group")));
+
+        EXPECT_EQ(result.applied, 1u) << Describe(result).c_str();
+        EXPECT_EQ(InFile(), (Scripts{"a=1", "b=3", "c=4"}));
+        EXPECT_NE(Describe(result).find("another instance of the node file removes"), String::npos) << Describe(result).c_str();
     }
 
 }  // namespace BECore::Tests
