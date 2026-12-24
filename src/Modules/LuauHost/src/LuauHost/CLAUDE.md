@@ -1,4 +1,4 @@
-# LuauHost: hot reload, profiling and node values
+# LuauHost: hot reload, profiling, node values and state as data
 
 The rest of the module is in `../../CLAUDE.md`, whose section names the text below refers to.
 
@@ -49,3 +49,14 @@ local c = self:clone("Board/Template", door)   -- a copy of a node of the scene 
 - The nodes handed out are the runtime's (`ScriptNodes`), which answers as the `ILuauNodeHost` of its VM; a VM whose instance host has none gives its instances no `node`.
 
 Tests: `tests/BECore/ScriptNodeTest.cpp`, `ScriptSpawnTest.cpp`.
+
+## State as data
+
+What a state dump keeps of a script (`BECore/Dump/CLAUDE.md`, "Run state"). `LuauData` (`LuauData.h`) is a value without its VM: booleans, finite numbers, texts without a zero byte, vectors and tables by whole number or text keys, within the limits of that header.
+
+- `LuauVm::ReadData` takes a value and names with its key path what it leaves out. It reads tables raw, so no metamethod of the script runs, and interns nothing. A table held twice comes back as two, and a metatable is lost.
+- `LuauVm::MakeData` makes the value again. Both suspend the memory cap, since a memory error would jump over their C++ objects.
+- `ReadLuauData` takes untrusted text: what it accepts is within the same limits.
+- `LuauVm::GetRandomState` / `SetRandomState` are the state of `math.random`, shared by the scripts of a scene. Luau has no call for it, so `LuauRandom.cpp` reads the VM's `global_State`; no vendored file is edited.
+
+Tests: `tests/BECore/LuauDataTest.cpp`.

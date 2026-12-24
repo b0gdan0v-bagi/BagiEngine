@@ -8,3 +8,7 @@ be_add_module(LuauHost LINK
     Luau.VM
     Luau.Compiler
 )
+
+# LuauRandom.cpp alone reads the VM's own structures (no call of Luau gives the state of `math.random`). The definitions that shape them
+# are those of Luau.VM, which linking it brings
+target_include_directories(LuauHostModule PRIVATE ${BAGI_ENGINE_DIR}/src/Modules/Luau/VM/src)
