@@ -183,6 +183,15 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(std::count(shaders.begin(), shaders.end(), ShaderIds::tonemapAces), 1);
     }
 
+    TEST_F(StressCrowdTest, TheViewOfThePostFlagIsDrawnThoughNoCameraHasAFieldForIt) {
+        StartCrowd({"--stress-post=normals"});
+
+        const Vector<PoolString> shaders = ShaderRunsOfAFrame();
+
+        ASSERT_FALSE(shaders.empty());
+        EXPECT_EQ(shaders.back(), ShaderIds::sceneNormalView);
+    }
+
     TEST_F(StressCrowdTest, ACharacterOutOfViewIsLeftOutOfBothPasses) {
         StartCrowd();
         Update();
