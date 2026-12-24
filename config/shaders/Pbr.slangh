@@ -77,6 +77,12 @@ float3 PbrLightResponse(PbrSurface surface, float3 normal, float3 toViewer, floa
     return PbrDiffuseColor(surface) * max(0.0, dot(normal, toLight)) + PbrSpecularResponse(surface, normal, toViewer, toLight);
 }
 
+// What passes through a translucent surface from one light of radiance 1 on its far side (PbrTransmissionResponse of PbrShading.h).
+// `normal` is turned to the viewer
+float3 PbrTransmissionResponse(PbrSurface surface, float3 normal, float3 toLight, float translucency) {
+    return PbrDiffuseColor(surface) * (translucency * max(0.0, dot(-normal, toLight)));
+}
+
 // The split-sum fit of the environment BRDF: x scales the reflectance at normal incidence, y is added to it
 float2 PbrEnvBrdf(float roughness, float normalDotView) {
     const float clampedNormalDotView = max(normalDotView, kMinNormalDotView);

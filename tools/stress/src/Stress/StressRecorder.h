@@ -147,7 +147,7 @@ namespace BECore::Stress {
     struct RunTarget {
         StringView backend;        // BackendNameOf
         StringView platform;       // SDL_GetPlatform()
-        bool shadow = false;       // the run drew a shadow map (the scenes `cubes` and `crowd` unless `--stress-no-shadow`)
+        bool shadow = false;       // the run drew a shadow map (a scene in 3D, IsLoadIn3D, unless `--stress-no-shadow`)
         bool culling = false;      // the run left out what is out of view (those scenes unless `--stress-no-culling`)
         bool lod = false;          // the crowd's figure has levels of detail (`--stress-lod`)
         String post;               // the steps of the post chain the run drew through (ToFlagValue(StressPost)); `none` for a scene without 3D

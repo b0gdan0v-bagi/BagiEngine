@@ -308,6 +308,13 @@ namespace BECore {
             }
         }
 
+        /// Counts the instances of instance sets a 3D renderer drew into a picture (RenderCounters), unless the counters are paused
+        void CountGrouped(uint32_t instances) {
+            if (_countersPaused == 0) {
+                _counters.groupedInstances += instances;
+            }
+        }
+
         /// Counts the local lights a 3D renderer gave a picture, those in view it left out and the instances it gave fewer than reach them
         /// (RenderCounters), unless the counters are paused
         void CountLights(uint32_t lights, uint32_t dropped, uint32_t limitedInstances) {

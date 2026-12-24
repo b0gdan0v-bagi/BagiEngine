@@ -17,6 +17,13 @@ namespace BECore {
     };
 
     /**
+     * @brief The constants slot of the uniform block that the `GlslEs` text of a shader names @p blockName
+     *
+     * ES 3.00 has no binding numbers, so the Draw block is found by its type name, `DrawConstants`, and every other block is the Frame's.
+     */
+    [[nodiscard]] ConstantsSlot GlslEsBlockSlot(StringView blockName);
+
+    /**
      * @brief The `GlslEs` stage texts of the shader @p id of @p library, compiling it on its first use through `Resolve`
      *
      * A shader with no fragment stage takes the fragment text of `EmptyFragment`, as GL refuses a program without one. A shader the library lacks,

@@ -19,6 +19,7 @@ A model or layout file is content from anywhere: a bad one is a refusal with a s
 | File | Does |
 |------|------|
 | `GltfImport.h` | `ImportGlb()`: the whole file into `ModelData`; the materials and images in its `.cpp`, the meshes in `GltfMeshes.cpp`, nodes and skins in `GltfSkeleton.cpp`, levels of detail in `GltfLods.cpp`, clips in `GltfAnimations.cpp`, collision parts in `GltfCollision.cpp` |
+| `ModelImpostor.h` | `BakeModelImpostor()`: a flat picture of a model and its card ("Flat picture") |
 | `GltfLayout.h` | `ReadGlbLayout()`: where the nodes, cameras and lights of a file stand ("Layouts") |
 | `GlbContainer.h` | Splits the file into its JSON and BIN chunks; a chunk of an unknown type is skipped |
 | `GltfJson.h` | Checked reads of a member: absent is the default of glTF, a wrong kind is a refusal |
@@ -85,15 +86,26 @@ Picking tests boxes, not triangles, so it needs no GPU and costs little: `Comput
 
 One `ModelRenderData` per model and renderer holds the meshes and textures; everything that shows the model shares it, and `AppendInstances()` turns a pose into the `MeshInstance`s of a `Scene3D`. Release it before the renderer dies, and with textures only after `IRenderer::WaitIdle()`. Images are decoded and their mips built where it is made, on the main thread.
 
-Given a camera, `AppendInstances()` draws of a node with levels the one its **screen size** asks for: the share of the picture's height that the diameter of the sphere around level 0 (the world box of its primitives, in the pose) covers (`Camera3D::ScreenSize()`). That is the first level whose value of `screenSizes` the size reaches, and nothing below the last. Without a camera, as in the asset preview, it is level 0. There is no margin at a threshold.
+Given a camera, `AppendInstances()` draws of a node with levels the one its **screen size** asks for: the share of the picture's height that the diameter of the sphere around level 0 (the world box of its primitives, in the pose) covers (`Camera3D::ScreenSize()`). That is the first level whose value of `screenSizes` the size reaches, and nothing below the last. Without a camera, as in the asset preview, it is level 0.
+
+**Near a threshold two levels cross-fade** (`MeshInstance::fade`, complementary), over `kLodFadeMargin` of the threshold to each side and no further than halfway to the neighbour's, so never three at once; a last value above 0 fades to nothing. The share follows the size alone: no state, so nothing flickers at a border.
 
 - Each material of the file, and the default one, is a `MaterialResource` in memory (`Renderer/Material/CLAUDE.md`) that lives as long as the render data; a primitive's `Material` is what its `Apply()` gives, so `Material::asset` names it.
 - A primitive gets only the forms its nodes ask for: skinned for a node with a skin, rigid for a node without one (and for a primitive without influences). A skinned instance takes the model's matrix and its skin's palette, a rigid one the model's matrix times its node's.
 - `Opaque` ignores alpha: the tint's is 255, and so is that of an image only opaque materials show (one that a masked or blended material shows too keeps its own). `Mask` is a cutout, and one with a cutoff of 0 is `Opaque`. `Blend` has a tint alpha below 255 and writes no depth, so it is drawn after the opaque ones in list order, unsorted, and a see-through surface behind another is not cut away.
-- A cutout casts a solid shadow, and textures clamp to the edge, like every engine texture.
+- A cutout casts a cut-out shadow (a skinned one a solid one), and textures clamp to the edge, like every engine texture.
 - One image named by a normal, metallic-roughness or occlusion map (the glTF ORM image) is one linear texture; the base colour and the emissive map are sRGB, and an image both a data and a colour map name becomes one texture of each kind.
 - Images: at most `kMaxModelImageSide` a side and `kMaxModelTexels` together. One that fails or does not fit is a logged warning and its material goes without it; after one that does not fit nothing more is decoded.
 - A node whose matrix mirrors (a negative determinant) shows its rigid mesh inside out: neither the import nor the renderer turns the winding round.
+
+## Flat picture (`ModelImpostor.h`)
+
+`BakeModelImpostor()` draws level 0 at rest from two sides, along -Z and along -X, on the CPU and gives the card that shows the two views: two crossed planes through the middle of the box. It needs no renderer and no device, so it is the same on every backend and headless; the caller decodes the base colour images.
+
+- **No light is in the picture**, only the base colour: the card is lit as any mesh, its normals leaning up so that a high sun reaches it.
+- A plane shows one picture to both its sides, so no triangle is culled by its winding. Seen from above a card is a cross.
+- Skinned primitives, lower levels and collision parts are not in it.
+- The model is untrusted: the work is counted before anything is drawn, and past the limit the answer is a reason, not a partial picture.
 
 ## Tests and the sample
 

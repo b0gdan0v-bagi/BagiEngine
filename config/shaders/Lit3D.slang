@@ -2,11 +2,15 @@
 // source for every GPU backend. With INSTANCED ("Lit3DInstanced", "Lit3DShadowedInstanced") what the Draw block holds comes per instance,
 // as InstanceData, and there is no Draw block. With SURFACE besides INSTANCED ("Lit3DSurfaceInstanced", "Lit3DSurfaceShadowedInstanced") the
 // surface has a normal map and the maps of the metallic-roughness model (metallic-roughness, occlusion, emissive), may be cut out by its
-// alpha and has two sides: params of InstanceData says how. With SKINNED besides both
+// alpha, has two sides and may let the sun through: params and emissive of InstanceData say how. With SKINNED besides both
 // ("Lit3DSkinned", with SHADOWED too "Lit3DSkinnedShadowed") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
 // With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh), and the surface is shaded with the
 // metallic-roughness model of Pbr.slangh, whose factors come per instance, and the ambient is the environment of Environment.slangh when the
 // frame has one (else the flat ambient colour) and the fog of the frame is applied last; without INSTANCED the light is Lambert's alone.
+// With INSTANCED and without SKINNED the wind of the frame bends the instances that carry a bend (Wind.slangh). With FADE besides SURFACE and
+// INSTANCED ("Lit3DSurfaceFadeInstanced", "Lit3DSurfaceShadowedFadeInstanced") each copy of a fading instance set keeps a share of its pixels
+// by its distance from the camera (LodFade.slangh), which the Draw block says; an instance with a fade of its own (a negative pbr.w) keeps the
+// share that says. With SKINNED too ("Lit3DSkinnedFade", "Lit3DSkinnedShadowedFade") only the latter are drawn and there is no Draw block.
 
 #include "ShaderBindings.slangh"
 #if defined(SHADOWED) || defined(INSTANCED)
@@ -16,6 +20,12 @@
 #include "Pbr.slangh"
 #include "Environment.slangh"
 #include "LocalLights.slangh"
+#ifndef SKINNED
+#include "Wind.slangh"
+#endif
+#endif
+#ifdef FADE
+#include "LodFade.slangh"
 #endif
 
 // FrameConstants and DrawConstants of Renderer3DConstants.h, field by field: the bytes arrive as they are
@@ -34,7 +44,7 @@ struct DrawConstants {
 #endif
 
 // The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants, the
-// camera, the environment, the fog and the shadow's cascades last
+// camera, the environment, the fog, the shadow's cascades and the wind last
 struct FrameBlock {
     FrameConstants lit;
 #if defined(SHADOWED) || defined(INSTANCED)
@@ -49,12 +59,17 @@ struct FrameBlock {
     float4 fogColor;        // rgb: linear; w: the density, 0 for no fog
     float4 fogParams;       // x: the height falloff, y: the base height, z: the start distance
     float4 cascades[kMaxShadowCascades];  // x: the scale, yz: the offset, w: the bias of each
+    float4 wind;                          // xy: the direction in the XZ plane, z: the strength, w: the gusts
+    float4 windPhase;                     // x: the turn of the gusts, y: that of the sway, z: gusts to a metre
 #endif
 };
 
 BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
 #ifndef INSTANCED
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
+#endif
+#if defined(FADE) && !defined(SKINNED)
+BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> lodFade;
 #endif
 #ifdef SKINNED
 #include "Skinning.slangh"
@@ -115,9 +130,10 @@ struct VertexInput {
     [[vk::location(11)]] float4 weights : BLENDWEIGHT;
 #endif
 #ifdef INSTANCED
-    [[vk::location(12)]] float4 lights : TEXCOORD8;  // the indices of its local lights, two to a float
-    [[vk::location(13)]] float4 pbr : TEXCOORD9;       // x: metallic, y: roughness, z: the occlusion strength
-    [[vk::location(14)]] float4 emissive : TEXCOORD10;  // xyz: linear
+    // The indices of its local lights, two to a float; of an instance that bends, its root and in w its turn of the sway
+    [[vk::location(12)]] float4 lights : TEXCOORD8;
+    [[vk::location(13)]] float4 pbr : TEXCOORD9;  // x: metallic, y: roughness, z: the occlusion strength, w: the bend, 0 for a rigid one
+    [[vk::location(14)]] float4 emissive : TEXCOORD10;  // xyz: linear; w: the translucency
 #endif
 };
 
@@ -135,6 +151,9 @@ struct VertexOutput {
     [[vk::location(6)]] nointerpolation float4 lights : TEXCOORD5;
     [[vk::location(7)]] nointerpolation float4 pbr : TEXCOORD6;
     [[vk::location(8)]] nointerpolation float4 emissive : TEXCOORD7;
+#endif
+#ifdef FADE
+    [[vk::location(9)]] nointerpolation float2 fade : TEXCOORD8;  // x: the share switched in, y: the share gone
 #endif
 };
 
@@ -157,7 +176,13 @@ VertexOutput vsMain(VertexInput input) {
     Skin(input, position, normal);
 #endif
 #ifdef INSTANCED
-    const float4 world = input.model0 * position.x + input.model1 * position.y + input.model2 * position.z + input.model3;
+    float4 world = input.model0 * position.x + input.model1 * position.y + input.model2 * position.z + input.model3;
+#ifndef SKINNED
+    // The normal is not turned with the point
+    if (input.pbr.w > 0.0) {
+        world.xz += WindOffset(frame.wind, frame.windPhase, input.lights, input.pbr.w, world.y);
+    }
+#endif
 #else
     const float4 world = mul(draw.model, float4(position, 1.0));
 #endif
@@ -175,6 +200,18 @@ VertexOutput vsMain(VertexInput input) {
     output.lights = input.lights;
     output.pbr = input.pbr;
     output.emissive = input.emissive;
+#ifdef FADE
+#ifdef SKINNED
+    output.fade = InstanceFadeShares(input.pbr.w);
+#else
+    // A negative bend is the fade of one instance; else a copy of a set, params.x its size and lights its root (InstanceBatches::Fade())
+    output.fade = input.pbr.w < 0.0 ? InstanceFadeShares(input.pbr.w) : LodFadeShares(lodFade, input.lights.xyz, input.params.x);
+#endif
+    // A copy that keeps no pixel fills none: its triangles collapse to a point
+    if (output.fade.x <= output.fade.y) {
+        output.position = float4(0.0, 0.0, 0.0, 0.0);
+    }
+#endif
 #else
     output.normal = mul(draw.model, float4(normal, 0.0)).xyz;
     output.uv = input.uv;
@@ -240,6 +277,12 @@ float4 fsMain(VertexOutput input) : SV_Target {
         }
         alpha = 1.0;
     }
+#ifdef FADE
+    const float noise = LodFadeNoise(input.position.xy);
+    if (noise < input.fade.y || noise >= input.fade.x) {
+        discard;
+    }
+#endif
 #else
     const float3 normal = surface;
 #endif
@@ -281,6 +324,10 @@ float4 fsMain(VertexOutput input) : SV_Target {
     } else {
         color = emission + PbrAmbientResponse(pbr, normal, toViewer) * (frame.lit.ambientColor.rgb * occlusion) + sun;
     }
+#ifdef SURFACE
+    // The sun through a leaf: what reaches the side turned from the viewer
+    color += PbrTransmissionResponse(pbr, normal, frame.lit.lightDirection.xyz, input.emissive.w) * (frame.lit.lightColor.rgb * shadow);
+#endif
     BAGI_ADD_LOCAL_LIGHTS_PBR(color, frame.localLights, input.lights, input.params.w, input.world, pbr, toViewer, normal);
     if (frame.fogColor.w > 0.0) {
         const float3 fromCamera = input.world - frame.cameraPosition.xyz;

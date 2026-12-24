@@ -137,6 +137,87 @@ namespace BECore::Tests::GpuPass {
         backend.WaitIdle();
     }
 
+    /// A buffer made once is drawn from two first instances, in two passes of each frame, in the place of a frame block and with a block in its
+    /// place (the later call owns the binding), and SetPipeline() keeps it. In the last frame the caller releases it between the bind and the
+    /// draw. @p framesInFlight is that of the backend
+    inline void ExpectAnInstanceBufferToDrawFromAnyFirstInstanceInAnyFrame(IRenderer& backend, uint32_t framesInFlight) {
+        IGpuDevice* device = backend.GetGpuDevice();
+        ASSERT_NE(device, nullptr);
+        const std::expected<IntrusivePtr<IGpuPipeline>, String> pipeline = device->CreatePipeline(Renderer3D::MakeInstancedLitPipelineDesc());
+        ASSERT_TRUE(pipeline.has_value()) << pipeline.error().c_str();
+        const IntrusivePtr<Mesh> quad = Mesh::Create(*device, QuadData(-1.0f, -1.0f, 1.0f, 1.0f, 0.0f));
+        const IntrusivePtr<ITexture> atlas = MakeAtlas(backend);
+        const IntrusivePtr<IGpuDepthTexture> depth = device->CreateDepthTexture(kWidth, kHeight);
+
+        constexpr float kAmbientShare = 0.4f;
+        constexpr float kLightShare = 0.6f;
+        constexpr float kHalf = 0.25f;
+        constexpr float kSide = 0.625f;
+        constexpr float kRow = 0.5f;
+        LitFrameConstants frame;
+        frame.shadowed.lit = {Mat4::Identity(), Vec4(0.0f, 0.0f, 1.0f, 0.0f), Vec4(kLightShare, kLightShare, kLightShare, 1.0f), Vec4(kAmbientShare, kAmbientShare, kAmbientShare, 1.0f)};
+        frame.cameraPosition = kFarCameraPosition;
+        const float specular = Specular(kAmbientShare, kLightShare, Vec3{0.0f, 0.0f, 1.0f}, Vec3{0.0f, 0.0f, 1.0f});
+
+        // The places of the grid of ExpectInstancesToHaveTheirOwnPlaceTintAndPartOfTheAtlas(): the first and the third stay empty
+        const auto at = [&](float x, float y, const Vec4& part) { return InstanceData{.model = Mat4::Translation(Vec3{x, y, 0.5f}) * Mat4::Scale(Vec3{kHalf, kHalf, 1.0f}), .uvRect = part}; };
+        const Vector<InstanceData> kept{at(-kSide, kRow, kTopLeftPart), at(0.0f, kRow, kTopRightPart), at(kSide, kRow, kBottomLeftPart), at(-kSide, -kRow, kBottomRightPart)};
+        const Vector<InstanceData> block{at(0.0f, -kRow, kTopLeftPart)};
+        const BufferDesc desc{BufferUsage::Vertex, static_cast<uint32_t>(kept.size() * sizeof(InstanceData)), "InstancingCases"_intern};
+        IntrusivePtr<IGpuBuffer> buffer = device->CreateBuffer(desc, BytesOfAll(kept));
+        ASSERT_TRUE(buffer);
+        IntrusivePtr<IGpuBuffer> later;
+
+        const auto bind = [&]() {
+            device->SetPipeline(**pipeline);
+            device->SetConstants(ConstantsSlot::Frame, BytesOf(frame));
+            device->SetTexture(0, *atlas);
+            device->SetTexture(1, *atlas);  // the environment's slot
+            device->SetVertexBuffer(quad->GetVertexBuffer());
+            device->SetIndexBuffer(quad->GetIndexBuffer(), Mesh::GetIndexType());
+        };
+
+        for (uint32_t round = 0; round <= framesInFlight; ++round) {
+            SCOPED_TRACE(::testing::Message() << "frame " << round);
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                const GpuFrameInstances instances = device->AddFrameInstances(BytesOfAll(block), sizeof(InstanceData));
+                PassDesc pass;
+                pass.colorLoadOp = PassLoadOp::Load;
+                pass.depth = PassDepth{depth.Get(), PassLoadOp::Clear, 1.0f};
+                device->BeginPass(pass);
+                bind();
+                device->SetFrameInstances(instances, 0);
+                device->SetInstanceBuffer(*buffer, sizeof(InstanceData), 1);
+                device->DrawIndexedInstanced(quad->IndexCount(), 0, 0, 1);
+                device->SetInstanceBuffer(*buffer, sizeof(InstanceData), 0);
+                device->SetFrameInstances(instances, 0);
+                device->DrawIndexedInstanced(quad->IndexCount(), 0, 0, 1);
+                device->EndPass();
+
+                pass.depth = PassDepth{depth.Get(), PassLoadOp::Load, 1.0f};
+                device->BeginPass(pass);
+                device->SetInstanceBuffer(*buffer, sizeof(InstanceData), 3);
+                bind();
+                if (round == framesInFlight) {
+                    buffer = {};
+                    // A buffer made now may get the memory of a released one, and the draw would show other places
+                    const Vector<InstanceData> other(kept.size(), at(kSide, -kRow, kTopLeftPart));
+                    later = device->CreateBuffer(desc, BytesOfAll(other));
+                }
+                device->DrawIndexedInstanced(quad->IndexCount(), 0, 0, 1);
+                device->EndPass();
+            });
+
+            ExpectPixel(image, 12, 12, kBackground);
+            ExpectPixel(image, 32, 12, Lit(kTopRightTexel, kUntinted, 1.0f, specular));
+            ExpectPixel(image, 52, 12, kBackground);
+            ExpectPixel(image, 12, 36, Lit(kBottomRightTexel, kUntinted, 1.0f, specular));
+            ExpectPixel(image, 32, 36, Lit(kTopLeftTexel, kUntinted, 1.0f, specular));
+            ExpectPixel(image, 52, 36, kBackground);
+        }
+        backend.WaitIdle();
+    }
+
     /// One block holds the casters and the receiver of a shadow: an instanced depth-only pass draws the casters into the map, and the instanced
     /// shadowed pass shows their shadows on the receiver. A larger block added between the passes, which makes the device grow its memory,
     /// leaves the first one as it was. @p framesInFlight is that of the backend

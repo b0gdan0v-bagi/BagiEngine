@@ -30,6 +30,7 @@ namespace BECore {
         uint32_t localLights = 0;                         // point and spot lights the 3D renderer gave the picture
         uint32_t droppedLights = 0;                       // lights in view that got no place in the picture, over kMaxLocalLights
         uint32_t lightLimitedInstances = 0;               // drawn mesh instances that more than kMaxLightsPerObject lights reach, so some are left out
+        uint32_t groupedInstances = 0;                    // instances of the instance sets (InstanceSet) the 3D renderer drew into the picture
 
         [[nodiscard]] uint32_t GetBatchBreaks(BatchBreak reason) const {
             return batchBreaks[+reason];

@@ -178,7 +178,7 @@ namespace BECore::Tests {
         });
     }
 
-    TEST(VulkanGpuResourceTest, ADepthOnlyPipelineIsMadeOfAShaderWithoutAFragmentStage) {
+    TEST(VulkanGpuResourceTest, ADepthOnlyPipelineTakesAShaderWithOrWithoutAFragmentStage) {
         ForEachGpuResources([](VulkanGpuResources& resources) {
             ExpectDepthOnlyPipeline(resources, Renderer3D::MakeShadowDepthPipelineDesc());
             PipelineDesc untested = Renderer3D::MakeShadowDepthPipelineDesc();
@@ -190,9 +190,10 @@ namespace BECore::Tests {
             withColor.colorAttachment = true;
             ExpectRefusal(resources, withColor, "no fragment stage");
 
-            PipelineDesc withoutColor = Renderer3D::MakeLitPipelineDesc();
-            withoutColor.colorAttachment = false;
-            ExpectRefusal(resources, withoutColor, "no colour attachment");
+            // The alpha test: a fragment stage that reads a texture and writes no colour
+            const PipelineDesc cutout = Renderer3D::MakeInstancedCutoutShadowDepthPipelineDesc();
+            const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(cutout);
+            EXPECT_TRUE(made.has_value()) << (made ? "" : made.error().c_str());
         });
     }
 
@@ -220,6 +221,7 @@ namespace BECore::Tests {
             const std::expected<IntrusivePtr<IGpuPipeline>, String> shadowed = resources.CreatePipeline(Renderer3D::MakeInstancedShadowedLitPipelineDesc());
             EXPECT_TRUE(shadowed.has_value()) << shadowed.error().c_str();
             ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedShadowDepthPipelineDesc());
+            ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedWindShadowDepthPipelineDesc());
         });
     }
 

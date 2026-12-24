@@ -118,6 +118,7 @@ namespace BECore {
             {"upload", ICON_LC_UPLOAD},
             {"volume-2", ICON_LC_VOLUME_2},
             {"weight", ICON_LC_WEIGHT},
+            {"wind", ICON_LC_WIND},
             {"x", ICON_LC_X},
         };
 

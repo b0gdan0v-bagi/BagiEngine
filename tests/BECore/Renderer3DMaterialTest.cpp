@@ -22,7 +22,8 @@ namespace BECore::Tests {
         constexpr size_t kSpeedOffset = 16;
 
         // The families: every member; the shader alone; one that reads the local lights; one whose Frame block is not the engine's; one whose
-        // shadowed member declares the block with the cascades; one that declares it as it was before them
+        // shadowed member declares the block with the cascades; one that declares it as it was before them; one that declares it as it was before
+        // the wind
         constexpr StringView kWater = "R3dWater";
         constexpr StringView kPlain = "R3dPlain";
         constexpr StringView kOdd = "R3dOdd";
@@ -31,6 +32,7 @@ namespace BECore::Tests {
         constexpr StringView kLampsNoEnvironment = "R3dLampsNoEnvironment";
         constexpr StringView kLampsNoCascades = "R3dLampsNoCascades";
         constexpr StringView kCascaded = "R3dCascaded";
+        constexpr StringView kNoWind = "R3dNoWind";
 
         /// The interface a surface shader declares, as its reflection would say it: a colour and a float in the material's block
         void AddShader(StringView name, bool shadowed, bool skinned, Vector<String> textures, uint32_t frameBytes = 0) {
@@ -65,6 +67,8 @@ namespace BECore::Tests {
             AddShader(kLampsNoCascades, false, false, {"baseColor"}, kLitFrameBytesWithoutCascades);
             AddShader(kCascaded, false, false, {"baseColor"});
             AddShader("R3dCascadedShadowed", true, false, {"baseColor", "shadowMap"}, static_cast<uint32_t>(sizeof(LitFrameConstants)));
+            AddShader(kNoWind, false, false, {"baseColor"});
+            AddShader("R3dNoWindShadowed", true, false, {"baseColor", "shadowMap"}, kLitFrameBytesWithoutWind);
         }
 
         IntrusivePtr<MaterialResource> MakeMaterial(StringView shader, float speed = 1.0f) {
@@ -256,6 +260,105 @@ namespace BECore::Tests {
         EXPECT_EQ(f.Lit()[0]->constants[0].size(), kLitFrameBytesWithoutCascades);
     }
 
+    TEST(Renderer3DMaterialTest, AShaderThatDeclaresTheBlockAsItWasBeforeTheWindStillDrawsAndReadsTheCascades) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kNoWind)));
+        f.CastShadows();
+        f.scene.light.shadow->cascades = 2;
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), "R3dNoWindShadowed");
+        EXPECT_EQ(f.Lit()[0]->constants[0].size(), kLitFrameBytesWithoutWind);
+    }
+
+    TEST(Renderer3DMaterialTest, ASetOfAMaterialsOwnShaderCastsUnbentInTheWind) {
+        MaterialFixture f;
+        const Material water = f.SurfaceOf(MakeMaterial(kWater));
+        InstanceData data = InstanceBatches::MakeData(MeshInstance{f.cube.Get(), water, Mat4::Identity()});
+        InstanceBatches::Bend(data, 0.5f, Vec3{}, 0.0f);
+        const IntrusivePtr<IGpuBuffer> buffer = f.device->CreateBuffer({BufferUsage::Vertex, sizeof(data), {}}, {reinterpret_cast<const std::byte*>(&data), sizeof(data)});
+        const InstanceGroup group{.bounds = Aabb{Vec3{-0.5f, -0.5f, -0.5f}, Vec3{0.5f, 0.5f, 0.5f}}, .count = 1, .sway = 0.5f};
+        f.scene.instanceSets.push_back(InstanceSet{f.cube.Get(), water, buffer.Get(), {&group, 1}, 1.0f, 100.0f});
+        f.CastShadows();
+        f.scene.wind.strength = 1.0f;
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().shader, ShaderIds::shadowDepth3DInstanced);
+        EXPECT_EQ(ShaderOf(f.device->draws[1]), "R3dWaterShadowed");
+    }
+
+    TEST(Renderer3DMaterialTest, ASetOfAMaterialsOwnShaderIsDrawnWholeWhateverItsFadeSays) {
+        MaterialFixture f;
+        const Material water = f.SurfaceOf(MakeMaterial(kWater));
+        const InstanceData data = InstanceBatches::MakeData(MeshInstance{f.cube.Get(), water, Mat4::Identity()});
+        const IntrusivePtr<IGpuBuffer> buffer = f.device->CreateBuffer({BufferUsage::Vertex, sizeof(data), {}}, {reinterpret_cast<const std::byte*>(&data), sizeof(data)});
+        const InstanceGroup group{.bounds = Aabb{Vec3{-0.5f, -0.5f, -0.5f}, Vec3{0.5f, 0.5f, 0.5f}}, .count = 1};
+        InstanceSet set{f.cube.Get(), water, buffer.Get(), {&group, 1}};
+        // A draw distance that ends before the group
+        set.fade = LodFade{.drawDistance = 0.5f};
+        f.scene.instanceSets.push_back(std::move(set));
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        EXPECT_EQ(ShaderOf(f.device->draws[0]), kWater);
+    }
+
+    TEST(Renderer3DMaterialTest, AFadingInstanceOfAMaterialsOwnStateKeepsBothTheStateAndTheFade) {
+        MaterialFixture f;
+        const Material glow = f.SurfaceOf(MakeState(CullMode::Back, BlendMode::Add));
+        f.Add(glow);
+        f.scene.instances.back().fade = 0.5f;
+        f.Add(glow);
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().shader, ShaderIds::lit3DSurfaceFadeInstanced);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().blend, BlendMode::Add);
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().shader, ShaderIds::lit3DInstanced);
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().blend, BlendMode::Add);
+    }
+
+    TEST(Renderer3DMaterialTest, AMaterialWithAShaderOfItsOwnDrawsTheSideWithTheLargerShareAlone) {
+        MaterialFixture f;
+        f.CastShadows();
+        const Material water = f.SurfaceOf(MakeMaterial(kWater));
+        for (const float fade : {0.3f, -0.3f}) {
+            f.Add(water);
+            f.scene.instances.back().fade = fade;
+        }
+        f.Render();
+
+        // The outgoing one, whole, in the shadow map and in the picture
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        for (const RecordedDraw& draw : f.device->draws) {
+            EXPECT_EQ(draw.instanceCount, 1u);
+            EXPECT_FLOAT_EQ(draw.InstanceAs<InstanceData>(0).pbr.w, 0.0f);
+        }
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), "R3dWaterShadowed");
+    }
+
+    TEST(Renderer3DMaterialTest, AFadingSetOfAMaterialsOwnStateKeepsBothTheStateAndTheFade) {
+        MaterialFixture f;
+        const Material glow = f.SurfaceOf(MakeState(CullMode::Back, BlendMode::Add));
+        f.Add(glow);
+        const InstanceData data = InstanceBatches::MakeData(MeshInstance{f.cube.Get(), glow, Mat4::Identity()});
+        const IntrusivePtr<IGpuBuffer> buffer = f.device->CreateBuffer({BufferUsage::Vertex, sizeof(data), {}}, {reinterpret_cast<const std::byte*>(&data), sizeof(data)});
+        const InstanceGroup group{.bounds = Aabb{Vec3{-0.5f, -0.5f, -0.5f}, Vec3{0.5f, 0.5f, 0.5f}}, .count = 1};
+        InstanceSet set{f.cube.Get(), glow, buffer.Get(), {&group, 1}};
+        set.fade = LodFade{.drawDistance = 50.0f};
+        f.scene.instanceSets.push_back(std::move(set));
+        f.Render();
+
+        // The set, then the instance of the list, which is not faded
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().shader, ShaderIds::lit3DSurfaceFadeInstanced);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().blend, BlendMode::Add);
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().shader, ShaderIds::lit3DInstanced);
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().blend, BlendMode::Add);
+    }
+
     TEST(Renderer3DMaterialTest, AShadowedMemberWithoutTheCascadesGivesWayToTheUnshadowedOneWhileTheLightHasThem) {
         MaterialFixture f;
         f.Add(f.SurfaceOf(MakeMaterial(kWater)));
@@ -393,6 +496,22 @@ namespace BECore::Tests {
         ASSERT_EQ(f.device->draws.size(), 2u);
         EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().cullMode, CullMode::None);
         EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().cullMode, CullMode::None);
+    }
+
+    TEST(Renderer3DMaterialTest, ACutoutCastsCutOutUnlessItsMaterialHasAShaderOfItsOwn) {
+        MaterialFixture f;
+        Material shaded = f.SurfaceOf(MakeMaterial(kWater));
+        shaded.alphaCutoff = 0.5f;
+        Material inState = f.SurfaceOf(MakeState(CullMode::None, BlendMode::Alpha));
+        inState.alphaCutoff = 0.5f;
+        f.Add(shaded);
+        f.Add(inState);
+        f.CastShadows();
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 4u);
+        EXPECT_EQ(ShaderOf(f.device->draws[0]), "ShadowDepth3DInstanced");
+        EXPECT_EQ(ShaderOf(f.device->draws[1]), "ShadowDepth3DCutoutInstanced");
     }
 
     TEST(Renderer3DMaterialTest, AChangedValueIsInTheBlockOfTheNextFrameWithNoNewPipeline) {

@@ -103,6 +103,7 @@ namespace BECore {
         void SetIndexBuffer(IGpuBuffer& buffer, IndexType type) override;
         void SetFrameGeometry(Span<const std::byte> vertices, Span<const uint32_t> indices) override;
         void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override;
+        void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) override;
         void SetFrameStorage(const GpuFrameStorage& storage) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;

@@ -1,5 +1,6 @@
 #include "SceneSpatialSystem.h"
 
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -15,10 +16,13 @@
 #include <BECore/Scene/Spatial/LocalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/ModelScatterComponent.h>
 #include <BECore/Scene/Spatial/ParticleEmitter3DComponent.h>
 #include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
 #include <BECore/Scene/Spatial/SpatialBoxes.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
+#include <BECore/Scene/Spatial/WindComponent.h>
+#include <BECore/Time/Time.h>
 #include <Events/ApplicationEvents.h>
 
 namespace BECore {
@@ -106,7 +110,7 @@ namespace BECore {
 
     bool SceneSpatialSystem::ShowsDrawable() const {
         const auto isShown = [](const IComponent* component) { return IsShown(*component); };
-        return std::any_of(_renderers.begin(), _renderers.end(), isShown) || std::any_of(_emitters.begin(), _emitters.end(), isShown) ||
+        return std::any_of(_renderers.begin(), _renderers.end(), isShown) || std::any_of(_emitters.begin(), _emitters.end(), isShown) || _scatter.ShowsDrawable() ||
                std::any_of(_modelRenderers.begin(), _modelRenderers.end(), [](const ModelRendererComponent* component) { return component->GetModel() && IsShown(*component); });
     }
 
@@ -126,6 +130,7 @@ namespace BECore {
             _reportedNoDevice = false;
         }
         _scene3D.instances.clear();
+        _scene3D.instanceSets.clear();
         _scene3D.localLights.clear();
         _scene3D.billboardGroups.clear();
         ++_fillCount;
@@ -206,8 +211,21 @@ namespace BECore {
                 _scene3D.billboardGroups.push_back(component->BuildGroup({}));
             }
         }
+        const auto takeModel = [this, &renderer](const IntrusivePtr<ModelResource>& resource, bool make) -> const ModelRenderData* {
+            SharedModel* shared = FindModel(*resource);
+            if (shared == nullptr && make) {
+                shared = &MakeModel(renderer, resource);
+            }
+            if (shared == nullptr) {
+                return nullptr;
+            }
+            shared->lastFill = _fillCount;
+            return shared->data.Get();
+        };
+        const auto report = [this](const String& reason) { Report(reason); };
+        _scatter.Fill(renderer, findDrawDevice, takeModel, report, _scene3D.instanceSets);
         DropUnused(renderer);
-        if (_scene3D.instances.empty() && _scene3D.billboardGroups.empty()) {
+        if (_scene3D.instances.empty() && _scene3D.instanceSets.empty() && _scene3D.billboardGroups.empty()) {
             return false;
         }
 
@@ -222,6 +240,7 @@ namespace BECore {
         const EnvironmentComponent* const environment = FindShown(_environments);
         _scene3D.fog = environment != nullptr ? environment->MakeFog() : Fog3D{};
         FillEnvironment(renderer, environment);
+        FillWind(FindShown(_winds));
         return true;
     }
 
@@ -479,8 +498,23 @@ namespace BECore {
         _scene3D.environment = _environment;
     }
 
+    void SceneSpatialSystem::FillWind(const WindComponent* component) {
+        if (component == nullptr) {
+            _scene3D.wind = {};
+            _windClock.Reset();
+            return;
+        }
+        const auto sways = [](const InstanceSet& set) { return std::any_of(set.groups.begin(), set.groups.end(), [](const InstanceGroup& group) { return group.sway > 0.0f; }); };
+        const bool moves = component->_strength > 0.0f && std::any_of(_scene3D.instanceSets.begin(), _scene3D.instanceSets.end(), sways);
+        const double now = CoreManager::GetTime().GetTotalTime();
+        // The app's time goes on while the scenes are edited, and an edited scene stands
+        const bool editing = CoreManager::GetPlaySession().IsEditing();
+        _scene3D.wind = component->MakeWind(editing ? _windClock.Stand(now) : _windClock.Advance(now, moves, CoreManager::GetFrameDemand()));
+    }
+
     void SceneSpatialSystem::Release() {
         _scene3D.instances.clear();  // they hold the textures of their materials
+        _scene3D.instanceSets.clear();
         _scene3D.billboardGroups.clear();
         _scene3D.post.ldr.grade.lut = {};
         _scene3D.environment.reset();
@@ -488,11 +522,16 @@ namespace BECore {
         _lutPath = {};
         _environment.reset();
         _environmentPath = {};
-        if (_meshes.empty() && _models.empty() && !_rendered) {
-            return;
+        // A flat picture of _scatter comes with a model of _models, so there is nothing a frame may still draw when these are empty
+        const bool isHeld = !_meshes.empty() || !_models.empty() || _rendered;
+        if (isHeld) {
+            if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
+                renderer->WaitIdle();
+            }
         }
-        if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
-            renderer->WaitIdle();
+        _scatter.Release();
+        if (!isHeld) {
+            return;
         }
         _meshes.clear();
         _models.clear();
@@ -515,6 +554,7 @@ namespace BECore {
                 const_cast<ModelRendererComponent*>(component)->ReloadModel();
             }
         }
+        _scatter.OnModelReloaded(event.path);
     }
 
     void SceneSpatialSystem::OnApplicationCleanUp() {
@@ -553,6 +593,15 @@ namespace BECore {
         _scene3D.instances.clear();
     }
 
+    void SceneSpatialSystem::AddScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>) {
+        _scatter.Add(component);
+    }
+
+    void SceneSpatialSystem::RemoveScatter(const ModelScatterComponent& component, PassKey<ModelScatterComponent>) {
+        _scatter.Remove(component);
+        _scene3D.instanceSets.clear();  // the sets of the field are gone with it
+    }
+
     void SceneSpatialSystem::AddCamera(const Camera3DComponent& component, PassKey<Camera3DComponent>) {
         _cameras.push_back(&component);
         _targetPick.reset();
@@ -585,6 +634,14 @@ namespace BECore {
 
     void SceneSpatialSystem::RemoveEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>) {
         RemoveFrom(_environments, component);
+    }
+
+    void SceneSpatialSystem::AddWind(const WindComponent& component, PassKey<WindComponent>) {
+        _winds.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveWind(const WindComponent& component, PassKey<WindComponent>) {
+        RemoveFrom(_winds, component);
     }
 
     void SceneSpatialSystem::AddEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>) {

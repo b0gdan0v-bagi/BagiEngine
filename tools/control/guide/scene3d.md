@@ -28,6 +28,16 @@
 - To animate a size, change the node's scale: a changed `size` builds a new mesh.
 - A `.glb` model is a `ModelRendererComponent` (`model`).
 
+## Many copies: grass, rocks, trees
+<!-- keywords: scatter, grass, vegetation, instances, density, seed, density map, forest, wind, sway, leaves, translucency, level of detail, lod, impostor, flat picture, draw distance -->
+
+- One `ModelScatterComponent` places many copies of `.glb` models with no node each: `models` (each a `model` and a `weight`), then `places` written by hand, or else `area` (x by z around the node, `area.y` is z), `spacing`, `seed` and, if wanted, `densityMap` (a PNG: white grows, black stays bare). `minScale`, `maxScale` and `maxTurn` vary them.
+- Fill a list with `scene_list_insert` (`path` `models` or `places`), then `scene_set` on `models[0].model`; or write the component whole with `scene_put`.
+- `density` (0 to 1) thins the copies while the app runs, `shadowDistance` limits their shadows. The copies take no click and no collision.
+- Wind: a node with `WindComponent` (`strength`, `yawDegrees`) is the scene's wind, and `bend` (0 to 1) of a field says how far the top of a copy leans, as a share of its height above the model's **origin**: a plant has its origin at the root. Only copies bend; rocks stay a field of their own with `bend` 0.
+- Leaves: cards of glTF alpha mode `MASK`, double-sided; `translucency` (0 to 1) of the field lets the sun through them.
+- Far copies: the model's `MSFT_lod` levels are chosen per copy by its size on screen; below `flatSize` (the share of the picture's height a copy covers, 0: never) a copy is a flat picture of the model on two crossed planes, made by the engine; `drawDistance` (metres, 0: no limit) fades them out. Both are written at any time with `scene_set`. A `ModelRendererComponent` fades between its levels but has neither.
+
 ## Clicks on a 3D node
 <!-- keywords: click 3d, Clickable3DComponent, press, pick, collider, hit -->
 

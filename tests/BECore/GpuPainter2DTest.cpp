@@ -109,6 +109,7 @@ namespace BECore::Tests {
                 return {};
             }
             void SetFrameInstances(const GpuFrameInstances&, uint32_t) override {}
+            void SetInstanceBuffer(IGpuBuffer&, uint32_t, uint32_t) override {}
             GpuFrameStorage AddFrameStorage(Span<const std::byte>, uint32_t) override {
                 return {};
             }

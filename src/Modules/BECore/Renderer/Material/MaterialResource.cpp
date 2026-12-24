@@ -307,6 +307,7 @@ namespace BECore {
         const Array<float, 4> emissive = ReadValue(kEmissiveFactorParameter);
         material.emissive = {emissive[0], emissive[1], emissive[2]};
         material.occlusionStrength = ReadValue(kOcclusionStrengthParameter)[0];
+        material.translucency = ReadValue(kTranslucencyParameter)[0];
     }
 
 }  // namespace BECore
