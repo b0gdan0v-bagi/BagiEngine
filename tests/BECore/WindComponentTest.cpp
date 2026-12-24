@@ -1,4 +1,5 @@
 #include <BECore/ContentValidateFixture.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -67,6 +68,7 @@ namespace BECore::Tests {
             void TearDown() override {
                 _manager.Reset();
                 CoreManager::GetRendererManager().SetRenderer({});
+                CoreManager::GetPlaySession().Reset();
                 CoreManager::GetTime().Reset();
                 CoreManager::GetFrameDemand().Reset();
             }
@@ -126,6 +128,17 @@ namespace BECore::Tests {
         EXPECT_EQ(Fill().strength, 0.0f);
     }
 
+    TEST_F(WindComponentTest, WhileTheScenesAreEditedTheWindStandsThoughTheTimeOfTheAppGoesOn) {
+        CoreManager::GetPlaySession().BeginEditing();
+        const double standing = Fill().time;
+
+        CoreManager::GetTime().Advance(kStep);
+        EXPECT_EQ(Fill().time, standing);
+
+        CoreManager::GetPlaySession().Reset();  // back to Play, as a game starts
+        EXPECT_EQ(Fill().time, CoreManager::GetTime().GetTotalTime());
+    }
+
     TEST_F(WindComponentTest, AHeldDecorationKeepsTheWindAtItsLastTime) {
         FrameDemand& demand = CoreManager::GetFrameDemand();
         demand.Configure({.mode = FramePacingMode::OnDemand});
@@ -169,7 +182,7 @@ namespace BECore::Tests {
         clock.Advance(1.0, true, demand);
 
         EXPECT_TRUE(AsksForAFrame(demand, [&] { EXPECT_EQ(clock.Advance(2.0, true, demand), 2.0); }));
-        EXPECT_FALSE(AsksForAFrame(demand, [&] { clock.Advance(2.0, true, demand); })) << "a pause or the editor";
+        EXPECT_FALSE(AsksForAFrame(demand, [&] { clock.Advance(2.0, true, demand); })) << "a pause";
         EXPECT_FALSE(AsksForAFrame(demand, [&] { clock.Advance(3.0, false, demand); })) << "nothing is bent";
 
         demand.SetLowPower(true);

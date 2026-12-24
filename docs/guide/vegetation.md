@@ -90,7 +90,7 @@ Its fields:
 - `gusts`, 0 to 1, is how much of the strength the gusts add and take away. `gustSize` is the distance from one gust to the next, and `gustSpeed` how fast they travel downwind.
 - `swayFrequency` is how many times a second each plant swings on its own.
 
-The wind runs on the app's time: Play moves it and a pause holds it. A test that steps the app by hand therefore gets the same picture on every run.
+The wind runs on the app's time: Play moves it and a pause holds it. In the editor the wind stands until Play: the plants keep one pose while you edit. A test that steps the app by hand therefore gets the same picture on every run.
 
 ## Bend and light through the leaves
 

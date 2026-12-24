@@ -170,6 +170,7 @@ def add_the_wind(session: AppSession) -> None:
 
 def play_the_wind(session: AppSession) -> None:
     """The wind runs on the app's time, which Play moves on."""
+    assert session.call("status")["playState"] == "Edit", "the editor is not before Play, where the wind stands"
     session.call("play")
     started = session.call("status")["totalTime"]
     session.step(FRAMES, FRAME_SECONDS)
