@@ -14,6 +14,7 @@ namespace BECore::Tests {
         constexpr uint32_t kWarmupFrames = 60;
         constexpr uint32_t kWindowFrames = 16;
         constexpr uint32_t kWindows = 8;
+        constexpr int kNoDeviceExitCode = 77;
 
         // A shadow pass, a lit pass with frame instances and a skinned mesh (a storage block), a 2D draw over them and the present
         void ExpectSteadyFramesWithoutAllocations(SdlGpuRendererBackend& backend) {
@@ -67,15 +68,17 @@ namespace BECore::Tests {
             const ::testing::ScopedFakeTestPartResultReporter reporter(::testing::ScopedFakeTestPartResultReporter::INTERCEPT_ALL_THREADS, &results);
             ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) { ExpectSteadyFramesWithoutAllocations(backend); }, false);
             bool failed = false;
+            bool noDevice = false;
             for (int index = 0; index < results.size(); ++index) {
                 const ::testing::TestPartResult& result = results.GetTestPartResult(index);
+                noDevice = noDevice || result.skipped();
                 if (result.failed()) {
                     failed = true;
                     std::fprintf(stderr, "%s:%d: %s\n", result.file_name(), result.line_number(), result.message());
                 }
             }
             std::fflush(nullptr);
-            std::_Exit(failed ? EXIT_FAILURE : EXIT_SUCCESS);
+            std::_Exit(failed ? EXIT_FAILURE : noDevice ? kNoDeviceExitCode : EXIT_SUCCESS);
         }
 
     }  // namespace
@@ -90,14 +93,18 @@ namespace BECore::Tests {
         // not. Metal keeps its layer for the life of a process once a device was made in debug mode, as those of the other cases are, and
         // the new process inherits the variable SDL turned it on with
         SDL_unsetenv_unsafe("MTL_DEBUG_LAYER");
-        // Skips the case here on a machine without a device, which the other process could not report. That one runs these lines too, so no
-        // debug mode here either
-        ForEachSdlGpuBackend(GpuPass::kWidth, GpuPass::kHeight, [](SdlGpuRendererBackend&, SdlGpuDriver) {}, false);
-        if (IsSkipped()) {
-            return;
-        }
         GTEST_FLAG_SET(death_test_style, "threadsafe");
-        EXPECT_EXIT(RunSteadyFramesAndExit(), ::testing::ExitedWithCode(EXIT_SUCCESS), "");
+        // Only the other process learns whether there is a device: one made here without debug mode would leave Metal's layer off for
+        // every later case of this process
+        bool noDevice = false;
+        const auto passedOrNoDevice = [&noDevice](int status) {
+            noDevice = ::testing::ExitedWithCode(kNoDeviceExitCode)(status);
+            return noDevice || ::testing::ExitedWithCode(EXIT_SUCCESS)(status);
+        };
+        EXPECT_EXIT(RunSteadyFramesAndExit(), passedOrNoDevice, "");
+        if (noDevice) {
+            GTEST_SKIP() << kNoSdlGpuDeviceMessage;
+        }
     }
 
 }  // namespace BECore::Tests

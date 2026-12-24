@@ -71,7 +71,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 
 A steady frame reads 0 allocations (`FrameStats::allocCount`). What Metal, or a Vulkan driver over it, allocates with `operator new` below a call is under `MemTag::Driver`, held around these calls alone: the acquire of a command buffer, the upload of the frame geometry, the begin of a render pass, the blit into the swapchain and the submits. A new SDL call that allocates below gets the tag there.
 
-- **SDL's own `SDL_malloc`** is left counted: SDL 3.2.0 grows its pools (tracking arrays, descriptor caches, cycled buffers) when the GPU falls behind, not at every frame. A call that is tagged would hide such a block, so before tagging one see that SDL does not allocate in it at every frame.
+- **SDL's own `SDL_malloc`** is counted with the call it runs in: under `FrameStats::allocCount` in a call without the tag (map of a transfer buffer, binds, uniform pushes, draws), under `MemTag::Driver` (`driverAllocCount`) inside a tagged one. SDL 3.2.0 grows its pools (tracking arrays, descriptor caches, cycled buffers) when the GPU falls behind, not at every frame, so a rise of `driverAllocCount` may be those. A tag hides such a block, so before tagging a call see that SDL does not allocate in it at every frame.
 - **Counting by test** needs a device without debug mode, in a process where none was made in it: the validation layers allocate inside calls that otherwise do not (`tests/SdlGpu/SdlGpuFrameAllocTest.cpp`).
 - Measured on macOS only; the ImGui frame of the editor is not.
 
