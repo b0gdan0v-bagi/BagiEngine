@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/EnvironmentTexture.h>
 #include <BECore/Renderer/Render3D/LutTexture.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
@@ -241,6 +242,10 @@ namespace BECore {
         _scene3D.fog = environment != nullptr ? environment->MakeFog() : Fog3D{};
         FillEnvironment(renderer, environment);
         FillWind(FindShown(_winds));
+        // No component names a scale, and the scene is reused: without this a raised level would keep the small picture
+        _scene3D.renderScale = 1.0f;
+        // Last, on the filled picture alone: the components keep what they ask for, so a higher level shows it again at the next fill
+        ApplyRenderQuality(CoreManager::GetRenderQuality().GetLimits(), _scene3D);
         return true;
     }
 

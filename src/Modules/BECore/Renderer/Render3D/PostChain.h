@@ -22,14 +22,14 @@ namespace BECore {
      *
      * With `PostSettings::view` another than the picture, one pass that draws that view of the lit pass's depth replaces all of those.
      *
-     * Knows no scene: Renderer3D draws its lit pass into ColorTarget() and then calls Resolve(). Owns the target (the output's size, made again
+     * Knows no scene: Renderer3D draws its lit pass into ColorTarget() and then calls Resolve(). Owns the target (the picture's size, made again
      * when that changes), one pipeline per operator and per view it has been asked for and the BloomChain. Main thread, with the device of Prepare(); call Reset() before
      * the renderer is destroyed.
      */
     class PostChain {
     public:
         /**
-         * @brief Makes or keeps the HDR target of the output's size and the pipeline of @p settings.tonemap, and the bloom of @p settings.bloom
+         * @brief Makes or keeps the HDR target of the picture's size and the pipeline of @p settings.tonemap, and the bloom of @p settings.bloom
          *
          * A bloom the BloomChain cannot make is one warning for a run of such frames and the chain goes on with the tonemap alone; a strength
          * not above 0 lets go of the bloom's targets. The same for the LDR steps of `settings.ldr`: ones the LdrChain cannot make are one warning
