@@ -25,6 +25,8 @@ namespace BECore {
      *
      * The table `bagi.vars` is over `CoreManager::GetUIVars()`, `bagi.audio` over `CoreManager::GetAudio()` and `bagi.theme` over
      * `CoreManager::GetUIThemes()`.
+     *
+     * The table `bagi.turn` makes quaternions from degrees and reaches nothing of the engine.
      */
     class LuauBinding {
     public:
@@ -124,6 +126,12 @@ namespace BECore {
         int ThemeSet(lua_State* state);
         /// `bagi.takeBack()`
         int TakeBack(lua_State* state);
+        /// `bagi.turn.of(numberOrVector)`
+        int TurnOf(lua_State* state);
+        /// `bagi.turn.about(axis, degrees)`
+        int TurnAbout(lua_State* state);
+        /// `bagi.turn.mul(a, b)`
+        int TurnMul(lua_State* state);
         /// The metatable, the members and the weak cache of the node values
         void InstallNodes(lua_State* state);
         /// `self:node(path)`

@@ -7,6 +7,7 @@
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scripting/ScriptArgumentReader.h>
 #include <BECore/Scripting/ScriptResultWriter.h>
+#include <BECore/Scripting/ScriptTurn.h>
 #include <BECore/UI/UIThemes.h>
 #include <cmath>
 
@@ -489,6 +490,16 @@ namespace BECore {
         }
         if (std::holds_alternative<ScriptColor>(value)) {
             return WriteColorAt(target, *base, property.path, value);
+        }
+
+        if (compiled.IsFixed() && MathTypeOf(*compiled.type) == MathType::Quat) {
+            const auto turn = ReadScriptTurn(value);
+            if (!turn) {
+                return RefusePath(ScriptStatus::out_of_range, property.path, turn.error().reason);
+            }
+            if (*turn) {
+                return SetValue(target, property, ScriptValue(**turn));
+            }
         }
 
         const Optional<MathType> math = MathTypeOfValue(value);

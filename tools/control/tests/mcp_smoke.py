@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "schema"))
 
 from bagi_control_client import BagiControlClient, ControlError  # noqa: E402
 from app_process import DEFAULT_STARTUP_TIMEOUT, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
-from schema_to_luals import APP_LIBRARY, INPUT_LIBRARY, NODE_LIBRARY, STORE_LIBRARY, VARS_LIBRARY, class_block  # noqa: E402
+from schema_to_luals import APP_LIBRARY, INPUT_LIBRARY, NODE_LIBRARY, STORE_LIBRARY, TURN_LIBRARY, VARS_LIBRARY, class_block  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 ENGINE_ROOT = Path(__file__).resolve().parents[3]
@@ -138,6 +138,7 @@ def check_annotations(client: BagiControlClient) -> None:
     check(VARS_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.vars`:\n{index}")
     check(NODE_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on the scene nodes:\n{index}")
     check(APP_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.audio`, `bagi.theme` and `bagi.takeBack`:\n{index}")
+    check(TURN_LIBRARY in index, f"the index of script_guide differs from schema_to_luals.py on `bagi.turn`:\n{index}")
 
 
 async def check_scripts(call, overlay: Path) -> None:

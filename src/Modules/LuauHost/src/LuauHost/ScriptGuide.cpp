@@ -168,12 +168,36 @@ function bagi.theme.set(name) end
 ---@return boolean
 function bagi.takeBack() end
 )";
+        constexpr StringView kTurnHead = "\n### `bagi.turn`: turns in degrees\n\n";
+        /// The annotations of `bagi.turn`, the same bytes `tools/schema/schema_to_luals.py` writes
+        constexpr StringView kTurnLibrary = R"(---@class turnlib
+bagi.turn = {}
+
+---A turn as a quaternion, from degrees: a number is a turn about Z (clockwise on a 2D screen), a vector the angles x, y, z. A `Quat` field takes the number or the vector itself.
+---@param degrees number|vector
+---@return Quat
+function bagi.turn.of(degrees) end
+
+---The turn of the degrees about the axis; a zero axis gives no turn.
+---@param axis vector
+---@param degrees number
+---@return Quat
+function bagi.turn.about(axis, degrees) end
+
+---The turn b, then a.
+---@param a Quat
+---@param b Quat
+---@return Quat
+function bagi.turn.mul(a, b) end
+)";
         /// A root has a type only while it resolves to an object, which the game's does not while the scene is edited
         constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IApp names the apps)";
         constexpr StringView kNoFields = "(no fields)";
         constexpr StringView kNoNames = "(none)";
 
         constexpr StringView kAny = "any";
+        /// What a field of a turn takes besides its table
+        constexpr StringView kTurnForms = "|number|vector";
         constexpr StringView kSelfParameter = "self";
         constexpr Array<StringView, 22> kLuaKeywords = {"and", "break", "do",  "else", "elseif", "end",    "false",  "for",  "function", "goto",  "if",
                                                         "in",  "local", "nil", "not",  "or",     "repeat", "return", "then", "true",     "until", "while"};
@@ -201,6 +225,11 @@ function bagi.takeBack() end
 
         bool IsMathObject(const TypeSchemaDesc& desc) {
             return desc.object && EnumUtils<MathType>::Cast(desc.object->View()).has_value();
+        }
+
+        /// A turn that a script writes: it takes degrees too (BECore/Scripting/CLAUDE.md, "Reads and writes")
+        bool IsTurn(const TypeSchemaDesc& desc) {
+            return KindOf(desc) == TypeKind::Opaque && desc.object && desc.object->View() == EnumUtils<MathType>::ToString(MathType::Quat);
         }
 
         String Quoted(StringView text) {
@@ -348,7 +377,11 @@ function bagi.takeBack() end
             if (field.attributes.tooltip && !field.attributes.tooltip->View().empty()) {
                 note(OneLine(field.attributes.tooltip->View()));
             }
-            return "---@field {} {}{}"_format(field.name.View(), LuaType(field.type.Get(), types), notes);
+            String type = LuaType(field.type.Get(), types);
+            if (IsTurn(*field.type.Get()) && !field.attributes.readonly.value_or(false)) {
+                Append(type, kTurnForms);
+            }
+            return "---@field {} {}{}"_format(field.name.View(), type, notes);
         }
 
         void AppendMethodStub(Vector<String>& lines, StringView owner, const TypeSchemaMethod& method, const TypeMap& types) {
@@ -487,6 +520,8 @@ function bagi.takeBack() end
             Append(text, kVarsLibrary);
             Append(text, kAppHead);
             Append(text, kAppLibrary);
+            Append(text, kTurnHead);
+            Append(text, kTurnLibrary);
             Append(text, kNodesHead);
             Append(text, kNodeLibrary);
             if (types.contains(kCanvasType)) {

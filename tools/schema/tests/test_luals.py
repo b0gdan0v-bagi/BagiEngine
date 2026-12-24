@@ -136,6 +136,23 @@ def test_the_app_library_is_declared_after_the_table_it_is_in(stubs):
     assert lines.index("bagi = {}") < lines.index("bagi.theme = {}")
 
 
+def test_the_turn_library_is_declared_after_the_table_it_is_in(stubs):
+    # The names a script calls (LuauBinding.cpp)
+    lines = lines_of(stubs)
+    for line in ("function bagi.turn.of(degrees) end", "function bagi.turn.about(axis, degrees) end", "function bagi.turn.mul(a, b) end"):
+        assert line in lines
+    assert lines.index("bagi = {}") < lines.index("bagi.turn = {}")
+
+
+def test_a_field_of_a_turn_takes_degrees_unless_it_is_read_only(script_schema):
+    quat = {"kind": "opaque", "object": "Quat"}
+    fields = [{"name": "rotation", "type": quat}, {"name": "rest", "type": quat, "attributes": {"readonly": True}}]
+    script_schema["types"].append({"name": "Spinner", "fields": fields, "methods": []})
+    lines = lines_of(luals.build_stubs(script_schema))
+    assert "---@field rotation Quat|number|vector" in lines
+    assert "---@field rest Quat # read-only" in lines
+
+
 def test_the_order_of_types_and_roots_does_not_show(script_schema, stubs):
     script_schema["types"].reverse()
     script_schema["roots"].reverse()

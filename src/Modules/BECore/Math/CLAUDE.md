@@ -12,6 +12,8 @@ Small value types, header-only except `Color`: `Vec2`, `IVec2`, `Vec3`, `Vec4`, 
 
 `MakeSinCos` (`SinCos.h`) is the sine and the cosine inline, for code that turns very many things a frame; elsewhere `std::sin` and `std::cos` do.
 
+A turn written in degrees (a script's, a control client's) becomes a `Quat` in `QuatDegrees.h` alone: with `MakeSinCos` and without floating-point contraction, since physics reads the result.
+
 `Color::ParseColorFromString` reads the text `r,g,b,a` (four whole numbers 0..255) and gives nothing for any other text: a bad channel is never read as 0.
 
 ## 3D conventions

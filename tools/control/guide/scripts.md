@@ -316,6 +316,7 @@ return Best
 - Numbers, booleans and texts are Luau's own; an enum is its name as a string.
 - `Vec2`, `Vec3`, `IVec2` are a `vector` (`vector.create(x, y, z)`; `z` 0 for the two-component ones).
 - `Vec4`, `Quat`, `Rect`, `Color` are a table with every field by name, such as `{ r = 255, g = 0, b = 0, a = 255 }`.
+- A `Quat` field (a `rotation`) is also written in degrees: a number turns about Z (clockwise on a 2D screen), a `vector` holds the angles x, y, z. Read, it is the table. `bagi.turn.of(numberOrVector)` and `bagi.turn.about(axis, degrees)` make such a table, `bagi.turn.mul(a, b)` turns `b`, then `a`.
 - `Vec2d`, `Vec3d`, `Vec4d`, `Quatd` are such a table too, in double precision. A `vector` holds floats and is refused for them.
 - A math value you read is a copy: assign the whole value back to change it.
 - A colour of the UI (`color`, `textColor` and the others of an element or a component), read by its path, is `{ r, g, b, a }` in the current theme, plus `token = "accent"` when it names one. Write it a text, `"#RRGGBB"`, `"#RRGGBBAA"`, `"r,g,b,a"` or `"@accent"`, or such a table: with `token` it is the token, else the four channels.

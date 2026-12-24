@@ -168,6 +168,8 @@ python3 tools/schema/schema_to_luals.py build/schema.json --out build/luals/bagi
 
 A `vector` and a table do not say which math value they are: the field, the path (`IScriptHost::MathTypeAt`) or the parameter does. The double types keep double precision, so a `vector`, which holds floats, is refused for them.
 
+A write of a `Quat` field or path also takes degrees, a number or a `vector`; a parameter does not. `bagi.turn` makes such tables: `src/LuauHost/CLAUDE.md`, "Turns".
+
 ## Lua errors are longjmp
 
 The VM is built with `LUA_USE_LONGJMP`: `lua_error`, `luaL_error` and `luaL_check*` jump over C++ destructors. So every `lua_CFunction` that reaches C++ state is `LuauBinding::Shell` around a member that pushes the message and returns `kRaise`; its locals die with the return and only the shell raises. Do not call a raising function anywhere else, but in the plain functions of `LuauVm.cpp` (interrupt, error handler, call trampoline, method installer, event delivery) and of `LuauSandbox.cpp` (the replaced library functions), which hold no object with a destructor that frees anything. A memory error can come from any allocation, so the code that does hold such objects runs with the cap suspended ("Limits"). Outside a protected call (the methods of `LuauVm`) an error is a panic, so nothing there may raise: a script can freeze the table its globals go to.
