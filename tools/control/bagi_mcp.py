@@ -679,9 +679,10 @@ def scene_duplicate_node(
 @server.tool()
 @reports_errors
 def scene_add_component(node: NodeRef, component: str) -> dict[str, Any]:
-    """Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, node}.
+    """Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, index, node}.
 
-    A node that holds the type already is component_exists. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.
+    A node that holds the type already is component_exists, unless the type allows several (ScriptComponent): the new one comes after those, `index` being
+    its place among them. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.
     """
     return session.call("scene_add_component", {"node": node, "type": component})
 
@@ -689,11 +690,23 @@ def scene_add_component(node: NodeRef, component: str) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def scene_remove_component(node: NodeRef, component: str, index: int | None = None) -> dict[str, Any]:
-    """Removes the first component of a type from a node. Answers {component, id, node}.
+    """Removes a component from a node: the one `index` names among those of its type (from 0; none: the first). Answers {component, id, node}.
 
-    An `index` that names a later one of the type is invalid_params. Errors: no_scene, node_not_found, component_not_found, generated_node, invalid_params.
+    Only a type that allows several (ScriptComponent) takes another index than 0 (invalid_params). Errors: no_scene, node_not_found, component_not_found,
+    generated_node, invalid_params.
     """
     return session.call("scene_remove_component", given(node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def scene_move_component(node: NodeRef, component: str, to: int, index: int | None = None) -> dict[str, Any]:
+    """Moves a component to the place `to` (from 0) among those of its type on a node; the scripts of a node run in this order. Answers {component, id, index, node}.
+
+    `index` names the one that moves (from 0; none: the first). Only a type that allows several (ScriptComponent) has a place but 0. One step of the scene
+    edit history; the place it holds already is no step. Errors: no_scene, node_not_found, component_not_found, generated_node, invalid_params.
+    """
+    return session.call("scene_move_component", given(node=node, component=component, to=to, index=index))
 
 
 @server.tool()
@@ -1124,18 +1137,22 @@ def script_profile(enable: bool | None = None, reset: bool | None = None, limit:
 
 @server.tool()
 @reports_errors
-def script_state(node: NodeRef, member: str | None = None, value: Any = None, remove: bool | None = None) -> dict[str, Any]:
+def script_state(
+    node: NodeRef, member: str | None = None, value: Any = None, remove: bool | None = None, index: int | None = None, script: str | None = None
+) -> dict[str, Any]:
     """Reads or sets what the running script of a node keeps in `self`, while the app plays: how to check a mechanic and to set up a rare case.
 
-    node: a path or id of a node with a ScriptComponent. No `member`: {id, node, script, error?, state, truncated?}, state being the values of `self` and
-    the class defaults it has not written, functions left out; a node is {"node": path}, a component {"object": type}, a vector {x, y, z}, a list an
-    array; depth, entries and text are bounded. member: a path as bagi.get takes it ("score", "dir.x", "turns[1]", counted from 1) reads {..., member,
-    value}. With value it is written into `self` of this instance only and the next frame runs with it; {x, y, z} over a vector stays a vector; a member
-    that holds a node, component or function is refused; `created` says that nothing was there before. remove=True takes the member out (a null value is
+    node: a path or id of a node with a ScriptComponent. A node with several takes `index` (from 0, their order on the node) or `script` (the file, the first
+    of two), not both; with neither it is invalid_params, the message listing the files in order.
+    No `member`: {id, node, script, error?, state, truncated?}, state being the values of `self` and the class defaults it has not written, functions left
+    out; a node is {"node": path}, a component {"object": type}, a vector {x, y, z}, a list an array; depth, entries and text are bounded. member: a path as
+    bagi.get takes it ("score", "dir.x", "turns[1]", counted from 1) reads {..., member, value}. With value it is written into `self` of this instance only
+    and the next frame runs with it; {x, y, z} over a vector stays a vector; a member that holds a node, component or function is refused; `created` says
+    that nothing was there before. remove=True takes the member out (a null value is
     not sent). A `local` of the script is out of reach. Errors: no_active_app while the scenes are edited, node_not_found, component_not_found,
     script_not_started (step a frame first), invalid_path, too_long, not_found, not_a_value, read_only, type_mismatch, out_of_range, invalid_params.
     """
-    return session.call("script_state", given(node=node, member=member, value=value, remove=remove))
+    return session.call("script_state", given(node=node, member=member, value=value, remove=remove, index=index, script=script))
 
 
 @server.tool()

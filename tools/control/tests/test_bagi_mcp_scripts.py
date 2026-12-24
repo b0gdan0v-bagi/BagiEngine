@@ -135,9 +135,23 @@ def test_arguments_over_the_limits_send_nothing(arguments):
     assert editor.calls == []
 
 
+def test_the_errors_of_every_script_of_a_node_are_read():
+    editor = RunningEditor(nodes=[{"id": 7, "path": "Orc", "components": ["ScriptComponent", "TransformComponent", "ScriptComponent"]}])
+
+    def call(method, params):
+        if method == "scene_get":
+            index = params.get("index", 0)
+            return {"fields": {"script": f"assets/scripts/{index}.luau", "error": "boom" if index else ""}}
+        return editor(method, params)
+
+    answer = bagi_mcp_scripts.script_run(call)
+
+    assert answer["errors"] == [{"node": "Orc", "script": "assets/scripts/1.luau", "error": "boom"}]
+
+
 def test_a_noisy_run_keeps_the_newest_lines_and_counts_the_rest_and_the_unread_scripts():
     lines = [{"sequence": number, "level": "info", "message": f"{number} " + "x" * bagi_mcp_scripts.MAX_LINE_CHARS} for number in range(bagi_mcp_scripts.MAX_LOG_LINES + 3)]
-    nodes = [{"id": number, "path": f"N{number}", "components": ["ScriptComponent"]} for number in range(bagi_mcp_scripts.MAX_SCRIPT_NODES + 2)]
+    nodes = [{"id": number, "path": f"N{number}", "components": ["ScriptComponent"]} for number in range(bagi_mcp_scripts.MAX_SCRIPTS + 2)]
 
     answer = bagi_mcp_scripts.script_run(RunningEditor(lines=lines, nodes=nodes))
 

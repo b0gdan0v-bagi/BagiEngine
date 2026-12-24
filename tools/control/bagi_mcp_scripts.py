@@ -16,8 +16,8 @@ MAX_WATCHES = 16
 # A button is pressed where the last draw put it, and its handler has to run before the next press
 SETTLE_FRAMES = 2
 CLICK_FRAMES = 2
-# What one answer carries: the most nodes whose script error is read, the newest log lines and the length of each
-MAX_SCRIPT_NODES = 200
+# What one answer carries: the most scripts whose error is read, the newest log lines and the length of each
+MAX_SCRIPTS = 200
 MAX_LOG_LINES = 100
 MAX_LINE_CHARS = 2000
 # The most nodes `scene_tree` lists
@@ -78,16 +78,20 @@ def _check_run(frames: Any, clicks: Any, watch: Any) -> None:
 
 def _script_errors(call: Call) -> tuple[list[dict[str, str]], int]:
     """The error of every script component that has one, and how many components were left unread. A Stop takes the errors back, so this is read before it."""
-    nodes = [node for node in call("scene_tree", {"limit": MAX_TREE_NODES})["nodes"] if SCRIPT_COMPONENT in node["components"]]
+    nodes = call("scene_tree", {"limit": MAX_TREE_NODES})["nodes"]
+    scripts = [(node, index) for node in nodes for index in range(node["components"].count(SCRIPT_COMPONENT))]
     errors = []
-    for node in nodes[:MAX_SCRIPT_NODES]:
+    for node, index in scripts[:MAX_SCRIPTS]:
+        place = {"node": node["id"], "component": SCRIPT_COMPONENT}
+        if index:
+            place["index"] = index
         try:
-            fields = call("scene_get", {"node": node["id"], "component": SCRIPT_COMPONENT})["fields"]
+            fields = call("scene_get", place)["fields"]
         except ControlError:
             continue  # a script removed it between the listing and here
         if fields.get("error"):
             errors.append({"node": node["path"], "script": fields.get("script", ""), "error": fields["error"]})
-    return errors, max(0, len(nodes) - MAX_SCRIPT_NODES)
+    return errors, max(0, len(scripts) - MAX_SCRIPTS)
 
 
 def _watched(call: Call, item: dict[str, Any]) -> dict[str, Any]:

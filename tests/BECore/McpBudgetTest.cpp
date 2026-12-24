@@ -17,10 +17,12 @@ namespace BECore::Tests {
         // Browser has no other call. `input_play` has its own: a person plays by holding keys while the app runs, which a call per press and per `step`
         // does not do in a number of turns an agent has. `script_state` has its own: what a script holds in `self` shows in no scene read, so a mechanic
         // could only be checked by playing up to it. `components` of `scene_add_node` and `count`, `step` and `columns` of `scene_duplicate_node` have theirs:
-        // a node or a grid that took a call per component and per copy takes one. `state_dump` and `state_load` have theirs: the other rows have no prose left that the guide could take
-        constexpr size_t kToolsListBudget = 22900;
+        // a node or a grid that took a call per component and per copy takes one. `state_dump` and `state_load` have theirs: the other rows have no prose left that the guide could take.
+        // `scene_move_component` and `index` / `script` of `script_state` have theirs: the scripts of one node run in their order, which no other call changes,
+        // and one of several is read only when named
+        constexpr size_t kToolsListBudget = 23400;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 24150;
+        constexpr size_t kTotalBudget = 24650;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

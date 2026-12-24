@@ -490,12 +490,14 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("script_profile", bagi_mcp.given(enable=enable, reset=reset, limit=limit))
 
     @reports_refusals
-    def script_state(node: bagi_mcp.NodeRef, member: str | None = None, value: Any = None, remove: bool | None = None) -> dict[str, Any]:
+    def script_state(
+        node: bagi_mcp.NodeRef, member: str | None = None, value: Any = None, remove: bool | None = None, index: int | None = None, script: str | None = None
+    ) -> dict[str, Any]:
         """Reads or sets what the running script of a node keeps in `self`. Refused while the scenes are edited.
 
-        No member: {node, script, error?, state}. member: a path ("score", "dir.x", "turns[1]", a list from 1) reads `value`; with value it is written into this instance's self; {x,y,z} over a vector stays a vector. remove=True takes it out. A chunk `local` is out of reach.
+        No member: {node, script, error?, state}. member: a path ("score", "dir.x", "turns[1]", a list from 1) reads `value`; with value it is written into this instance's self; {x,y,z} over a vector stays a vector. remove=True takes it out. A chunk `local` is out of reach. A node with several scripts takes `index` (from 0) or `script` (the file).
         """
-        return call("script_state", bagi_mcp.given(node=node, member=member, value=value, remove=remove))
+        return call("script_state", bagi_mcp.given(node=node, member=member, value=value, remove=remove, index=index, script=script))
 
     @reports_refusals
     def screenshot(max_size: int | None = None) -> list[str | Image]:
