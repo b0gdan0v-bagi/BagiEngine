@@ -18,7 +18,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kAssetsMount = "assets";
-        constexpr StringView kScriptExtensions[] = {".luau", ".lua"};
+        constexpr StringView kScriptExtensions[] = {kScriptExtension, ".lua"};
 
         /// The first bytes of the font files the engine loads
         constexpr Array<uint8_t, 4> kTrueTypeMagic = {0x00, 0x01, 0x00, 0x00};

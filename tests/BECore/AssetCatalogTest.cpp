@@ -123,6 +123,7 @@ namespace BECore::Tests {
         Engine("config/nodes/Hud.bin");
         Engine("assets/fonts/OFL.txt");
         Engine("assets/art/rook.png.artgen.json");
+        Engine("assets/models/crate.blendsource.json");
         Engine("assets/art/rook.png.tmp");
 
         Rebuild();

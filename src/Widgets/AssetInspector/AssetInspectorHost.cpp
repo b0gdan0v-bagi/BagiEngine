@@ -8,6 +8,7 @@
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureHotReload.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 #include <Widgets/AssetInspector/AssetInspectorRegistry.h>
@@ -20,7 +21,7 @@ namespace BECore {
         constexpr StringView kWatchConsumer = "AssetInspector";
 
         bool IsStyleSheet(StringView path) {
-            return EndsWithIgnoreAsciiCase(path, ".css") || EndsWithIgnoreAsciiCase(path, ".rcss");
+            return AsciiText::EndsWithIgnoreCase(path, ".css") || AsciiText::EndsWithIgnoreCase(path, ".rcss");
         }
 
     }  // namespace
@@ -142,7 +143,7 @@ namespace BECore {
         for (const UniquePtr<AssetInspectorWindow>& window : _windows) {
             const StringView own = window->path.ToStringView();
             // A folder that was renamed or moved may be reported as itself and not file by file
-            if (PathIsUnder(own, virtualPath) || (style && EndsWithIgnoreAsciiCase(own, ".ui.html"))) {
+            if (PathIsUnder(own, virtualPath) || (style && AsciiText::EndsWithIgnoreCase(own, ".ui.html"))) {
                 window->changed = true;
             }
         }

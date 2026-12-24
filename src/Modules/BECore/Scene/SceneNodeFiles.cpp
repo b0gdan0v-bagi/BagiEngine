@@ -7,6 +7,7 @@
 #include <BECore/Reflection/SchemaHash.h>
 #include <BECore/Scene/Overrides/NodeOverridePatch.h>
 #include <BECore/Scene/SceneNodeInstance.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -470,6 +471,14 @@ namespace BECore {
             }
         }
         return segmentLength != 0;
+    }
+
+    StringView NodeRefOfPath(StringView path) {
+        const size_t start = kNodeFilesMountPoint.size() + 1;
+        if (!PathIsUnder(path, kNodeFilesMountPoint) || path.size() <= start + kNodeFileExtension.size() || !AsciiText::EndsWithIgnoreCase(path, kNodeFileExtension)) {
+            return {};
+        }
+        return path.substr(start, path.size() - start - kNodeFileExtension.size());
     }
 
     bool ApplyNodeOverrides(pugi::xml_node node, pugi::xml_node reference, String& error, Vector<String>* warnings) {

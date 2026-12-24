@@ -2,7 +2,6 @@
 
 #include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/File/Path.h>
-#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
@@ -18,15 +17,6 @@ namespace BECore {
         // The box of the text a dropped font makes, in scene units: room for a file name at the default font size
         constexpr float kTextBoxWidth = 240.0f;
         constexpr float kTextBoxHeight = 40.0f;
-
-        /// The reference of the node file @p path (`config/nodes/X.xml` gives `nodes/X`), empty for a path that is no `.xml` under `config`
-        StringView NodeRefOf(StringView path) {
-            const StringView mount = MountPoints::config.ToPoolString().ToStringView();
-            if (!PathIsUnder(path, mount) || PathExtension(path) != kNodeFileExtension) {
-                return {};
-            }
-            return path.substr(mount.size() + 1, path.size() - mount.size() - 1 - kNodeFileExtension.size());
-        }
 
         /// The top left corner of a box of @p size whose middle is at @p middle
         Vec2 CornerAround(Vec2 middle, Vec2 size) {
@@ -47,7 +37,7 @@ namespace BECore {
         }
 
         std::expected<SceneNode*, String> AddInstance(Scene& scene, const SceneAssetDrop& drop, NodeFileLoaderRef loader) {
-            const StringView ref = NodeRefOf(drop.path.ToStringView());
+            const StringView ref = NodeRefOfPath(drop.path.ToStringView());
             if (ref.empty()) {
                 return std::unexpected(Format("'{}' is not a node file under config", drop.path.CStr()));
             }

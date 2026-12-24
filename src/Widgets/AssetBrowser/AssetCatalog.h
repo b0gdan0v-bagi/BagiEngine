@@ -48,20 +48,12 @@ namespace BECore {
     /// The kind of a `.xml` under `config`, from its name and its document element (empty for a file that does not parse)
     [[nodiscard]] AssetKind AssetKindOfConfigXml(StringView virtualPath, StringView rootElementName);
 
-    /// Whether the file is the Generate panel's record beside a picture or a sound, `<name>.artgen.json`: part of that file, not an asset of its own
+    /// Whether the file is a record beside a content file, the Generate panel's `<name>.artgen.json` or a published model's `<stem>.blendsource.json`:
+    /// part of that file, not an asset of its own
     [[nodiscard]] bool IsAssetSidecar(StringView virtualPath);
 
     /// The kind of the listed file at @p virtualPath: what `AssetKindOfName` says, and for a `.xml` under `config` what the file of the top layer holds (read here)
     [[nodiscard]] AssetKind AssetKindOfFile(const FileSystem& fileSystem, StringView virtualPath);
-
-    /// Whether the texts differ at most in the case of ASCII letters, which names the same file on macOS and Windows
-    [[nodiscard]] bool EqualsIgnoreAsciiCase(StringView left, StringView right);
-
-    /// Whether @p text ends in @p suffix, ASCII case ignored
-    [[nodiscard]] bool EndsWithIgnoreAsciiCase(StringView text, StringView suffix);
-
-    /// Whether @p text holds @p part, ASCII case ignored; every text holds an empty part
-    [[nodiscard]] bool ContainsIgnoreAsciiCase(StringView text, StringView part);
 
     /**
      * @brief The content files of the asset mounts, their kinds and their folder tree, as of the last `Rebuild`

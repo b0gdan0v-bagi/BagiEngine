@@ -158,6 +158,13 @@ namespace BECore {
     bool IsValidNodeRef(StringView ref);
 
     /**
+     * @brief The reference of the node file at the virtual path @p path (`config/nodes/X.xml` gives `nodes/X`)
+     *
+     * Empty for a path that is no `.xml` (ASCII case ignored) under kNodeFilesMountPoint. A view into @p path, not checked by IsValidNodeRef.
+     */
+    [[nodiscard]] StringView NodeRefOfPath(StringView path);
+
+    /**
      * @brief Merges the overrides of a node reference into the `<node>` of its file
      *
      * - The attributes `name` and `layer` of @p reference replace (or add) the same attribute of @p node; `ref` is the

@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 
@@ -14,8 +15,6 @@ namespace BECore {
 
         /// The extensions of two parts: a rename that kept only the last one would make another kind of file
         constexpr Array<StringView, 3> kDoubleExtensions = {".ui.xml", ".ui.html", kMaterialFileSuffix};
-
-        constexpr StringView kScriptExtension = ".luau";
 
         /// The mount point of a content path and the path below it
         struct ContentPath {
@@ -77,7 +76,7 @@ namespace BECore {
             }
             bool taken = false;
             const auto listed = WalkDirectory(directory.View(), WalkMode::Folder, [&](StringView entry, FileKind) {
-                taken = EqualsIgnoreAsciiCase(entry, name);
+                taken = AsciiText::EqualsIgnoreCase(entry, name);
                 return !taken;
             });
             if (!listed) {
@@ -106,7 +105,7 @@ namespace BECore {
     StringView AssetRenameStem(StringView virtualPath) {
         const StringView name = PathFilename(virtualPath);
         for (const StringView extension : kDoubleExtensions) {
-            if (name.size() > extension.size() && EqualsIgnoreAsciiCase(name.substr(name.size() - extension.size()), extension)) {
+            if (name.size() > extension.size() && AsciiText::EqualsIgnoreCase(name.substr(name.size() - extension.size()), extension)) {
                 return name.substr(0, name.size() - extension.size());
             }
         }
@@ -150,7 +149,7 @@ namespace BECore {
         }
         AssetKind kind = AssetKindOfFile(fileSystem, path);
         // A script is no kind the browser lists, yet it is a file of the game as another is
-        if (kind == AssetKind::None && content->mount == MountPoints::assets.ToPoolString() && EqualsIgnoreAsciiCase(PathExtension(path), kScriptExtension)) {
+        if (kind == AssetKind::None && content->mount == MountPoints::assets.ToPoolString() && AsciiText::EqualsIgnoreCase(PathExtension(path), kScriptExtension)) {
             kind = AssetKind::Other;
         }
         if (!IsChangeableAssetKind(kind)) {
@@ -172,7 +171,7 @@ namespace BECore {
         }
         const StringView oldName = PathFilename(path);
         const String newName = Format("{}{}", newStem, oldName.substr(AssetRenameStem(path).size()));
-        if (EqualsIgnoreAsciiCase(oldName, newName)) {
+        if (AsciiText::EqualsIgnoreCase(oldName, newName)) {
             return std::unexpected(String(oldName == newName ? "The file has this name already" : "A name that differs only in case is the same file on macOS and Windows"));
         }
         const StringView folder = PathParent(content.relative);
@@ -181,7 +180,7 @@ namespace BECore {
             return std::unexpected(Format("'{}' would be another kind of file", newName));
         }
         if (isNode) {
-            const StringView ref = StringView(newPath).substr(content.mount.ToStringView().size() + 1, newPath.size() - content.mount.ToStringView().size() - 1 - PathExtension(newName).size());
+            const StringView ref = NodeRefOfPath(newPath);
             if (!IsValidNodeRef(ref)) {
                 return std::unexpected(Format("'{}' is no node reference: the folders too are made of A-Z a-z 0-9 _ -", ref));
             }

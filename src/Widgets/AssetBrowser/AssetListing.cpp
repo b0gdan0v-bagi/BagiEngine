@@ -2,6 +2,7 @@
 
 #include <BECore/File/Path.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/sort.h>
 #include <Generated/AssetListing.gen.hpp>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
@@ -32,7 +33,7 @@ namespace BECore {
                 return Optional<AssetKind>{};
             }
             for (const AssetKind kind : AssetKinds::Values()) {
-                if (kind != AssetKind::None && EqualsIgnoreAsciiCase(AssetKinds::ToString(kind), text)) {
+                if (kind != AssetKind::None && AsciiText::EqualsIgnoreCase(AssetKinds::ToString(kind), text)) {
                     return Optional<AssetKind>{kind};
                 }
             }
@@ -82,7 +83,7 @@ namespace BECore {
             if (!folder.empty() && !PathIsUnder(path, folder)) {
                 continue;
             }
-            if (!ContainsIgnoreAsciiCase(PathFilename(path), query.name)) {
+            if (!AsciiText::ContainsIgnoreCase(PathFilename(path), query.name)) {
                 continue;
             }
             matches.push_back(&file);
