@@ -261,5 +261,11 @@
     <item component="UIToggleComponent" field="bind" text="The UI variable that says whether the toggle is on (it equals On Value). The toggle never writes it: a binding (ui.SetVar) or a script (bagi.vars.set) does, usually in answer to the action." />
     <item component="UIToggleComponent" field="offValue" text="The value a click on an on toggle asks for." />
     <item component="UIToggleComponent" field="onValue" text="The value of the variable that means on." />
+    <item component="WindComponent" field="gustSize" text="World units from one gust to the next, along the wind; above 0." />
+    <item component="WindComponent" field="gustSpeed" text="How fast the gusts travel downwind, in world units a second." />
+    <item component="WindComponent" field="gusts" text="How much the gusts add to and take from the strength: 0 is a steady wind, 1 lets it die down and double." />
+    <item component="WindComponent" field="strength" text="How hard the wind blows: at 1 the top of a plant leans by its bend as a share of its height. 0 is no wind." />
+    <item component="WindComponent" field="swayFrequency" text="Swings a second of each plant on its own, each with a phase of its own." />
+    <item component="WindComponent" field="yawDegrees" text="Where the wind blows, in degrees about the up axis: 0 toward +X, positive turns toward -Z. In the editor the wind stands until Play." />
   </entries>
 </root>

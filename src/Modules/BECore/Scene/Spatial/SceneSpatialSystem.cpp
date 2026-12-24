@@ -20,6 +20,8 @@
 #include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
 #include <BECore/Scene/Spatial/SpatialBoxes.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
+#include <BECore/Scene/Spatial/WindComponent.h>
+#include <BECore/Time/Time.h>
 #include <Events/ApplicationEvents.h>
 
 namespace BECore {
@@ -237,6 +239,7 @@ namespace BECore {
         const EnvironmentComponent* const environment = FindShown(_environments);
         _scene3D.fog = environment != nullptr ? environment->MakeFog() : Fog3D{};
         FillEnvironment(renderer, environment);
+        FillWind(FindShown(_winds));
         return true;
     }
 
@@ -494,6 +497,17 @@ namespace BECore {
         _scene3D.environment = _environment;
     }
 
+    void SceneSpatialSystem::FillWind(const WindComponent* component) {
+        if (component == nullptr) {
+            _scene3D.wind = {};
+            _windClock.Reset();
+            return;
+        }
+        const auto sways = [](const InstanceSet& set) { return std::any_of(set.groups.begin(), set.groups.end(), [](const InstanceGroup& group) { return group.sway > 0.0f; }); };
+        const bool moves = component->_strength > 0.0f && std::any_of(_scene3D.instanceSets.begin(), _scene3D.instanceSets.end(), sways);
+        _scene3D.wind = component->MakeWind(_windClock.Advance(CoreManager::GetTime().GetTotalTime(), moves, CoreManager::GetFrameDemand()));
+    }
+
     void SceneSpatialSystem::Release() {
         _scene3D.instances.clear();  // they hold the textures of their materials
         _scene3D.instanceSets.clear();
@@ -612,6 +626,14 @@ namespace BECore {
 
     void SceneSpatialSystem::RemoveEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>) {
         RemoveFrom(_environments, component);
+    }
+
+    void SceneSpatialSystem::AddWind(const WindComponent& component, PassKey<WindComponent>) {
+        _winds.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveWind(const WindComponent& component, PassKey<WindComponent>) {
+        RemoveFrom(_winds, component);
     }
 
     void SceneSpatialSystem::AddEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>) {
