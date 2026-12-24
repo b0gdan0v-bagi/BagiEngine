@@ -46,6 +46,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialDocumentSource.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
+#include <BECore/Renderer/Render3D/RenderQualityControl.h>
 #include <BECore/Renderer/Render3D/ShaderReplacementCheck.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Renderer/Shader/ShaderCache.h>
@@ -295,6 +296,7 @@ namespace BECore {
         RegisterClipboardControl(*_controlService);
         RegisterJobsControl(*_controlService);
         RegisterAudioControl(*_controlService, *_audioManager);
+        RegisterRenderQualityControl(*_controlService, *_renderQuality);
         RegisterAssetControl(*_controlService, *_resourceManager);
         RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);

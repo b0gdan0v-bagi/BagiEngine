@@ -567,6 +567,15 @@ def check_methods(client: BagiControlClient) -> None:
     expect_error("invalid_params", lambda: client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": [1]}), "arguments that are not an object")
 
 
+def check_render_quality(client: BagiControlClient) -> None:
+    default = client.call("render_quality_state")["default"]
+    for level in ("low", "medium", "high"):
+        answer = client.call("render_quality_set", {"level": level})
+        state = client.call("render_quality_state")
+        check(answer == state and state["level"] == level, f"render_quality_set {level} answered {answer}, then the state is {state}")
+    client.call("render_quality_set", {"level": default})
+
+
 def check_schema(client: BagiControlClient) -> dict:
     schema = client.call("schema")
     check(schema["version"] == 1, f"schema version {schema['version']}")
@@ -621,6 +630,7 @@ def scenario_reflection(client: BagiControlClient) -> None:
     check_stress_game_description(client)
     check_properties(client)
     check_methods(client)
+    check_render_quality(client)
     schema = check_schema(client)
     check_script_stubs(schema)
     check_config_files(schema)

@@ -1,0 +1,31 @@
+#pragma once
+
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
+
+namespace BECore {
+
+    class ControlService;
+
+    /// The answer of `render_quality_state` and `render_quality_set`; `limits` are those of the current level
+    struct RenderQualityAnswer {
+        BE_CLASS(RenderQualityAnswer)
+
+        BE_REFLECT_FIELD PoolString _level;
+        BE_REFLECT_FIELD PoolString _default;
+        BE_REFLECT_FIELD RenderQualityLimits _limits;
+    };
+
+    /**
+     * @brief Registers the methods of the control API for the quality level of the 3D picture of @p quality.
+     *
+     * - `render_quality_state` answers `{"level", "default" (of this platform), "limits": {the fields of RenderQualityLimits}}`; a level is
+     *   `low`, `medium` or `high`.
+     * - `render_quality_set {"level"}` sets the level and answers the same; a missing or unknown level is `invalid_params` and changes nothing.
+     *
+     * @p quality must outlive the registration (CoreManager registers its own). Registering twice replaces the handlers.
+     */
+    void RegisterRenderQualityControl(ControlService& service, RenderQuality& quality);
+
+}  // namespace BECore

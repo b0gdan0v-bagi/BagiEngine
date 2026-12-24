@@ -7,6 +7,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/ProfilerControl.h>
+#include <BECore/Renderer/Render3D/RenderQualityControl.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIControl.h>
 #include <Common/ControlTestSupport.h>
@@ -1418,6 +1419,7 @@ namespace BECore::Tests {
             RegisterClipboardControl(service);
             RegisterAppControl(service);
             RegisterScreenshotControl(service);
+            RegisterRenderQualityControl(service, CoreManager::GetRenderQuality());
         }
 
         Vector<String> RequiredParams(const Vector<ControlMethodListing>& methods, StringView name) {

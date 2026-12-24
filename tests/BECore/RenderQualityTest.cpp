@@ -1,7 +1,9 @@
 #include <BECore/Application/FramePacingSettings.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/Render3D/RenderQuality.h>
+#include <BECore/Renderer/Render3D/RenderQualityControl.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -12,6 +14,7 @@
 #include <BECore/Scene/Spatial/ModelScatterComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Time/FrameDemand.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
@@ -293,6 +296,31 @@ namespace BECore::Tests {
         EXPECT_EQ(QualityLevelName(QualityLevel::Medium), "medium"_intern);
         EXPECT_FALSE(FindQualityLevel("Medium").has_value());
         EXPECT_FALSE(FindQualityLevel("").has_value());
+    }
+
+    TEST_F(RenderQualityTest, TheControlApiReadsAndSetsTheLevel) {
+        RenderQualitySettings settings;
+        settings._desktop = settings._android = settings._ios = settings._web = QualityLevel::Medium;
+        settings._low._fxaa = false;
+        RenderQuality quality;
+        quality.Initialize(std::move(settings));
+        ControlService service;
+        RegisterRenderQualityControl(service, quality);
+
+        ControlReply reply = CallControlText(service, 1, "render_quality_set", R"({"level":"low"})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorCode().c_str();
+        EXPECT_EQ(quality.GetLevel(), QualityLevel::Low);
+        reply = CallControlText(service, 2, "render_quality_state");
+        const JsonView state = reply.Result();
+        ASSERT_TRUE(state.IsObject()) << reply.ErrorCode().c_str();
+        EXPECT_EQ(StringOf(state, "level"), "low");
+        EXPECT_EQ(StringOf(state, "default"), "medium");
+        EXPECT_EQ(BoolOf(MemberOf(state, "limits"), "fxaa"), Optional<bool>(false));
+
+        for (const char* refused : {"", R"({"level":"Low"})", R"({"level":"ultra"})", R"({"level":2})"}) {
+            EXPECT_EQ(CallControlText(service, 3, "render_quality_set", refused).ErrorCode(), "invalid_params") << refused;
+            EXPECT_EQ(quality.GetLevel(), QualityLevel::Low) << refused;
+        }
     }
 
     /// A loaded scene under the running level of CoreManager
