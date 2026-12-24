@@ -111,7 +111,7 @@ The module `RoomStore` links the **SQLite** library of the system it is built on
 | `assets/fonts/PT_Sans-Web-Regular.ttf` | PT Sans (ParaType), Reserved Font Name "PT Sans" | 2.003W | SIL OFL 1.1 | `assets/fonts/PT_Sans-OFL.txt` | ships |
 | `assets/fonts/PT_Sans-Web-Bold.ttf` | PT Sans Bold (ParaType) | 2.003W | SIL OFL 1.1 | `assets/fonts/PT_Sans-OFL.txt` | ships |
 | `assets/fonts/RussoOne-Regular.ttf` | Russo One (Jovanny Lemonad), Reserved Font Name "Russo" | 1.001 | SIL OFL 1.1 | `assets/fonts/RussoOne-OFL.txt` | ships |
-| `assets/fonts/lucide.ttf` | Lucide icons (lucide-font) | 1.17.0 | ISC (parts from Feather: MIT) | `assets/fonts/Lucide-LICENSE.txt` | ships with the editor |
+| `assets/fonts/lucide.ttf` | Lucide icons (lucide-font) | 1.17.0 | ISC (parts from Feather: MIT) | `assets/fonts/Lucide-LICENSE.txt` | ships |
 
 The OFL lets a font be bundled and shipped with any software, not sold on its own; a font changed under a Reserved Font Name must be
 renamed.

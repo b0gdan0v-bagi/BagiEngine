@@ -22,6 +22,10 @@ namespace BECore {
         return _settings.ResolveFontPath(request.family, request.weight, known);
     }
 
+    FontChainPaths FontAtlasLibrary::ResolveFontChain(const FontRequest& request, bool* known) const {
+        return _settings.ResolveFontChain(request.font, request.family, request.weight, known);
+    }
+
     int FontAtlasLibrary::QuantizeSize(float effectivePixelSize) {
         if (!(effectivePixelSize > 1.0f)) {  // also catches NaN
             return 1;

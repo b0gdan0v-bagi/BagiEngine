@@ -22,6 +22,26 @@ namespace BECore::Tests {
               <family name="Display"><face weight="400" path="display.ttf"/></family>
             </families></TextConfig>)";
 
+        // Body falls back to Symbols, every text to Icons; Body and Symbols have a bold face, Icons has one face and a shift
+        constexpr const char* kChains = R"(<TextConfig defaultFont="regular.ttf" defaultFamily="Body" fallback=" Icons , Body">
+            <families>
+              <family name="Body" fallback="Symbols,Icons"><face weight="400" path="body-regular.ttf"/><face weight="700" path="body-bold.ttf"/></family>
+              <family name="Symbols" baselineShift="-0.1"><face weight="400" path="symbols-regular.ttf"/><face weight="700" path="symbols-bold.ttf"/></family>
+              <family name="Display" fallback="Symbols"><face weight="400" path="display.ttf"/></family>
+              <family name="Icons" baselineShift="0.15"><face weight="400" path="icons.ttf"/></family>
+            </families></TextConfig>)";
+
+        /// The files of a chain, separated by spaces
+        String Files(const FontChainPaths& chain) {
+            String files;
+            for (size_t i = 0; i < chain.size; ++i) {
+                const StringView file = chain.fonts[i].path.ToStringView();
+                files.append(i == 0 ? "" : " ");
+                files.append(file.data(), file.size());
+            }
+            return files;
+        }
+
         bool Covers(const TextSettings& settings, char32_t codePoint) {
             for (const GlyphRange& range : settings.preload) {
                 if (codePoint >= range.first && codePoint <= range.last) {
@@ -201,7 +221,7 @@ namespace BECore::Tests {
         EXPECT_EQ(shipped.defaultFont, defaults.defaultFont);
         EXPECT_EQ(shipped.pageSize, defaults.pageSize);
         EXPECT_EQ(shipped.defaultFamily, defaults.defaultFamily);
-        ASSERT_EQ(shipped.families.size(), 2u);
+        ASSERT_EQ(shipped.families.size(), 3u);
         EXPECT_EQ(shipped.ResolveFontPath("PT Sans"_intern, 400), "assets/fonts/PT_Sans-Web-Regular.ttf"_intern);
         EXPECT_EQ(shipped.ResolveFontPath("PT Sans"_intern, 700), "assets/fonts/PT_Sans-Web-Bold.ttf"_intern);
         EXPECT_EQ(shipped.ResolveFontPath("Russo One"_intern, 400), "assets/fonts/RussoOne-Regular.ttf"_intern);
@@ -237,6 +257,75 @@ namespace BECore::Tests {
         EXPECT_EQ(settings.families[1].name, "Display"_intern);
         ASSERT_EQ(settings.preload.size(), 1u);
         EXPECT_EQ(settings.preload[0].last, U'Z');
+    }
+
+    TEST(TextSettingsTest, TheFallbackListsAreReadAsNamesWithoutBlanksAndEmptyParts) {
+        const TextSettings settings = Parse(R"(<TextConfig fallback=" B ,, A,"><families>
+            <family name="A" fallback="B" baselineShift="0.25"><face weight="400" path="a.ttf"/></family>
+            <family name="B"><face weight="400" path="b.ttf"/></family></families></TextConfig>)");
+
+        EXPECT_EQ(settings.fallback, (Vector<PoolString>{"B"_intern, "A"_intern}));
+        ASSERT_EQ(settings.families.size(), 2u);
+        EXPECT_EQ(settings.families[0].fallback, Vector<PoolString>{"B"_intern});  // a family that comes later can be named
+        EXPECT_FLOAT_EQ(settings.families[0].baselineShift, 0.25f);
+        EXPECT_TRUE(settings.families[1].fallback.empty());
+        EXPECT_TRUE(TextSettings::Default().fallback.empty());
+    }
+
+    TEST(TextSettingsTest, AChainIsTheFaceThenTheFallbacksOfItsFamilyThenThoseOfEveryTextWithoutRepeats) {
+        const TextSettings settings = Parse(kChains);
+
+        const FontChainPaths chain = settings.ResolveFontChain({}, "Body"_intern, 400);
+
+        EXPECT_EQ(Files(chain), "body-regular.ttf symbols-regular.ttf icons.ttf");
+        EXPECT_FLOAT_EQ(chain.fonts[0].baselineShift, 0.0f);
+        EXPECT_FLOAT_EQ(chain.fonts[1].baselineShift, -0.1f);
+        EXPECT_FLOAT_EQ(chain.fonts[2].baselineShift, 0.15f);
+        EXPECT_EQ(settings.ResolveFontChain({}, PoolString{}, 400), chain);  // an empty family is the default one
+    }
+
+    TEST(TextSettingsTest, EveryFallbackGivesItsFaceOfTheAskedWeight) {
+        const TextSettings settings = Parse(kChains);
+
+        EXPECT_EQ(Files(settings.ResolveFontChain({}, "Display"_intern, 700)), "display.ttf symbols-bold.ttf icons.ttf body-bold.ttf");
+    }
+
+    TEST(TextSettingsTest, AFontPathHasOnlyTheFallbacksOfEveryText) {
+        const TextSettings settings = Parse(kChains);
+
+        bool known = false;
+        const FontChainPaths chain = settings.ResolveFontChain("own.ttf"_intern, "Display"_intern, 400, &known);
+
+        EXPECT_TRUE(known);
+        EXPECT_EQ(Files(chain), "own.ttf icons.ttf body-regular.ttf");
+    }
+
+    TEST(TextSettingsTest, AnUnknownFamilyIsTheDefaultFontWithTheFallbacksOfEveryText) {
+        const TextSettings settings = Parse(kChains);
+
+        bool known = true;
+        const FontChainPaths chain = settings.ResolveFontChain({}, "Missing"_intern, 400, &known);
+
+        EXPECT_FALSE(known);
+        EXPECT_EQ(Files(chain), "regular.ttf icons.ttf body-regular.ttf");
+    }
+
+    TEST(TextSettingsTest, AFallbackThatNamesNoFamilyIsLeftOut) {
+        const TextSettings settings = Parse(R"(<TextConfig fallback="Nobody,A"><families>
+            <family name="A" fallback="Nothing"><face weight="400" path="a.ttf"/></family></families></TextConfig>)");
+
+        EXPECT_EQ(settings.fallback, Vector<PoolString>{"A"_intern});
+        EXPECT_TRUE(settings.families[0].fallback.empty());
+        EXPECT_EQ(Files(settings.ResolveFontChain("own.ttf"_intern, {}, 400)), "own.ttf a.ttf");
+    }
+
+    TEST(TextSettingsTest, AChainEndsAtTheMostFontsItCanHold) {
+        const TextSettings settings = Parse(R"(<TextConfig fallback="A,B,C,D,E"><families>
+            <family name="A"><face weight="400" path="a.ttf"/></family><family name="B"><face weight="400" path="b.ttf"/></family>
+            <family name="C"><face weight="400" path="c.ttf"/></family><family name="D"><face weight="400" path="d.ttf"/></family>
+            <family name="E"><face weight="400" path="e.ttf"/></family></families></TextConfig>)");
+
+        EXPECT_EQ(Files(settings.ResolveFontChain("own.ttf"_intern, {}, 400)), "own.ttf a.ttf b.ttf c.ttf");
     }
 
 }  // namespace BECore::Tests

@@ -52,6 +52,9 @@ namespace BECore {
         /// every text, so a label and a scene text choose the same face. @p known is as in TextSettings::ResolveFontPath (always true when `font` is set)
         [[nodiscard]] PoolString ResolveFontPath(const FontRequest& request, bool* known = nullptr) const;
 
+        /// The font files of a text of @p request, the face of ResolveFontPath() first (`TextSettings::ResolveFontChain`)
+        [[nodiscard]] FontChainPaths ResolveFontChain(const FontRequest& request, bool* known = nullptr) const;
+
         /// The effective size in pixels as a whole number from 1 to kMaxPixelSize
         [[nodiscard]] static int QuantizeSize(float effectivePixelSize);
 

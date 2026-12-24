@@ -2,7 +2,9 @@
 <TextConfig
   defaultFont="assets/fonts/PT_Sans-Web-Regular.ttf"
   defaultFamily="PT Sans"
-  pageSize="1024">
+  pageSize="1024"
+  fallback="PT Sans, Lucide">
+  <!-- `fallback` (here and on a family) names the families a character is taken from when the face of a text lacks it, in order. -->
   <!-- A label names a face by family and weight; a weight with no face takes the nearest one. PT Sans Bold is under the licence of PT_Sans-OFL.txt -->
   <families>
     <family name="PT Sans">
@@ -11,6 +13,10 @@
     </family>
     <family name="Russo One">
       <face weight="400" path="assets/fonts/RussoOne-Regular.ttf" />
+    </family>
+    <!-- Icons inside any text. Its glyphs stand on the baseline, higher than the middle of a capital, so they are moved down -->
+    <family name="Lucide" baselineShift="0.15">
+      <face weight="400" path="assets/fonts/lucide.ttf" />
     </family>
   </families>
   <!-- Code points whose glyphs are drawn up front when a font is first used at a size. Any other glyph is drawn when a text first needs it. -->
