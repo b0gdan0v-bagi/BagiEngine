@@ -6,6 +6,7 @@
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
+#include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
@@ -18,6 +19,9 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/DocumentControl.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/JsonDoc.h>
 #include <Common/MountedFolderTest.h>
@@ -280,6 +284,26 @@ namespace BECore::Tests {
             EXPECT_TRUE(Has(file, R"(ref="nodes/Guard")")) << file.c_str();
             EXPECT_EQ(Get("Guard", "values.speed"), "20.0");
             EXPECT_EQ(Get("Holder/Guard", "values.speed"), "10.0");
+        }
+
+        TEST_F(ScriptFieldComponentTest, ANodeFileThatHoldsAnUnusedValueTakesAPutOfAllItsValues) {
+            WriteFile(_content / "config" / "nodes" / "Guard.xml",
+                      Format(R"(<node name="Guard" contentVersion="{}"><components>{}</components></node>)", kContentVersion, ScriptXml(Entry("gone", "number", "10"))));
+            ASSERT_NO_FATAL_FAILURE(Start(NodeXml("A")));
+            NodeFileDocumentSource nodes(_fileSystem, [this] { return &_configs; }, [this] { return _scene; });
+            ContentDocuments documents;
+            const ContentDocumentsHandle handle = documents.Add(nodes);
+            EditorDocuments panels;
+            ControlService service;
+            RegisterDocumentControl(service, documents, panels, [] { return true; });
+            ASSERT_TRUE(CallControlText(service, 1, "doc_open", R"({"path":"config/nodes/Guard.xml"})").IsOk());
+
+            const ControlReply put =
+                CallControlText(service, 1, "doc_put", R"({"document":"nodeFile:nodes/Guard","component":"ScriptComponent","path":"values","value":[{"name":"speed","value":"20"}]})");
+
+            ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+            const ControlReply held = CallControlText(service, 1, "doc_get", R"({"document":"nodeFile:nodes/Guard","component":"ScriptComponent","path":"values.speed"})");
+            EXPECT_EQ(RawOf(held.Result(), "value"), "20.0");
         }
 
         TEST_F(ScriptFieldComponentTest, ARenamedOrRetypedFieldKeepsItsStoredValueAndSaysSo) {
