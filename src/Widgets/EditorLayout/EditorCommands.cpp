@@ -64,8 +64,6 @@ namespace BECore {
         const Vector<EditorCommand>& CommandTable() {
             using namespace EditorCommandIds;
             static const Row rows[] = {
-                {kFileQuit, "Quit", std::nullopt, true},
-                {kFileRestart, "Restart Editor", std::nullopt, true},
                 {kProjectNew, "New App", std::nullopt, true},
                 {kProjectNewCreate, "New App: Create", std::nullopt, false},
                 {kProjectNewChooseFolder, "New App: Choose Folder", std::nullopt, false},
@@ -293,6 +291,9 @@ namespace BECore {
                 InMenu({kViewPoolStrings, "Pool Strings", std::nullopt, true}),
                 {kPoolStringsRefresh, "Pool Strings: Refresh", std::nullopt, true},
                 {kPoolStringsClearRecords, "Pool Strings: Clear Records", std::nullopt, true},
+                // Last, so that the palette's empty query never starts on a row that ends the editor: Enter would run it
+                {kFileQuit, "Quit", std::nullopt, true},
+                {kFileRestart, "Restart Editor", std::nullopt, true},
             };
             static const Vector<EditorCommand> table = BuildTable(rows);
             return table;

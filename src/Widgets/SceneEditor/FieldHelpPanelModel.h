@@ -89,6 +89,11 @@ namespace BECore {
         /// The description field and the file an edit of it goes to, as the table says now
         void LoadDraft();
         void Save();
+        /// The saver of the source of `editor_state`: the one file of the row @p id
+        void SaveDocument(StringView id);
+        /// False with a toast when @p file was not written
+        [[nodiscard]] bool SaveFile(FieldHelpFile file);
+        void FinishSave(bool written);
         /// Drops what is unsaved and reads the files again
         void Reread();
         void RebuildRowsIfStale();

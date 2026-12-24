@@ -124,7 +124,11 @@ namespace BECore {
         Subscribe<ConfigEvents::ConfigChangedEvent, &StringTablePanelModel::OnConfigChanged>(this);
         // The running table was loaded by the game, which may have set strings of its own since: nothing is put there
         Load(false);
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); },
+                                                           [this](StringView) {
+                                                               _slot.CommitPending();
+                                                               Save();
+                                                           });
         _slot.Register();
     }
 
@@ -571,7 +575,8 @@ namespace BECore {
     }
 
     void StringTablePanelModel::AppendDocuments(Vector<EditorDocumentState>& out) const {
-        if (_document.IsDirty() && !_saving) {
+        // A cell still being typed in is unsaved work too: a way out of the editor has to see it, and the saver writes it
+        if ((_document.IsDirty() || _slot.HasPendingChange()) && !_saving) {
             out.push_back(MakeConfigDocument(*_configs, EditorDocumentKind::Config, PoolString(Names::config).ToStringView(), true, Names::config));
         }
     }

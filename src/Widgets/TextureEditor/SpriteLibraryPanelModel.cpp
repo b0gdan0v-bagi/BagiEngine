@@ -31,7 +31,8 @@ namespace BECore {
 
     void SpriteLibraryPanelModel::Initialize() {
         Subscribe<EditorCommandEvent, &SpriteLibraryPanelModel::OnCommand>(this);
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        // A failed write is logged by the library and leaves the row dirty
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView) { SaveLibrary(); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
         _slots.Register();
     }

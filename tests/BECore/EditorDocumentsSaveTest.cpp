@@ -1,0 +1,170 @@
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        /// The rows one source reports and what its saver was asked to write
+        struct FakeSource {
+            Vector<EditorDocumentState> rows;
+            Vector<String> saved;
+
+            void AddRow(EditorDocumentKind kind, StringView name, bool dirty, StringView path = {}) {
+                EditorDocumentState state = MakeDocumentRow(kind, name, dirty);
+                state.path = String{path};
+                rows.push_back(std::move(state));
+            }
+
+            /// A save cleans the row, as a document that was written does
+            [[nodiscard]] EditorDocumentsHandle RegisterIn(EditorDocuments& documents) {
+                return documents.Add([this](Vector<EditorDocumentState>& out) { out.insert(out.end(), rows.begin(), rows.end()); },
+                                     [this](StringView id) {
+                                         saved.emplace_back(id);
+                                         for (EditorDocumentState& row : rows) {
+                                             if (StringView{row.id} == id) {
+                                                 row.dirty = false;
+                                             }
+                                         }
+                                     });
+            }
+        };
+
+        Vector<String> DirtyIds(const EditorDocuments& documents) {
+            Vector<String> ids;
+            for (EditorDocumentState& state : documents.Collect()) {
+                if (state.dirty) {
+                    ids.push_back(std::move(state.id));
+                }
+            }
+            return ids;
+        }
+
+    }  // namespace
+
+    TEST(EditorDocumentsSave, SavesTheDirtyRowsAlone) {
+        EditorDocuments documents;
+        FakeSource source;
+        source.AddRow(EditorDocumentKind::Config, "Clean", false);
+        source.AddRow(EditorDocumentKind::Config, "Dirty", true);
+        const EditorDocumentsHandle handle = source.RegisterIn(documents);
+
+        documents.SaveAll();
+
+        EXPECT_EQ(source.saved, (Vector<String>{"config:Dirty"}));
+    }
+
+    TEST(EditorDocumentsSave, ADocumentOfASourceWithNoSaverStaysDirty) {
+        EditorDocuments documents;
+        const EditorDocumentsHandle reporting = documents.Add([](Vector<EditorDocumentState>& out) { out.push_back(MakeDocumentRow(EditorDocumentKind::Library, "Lib", true)); });
+        FakeSource source;
+        source.AddRow(EditorDocumentKind::Config, "Dirty", true);
+        const EditorDocumentsHandle handle = source.RegisterIn(documents);
+
+        documents.SaveAll();
+
+        EXPECT_EQ(DirtyIds(documents), (Vector<String>{"library:Lib"}));
+    }
+
+    TEST(EditorDocumentsSave, AConfigDirtyInTwoSourcesIsSavedByNeither) {
+        EditorDocuments documents;
+        FakeSource first;
+        first.AddRow(EditorDocumentKind::Config, "Shared", true);
+        first.AddRow(EditorDocumentKind::Config, "Own", true);
+        FakeSource second;
+        second.AddRow(EditorDocumentKind::Config, "Shared", true);
+        const EditorDocumentsHandle firstHandle = first.RegisterIn(documents);
+        const EditorDocumentsHandle secondHandle = second.RegisterIn(documents);
+
+        documents.SaveAll();
+
+        EXPECT_EQ(first.saved, (Vector<String>{"config:Own"}));
+        EXPECT_TRUE(second.saved.empty());
+    }
+
+    TEST(EditorDocumentsSave, ACleanRowOfAnotherSourceHoldsNothingBack) {
+        EditorDocuments documents;
+        FakeSource first;
+        first.AddRow(EditorDocumentKind::Config, "Shared", true);
+        FakeSource second;
+        second.AddRow(EditorDocumentKind::Config, "Shared", false);
+        const EditorDocumentsHandle firstHandle = first.RegisterIn(documents);
+        const EditorDocumentsHandle secondHandle = second.RegisterIn(documents);
+
+        documents.SaveAll();
+
+        EXPECT_EQ(first.saved, (Vector<String>{"config:Shared"}));
+    }
+
+    TEST(EditorDocumentsSave, TwoDocumentsThatWriteOneFileAreSavedByNeither) {
+        EditorDocuments documents;
+        FakeSource scene;
+        scene.AddRow(EditorDocumentKind::Scene, "Main", true, "config/SceneConfig.xml");
+        FakeSource configs;
+        configs.AddRow(EditorDocumentKind::Config, "SceneConfig", true, "config/SceneConfig.xml");
+        const EditorDocumentsHandle sceneHandle = scene.RegisterIn(documents);
+        const EditorDocumentsHandle configsHandle = configs.RegisterIn(documents);
+
+        documents.SaveAll();
+
+        EXPECT_TRUE(scene.saved.empty());
+        EXPECT_TRUE(configs.saved.empty());
+    }
+
+    TEST(EditorDocumentsSave, ANodeFileHeldTwiceIsSavedByBoth) {
+        EditorDocuments documents;
+        FakeSource sceneEditor;
+        sceneEditor.AddRow(EditorDocumentKind::NodeFile, "Gem", true, "config/Gem.xml");
+        FakeSource client;
+        client.AddRow(EditorDocumentKind::NodeFile, "Gem", true, "config/Gem.xml");
+        const EditorDocumentsHandle sceneHandle = sceneEditor.RegisterIn(documents);
+        const EditorDocumentsHandle clientHandle = client.RegisterIn(documents);
+
+        documents.SaveAll();
+
+        EXPECT_EQ(sceneEditor.saved, (Vector<String>{"nodeFile:Gem"}));
+        EXPECT_EQ(client.saved, (Vector<String>{"nodeFile:Gem"}));
+    }
+
+    TEST(EditorDocumentsSave, ADirtyConfigSessionOfTheConfigEditorIsWritten) {
+        EngineEnvironment::EnsureCoreServices();
+        const Path folder = TestTempDirectory("editor_documents_save");
+        MakeEmptyDirectory(folder);
+        WriteFile(folder / "PanelConfig.xml", "<PanelConfig value=\"one\"/>\n");
+        WriteFile(folder / "OtherPanelConfig.xml", "<OtherPanelConfig value=\"other\"/>\n");
+        FileSystem fileSystem;
+        ASSERT_TRUE(fileSystem.Mount(MountPoints::config, folder));
+        ConfigManager manager{fileSystem};
+        manager.Initialize();
+        const IntrusivePtr<ConfigEditorPanelModel> model = New<ConfigEditorPanelModel>();
+        model->Initialize();
+        model->UseConfigManager(&manager);
+        const auto select = [&model](StringView name) { return model->RunCommand(PoolString(EditorCommandIds::kConfigEditorSelect).ToStringView(), name); };
+        ASSERT_TRUE(select("PanelConfig"));
+        const XmlNode root = manager.GetConfig("PanelConfig"_intern);
+        model->GetStagedChanges().Set(String{"root@value"}, root.GetPugiNode().attribute("value"), "two");
+        // The session left unsaved is one the panel no longer shows
+        model->SelectConfig("OtherPanelConfig"_intern);
+        // SaveAll writes whatever is dirty, so nothing of another test may be among it
+        ASSERT_EQ(DirtyIds(CoreManager::GetEditorDocuments()), (Vector<String>{"config:PanelConfig"}));
+
+        CoreManager::GetEditorDocuments().SaveAll();
+
+        EXPECT_TRUE(DirtyIds(CoreManager::GetEditorDocuments()).empty());
+        EXPECT_NE(ReadFile(folder / "PanelConfig.xml").find("value=\"two\""), String::npos);
+        RemoveDirectory(folder);
+    }
+
+}  // namespace BECore::Tests

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Lifecycle/AppLifecycle.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
@@ -13,6 +14,7 @@
 #include <Widgets/EditorLayout/EditorChordText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutSource.h>
+#include <Widgets/EditorLayout/EditorLeaveQuestion.h>
 #include <Widgets/EditorLayout/EditorPlayModel.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
@@ -45,6 +47,9 @@ namespace BECore {
     // model.
     //
     // It answers Android's Back (AppLifecycle, DecideEditorBack): the popup on top is closed, unsaved edits are asked about before the app quits.
+    //
+    // Every way a person leaves (its commands `file.quit`, `file.restart` and `mode.toggle`, the lifecycle's leave guard and Back) asks Save / Discard / Cancel
+    // while something is unsaved (EditorLeaveQuestion).
     //
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the workspaces of WorkspaceSwitcher) and runs the commands it is in charge of
     // (EditorCommandEvent): quit, switch mode, switch the workspace, choose the layout of the windows (`view.layout*`, EditorLayoutKind.h), reset its dock layout and open the palette
@@ -95,8 +100,17 @@ namespace BECore {
         bool OnBack(EditorBackAction stage);
         /// Carries out what OnBack decided, before this widget's popups and the panels are drawn
         void ApplyBack();
-        /// "Quit with unsaved changes?", opened by Back
-        void DrawQuitModal();
+        /// The lifecycle's leave guard: true when the request waits for the person's answer. False lets it through, also a quit nobody could answer
+        bool OnLeaveRequest(LeaveKind kind);
+        /// A command that leaves: asks first while something is unsaved, unless a control call runs it
+        void Leave(EditorLeaveAction action);
+        /// True when @p action has to wait: a field being typed into holds text that no document has yet, so the field is let go of and the action is
+        /// decided once it has committed. Also true while an earlier action waits, which keeps its place
+        bool HoldForTypedText(EditorLeaveAction action);
+        /// Does what was asked for, with no question
+        void RunLeave(EditorLeaveAction action);
+        /// The question of Leave(), the leave guard and Back, and its answer carried out
+        void DrawLeaveQuestion();
         /// Runs before ImGui::NewFrame (RenderEvents::ImGuiNewFrameEvent): the only safe moment to load an ini
         void OnImGuiNewFrame();
 
@@ -165,7 +179,10 @@ namespace BECore {
         uint32_t _backHandler = 0;
         uint32_t _backGuard = 0;
         Optional<EditorBackAction> _backAction;  // decided by OnBack, carried out by the next Update
-        bool _quitOpenPending = false;
+        uint32_t _leaveGuard = 0;
+        EditorLeaveQuestion _leaveQuestion;
+        Optional<EditorLeaveAction> _heldLeave;  // waits for a typed field to commit
+        int _heldLeaveFrames = 0;
         bool _discardOpenPending = false;
         bool _discardRunning = false;
         String _discardError;

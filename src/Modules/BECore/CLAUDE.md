@@ -36,7 +36,7 @@ An app starts in Play mode by shipping its own `config/ApplicationConfig.xml` wi
 
 **Switching at run time** (only with the editor; `GetMode()` always exists):
 
-- **Ctrl+Shift+E** is read from the raw `SDLEvents::SDLEventWrapper`, before the ImGui capture check, so it works while a text field has the keyboard. It only stores a request (`RequestToggle`): a later request wins, and two toggles cancel out.
+- **Ctrl+Shift+E** is read from the raw `SDLEvents::SDLEventWrapper`, before the ImGui capture check, so it works while a text field has the keyboard. It only stores a request (`RequestToggle`): a later request wins, and two toggles cancel out. The leave guard may take the chord first (`mobile/CLAUDE.md`, "Lifecycle").
 - The switch is applied at the end of the frame, after the present and before `LogEvent::Flush()`: inside the widget calls ImGui's frame is open and a widget cannot be destroyed in its own call. The idle branch of the manual clock has no frame and applies nothing.
 - `ApplyPendingMode`: wait for the GPU, destroy every widget last-created-first, create the widgets of the new mode. A widget that set global state gives it back in its destructor (`.claude/rules/widgets-module.md`, "Widget Lifecycle").
 - **Lost at a switch:** staged config changes of the panels, a mouse button held in the viewport, the viewport's forced view variant (its editor settings come back), the scene editor's selection.

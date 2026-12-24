@@ -240,6 +240,42 @@ namespace BECore::Tests {
         EXPECT_EQ(listener.quits, 1);
     }
 
+    TEST_F(AppLifecycleTest, ALeaveGuardHoldsAQuitItTakesUntilItIsRemoved) {
+        LifecycleListener listener;
+        bool takes = true;
+        Vector<LeaveKind> asked;
+        const uint32_t guard = lifecycle.SetLeaveGuard([&takes, &asked](LeaveKind kind) {
+            asked.push_back(kind);
+            return takes;
+        });
+
+        lifecycle.RequestQuit();
+        EXPECT_TRUE(lifecycle.OfferLeave(LeaveKind::ModeSwitch));
+        EXPECT_EQ(listener.quits, 0);
+        EXPECT_EQ(asked, (Vector<LeaveKind>{LeaveKind::Quit, LeaveKind::ModeSwitch}));
+
+        takes = false;
+        lifecycle.RequestQuit();
+        EXPECT_FALSE(lifecycle.OfferLeave(LeaveKind::ModeSwitch));
+        EXPECT_EQ(listener.quits, 1);
+
+        takes = true;
+        lifecycle.RemoveLeaveGuard(guard);
+        lifecycle.RequestQuit();
+        EXPECT_FALSE(lifecycle.OfferLeave(LeaveKind::ModeSwitch));
+        EXPECT_EQ(listener.quits, 2);
+        EXPECT_EQ(asked.size(), 4u);
+    }
+
+    TEST_F(AppLifecycleTest, AnOwnerRemovesOnlyItsOwnLeaveGuard) {
+        const uint32_t first = lifecycle.SetLeaveGuard([](LeaveKind) { return false; });
+        lifecycle.SetLeaveGuard([](LeaveKind) { return true; });
+
+        lifecycle.RemoveLeaveGuard(first);
+
+        EXPECT_TRUE(lifecycle.OfferLeave(LeaveKind::Quit)) << "the newer owner's guard went with the older one's removal";
+    }
+
     TEST_F(AppLifecycleTest, BackEventComesAfterTheHandlersAndBeforeTheGuards) {
         LifecycleListener listener;
         BackSubscriber subscriber;

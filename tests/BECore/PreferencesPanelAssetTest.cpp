@@ -10,6 +10,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -40,10 +41,13 @@ namespace BECore::Tests {
             return text.find(part) != StringView::npos;
         }
 
-        /// The row of the Hotkeys table of the first command whose shortcut can be changed
+        /// The row of the Hotkeys table of the first command whose shortcut can be changed; the table lists what the host offers
         size_t FirstRebindableRow() {
             size_t row = 0;
             for (const EditorCommand& command : GetEditorCommands()) {
+                if (!IsEditorCommandAvailable(command.id.ToStringView())) {
+                    continue;
+                }
                 if (command.rebindable) {
                     return row;
                 }
@@ -53,7 +57,12 @@ namespace BECore::Tests {
         }
 
         PoolString FirstRebindableCommand() {
-            return GetEditorCommands()[FirstRebindableRow()].id;
+            for (const EditorCommand& command : GetEditorCommands()) {
+                if (command.rebindable && IsEditorCommandAvailable(command.id.ToStringView())) {
+                    return command.id;
+                }
+            }
+            return {};
         }
 
     }  // namespace

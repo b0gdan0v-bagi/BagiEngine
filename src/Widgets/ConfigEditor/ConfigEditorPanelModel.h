@@ -164,6 +164,8 @@ namespace BECore {
         }
 
     private:
+        /// The saver of the source of `editor_state`: the session of any config, selected or not
+        void SaveDocument(StringView id);
         void SelectByName(StringView name);
         void RequestReload();
         void ReloadSelectedConfig();

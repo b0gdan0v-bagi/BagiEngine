@@ -12,6 +12,17 @@ The editor's commands, hotkeys, settings and bars: `.claude/rules/widgets-module
 - **A new document with a history** implements `IUndoTarget`, claims on focus, releases when its panel closes and runs the two commands only while `IsTarget`; the `Edit` menu and the History panel then show it.
 - **An app's document** (`src/Widgets/AppDocuments/CLAUDE.md`) is one: it claims when it opens. While it is the target, the chord of `scene.save` runs `document.save` (`DispatchEditorHotkeys`): a person presses it on what they edit. The menu's Save Scene stays the scene's.
 
+## Leaving the editor
+
+Every way a person leaves asks Save / Discard / Cancel (`EditorLeaveQuestion`) while `ShouldAskBeforeLeaving()` (`PageLeaveGuard.h`, the one check) is true.
+
+- **The ways.** `file.quit`, `file.restart` and `mode.toggle` ask in `OnCommand`; the close button, the OS quit, a project opened from a program that has none and Ctrl+Shift+E come through the leave guard the layout widget sets (`mobile/CLAUDE.md`, "Lifecycle"); Android's Back through its Back guard. A new way out takes one of these.
+- **A control call does not meet it:** `editor_command` has refused or been told `discard`, and a dialog would leave its client waiting. The exception is `project.new.create` with no argument: in a program with no project it may ask the person, because the row is refused over unsaved edits only with `here`. The call is answered all the same.
+- **Text still being typed** is in no document until its field is left, and the close button, the OS quit and Ctrl+Shift+E do not leave it. So a way out that finds an edited field lets go of it and decides once it has committed (`HoldForTypedText`).
+- **A quit nobody can answer passes** (a window no person sees, an app in the background), so a signal still ends a headless run.
+- **Save** is `EditorDocuments::SaveAll`, and the action runs only when nothing stayed unsaved. A panel that holds edits reports them as a document, or they are lost with no question.
+- **Over another popup** a modal is closed by its owner first (`DismissTopPopup`), so a new modal names a `closeCommand` or asks `TakeBackDismiss()`.
+
 ## The editor in a browser
 
 The preset `web-editor` builds the same editor for the web. `EditorHost.h` holds what differs: a desktop test sets the `Browser` host (`ScopedEditorHost`) **before** it makes panels, which ask once.

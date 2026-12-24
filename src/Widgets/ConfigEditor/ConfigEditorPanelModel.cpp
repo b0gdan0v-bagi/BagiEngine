@@ -19,7 +19,7 @@ namespace BECore {
         // The documents of the content roots a game registered are configs of the list; the manager does not load them itself
         _store.GetConfigManager().LoadContentRoots();
         _storeHandle = ConfigDocumentStoreRegistry::GetInstance().Register(_store);
-        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
+        _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView id) { SaveDocument(id); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
         // The closure keeps `this` only: it is called inside the frame and the handle ends with the model
         _treeSlot = PanelSlots::GetInstance().Register(kTreeSlotName, [this] { DrawConfig(); });
@@ -46,6 +46,15 @@ namespace BECore {
                 append(session.GetName(), true);
             }
         });
+    }
+
+    void ConfigEditorPanelModel::SaveDocument(StringView id) {
+        const Optional<StringView> name = DocumentIdName(EditorDocumentKind::Config, id);
+        const Optional<PoolString> config = name ? PoolString::Find(*name) : Optional<PoolString>{};
+        if (ConfigDocumentSession* const session = config ? _store.Find(*config) : nullptr) {
+            session->Save();
+            _viewDirty = true;
+        }
     }
 
     bool ConfigEditorPanelModel::DropStagedForChange(PoolString changedConfig) {
