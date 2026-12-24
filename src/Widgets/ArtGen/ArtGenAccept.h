@@ -22,6 +22,7 @@ namespace BECore {
 
     /// Where accepted images go under the game's assets: `assets/<kArtGenAssetsFolder>/<sprite>.png`
     inline constexpr StringView kArtGenAssetsFolder = "artgen";
+    inline constexpr StringView kArtGenModelExtension = ".glb";
     inline constexpr size_t kMaxSpriteNameLength = 64;
 
     /// A sprite name the panel accepts: 1 to kMaxSpriteNameLength of `A-Z a-z 0-9 _ -` (also the file name, so no path can be smuggled in)

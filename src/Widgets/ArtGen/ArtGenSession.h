@@ -325,7 +325,7 @@ namespace BECore {
         [[nodiscard]] const ArtGenRun& GetRun() const {
             return _run;
         }
-        /// The last run of the Generate tab: `GetRun()` while that is one, else the one a set's job replaced in the same frame its end was reported in
+        /// The last ordinary run: `GetRun()` while that is one, else the one a set's job replaced, in any later frame too
         [[nodiscard]] const ArtGenRun& GetSingleRun() const {
             return _run.setName.empty() ? _run : _lastSingleRun;
         }
