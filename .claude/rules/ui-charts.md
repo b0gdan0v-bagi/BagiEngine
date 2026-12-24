@@ -39,6 +39,8 @@ The store also holds grids of values for a heat map, under names apart from thos
 | `lowColor`, `highColor` | the two ends of the heat map's colours (transparent: a dark blue and a light yellow) |
 | `valueMin`, `valueMax` | the values those colours stand for, each on its own; an end that is not written follows the cells that are set |
 
+In HTML + CSS it is `<div data-widget="chart">` with a `<div data-series>` per series (`ui-web.md`, "Elements").
+
 Every colour may be a theme token. Titles and labels may hold `{#key}` and `{var}`; numbers and data names are shown as they are. The font size is the element's `fontSize`; the box behind the chart is the element's own.
 
 - A name with no series draws nothing; a series of one point has no line (`Points` shows it).
@@ -83,4 +85,4 @@ With `zoom` the element is interactive. Over the plot the wheel zooms about the 
 
 ## What is not there
 
-Pinch zoom, more than one heat map or more than two colours of one, HTML + CSS, bars and pies, a time or a log axis, a turned y title, anti-aliasing of the marks.
+Pinch zoom, more than one heat map or more than two colours of one, bars and pies, a time or a log axis, a turned y title, anti-aliasing of the marks.

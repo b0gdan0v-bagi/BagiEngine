@@ -295,7 +295,7 @@ The editor can show the same thing as a picture. Its viewport has a size picker 
 
 ## A chart
 
-A screen can draw numbers as they grow: lines or points, with axes, ticks and a legend. The chart is a component, `UIChartComponent`, on a plain element. HTML has no tag for it yet, so the element goes into the canvas itself. These are the entries an agent adds with the editor's tools, two series on one panel:
+A screen can draw numbers as they grow: lines or points, with axes, ticks and a legend. The chart is a component, `UIChartComponent`, on a plain element. In a `.ui.html` file it is a `<div data-widget="chart">` with a `<div data-series="foxes">` inside for each series, whose `background` is the colour of the line. A chart can also go into the canvas itself. These are the entries an agent adds with the editor's tools, two series on one panel:
 
 <!-- source: tools/control/guide/chart.json -->
 ```json
