@@ -72,16 +72,21 @@ namespace BECore {
             });
         }
 
-        /// @return whether some element took the override
-        bool ApplyOverride(UIElement& element, const UIElementOverride& override, const Vector<PoolString>& states, const Lineage* parent) {
+        /// Marks the elements a paint of @p override can reach and, when the size condition @p matches, applies it to those the states hold for. @return whether some element took it
+        bool ApplyOverride(UIElement& element, const UIElementOverride& override, const Vector<PoolString>& states, bool matches, const Lineage* parent) {
             const Lineage lineage{element, parent};
             bool applied = false;
-            if (element.name == override.element && AreAllOn(lineage, states)) {
-                override.ApplyTo(element);
-                applied = true;
+            if (element.name == override.element) {
+                if (!override.paint.IsEmpty()) {
+                    element.MarkRepaintable();
+                }
+                if (matches && AreAllOn(lineage, states)) {
+                    override.ApplyTo(element);
+                    applied = true;
+                }
             }
             for (const auto& child : element.children) {
-                applied = ApplyOverride(*child, override, states, &lineage) || applied;
+                applied = ApplyOverride(*child, override, states, matches, &lineage) || applied;
             }
             return applied;
         }
@@ -257,14 +262,14 @@ namespace BECore {
         ResetActive(root);
         size_t matched = 0;
         for (const UIVariant& variant : variants) {
-            if (!variant.when.Matches(bounds)) {
-                continue;
-            }
+            const bool matches = variant.when.Matches(bounds);
             bool applied = false;
             for (const UIElementOverride& override : variant.overrides) {
-                applied = ApplyOverride(root, override, variant.when.states, nullptr) || applied;
+                if (matches || !override.paint.IsEmpty()) {
+                    applied = ApplyOverride(root, override, variant.when.states, matches, nullptr) || applied;
+                }
             }
-            if (applied || variant.when.states.empty()) {
+            if (matches && (applied || variant.when.states.empty())) {
                 ++matched;
             }
         }

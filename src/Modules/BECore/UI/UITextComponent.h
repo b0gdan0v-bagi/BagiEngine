@@ -60,8 +60,9 @@ namespace BECore {
         void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
         [[nodiscard]] UIContentFit CheckContent(const UIElement& owner, float width, float height, float scale) const override;
 
-        /// The colour the text is drawn in for @p state: the state's own colour when it is set, else `textColor`
-        [[nodiscard]] Color GetStateColor(const UIStateLook::State& state) const;
+        /// The colour the text is drawn in for @p state: the state's own colour when it is set, else the base one, which is @p repaint (`UIElement::activePaint`) when a variant sets it and
+        /// `textColor` otherwise
+        [[nodiscard]] Color GetStateColor(const UIStateLook::State& state, const Optional<UIColor>& repaint = {}) const;
 
         /// The text as it is shown, with its `{#key}` and `{name}` expanded (`UITextPainter::GetDisplayText`)
         [[nodiscard]] StringView GetDisplayText() const;

@@ -148,7 +148,7 @@ namespace BECore {
 
     Color UIDropdown::GetCurrentArrow() const {
         const UITextComponent* header = GetComponent<UITextComponent>();
-        const Color base = arrowColor.a > 0 ? Color(arrowColor) : (header ? Color(header->textColor) : kWhite);
+        const Color base = arrowColor.a > 0 ? Color(arrowColor) : (header ? Color(activePaint.textColor.value_or(header->textColor)) : kWhite);
         return disabled ? WithAlpha(base, kDisabledAlpha) : base;
     }
 
@@ -170,7 +170,12 @@ namespace BECore {
         const HeaderParts parts = GetHeaderParts(rect);
 
         if (!parts.arrow.IsEmpty()) {
-            const Color arrow = GetCurrentArrow();
+            if (_arrowStamp != recycleStamp) {
+                _arrowStamp = recycleStamp;
+                _arrowBlend.Reset();
+            }
+            const Color target = GetCurrentArrow();
+            const Color arrow = IsRepaintable() ? FollowState(_arrowBlend, target) : target;
             for (const Rect& strip : GetArrowStrips(parts.arrow, IsPopupOpen())) {
                 renderer.DrawFilledRect(strip.x, strip.y, strip.w, strip.h, arrow);
             }

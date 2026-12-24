@@ -420,7 +420,68 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    namespace {
+
+        constexpr const char* kStatesSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <elements>
+          <element type="UIElement" name="Card" x="10" y="10" width="300" height="100" color="40,40,70,255" stateDuration="0.1">
+            <children>
+              <element type="UIElement" name="Title" x="0" y="0" width="200" height="60" fontSize="24">
+                <components><component type="UITextComponent" text="Card" wrap="false"/></components>
+              </element>
+              <element type="UIElement" name="Entry" x="0" y="60" width="200" height="40" fontSize="20">
+                <components><component type="UITextFieldComponent" placeholder="Name"/></components>
+              </element>
+            </children>
+          </element>
+          <element type="UIDropdown" name="Pick" x="20" y="200" width="240" height="56" color="40,40,70,255" stateDuration="0.1">
+            <components><component type="UITextComponent" text="Pick one" verticalAlign="Center" wrap="false"/></components>
+          </element>
+        </elements>
+        <variants>
+          <variant when="state:hinted"><overrides>
+            <set element="Card" color="90,90,120,255" opacity="0.5"/>
+            <set element="Title" textColor="200,200,0,255"/>
+            <set element="Entry" textColor="200,200,0,255"/>
+            <set element="Pick" textColor="200,200,0,255"/>
+          </overrides></variant>
+        </variants>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+    }  // namespace
+
     class UISteadyFrameAllocTest : public UISceneFixture {};
+
+    TEST_F(UISteadyFrameAllocTest, AScreenWithStatesAllocatesNothingInASteadyFrame) {
+        CoreManager::GetTime().Reset();
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kStatesSceneXml));
+        Draw();
+        El("Card").SetState("hinted"_intern, true);
+        El("Pick").SetState("hinted"_intern, true);
+        for (double passed = 0.0; passed <= 0.2; passed += kFrameStep) {
+            CoreManager::GetTime().Advance(kFrameStep);
+            Draw();
+        }
+        const size_t shown = _renderer->calls.size();
+
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
+            CoreManager::GetTime().Advance(kFrameStep);
+            Draw();
+        });
+
+        EXPECT_EQ(_renderer->calls.size(), shown);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
 
     TEST_F(UISteadyFrameAllocTest, AnOpenDropdownAllocatesNothingInASteadyFrame) {
         ASSERT_NO_FATAL_FAILURE(LoadScene(kDropdownSceneXml));

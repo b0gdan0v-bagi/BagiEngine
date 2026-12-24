@@ -192,6 +192,19 @@ namespace BECore {
             _themeVersion = 0;
         }
 
+        /// A variant of the canvas repaints this element, whether or not it holds now: `UIVariants::Apply` says so and it is not taken back. Its box, its opacity and what else reads
+        /// `activePaint` then ease like a state look, from the first draw on, so a change eases in both directions
+        void MarkRepaintable() {
+            _repaintable = true;
+        }
+
+        [[nodiscard]] bool IsRepaintable() const {
+            return _repaintable;
+        }
+
+        /// The opacity to draw the subtree with, `activePaint` over `opacity`, eased when the element is repaintable. Call it once per draw
+        [[nodiscard]] float ShownOpacity();
+
         /// The element shows something else from now on (a list gave it another index): forgets what belonged to what it showed before (the pointer, the state blend, an open popup, the scroll
         /// offset of a view, what the components keep) and moves `recycleStamp`. This element alone, not its children
         void Recycle();
@@ -416,6 +429,8 @@ namespace BECore {
         UIStateLook::State _inheritedState;
         float _inheritedDuration = 0.0f;        ///< runtime: the owner's `GetStateDuration()`, passed down with it
         UIBlend<UIStateLook::Look> _lookBlend;  ///< runtime: the box as it is shown while a state change eases; not saved, not copied with the element
+        UIBlend<double> _opacityBlend;          ///< runtime: the same for the opacity of a repaintable element
+        bool _repaintable = false;              ///< runtime: `MarkRepaintable`
         uint64_t _themeVersion = 0;             ///< UIThemes::GetVersion() at the last resolve; 0: never (the table starts at 1)
         Vector<PoolString> _states;             ///< runtime: the named states code turned on
     };

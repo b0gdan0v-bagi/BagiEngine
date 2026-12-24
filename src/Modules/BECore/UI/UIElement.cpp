@@ -114,6 +114,7 @@ namespace BECore {
         hovered = false;
         pressed = false;
         _lookBlend.Reset();
+        _opacityBlend.Reset();
         if (!_states.empty()) {
             _states.clear();
             CoreManager::GetUIEnvironment().NoteStatesChanged();
@@ -201,6 +202,12 @@ namespace BECore {
 
     template const Color& UIElement::FollowState<Color>(UIBlend<Color>&, const Color&) const;
     template const UIStateLook::Look& UIElement::FollowState<UIStateLook::Look>(UIBlend<UIStateLook::Look>&, const UIStateLook::Look&) const;
+    template const double& UIElement::FollowState<double>(UIBlend<double>&, const double&) const;
+
+    float UIElement::ShownOpacity() {
+        const double target = IRenderer::ClampOpacity(activePaint.opacity.value_or(opacity));
+        return static_cast<float>(_repaintable ? FollowState(_opacityBlend, target) : target);
+    }
 
     const UIStateLook::Look& UIElement::ShownLook(const UIStateLook::Look& target) {
         return FollowState(_lookBlend, target);
@@ -254,7 +261,8 @@ namespace BECore {
 
     Color UIElement::GetStateAccent() const {
         const UIElement* source = FindAccentSource(*this);
-        return source ? source->GetComponent<UITextComponent>()->textColor : kWhite;  // white: the accent of a box without a caption
+        // White: the accent of a box without a caption
+        return source ? source->activePaint.textColor.value_or(source->GetComponent<UITextComponent>()->textColor) : kWhite;
     }
 
     void UIElement::ResolveAccentTheme(UIThemes& themes) {
@@ -432,7 +440,8 @@ namespace BECore {
             return;
         }
         const UIStateLook::Look base = GetBaseLook();
-        DrawBox(renderer, base.box, base.fill, base.gradientEnd);
+        const UIStateLook::Look& look = _repaintable ? ShownLook(base) : base;
+        DrawBox(renderer, look.box, look.fill, look.gradientEnd);
     }
 
     UIContentFit UIElement::CheckContent(float width, float height, float scale) const {

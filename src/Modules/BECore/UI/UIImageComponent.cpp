@@ -8,8 +8,8 @@
 
 namespace BECore {
 
-    Color UIImageComponent::GetStateTint(const UIStateLook::State& state) const {
-        return UIStateLook::ResolveTint(tint, {hoverTint, pressedTint, disabledTint}, state);
+    Color UIImageComponent::GetStateTint(const UIStateLook::State& state, const Optional<UIColor>& repaint) const {
+        return UIStateLook::ResolveTint(repaint.value_or(tint), {hoverTint, pressedTint, disabledTint}, state);
     }
 
     void UIImageComponent::ApplyTheme(UIThemes& themes) {
@@ -24,14 +24,18 @@ namespace BECore {
     }
 
     void UIImageComponent::DrawSelf(IRenderer& renderer, UIElement& owner) {
-        if (owner.rect.IsEmpty() || tint.a == 0) {
+        const Optional<UIColor>& repaint = owner.activePaint.tint;
+        const Color base = repaint.value_or(tint);
+        // A repaintable picture goes on: it fades out to a transparent tint
+        if (owner.rect.IsEmpty() || (base.a == 0 && !owner.IsRepaintable())) {
             return;
         }
         ITexture* texture = _sprite.Resolve(sprite);
         if (!texture) {
             return;
         }
-        const Color targetTint = GetStateTint(owner.GetVisualState());
+        // A transparent tint draws nothing in any visual state
+        const Color targetTint = base.a == 0 ? base : GetStateTint(owner.GetVisualState(), repaint);
         const Color& stateTint = owner.FollowState(_tintBlend, targetTint);
         if (stateTint.a == 0) {
             return;
