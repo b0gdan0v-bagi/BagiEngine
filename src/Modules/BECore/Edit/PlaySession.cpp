@@ -107,14 +107,18 @@ namespace BECore {
     }
 
     void PlaySession::RestartRun(const SceneStateSnapshot& runStart) {
+        RestartRunWith([&runStart](SceneManager& scenes) { return runStart.Restore(scenes); });
+    }
+
+    bool PlaySession::RestartRunWith(FunctionRef<bool(SceneManager& scenes)> restore) {
         SceneManager* const scenes = CoreManager::FindSceneManager();
         if (_state != PlayState::Play || _stopping || scenes == nullptr) {
-            return;
+            return false;
         }
         _restarting = true;
         LetGoOfSceneObjects();
         EndWhatTheGameLeft();
-        const bool restored = runStart.Restore(*scenes);
+        const bool restored = restore(*scenes);
         SceneEditHistory& history = CoreManager::GetSceneEditHistory();
         if (_snapshot) {
             // A trial of its own for the run that starts now
@@ -128,6 +132,7 @@ namespace BECore {
         }
         _restarting = false;
         ScenesRestoredEvent::Emit();
+        return true;
     }
 
     void PlaySession::ApplyRequests(RunMode mode) {

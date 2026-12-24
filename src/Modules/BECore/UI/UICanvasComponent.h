@@ -102,6 +102,7 @@ namespace BECore {
         void DropNestedDefaults(pugi::xml_node fields) const override;
         void Initialize() override;
         void OnAttached() override;
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
         void OnPropertyWritten(StringView field) override;
         void OnDraw() override;
 

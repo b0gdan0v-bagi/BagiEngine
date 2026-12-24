@@ -41,6 +41,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `EnvironmentFile` | the reader of a cooked `.env` sky |
 | `RadianceImage` | the reader of a Radiance `.hdr` source |
 | `GltfLayout` | `ReadGlbLayout`, the reader of a level layout |
+| `StateDump` | `ParseStateDump` and the detached read of a dump's scenes |
 
 Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py` over real sockets), `LoadFromFile` of both readers (a path is not a byte input), image and Ogg assets (vendored decoders), the editor's user files, the other control methods (`ui_*`, `screenshot`, the profiler: they need a scene, renderer or profiler), and the pool of interned strings, which never frees.
 
@@ -56,7 +57,7 @@ Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py`
 
 - **Input layouts** are contracts with the committed seeds. Those in `Fuzz*Input.h` are shared with the code that writes the seeds; an operation or a name is its place in a list, so those lists grow **at the end only**. `SceneNode` takes `scene text, NUL, node file[, NUL, inner node file]` and `WebUi` `html, NUL, css`; `McpRequest` takes an input that opens with `{` as the body of an admitted request, so mutations reach the protocol.
 - **Judges restate the format** and change with it: the panel format (`FuzzPanelAsset`), `ClipLimits` (`FuzzClipFile`), the grammar of strict integers and booleans (`FuzzXmlDeserializer`), what a room client may be told (`WireJudge.h`).
-- **Checksums and digests hide mutations.** The binary targets feed the bytes again under a true header (and pool checksum), `CookedTexture` and `EnvironmentFile` seal them again. Texture levels are read only of a file as it is: the transcoder asserts on damaged blocks.
+- **Checksums, digests and stamps hide mutations.** The binary targets feed the bytes again under a true header (and pool checksum), `CookedTexture` and `EnvironmentFile` seal them again. A `state_dump` seed holds tokens for the engine and content versions, which a release or a content bump would otherwise make stale; `StateDump` feeds the bytes again with the build's own. Texture levels are read only of a file as it is: the transcoder asserts on damaged blocks.
 - `FuzzBinaryDeserializer` reads every name with every overload: only the overload of the entry's own type may succeed, except that a `String` and a `PoolString` read either text tag (`FuzzBinaryWalk.h`).
 - `FuzzSkeleton`, **finite only when tame:** the validator bounds sizes, not magnitudes, so world maps and vertices are judged finite only for tame locals and attachments.
 - `FuzzScriptSource` runs with **the time limits off** (a verdict must not depend on the machine), so the native work of one step is bounded by the memory cap alone: an input that runs long points at a builtin to bound (`LuauHost/CLAUDE.md`, "The sandbox"). The chunk that shows the VM still serves allocates nothing, because the input may hold the whole cap.

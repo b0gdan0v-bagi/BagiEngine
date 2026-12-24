@@ -62,6 +62,8 @@ namespace BECore {
         /// After the velocity field was set by code: into the body, when there is one
         void ApplyLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         void ApplyAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        /// Gives a body that exists and is switched on the velocities a load left in the component
+        void ApplyHeldVelocities(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         /// Empty while the component has no Box2D body that is switched on
         [[nodiscard]] Optional<Vec3> FindLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;
         [[nodiscard]] Optional<Vec3> FindAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const;

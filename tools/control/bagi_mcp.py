@@ -1403,6 +1403,27 @@ def record_stop() -> dict[str, Any]:
     return session.stop_recording()
 
 
+@server.tool()
+@reports_errors
+def state_dump(path: str) -> dict[str, Any]:
+    """Saves the moment of the running app to a file, so that state_load returns to it: {app, path, unsaved: [{what, why}]}.
+
+    The file holds the scenes with the nodes made while playing, the clock, the UI variables and the windows; `unsaved` says what it does not
+    hold, which does not come back. path: a file on the app's machine ending in .state.xml; an existing one is replaced.
+    """
+    return session.call("state_dump", {"path": path})
+
+
+@server.tool()
+@reports_errors
+def state_load(path: str) -> dict[str, Any]:
+    """Loads a file of state_dump over the running app, which goes on from that moment: {app, unsaved: [{what, why}]}.
+
+    Only the build and the app that wrote it read it. A refused file leaves the app as it was. path: as given to state_dump.
+    """
+    return session.call("state_load", {"path": path})
+
+
 @server.tool(name="quit")
 @reports_errors
 def quit_app() -> dict[str, Any]:

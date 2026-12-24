@@ -22,6 +22,10 @@ HINTS: dict[str, str] = {
     "not_headless": f"Only a headless window can be changed, which is what launch_app opens by default ({LOCAL_ONLY}).",
     "no_object": f"The app has no such object now: an app exists only while it runs, so start it with the tool play ({PLAYING_ONLY}).",
     "unknown_method": "This program or its run mode has no such method: check what is running, the editor's methods need the editor.",
+    "not_playing": f"The scenes are edited and no app runs: start it with the tool play ({PLAYING_ONLY}), then repeat the call.",
+    "dump_version": f"Another build or app wrote the dump and nothing converts it: take a new one of this program with state_dump ({PLAYING_ONLY}).",
+    "dump_invalid": f"The app is as it was: the message says what is wrong with the file. Take a new dump with state_dump ({PLAYING_ONLY}) rather than edit this one.",
+    "dump_failed": "The dump file could not be read or written, and the message says why: check the path.",
     "not_screen_view": f"Only a running app outside the editor can be picked this way: start one with launch_app without editor ({LOCAL_ONLY}).",
     "viewport_not_shown": "Ask the person to open the Viewport panel of the editor.",
     "capture_failed": "The renderer could not give the picture; the message says why. Try again after a frame.",
@@ -139,6 +143,7 @@ def hints_for(native: bool) -> dict[str, str]:
 # is in exactly one (`tests/test_recipes.py`). At most seven, so that the keywords of a section can name them
 HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "the program and its mode": ("no_active_app", "not_controllable", "not_editor", "no_imgui", "not_headless", "no_object", "unknown_method"),
+    "a dump of the app": ("not_playing", "dump_version", "dump_invalid", "dump_failed"),
     "the picture of the app": ("not_screen_view", "viewport_not_shown", "capture_failed"),
     "the command table": ("unknown_command", "command_denied", "command_unavailable", "panel_closed", "unknown_job"),
     "the panels of the editor": ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"),

@@ -4,6 +4,7 @@
 #include <Apps/AppsConfig.h>
 #include <Apps/ReplayControl.h>
 #include <Apps/SessionRecorder.h>
+#include <Apps/StateDumpControl.h>
 #include <BECore/Bindings/BindingSources.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlService.h>
@@ -26,6 +27,7 @@ namespace BECore {
     void AppManager::Initialize() {
         BE_PROFILE_SCOPE("AppManager::Initialize");
         RegisterAppControl(CoreManager::GetControlService());
+        RegisterStateDumpControl(CoreManager::GetControlService());
         CoreManager::GetPlaySession().SetHost(this);
         _appSource = GetBindingSources().Register(kAppSourceName, [this] { return _active ? TypedRef::Of(*_active) : TypedRef{}; });
 

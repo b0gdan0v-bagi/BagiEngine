@@ -118,6 +118,8 @@ namespace BECore {
                 {kPlayStep, "Step One Frame", kF7, true, true},
                 {kPlayTimeScale, "Play Speed", std::nullopt, false},
                 {kPlayClearSaves, "Clear Saved Data", std::nullopt, false},
+                InMenu({kPlaySaveState, "Save State", std::nullopt, true}),
+                InMenu({kPlayLoadState, "Load State", std::nullopt, true}),
                 {kViewportInputMode, "Toggle Viewport Input: Edit / Play", kF8, true},
                 {kViewportToolTranslate, "Viewport Tool: Move", std::nullopt, true},
                 {kViewportToolRotate, "Viewport Tool: Rotate", std::nullopt, true},

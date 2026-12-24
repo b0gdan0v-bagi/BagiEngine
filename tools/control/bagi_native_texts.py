@@ -208,6 +208,8 @@ TEXTS: dict[str, Text] = {
         "Runs frames. The app runs between calls unless play(paused=true) holds it.",
         {"frames": "1 to 36000; at most 1800 a call", "dt": "ignored here"},
     ),
+    "state_dump": Text("Saves the playing app's moment to a file.", {"path": "ends in .state.xml"}),
+    "state_load": Text("Returns the app to a state_dump file."),
     "status": Text("Clock, playState, runMode, window and log counts."),
     "frame_stats": Text("Cost of the last frames: times, draws, allocations.", {"frames": "1 to 240"}),
     "script_profile": Text("Where scripts spend time, while enabled."),

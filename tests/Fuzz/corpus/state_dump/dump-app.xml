@@ -1,0 +1,34 @@
+<stateDump version="1" app="FuzzApp" engineVersion="{engine}" contentVersion="{content}">
+  <unsaved>
+    <row what="physics velocities" why="the dump holds what reflected fields hold" />
+  </unsaved>
+  <scenes active="Main">
+    <scene name="Main">
+      <node name="root">
+        <children>
+          <node name="Box" layer="2" run-visible="false" run-drawKey="7" run-editorFlags="1">
+            <components>
+              <component type="TransformComponent" x="1" y="2" scaleX="2" enabled="true">
+                <rotation x="0" y="0" z="0" w="1" />
+              </component>
+              <component type="RectComponent" width="30" height="40" />
+            </components>
+          </node>
+        </children>
+      </node>
+    </scene>
+  </scenes>
+  <app counter="5">
+    <rng seed="789" counter="2" />
+  </app>
+  <clock totalTime="12.5" frameCount="750" accumulator="0.005" fixedDeltaTime="0.016666666666666666" timeScale="2" />
+  <uiVars>
+    <var name="coins" value="120" />
+    <var name="title" value="Level &lt;1>&#10;" />
+  </uiVars>
+  <uiWindows>
+    <open window="shop" fromQueue="false" />
+    <open window="reward" fromQueue="true" />
+    <queued window="reward" value="gold" />
+  </uiWindows>
+</stateDump>

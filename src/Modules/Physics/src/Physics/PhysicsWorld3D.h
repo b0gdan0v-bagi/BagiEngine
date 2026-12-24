@@ -89,6 +89,8 @@ namespace BECore {
         /// After the field was written through its setter: the live body takes it
         void ApplyLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         void ApplyAngularVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
+        /// Gives a body that exists and is switched on the velocities a load left in the component
+        void ApplyHeldVelocities(const RigidBodyComponent& component, PassKey<RigidBodyComponent>);
         /// After a field of the body was written, @p field its name, empty when the writer does not say which
         void ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>);
         /// In scene units per second; empty while the component has no Jolt body that is switched on
@@ -108,6 +110,10 @@ namespace BECore {
         /// After a field of the character was written: the next step takes it
         void ApplyChange(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
         void Jump(const CharacterControllerComponent& component, float speed, PassKey<CharacterControllerComponent>);
+        /// Gives a character that exists what a load left in the component
+        void ApplyHeldMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>);
+        /// What the character carries into its next step; empty while there is no character
+        [[nodiscard]] Optional<CharacterMotion> FindMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
         /// The four below answer for a component with no character as for one in the air that does not move
         [[nodiscard]] Vec3 FindVelocity(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
         [[nodiscard]] CharacterGroundState FindGroundState(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;

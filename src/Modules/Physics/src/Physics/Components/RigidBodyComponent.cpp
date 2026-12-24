@@ -12,8 +12,16 @@
 #include <Physics/PhysicsSimulation.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <Physics/PhysicsWorld3D.h>
+#include <Physics/RunVelocity.h>
 
 namespace BECore {
+
+    namespace {
+
+        constexpr StringView kLinearVelocity = "linearVelocity";
+        constexpr StringView kAngularVelocity = "angularVelocity";
+
+    }  // namespace
 
     void RigidBodyComponent::OnAttached() {
         if (Scene* const scene = GetNode().TryGetScene()) {
@@ -38,6 +46,16 @@ namespace BECore {
 
     void RigidBodyComponent::OnPropertyWritten(StringView field) {
         _pushRefused = false;
+        const auto dropWritten = [field](Optional<HeldVelocity>& held, StringView name, const Vec3& value) {
+            if (held && (field.empty() ? !(held->field == value) : field == name)) {
+                held.reset();
+            }
+        };
+        dropWritten(_heldLinear, kLinearVelocity, _linearVelocity);
+        dropWritten(_heldAngular, kAngularVelocity, _angularVelocity);
+        if (_bodyType == RigidBodyType::Static) {
+            DropHeldVelocities();
+        }
         if (_world != nullptr) {
             _world->ApplyField(*this, field, {});
         }
@@ -103,6 +121,10 @@ namespace BECore {
     }
 
     void RigidBodyComponent::OnEnabledChanged() {
+        // A body switched on starts with its fields
+        if (!IsEnabled()) {
+            DropHeldVelocities();
+        }
         if (_world != nullptr) {
             _world->ApplyEnabled(*this, {});
         }
@@ -111,8 +133,58 @@ namespace BECore {
         }
     }
 
-    Vec3 RigidBodyComponent::GetLinearVelocity() const {
-        return FindLiveLinearVelocity().value_or(_linearVelocity);
+    void RigidBodyComponent::SaveRunState(ISerializer& serializer, RunStateNotes& notes) {
+        // Neither a disabled nor a static body keeps a velocity
+        if (!IsEnabled() || _bodyType == RigidBodyType::Static) {
+            return;
+        }
+        if (const Optional<Vec3> linear = FindReachedLinearVelocity()) {
+            WriteRunVelocity(serializer, kLinearVelocity, *linear);
+        }
+        if (const Optional<Vec3> angular = FindReachedAngularVelocity()) {
+            WriteRunVelocity(serializer, kAngularVelocity, *angular);
+        }
+        if (_pushes) {
+            notes.CannotSave("the waiting pushes", "a force, an impulse or a torque given since the last step is lost in a load");
+        }
+    }
+
+    bool RigidBodyComponent::ReadRunState(IDeserializer& deserializer) {
+        Optional<Vec3> linear;
+        Optional<Vec3> angular;
+        if (!ReadRunVelocity(deserializer, kLinearVelocity, linear) || !ReadRunVelocity(deserializer, kAngularVelocity, angular)) {
+            return false;
+        }
+        if (linear) {
+            _heldLinear = HeldVelocity{*linear, _linearVelocity};
+        }
+        if (angular) {
+            _heldAngular = HeldVelocity{*angular, _angularVelocity};
+        }
+        return true;
+    }
+
+    void RigidBodyComponent::ApplyRunState(const IComponent& dumped) {
+        if (!IsEnabled() || _bodyType == RigidBodyType::Static) {
+            return;
+        }
+        const RigidBodyComponent& kept = static_cast<const RigidBodyComponent&>(dumped);
+        _heldLinear = kept._heldLinear;
+        _heldAngular = kept._heldAngular;
+        // A body that came through the load takes them now; else they wait for the step that makes one
+        if (_world != nullptr) {
+            _world->ApplyHeldVelocities(*this, {});
+        }
+        if (_world3D != nullptr) {
+            _world3D->ApplyHeldVelocities(*this, {});
+        }
+    }
+
+    RigidBodySettings RigidBodyComponent::GetStartSettings() const {
+        RigidBodySettings settings = GetSettings();
+        settings.linearVelocity = GetHeldLinearVelocity().value_or(settings.linearVelocity);
+        settings.angularVelocity = GetHeldAngularVelocity().value_or(settings.angularVelocity);
+        return settings;
     }
 
     Optional<Vec3> RigidBodyComponent::FindLiveLinearVelocity() const {
@@ -125,18 +197,24 @@ namespace BECore {
         return {};
     }
 
+    Optional<Vec3> RigidBodyComponent::FindReachedLinearVelocity() const {
+        const Optional<Vec3> live = FindLiveLinearVelocity();
+        return live ? live : GetHeldLinearVelocity();
+    }
+
+    Vec3 RigidBodyComponent::GetLinearVelocity() const {
+        return FindReachedLinearVelocity().value_or(_linearVelocity);
+    }
+
     void RigidBodyComponent::SetLinearVelocity(const Vec3& velocity) {
         _linearVelocity = velocity;
+        _heldLinear.reset();
         if (_world != nullptr) {
             _world->ApplyLinearVelocity(*this, {});
         }
         if (_world3D != nullptr) {
             _world3D->ApplyLinearVelocity(*this, {});
         }
-    }
-
-    Vec3 RigidBodyComponent::GetAngularVelocity() const {
-        return FindLiveAngularVelocity().value_or(_angularVelocity);
     }
 
     Optional<Vec3> RigidBodyComponent::FindLiveAngularVelocity() const {
@@ -149,8 +227,18 @@ namespace BECore {
         return {};
     }
 
+    Optional<Vec3> RigidBodyComponent::FindReachedAngularVelocity() const {
+        const Optional<Vec3> live = FindLiveAngularVelocity();
+        return live ? live : GetHeldAngularVelocity();
+    }
+
+    Vec3 RigidBodyComponent::GetAngularVelocity() const {
+        return FindReachedAngularVelocity().value_or(_angularVelocity);
+    }
+
     void RigidBodyComponent::SetAngularVelocity(const Vec3& velocity) {
         _angularVelocity = velocity;
+        _heldAngular.reset();
         if (_world != nullptr) {
             _world->ApplyAngularVelocity(*this, {});
         }

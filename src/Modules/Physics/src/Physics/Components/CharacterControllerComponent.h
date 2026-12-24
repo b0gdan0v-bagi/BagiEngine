@@ -30,6 +30,12 @@ namespace BECore {
         float maxPushForce = 100.0f;
     };
 
+    /// What a character carries from one step into the next beside its place
+    struct CharacterMotion {
+        Vec3 velocity;           ///< scene units per second
+        float jumpSpeed = 0.0f;  ///< of a Jump() not stepped yet, 0 for none
+    };
+
     /**
      * @brief Makes its node a character of the 3D physics world of the scene: a shape that the game walks, which stops at what is solid, climbs
      * slopes and steps and pushes dynamic bodies, and which no force turns or throws (`Physics/Jolt/Character/CLAUDE.md`)
@@ -60,6 +66,10 @@ namespace BECore {
             return false;
         }
 
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        void ApplyRunState(const IComponent& dumped) override;
+
         [[nodiscard]] Vec3 GetMoveVelocity() const {
             return _moveVelocity;
         }
@@ -80,6 +90,14 @@ namespace BECore {
             return {_moveVelocity, _maxSlope, _stepHeight, _gravityScale, _mass, _maxPushForce};
         }
 
+        /// What a load of a state dump left for a character that is not made yet; the world that makes it takes it once, and a switch off drops it
+        [[nodiscard]] const Optional<CharacterMotion>& GetHeldMotion() const {
+            return _heldMotion;
+        }
+        void DropHeldMotion() {
+            _heldMotion.reset();
+        }
+
     protected:
         void OnEnabledChanged() override;
 
@@ -95,6 +113,8 @@ namespace BECore {
         BE_REFLECT_FIELD float _maxPushForce = 100.0f;
         PhysicsWorld3D* _world3D = nullptr;
         uint32_t _physicsRecord3D = 0;  // its record in _world3D
+        // A detached component of a state dump keeps here what it read
+        Optional<CharacterMotion> _heldMotion;
     };
 
 }  // namespace BECore

@@ -6,6 +6,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Scene/ComponentProblems.h>
+#include <BECore/Scene/RunStateNotes.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Generated/AnimationPlayerComponent.gen.hpp>
 #include <cmath>
@@ -18,6 +19,15 @@ namespace BECore {
         constexpr StringView kClipField = "clip";
         constexpr StringView kSpeedField = "speed";
         constexpr StringView kEmbeddedName = "<embedded>";
+
+        constexpr StringView kLayersElement = "layers";
+        constexpr StringView kLayerElement = "layer";
+        constexpr StringView kLayerName = "name";
+        constexpr StringView kLayerWeight = "weight";
+        constexpr StringView kLayerTime = "time";
+        constexpr StringView kLayerPrimary = "primary";
+        /// The time of a looping clip has no end and a seek walks every turn up to it, so a run state holds no more than a day
+        constexpr float kMaxKeptSeconds = 86400.0f;
 
         bool IsValidWeight(float weight) {
             return std::isfinite(weight) && weight >= 0.0f && weight <= 1.0f;
@@ -113,6 +123,74 @@ namespace BECore {
             problems.Add(ContentSeverity::Error, kClipField, "the clip has {} sub-tracks, at most {} play: the rest are cut"_format(_clip.subTracks.size(), ClipLimits::kMaxSubTracks));
         }
         ReportFaults(node, _clip, kClipField, problems);
+    }
+
+    void AnimationPlayerComponent::SaveRunState(ISerializer& serializer, RunStateNotes& notes) {
+        ForgetRemovedLayers();
+        size_t running = 0;
+        bool fading = false;
+        // Written with no layer too: a load then stops what `playOnStart` started
+        size_t count = _layers.size();
+        if (serializer.BeginArray(kLayersElement, kLayerElement, count)) {
+            for (const NamedLayer& entry : _layers) {
+                const IntrusivePtr<TweenHandle>& handle = entry.layer->GetHandle();
+                running += handle && !handle->IsFinished() ? 1 : 0;
+                fading = fading || entry.layer->IsFading();
+                if (serializer.BeginArrayElement()) {
+                    serializer.WriteAttribute(kLayerName, entry.name);
+                    serializer.WriteAttribute(kLayerWeight, entry.layer->GetWeight());
+                    serializer.WriteAttribute(kLayerTime, handle ? eastl::min(handle->GetTime(), kMaxKeptSeconds) : 0.0f);
+                    serializer.WriteAttribute(kLayerPrimary, entry.layer == _primary);
+                    serializer.EndArrayElement();
+                }
+            }
+            serializer.EndArray();
+        }
+        notes.RestartsTweens(running);
+        if (fading) {
+            notes.CannotSave("the weight fade of a clip layer", "a load gives each layer the weight it had and fades no further");
+        }
+    }
+
+    bool AnimationPlayerComponent::ReadRunState(IDeserializer& deserializer) {
+        size_t count = 0;
+        if (!deserializer.BeginArray(kLayersElement, kLayerElement, count)) {
+            return false;
+        }
+        bool valid = count <= ClipMixer::kMaxLayers;
+        bool hasPrimary = false;
+        _keptLayers.clear();
+        for (size_t index = 0; valid && index < count && deserializer.BeginArrayElement(); ++index) {
+            KeptLayer layer;
+            valid = deserializer.ReadAttribute(kLayerName, layer.name) && deserializer.ReadAttribute(kLayerWeight, layer.weight) && deserializer.ReadAttribute(kLayerTime, layer.time) &&
+                    deserializer.ReadAttribute(kLayerPrimary, layer.primary) && IsValidWeight(layer.weight) && layer.time >= 0.0f && layer.time <= kMaxKeptSeconds && !(hasPrimary && layer.primary) &&
+                    eastl::none_of(_keptLayers.begin(), _keptLayers.end(), [&layer](const KeptLayer& kept) { return kept.name == layer.name; });
+            hasPrimary = hasPrimary || layer.primary;
+            _keptLayers.push_back(layer);
+            deserializer.EndArrayElement();
+        }
+        deserializer.EndArray();
+        return valid;
+    }
+
+    void AnimationPlayerComponent::ApplyRunState(const IComponent& dumped) {
+        Stop();
+        if (!IsEnabled()) {
+            return;
+        }
+        for (const KeptLayer& kept : static_cast<const AnimationPlayerComponent&>(dumped)._keptLayers) {
+            IntrusivePtr<ClipLayer> layer = StartLayer(kept.name, kept.weight);
+            if (!layer) {
+                continue;
+            }
+            // At 0 nothing was sampled yet, and a seek would give the layer a sample
+            if (const IntrusivePtr<TweenHandle>& handle = layer->GetHandle(); handle && kept.time > 0.0f) {
+                handle->Seek(kept.time);
+            }
+            if (kept.primary) {
+                _primary = std::move(layer);
+            }
+        }
     }
 
     const AnimationClip* AnimationPlayerComponent::ResolveClip() {

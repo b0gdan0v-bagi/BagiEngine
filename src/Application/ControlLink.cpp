@@ -13,7 +13,7 @@ namespace BECore {
         constexpr uint64_t kPushChannel = 0;  // every control client; the bridge counts the channels of requests from 1
         constexpr std::chrono::milliseconds kFirstRetry{1000};
         constexpr std::chrono::milliseconds kMaxRetry{10000};
-        constexpr Array<StringView, 3> kHostFileMethods = {"record_start", "replay", "profiler_dump"};
+        constexpr Array<StringView, 5> kHostFileMethods = {"record_start", "replay", "profiler_dump", "state_dump", "state_load"};
 
     }  // namespace
 

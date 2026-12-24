@@ -124,10 +124,10 @@ def test_the_window_screenshot_is_an_image_with_the_size_renamed():
     assert tool["run"] == export_mcp.RUN_IMAGE and tool["renames"] == {"max_size": "maxSize"}
 
 
-def test_a_play_a_stop_and_a_command_end_an_open_edit_group_and_no_other_new_tool_does():
+def test_a_play_a_stop_a_load_and_a_command_end_an_open_edit_group_and_no_other_new_tool_does():
     ending = {tool["name"] for tool in table()["tools"] if tool["endsGroup"]}
     assert ending == set(GROUP_ENDING_TOOLS) & set(APP_TOOLS) | set(NATIVE_GROUP_ENDING_TOOLS)
-    assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "editor_command"}
+    assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "state_load", "editor_command"}
 
 
 def test_the_panel_tools_are_in_the_table_and_edit_no_scene():

@@ -1,0 +1,50 @@
+<stateDump version="1" app="FuzzApp" engineVersion="{engine}" contentVersion="{content}">
+  <unsaved>
+    <row what="physics velocities" why="the dump holds what reflected fields hold" />
+  </unsaved>
+  <scenes active="Main">
+    <scene name="Main">
+      <node name="root">
+        <components>
+          <component type="ScriptComponent" script="assets/scripts/player.luau" />
+        </components>
+        <runState>
+          <component type="ScriptComponent" random="18446744073709551615">
+            <state type="Table">
+              <entries>
+                <entry index="1" type="Number" value="-0.5" />
+                <entry key="alive" type="Boolean" value="true" />
+                <entry key="at" type="Float3" x="1" y="-2" z="0.25" />
+                <entry key="bag" type="Table">
+                  <entries>
+                    <entry index="-3" type="Text" value="key&#10;of &lt;gold>" />
+                  </entries>
+                </entry>
+              </entries>
+            </state>
+          </component>
+        </runState>
+        <children>
+          <node name="Stopped">
+            <components>
+              <component type="ScriptComponent" script="assets/scripts/door.luau" />
+            </components>
+            <runState>
+              <component type="ScriptComponent" error="assets/scripts/door.luau:3: boom" />
+            </runState>
+          </node>
+        </children>
+      </node>
+    </scene>
+  </scenes>
+  <clock totalTime="12.5" frameCount="750" accumulator="0.005" fixedDeltaTime="0.016666666666666666" timeScale="2" />
+  <uiVars>
+    <var name="coins" value="120" />
+    <var name="title" value="Level &lt;1>&#10;" />
+  </uiVars>
+  <uiWindows>
+    <open window="shop" fromQueue="false" />
+    <open window="reward" fromQueue="true" />
+    <queued window="reward" value="gold" />
+  </uiWindows>
+</stateDump>

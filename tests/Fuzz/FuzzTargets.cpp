@@ -39,6 +39,7 @@ namespace BECore::Fuzz {
             {"EnvironmentFile", &FuzzEnvironmentFile, "environment_file", 1},
             {"RadianceImage", &FuzzRadianceImage, "radiance_image", 1},
             {"GltfLayout", &FuzzGltfLayout, "gltf_layout", 1},
+            {"StateDump", &FuzzStateDump, "state_dump", 1},
         };
         return targets;
     }

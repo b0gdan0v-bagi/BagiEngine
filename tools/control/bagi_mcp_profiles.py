@@ -462,6 +462,19 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("step", params)
 
     @reports_refusals
+    def state_dump(path: str) -> dict[str, Any]:
+        """Saves the moment of the running app to a file for state_load: {app, path, unsaved: [{what, why}]}; `unsaved` does not come back.
+
+        path: a file ending in .state.xml; an existing one is replaced. Refused while the scenes are edited.
+        """
+        return call("state_dump", {"path": path})
+
+    @reports_refusals
+    def state_load(path: str) -> dict[str, Any]:
+        """Loads a file of state_dump over the running app, which goes on from that moment: {app, unsaved}. Refused while the scenes are edited."""
+        return call("state_load", {"path": path})
+
+    @reports_refusals
     def status() -> dict[str, Any]:
         """The editor's clock (frame, time, manual clock), playState, runMode, window, engineVersion and `log`: the warnings and errors logged since its start."""
         return call("status", {})
@@ -604,7 +617,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    run = (play, stop, step, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_play, input_state, log_mark, log_since)
+    run = (play, stop, step, state_dump, state_load, status, frame_stats, script_profile, script_state, screenshot, audio_state, audio_set, ui_tree, ui_click, ui_back, ui_type, click_at, drag_at, scene_click, scene_pick, key_down, key_up, input_action, input_play, input_state, log_mark, log_since)
     return {tool.__name__: tool for tool in run}
 
 

@@ -52,12 +52,6 @@ namespace BECore {
             return node != nullptr ? node->GetName().ToStringView() : StringView("<removed>");
         }
 
-        /// The budget a method call of @p hook counts against
-        LuauAllowance AllowanceOf(ScriptHook hook) {
-            const bool cannotWait = hook == ScriptHook::stop || hook == ScriptHook::save || hook == ScriptHook::restore;
-            return cannotWait ? LuauAllowance::Call : LuauAllowance::Frame;
-        }
-
     }  // namespace
 
     /// A component as a script holds it: there while it is attached to a node of a live tree that is not being removed, and told of what a script writes
@@ -84,12 +78,12 @@ namespace BECore {
     /// Marks whose code runs while a hook or a handler is called, for what a script may do from it
     class ScriptCallScope {
     public:
-        ScriptCallScope(ScriptRuntime& runtime, const ScriptInstance& instance, bool stop = false) : _runtime(runtime), _outer(std::exchange(runtime._current, &instance)), _stop(stop) {
-            _runtime._stopping += _stop ? 1 : 0;
+        ScriptCallScope(ScriptRuntime& runtime, const ScriptInstance& instance, bool sealed = false) : _runtime(runtime), _outer(std::exchange(runtime._current, &instance)), _sealed(sealed) {
+            _runtime._sealed += _sealed ? 1 : 0;
         }
 
         ~ScriptCallScope() {
-            _runtime._stopping -= _stop ? 1 : 0;
+            _runtime._sealed -= _sealed ? 1 : 0;
             _runtime._current = _outer;
         }
 
@@ -99,7 +93,7 @@ namespace BECore {
     private:
         ScriptRuntime& _runtime;
         const ScriptInstance* _outer;
-        bool _stop;
+        bool _sealed;
     };
 
     namespace {
@@ -207,7 +201,7 @@ namespace BECore {
     std::expected<void, String> ScriptInstance::Call(ScriptHook hook) {
         const ScriptHookScope scope(_class->ProfileOf(hook));
         const ScriptCallScope running(*_runtime, *this, hook == ScriptHook::stop);
-        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook), AllowanceOf(hook));
+        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook), _runtime->AllowanceOf(hook));
     }
 
     std::expected<void, String> ScriptInstance::Call(ScriptHook hook, double argument) {
@@ -219,13 +213,13 @@ namespace BECore {
     std::expected<void, String> ScriptInstance::Call(ScriptHook hook, const LuauRef& argument) {
         const ScriptHookScope scope(_class->ProfileOf(hook));
         const ScriptCallScope running(*_runtime, *this);
-        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook), argument, AllowanceOf(hook));
+        return _runtime->GetVm().CallMethod(_self, EnumUtils<ScriptHook>::ToString(hook), argument, _runtime->AllowanceOf(hook));
     }
 
-    std::expected<LuauRef, String> ScriptInstance::CallForValue(ScriptHook hook) {
+    std::expected<LuauRef, String> ScriptInstance::CallForValue(ScriptHook hook, bool sealed) {
         const ScriptHookScope scope(_class->ProfileOf(hook));
-        const ScriptCallScope running(*_runtime, *this);
-        return _runtime->GetVm().CallForValue(_self, EnumUtils<ScriptHook>::ToString(hook), AllowanceOf(hook));
+        const ScriptCallScope running(*_runtime, *this, sealed);
+        return _runtime->GetVm().CallForValue(_self, EnumUtils<ScriptHook>::ToString(hook), _runtime->AllowanceOf(hook));
     }
 
     std::expected<void, String> ScriptInstance::CallWithEvent(const LuauRef& function, const EventView& event) {
@@ -305,7 +299,8 @@ namespace BECore {
     ScriptRuntime::~ScriptRuntime() = default;
 
     bool ScriptRuntime::IsFrameSpent() {
-        if (!_vm.IsFrameBudgetSpent()) {
+        // What a script sends or calls from the `start` of a load arrives whatever the frame has spent
+        if (_loading != 0 || !_vm.IsFrameBudgetSpent()) {
             return false;
         }
         if (const uint64_t frame = FrameArena::GetFrameNumber(); frame != _warnedFrame) {
@@ -493,9 +488,14 @@ namespace BECore {
         return _nodes.Resolve(node);
     }
 
+    LuauAllowance ScriptRuntime::AllowanceOf(ScriptHook hook) const {
+        const bool cannotWait = hook == ScriptHook::stop || hook == ScriptHook::save || hook == ScriptHook::restore || _loading != 0;
+        return cannotWait ? LuauAllowance::Call : LuauAllowance::Frame;
+    }
+
     std::expected<void, ScriptError> ScriptRuntime::CheckMayEditTree() const {
-        if (_stopping != 0) {
-            return std::unexpected(ScriptError{ScriptStatus::not_callable, String("a script cannot edit the scene tree while a `stop` hook runs")});
+        if (_sealed != 0) {
+            return std::unexpected(ScriptError{ScriptStatus::not_callable, String("a script cannot edit the scene tree while a `stop` hook runs, or a `save` that a state dump calls")});
         }
         if (_current != nullptr && _current->_closed) {
             return std::unexpected(ScriptError{ScriptStatus::not_callable, String("the script instance has ended: it edits the scene tree no more")});
@@ -561,7 +561,7 @@ namespace BECore {
             return std::unexpected(ScriptError{ScriptStatus::bad_arguments, Format("the name of a node is a text of 1 to {} bytes without a zero byte", SceneNode::kMaxNameBytes)});
         }
         const uint32_t calls = _vm.GetLimits().frameSpawns;
-        if (!_spawner.TakeCall(calls)) {
+        if (_loading == 0 && !_spawner.TakeCall(calls)) {
             return std::unexpected(ScriptError{ScriptStatus::limit_exceeded, Format("at most {} spawn and clone calls in one frame", calls)});
         }
         return scene;

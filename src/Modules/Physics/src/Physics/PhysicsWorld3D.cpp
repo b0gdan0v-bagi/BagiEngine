@@ -268,6 +268,12 @@ namespace BECore {
         }
     }
 
+    void PhysicsWorld3D::ApplyHeldVelocities(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        if (IsBuilt()) {
+            ApplyHeldPhysicsBodyVelocities3D(*_state, _state->bodies.Get(component));
+        }
+    }
+
     void PhysicsWorld3D::ApplyField(const RigidBodyComponent& component, StringView field, PassKey<RigidBodyComponent>) {
         PhysicsBodyRecord3D& record = _state->bodies.Get(component);
         // The type of a body says what may stand below it, and a body that is refused for its type may now be made
@@ -360,6 +366,21 @@ namespace BECore {
         if (record.character != nullptr && speed > 0.0f) {
             record.jumpSpeed = speed;
         }
+    }
+
+    void PhysicsWorld3D::ApplyHeldMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) {
+        PhysicsCharacterRecord3D& record = _state->characters.Get(component);
+        if (record.character != nullptr) {
+            GiveHeldCharacterMotion3D(*_state, record);
+        }
+    }
+
+    Optional<CharacterMotion> PhysicsWorld3D::FindMotion(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const {
+        const PhysicsCharacterRecord3D& record = _state->characters.Get(component);
+        if (record.character == nullptr) {
+            return {};
+        }
+        return CharacterMotion{ToVec3(record.character->GetLinearVelocity()) * _state->built.unitsPerMeter, record.jumpSpeed};
     }
 
     Vec3 PhysicsWorld3D::FindVelocity(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const {

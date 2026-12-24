@@ -59,6 +59,9 @@ namespace BECore {
     /// After the joints and ahead of the Jolt step: makes, reshapes and moves the characters in their order and writes their positions
     void StepPhysicsCharacters3D(PhysicsWorld3DState& state, float deltaTime);
 
+    /// Gives the character of @p record what a load left in its component, once
+    void GiveHeldCharacterMotion3D(const PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record);
+
     /// Destroys the character of @p record, which needs the system it was made in, and ends the contacts of its body at the next read of them
     void DropPhysicsCharacter3D(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record);
 

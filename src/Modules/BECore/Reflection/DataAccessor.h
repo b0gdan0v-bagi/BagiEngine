@@ -1335,7 +1335,7 @@ namespace BECore {
         /**
          * @brief Load a field that has attributes: the plain Load, then the checks of `required` and `range`
          *
-         * The checks run only when d.GetDiagnostics() is not Off, and only report (IDeserializer::ReportFinding): the field keeps
+         * The checks run only when d.GetDiagnostics() is not Off and d.ChecksAttributes(), and only report (IDeserializer::ReportFinding): the field keeps
          * what was read, and the result is that of the plain Load. `required` reports a key the scope does not have (IDeserializer::HasKey);
          * `range` reports a number that was read and lies outside [rangeMin, rangeMax], a NaN included. bool is not a number here.
          * `range` reaches the numeric elements of a container (at `key[i]`, `i` the position in the container's own iteration, which for a
@@ -1345,7 +1345,7 @@ namespace BECore {
         template <typename T>
         bool Load(IDeserializer& d, T& value, eastl::string_view key, const FieldAttributes& attributes) {
             const bool loaded = Load(d, value, key);
-            if (d.GetDiagnostics() == DiagnosticsMode::Off) {
+            if (d.GetDiagnostics() == DiagnosticsMode::Off || !d.ChecksAttributes()) {
                 return loaded;
             }
             if (attributes.required && !d.HasKey(key)) {

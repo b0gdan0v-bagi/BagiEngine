@@ -35,7 +35,8 @@ namespace BECore {
             const RigidBodyComponent& component = *record.component;
             record.applied = component.GetSettings();
             ComponentProblems problems;
-            const PhysicsBodyValues values = CheckBodyValues(record.applied, state.unitsPerMeter, problems);
+            // `applied` stays the fields: a velocity left by a load is what the body has reached, and no write of a field
+            const PhysicsBodyValues values = CheckBodyValues(component.GetStartSettings(), state.unitsPerMeter, problems);
             Report(record, problems);
 
             b2BodyDef definition = b2DefaultBodyDef();
@@ -53,6 +54,7 @@ namespace BECore {
             definition.isEnabled = component.IsEnabled();
             definition.userData = record.component;
             record.body = b2CreateBody(state.world, &definition);
+            record.component->DropHeldVelocities();
             record.seen = inputs;
             record.pose = pose;
         }
@@ -240,6 +242,19 @@ namespace BECore {
         record.applied.linearVelocity = settings.linearVelocity;
         record.applied.angularVelocity = settings.angularVelocity;
         LogPhysicsProblems(*record.component, problems);
+    }
+
+    void ApplyHeldPhysicsBodyVelocities(PhysicsWorld2DState& state, PhysicsBodyRecord& record) {
+        RigidBodyComponent& component = *record.component;
+        ComponentProblems problems;
+        if (const Optional<Vec3> linear = component.GetHeldLinearVelocity()) {
+            b2Body_SetLinearVelocity(record.body, CheckLinearVelocity(*linear, state.unitsPerMeter, problems));
+        }
+        if (const Optional<Vec3> angular = component.GetHeldAngularVelocity()) {
+            b2Body_SetAngularVelocity(record.body, CheckAngularVelocity(*angular, problems));
+        }
+        component.DropHeldVelocities();
+        LogPhysicsProblems(component, problems);
     }
 
     void ApplyPhysicsBodyField(PhysicsWorld2DState& state, PhysicsBodyRecord& record, StringView field) {

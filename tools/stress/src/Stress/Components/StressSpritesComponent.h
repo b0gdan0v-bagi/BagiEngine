@@ -43,6 +43,10 @@ namespace BECore::Stress {
         }
 
         void OnAttached() override;
+        void SaveRunState(ISerializer& serializer, RunStateNotes& notes) override;
+        bool ReadRunState(IDeserializer& deserializer) override;
+        /// Takes the nodes of the field back from among the children of this node, so that none is made a second time
+        void ApplyRunState(const IComponent& dumped) override;
 
         /// The objects of the field made so far (a test counts them)
         size_t GetObjectCount() const {

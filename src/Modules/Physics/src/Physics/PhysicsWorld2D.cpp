@@ -186,6 +186,13 @@ namespace BECore {
         }
     }
 
+    void PhysicsWorld2D::ApplyHeldVelocities(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) {
+        PhysicsBodyRecord& record = _state->bodies.Get(component);
+        if (b2Body_IsValid(record.body) && b2Body_IsEnabled(record.body)) {
+            ApplyHeldPhysicsBodyVelocities(*_state, record);
+        }
+    }
+
     Optional<Vec3> PhysicsWorld2D::FindLinearVelocity(const RigidBodyComponent& component, PassKey<RigidBodyComponent>) const {
         const b2BodyId body = _state->bodies.Get(component).body;
         if (!b2Body_IsValid(body) || !b2Body_IsEnabled(body)) {

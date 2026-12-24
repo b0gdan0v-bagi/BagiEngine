@@ -60,6 +60,9 @@ namespace BECore::Fuzz {
     /// The seeds of gltf_layout (FuzzLayoutSeeds.cpp): a tree of pieces, and a file with a camera, the lights and what is skipped
     void AddLayoutSeeds(Vector<FuzzSeedFile>& seeds);
 
+    /// The seeds of state_dump (FuzzDumpSeeds.cpp): dumps that read whole and one of each other stamp
+    void AddStateDumpSeeds(Vector<FuzzSeedFile>& seeds);
+
     /// Writes every generated seed under @p corpusRoot (<corpusRoot>/<folder>/<name>); returns false if a file cannot be written
     bool WriteGeneratedSeeds(const Path& corpusRoot);
 

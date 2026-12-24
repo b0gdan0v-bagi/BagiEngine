@@ -91,6 +91,7 @@ namespace BECore {
             record.shape = shape;
             record.seen = record.inputs;
             record.stale = true;
+            GiveHeldCharacterMotion3D(state, record);
         }
 
         /// Takes what was written to the node and the shape since the last step
@@ -317,6 +318,19 @@ namespace BECore {
             }
             record.jumpSpeed = 0.0f;
         }
+    }
+
+    void GiveHeldCharacterMotion3D(const PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record) {
+        const Optional<CharacterMotion>& held = record.component->GetHeldMotion();
+        if (!held) {
+            return;
+        }
+        ComponentProblems problems;
+        record.character->SetLinearVelocity(ToJolt(CheckLinearVelocity3D(held->velocity, state.built.unitsPerMeter, problems)));
+        // As Jump() takes it, which refuses what is not above 0
+        record.jumpSpeed = held->jumpSpeed > 0.0f ? held->jumpSpeed : 0.0f;
+        record.component->DropHeldMotion();
+        LogPhysicsProblems(*record.component, problems);
     }
 
     void DropPhysicsCharacter3D(PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record) {

@@ -60,7 +60,7 @@ namespace BECore::Tests {
             "scene.save",         "view.scenes",      "view.viewport",    "view.sceneEditor", "view.particleEditor", "view.assetBrowser", "view.configEditor",
             "view.spriteLibrary", "view.fileChanges", "view.shaders",     "view.stringTable", "view.themeEditor",    "view.generate",     "view.app",
             "view.physics",       "view.attach",      "terminal.newChat", "view.todo",        "view.mcpConnect",     "view.activity",     "view.export",
-            "view.console",       "view.profiler",    "view.poolStrings", "view.fieldHelp",
+            "view.console",       "view.profiler",    "view.poolStrings", "view.fieldHelp",   "play.saveState",      "play.loadState",
         };
 
     }  // namespace

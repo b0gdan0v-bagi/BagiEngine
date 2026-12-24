@@ -29,4 +29,7 @@ namespace BECore {
     /// The velocities of the fields of the component of @p record into its body, which is there
     void ApplyPhysicsBodyVelocities(PhysicsWorld2DState& state, PhysicsBodyRecord& record);
 
+    /// The velocities a load left in the component of @p record into its body, which is there and switched on
+    void ApplyHeldPhysicsBodyVelocities(PhysicsWorld2DState& state, PhysicsBodyRecord& record);
+
 }  // namespace BECore

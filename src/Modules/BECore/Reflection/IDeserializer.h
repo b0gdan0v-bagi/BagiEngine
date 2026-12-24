@@ -194,6 +194,19 @@ namespace BECore {
         }
 
         /**
+         * @brief Whether a load with diagnostics on checks the `required` and `range` of a field; on by default
+         *
+         * Off for a reader of values as a live object held them, which is to hear only of what a load leaves out.
+         */
+        void SetAttributeChecks(bool check) {
+            _attributeChecks = check;
+        }
+
+        bool ChecksAttributes() const {
+            return _attributeChecks;
+        }
+
+        /**
          * @brief The findings recorded under Warn, apart from the errors
          *
          * Same entry as an error and the same limits (ReaderLimits::kMaxRecordedErrors, cut texts).
@@ -494,6 +507,7 @@ namespace BECore {
         String _attributeViewText;
         Vector<DeserializeError> _warnings;
         DiagnosticsMode _diagnostics = DiagnosticsMode::Off;
+        bool _attributeChecks = true;
         PoolNameMode _poolNameMode = PoolNameMode::Intern;
         bool _hasRefusedName = false;
         Optional<AssetPurpose> _purposeFilter;

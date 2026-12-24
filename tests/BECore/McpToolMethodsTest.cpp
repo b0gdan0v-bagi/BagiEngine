@@ -1,5 +1,6 @@
 // Every tool of the MCP table is a method the editor registers. A file of its own: two of them come from editor widgets.
 
+#include <Apps/StateDumpControl.h>
 #include <BECore/Audio/AudioControl.h>
 #include <BECore/Audio/AudioManager.h>
 #include <BECore/Control/ControlBuiltins.h>
@@ -92,6 +93,7 @@ namespace BECore::Tests {
         RegisterEditorCommandControl(service, [] { return GetEditorCommands(); }, [] { return Vector<String>(); });
         RegisterPanelRootControl(service);
         RegisterJobsControl(service);
+        RegisterStateDumpControl(service);
         const auto assets = New<AssetInspectorWidget>();
         RegisterAssetFilesControl(service, *assets);
 

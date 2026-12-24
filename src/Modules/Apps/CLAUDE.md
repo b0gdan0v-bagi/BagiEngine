@@ -40,6 +40,12 @@ Writing the adapter of an app (the interface contract is in the header):
 
 A recording is JSON lines of the accepted `reset`, `perform_action` and `set_state` calls; an app opts in with `IsReplayable()` and `WriteReplayStart()`, and is replayable only when all its randomness comes from the seed and its delayed tasks follow game time. The file format, the methods, the mismatch kinds and the adoption steps: `.claude/rules/apps-replay.md`.
 
+## State dumps
+
+`state_dump` and `state_load` (`Apps/StateDumpControl.h`, registered by `AppManager::Initialize()`) write the moment of the running app to a file and load it back over it (`BECore/Dump/CLAUDE.md`). A load is a restart of the run: an app that keeps pointers into a scene drops them at `ScenesWillRestoreEvent` and looks them up again at `ScenesRestoredEvent`.
+
+What an app holds outside its nodes, the UI variables and the windows comes back only through its hook, `IApp::SaveRunState()` / `LoadRunState()` (both false by default; a dump of an app without it lists that state as not saved). `LoadRunState()` runs after `ScenesRestoredEvent`, so node pointers are looked up again by then. The data comes from a file a person may have edited: check it as a client's parameters, read it into locals and apply only what was read whole, since an error the reader finds after the return is only reported. A generator goes through `WriteRng()` / `ReadRng()` (`BECore/Dump/RngState.h`).
+
 ## Seats (`ISeatedGame`)
 
 For a turn-based game with several people and hidden information, which a server runs for clients in rooms (`src/Modules/Rooms/CLAUDE.md`). No scene and no `BE_CLASS`: the server owns the game object, every client is a seat. `Apps/ISeatedGame.h` is the contract.

@@ -4,6 +4,7 @@
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
+#include <LuauHost/LuauData.h>
 #include <LuauHost/LuauLimits.h>
 #include <LuauHost/LuauRef.h>
 #include <cstddef>
@@ -28,6 +29,17 @@ namespace BECore {
         size_t liveBytes = 0;
         /// The bytes of the VM's objects now, small ones that came out of a block it already had included
         size_t heapBytes = 0;
+    };
+
+    /// The losses LuauVm::ReadData names one by one
+    inline constexpr size_t kMaxLuauDataLosses = 8;
+
+    /// What LuauVm::ReadData took of a value
+    struct LuauDataRead {
+        /// Empty when the value itself is left out
+        Optional<LuauData> data;
+        /// `<key path>: <what>` for each part that is left out; past kMaxLuauDataLosses one more row counts the rest
+        Vector<String> losses;
     };
 
     /// Values a call passes on, by their places in the frame of the running thread that is in the binding now
@@ -121,6 +133,22 @@ namespace BECore {
 
         /// Compiles @p source as `LoadClass` would and runs nothing: `chunk:line: message` when it does not compile
         [[nodiscard]] static Optional<String> CheckSyntax(StringView chunkName, StringView source);
+
+        /**
+         * @brief @p value as plain data: booleans, finite numbers, texts, vectors and tables of them by text or whole number keys
+         *
+         * What else it holds (a function, userdata, a coroutine), a table that holds itself and what is over the limits of LuauData.h
+         * is left out and named with its key path, which starts with @p root. A table is read raw: no metamethod runs.
+         */
+        [[nodiscard]] LuauDataRead ReadData(const LuauRef& value, StringView root);
+
+        /// A new value of @p data, which is within the limits of LuauData.h
+        [[nodiscard]] std::expected<LuauRef, String> MakeData(const LuauData& data);
+
+        /// The state of `math.random`, which all scripts of the VM draw from
+        [[nodiscard]] uint64_t GetRandomState() const;
+        /// `math.random` then gives what it gave after GetRandomState() answered @p state
+        void SetRandomState(uint64_t state);
 
         /// Makes the global @p name the object of @p object: how C++ gives a script an object it attached
         [[nodiscard]] std::expected<void, String> SetGlobal(StringView name, ScriptHandle object);
