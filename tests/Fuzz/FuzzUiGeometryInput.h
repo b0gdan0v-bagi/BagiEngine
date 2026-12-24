@@ -18,6 +18,8 @@ namespace BECore::Fuzz::UiGeometryInput {
     inline constexpr size_t kMaxStackChildren = 6;
     inline constexpr size_t kMaxCanvasChildren = 4;
     inline constexpr size_t kMaxGrandChildren = 3;
+    inline constexpr size_t kMaxChartPoints = 12;
+    inline constexpr size_t kMaxChartCells = 12;
 
     /// Reads fields from the bytes of an input
     class Reader {
@@ -148,6 +150,32 @@ namespace BECore::Fuzz::UiGeometryInput {
         Rect destination;
     };
 
+    struct ChartCase {
+        Rect plot;
+        float pixelsPerUnit = 1.0f;
+        float tickSpacing = 0.0f;
+        float fixedMin = 0.0f;
+        float fixedMax = 0.0f;
+        uint8_t fixedBits = 0;  ///< bits: fixedMin, fixedMax
+        uint8_t pointCount = 0;
+        Vec2 points[kMaxChartPoints];
+        float zoomShare = 0.0f;
+        float zoomFactor = 1.0f;
+        float panShare = 0.0f;
+        uint8_t viewBits = 0;  ///< bits: zoom, pan, on y instead of x; then: the data grew to the other range
+
+        // The heat map over the same plot
+        uint8_t gridColumns = 0;
+        uint8_t gridRows = 0;
+        Vec2 areaX;  ///< from, to
+        Vec2 areaY;
+        float cells[kMaxChartCells] = {};  ///< repeated over the grid
+        float valueMin = 0.0f;
+        float valueMax = 0.0f;
+        uint8_t valueBits = 0;  ///< bits: valueMin, valueMax
+        Vec2 phase;
+    };
+
     struct RoundCase {
         BoxCase box;
         NineSliceCase slice;
@@ -155,6 +183,7 @@ namespace BECore::Fuzz::UiGeometryInput {
         SpecCase spec;
         StackCase stack;
         CanvasCase canvas;
+        ChartCase chart;
     };
 
     // =============================================================================
@@ -289,6 +318,35 @@ namespace BECore::Fuzz::UiGeometryInput {
     }
 
     template <typename TStream>
+    void Transfer(TStream& s, ChartCase& chart) {
+        Transfer(s, chart.plot);
+        s.Float(chart.pixelsPerUnit);
+        s.Float(chart.tickSpacing);
+        s.Float(chart.fixedMin);
+        s.Float(chart.fixedMax);
+        s.Byte(chart.fixedBits);
+        s.Byte(chart.pointCount);
+        for (Vec2& point : chart.points) {
+            Transfer(s, point);
+        }
+        s.Float(chart.zoomShare);
+        s.Float(chart.zoomFactor);
+        s.Float(chart.panShare);
+        s.Byte(chart.viewBits);
+        s.Byte(chart.gridColumns);
+        s.Byte(chart.gridRows);
+        Transfer(s, chart.areaX);
+        Transfer(s, chart.areaY);
+        for (float& cell : chart.cells) {
+            s.Float(cell);
+        }
+        s.Float(chart.valueMin);
+        s.Float(chart.valueMax);
+        s.Byte(chart.valueBits);
+        Transfer(s, chart.phase);
+    }
+
+    template <typename TStream>
     void Transfer(TStream& s, RoundCase& round) {
         Transfer(s, round.box);
         Transfer(s, round.slice);
@@ -296,6 +354,7 @@ namespace BECore::Fuzz::UiGeometryInput {
         Transfer(s, round.spec);
         Transfer(s, round.stack);
         Transfer(s, round.canvas);
+        Transfer(s, round.chart);
     }
 
     /// The `index`-th value of an enum, modulo their count: every byte is a valid value

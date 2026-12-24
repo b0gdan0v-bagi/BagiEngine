@@ -505,12 +505,16 @@ namespace BECore {
         if (element == _hovered.Get() && (!element || element->hovered)) {
             return;  // an element a list gave another item lost its flag and takes it again
         }
-        if (_hovered) {
-            _hovered->hovered = false;
+        const IntrusivePtr<UIElement> left = _hovered;
+        if (left) {
+            left->hovered = false;
         }
         _hovered = element ? IntrusivePtr<UIElement>(element) : IntrusivePtr<UIElement>{};
         if (element) {
             element->hovered = true;
+        }
+        if (left && left.Get() != element) {
+            left->OnPointerOut();
         }
     }
 
@@ -518,10 +522,7 @@ namespace BECore {
         if (_popup) {
             CloseAllPopups();  // a canvas that cannot take input keeps no open list; one that has seen none (SyncPopups) has nothing to close, so no walk of the tree
         }
-        if (_hovered) {
-            _hovered->hovered = false;
-            _hovered.Reset();
-        }
+        SetHovered(nullptr);
         _tooltip.Reset();
         _pointerOver.Reset();
         if (_pressed) {
@@ -737,6 +738,10 @@ namespace BECore {
         const bool gameDrag = event.state != 0 && !_input.HoldsAnyButton();
         const bool locked = IsInputLockedByTransition() || (hit && hit->inputLocked);  // consumed below like any hit, but it gets no hover and no tooltip
         SetHovered(gameDrag || locked ? nullptr : hit);
+        if (const IntrusivePtr<UIElement> over = _hovered) {
+            const auto [x, y] = _layout.OutputToCanvas(event.x, event.y);
+            over->OnPointerOver(x, y);
+        }
         UpdateTooltip(gameDrag || locked ? nullptr : hit, IsTouch(event));
         DropRecycledPress();  // the drag above may have scrolled a list
         if (_pressed && !_pressed->inputLocked && !IsInputLockedByTransition() && (event.state & SDL_BUTTON_LMASK) != 0) {
@@ -768,8 +773,13 @@ namespace BECore {
         }
         UIElement* hit = HitTestOutput(event.mouse_x, event.mouse_y);
         if (hit && !hit->inputLocked && !IsInputLockedByTransition()) {
-            if (const UIScrollView* moved = _scroll.Wheel(_layout, *hit, event.x, event.y)) {
-                ForgetPointerForScroll(*moved);
+            // What is under the pointer is innermost: it is asked before the views around it
+            const IntrusivePtr<UIElement> target(hit);
+            const auto [x, y] = _layout.OutputToCanvas(event.mouse_x, event.mouse_y);
+            if (!target->OnWheel(x, y, event.x, event.y)) {
+                if (const UIScrollView* moved = _scroll.Wheel(_layout, *target, event.x, event.y)) {
+                    ForgetPointerForScroll(*moved);
+                }
             }
         }
         return _modal || hit != nullptr;

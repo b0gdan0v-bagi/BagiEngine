@@ -32,6 +32,7 @@ namespace BECore {
      * | any element with `data-widget="tree"` | `UITreeView` (`ui-tree-view.md`, "In HTML"); its one plain element child is the row template |
      * | a header cell of a table | also a `UITableColumnComponent` (`data-sort-key`, `data-resizable="false"`) |
      * | the row template of a table with `data-action` | also a `UIInputClicker` (`data-value`; `$index` picks the row) |
+     * | any element with `data-widget="chart"` | `UIElement` with a `UIChartComponent` (`ui-charts.md`); a `<div data-series>` child is a series, its `background` the colour |
      * | any element with `data-widget="windows"` | `UIWindowLayer` (`ui-windows.md`), stretched unless placed: each child is a window, by its `id`; `-be-dim-color`, `data-dim-time`, `data-preview` |
      * | `data-open`, `data-close` on a `button` or a plain element | a `UIWindowButtonComponent` |
      * | `data-badge` on any element | a `UIBadgeComponent` (`data-badge-kind="dot\|count"`, `-be-badge-color`) |
@@ -48,6 +49,7 @@ namespace BECore {
      * because the switch cannot see the caption); the states of the widgets are derived, so a state rule on them is reported. `:hover`, `:active`, `:disabled` and `:checked` on a button, a header
      * cell of a table, a row template of a table with an action or of a tree set its four fills (`hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`); an `input` takes the first three.
      * `caret-color`, `-be-placeholder-color`, `-be-selection-color` and `-be-focus-color` are the colors of its component.
+     * `-be-axis-color`, `-be-grid-color`, `-be-low-color` and `-be-high-color` are those of a chart, and its `color` the `textColor`.
      *
      * The box (`UIBoxStyle`): `border-radius` and its longhands, `border` / `border-width` / `border-color` / `border-style` (a border is drawn inside the rect and is not layout), `linear-gradient()`
      * of two colors in `background` or `background-image` (a `url()` beside it is the sprite drawn over it), `box-shadow` of one layer (the shadow) or two (the first is the glow, the second the

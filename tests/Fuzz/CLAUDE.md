@@ -27,7 +27,7 @@ Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void
 | `UiTables` | the loaders of `UIStrings` and `UIThemes` |
 | `PanelAsset` | the reader and validator of a panel file |
 | `ClipFile` | the clip readers and `CheckClip` |
-| `UiGeometry` | the numbers of a content file in the UI layout and meshes |
+| `UiGeometry` | the numbers of a content file in the UI layout and meshes, and those of a chart |
 | `AudioWav` | `DecodeWav` |
 | `AudioFlac` | `DecodeFlac`, its stream, `EncodeWav` |
 | `Glb` | `ImportGlb` and the sampling of its clips |

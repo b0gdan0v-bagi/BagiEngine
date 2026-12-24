@@ -131,6 +131,8 @@ bagi.vars.set("volume", 7.5)               -- a text, a number or a boolean; nil
 
 A read finds the name and never interns it. An empty name or another value type is `bad_arguments`; a text no text field could hold, a new name a content file could not load, and new names past the binding's budget are `limit_exceeded`, nothing written.
 
+`bagi.charts` (`add`, `limit`, `clear`, `grid`, `cell`) feeds the series and grids a chart draws (`UIChartData`, `.claude/rules/ui-charts.md`), with the refusals of `bagi.vars` and its budget of new names.
+
 The global `input` is what is held of the action map (`BECore/Input/CLAUDE.md`, "Input actions"), for polling; a press is the event `ActionEvent` ("Events"):
 
 ```lua

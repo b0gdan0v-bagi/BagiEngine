@@ -32,6 +32,7 @@ namespace BECore {
             {"component state outside reflected fields",
              "a component keeps only what it saves beside its reflected fields, so particles start over, and nodes it makes after it is attached are made a second "
              "time unless it takes them back"},
+            {"chart data", "a load empties the series and grids of `bagi.charts`, and what feeds them fills them again"},
             {"held input", "by design: a load releases what is held"},
             {"canvas elements made by code", "a dump holds them only as the component's fields do"},
         };

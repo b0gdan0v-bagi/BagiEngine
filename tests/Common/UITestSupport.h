@@ -10,6 +10,7 @@
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UIInputClicker.h>
 #include <BECore/UI/UIStrings.h>
@@ -137,7 +138,7 @@ namespace BECore::Tests {
      *
      * The output is kSceneOutputWidth x kSceneOutputHeight until a case sets `_renderer->width` / `height`. LoadScene() picks the canvas of the first node of `Main` as `_canvas`
      * (UseCanvas() picks another), and El() / Get() / ComponentOf() look in it. They never end the process: a missing name or type is a fatal failure of the case and the answer
-     * is a blank stand-in kept until TearDown, so a case that reads further through it is `ASSERT_NO_FATAL_FAILURE`; FindElement() gives the pointer. The UI variables, the
+     * is a blank stand-in kept until TearDown, so a case that reads further through it is `ASSERT_NO_FATAL_FAILURE`; FindElement() gives the pointer. The UI variables, the chart data, the
      * strings, the themes and the font atlases are cleared around every case: they are global.
      */
     class UISceneFixture : public ::testing::Test {
@@ -151,6 +152,7 @@ namespace BECore::Tests {
 
         void SetUp() override {
             CoreManager::GetUIVars().Clear();
+            CoreManager::GetUIChartData().Clear();
             CoreManager::GetFontAtlasLibrary().Clear();
             _renderer = New<RecordingRenderer>();
             _renderer->width = kSceneOutputWidth;
@@ -164,6 +166,7 @@ namespace BECore::Tests {
             _standIns.clear();
             _standInComponents.clear();
             CoreManager::GetUIVars().Clear();
+            CoreManager::GetUIChartData().Clear();
             CoreManager::GetUIStrings().Clear();
             CoreManager::GetUIThemes().Clear();
             CoreManager::GetRendererManager().SetRenderer({});

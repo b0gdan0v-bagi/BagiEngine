@@ -293,6 +293,59 @@ An app keeps this check in a test, so that a change that breaks a size fails `ct
 
 The editor can show the same thing as a picture. Its viewport has a size picker with phone shapes and an `Overlays` menu that draws the touch targets and the validator's findings on the screen (`src/Modules/BECore/UI/CLAUDE.md`, "Editor preview"). It reads the same element tree as the validator.
 
+## A chart
+
+A screen can draw numbers as they grow: lines or points, with axes, ticks and a legend. The chart is a component, `UIChartComponent`, on a plain element. In a `.ui.html` file it is a `<div data-widget="chart">` with a `<div data-series="foxes">` inside for each series, whose `background` is the colour of the line. A chart can also go into the canvas itself. These are the entries an agent adds with the editor's tools: a panel with two series, and a panel with a heat map.
+
+<!-- source: tools/control/guide/chart.json -->
+```json
+{"type": "UIElement", "name": "Population", "anchor": "Left", "x": "30", "width": "760", "height": "480", "color": "24,28,36,255", "components": [
+  {"type": "UIChartComponent", "yMin": 0, "xTitle": "Days", "yTitle": "Animals", "zoom": "X", "series": [
+    {"data": "rabbits", "label": "Rabbits", "color": "230,205,140,255"},
+    {"data": "foxes", "label": "Foxes", "color": "240,120,60,255", "mode": "Line", "width": 3}]}]},
+{"type": "UIElement", "name": "Visits", "anchor": "Right", "x": "-30", "width": "440", "height": "480", "color": "24,28,36,255", "components": [
+  {"type": "UIChartComponent", "xTitle": "Rabbits", "yTitle": "Foxes", "heatmap": "visits", "valueMin": 0}]}
+```
+
+In a `.ui.xml` file the same fields are attributes and items: `<component type="UIChartComponent" yMin="0"><series><item data="foxes"/></series></component>`.
+
+The chart holds no numbers. `data` is the name of a series, and whoever has the numbers adds points to that name. A script does it like this:
+
+<!-- source: tools/control/guide/chart.luau -->
+```lua
+    self.day += days
+    bagi.charts.add("rabbits", self.day, self.rabbits)
+    bagi.charts.add("foxes", self.day, self.foxes)
+    self:countVisit()
+end
+```
+
+C++ code calls `CoreManager::GetUIChartData().Add("foxes"_intern, day, count)`. The chart draws the new point at the next frame. `bagi.charts.limit` keeps only the newest points, so the window moves on instead of growing for ever. An axis follows the data, except for an end you write: here the y axis starts at 0 (`yMin`). The points are not saved, and Stop drops them.
+
+### Reading a value, zoom and pan
+
+Point at the plot, or hold a finger on it. The chart marks the nearest point of each series and shows the values in a small box. `readout="false"` turns this off, and then presses go through the chart to what is below.
+
+`zoom` is off unless you write it, so that a chart does not take the wheel of a page that scrolls. With `zoom="X"`, as on the first panel, the wheel zooms the x axis about the pointer and a drag moves along it. `Y` and `Both` work the same way. A moved axis stays where you left it while the data grow. Zoom all the way out, or press the cross in the plot, and it follows the data again. A touch screen can drag, but it cannot zoom with two fingers.
+
+### A heat map
+
+A heat map is a grid of values drawn as colours, on the same axes as the series. The second panel counts how often the model had each number of rabbits together with each number of foxes. The chart names the grid in `heatmap`. The script makes the grid once, with its columns, its rows and the part of the axes it covers:
+
+<!-- source: tools/control/guide/chart.luau -->
+```lua
+    bagi.charts.grid("visits", COLUMNS, ROWS, 0, COLUMNS * RABBITS_PER_COLUMN, 0, ROWS * FOXES_PER_ROW)
+```
+
+Then it sets one cell at a time. Columns and rows count from 1, and row 1 is at the bottom:
+
+<!-- source: tools/control/guide/chart.luau -->
+```lua
+    bagi.charts.cell("visits", column, row, self.visits[index])
+```
+
+A cell that was never set is not drawn. The bar beside the plot says which value each colour stands for. The colours go from `lowColor` to `highColor`, for values from the smallest cell to the largest, unless you write `valueMin` or `valueMax`.
+
 ## When you make a mistake
 
 The screen file is checked like the scene was. In `settings.css`, in the rule of `#Ok`, add `justify-content: center;` (it is a CSS word the subset does not have) and run. The log has:

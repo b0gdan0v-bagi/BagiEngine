@@ -432,6 +432,33 @@ Write it with `script_write(path="assets/scripts/settings.luau", text=...)`, add
 
 <!-- include: tools/control/guide/settings-screen.luau -->
 
+## A live chart: the element
+<!-- keywords: chart, graph, plot, line chart, heat map, zoom, pan, value under the pointer -->
+
+Two panels on the canvas of the node `Screen`: one draws two series of numbers as they grow, the other a heat map, a grid of values drawn as colours. Add each entry of the list with `scene_list_insert(node="Screen", component="UICanvasComponent", path="elements", value=...)`. Where that tool takes no `value`, add the entries to `elements` of the canvas in the snapshot of `scene_snapshot(node="Screen")` and give it to `scene_put`. `UIChartComponent` draws over the element's own box; `data` of an item of `series` is the name the script of the next recipe adds points to. An axis follows the data unless its end is written (`xMin`, `xMax`, `yMin`, `yMax`); `mode` of a series is `Line`, `Points` or `Both`.
+
+- The value under the pointer (a finger held on the chart) is shown unless `readout` is false.
+- `zoom` (`X`, `Y`, `Both`; without it none) lets the wheel zoom about the pointer and a drag pan along those axes. A zoom all the way out, or the cross in the plot, gives the axes back to the data.
+- `heatmap` names a grid, drawn under the series on the same axes. `lowColor`, `highColor` are the ends of its colours, `valueMin`, `valueMax` the values they stand for; an end that is not written follows the cells.
+
+<!-- include: tools/control/guide/chart.json -->
+
+## A live chart: the script
+<!-- keywords: chart script, graph script, plot live data, add a point, fill a heat map -->
+
+Write it with `script_write(path="assets/scripts/chart.luau", text=...)`, add a `ScriptComponent` to the node `Screen` and set its `script` to that path. Then `play()`, `step()` and `ui_tree()`: an element has `chart` with its series, the ranges of the axes and the size and the value range of its heat map.
+
+<!-- include: tools/control/guide/chart.luau -->
+
+## A live chart: the data calls
+<!-- keywords: bagi.charts, rolling window, clear a chart, grid of cells, chart errors -->
+
+- `bagi.charts.add(name, x, y)` appends a point to the series `name`, which is made by its first point. The chart shows it at the next frame; a script keeps no handle of the chart, and several charts may show one series.
+- `bagi.charts.limit(name, n)` keeps the newest `n` points, so the window rolls on.
+- `bagi.charts.grid(name, columns, rows, x0, x1, y0, y1)` makes a grid that covers that part of the axes (without the four ends a unit per cell from 0); `bagi.charts.cell(name, column, row, value)` sets a cell, `column` and `row` from 1 with row 1 at the bottom. A cell never set is not drawn.
+- `bagi.charts.clear(name)` drops the points of a series and unsets the cells of a grid of that name, `bagi.charts.clear()` drops all series with their limits and all grids. Stop drops them too.
+- A value that is not a finite number is `bad_arguments`. A series or a grid too many, a window or a grid too large or a number too large to plot is `limit_exceeded`; a full series drops its oldest point with no error. A cell of a grid nobody made is `not_found`, a column or row outside it `out_of_range`.
+
 ## A worked mechanic
 <!-- keywords: worked example, mechanic, write a luau script, clicker, score -->
 

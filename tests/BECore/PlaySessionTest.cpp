@@ -16,6 +16,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
+#include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIVars.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -348,7 +349,7 @@ namespace BECore::Tests {
         EngineEnvironment::UseSceneManager({});
     }
 
-    TEST_F(PlaySessionTest, StopEndsTheTweensTheSoundsTheUIVariablesAndThePause) {
+    TEST_F(PlaySessionTest, StopEndsTheTweensTheSoundsTheUIDataAndThePause) {
         const IntrusivePtr<FakeAudioBackend> backend = New<FakeAudioBackend>();
         CoreManager::GetAudio().SetBackend(backend);
         _session.BeginEditing();
@@ -356,6 +357,7 @@ namespace BECore::Tests {
         int32_t callbacks = 0;
         CoreManager::GetTweens().Delay(kTweenSeconds, [&] { ++callbacks; }, [&] { ++callbacks; });
         CoreManager::GetUIVars().Set("score"_intern, "7");
+        CoreManager::GetUIChartData().Add("score"_intern, 0.0, 7.0);
         const IntrusivePtr<AudioClip> clip = MakeTestClip();
         const AudioHandle sound = CoreManager::GetAudio().Play(*clip, AudioBus::Sfx);
         ASSERT_TRUE(CoreManager::GetAudio().IsPlaying(sound));
@@ -368,6 +370,7 @@ namespace BECore::Tests {
         EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 0u);
         EXPECT_EQ(callbacks, 0);
         EXPECT_FALSE(CoreManager::GetUIVars().Has("score"_intern));
+        EXPECT_FALSE(CoreManager::GetUIChartData().Has("score"_intern));
         EXPECT_FALSE(CoreManager::GetAudio().IsPlaying(sound));
         EXPECT_FALSE(CoreManager::GetPause().IsPaused());
     }

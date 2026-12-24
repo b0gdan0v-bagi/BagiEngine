@@ -27,6 +27,18 @@ namespace BECore {
 
     void UIComponent::OnClick(UIElement& /*owner*/) {}
 
+    void UIComponent::OnPointerOver(UIElement& /*owner*/, float /*x*/, float /*y*/) {}
+
+    void UIComponent::OnPointerOut(UIElement& /*owner*/) {}
+
+    bool UIComponent::OnWheel(UIElement& /*owner*/, float /*x*/, float /*y*/, float /*dx*/, float /*dy*/) {
+        return false;
+    }
+
+    bool UIComponent::TakesPointer() const {
+        return false;
+    }
+
     void UIComponent::OnRecycled(UIElement& /*owner*/) {}
 
     void UIComponent::BindItemTokens(const UIComponent& /*from*/, const UIListItemScope& /*scope*/) {}

@@ -42,7 +42,8 @@ namespace BECore {
      * through `UIElement::OnPress` / `OnDrag` (a slider acts on them); the click on the release is still `OnClick`.
      *
      * **Scrolling.** The press, the motion and the wheel go through a UIScrollGesture to the scroll views under the pointer: a press that becomes a drag of a view is taken from its element (no
-     * click). The draw moves the views by the game time of the frame and asks the loop for the next one while one moves.
+     * click). The hit element is asked about a wheel turn before the views (`UIElement::OnWheel`). The draw moves the views by the game time of the frame and asks the loop for the next one while one
+     * moves.
      *
      * **Popups** (`UIElement::HasPopupChildren`, a dropdown's list). The children of an open popup are drawn after the whole tree and hit-tested before it. A click that ends inside an
      * open popup goes to `UIElement::OnPopupChoice` of the popup instead of the child's `OnClick`. The canvas invalidates its layout when the set of open popups changed (the layout

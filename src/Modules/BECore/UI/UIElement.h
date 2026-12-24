@@ -46,7 +46,8 @@ namespace BECore {
      * **Components.** What an element shows and does can also be a list of UIComponent (`<components><component type="..."/></components>`), one of each type: the element is
      * the set of its components, not a class of its own. `DrawSelf` draws the box, `DrawComponents` the components in list order (the canvas calls it right after `DrawSelf`), then the
      * children follow. `OnClick`, `OnPress`, `OnDrag` and `CheckContent` of this class forward to the components (a subclass that overrides them keeps its own and does not),
-     * and a component that takes clicks makes the element `IsInteractive()`: use that, not the field `interactive`, to ask whether it takes the pointer.
+     * the pointer hooks `OnPointerOver` / `OnPointerOut` reach the components of every element, and a component that takes clicks makes the element `IsInteractive()`: use that, not the field
+     * `interactive`, to ask whether it takes clicks.
      *
      * **State.** `hovered` and `pressed` are set by the canvas, `selected` and `groupDisabled` by whoever owns a choice; `GetVisualState()` is what they add up to and `UIStateLook` (the pure
      * rules) turns it into a look. The element's own box takes that look (the fills `hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`, or the derived shifts) only when a
@@ -202,6 +203,15 @@ namespace BECore {
         /// release. Not called for a hover, after the release, or for a press the canvas did not take. @p x and @p y as for `OnPress`
         virtual void OnDrag(float x, float y);
 
+        /// The pointer is over this element (the canvas holds it as hovered), @p x and @p y in canvas units: forwarded to the components at every motion
+        void OnPointerOver(float x, float y);
+
+        /// The hover of this element ended: forwarded to the components
+        void OnPointerOut();
+
+        /// The wheel turned over this element: the components are asked in list order until one uses the turn (`UIComponent::OnWheel`)
+        [[nodiscard]] bool OnWheel(float x, float y, float dx, float dy);
+
         /// **Popup protocol.** An element whose children are a popup (a dropdown's list) says so with `HasPopupChildren()`: the canvas takes those children out of the flow. Closed, their
         /// rects are empty (not drawn, not hit, not validated, not in `ui_tree` as visible). Open, `LayoutPopup` places them against the content bounds of the canvas, they are drawn
         /// after the whole tree, hit-tested before it, and a left press anywhere else closes the popup (`ClosePopup`) and is consumed.
@@ -338,8 +348,11 @@ namespace BECore {
         /// It takes clicks: the field `interactive` (a control) or a component that takes them. The hit test, the validator's touch rule, the preview's touch marks and the canvas press read this
         [[nodiscard]] bool IsInteractive() const;
 
+        /// Some component reads the pointer over it (`UIComponent::TakesPointer`)
+        [[nodiscard]] bool TakesPointer() const;
+
         [[nodiscard]] bool IsHitTestable() const {
-            return blocksInput || IsInteractive();
+            return blocksInput || IsInteractive() || TakesPointer();
         }
 
         /// Called by the validator once the element has its rect. @p scale is output pixels per UI unit, for content that is measured in pixels (a text). The base is the combination of

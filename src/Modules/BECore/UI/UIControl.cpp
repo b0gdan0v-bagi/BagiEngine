@@ -16,6 +16,8 @@
 #include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UICanvasWalk.h>
+#include <BECore/UI/UIChartComponent.h>
+#include <BECore/UI/UIChartData.h>
 #include <BECore/UI/UIChoice.h>
 #include <BECore/UI/UIControlAnswers.h>
 #include <BECore/UI/UICounterComponent.h>
@@ -186,6 +188,69 @@ namespace BECore {
                 answer.target = TextView(UIChoice::GetBoundValue(counter->bind));
                 out.counter = std::move(answer);
             }
+        }
+
+        /// What a chart says, read from the store now: no draw has to follow a new point
+        UIChartAnswer BuildChart(UIChartComponent& chart) {
+            UIChartAnswer answer;
+            const UIChartData& data = CoreManager::GetUIChartData();
+            const size_t count = std::min(chart.series.size(), UIChartComponent::kMaxShownSeries);
+            answer.series.reserve(count);
+            for (size_t i = 0; i < count; ++i) {
+                UIChartSeriesAnswer series;
+                series.data = chart.series[i].data;
+                series.label = ArenaText(chart.GetSeriesName(i));
+                const UIChartPoints points = data.Read(series.data);
+                series.count = static_cast<uint32_t>(points.size());
+                if (!points.empty()) {
+                    const UIChartPoint& newest = points[points.size() - 1];
+                    UIChartPointAnswer last;
+                    last.x = newest.x;
+                    last.y = newest.y;
+                    series.last = last;
+                }
+                answer.series.push_back(std::move(series));
+            }
+            const UIChartComponent::Ranges ranges = chart.ResolveRanges();
+            answer.x.min = ranges.x.min;
+            answer.x.max = ranges.x.max;
+            answer.y.min = ranges.y.min;
+            answer.y.max = ranges.y.max;
+            answer.moved = chart.IsViewMoved();
+            if (!chart.heatmap.Empty()) {
+                UIChartHeatmapAnswer heatmap;
+                heatmap.data = chart.heatmap;
+                const UIChartGrid grid = data.ReadGrid(chart.heatmap);
+                heatmap.columns = grid.columns;
+                heatmap.rows = grid.rows;
+                if (const Optional<UIChartMath::Range> scale = chart.ResolveScale()) {
+                    heatmap.min = scale->min;
+                    heatmap.max = scale->max;
+                }
+                answer.heatmap = heatmap;
+            }
+            UIChartPointerAnswer pointer;
+            const Optional<UIChartPoint> under = chart.ReadPointer(
+                [&pointer](UIChartHeatmap::Index at, float value) {
+                    UIChartCellAnswer cell;
+                    cell.column = at.column;
+                    cell.row = at.row;
+                    cell.value = value;
+                    pointer.cell = cell;
+                },
+                [&pointer, &chart](size_t index, const UIChartPoint& found) {
+                    UIChartReadAnswer point;
+                    point.data = chart.series[index].data;
+                    point.x = found.x;
+                    point.y = found.y;
+                    pointer.points.push_back(point);
+                });
+            if (under) {
+                pointer.x = under->x;
+                pointer.y = under->y;
+                answer.pointer = std::move(pointer);
+            }
+            return answer;
         }
 
         /// The place of byte @p offset of @p text, counted in code points
@@ -377,6 +442,9 @@ namespace BECore {
                 answer.close = button->close;
                 answer.open = button->open;
                 out.window = answer;
+            }
+            if (auto* chart = element.GetComponent<UIChartComponent>()) {
+                out.chart = BuildChart(*chart);
             }
             if (auto* pages = element.AsPages()) {
                 out.bind = pages->bind;

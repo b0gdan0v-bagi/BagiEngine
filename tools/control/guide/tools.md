@@ -621,6 +621,9 @@ The in-app UI of the active scene: `{scene, canvases, windows}` with the element
 - An element has `rect`, `outputRect`, `text`, `action` and `disabled`; the layout `issues` come in the answer.
 - A table has `table.columns` (`name`, `width`, `resizable`, `sortKey`, `sort`: `asc` or `desc`); its header cells and row cells say their `column`, its rows their `index`, which `ui_click` takes. `drag_at` from just inside the right edge of a header cell resizes its column.
 
+- A chart has `chart`: per series `data`, `label` (the legend's name), `count` and `last` (`x`, `y`), and the ranges `x` and `y` (`min`, `max`) of its axes, read from the data when asked, so a `step()` that only adds points shows at once. `moved` says a zoom or a drag holds a range; `heatmap` has `data`, `columns`, `rows`, `min`, `max`.
+- Over the plot `pointer` is what the readout shows: `x`, `y` in data units, `points` (`data`, `x`, `y`) and `cell` (`column`, `row` from 0, `value`; a script counts from 1). `click_at` shows it at a point, `wheel_at` zooms and `drag_at` pans; `step()`, then `ui_tree()`.
+
 - A tree view has `treeView` (`multiSelect`, `renaming`) beside its `list`; each shown row says its `node`, `depth`, `selected` and, with children, `expanded`.
 
 ## ui_click

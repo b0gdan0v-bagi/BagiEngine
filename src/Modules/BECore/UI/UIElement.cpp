@@ -126,6 +126,10 @@ namespace BECore {
         return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->MakesInteractive(); });
     }
 
+    bool UIElement::TakesPointer() const {
+        return std::any_of(components.begin(), components.end(), [](const auto& component) { return component->TakesPointer(); });
+    }
+
     bool UIElement::ClaimsDrag(bool horizontal) const {
         return std::any_of(components.begin(), components.end(), [this, horizontal](const auto& component) { return component->ClaimsDrag(*this, horizontal); });
     }
@@ -297,6 +301,30 @@ namespace BECore {
             const IntrusivePtr<UIComponent> component = components[i];
             component->OnDrag(*this, x, y);
         }
+    }
+
+    void UIElement::OnPointerOver(float x, float y) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            component->OnPointerOver(*this, x, y);
+        }
+    }
+
+    void UIElement::OnPointerOut() {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            component->OnPointerOut(*this);
+        }
+    }
+
+    bool UIElement::OnWheel(float x, float y, float dx, float dy) {
+        for (size_t i = 0; i < components.size(); ++i) {
+            const IntrusivePtr<UIComponent> component = components[i];
+            if (component->OnWheel(*this, x, y, dx, dy)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void UIElement::DrawBox(IRenderer& renderer, const UIBoxStyle& boxStyle, const Color& fill, const Color& gradientEnd) {

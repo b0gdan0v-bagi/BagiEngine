@@ -404,6 +404,12 @@ def ui_tree() -> dict[str, Any]:
     A table (type UITable) has table: {columns: [{name, width, resizable, sortKey?, sort?: asc|desc}]}; its children are the header row and a list of
     the rows. A header cell and a row cell have column (the column's name). ui_click with index presses inside that row, without it a header cell;
     drag_at from just inside the right edge of a header cell resizes its column.
+    A chart (an element with a UIChartComponent) has chart: {series: [{data, label, count, last?: {x, y}}], x: {min, max}, y: {min, max}, moved, heatmap?,
+    pointer?}: the points of each series, its newest one and the ranges of the axes, as the data is at the call; moved is true while the ranges are what a
+    zoom or a drag left. heatmap: {data, columns, rows, min?, max?}: the grid drawn (0 columns while there is none) and the values of the ends of its
+    colours. pointer, while the pointer is over the plot: {x, y, points: [{data, x, y}], cell?: {column, row, value}}: what the readout shows, in data
+    units; column and row count from 0 (a script counts from 1). click_at shows it at a point, wheel_at zooms and drag_at pans a chart with zoom;
+    step, then ask.
     Tab pages (type UIPages) have bind and selectedValue; the pages are its children, visible says which one shows. An element with a badge has badge:
     {bind, count, kind}. One with a rolling counter has counter: {bind, rolling, target}, and its text is the number shown now.
     windows at the top is the window stack of the app: {stack: [ids, the top last], queue: [{window, value}]}, as it is now. A layer of windows

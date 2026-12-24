@@ -24,7 +24,7 @@ namespace BECore {
      * raises.
      *
      * The table `bagi.vars` is over `CoreManager::GetUIVars()`, `bagi.audio` over `CoreManager::GetAudio()` and `bagi.theme` over
-     * `CoreManager::GetUIThemes()`.
+     * `CoreManager::GetUIThemes()`, `bagi.charts` over `CoreManager::GetUIChartData()`.
      *
      * The table `bagi.turn` makes quaternions from degrees and reaches nothing of the engine.
      */
@@ -136,6 +136,18 @@ namespace BECore {
         int TurnAbout(lua_State* state);
         /// `bagi.turn.mul(a, b)`
         int TurnMul(lua_State* state);
+        /// `bagi.charts.add(name, x, y)`
+        int ChartsAdd(lua_State* state);
+        /// `bagi.charts.limit(name, n)`
+        int ChartsLimit(lua_State* state);
+        /// `bagi.charts.clear(name)`
+        int ChartsClear(lua_State* state);
+        /// `bagi.charts.grid(name, columns, rows, x0, x1, y0, y1)`
+        int ChartsGrid(lua_State* state);
+        /// `bagi.charts.cell(name, column, row, value)`
+        int ChartsCell(lua_State* state);
+        /// The pooled @p name, interned under the budget when the pool has none; empty when it is too long or the budget is spent
+        Optional<PoolString> InternUnderBudget(StringView name);
         /// The metatable, the members and the weak cache of the node values
         void InstallNodes(lua_State* state);
         /// `self:node(path)`
@@ -184,8 +196,8 @@ namespace BECore {
         Vector<uint32_t> _generations;
         int _objects = 0;
         int _metatable = 0;
-        /// The names `bagi.vars.set` may still add to the pool, which never frees
-        InternBudget _varNames{ScriptHost::kMaxInternedBytes};
+        /// What `bagi.vars` and `bagi.charts` may still add to the pool, which never frees
+        InternBudget _newNames{ScriptHost::kMaxInternedBytes};
         int _nodeMetatable = 0;
         int _nodeMembers = 0;
         /// Node values by the number of their node, held weakly

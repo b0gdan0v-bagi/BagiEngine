@@ -2,6 +2,7 @@
 
 #include <BECore/Config/StringXmlWriter.h>
 #include <BECore/UI/UIBadgeComponent.h>
+#include <BECore/UI/UIChartComponent.h>
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIHtmlParser.h>
@@ -87,6 +88,34 @@ namespace BECore {
         };
         constexpr FilterName kFilterNames[] = {{"digits", UITextFilter::Digits}, {"latin", UITextFilter::Latin}, {"latin-digits", UITextFilter::LatinDigits}};
 
+        // The fields of the `UIChartComponent` of a chart, in the order they are written, and the `data-*` attributes of the element that give them
+        constexpr StringView kChartKeys[] = {"xMin",   "xMax",      "yMin",    "yMax", "grid",    "axisColor", "gridColor", "xTitle",   "yTitle",
+                                             "legend", "textColor", "readout", "zoom", "heatmap", "lowColor",  "highColor", "valueMin", "valueMax"};
+        struct ChartAttribute {
+            const char* attribute;
+            const char* field;
+        };
+        constexpr ChartAttribute kChartNumbers[] = {{"data-x-min", "xMin"}, {"data-x-max", "xMax"},         {"data-y-min", "yMin"},
+                                                    {"data-y-max", "yMax"}, {"data-value-min", "valueMin"}, {"data-value-max", "valueMax"}};
+        constexpr ChartAttribute kChartSwitches[] = {{"data-grid", "grid"}, {"data-legend", "legend"}, {"data-readout", "readout"}};
+        constexpr ChartAttribute kChartTexts[] = {{"data-x-title", "xTitle"}, {"data-y-title", "yTitle"}, {"data-heatmap", "heatmap"}};
+        constexpr const char* kChartZoomAttribute = "data-zoom";
+        // The children of a chart are its series: what they are made from, and the key among the attributes of the chart's node under which the colour of each is (so a variant
+        // or a state that changes it is reported as any other change)
+        constexpr const char* kSeriesAttribute = "data-series";
+        constexpr const char* kSeriesOnlyAttributes[] = {kSeriesAttribute, "data-label", "data-mode", "data-width"};
+        constexpr StringView kSeriesColorKey = "series background ";
+        struct ZoomName {
+            StringView name;
+            UIChartZoom zoom;
+        };
+        constexpr ZoomName kZoomNames[] = {{"none", UIChartZoom::None}, {"x", UIChartZoom::X}, {"y", UIChartZoom::Y}, {"both", UIChartZoom::Both}};
+        struct ModeName {
+            StringView name;
+            UIChartMode mode;
+        };
+        constexpr ModeName kModeNames[] = {{"line", UIChartMode::Line}, {"points", UIChartMode::Points}, {"both", UIChartMode::Both}};
+
         template <size_t N>
         bool IsKeyOf(const StringView (&keys)[N], StringView key) {
             return std::find(std::begin(keys), std::end(keys), key) != std::end(keys);
@@ -103,7 +132,7 @@ namespace BECore {
         }
 
         // The kinds of element the compile writes
-        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Table, Tree, Windows, Toggle, Slider, Progress, Input)
+        CORE_ENUM(WebKind, uint8_t, Group, Panel, Scroll, Label, Button, Image, Segmented, Pages, List, Table, Tree, Windows, Toggle, Slider, Progress, Input, Chart)
 
         // The part of a `data-widget="table"` an element is, by its place: the two children of the table and their children
         CORE_ENUM(TableRole, uint8_t, None, Header, Row, HeaderCell, RowCell)
@@ -135,6 +164,7 @@ namespace BECore {
                 case WebKind::Toggle:  // by `WriteToggle`
                 case WebKind::Slider:  // by `WriteSlider`
                 case WebKind::Input:   // by `WriteInput`
+                case WebKind::Chart:   // by `WriteChart`
                     break;
             }
             return "UIElement";
@@ -150,9 +180,9 @@ namespace BECore {
             StringView name;
             WebKind kind;
         };
-        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider},
-                                               {"progress", WebKind::Progress},   {"pages", WebKind::Pages},   {"list", WebKind::List},
-                                               {"windows", WebKind::Windows},     {"table", WebKind::Table},   {"tree", WebKind::Tree}};
+        constexpr WidgetName kWidgetNames[] = {{"segmented", WebKind::Segmented}, {"toggle", WebKind::Toggle}, {"slider", WebKind::Slider},   {"progress", WebKind::Progress},
+                                               {"pages", WebKind::Pages},         {"list", WebKind::List},     {"windows", WebKind::Windows}, {"table", WebKind::Table},
+                                               {"tree", WebKind::Tree},           {"chart", WebKind::Chart}};
 
         bool IsWidgetKind(WebKind kind) {
             return std::any_of(std::begin(kWidgetNames), std::end(kWidgetNames), [kind](const WidgetName& widget) { return widget.kind == kind; });
@@ -286,6 +316,10 @@ namespace BECore {
             Optional<UIColor> placeholderColor;
             Optional<UIColor> selectionColor;
             Optional<UIColor> focusColor;
+            Optional<UIColor> axisColor;
+            Optional<UIColor> gridColor;
+            Optional<UIColor> lowColor;
+            Optional<UIColor> highColor;
             Optional<float> opacity;
             Optional<TransitionValue> transition;
             Optional<float> transitionScale;
@@ -1207,6 +1241,10 @@ namespace BECore {
             {"-be-placeholder-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.placeholderColor); }},
             {"-be-selection-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.selectionColor); }},
             {"-be-focus-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.focusColor); }},
+            {"-be-axis-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.axisColor); }},
+            {"-be-grid-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.gridColor); }},
+            {"-be-low-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.lowColor); }},
+            {"-be-high-color", [](Resolved& r, StringView v) { return ParseColorInto(v, r.highColor); }},
             {"white-space",
              [](Resolved& r, StringView v) {
                  const String lower = AsciiText::ToLowerString(v);
@@ -1335,6 +1373,7 @@ namespace BECore {
             int parent = -1;
             Vector<int> children;
             String text;
+            Vector<int> series;  ///< of a chart: the HTML nodes of its series
         };
 
         CORE_ENUM(CascadeState, uint8_t, None, Hover, Active, Disabled, Checked)
@@ -1780,6 +1819,154 @@ namespace BECore {
                 return number && *number >= minimum ? number : std::nullopt;
             }
 
+            /// A number that keeps the precision of a double (a time, a large count), as the ends of a chart's axes are
+            [[nodiscard]] static Optional<double> ReadDouble(const UIHtmlNode& html, StringView attribute) {
+                const String* text = html.FindAttribute(attribute);
+                return text == nullptr ? std::nullopt : UIText::ParseFiniteDouble(*text);
+            }
+
+            [[nodiscard]] static Optional<UIChartZoom> ZoomOf(const String& name) {
+                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(name));
+                for (const ZoomName& entry : kZoomNames) {
+                    if (lower == entry.name) {
+                        return entry.zoom;
+                    }
+                }
+                return std::nullopt;
+            }
+
+            [[nodiscard]] static Optional<UIChartMode> ModeOf(const String& name) {
+                const String lower = AsciiText::ToLowerString(UIWebText::TrimSpace(name));
+                for (const ModeName& entry : kModeNames) {
+                    if (lower == entry.name) {
+                        return entry.mode;
+                    }
+                }
+                return std::nullopt;
+            }
+
+            [[nodiscard]] static Optional<float> ReadSeriesWidth(const UIHtmlNode& html) {
+                const auto width = ReadNumber(html, "data-width", 0.0f);
+                return width && *width <= UIChartComponent::kMaxWidth ? width : std::nullopt;
+            }
+
+            /// The `data-*` attributes of a chart and of its series, where they stand on an element
+            void CheckChartAttributes(const UIHtmlNode& html, WebKind kind) {
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                for (const char* attribute : kSeriesOnlyAttributes) {
+                    if (html.HasAttribute(attribute)) {
+                        report(Format("{} only applies to a series of data-widget=\"chart\" (a child of it)", attribute));
+                    }
+                }
+                if (kind != WebKind::Chart) {
+                    const auto stray = [&](const char* attribute) {
+                        if (html.HasAttribute(attribute)) {
+                            report(Format("{} only applies to an element with data-widget=\"chart\"", attribute));
+                        }
+                    };
+                    for (const auto* table : {&kChartSwitches, &kChartTexts}) {
+                        for (const ChartAttribute& entry : *table) {
+                            stray(entry.attribute);
+                        }
+                    }
+                    for (const ChartAttribute& entry : kChartNumbers) {
+                        stray(entry.attribute);
+                    }
+                    stray(kChartZoomAttribute);
+                    return;
+                }
+                if (html.HasAttribute("data-bind")) {
+                    report("data-bind does not apply to data-widget=\"chart\": it shows the series its <div data-series> children name and the grid of data-heatmap");
+                }
+                if (html.HasAttribute("disabled")) {
+                    report("disabled does not apply to data-widget=\"chart\"");
+                }
+                for (const ChartAttribute& entry : kChartNumbers) {
+                    if (const String* text = html.FindAttribute(entry.attribute); text != nullptr && !ReadDouble(html, entry.attribute)) {
+                        report(Format("{}=\"{}\" is not a number: the end follows the data", entry.attribute, text->c_str()));
+                    }
+                }
+                for (const ChartAttribute& entry : kChartSwitches) {
+                    if (const String* text = html.FindAttribute(entry.attribute); text != nullptr && *text != "true" && *text != "false") {
+                        report(Format("{}=\"{}\" is not \"true\" or \"false\": the default is kept", entry.attribute, text->c_str()));
+                    }
+                }
+                if (const String* zoom = html.FindAttribute(kChartZoomAttribute); zoom != nullptr && !ZoomOf(*zoom)) {
+                    report(Format("data-zoom=\"{}\" is not supported (\"none\", \"x\", \"y\" or \"both\"): the chart does not zoom", zoom->c_str()));
+                }
+                if (const String* heatmap = html.FindAttribute("data-heatmap"); heatmap != nullptr && heatmap->empty()) {
+                    report("data-heatmap needs the name of a grid: no heat map is drawn");
+                }
+            }
+
+            /// The series of a chart are its children with `data-series`, in order; whatever else is inside it is reported and left out
+            [[nodiscard]] Vector<int> GatherSeries(int htmlIndex, const Vector<DeclarationList>& base) {
+                Vector<int> series;
+                for (const int child : _document.nodes[htmlIndex].children) {
+                    const UIHtmlNode& html = _document.nodes[child];
+                    const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                    if (!html.IsElement()) {
+                        if (!UIWebText::TrimSpace(html.text).empty()) {
+                            report("text inside data-widget=\"chart\" is left out: a chart holds its series only (<div data-series=\"name\">)");
+                        }
+                        continue;
+                    }
+                    if (IsIgnoredTag(html.tag)) {
+                        continue;
+                    }
+                    const String* data = html.FindAttribute(kSeriesAttribute);
+                    if (data == nullptr) {
+                        report(Format("a <{}> without data-series inside data-widget=\"chart\" is left out: a chart holds its series only", html.tag.c_str()));
+                    } else if (data->empty()) {
+                        report("data-series needs the name of a series: the element is left out");
+                    } else {
+                        CheckSeries(child, Resolve(base[child]));
+                        series.push_back(child);
+                    }
+                }
+                if (series.size() > UIChartComponent::kMaxShownSeries) {
+                    _report.AddOnce(kHtmlSource, _document.nodes[htmlIndex].line, Format("a chart draws {} series at most: the further ones are never shown", UIChartComponent::kMaxShownSeries));
+                }
+                return series;
+            }
+
+            /// What a series cannot say or show; @p style is what its declarations come to
+            void CheckSeries(int htmlIndex, const Resolved& style) {
+                const UIHtmlNode& html = _document.nodes[htmlIndex];
+                const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
+                if (!IsContainerTag(html.tag) && !IsLabelTag(html.tag)) {
+                    report(Format("<{}> is not supported, it is read as a <div>", html.tag.c_str()));
+                }
+                if (!IsEmptyContent(htmlIndex)) {
+                    report("a series of data-widget=\"chart\" shows no content: what is inside it is left out (data-label names it in the legend)");
+                }
+                if (const String* mode = html.FindAttribute("data-mode"); mode != nullptr && !ModeOf(*mode)) {
+                    report(Format("data-mode=\"{}\" is not supported (\"line\", \"points\" or \"both\"): a line is drawn", mode->c_str()));
+                }
+                if (const String* width = html.FindAttribute("data-width"); width != nullptr && !ReadSeriesWidth(html)) {
+                    report(Format("data-width=\"{}\" is not a number from 0 to {}: the default is kept", width->c_str(), UIChartComponent::kMaxWidth));
+                }
+                for (const UIHtmlAttribute& attribute : html.attributes) {
+                    const StringView name = attribute.name;
+                    const auto is = [name](const char* known) { return name == known; };
+                    // Badges, counters and window buttons are reported with those of anything else that makes no element
+                    const bool read = std::any_of(std::begin(kSeriesOnlyAttributes), std::end(kSeriesOnlyAttributes), is) || name == "data-badge" || name == "data-counter" ||
+                                      std::any_of(std::begin(kWindowButtonAttributes), std::end(kWindowButtonAttributes), is);
+                    if (!read && (name == "title" || name.substr(0, 5) == "data-")) {
+                        report(Format("{} does not apply to a series of data-widget=\"chart\"", attribute.name.c_str()));
+                    }
+                }
+                if (html.HasAttribute("hidden") || style.displayNone || style.visibilityHidden) {
+                    Note(&_report, "a series of data-widget=\"chart\" cannot be hidden: it is drawn");
+                }
+                if (style.gradient || !style.sprite.empty()) {
+                    Note(&_report, "a series of data-widget=\"chart\" takes one colour as its background: a gradient or a picture is left out");
+                }
+                if (style.axisColor || style.gridColor || style.lowColor || style.highColor) {
+                    Note(&_report, "-be-axis-color, -be-grid-color, -be-low-color and -be-high-color apply to the element with data-widget=\"chart\", not to its series");
+                }
+            }
+
             /// The icon and the tooltip of a button: `data-icon`, `data-icon-position` and `title` anywhere else, or with a value that is not understood, are reported
             void CheckIconAttributes(const UIHtmlNode& html, WebKind kind) {
                 const auto report = [&](String message) { _report.AddOnce(kHtmlSource, html.line, std::move(message)); };
@@ -1967,7 +2154,7 @@ namespace BECore {
                     if (!widget) {
                         report(WidgetKindOf(*name) ? Format("data-widget=\"{}\" on a <{}> is left out: it belongs on a <div>", name->c_str(), html.tag.c_str())
                                                    : Format("data-widget=\"{}\" is not supported (the widgets are \"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\", "
-                                                            "\"tree\" and \"windows\")",
+                                                            "\"tree\", \"windows\" and \"chart\")",
                                                             name->c_str()));
                     }
                 }
@@ -1992,6 +2179,7 @@ namespace BECore {
                 CheckWindowAttributes(html, kind);
                 CheckTableAttributes(html, kind, role, parent);
                 CheckTreeAttributes(html, kind);
+                CheckChartAttributes(html, kind);
                 if (kind != WebKind::Toggle) {
                     for (const char* attribute : {"data-on", "data-off"}) {
                         if (html.HasAttribute(attribute)) {
@@ -2160,6 +2348,10 @@ namespace BECore {
                     _report.AddOnce(kHtmlSource, html.line, "a window of data-widget=\"windows\" needs an id: without one nothing opens it");
                 }
 
+                if (node.kind == WebKind::Chart) {
+                    node.series = GatherSeries(htmlIndex, base);
+                }
+
                 const int index = static_cast<int>(_nodes.size());
                 _nodes.push_back(std::move(node));
                 if (parent != -1) {
@@ -2251,7 +2443,7 @@ namespace BECore {
                 }
                 AddStack(attrs, r, report);
 
-                if ((IsTextKind(node.kind) || node.kind == WebKind::Input) && r.fontSize) {
+                if ((IsTextKind(node.kind) || node.kind == WebKind::Input || node.kind == WebKind::Chart) && r.fontSize) {
                     attrs.Set("fontSize", Number(*r.fontSize));
                 }
                 // A gradient replaces the background color (CSS paints the image over the color); its start is the `color` of the element
@@ -2361,6 +2553,10 @@ namespace BECore {
                         AddField(attrs, r, html, report);
                         AddDisabled(attrs, html);
                         break;
+                    case WebKind::Chart:
+                        AddChart(attrs, r, html, report);
+                        AddSeriesColors(attrs, node, styles);
+                        break;
                     case WebKind::Scroll:
                     case WebKind::Group:
                         break;
@@ -2369,6 +2565,7 @@ namespace BECore {
                 AddScroll(attrs, r, node.kind, html.tag, report);
                 AddWidgetColors(attrs, r, node.kind, report);
                 AddFieldColors(attrs, r, node.kind, report);
+                AddChartColors(attrs, r, node.kind, report);
                 AddBadge(attrs, r, html, report);
                 AddWindowButton(attrs, html, node.kind);
                 if (IsTextKind(node.kind)) {
@@ -2738,6 +2935,75 @@ namespace BECore {
                 add(r.selectionColor, "selectionColor", "-be-selection-color");
                 add(r.caretColor, "caretColor", "caret-color");
                 add(r.focusColor, "focusColor", "-be-focus-color");
+            }
+
+            /// The colors of a chart: of the parts it alone has (reported anywhere else) and its text, which is the CSS `color`
+            static void AddChartColors(Attrs& attrs, const Resolved& r, WebKind kind, UIWebReport* report) {
+                const auto add = [&](const Optional<UIColor>& color, const char* key, const char* property) {
+                    if (!color) {
+                        return;
+                    }
+                    if (kind == WebKind::Chart) {
+                        attrs.Set(key, UIText::FormatColorRef(*color));
+                    } else {
+                        Note(report, Format("{} applies to an element with data-widget=\"chart\" only", property));
+                    }
+                };
+                add(r.axisColor, "axisColor", "-be-axis-color");
+                add(r.gridColor, "gridColor", "-be-grid-color");
+                add(r.lowColor, "lowColor", "-be-low-color");
+                add(r.highColor, "highColor", "-be-high-color");
+                if (kind == WebKind::Chart && r.textColor) {
+                    attrs.Set("textColor", UIText::FormatColorRef(*r.textColor));
+                }
+            }
+
+            /// The fields of the chart component that the `data-*` attributes and `pointer-events` give; a value that is not understood was reported when the node was added
+            static void AddChart(Attrs& attrs, const Resolved& r, const UIHtmlNode& html, UIWebReport* report) {
+                for (const ChartAttribute& entry : kChartNumbers) {
+                    if (const auto number = ReadDouble(html, entry.attribute)) {
+                        attrs.Set(entry.field, Format("{}", *number + 0.0));
+                    }
+                }
+                for (const ChartAttribute& entry : kChartSwitches) {
+                    if (const String* text = html.FindAttribute(entry.attribute); text != nullptr && (*text == "true" || *text == "false")) {
+                        attrs.Set(entry.field, *text);
+                    }
+                }
+                for (const ChartAttribute& entry : kChartTexts) {
+                    if (const String* text = html.FindAttribute(entry.attribute); text != nullptr && !text->empty()) {
+                        attrs.Set(entry.field, *text);
+                    }
+                }
+                Optional<UIChartZoom> zoom;
+                if (const String* text = html.FindAttribute(kChartZoomAttribute)) {
+                    zoom = ZoomOf(*text);
+                }
+                if (zoom) {
+                    attrs.Set("zoom", Format("{}", *zoom));
+                }
+                if (r.pointerEvents && !*r.pointerEvents) {
+                    if (const String* readout = attrs.Find("readout"); readout != nullptr && *readout == "true") {
+                        Note(report, "data-readout=\"true\" has no effect with pointer-events: none");
+                    }
+                    attrs.Set("readout", "false");
+                    if (zoom && *zoom != UIChartZoom::None) {
+                        Note(report, "pointer-events: none does not keep the pointer off a chart with data-zoom: it takes the wheel and a drag");
+                    }
+                }
+                if (!r.sprite.empty()) {
+                    Note(report, "background-image is not drawn by data-widget=\"chart\": put it on a <div> around it");
+                }
+            }
+
+            /// The colour of a series is its own `background` (never inherited); without one the chart takes its palette
+            void AddSeriesColors(Attrs& attrs, const WebNode& node, const Vector<DeclarationList>& styles) const {
+                for (size_t i = 0; i < node.series.size(); ++i) {
+                    const Resolved style = Resolve(styles[node.series[i]]);
+                    if (!style.gradient && style.background && style.background->IsVisible()) {
+                        attrs.Set(Format("{}{}", kSeriesColorKey, i + 1), UIText::FormatColorRef(*style.background));
+                    }
+                }
             }
 
             /// What the component of an `<input>` takes from the markup and the text properties; what a line under edit cannot show is reported
@@ -3491,8 +3757,58 @@ namespace BECore {
                 AddElementComponents(element, attrs);
             }
 
+            /// A chart as a plain element with the chart component, its series the items of the component
+            void WriteChart(pugi::xml_node parent, int index) {
+                const WebNode& node = _nodes[index];
+                const Attrs& attrs = _baseAttrs[index];
+
+                pugi::xml_node element = parent.append_child("element");
+                element.append_attribute("type") = TypeName(WebKind::Group);
+                if (!node.name.empty()) {
+                    element.append_attribute("name") = node.name.c_str();
+                }
+                for (const auto& [key, value] : attrs.Entries()) {
+                    const bool series = StringView(key).substr(0, kSeriesColorKey.size()) == kSeriesColorKey;
+                    if (!series && !IsKeyOf(kChartKeys, key) && !IsComponentKey(key)) {
+                        element.append_attribute(key.c_str()) = value.c_str();
+                    }
+                }
+                ++_report.elements;
+
+                pugi::xml_node chart = ComponentsOf(element).append_child("component");
+                chart.append_attribute("type") = "UIChartComponent";
+                for (const StringView key : kChartKeys) {
+                    AddComponentAttribute(chart, attrs, key);
+                }
+                pugi::xml_node series = node.series.empty() ? pugi::xml_node() : chart.append_child("series");
+                for (size_t i = 0; i < node.series.size(); ++i) {
+                    const UIHtmlNode& html = _document.nodes[node.series[i]];
+                    pugi::xml_node item = series.append_child("item");
+                    item.append_attribute("data") = html.FindAttribute(kSeriesAttribute)->c_str();
+                    if (const String* label = html.FindAttribute("data-label"); label != nullptr && !label->empty()) {
+                        item.append_attribute("label") = label->c_str();
+                    }
+                    if (const String* color = attrs.Find(Format("{}{}", kSeriesColorKey, i + 1))) {
+                        item.append_attribute("color") = color->c_str();
+                    }
+                    if (const String* text = html.FindAttribute("data-mode")) {
+                        if (const auto mode = ModeOf(*text)) {
+                            item.append_attribute("mode") = Format("{}", *mode).c_str();
+                        }
+                    }
+                    if (const auto width = ReadSeriesWidth(html)) {
+                        item.append_attribute("width") = Number(*width).c_str();
+                    }
+                }
+                AddElementComponents(element, attrs);
+            }
+
             void WriteNode(pugi::xml_node parent, int index) {
                 const WebNode& node = _nodes[index];
+                if (node.kind == WebKind::Chart) {
+                    WriteChart(parent, index);
+                    return;
+                }
                 if (node.kind == WebKind::Button) {
                     WriteButton(parent, index);
                     return;

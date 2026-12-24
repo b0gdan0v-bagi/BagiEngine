@@ -10,6 +10,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBadgeComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIChartComponent.h>
 #include <BECore/UI/UICounterComponent.h>
 #include <BECore/UI/UICssParser.h>
 #include <BECore/UI/UIDocument.h>
@@ -998,7 +999,8 @@ button   { width: 124px; height: 48px; font-size: 24px; }
     TEST_F(UIWebTest, ChoiceGroupsOutsideTheSubsetAreReported) {
         const auto unknown = Compile(R"(<div id="g" data-widget="dropdown"></div>)");
         EXPECT_EQ(unknown->IssuesMentioning("data-widget=\"dropdown\" is not supported"), 1u);
-        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\", \"tree\" and \"windows\""), 1u) << "the message names every widget";
+        EXPECT_EQ(unknown->IssuesMentioning("\"segmented\", \"toggle\", \"slider\", \"progress\", \"pages\", \"list\", \"table\", \"tree\", \"windows\" and \"chart\""), 1u)
+            << "the message names every widget";
         EXPECT_EQ(unknown->Find("g").attribute("type").as_string(), String("UIElement"));
 
         const auto bind = Compile(R"(<div id="g" data-bind="v"></div><button id="b" data-bind="w">B</button>)");
@@ -1463,6 +1465,176 @@ input:disabled { background: #404040 }
         }
         EXPECT_FALSE(compiled->Has("n", "selectedColor"));
         EXPECT_FALSE(compiled->Has("n", "blocksInput"));
+    }
+
+    // ---- the chart -----------------------------------------------------------------------------------------------------------
+
+    TEST_F(UIWebTest, AChartCompilesToTheChartWrittenByHand) {
+        const auto compiled = Compile(R"(<div id="Census" data-widget="chart" data-x-min="-1.5" data-x-max="1700000000.25" data-y-min="0" data-y-max="1e3" data-x-title="{#census.days}"
+data-y-title="Animals" data-legend="false" data-grid="true" data-readout="false" data-zoom="Both" data-heatmap="pairs" data-value-min="2" data-value-max="40">
+  <div id="foxes" data-series="foxes" data-label="Foxes" data-mode="Points" data-width="3"></div>
+  <div data-series="rabbits" data-mode="both" data-width="0"></div>
+  <span data-series="owls"></span>
+</div>)",
+                                      R"(
+#Census { width: 400px; height: 200px; font-size: 18px; color: #010203; background: #202030;
+          -be-axis-color: var(--accent); -be-grid-color: #04050680; -be-low-color: #070809; -be-high-color: var(--panel); }
+#foxes { background: #ff0000; }
+#Census > span { background: var(--accent); }
+@media (orientation: portrait) { #Census { height: 320px; font-size: 24px } }
+)");
+        ASSERT_FALSE(compiled->deserializeErrors) << compiled->xml.c_str();
+        EXPECT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str();
+        EXPECT_EQ(compiled->report.elements, 1u) << "a series is no element";
+
+        constexpr const char* kByHand = R"(<element type="UIElement" name="Census" width="400" height="200" fontSize="18" color="32,32,48,255" blocksInput="true">
+  <components>
+    <component type="UIChartComponent" xMin="-1.5" xMax="1700000000.25" yMin="0" yMax="1000" grid="true" axisColor="@accent" gridColor="4,5,6,128" xTitle="{#census.days}"
+      yTitle="Animals" legend="false" textColor="1,2,3,255" readout="false" zoom="Both" heatmap="pairs" lowColor="7,8,9,255" highColor="@panel" valueMin="2" valueMax="40">
+      <series>
+        <item data="foxes" label="Foxes" color="255,0,0,255" mode="Points" width="3"/>
+        <item data="rabbits" mode="Both" width="0"/>
+        <item data="owls" color="@accent"/>
+      </series>
+    </component>
+  </components>
+</element>)";
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(kByHand));
+        ExpectSameAttributes(reference.child("element"), compiled->Find("Census"));
+        const UIScreenContent byHand = ReadXml(Format("<ui><elements>{}</elements></ui>", kByHand));
+        ASSERT_EQ(byHand.elements.size(), 1u);
+        const auto* expected = byHand.elements[0]->GetComponent<UIChartComponent>();
+        const auto* chart = Require(compiled->Element("Census")).GetComponent<UIChartComponent>();
+        ASSERT_NE(expected, nullptr);
+        ASSERT_NE(chart, nullptr);
+        EXPECT_TRUE(chart->series == expected->series);
+        EXPECT_EQ(chart->xMax, Optional<double>(1700000000.25)) << "an end of an axis keeps the precision of a double";
+        EXPECT_NE(compiled->xml.find("element=\"Census\" height=\"320\" fontSize=\"24\""), String::npos) << compiled->xml.c_str();
+    }
+
+    TEST_F(UIWebTest, AChartWithNothingSaidWritesNothingMore) {
+        const auto compiled = Compile(R"(<div id="a" data-widget="Chart"><div data-series="n"></div></div><div id="b" data-widget="chart"></div>)");
+        EXPECT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str();
+        constexpr const char* kByHand = R"(<elements>
+  <element type="UIElement" name="a"><components><component type="UIChartComponent"/></components></element>
+  <element type="UIElement" name="b"><components><component type="UIChartComponent"/></components></element>
+</elements>)";
+        pugi::xml_document reference;
+        ASSERT_TRUE(reference.load_string(kByHand));
+        pugi::xml_node actual = compiled->document.child("ui").child("elements").first_child();
+        for (pugi::xml_node expected : reference.child("elements").children()) {
+            ASSERT_TRUE(actual);
+            ExpectSameAttributes(expected, actual);
+            actual = actual.next_sibling();
+        }
+        EXPECT_FALSE(actual);
+        const pugi::xml_node series = compiled->Component("a", "UIChartComponent").child("series");
+        EXPECT_EQ(String(series.first_child().attribute("data").as_string()), "n");
+        EXPECT_FALSE(series.first_child().attribute("color")) << "no background of its own: the palette";
+        EXPECT_FALSE(compiled->Component("b", "UIChartComponent").child("series"));
+    }
+
+    TEST_F(UIWebTest, PointerEventsNoneTurnsTheReadoutOfAChartOff) {
+        const auto compiled =
+            Compile(R"(<div id="c" data-widget="chart"></div><div id="p" data-widget="chart"></div>)", "#c { pointer-events: none } #p { pointer-events: none; background: #101010; color: white }");
+        EXPECT_TRUE(compiled->report.issues.empty()) << compiled->report.issues[0].message.c_str();
+        for (const char* name : {"c", "p"}) {
+            EXPECT_EQ(compiled->ComponentAttr(name, "UIChartComponent", "readout"), "false") << name;
+            EXPECT_FALSE(compiled->Has(name, "blocksInput")) << name;
+            const auto* chart = Require(compiled->Element(name)).GetComponent<UIChartComponent>();
+            ASSERT_NE(chart, nullptr) << name;
+            EXPECT_FALSE(chart->TakesPointer()) << name;
+        }
+
+        const auto against = Compile(R"(<div id="c" data-widget="chart" data-readout="true" data-zoom="x"></div>)", "#c { pointer-events: none }");
+        EXPECT_EQ(against->IssuesMentioning("data-readout=\"true\" has no effect with pointer-events: none"), 1u);
+        EXPECT_EQ(against->IssuesMentioning("does not keep the pointer off a chart with data-zoom"), 1u);
+        EXPECT_EQ(against->ComponentAttr("c", "UIChartComponent", "readout"), "false");
+    }
+
+    TEST_F(UIWebTest, WhatAChartDoesNotUnderstandIsReported) {
+        const auto compiled = Compile(R"(<div id="c" data-widget="chart" data-x-min="low" data-y-max="inf" data-value-min="" data-legend="no" data-grid data-readout="1" data-zoom="z"
+data-heatmap="" data-bind="v" data-action="Go" data-value="1" disabled>
+  loose text
+  <span id="s">other</span>
+  <div data-series=""></div>
+  <div data-series="a" data-mode="bars" data-width="33" data-bind="v" data-badge="n" title="T" hidden>Foxes</div>
+  <button data-series="b" data-width="-1"></button>
+</div>)");
+        for (const char* message : {"data-x-min=\"low\" is not a number",
+                                    "data-y-max=\"inf\" is not a number",
+                                    "data-value-min=\"\" is not a number",
+                                    "data-legend=\"no\" is not \"true\" or \"false\"",
+                                    "data-grid=\"\" is not \"true\" or \"false\"",
+                                    "data-readout=\"1\" is not \"true\" or \"false\"",
+                                    "data-zoom=\"z\" is not supported",
+                                    "data-heatmap needs the name of a grid",
+                                    "data-bind does not apply to data-widget=\"chart\"",
+                                    "data-action only applies",
+                                    "data-value only applies",
+                                    "disabled does not apply to data-widget=\"chart\"",
+                                    "text inside data-widget=\"chart\" is left out",
+                                    "a <span> without data-series",
+                                    "data-series needs the name of a series",
+                                    "shows no content",
+                                    "data-mode=\"bars\" is not supported",
+                                    "data-width=\"33\" is not a number from 0 to 32",
+                                    "data-width=\"-1\" is not a number from 0 to 32",
+                                    "data-bind does not apply to a series",
+                                    "title does not apply to a series",
+                                    "data-badge on a <div> that makes no element",
+                                    "cannot be hidden",
+                                    "<button> is not supported, it is read as a <div>"}) {
+            EXPECT_EQ(compiled->IssuesMentioning(message), 1u) << message;
+        }
+        EXPECT_TRUE(compiled->Find("s").empty());
+        const pugi::xml_node chart = compiled->Component("c", "UIChartComponent");
+        for (const char* key : {"xMin", "yMax", "valueMin", "legend", "grid", "readout", "zoom", "heatmap"}) {
+            EXPECT_TRUE(chart.attribute(key).empty()) << key;
+        }
+        const pugi::xml_node first = chart.child("series").first_child();
+        EXPECT_EQ(String(first.attribute("data").as_string()), "a");
+        EXPECT_TRUE(first.attribute("mode").empty());
+        EXPECT_TRUE(first.attribute("width").empty());
+        EXPECT_EQ(String(first.next_sibling().attribute("data").as_string()), "b");
+        EXPECT_FALSE(first.next_sibling().next_sibling()) << "a series with no name is left out";
+    }
+
+    TEST_F(UIWebTest, WhatBelongsToAChartIsReportedAnywhereElse) {
+        const auto compiled = Compile(R"(<div id="d" data-x-min="0" data-x-max="1" data-y-min="0" data-y-max="1" data-x-title="x" data-y-title="y" data-legend="true" data-grid="true"
+data-readout="true" data-zoom="x" data-heatmap="h" data-value-min="0" data-value-max="1" data-series="s" data-label="l" data-mode="line" data-width="1"></div>)",
+                                      "#d { -be-axis-color: red; -be-grid-color: red; -be-low-color: red; -be-high-color: red; }");
+        for (const char* attribute : {"data-x-min", "data-x-max", "data-y-min", "data-y-max", "data-x-title", "data-y-title", "data-legend", "data-grid", "data-readout", "data-zoom", "data-heatmap",
+                                      "data-value-min", "data-value-max"}) {
+            EXPECT_EQ(compiled->IssuesMentioning(Format("{} only applies to an element with data-widget=\"chart\"", attribute).c_str()), 1u) << attribute;
+        }
+        for (const char* attribute : {"data-series", "data-label", "data-mode", "data-width"}) {
+            EXPECT_EQ(compiled->IssuesMentioning(Format("{} only applies to a series", attribute).c_str()), 1u) << attribute;
+        }
+        for (const char* property : {"-be-axis-color", "-be-grid-color", "-be-low-color", "-be-high-color"}) {
+            EXPECT_EQ(compiled->IssuesMentioning(Format("{} applies to an element with data-widget=\"chart\" only", property).c_str()), 1u) << property;
+        }
+        EXPECT_TRUE(compiled->Find("d").child("components").empty());
+        for (const char* key : {"axisColor", "gridColor", "lowColor", "highColor"}) {
+            EXPECT_FALSE(compiled->Has("d", key)) << key;
+        }
+    }
+
+    TEST_F(UIWebTest, ASeriesTakesItsColorOnceAndOnlyAsItsBackground) {
+        const auto compiled = Compile(R"(<div id="c" data-widget="chart"><div id="a" data-series="a"></div><div id="b" data-series="b"></div></div>)",
+                                      R"(#c { overflow: auto; background-image: url(x) }
+#a { -be-low-color: red; background: linear-gradient(red, blue) }
+#b { background: transparent }
+@media (orientation: portrait) { #b { background: red } }
+#b:hover { background: blue })");
+        for (const char* message : {"takes one colour as its background", "apply to the element with data-widget=\"chart\", not to its series", "overflow is left out",
+                                    "background-image is not drawn by data-widget=\"chart\"", "@media changes 'series background 2'", "not 'series background 2' of a <div>"}) {
+            EXPECT_EQ(compiled->IssuesMentioning(message), 1u) << message;
+        }
+        for (pugi::xml_node item : compiled->Component("c", "UIChartComponent").child("series").children()) {
+            EXPECT_TRUE(item.attribute("color").empty()) << item.attribute("data").as_string();
+        }
     }
 
     // ---- the cascade ---------------------------------------------------------------------------------------------------------
