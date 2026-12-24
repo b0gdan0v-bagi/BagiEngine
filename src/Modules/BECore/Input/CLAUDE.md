@@ -50,6 +50,8 @@
 
 **The doors.** A key goes through `DispatchKeyDown` / `DispatchKeyUp`: the text focus is asked first, then an Escape goes to `UIInput::DispatchBack()`, then the map, then `SDLEvents::KeyDownEvent`, so a handler of the raw key sees the new state. The mouse comes from `UIInput`: a down that nobody consumed (not while the scenes are edited) and every up, so a click on a button fires no binding.
 
+A game press the editor viewport gives up on (a pause, no picture to point at) is released at a point off the output (`ViewportPointer::Release`): its holder and app code hear the up, so nothing stays held, and nothing is clicked.
+
 **The control API** (`InputMapControl.h`: `key_down`, `key_up`, `input_action`, `input_state`; `InputSequenceControl.h`: `input_play`) takes the key door as a holder of its own, so a client's release never drops a person's key. A press is refused while the scenes are edited, a release never, and no pause gates either: the manual clock is one.
 
 **The gates** are the feeder's. The provider drops presses while the game is paused, the scenes are edited or ImGui has the device, but every release of a key, a mouse button or a finger still reaches the map, so nothing stays down. A gamepad is gated by the pause and the editing only, not by ImGui's capture: its releases pass too, and an axis motion under the gate puts that axis to rest. `PlaySession::Stop()` releases all. A control API click is not gated by a pause. In the editor the focused Viewport window gives its keys to a playing game (`ViewportWidget`): no ImGui navigation there while the scenes play and are not paused.

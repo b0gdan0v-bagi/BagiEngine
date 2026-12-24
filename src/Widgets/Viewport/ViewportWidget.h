@@ -64,7 +64,8 @@ namespace BECore {
     // tool the handles of the primary node's colliders take its place (ViewportColliderGizmos).
     // The selected canvas element (UIElementSelectedEvent) gets eight handles and an anchor widget (ViewportUIGizmos): a drag writes its style.rect and tells UIRectDragEvent.
     // While the scenes are edited (PlaySession) the input mode is Edit whatever the toolbar's choice; a mark says that a Play's changes are discarded at its Stop,
-    // and before a Stop replaces the nodes (ScenesWillRestoreEvent) the drags end and every node, canvas and element kept of the scene is let go.
+    // and before nodes are replaced (ScenesWillRestoreEvent) the drags end and every node, canvas and element kept of the scene is let go; a press the game
+    // holds is kept to its release unless a Stop replaces them.
     // While the scenes are edited the item boards of the active scene stand in their preview (SyncBoardPreviews, synced before the scene pass and ended with the
     // editing or with the widget), and a selected board or zone node has its zones and slots outlined (ViewportZoneGizmos), a selected emitter its area, cone and reach (DrawEmitterOutlines).
     // Under a finger (Edit input mode, the Edit target owns the pointer) one finger pans the camera, two pinch it, and a tap is the edit click, sent at the release so a pan that starts on a
@@ -106,10 +107,13 @@ namespace BECore {
         /// The "Viewport" window: toolbar, image, overlays and input
         void DrawViewportWindow();
 
-        /// Ends whatever of the pointer and the keys is going on over the local scene: a gizmo, collider or UI drag is cancelled, held presses are forgotten
+        /// Ends whatever of the pointer and the keys is going on over the local scene: the editor's part (DropEditorInput), and held presses are released
         void DropLocalInput();
 
-        /// Ends the drags and lets go of the selection and the canvases of the overlays, while the nodes are alive
+        /// Cancels a gizmo, collider or UI drag, a box selection, a camera move and a document tool's drag
+        void DropEditorInput();
+
+        /// Ends the editor's drags and lets go of the selection and the canvases of the overlays, while the nodes are alive
         void OnScenesWillRestore();
 
         /// The "Viewport" window in remote mode

@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Angles.h>
 #include <BECore/Scene/Components/RectComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Generated/TransformComponent.gen.hpp>
@@ -18,19 +19,9 @@ namespace BECore {
         constexpr float kHalfTurnDegrees = 180.0f;
         constexpr float kShearNoise = 1e-5f;  // what composing turns and scales leaves of a right angle; far under a pixel of any box
 
-        /// The transform of the nearest node above @p node that has one, or null
-        const TransformComponent* FindParentTransform(const SceneNode& node) {
-            for (const SceneNode* above = node.GetParent(); above != nullptr; above = above->GetParent()) {
-                if (const TransformComponent* const transform = above->FindTransform()) {
-                    return transform;
-                }
-            }
-            return nullptr;
-        }
-
         const TransformComponent* FindParentOf(const TransformComponent& transform) {
             const SceneNode* const node = transform.TryGetNode();
-            return node != nullptr ? FindParentTransform(*node) : nullptr;
+            return node != nullptr ? FindTransformAbove(*node) : nullptr;
         }
 
         const RectComponent* FindRectOf(const TransformComponent& transform) {
@@ -176,7 +167,7 @@ namespace BECore {
 
     void TransformComponent::ResolveWorld(const RectComponent* loose) const {
         const SceneNode* const node = TryGetNode();
-        const TransformComponent* const parent = node != nullptr ? FindParentTransform(*node) : nullptr;
+        const TransformComponent* const parent = node != nullptr ? FindTransformAbove(*node) : nullptr;
         const RectComponent* const rect = node != nullptr ? node->FindRect() : loose;
         ComposeWorld(parent, rect);
         if (rect != nullptr) {
