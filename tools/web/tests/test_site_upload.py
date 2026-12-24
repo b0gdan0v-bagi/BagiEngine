@@ -19,6 +19,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
@@ -48,6 +49,7 @@ class SiteHandler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         record = {"method": self.command, "path": self.path, "headers": {key.lower(): value for key, value in self.headers.items()}}
         server.requests.append(record)
+        server.recorded.set()
         mode, status = server.script.pop(0) if server.script else (server.mode, server.status)
         if mode == "read":
             record["body"] = self.rfile.read(length)
@@ -85,6 +87,8 @@ class RecordingServer(http.server.ThreadingHTTPServer):
         self.answer = b"{}"
         self.extra_headers: dict[str, str] = {}
         self.release = threading.Event()
+        # a client that gives up at its own timeout can be ahead of the server's thread: wait for this before counting requests
+        self.recorded = threading.Event()
 
     @property
     def port(self) -> int:
@@ -563,6 +567,7 @@ class UploadPutTest(SiteUploadTestCase):
         server = self.start_server()
         server.mode = "hang"
         self.refused(self.upload, server, tar_path, sha, timeout=0.3)
+        self.assertTrue(server.recorded.wait(10), "the request never reached the server")
         self.assertEqual(len(server.requests), 1)
         self.assertEqual(self.slept, [])
 
@@ -831,6 +836,7 @@ class DriveUploadTest(SiteUploadTestCase):
         server = self.start_server()
         server.mode = "hang"
         self.refused(self.upload, server, tar_path, sha, timeout=0.3)
+        self.assertTrue(server.recorded.wait(10), "the request never reached the server")
         self.assertEqual(len(server.requests), 1)
         self.assertEqual(self.slept, [])
 
@@ -955,6 +961,12 @@ class MainCheckoutTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             main = Path(temp) / "main"
             main.mkdir()
+            empty = Path(temp) / "empty.gitconfig"
+            empty.write_text("", encoding="utf-8")
+            # the user's git config, with its signing and hooks, stays out of the temporary repository
+            config = unittest.mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(empty), "GIT_CONFIG_SYSTEM": str(empty)})
+            config.start()
+            self.addCleanup(config.stop)
             run = lambda *args: subprocess.run(["git", "-C", str(main), *args], capture_output=True, check=True)  # noqa: E731
             run("init", "-q")
             run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first")

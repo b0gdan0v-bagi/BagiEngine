@@ -1,6 +1,6 @@
 # tools
 
-Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest (`.venv/bin/python -m pytest tools/<t>/tests`).
+Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest (`.venv/bin/python -m pytest tools/<t>/tests`), except the unittest suites of `newapp` and `web`, which ctest runs.
 
 | Folder | What |
 |--------|------|
