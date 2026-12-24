@@ -2,6 +2,29 @@
 
 The rest of the module is in `../../CLAUDE.md`, whose section names the text below refers to.
 
+## Declared fields
+
+`ScriptDeclarations` reads the literal `fields` table of the class a script returns and runs nothing, so that the fields are known while a scene is edited (the values and their schema: `BECore/Scripting/CLAUDE.md`, "Script fields").
+
+```lua
+local Patrol = {
+    fields = {
+        speed = 80,                                    -- the type is that of the literal
+        offset = vector.create(0, 16, 0),
+        tint = { type = "color", default = "#ff8800" },
+        range = { type = "number", default = 100, min = 0, max = 500, tooltip = "pixels" },
+    },
+}
+return Patrol                                          -- or `return { fields = { ... } }`
+```
+
+- **Literals only**: a computed value, or a class made any other way than a table written out, is not followed. What is not understood is a problem with its line, and the others stay; a `fields` of another shape declares nothing and the script still runs.
+- **Taken names**: a field is a member of `self`, so the hooks, `fields`, `unused`, the methods of an instance, and `emit`, `listen` and `element` are refused.
+- **One schema per virtual path** (`Get`), alive while somebody holds it and watching its file meanwhile; `Refresh` reads it where nothing watches. A file that does not parse or is gone leaves the fields it had.
+- The parser is Luau's own (`Luau.Ast`), which throws and catches inside itself; a source over `kMaxScriptSourceBytes` is never given to it (`ReadScriptSource`).
+
+Tests: `tests/BECore/ScriptDeclarationsTest.cpp`.
+
 ## Hot reload
 
 The file of a script is watched while a component that started it, or failed to, holds it (`FileWatcher`, so not on the web nor where watching is off). `script_reload` (`{path?}`) reads the files again in every build: it answers `{scripts: [{path, swapped, error?}]}`. A file a `ScriptComponent` of a loaded scene names but no class holds yet (nothing runs while a scene is edited) gets a row too, with the syntax or read error `content_validate` gives and `swapped` false; the file is read once per path, never at attach. `unknown_script` is a path no component names. A read acts only on a changed text.

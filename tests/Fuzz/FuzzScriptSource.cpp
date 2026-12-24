@@ -7,6 +7,7 @@
 #include <Fuzz/FuzzProbeAccess.h>
 #include <Fuzz/FuzzTargets.h>
 #include <LuauHost/LuauVm.h>
+#include <LuauHost/ScriptDeclarations.h>
 
 namespace BECore::Fuzz {
 
@@ -89,6 +90,20 @@ namespace BECore::Fuzz {
             }
         }
 
+        /// What the editor does with a script file that does not run: its declarations are read, and what is read holds its bounds
+        void ReadDeclarations(StringView source) {
+            const ScriptDeclarationSet declared = ParseScriptDeclarations(source);
+            FUZZ_CHECK(declared.fields.size() <= kMaxScriptFields);
+            FUZZ_CHECK(declared.parsed || declared.fields.empty());
+            for (const ScriptFieldDecl& field : declared.fields) {
+                FUZZ_CHECK(field.defaultValue.index() == static_cast<size_t>(field.type));
+                FUZZ_CHECK(field.name != kScriptUnusedName.data());
+            }
+            for (const ScriptFieldProblem& problem : declared.problems) {
+                FUZZ_CHECK(problem.line >= 1 && !problem.message.empty());
+            }
+        }
+
     }  // namespace
 
     void FuzzScriptSource(const uint8_t* data, size_t size) {
@@ -106,7 +121,9 @@ namespace BECore::Fuzz {
         // Luau seeds it from the clock and an address: the same input has to do the same twice
         FUZZ_CHECK(vm.Run("seed", "math.randomseed(1)").has_value());
 
-        RunScript(vm, size == 0 ? StringView() : StringView(reinterpret_cast<const char*>(data), size));
+        const StringView source = size == 0 ? StringView() : StringView(reinterpret_cast<const char*>(data), size);
+        ReadDeclarations(source);
+        RunScript(vm, source);
 
         // Whatever the input did, the VM serves the next chunk (one that allocates nothing: the input may hold the cap) and holds about its cap at most
         FUZZ_CHECK(vm.Run("after", "local total = 0 for i = 1, 8 do total += i end").has_value());

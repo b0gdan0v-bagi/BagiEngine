@@ -52,7 +52,7 @@ namespace BECore {
      * Updated in place when the script changes, so whoever holds it reads the new declarations; `GetRevision()` tells that it did.
      * Never update it during a property visit of values that read it: the visit holds names and tooltips of it.
      */
-    class ScriptFieldSchema final : public RefCounted {
+    class ScriptFieldSchema : public RefCounted {
     public:
         [[nodiscard]] const Vector<ScriptFieldDecl>& GetFields() const {
             return _fields;
