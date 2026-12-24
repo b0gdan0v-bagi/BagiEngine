@@ -410,17 +410,13 @@ namespace BECore {
             return !filter.id || record.id == *filter.id;
         }
 
-        ArenaString ArenaText(StringView text) {
-            return ArenaString(text.data(), text.size());
-        }
-
         /// Output pixels per ImGui unit; a backend that never set the scale leaves 0
         double OutputScale(float framebufferScale) {
             return std::isfinite(framebufferScale) && framebufferScale > 0.0f ? static_cast<double>(framebufferScale) : 1.0;
         }
 
         Optional<ArenaString> WindowName(const ImGuiWindow* window) {
-            return window != nullptr ? Optional<ArenaString>(ArenaText(window->Name)) : Optional<ArenaString>();
+            return window != nullptr ? Optional<ArenaString>(ToArenaString(window->Name)) : Optional<ArenaString>();
         }
 
         /// Appends the records that match, up to the limit; @return false when one more matched than fits
@@ -437,7 +433,7 @@ namespace BECore {
                 match.y = static_cast<double>(record.minY) * scale.y;
                 match.width = static_cast<double>(record.maxX - record.minX) * scale.x;
                 match.height = static_cast<double>(record.maxY - record.minY) * scale.y;
-                match.id = ArenaText(Format("0x{:08X}", record.id));
+                match.id = ToArenaString(Format("0x{:08X}", record.id));
                 if (windows) {
                     match.kind = KindWords::window;
                 } else {

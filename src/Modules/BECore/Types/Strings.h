@@ -29,6 +29,13 @@ namespace BECore {
     /// The non-owning view of characters.
     using StringView = eastl::string_view;
 
+    /// A copy of @p text in the calling thread's ScratchArena; include <BECore/Memory/ArenaAllocator.h>, as for ArenaString. A template only so
+    /// that the copy is made where the allocator is complete.
+    template <typename TString = ArenaString>
+    [[nodiscard]] TString ToArenaString(StringView text) {
+        return TString(text.data(), text.size());
+    }
+
     /// A string with N characters inside the object; with Overflow it moves to the heap when longer, without it the length is capped at N.
     template <size_t N, bool Overflow = true>
     using FixedString = eastl::fixed_string<char, N, Overflow, EngineAllocator>;

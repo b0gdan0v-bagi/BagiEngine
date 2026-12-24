@@ -24,18 +24,14 @@ namespace BECore::Tests {
         constexpr StringView kRowLabel = "the label of one row, also longer than the buffer";
         constexpr size_t kRowCount = 3;
 
-        ArenaString ToArena(StringView text) {
-            return ArenaString(text.data(), text.size());
-        }
-
         ArenaAnswer MakeArenaAnswer() {
             ArenaAnswer answer;
-            answer.text = ToArena(kText);
-            answer.note = ToArena(kNote);
+            answer.text = ToArenaString(kText);
+            answer.note = ToArenaString(kNote);
             answer.rows.reserve(kRowCount);
             for (size_t i = 0; i < kRowCount; ++i) {
                 ArenaRow& row = answer.rows.emplace_back();
-                row.label = ToArena(kRowLabel);
+                row.label = ToArenaString(kRowLabel);
                 row.rank = static_cast<int32_t>(i);
             }
             return answer;

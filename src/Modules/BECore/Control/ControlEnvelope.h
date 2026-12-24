@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonPayload.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
@@ -19,6 +20,16 @@ namespace BECore {
         BE_REFLECT_FIELD TextView code;
         BE_REFLECT_FIELD TextView message;
     };
+
+    [[nodiscard]] inline ControlErrorAnswer MakeControlErrorAnswer(const ControlError& error) {
+        ControlErrorAnswer answer;
+        answer.code = TextView(error.code);
+        answer.message = TextView(error.message);
+        return answer;
+    }
+
+    /// The answer would view a temporary
+    ControlErrorAnswer MakeControlErrorAnswer(const ControlError&&) = delete;
 
     /// The response of a successful call, `{"id":..,"ok":true,"result":..}`
     struct ControlOkEnvelope {

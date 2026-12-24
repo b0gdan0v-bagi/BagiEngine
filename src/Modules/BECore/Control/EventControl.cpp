@@ -106,6 +106,43 @@ namespace BECore {
             return Optional<ObjectAddress>{ObjectAddress{String(*root), FormatPropertyPath(segments, segments.size() - 1), segments.back().text}};
         }
 
+        /// What the event member of an ObjectAddress resolves to, for one request
+        struct EventTarget {
+            TypedRef object;
+            EventFieldRef member;
+            bool allowInterning = false;  // of the root
+        };
+
+        /**
+         * @brief Resolves @p address, refusing in the order of what is read: the root, a const one (@p constReason says why the call needs a mutable
+         *        object), the object, with @p refusesGuarded a `readonly` or `hidden` field on the way, then the event member
+         */
+        std::expected<EventTarget, ControlError> ResolveEventTarget(const ControlService& service, const ObjectAddress& address, StringView constReason, bool refusesGuarded) {
+            const auto root = ResolveRoot(service, address.root);
+            if (!root) {
+                return std::unexpected(root.error());
+            }
+            if (root->object.isConst) {
+                return std::unexpected(
+                    MakeControlError(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::const_object), Format("The root '{}' is const, and {}", ShownClientText(address.root), constReason)));
+            }
+            const auto object = ResolveObject(root->object, address.objectPath);
+            if (!object) {
+                return std::unexpected(MakePropertyControlError(object.error()));
+            }
+            if (refusesGuarded && (object->readOnly || object->hidden)) {
+                const PropertyErrorCode code = object->readOnly ? PropertyErrorCode::read_only : PropertyErrorCode::hidden;
+                return std::unexpected(MakeControlError(EnumUtils<PropertyErrorCode>::ToString(code), Format("The path '{}' passes a {} field: its object takes no emit",
+                                                                                                             ShownClientText(address.objectPath), object->readOnly ? "readonly" : "hidden")));
+            }
+            const EventFieldRef member = TypeRegistry::GetInstance().FindEvent(*object->object.type, address.member);
+            if (!member) {
+                return std::unexpected(MakeControlError(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::unknown_event),
+                                                        Format("Type '{}' has no event '{}'", object->object.type->Name(), ShownClientText(address.member))));
+            }
+            return EventTarget{object->object, member, root->root->allowInterning};
+        }
+
         /// The type that the `event` of a request names
         std::expected<const TypeInfo*, ControlError> ReadEventType(ControlCall& call) {
             const auto name = RequireParamString(call.Params(), "event");
@@ -200,28 +237,13 @@ namespace BECore {
         }
 
         void HandleSubscribeObject(ControlCall& call, ControlService& service, EventControlState& state, Thread::Id owner, const ObjectAddress& address) {
-            const auto target = ResolveRoot(service, address.root);
+            const auto target = ResolveEventTarget(service, address, "a subscription changes the object", false);
             if (!target) {
                 call.Fail(target.error());
                 return;
             }
-            if (target->object.isConst) {
-                call.Fail(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::const_object),
-                          Format("The root '{}' is const, and a subscription changes the object", ShownClientText(address.root)));
-                return;
-            }
-            const auto object = ResolveObject(target->object, address.objectPath);
-            if (!object) {
-                call.Fail(MakePropertyControlError(object.error()));
-                return;
-            }
-            const EventFieldRef member = TypeRegistry::GetInstance().FindEvent(*object->object.type, address.member);
-            if (!member) {
-                call.Fail(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::unknown_event),
-                          Format("Type '{}' has no event '{}'", object->object.type->Name(), ShownClientText(address.member)));
-                return;
-            }
-            const void* channel = member.event->channel(static_cast<char*>(object->object.Address()) + member.offset);
+            const EventFieldRef member = target->member;
+            const void* channel = member.event->channel(static_cast<char*>(target->object.Address()) + member.offset);
 
             const String key = address.Key();
             auto found = state.objectEntries.find(key);
@@ -229,7 +251,7 @@ namespace BECore {
             if (found == state.objectEntries.end() || found->second->subscriptions.LiveCount() == 0 || found->second->channel != channel) {
                 UniquePtr<EventEntry> entry = MakeUnique<EventEntry>();
                 entry->channel = channel;
-                const auto subscribed = entry->subscriptions.Subscribe(object->object, address.member, MakeObjectPush(service, owner, address, member.event->name));
+                const auto subscribed = entry->subscriptions.Subscribe(target->object, address.member, MakeObjectPush(service, owner, address, member.event->name));
                 if (!subscribed) {
                     call.Fail(FromEventError(subscribed.error()));
                     return;
@@ -340,33 +362,12 @@ namespace BECore {
          * is why the opt-in comes first. `allowInterning` is the root's, which is also the object. Nothing of the object is read after `EmitByName`: a handler may destroy it.
          */
         void HandleEmitObject(ControlCall& call, const ControlService& service, const ObjectAddress& address) {
-            const auto target = ResolveRoot(service, address.root);
+            const auto target = ResolveEventTarget(service, address, "emitting an event runs the code of the object", true);
             if (!target) {
                 call.Fail(target.error());
                 return;
             }
-            if (target->object.isConst) {
-                call.Fail(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::const_object),
-                          Format("The root '{}' is const, and emitting an event runs the code of the object", ShownClientText(address.root)));
-                return;
-            }
-            const auto object = ResolveObject(target->object, address.objectPath);
-            if (!object) {
-                call.Fail(MakePropertyControlError(object.error()));
-                return;
-            }
-            if (object->readOnly || object->hidden) {
-                const PropertyErrorCode code = object->readOnly ? PropertyErrorCode::read_only : PropertyErrorCode::hidden;
-                call.Fail(EnumUtils<PropertyErrorCode>::ToString(code),
-                          Format("The path '{}' passes a {} field: its object takes no emit", ShownClientText(address.objectPath), object->readOnly ? "readonly" : "hidden"));
-                return;
-            }
-            const EventFieldRef member = TypeRegistry::GetInstance().FindEvent(*object->object.type, address.member);
-            if (!member) {
-                call.Fail(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::unknown_event),
-                          Format("Type '{}' has no event '{}'", object->object.type->Name(), ShownClientText(address.member)));
-                return;
-            }
+            const EventFieldRef member = target->member;
             if (!member.event->clientEmit) {
                 call.Fail(EnumUtils<EventByNameStatus>::ToString(EventByNameStatus::not_emittable), Format("Event '{}' does not allow clients to emit it", member.event->name));
                 return;
@@ -378,10 +379,9 @@ namespace BECore {
             }
 
             const StringView name = member.event->name;
-            const bool allowInterning = target->root->allowInterning;
             JsonDeserializer reader;
             reader.Load(fields ? *fields : EmptyParamsView());
-            const auto emitted = EmitByName(object->object, name, reader, EmitOptions{allowInterning});
+            const auto emitted = EmitByName(target->object, name, reader, EmitOptions{target->allowInterning});
             if (!emitted) {
                 call.Fail(FromEventError(emitted.error()));
                 return;

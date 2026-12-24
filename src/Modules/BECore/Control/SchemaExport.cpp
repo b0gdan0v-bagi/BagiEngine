@@ -165,7 +165,7 @@ namespace BECore {
             result.reserve(names.size());
             for (const String& name : names) {
                 TypeSchemaRoot& entry = result.emplace_back();
-                entry.name = ArenaString(name.data(), name.size());
+                entry.name = ToArenaString(name);
                 const TypedRef object = roots.Resolve(name);
                 if (object) {
                     entry.type = ToText(object.type->Name());

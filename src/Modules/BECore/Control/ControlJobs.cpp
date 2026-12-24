@@ -27,11 +27,11 @@ namespace BECore {
             text.resize(CutLength(text));
         }
 
-        [[nodiscard]] String StarterName(const ControlClient* client) {
-            return client != nullptr ? client->GetAuthorName() : String("engine");
-        }
-
     }  // namespace
+
+    String ControlJob::GetStarterName() const {
+        return _client.Get() != nullptr ? _client->GetAuthorName() : String("engine");
+    }
 
     double ControlJob::GetElapsedSeconds() const {
         const std::chrono::steady_clock::time_point end = IsRunning() ? std::chrono::steady_clock::now() : _ended;
@@ -144,7 +144,7 @@ namespace BECore {
         job->_client = std::move(client);
         job->_started = std::chrono::steady_clock::now();
         const String id = job->_id;
-        LOG_INFO("Job {} started by {}", id, StarterName(job->_client.Get()));
+        LOG_INFO("Job {} started by {}", id, job->GetStarterName());
         ControlJob& made = *job;
         _jobs.push_back(std::move(job));
         PollJob(made);  // an operation that ended within its first frame ends here

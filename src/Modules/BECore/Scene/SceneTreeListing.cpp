@@ -25,7 +25,7 @@ namespace BECore {
             entry.id = node.GetRuntimeId();
             entry.layer = node.GetLayer();
             entry.name = TextView(node.GetName().ToStringView());
-            entry.path = ArenaString(_path.data(), _path.size());
+            entry.path = ToArenaString(_path);
             _answer.nodes.push_back(std::move(entry));
         }
         AddChildren(node, depth, true);

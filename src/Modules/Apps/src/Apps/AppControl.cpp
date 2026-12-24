@@ -311,16 +311,9 @@ namespace BECore {
 
         /// True when every member of @p expected is in @p data with an equal value
         bool HasMembers(JsonView data, JsonView expected) {
-            String decoded;
+            String scratch;
             for (const JsonMember member : expected.Members()) {
-                StringView key;
-                if (const Optional<StringView> plain = member.key.Text()) {
-                    key = *plain;
-                } else {
-                    member.key.ReadText(decoded);
-                    key = decoded;
-                }
-                const Optional<JsonView> found = data.Find(key);
+                const Optional<JsonView> found = data.Find(DecodedJsonText(member.key, scratch));
                 if (!found || !JsonEquals(*found, member.value)) {
                     return false;
                 }

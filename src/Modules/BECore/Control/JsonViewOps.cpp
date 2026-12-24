@@ -66,14 +66,9 @@ namespace BECore {
             if (a.Size() != b.Size()) {
                 return false;
             }
+            String scratch;
             for (const JsonMember member : a.Members()) {
-                String key;
-                const Optional<StringView> plain = member.key.Text();
-                if (!plain) {
-                    member.key.ReadText(key);
-                }
-                const StringView name = plain ? *plain : StringView(key.c_str(), key.size());
-                const Optional<JsonView> other = b.Find(name);
+                const Optional<JsonView> other = b.Find(DecodedJsonText(member.key, scratch));
                 if (!other || !JsonEquals(member.value, *other)) {
                     return false;
                 }
@@ -95,18 +90,6 @@ namespace BECore {
             return true;
         }
 
-        /// Hands the decoded text of the string @p text to @p use; a string with no escape is not copied
-        template <typename TUse>
-        void WithText(JsonView text, TUse&& use) {
-            if (const Optional<StringView> plain = text.Text()) {
-                use(*plain);
-                return;
-            }
-            String decoded;
-            text.ReadText(decoded);
-            use(StringView(decoded.c_str(), decoded.size()));
-        }
-
         void WriteNumber(JsonWriter& writer, JsonView value) {
             const ExactInteger integer = ReadExactInteger(value);
             if (integer.isExact) {
@@ -122,6 +105,14 @@ namespace BECore {
         }
 
     }  // namespace
+
+    StringView DecodedJsonText(JsonView text, String& scratch) {
+        if (const Optional<StringView> plain = text.Text()) {
+            return *plain;
+        }
+        text.ReadText(scratch);
+        return StringView(scratch.c_str(), scratch.size());
+    }
 
     bool JsonEquals(JsonView a, JsonView b) {
         if (!a.IsValid() || !b.IsValid()) {
@@ -167,9 +158,11 @@ namespace BECore {
                 case JsonKind::Number:
                     WriteNumber(writer, value);
                     return;
-                case JsonKind::String:
-                    WithText(value, [&](StringView text) { writer.Value(text); });
+                case JsonKind::String: {
+                    String scratch;
+                    writer.Value(DecodedJsonText(value, scratch));
                     return;
+                }
                 case JsonKind::Array:
                     if (writer.GetDepth() >= JsonWriter::kMaxDepth) {
                         writer.Null();
@@ -209,8 +202,9 @@ namespace BECore {
                             WriteValue<kSorted>(writer, members[i].value);
                         }
                     } else {
+                        String scratch;
                         for (const JsonMember member : value.Members()) {
-                            WithText(member.key, [&](StringView name) { writer.Key(name); });
+                            writer.Key(DecodedJsonText(member.key, scratch));
                             WriteValue<kSorted>(writer, member.value);
                         }
                     }

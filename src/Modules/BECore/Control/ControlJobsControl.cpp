@@ -33,11 +33,6 @@ namespace BECore {
             return StateWords::cancelled;
         }
 
-        ArenaString StarterName(const ControlJob& job) {
-            const String name = job.GetClient() != nullptr ? job.GetClient()->GetAuthorName() : String("engine");
-            return ArenaString(name.data(), name.size());
-        }
-
         Optional<double> FractionOf(const ControlJobReading& reading) {
             if (reading.fraction.has_value()) {
                 return static_cast<double>(*reading.fraction);
@@ -48,7 +43,7 @@ namespace BECore {
         /// Writes what a job shows now. @p job and its texts must live until the answer is written
         void FillStatus(ControlJobStatusAnswer& answer, const ControlJob& job, uint64_t since, double waited) {
             const ControlJobReading& reading = job.GetReading();
-            answer.client = StarterName(job);
+            answer.client = ToArenaString(job.GetStarterName());
             answer.elapsedSeconds = job.GetElapsedSeconds();
             if (!reading.error.empty()) {
                 answer.error = TextView(StringView(reading.error));
@@ -176,7 +171,7 @@ namespace BECore {
             answer.jobs.reserve(listed.size());
             for (const ControlJob* job : listed) {
                 ControlJobListItemAnswer& item = answer.jobs.emplace_back();
-                item.client = StarterName(*job);
+                item.client = ToArenaString(job->GetStarterName());
                 item.elapsedSeconds = job->GetElapsedSeconds();
                 item.fraction = FractionOf(job->GetReading());
                 item.id = TextView(StringView(job->GetId()));
