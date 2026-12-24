@@ -34,6 +34,8 @@ namespace BECore {
         constexpr size_t kSkinnedDoubleSidedVariant = 4;
         constexpr size_t kFadeVariant = 5;
         constexpr size_t kFadeDoubleSidedVariant = 6;
+        constexpr size_t kSkinnedFadeVariant = 7;
+        constexpr size_t kSkinnedFadeDoubleSidedVariant = 8;
         // The places of the shadow variants (Renderer3D::kShadowVariantCount)
         constexpr size_t kPlainShadowVariant = 0;
         constexpr size_t kDoubleSidedShadowVariant = 1;
@@ -149,6 +151,9 @@ namespace BECore {
         }
 
         size_t LitVariantOf(const InstanceBatch& draw) {
+            if (draw.skinned && draw.fades) {
+                return draw.doubleSided ? kSkinnedFadeDoubleSidedVariant : kSkinnedFadeVariant;
+            }
             if (draw.skinned) {
                 return draw.doubleSided ? kSkinnedDoubleSidedVariant : kSkinnedVariant;
             }
@@ -170,12 +175,14 @@ namespace BECore {
             }
             if (variant == kSkinnedVariant || variant == kSkinnedDoubleSidedVariant) {
                 desc = shadowed ? Renderer3D::MakeSkinnedShadowedLitPipelineDesc() : Renderer3D::MakeSkinnedLitPipelineDesc();
+            } else if (variant == kSkinnedFadeVariant || variant == kSkinnedFadeDoubleSidedVariant) {
+                desc = shadowed ? Renderer3D::MakeSkinnedShadowedFadeLitPipelineDesc() : Renderer3D::MakeSkinnedFadeLitPipelineDesc();
             } else if (variant == kFadeVariant || variant == kFadeDoubleSidedVariant) {
                 desc = shadowed ? Renderer3D::MakeInstancedShadowedFadeLitPipelineDesc() : Renderer3D::MakeInstancedFadeLitPipelineDesc();
             } else {
                 desc = shadowed ? Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc() : Renderer3D::MakeInstancedSurfaceLitPipelineDesc();
             }
-            if (variant == kDoubleSidedVariant || variant == kSkinnedDoubleSidedVariant || variant == kFadeDoubleSidedVariant) {
+            if (variant == kDoubleSidedVariant || variant == kSkinnedDoubleSidedVariant || variant == kFadeDoubleSidedVariant || variant == kSkinnedFadeDoubleSidedVariant) {
                 desc.cullMode = CullMode::None;
             }
             desc.colorFormat = format;
@@ -386,6 +393,20 @@ namespace BECore {
         PipelineDesc desc = MakeInstancedLit(MakeLitPipelineDesc(), ShaderIds::lit3DSkinned);
         desc.vertexLayout = MakeSkinnedVertex3DLayout();
         desc.storageStride = kJointStorageStride;
+        return desc;
+    }
+
+    PipelineDesc Renderer3D::MakeSkinnedFadeLitPipelineDesc() {
+        PipelineDesc desc = MakeSkinnedLitPipelineDesc();
+        desc.shader = ShaderIds::lit3DSkinnedFade;
+        desc.debugName = desc.shader;
+        return desc;
+    }
+
+    PipelineDesc Renderer3D::MakeSkinnedShadowedFadeLitPipelineDesc() {
+        PipelineDesc desc = MakeSkinnedShadowedLitPipelineDesc();
+        desc.shader = ShaderIds::lit3DSkinnedShadowedFade;
+        desc.debugName = desc.shader;
         return desc;
     }
 
@@ -650,6 +671,24 @@ namespace BECore {
             }
         }
         return culled;
+    }
+
+    bool Renderer3D::ApplyFades(Span<const MeshInstance> instances, bool filled, bool shadowed) {
+        constexpr uint8_t kInBoth = kDrawnInPicture | kDrawnInShadowMap;
+        bool taken = false;
+        for (size_t i = 0; i < instances.size(); ++i) {
+            const uint8_t passes = InstanceBatches::PassesOf(instances[i], shadowed);
+            if (passes == kInBoth) {
+                continue;
+            }
+            if (!filled) {
+                _visibility.assign(instances.size(), kInBoth);
+                filled = true;
+            }
+            _visibility[i] &= passes;
+            taken = true;
+        }
+        return taken;
     }
 
     void Renderer3D::ChooseLights(const Scene3D& scene, float aspect) {
@@ -1015,12 +1054,14 @@ namespace BECore {
         _cascades = cascaded ? FitCascades(scene, width / height, setView) : ShadowCascades{};
         CulledCounts culled;
         Span<const uint8_t> visibility;
-        if (_cullingEnabled && hasMeshes) {
+        const bool culls = _cullingEnabled && hasMeshes;
+        if (culls) {
             culled = Cull(scene, width / height);
-            // Both counts 0 mean every instance has both bits (with no light the shadow-map bit copies the picture bit, see Cull), the case the build has a shorter path for
-            if (culled.picture != 0 || culled.shadowMap != 0) {
-                visibility = {_visibility.data(), _visibility.size()};
-            }
+        }
+        const bool faded = ApplyFades({scene.instances.data(), scene.instances.size()}, culls, shadow.has_value());
+        // Else every instance has both bits (with no light the shadow-map bit copies the picture bit, see Cull), the case the build has a shorter path for
+        if (faded || culled.picture != 0 || culled.shadowMap != 0) {
+            visibility = {_visibility.data(), _visibility.size()};
         }
         const bool hasLitBillboards = std::any_of(scene.billboardGroups.begin(), scene.billboardGroups.end(), [](const BillboardGroup& group) { return group.lit && !group.billboards.empty(); });
         const bool choosesLights = (hasMeshes || hasLitBillboards) && !scene.localLights.empty();
@@ -1143,7 +1184,13 @@ namespace BECore {
             }
             gpu.SetTexture(draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot, environmentTexture);
         };
-        const auto bindLit = [&](const InstanceBatch& draw) { bindBatch(draw, _litBindings[static_cast<size_t>(&draw - draws.data())]); };
+        const auto bindLit = [&](const InstanceBatch& draw) {
+            bindBatch(draw, _litBindings[static_cast<size_t>(&draw - draws.data())]);
+            // The fade shader of static meshes declares the block of a set's borders, which an instance does not read
+            if (draw.fades && !draw.skinned) {
+                SetFadeConstants(gpu, scene.camera.position, {});
+            }
+        };
 
         // The billboards are drawn far to near: those drawn so far, and the draw that holds the next one
         const float pictureLights = choosesLights ? static_cast<float>(_lightSelection.PictureLights().size()) : 0.0f;

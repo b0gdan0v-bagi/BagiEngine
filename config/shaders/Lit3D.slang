@@ -9,7 +9,8 @@
 // frame has one (else the flat ambient colour) and the fog of the frame is applied last; without INSTANCED the light is Lambert's alone.
 // With INSTANCED and without SKINNED the wind of the frame bends the instances that carry a bend (Wind.slangh). With FADE besides SURFACE and
 // INSTANCED ("Lit3DSurfaceFadeInstanced", "Lit3DSurfaceShadowedFadeInstanced") each copy of a fading instance set keeps a share of its pixels
-// by its distance from the camera (LodFade.slangh), which the Draw block says.
+// by its distance from the camera (LodFade.slangh), which the Draw block says; an instance with a fade of its own (a negative pbr.w) keeps the
+// share that says. With SKINNED too ("Lit3DSkinnedFade", "Lit3DSkinnedShadowedFade") only the latter are drawn and there is no Draw block.
 
 #include "ShaderBindings.slangh"
 #if defined(SHADOWED) || defined(INSTANCED)
@@ -67,7 +68,7 @@ BAGI_FRAME_BLOCK ConstantBuffer<FrameBlock> frame;
 #ifndef INSTANCED
 BAGI_DRAW_BLOCK ConstantBuffer<DrawConstants> draw;
 #endif
-#ifdef FADE
+#if defined(FADE) && !defined(SKINNED)
 BAGI_DRAW_BLOCK ConstantBuffer<LodFadeConstants> lodFade;
 #endif
 #ifdef SKINNED
@@ -152,7 +153,7 @@ struct VertexOutput {
     [[vk::location(8)]] nointerpolation float4 emissive : TEXCOORD7;
 #endif
 #ifdef FADE
-    [[vk::location(9)]] nointerpolation float2 fade : TEXCOORD8;  // LodFadeShares()
+    [[vk::location(9)]] nointerpolation float2 fade : TEXCOORD8;  // x: the share switched in, y: the share gone
 #endif
 };
 
@@ -200,8 +201,12 @@ VertexOutput vsMain(VertexInput input) {
     output.pbr = input.pbr;
     output.emissive = input.emissive;
 #ifdef FADE
-    // params.x is the size of the copy and lights its root (InstanceBatches::Fade())
-    output.fade = LodFadeShares(lodFade, input.lights.xyz, input.params.x);
+#ifdef SKINNED
+    output.fade = InstanceFadeShares(input.pbr.w);
+#else
+    // A negative bend is the fade of one instance; else a copy of a set, params.x its size and lights its root (InstanceBatches::Fade())
+    output.fade = input.pbr.w < 0.0 ? InstanceFadeShares(input.pbr.w) : LodFadeShares(lodFade, input.lights.xyz, input.params.x);
+#endif
     // A copy that keeps no pixel fills none: its triangles collapse to a point
     if (output.fade.x <= output.fade.y) {
         output.position = float4(0.0, 0.0, 0.0, 0.0);

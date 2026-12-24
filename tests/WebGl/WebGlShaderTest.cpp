@@ -19,7 +19,9 @@ namespace BECore::Tests {
                  {GpuPainter2D::MakePipelineDesc(BlendMode::Alpha), Renderer3D::MakeLitPipelineDesc(), Renderer3D::MakeShadowedLitPipelineDesc(), Renderer3D::MakeShadowDepthPipelineDesc(),
                   Renderer3D::MakeInstancedLitPipelineDesc(), Renderer3D::MakeInstancedShadowedLitPipelineDesc(), Renderer3D::MakeInstancedShadowDepthPipelineDesc(),
                   Renderer3D::MakeInstancedSurfaceLitPipelineDesc(), Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc(), Renderer3D::MakeSkinnedLitPipelineDesc(),
-                  Renderer3D::MakeSkinnedShadowedLitPipelineDesc(), Renderer3D::MakeSkinnedShadowDepthPipelineDesc()}) {
+                  Renderer3D::MakeSkinnedShadowedLitPipelineDesc(), Renderer3D::MakeSkinnedShadowDepthPipelineDesc(), Renderer3D::MakeSkinnedFadeLitPipelineDesc(),
+                  Renderer3D::MakeSkinnedShadowedFadeLitPipelineDesc(), Renderer3D::MakeInstancedFadeLitPipelineDesc(), Renderer3D::MakeInstancedShadowedFadeLitPipelineDesc(),
+                  Renderer3D::MakeInstancedFadeShadowDepthPipelineDesc()}) {
                 SCOPED_TRACE(desc.shader.CStr());
                 const std::expected<IntrusivePtr<IGpuPipeline>, String> pipeline = device->CreatePipeline(desc);
                 EXPECT_TRUE(pipeline.has_value()) << pipeline.error().c_str();

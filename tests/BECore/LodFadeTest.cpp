@@ -124,6 +124,21 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(LodFadeTest, TheTwoCodesOfAPairOfInstancesDecodeToOneThreshold) {
+        // Not on the grid of the screen pattern, and tiny: the values that a rounding of its own for each direction would split
+        for (const float share : {1e-7f, 0.1f, 0.3f, 1.0f / 3.0f, 0.7f, 0.999f, 1.0f}) {
+            SCOPED_TRACE(share);
+            const LodFadeShares incoming = DecodeInstanceFade(EncodeInstanceFade(share));
+            const LodFadeShares outgoing = DecodeInstanceFade(EncodeInstanceFade(-share));
+            EXPECT_EQ(incoming.in, outgoing.out);
+            EXPECT_NEAR(incoming.in, share, 1e-6f);
+            EXPECT_EQ(incoming.out, 0.0f);
+            EXPECT_EQ(outgoing.in, 1.0f);
+            EXPECT_LT(EncodeInstanceFade(share), 0.0f);
+            EXPECT_LT(EncodeInstanceFade(-share), 0.0f);
+        }
+    }
+
     TEST(LodFadeTest, TheDataOfACopyOfAFadingSetNamesItsRootAndSizeBesideTheBend) {
         InstanceData data;
         InstanceBatches::Bend(data, 0.5f, Vec3{1.0f, 2.0f, 3.0f}, 0.75f);

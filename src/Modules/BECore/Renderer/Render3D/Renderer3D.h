@@ -183,10 +183,15 @@ namespace BECore {
         [[nodiscard]] static PipelineDesc MakeSkinnedShadowedLitPipelineDesc();
         [[nodiscard]] static PipelineDesc MakeSkinnedShadowDepthPipelineDesc();
 
+        /// The pipelines of a skinned instance that fades (`Lit3DSkinnedFade`, `Lit3DSkinnedShadowedFade`): the skinned ones with no Draw
+        /// block, the share being the instance's own
+        [[nodiscard]] static PipelineDesc MakeSkinnedFadeLitPipelineDesc();
+        [[nodiscard]] static PipelineDesc MakeSkinnedShadowedFadeLitPipelineDesc();
+
     private:
         /// The lit pipelines there are, each in an unshadowed and a shadowed form: the plain one, the surface one, that without culling, and
-        /// the skinned and the fading one, each with and without culling
-        static constexpr size_t kLitVariantCount = 7;
+        /// the skinned, the fading and the skinned fading one, each with and without culling
+        static constexpr size_t kLitVariantCount = 9;
         static constexpr size_t kShadowVariantCount = 10;  ///< static, skinned, static cut out, static bent by the wind and fading, each with and without culling
 
         static constexpr size_t kCullChunkBlocks = 8;  ///< blocks of _bounds that one box in _chunkBounds stands for
@@ -207,6 +212,9 @@ namespace BECore {
         /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect. After MeasureBounds() and with
         /// _cascades of this scene
         CulledCounts Cull(const Scene3D& scene, float aspect);
+        /// Takes from _visibility the passes MeshInstance::fade leaves an instance out of, filling it with every pass first unless @p filled
+        /// says Cull() wrote it. Whether it took any
+        bool ApplyFades(Span<const MeshInstance> instances, bool filled, bool shadowed);
         /// Chooses the local lights of the picture and, into _objectLights, those of each instance the lit pass draws. _objectLights is left
         /// empty when the picture gets none. After Cull() where culling is on
         void ChooseLights(const Scene3D& scene, float aspect);

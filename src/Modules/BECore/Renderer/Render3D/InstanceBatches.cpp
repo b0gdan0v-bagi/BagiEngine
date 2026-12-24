@@ -1,6 +1,7 @@
 #include "InstanceBatches.h"
 
 #include <BECore/Renderer/Material/MaterialResource.h>
+#include <BECore/Renderer/Render3D/LodFade.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -33,7 +34,22 @@ namespace BECore {
         }
 
         bool BindSame(const InstanceBatch& a, const InstanceBatch& b) {
-            return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material && a.cutout == b.cutout;
+            return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material &&
+                   a.cutout == b.cutout && a.fades == b.fades;
+        }
+
+        /// MeshInstance::fade in [-1, 1], 0 for what is no number
+        float FadeOf(const MeshInstance& instance) {
+            return std::isfinite(instance.fade) ? std::clamp(instance.fade, -1.0f, 1.0f) : 0.0f;
+        }
+
+        /// The renderer's shaders drop the pixels; a material's own shader does not
+        bool CanFade(const Material& material) {
+            return material.asset == nullptr || material.asset->GetShader().Empty();
+        }
+
+        bool Fades(const MeshInstance& instance) {
+            return FadeOf(instance) != 0.0f && CanFade(instance.material);
         }
 
         InstanceBatch ShadowDrawOf(const InstanceBatch& lit) {
@@ -54,25 +70,42 @@ namespace BECore {
 
     }  // namespace
 
-    InstanceBatches::Key InstanceBatches::KeyOf(Mesh* mesh, const Material& material) {
+    uint8_t InstanceBatches::PassesOf(const MeshInstance& instance, bool shadowed) {
+        const float fade = FadeOf(instance);
+        if (fade == 0.0f) {
+            return kDrawnInBoth;
+        }
+        const bool hasLargerShare = fade > 0.0f ? fade >= 0.5f : -fade < 0.5f;
+        if (hasLargerShare) {
+            return kDrawnInBoth;
+        }
+        if (!CanFade(instance.material)) {
+            return 0;
+        }
+        // Without a shadow map its bit is unread, and keeping it lets both passes share one run of the data
+        return shadowed ? kDrawnInPicture : kDrawnInBoth;
+    }
+
+    InstanceBatches::Key InstanceBatches::KeyOf(Mesh* mesh, const Material& material, bool fades) {
         const bool alphaTested = material.alphaCutoff > 0.0f;
         const bool skinned = mesh != nullptr && mesh->JointCount() != 0;
         const MaterialResource* const own = material.asset != nullptr && material.asset->HasOwnPipeline() ? material.asset : nullptr;
         const bool keepsListOrder = own != nullptr && own->KeepsListOrder();
-        const bool ownShader = own != nullptr && !own->GetShader().Empty();
+        const bool ownShader = !CanFade(material);
         return Key{.mesh = mesh,
                    .texture = material.texture.Get(),
                    .normalMap = material.normalMap.Get(),
                    .metallicRoughnessMap = material.metallicRoughnessMap.Get(),
                    .occlusionMap = material.occlusionMap.Get(),
                    .emissiveMap = material.emissiveMap.Get(),
-                   .surface = skinned || alphaTested || material.translucency > 0.0f || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap ||
+                   .surface = fades || skinned || alphaTested || material.translucency > 0.0f || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap ||
                               material.doubleSided,
                    .doubleSided = material.doubleSided,
                    .opaque = !keepsListOrder && (alphaTested || material.tint.a == kOpaqueAlpha),
                    .skinned = skinned,
                    .material = own,
-                   .cutout = alphaTested && !skinned && !ownShader};
+                   .cutout = alphaTested && !skinned && !ownShader,
+                   .fades = fades};
     }
 
     InstanceBatch InstanceBatches::DrawOf(const Key& key) {
@@ -86,11 +119,12 @@ namespace BECore {
                              .metallicRoughnessMap = key.metallicRoughnessMap,
                              .occlusionMap = key.occlusionMap,
                              .emissiveMap = key.emissiveMap,
-                             .cutout = key.cutout};
+                             .cutout = key.cutout,
+                             .fades = key.fades};
     }
 
     InstanceBatch InstanceBatches::BindingOf(Mesh& mesh, const Material& material) {
-        return DrawOf(KeyOf(&mesh, material));
+        return DrawOf(KeyOf(&mesh, material, false));
     }
 
     InstanceData InstanceBatches::MakeData(const MeshInstance& instance) {
@@ -118,7 +152,7 @@ namespace BECore {
             return false;
         }
         for (size_t i = 0; i < instances.size(); ++i) {
-            if (_keys[i] != KeyOf(instances[i].mesh, instances[i].material)) {
+            if (_keys[i] != KeyOf(instances[i].mesh, instances[i].material, Fades(instances[i]))) {
                 return false;
             }
         }
@@ -130,7 +164,7 @@ namespace BECore {
         _gathered.clear();
         _skinnedCount = 0;
         for (uint32_t i = 0; i < instances.size(); ++i) {
-            const Key key = KeyOf(instances[i].mesh, instances[i].material);
+            const Key key = KeyOf(instances[i].mesh, instances[i].material, Fades(instances[i]));
             _keys.push_back(key);
             _skinnedCount += key.skinned ? 1 : 0;
             if (key.mesh != nullptr && key.opaque) {
@@ -157,6 +191,9 @@ namespace BECore {
             }
             if (a.key.surface != b.key.surface) {
                 return b.key.surface;
+            }
+            if (a.key.fades != b.key.fades) {
+                return b.key.fades;
             }
             if (a.key.material != b.key.material) {
                 return AddressOf(a.key.material) < AddressOf(b.key.material);
@@ -279,7 +316,7 @@ namespace BECore {
         const Rect& uv = material.uvRect;
         // A scale of 0 over the white texture, which stands in for a missing normal map, leaves the surface as it is
         const Vec4 params{static_cast<float>(firstJoint), material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), static_cast<float>(lights.count)};
-        const Vec4 pbr{material.metallic, material.roughness, material.occlusionStrength, 0.0f};
+        const Vec4 pbr{material.metallic, material.roughness, material.occlusionStrength, Fades(instance) ? EncodeInstanceFade(FadeOf(instance)) : 0.0f};
         // A NaN fails the comparison and lets nothing through
         const float translucency = material.translucency > 0.0f ? eastl::min(material.translucency, 1.0f) : 0.0f;
         return InstanceData{instance.model, linearTint, Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices, pbr, Vec4{material.emissive, translucency}};

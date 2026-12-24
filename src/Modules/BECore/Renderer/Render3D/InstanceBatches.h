@@ -34,7 +34,8 @@ namespace BECore {
         bool cutout = false;
         /// The wind bends it, so its shadow takes a depth shader of the wind; said of the binding of an instance set alone (InstanceSetDraws)
         bool sways = false;
-        /// Each instance keeps its pixels by its distance (InstanceSet::fade), in both passes; said as `sways` is
+        /// Each instance keeps a share of its pixels: by its distance (InstanceSet::fade, in both passes; said as `sways` is) or by its own
+        /// value (MeshInstance::fade, in the lit pass alone)
         bool fades = false;
     };
 
@@ -53,6 +54,9 @@ namespace BECore {
      * a build in which only they, their values or the joint matrices changed allocates nothing. When both passes draw the same instances they share one
      * run of Instances(), else those of the shadow pass follow those of the lit one.
      *
+     * An instance with a fade (MeshInstance::fade) whose material can fade is a surface one of a draw apart, which carries its share in
+     * InstanceData::pbr.w (EncodeInstanceFade()); PassesOf() says which passes the caller's visibility may give it.
+     *
      * The instances that keep the list order are the last of the lit pass, and TranslucentInstances() says which each is, so that a caller can
      * put draws of its own between two of them.
      *
@@ -68,6 +72,10 @@ namespace BECore {
          * @return whether the order was made again
          */
         bool Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility = {}, Span<const ObjectLights> lights = {});
+
+        /// The passes MeshInstance::fade leaves @p instance in, bits of the visibility of Build(). With a pass of the shadow map (@p shadowed)
+        /// it takes the side with the larger share alone; a material that cannot fade is drawn by that side alone
+        [[nodiscard]] static uint8_t PassesOf(const MeshInstance& instance, bool shadowed);
 
         /// What the lit pass binds for an instance of @p mesh and @p material: a batch without instances, as a build of such instances makes it
         [[nodiscard]] static InstanceBatch BindingOf(Mesh& mesh, const Material& material);
@@ -133,6 +141,7 @@ namespace BECore {
             bool skinned = false;
             const MaterialResource* material = nullptr;
             bool cutout = false;
+            bool fades = false;
 
             bool operator==(const Key&) const = default;
         };
@@ -153,7 +162,8 @@ namespace BECore {
             uint32_t groupFirst = 0;  ///< the first index of its whole group
         };
 
-        [[nodiscard]] static Key KeyOf(Mesh* mesh, const Material& material);
+        /// @p fades: of an instance with a fade its material carries out
+        [[nodiscard]] static Key KeyOf(Mesh* mesh, const Material& material, bool fades);
         /// The draw of an instance of @p key, without its instances
         [[nodiscard]] static InstanceBatch DrawOf(const Key& key);
         [[nodiscard]] static InstanceData DataOf(const MeshInstance& instance, const Vec4& linearTint, uint32_t firstJoint, const ObjectLights& lights);

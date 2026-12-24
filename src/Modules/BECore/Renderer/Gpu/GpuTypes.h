@@ -42,6 +42,8 @@ namespace BECore {
         // Lit3D.slang compiled with SKINNED, SURFACE and INSTANCED: the vertices follow the joint matrices of the frame storage block
         static constexpr auto lit3DSkinned = "Lit3DSkinned"_intern;
         static constexpr auto lit3DSkinnedShadowed = "Lit3DSkinnedShadowed"_intern;
+        static constexpr auto lit3DSkinnedFade = "Lit3DSkinnedFade"_intern;
+        static constexpr auto lit3DSkinnedShadowedFade = "Lit3DSkinnedShadowedFade"_intern;
         static constexpr auto shadowDepth3DSkinned = "ShadowDepth3DSkinned"_intern;  ///< ShadowDepth3D.slang compiled with SKINNED and INSTANCED
         // The sky of the lit pass (Renderer3D): config/shaders/Sky.slang, a full-screen triangle that reads the environment texture by direction
         static constexpr auto sky = "Sky"_intern;

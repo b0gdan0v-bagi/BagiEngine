@@ -56,7 +56,7 @@ namespace BECore {
             if (id == PoolString(ShaderIds::colorGradeLutVignette)) {
                 return LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette);
             }
-            static const Array<EngineShader, 16> kShaders{
+            static const Array<EngineShader, 18> kShaders{
                 EngineShader{ShaderIds::lit3D, &Renderer3D::MakeLitPipelineDesc},
                 EngineShader{ShaderIds::lit3DShadowed, &Renderer3D::MakeShadowedLitPipelineDesc},
                 EngineShader{ShaderIds::shadowDepth3D, &Renderer3D::MakeShadowDepthPipelineDesc},
@@ -73,6 +73,8 @@ namespace BECore {
                 EngineShader{ShaderIds::lit3DSkinned, &Renderer3D::MakeSkinnedLitPipelineDesc},
                 EngineShader{ShaderIds::lit3DSkinnedShadowed, &Renderer3D::MakeSkinnedShadowedLitPipelineDesc},
                 EngineShader{ShaderIds::shadowDepth3DSkinned, &Renderer3D::MakeSkinnedShadowDepthPipelineDesc},
+                EngineShader{ShaderIds::lit3DSkinnedFade, &Renderer3D::MakeSkinnedFadeLitPipelineDesc},
+                EngineShader{ShaderIds::lit3DSkinnedShadowedFade, &Renderer3D::MakeSkinnedShadowedFadeLitPipelineDesc},
             };
             for (const EngineShader& shader : kShaders) {
                 if (shader.id == id) {

@@ -130,8 +130,9 @@ namespace BECore {
     /// a matte surface that emits nothing.
     ///
     /// An instance that bends in the wind (`pbr.w` above 0, InstanceBatches::Bend()) keeps its root in `lights` and takes no local light
-    /// (`params.w` 0). Only the instanced shaders of static meshes and their depth shaders of the wind read the bend. So does a copy of a fading
-    /// set (InstanceBatches::Fade()), which names its size in `params.x` besides.
+    /// (`params.w` 0). Only the instanced shaders of static meshes and their depth shaders of the wind read the bend. A copy of a fading set
+    /// (InstanceBatches::Fade()) keeps its root in `lights` the same way and names its size in `params.x` besides. An instance that fades by its
+    /// own value (MeshInstance::fade) has a `pbr.w` below 0, EncodeInstanceFade(), which the fade shaders alone read.
     struct InstanceData {
         Mat4 model;                           ///< model to world
         Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};    ///< linear rgb and the alpha as 0 to 1

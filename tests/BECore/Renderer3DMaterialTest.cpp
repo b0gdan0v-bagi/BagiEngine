@@ -305,6 +305,40 @@ namespace BECore::Tests {
         EXPECT_EQ(ShaderOf(f.device->draws[0]), kWater);
     }
 
+    TEST(Renderer3DMaterialTest, AFadingInstanceOfAMaterialsOwnStateKeepsBothTheStateAndTheFade) {
+        MaterialFixture f;
+        const Material glow = f.SurfaceOf(MakeState(CullMode::Back, BlendMode::Add));
+        f.Add(glow);
+        f.scene.instances.back().fade = 0.5f;
+        f.Add(glow);
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().shader, ShaderIds::lit3DSurfaceFadeInstanced);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().blend, BlendMode::Add);
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().shader, ShaderIds::lit3DInstanced);
+        EXPECT_EQ(f.device->draws[1].pipeline->GetDesc().blend, BlendMode::Add);
+    }
+
+    TEST(Renderer3DMaterialTest, AMaterialWithAShaderOfItsOwnDrawsTheSideWithTheLargerShareAlone) {
+        MaterialFixture f;
+        f.CastShadows();
+        const Material water = f.SurfaceOf(MakeMaterial(kWater));
+        for (const float fade : {0.3f, -0.3f}) {
+            f.Add(water);
+            f.scene.instances.back().fade = fade;
+        }
+        f.Render();
+
+        // The outgoing one, whole, in the shadow map and in the picture
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        for (const RecordedDraw& draw : f.device->draws) {
+            EXPECT_EQ(draw.instanceCount, 1u);
+            EXPECT_FLOAT_EQ(draw.InstanceAs<InstanceData>(0).pbr.w, 0.0f);
+        }
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), "R3dWaterShadowed");
+    }
+
     TEST(Renderer3DMaterialTest, AFadingSetOfAMaterialsOwnStateKeepsBothTheStateAndTheFade) {
         MaterialFixture f;
         const Material glow = f.SurfaceOf(MakeState(CullMode::Back, BlendMode::Add));

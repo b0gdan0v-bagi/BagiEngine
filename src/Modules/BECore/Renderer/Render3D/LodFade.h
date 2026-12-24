@@ -39,6 +39,26 @@ namespace BECore {
         }
     };
 
+    /// Where the codes of EncodeInstanceFade() start, one per direction. Both lie in [4, 8), where the floats are equally far apart, so that
+    /// the two of a pair @p t, -t decode to one threshold and leave no pixel to neither
+    inline constexpr float kInstanceFadeIn = 4.0f;
+    inline constexpr float kInstanceFadeOut = 6.0f;
+
+    /// InstanceData::pbr.w of one instance that fades by @p fade (MeshInstance::fade, in [-1, 1] and not 0): negative, so no shader takes it for
+    /// a bend of the wind
+    [[nodiscard]] inline float EncodeInstanceFade(float fade) {
+        return fade > 0.0f ? -(kInstanceFadeIn + fade) : -(kInstanceFadeOut - fade);
+    }
+
+    /// The shares of an instance from what EncodeInstanceFade() wrote
+    [[nodiscard]] inline LodFadeShares DecodeInstanceFade(float code) {
+        const float value = -code;
+        if (value >= kInstanceFadeOut) {
+            return {.out = value - kInstanceFadeOut};
+        }
+        return {.in = value - kInstanceFadeIn};
+    }
+
     /// @p fade as a camera of the vertical field of view with the tangent @p tanHalfFovY of its half sees it
     [[nodiscard]] inline LodFadeBorders MakeLodFadeBorders(const LodFade& fade, float tanHalfFovY) {
         // Camera3D::ScreenSize() solved for the distance; what gives no distance above 0 is no border

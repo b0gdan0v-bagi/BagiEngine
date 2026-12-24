@@ -30,6 +30,8 @@ namespace BECore::Tests {
                     ShaderIds::shadowDepth3DFadeInstanced,
                     ShaderIds::lit3DSkinned,
                     ShaderIds::lit3DSkinnedShadowed,
+                    ShaderIds::lit3DSkinnedFade,
+                    ShaderIds::lit3DSkinnedShadowedFade,
                     ShaderIds::shadowDepth3DSkinned,
                     ShaderIds::sky,
                     ShaderIds::particle3D,
