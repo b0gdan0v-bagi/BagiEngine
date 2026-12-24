@@ -22,7 +22,7 @@ the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn`
 `--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, are passed only when given and checked by the
 app too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
 
-`--scene cubes` and `crowd` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
+`--scene cubes`, `crowd` and `vegetation` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
 `--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`, `--lod` of `crowd` passes `--stress-lod`, `--post tonemap,bloom,...|all|depth|normals` passes
 `--stress-post=<it>`, the steps of the post chain the 3D scenes draw through; the app checks the order and the implied tonemap). An app that finds no 3D on a
 backend that should have it quits without a line, which is an error with its words.
@@ -40,8 +40,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 from bagi_control_client import ConnectionClosed, ControlError  # noqa: E402
 from app_process import BACKEND_UNAVAILABLE_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 
-SCENES = ("sprites", "entities", "ui", "physics", "cubes", "crowd", "physics3d")
-SCENES_3D = ("cubes", "crowd")
+SCENES = ("sprites", "entities", "ui", "physics", "cubes", "crowd", "physics3d", "vegetation")
+SCENES_3D = ("cubes", "crowd", "vegetation")
 BACKENDS = ("software", "sdl-gpu", "sdl-gpu-api", "vulkan")
 BACKENDS_3D = ("sdl-gpu-api", "vulkan")
 NO_3D_MARKER = "no measurement without 3D"  # the refusal of StressRunComponent
