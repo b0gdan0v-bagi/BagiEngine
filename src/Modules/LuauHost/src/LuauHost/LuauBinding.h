@@ -166,6 +166,12 @@ namespace BECore {
         int NodeChild(lua_State* state);
         /// `node:call(method, ...)`
         int NodeCall(lua_State* state);
+        /// `node:parent()`
+        int NodeParent(lua_State* state);
+        /// `node:children()`
+        int NodeChildren(lua_State* state);
+        /// `node:worldPosition(point)`
+        int NodeWorldPosition(lua_State* state);
         /// `node:element(name)`
         int NodeElement(lua_State* state);
         /// `self:element(name)`

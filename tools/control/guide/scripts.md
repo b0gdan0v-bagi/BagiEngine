@@ -22,7 +22,7 @@ All are optional.
 - `save()` and `restore(state)`: keep state when the file is changed while it runs, and over `state_dump` / `state_load`. The old instance's `save` gives a table, the new one gets it in `restore` after its `start`. Without both, or when `save` gives `nil`, it just starts. A dump takes plain data only, and its `save` may not spawn or remove. To outlive the program use `bagi.store` (recipe "Save a best score and settings").
 
 ## Its own node and others
-<!-- keywords: script node, self, self:find, other node, component field -->
+<!-- keywords: script node, self, self:find, other node, component field, parent, children, world position -->
 
 ```lua
 local Look = {}
@@ -39,6 +39,21 @@ return Look
 ```
 
 A component is an object: read and write its fields, call its methods with `:`. Keep it in `self` in `start` rather than asking every frame. Nodes themselves, new ones too: the recipe "Spawn and remove nodes".
+
+`x`, `y`, `z` of a `TransformComponent` are local to the nearest node above that has one. `node:worldPosition()` is the place in the scene, a `vector`; `node:worldPosition(point)` that of a point of the node's box, counted from its top left corner. Both are `nil` without a transform. The parts of a thing need no numbered names: go down with `node:children()` and up with `node:parent()`.
+
+```lua
+local Fence = {}
+
+function Fence:start()
+    for _, part in self:node():children() do
+        local at = part:worldPosition()
+        if at and at.x > 500 then part.visible = false end
+    end
+end
+
+return Fence
+```
 
 ## One script, its own values on each node
 <!-- keywords: script fields, declare, values, inspector, speed per node, rename a field, unused -->
@@ -128,7 +143,7 @@ return Gun
 ```
 
 - `self:spawn(file, parent, name?)` makes the node of the file `config/<file>.xml` (a node of the scene becomes one by the editor's New Node File: topic `nodefiles` of the editor's own server). The parent is a path from the root or a node; `self:node(path?)` gives one.
-- A node has `:component(type)`, `:node(path)`, `:exists()`, `:remove()`, and `name` (read only), `layer`, `visible`. It is there at once, its script starts at its first update, it is never saved.
+- A node has `:component(type)`, `:node(path)`, `:parent()`, `:children()`, `:worldPosition(point?)`, `:exists()`, `:remove()`, and `name` (read only), `layer`, `visible`. A new one is there at once, its script starts at its first update, it is never saved.
 - After `remove` scripts see it gone at once; it leaves before the next physics step or frame. A second `remove` does nothing. `stop` can neither spawn, clone nor remove.
 - At most 4096 spawned nodes in a scene, children counted, and 1024 spawns and clones a frame (`limit_exceeded`).
 

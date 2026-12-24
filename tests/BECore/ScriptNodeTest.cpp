@@ -229,6 +229,62 @@ end)");
         EXPECT_NE(FindNodeBelow(Root(), "Actor"), nullptr);
     }
 
+    TEST_F(ScriptNodeTest, ParentAndChildrenWalkTheTreeAndLeaveOutWhatIsBeingRemoved) {
+        WriteNodeScript("walk.luau", R"(
+local function names(list)
+    local held = {}
+    for place, node in list do held[place] = node.name end
+    return "[" .. table.concat(held, " ") .. "]"
+end
+function S:start()
+    local root = self:node("")
+    local box = self:node("Box")
+    local first = box:children()[1]
+    self:note(tostring(root:parent()) .. " " .. tostring(box:parent() == root) .. " " .. tostring(first:parent() == box) .. " " .. tostring(first == self:node("Box/A")))
+    self:note(names(box:children()) .. names(first:children()))
+    self:node("Box/B"):remove()
+    self:note(names(box:children()))
+    local read = box.children
+    box:remove()
+    self:note(code(function() return read(box) end) .. " " .. code(function() return first:parent() end) .. " " .. code(function() return first:worldPosition() end))
+    self:note(code(function() return root.parent() end))
+end)");
+        Load(Format("{}{}", ScriptNode("Actor", "walk.luau"), R"(<node name="Box"><children><node name="A"/><node name="B"/><node name="C"/></children></node>)"));
+
+        Frame();
+
+        EXPECT_EQ(Script("Actor")._error, "");
+        EXPECT_EQ(TakeNotes(), "nil true true true [A B C][] [A C] stale_handle stale_handle stale_handle bad_arguments");
+    }
+
+    TEST_F(ScriptNodeTest, AWorldPositionComposesTheTransformsAbove) {
+        WriteNodeScript("place.luau", R"(
+local function place(node, point)
+    local at = node:worldPosition(point)
+    return at == nil and "nil" or string.format("%d,%d,%d", math.round(at.x), math.round(at.y), math.round(at.z))
+end
+function S:start()
+    local turned = self:node("Turned/Bare/Part")
+    self:note(place(self:node()) .. " " .. place(self:node("Turned")) .. " " .. place(turned) .. " " .. place(turned, vector.create(5, 0, 0)))
+    self:note(place(self:node("Turned/Bare")) .. " " .. place(self:node("")) .. " " .. place(self:node("Deep/Part")))
+    self:note(code(function() return turned:worldPosition(1) end))
+end)");
+        Load(Format(
+            "{}{}{}", ScriptNode("Actor", "place.luau", {}, 7.0f),
+            R"(<node name="Turned"><components><component type="TransformComponent" x="100" y="50"/></components><children><node name="Bare"><children>)"
+            R"(<node name="Part"><components><component type="TransformComponent" x="10"/></components></node></children></node></children></node>)",
+            R"(<node name="Deep"><components><component type="TransformComponent" z="5"/></components><children><node name="Part"><components><component type="TransformComponent" x="10"/></components></node></children></node>)"));
+        TransformComponent& turned = Require(Node("Turned").GetComponent<TransformComponent>());
+        turned.SetRotationDegrees(90.0f);
+        turned.SetScale2D({2.0f, 2.0f});
+        Require(Node("Deep").GetComponent<TransformComponent>()).SetRotation(Quat::FromAxisAngle({0.0f, 1.0f, 0.0f}, std::numbers::pi_v<float> / 2.0f));
+
+        Frame();
+
+        EXPECT_EQ(Script("Actor")._error, "");
+        EXPECT_EQ(TakeNotes(), "7,0,0 100,50,0 100,70,0 100,80,0 nil nil 0,0,-5 bad_arguments");
+    }
+
     TEST_F(ScriptNodeTest, ASteadyFrameThatReadsNodeValuesAllocatesNothing) {
         WriteNodeScript("steady.luau", R"(
 function S:update()
@@ -238,6 +294,10 @@ function S:update()
     target:component("TransformComponent").x = 1
     self.kid = target:node("Kid")
     self.alive = self.kid:exists()
+    for _, child in target:children() do
+        self.above = child:parent()
+        self.at = target:worldPosition(vector.create(1, 1, 0))
+    end
 end)");
         Load(Format("{}{}", ScriptNode("Actor", "steady.luau"), kTarget));
         for (int i = 0; i < 4; ++i) {

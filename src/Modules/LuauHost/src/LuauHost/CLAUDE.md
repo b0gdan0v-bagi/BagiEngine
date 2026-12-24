@@ -24,7 +24,6 @@ return Patrol                                          -- or `return { fields = 
 - **Literals only**: a computed value or a class not written out as a table is not followed. What is not understood is a problem with its line and the others stay; a `fields` of another shape declares nothing.
 - **Taken names**: a field is a member of `self`, so the hooks, `fields`, `unused`, the methods of an instance, and `emit`, `listen` and `element` are refused.
 - **One schema per virtual path** (`Get`), alive while somebody holds it and watching its file meanwhile; `Refresh` reads it where nothing watches. A file that does not parse or is gone leaves the fields it had.
-- The parser is Luau's own (`Luau.Ast`); a source over `kMaxScriptSourceBytes` is never given to it.
 
 `ScriptComponent` takes the schema of `script` when it is loaded or attached and on a write by name, so `values.<name>` reads and writes while a scene is edited (`scene_get`, `scene_set`, `scene_put`, the inspector):
 
@@ -106,6 +105,8 @@ The scene tree as a script edits it. The deferred removal under it is `BECore/Sc
 local me = self:node()                        -- own node
 local door = self:node("Board/Door")          -- a path from the scene root ("" the root), nil when there is none
 door:node("Lock")                             -- a path below the node ("" itself)
+door:parent(), door:children()                -- the node above (nil for the root); a list, without nodes being removed
+door:worldPosition(point)                     -- the scene place of a point of the box space, (0, 0, 0) by default
 door:component("TransformComponent").x = 5    -- the component object of self:component, nil when there is none
 door.layer, door.visible                      -- read and write; door.name is read only
 door:exists()                                 -- false once removed, never an error
@@ -114,6 +115,7 @@ local b = self:spawn("nodes/Bullet", "Board")  -- a node file under a parent (a 
 local c = self:clone("Board/Template", door)   -- a copy of a node of the scene (a path or a node value), same arguments
 ```
 
+- **`x`, `y`, `z` of a `TransformComponent` are local** to the nearest node above with one; `worldPosition` composes them, `nil` for a node with none.
 - **A node value is not an object value.** It is its own userdata that names the node by `SceneNode::GetRuntimeId()`, so no reflected field of `SceneNode` shows: a write by reflection would pass its setters by. `bagi.get`, `bagi.set` and `self:on` given one are `bad_arguments`.
 - **One value per node** while a script holds it (a weak cache), so `==` and table keys work.
 - **A removed node** (by anyone) or one being removed: every member but `exists` and `remove` (which then does nothing) is `stale_handle`, its component objects too, and `self:find`, `self:node` and `self:component` answer `nil` for it.
@@ -123,8 +125,6 @@ local c = self:clone("Board/Template", door)   -- a copy of a node of the scene 
 - **Bounded** by `LuauLimits` for the scripts of one scene: the spawned nodes that are in it, each node of a subtree counted, and the calls of one frame (`limit_exceeded`). A node stops counting when anyone takes it out. Spawned nodes that a load of a state dump inserts are not counted, only those that `start` or `restore` spawns.
 - **A node file is read once** per scene (`ScriptSpawner`), and again after a `ConfigChangedEvent` or a `ScenesWillRestoreEvent`.
 - **`stop` must not edit the tree:** `remove`, `spawn` and `clone` while any `stop` hook runs, while a state dump calls `save`, or by an instance that has ended, are `not_callable`.
-
-Tests: `tests/BECore/ScriptNodeTest.cpp`, `ScriptSpawnTest.cpp`.
 
 ## The app calls
 
@@ -160,8 +160,6 @@ place:SetRotationDegrees(45)                          -- the 2D turn; GetRotatio
 - A written number or `vector` becomes the quaternion in the host (`BECore/Scripting/CLAUDE.md`, "Reads and writes"); a read is always the table.
 - In `bagi.turn` (`LuauTurnCalls.cpp`) a wrong kind or a number that is not finite is `bad_arguments`; `mul` answers a unit quaternion, so a turn composed every frame does not drift.
 
-Tests: `tests/BECore/ScriptTurnTest.cpp`.
-
 ## State as data
 
 A state dump keeps the run state of `ScriptComponent` (`BECore/Dump/CLAUDE.md`, "Run state"):
@@ -173,8 +171,6 @@ A state dump keeps the run state of `ScriptComponent` (`BECore/Dump/CLAUDE.md`, 
 `LuauData` (`LuauData.h`) is a value without its VM: booleans, finite numbers, texts without a zero byte, vectors and tables by whole number or text keys, within the limits of that header.
 
 - `LuauVm::ReadData` takes a value and names with its key path what it leaves out. It reads tables raw, so no metamethod of the script runs, and interns nothing. A table held twice comes back as two, and a metatable is lost.
-- `LuauVm::MakeData` makes the value again. Both suspend the memory cap, since a memory error would jump over their C++ objects.
+- `LuauVm::MakeData` makes the value again.
 - `ReadLuauData` takes untrusted text: what it accepts is within the same limits.
 - `LuauVm::GetRandomState` / `SetRandomState` are the state of `math.random`, shared by the scripts of a scene. Luau has no call for it, so `LuauRandom.cpp` reads the VM's `global_State`; no vendored file is edited.
-
-Tests: `tests/BECore/LuauDataTest.cpp`, `StateDumpScriptTest.cpp`.
