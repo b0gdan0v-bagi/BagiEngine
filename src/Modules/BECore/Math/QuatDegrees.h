@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Quat.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Types/Types.h>
 
 namespace BECore {
 
@@ -13,6 +14,9 @@ namespace BECore {
 
     /// A turn about Z, clockwise on a 2D screen for positive @p degrees: the quaternion that `TransformComponent::SetRotationDegrees` makes
     [[nodiscard]] Quat QuatFromZDegrees(float degrees);
+
+    /// `QuatFromZDegrees` of a number from outside: none when it is not finite or past what a float holds
+    [[nodiscard]] Optional<Quat> QuatFromFiniteZDegrees(double degrees);
 
     /// Three angles in degrees as `Quat::FromEuler` applies them (x pitch, y yaw, z roll)
     [[nodiscard]] Quat QuatFromEulerDegrees(const Vec3& degrees);

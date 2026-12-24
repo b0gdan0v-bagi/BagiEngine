@@ -669,6 +669,11 @@ namespace BECore {
             }
 
             static bool Load(IDeserializer& d, T& value, eastl::string_view key) {
+                if constexpr (std::is_same_v<T, Quat>) {
+                    if (d.IsTurnMember(key)) {
+                        return d.ReadTurn(key, value);
+                    }
+                }
                 if (d.BeginObject(key)) {
                     value.Deserialize(d);
                     d.EndObject();

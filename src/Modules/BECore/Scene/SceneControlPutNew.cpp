@@ -162,6 +162,7 @@ namespace BECore {
         void SetUpStrictReader(JsonDeserializer& reader, PoolNameMode names) {
             reader.SetDiagnostics(DiagnosticsMode::Error);
             reader.SetPoolNameMode(names);
+            reader.SetDegreeTurns(true);
         }
 
         std::expected<void, ControlError> RequireCleanLoad(const JsonDeserializer& reader, StringView path) {

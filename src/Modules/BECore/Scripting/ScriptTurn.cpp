@@ -26,11 +26,11 @@ namespace BECore {
         if (!degrees) {
             return std::nullopt;
         }
-        // Written so that a NaN is refused too
-        if (!(std::abs(*degrees) <= static_cast<double>(std::numeric_limits<float>::max()))) {
+        const Optional<Quat> turn = QuatFromFiniteZDegrees(*degrees);
+        if (!turn) {
             return std::unexpected(LeafRefusal{PropertyErrorCode::out_of_range, String(kNotFinite)});
         }
-        return QuatFromZDegrees(static_cast<float>(*degrees));
+        return turn;
     }
 
 }  // namespace BECore

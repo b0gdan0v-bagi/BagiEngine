@@ -253,6 +253,7 @@ namespace BECore {
                     size_t at = list.at;
                     for (const JsonView entry : list.inserted) {
                         JsonDeserializer reader;
+                        reader.SetDegreeTurns(true);
                         reader.Load(entry);
                         Check(_history.InsertLoadedListElement(_scene, *put.component, list.path, at++, reader).has_value());
                     }

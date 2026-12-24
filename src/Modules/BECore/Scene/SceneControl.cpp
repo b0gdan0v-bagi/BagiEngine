@@ -215,15 +215,15 @@ namespace BECore {
         service.DescribeMethod("scene_get", {"The fields of a component of a node, or one of them by its path; `live` beside all fields is what a physics body has reached",
                                              {node, component, index, {"path", "string", false, "The field, as in get_property; all fields without it"}},
                                              /*quiet=*/true});
-        service.DescribeMethod("scene_set",
-                               {"Writes a field of a component of a node, as an edit in the inspector does",
-                                {node,
-                                 component,
-                                 index,
-                                 {"path", "string", true, "The field, as in set_property; an element of a canvas takes x, anchor, cornerRadius without style or box"},
-                                 {"value", "any", true,
-                                  "A boolean, a number or a string (a length, a colour or corner radii whole, as a UI file writes them); outside the editor run mode a name field takes only "
-                                  "a text the program knows"}}});
+        service.DescribeMethod("scene_set", {"Writes a field of a component of a node, as an edit in the inspector does",
+                                             {node,
+                                              component,
+                                              index,
+                                              {"path", "string", true, "The field, as in set_property; an element of a canvas takes x, anchor, cornerRadius without style or box"},
+                                              {"value", "any", true,
+                                               "A boolean, a number or a string (a length, a colour or corner radii whole, as a UI file writes them; a rotation in degrees, about Z or \"x,y,z\"); "
+                                               "outside the editor run mode a name field takes only "
+                                               "a text the program knows"}}});
     }
 
     void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component, StringView field) {
