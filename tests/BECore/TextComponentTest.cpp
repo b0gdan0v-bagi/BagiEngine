@@ -421,4 +421,26 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(label->GetLastLayout().height, plain.height);
     }
 
+    TEST_F(TextComponentTest, AnIconInATextIsDrawnFromTheIconFontAndASecondDrawLaysOutNothing) {
+        auto label = Label("Plain");
+        label->SetText("A\uE038B");
+        Draw("Plain");
+
+        const TextLayoutResult& layout = label->GetLastLayout();
+        ASSERT_EQ(layout.glyphs.size(), 3u);
+        EXPECT_EQ(layout.glyphs[1].codePoint, kIconCodePoint);
+        EXPECT_NE(layout.glyphs[1].font, layout.glyphs[0].font);
+        EXPECT_GT(layout.glyphs[1].y, layout.glyphs[0].y) << "the shift of the icon family of TextConfig.xml";
+        ASSERT_EQ(_renderer->calls.size(), 3u);
+        EXPECT_NE(_renderer->calls[1].texture, _renderer->calls[0].texture);
+        EXPECT_EQ(_renderer->calls[2].texture, _renderer->calls[0].texture);
+        EXPECT_EQ(CoreManager::GetFontAtlasLibrary().GetAtlasCount(), 2u) << "the face of the text and the icon font, no fallback it does not use";
+
+        const uint32_t laidOut = label->GetLayoutCount();
+        const uint32_t textures = _renderer->texturesCreated;
+        Draw("Plain");
+        EXPECT_EQ(label->GetLayoutCount(), laidOut);
+        EXPECT_EQ(_renderer->texturesCreated, textures);
+    }
+
 }  // namespace BECore::Tests

@@ -1,9 +1,8 @@
 #pragma once
 
 #include <BECore/Math/Vec2.h>
-#include <BECore/Resource/ResourceHandle.h>
-#include <BECore/Text/Font.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Text/TextFonts.h>
 #include <BECore/Text/TextLayoutCache.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITextEffects.h>
@@ -32,12 +31,12 @@ namespace BECore {
     };
 
     /**
-     * @brief The text machinery of a label and of a text component: the placeholder expansion, the font, the layout cache, the drawing, the measure and the fit check.
+     * @brief The text machinery of a label and of a text component: the placeholder expansion, the fonts, the layout cache, the drawing, the measure and the fit check.
      *
      * Not reflected and kept by its owner, one per text, because it caches: the expanded text (a `Derived`, made again only when the source, a variable or, for a text with a `{#key}`, the string
-     * table changed), the font handle (loaded again when the path changes; a family nobody knows and a font that does not load are logged once) and the layouts of a draw, a measure and a check (each
-     * made again only when the text or what shapes it changed, so a steady screen and a shown tooltip cost no layout). It knows nothing of the element it serves: every call takes the fields as a
-     * `UITextParams`.
+     * table changed), the fonts of the chain (loaded again when a file of the chain changes; a family nobody knows and a font that does not load are logged once) and the layouts of a draw, a measure
+     * and a check (each made again only when the text or what shapes it changed, so a steady screen and a shown tooltip cost no layout). It knows nothing of the element it serves: every call takes
+     * the fields as a `UITextParams`.
      */
     class UITextPainter {
     public:
@@ -50,11 +49,17 @@ namespace BECore {
         /// (UIVars; `{{` and `}}` are literal braces). A key nobody translated shows as the key and is logged once. The view is valid until the next call
         [[nodiscard]] StringView GetDisplayText(StringView source);
 
-        /// The font file the text is measured and drawn with (the path of `font`, else the face of family and weight), empty when it did not load
+        /// The font file the text is measured and drawn with (the path of `font`, else the face of family and weight), empty when it did not load. Its fallbacks are not named
         [[nodiscard]] PoolString GetResolvedFontPath(const UITextParams& params);
 
-        /// The font itself, null when it did not load; valid until a call with another font, family or weight
-        [[nodiscard]] Font* ResolveFont(const UITextParams& params);
+        /// The font itself, the primary of ResolveFonts(), null when it did not load; valid until a call with another font, family or weight
+        [[nodiscard]] Font* ResolveFont(const UITextParams& params) {
+            return ResolveFonts(params).GetPrimary();
+        }
+
+        /// The fonts the text is measured and drawn with: that font and its fallbacks (`TextSettings::ResolveFontChain`), an empty chain when it did not load.
+        /// TextFonts::GetLoadCount() tells what was made from them that they changed
+        [[nodiscard]] const TextFonts& ResolveFonts(const UITextParams& params);
 
         /// Draws the text laid out in @p area (canvas units) in @p color. @p fullColor is the colour of the text when it is not faded: a @p color that is fainter fades the outline and the
         /// shadow by the same share. Nothing for an empty text or area, a transparent @p color or a font that did not load. `verticalAlign` is applied inside @p area.
@@ -90,8 +95,7 @@ namespace BECore {
         void ResetLayouts();
 
         bool _measured = false;  // see Measure()
-        ResourceHandle<Font> _fontHandle;
-        PoolString _fontPath;      // the path _fontHandle was loaded from, to notice a changed font, family or weight
+        TextFonts _fonts;
         FontRequest _fontRequest;  // the request of the last resolve: an unknown family is logged when it changes, not on every frame
         // One cache per kind of call: a draw, a measure and a check ask with different limits, so one cache would lay out again on each switch between them. The key holds the
         // displayed text and every option, so a changed variable or string measures again

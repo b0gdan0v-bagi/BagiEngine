@@ -34,7 +34,8 @@ Font (.ttf/.otf bytes, CPU)  ->  FontChain (the fonts of one text)  ->  TextLayo
 - Line metrics (ascent, descent, line height) are the primary's alone, so a line does not change height with its content. Every glyph stands on the line's baseline; `baselineShift` (em, positive is down) moves a fallback font's glyphs off it, and the primary's is ignored.
 - Kerning is applied only between two glyphs of the same font: a glyph index means nothing to another font.
 - A `const Font&` form of the layout or the cache is a chain of that one font.
-- **Shaping seam:** `BuildItems` (`TextLayout.cpp`) is the one place where code points become (font, glyph, advance), one for one; shaping would replace it.
+- `TextComponent`, `UITextPainter` and the caret stops of `UITextFieldComponent` use the chain of the request (`TextFonts`); the line height of a field is the primary's. The profiler overlay, the font inspector and the RmlUi host use one font.
+- **Shaping seam:** `BuildItems` (`TextLayout.cpp`) is the one place where code points become (font, glyph, advance), one for one; shaping would replace it, and with it the caret stops of `UITextFieldComponent::MeasureLine`, which repeat its advances.
 
 ## Sizes and pixels
 
@@ -66,15 +67,16 @@ A width or height of 0 means no limit. `fontPath` empty is the face of `fontFami
 - **Main thread for the GPU.** `FontAtlas` and `FontAtlasLibrary` make textures; never call them from `LoadAsync` or a pool thread. `Font` and `TextLayout` have no such limit.
 - **Only your own fonts.** `stb_truetype` does no range checking of offsets in the file (its header says so), so a font file is a trusted asset of the engine or the app, never user input.
 - **No GPU object outlives its renderer.** Hold glyph pages only through `FontAtlas` / the library. Anything that caches atlases itself must clear them before the renderer is destroyed (`IRenderer::WaitIdle()` first, then free).
-- Code points the font lacks are drawn with its fallback glyph; do not substitute strings in app code.
-- **One choice of the face:** `FontAtlasLibrary::ResolveFontPath(FontRequest)` (path, else family and weight), used by `UITextComponent` and `TextComponent`; the layout check of a UI text measures through the same font it draws with.
+- Code points that no font of the chain has are drawn with the placeholder of the primary; do not substitute strings in app code.
+- **An icon inside a text** is its code point in the string, `&#xE038;` in XML and in `.ui.html`; `src/Widgets/Icons/IconsLucide.h` lists them.
+- **One choice of the face:** `FontAtlasLibrary::ResolveFontPath(FontRequest)` (path, else family and weight) and `ResolveFontChain` over it, used by `UITextComponent` and `TextComponent`; the layout check of a UI text measures through the same fonts it draws with.
 - The default font is `assets/fonts/PT_Sans-Web-Regular.ttf` (ParaType, SIL Open Font License 1.1, license text next to it; the name "PT Sans" is a reserved font name, so ship it unmodified). It covers Basic Latin, Latin-1, Cyrillic including Ё and the general punctuation, which `tests/BECore/FontTest.cpp` checks. `TextConfig.xml` registers the families: PT Sans at 400 and 700 (`PT_Sans-Web-Bold.ttf`, the same OFL text `PT_Sans-OFL.txt`, unmodified) and Russo One at 400 (`RussoOne-Regular.ttf`, SIL OFL 1.1 in `RussoOne-OFL.txt`, a display face with Latin and Cyrillic; "Russo" is a reserved name, so unmodified too); any other weight takes the nearest face, so Russo One has bold only as its one face. Bold is a face, not a style: a width that fits at 400 may not fit at 700, and the validator measures with the chosen face. The web page grows by about 0.5 MB (`assets/` is packed whole). An app adds its own font to its `assets/` and sets `fontPath`, or replaces `TextConfig.xml` (an app's file replaces the engine's whole file).
-- The family `Lucide` (`assets/fonts/lucide.ttf`, the icon font) and the root `fallback="PT Sans, Lucide"` give every text Cyrillic and icons; an app with its own `TextConfig.xml` repeats both to keep them. A text's own font wins, so the faces of the families leave the private use code points of the icons empty; Inter and JetBrains Mono do not, and a `fontPath` naming one draws its own glyphs there.
+- The family `Lucide` (`assets/fonts/lucide.ttf`, the icon font) and the root `fallback="PT Sans, Lucide"` give every text Cyrillic and icons; an app with its own `TextConfig.xml` repeats both to keep them. A text's own font is asked first: the faces of the shipped families have nothing on the private use code points of the icons, Inter and JetBrains Mono do, so a `fontPath` naming one of them draws its own glyphs there.
 - The engine ships an `assets/` directory now (`assets/fonts/`); `FileSystem` mounts it as the lowest layer of `assets`, and an app's file of the same relative path replaces it.
 
 ## Not done
 
-Text shaping, ligatures, right-to-left and complex scripts, kerning from GPOS (only a `kern` table is read), several fonts per text with fallback fonts, italic and synthetic bold (a weight is a face of its own file; a missing weight takes the nearest face), rich text, vertical alignment inside the box, shadow blur, RmlUi text in another face (its host loads the default face only), signed distance fields, color glyphs and emoji. A glyph that is larger than a page (very large sizes) is skipped with a log line.
+Text shaping, ligatures, right-to-left and complex scripts, kerning from GPOS (only a `kern` table is read), italic and synthetic bold (a weight is a face of its own file; a missing weight takes the nearest face), rich text, vertical alignment inside the box, shadow blur, RmlUi text in another face or with fallback fonts (its host loads the default face only), signed distance fields, color glyphs and emoji. A glyph that is larger than a page (very large sizes) is skipped with a log line.
 
 ## Tests
 

@@ -354,6 +354,23 @@ namespace BECore::Tests {
                                       << unchangedBytes << " B)";
     }
 
+    TEST_F(UITextComponentTest, AnIconInATextIsDrawnFromTheIconFontInEveryPassAndASecondDrawLaysOutNothing) {
+        UITextComponent& caption = CaptionOf("Cap");
+        caption.text = "A\uE038";
+        Draw();
+
+        const auto glyphs = Glyphs();
+        ASSERT_EQ(glyphs.size(), 4u) << "the outline pass and the fill pass, two glyphs each";
+        EXPECT_NE(glyphs[0].texture, glyphs[1].texture) << "the outline of the icon is of the icon font";
+        EXPECT_NE(glyphs[2].texture, glyphs[3].texture) << "and so is its fill";
+        EXPECT_NE(glyphs[0].texture, glyphs[2].texture);
+        EXPECT_NE(glyphs[1].texture, glyphs[3].texture);
+
+        const uint32_t laidOut = caption.GetLayoutCount();
+        Draw();
+        EXPECT_EQ(caption.GetLayoutCount(), laidOut);
+    }
+
     TEST_F(UITextComponentTest, AnUnchangedTextIsLaidOutOnce) {
         UITextComponent& caption = CaptionOf("Cap");
         caption.text = "Score: {score}";

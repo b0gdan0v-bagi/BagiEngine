@@ -4,6 +4,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Text/Font.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Text/TextFonts.h>
 #include <BECore/Text/TextLayout.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UILayoutValidator.h>
@@ -405,6 +406,36 @@ namespace BECore::Tests {
             }
         }
         EXPECT_EQ(cut, 1u) << "only the flat field";
+    }
+
+    TEST_F(UITextFieldTest, AnIconInTheValueIsDrawnAndTheCaretStandsAfterIt) {
+        constexpr const char* kText = "a\uE038b";
+        constexpr size_t kOffsetAfterIcon = 4;  // one byte of the letter and three of the icon
+        SetName(kText);
+        Draw();
+        EXPECT_EQ(Glyphs(kTextInk).size(), 3u);
+
+        TextFonts fonts;
+        ASSERT_TRUE(fonts.Load(CoreManager::GetFontAtlasLibrary().ResolveFontChain(FontRequest{})));
+        TextLayoutOptions options;
+        options.fontSize = kFieldFontSize;
+        options.wrap = false;
+        const TextLayoutResult reference = TextLayout::Layout(fonts.GetChain(), kText, options);
+        ASSERT_EQ(reference.glyphs.size(), 3u);
+        ASSERT_NE(reference.glyphs[1].font, 0);
+
+        Begin(At(reference.glyphs, 2).x + 1.0f);
+        EXPECT_EQ(Field().GetEdit().GetCaret(), kOffsetAfterIcon);
+        EXPECT_NEAR(Caret().x, TextRect().x + At(reference.glyphs, 2).x, kPixelTolerance);
+        Field().SetCaretAt(El("Name"), TextRect().x + 500.0f, false);
+        Draw();
+        EXPECT_NEAR(Caret().x, TextRect().x + reference.width, kPixelTolerance);
+
+        const uint32_t laidOut = Field().GetLayoutCount();
+        const uint32_t textures = _renderer->texturesCreated;
+        Draw();
+        EXPECT_EQ(Field().GetLayoutCount(), laidOut);
+        EXPECT_EQ(_renderer->texturesCreated, textures);
     }
 
 }  // namespace BECore::Tests

@@ -1,10 +1,9 @@
 #pragma once
 
 #include <BECore/Math/Color.h>
-#include <BECore/Resource/ResourceHandle.h>
 #include <BECore/Scene/IComponent.h>
-#include <BECore/Text/Font.h>
 #include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/Text/TextFonts.h>
 #include <BECore/Text/TextLayoutCache.h>
 
 namespace BECore {
@@ -46,7 +45,7 @@ namespace BECore {
 
         void SetText(StringView text);
 
-        /// Loads the font again. A changed path, family or weight is noticed by the next draw by itself; call this to read the file again
+        /// Loads the fonts again. A changed path, family or weight is noticed by the next draw by itself; call this to read the file again
         void ReloadFont();
 
         /// The layout that the last draw used (empty before the first draw)
@@ -54,10 +53,15 @@ namespace BECore {
             return _layoutCache.GetLast();
         }
 
+        /// How many times the text was laid out
+        [[nodiscard]] uint32_t GetLayoutCount() const {
+            return _layoutCache.GetLayoutCount();
+        }
+
     private:
-        ResourceHandle<Font> _font;
+        TextFonts _fonts;  // the face of the request and its fallbacks
         bool _fontTried = false;
-        FontRequest _fontRequest;  // what the loaded font (or the failed try) was asked for
+        FontRequest _fontRequest;  // what the loaded fonts (or the failed try) were asked for
         TextLayoutCache _layoutCache;
     };
 
