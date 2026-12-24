@@ -7,9 +7,8 @@
 
 /**
  * A clip into the matrices that draw a model: ResetToRest(), SampleClip(), ComputeWorldMatrices(), ComputeSkinPalette(); two poses into one
- * with BlendPose(). Pure functions over a
- * ModelData: any thread, one pose each. The outputs are the caller's, so a pose and its matrices that are kept allocate nothing after the first
- * time.
+ * with BlendPose(). Pure functions over a ModelData: any thread, one pose each. The outputs are the caller's, so a pose and its matrices that are
+ * kept allocate nothing after the first time.
  */
 namespace BECore {
 

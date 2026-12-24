@@ -144,7 +144,8 @@ namespace BECore {
         bool _batchOnlyExact = true;
         bool _pictureSkipped = false;  // SetPictureSkipped(), until the present
         bool _drawDropped = false;     // a draw of the skipped frame is lost, so a capture cannot be served from it
-        Color _frameColor{0, 0, 0, 255};
+        static constexpr Color kOpaqueBlack{0, 0, 0, 255};
+        Color _frameColor = kOpaqueBlack;
 
         /// Whether a draw that the renderer batches only where it is exact may be appended: always on a GPU driver
         [[nodiscard]] bool BatchesEverything() const {
@@ -168,8 +169,8 @@ namespace BECore {
         PendingCapture _capture;
         Vector<SDLRenderTarget*> _targets;  // the live targets, not owned
         SDLRenderTarget* _currentTarget = nullptr;
-        Color _nextTargetClear{0, 0, 0, 255};
-        bool _frameOpen = false;  // between BeginFrame() and the present: Clear() then only names the colour of the next target
+        Color _nextTargetClear = kOpaqueBlack;  // of a target pass that no Clear() named
+        bool _frameOpen = false;                // between BeginFrame() and the present: Clear() then only names the colour of the next target
         bool _foreignTargetWarned = false;
     };
 

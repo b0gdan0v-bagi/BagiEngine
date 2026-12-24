@@ -47,13 +47,9 @@ namespace BECore {
     }
 
     void SDLMipTextures::ApplyState(uint32_t level, BlendMode blend, const Color& tint) const {
+        ApplyBlend(level, blend);
         SDL_Texture* handle = Get(level);
-        ASSERT(handle);
         AppliedState& applied = _applied[level];
-        if (applied.blend != blend) {
-            SDL_SetTextureBlendMode(handle, SDLUtils::ToSDLBlendMode(blend));
-            applied.blend = blend;
-        }
         if (applied.tint.r != tint.r || applied.tint.g != tint.g || applied.tint.b != tint.b) {
             SDL_SetTextureColorMod(handle, tint.r, tint.g, tint.b);
             applied.tint.r = tint.r;

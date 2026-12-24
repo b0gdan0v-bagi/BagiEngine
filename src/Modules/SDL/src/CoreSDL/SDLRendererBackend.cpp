@@ -31,7 +31,6 @@ namespace BECore {
         constexpr float kChannelMax = 255.0f;
         constexpr int kFloatsPerColor = 4;
         constexpr uint8_t kOpaqueAlpha = 255;
-        constexpr Color kOpaqueBlack{0, 0, 0, 255};  // the colour of a target pass that no Clear() named
 
         bool SpansLessThanATexel(float span, uint32_t side, uint32_t level) {
             return span > 0.0f && span * static_cast<float>(MipChain::LevelSide(side, level)) < static_cast<float>(side);
@@ -441,10 +440,10 @@ namespace BECore {
         if (BatchesEverything()) {
             return true;
         }
-        // A turned rect is geometry either way
         if (quad.texture) {
             return false;
         }
+        // A turned rect is geometry either way
         return quad.IsTransformed() || BatchesRect(quad);
     }
 
