@@ -57,6 +57,8 @@ namespace BECore {
 
         /// `BAGI_TEXTURE(slot)` is index 0 of the space after the frame's (`config/shaders/ShaderBindings.slangh`)
         constexpr int64_t kFirstTextureSpace = 1;
+        /// `BAGI_SCREEN_TEXTURE(slot)` is this index of the frame's space
+        constexpr uint32_t kScreenTextureIndex = 2;
 
         /// How deep a vertex input struct may nest; slangc flattens what a shader declares in practice, and a document that goes deeper is not one
         constexpr uint32_t kMaxInputNesting = 8;
@@ -531,10 +533,16 @@ namespace BECore {
             return {};
         }
 
-        /// The names of the textures the fragment entry reads, one per slot from 0 without a gap
-        std::expected<Vector<String>, String> ReadTextureNames(const Document& document, const Vector<JsonView>& used) {
-            Array<String, kMaxShaderTextureSlots> names;
+        /// The textures the fragment entry reads
+        struct FragmentTextures {
+            Vector<String> names;  ///< one per slot from 0 without a gap
+            bool screen = false;   ///< the last is the screen texture
+        };
+
+        std::expected<FragmentTextures, String> ReadTextures(const Document& document, const Vector<JsonView>& used) {
+            Array<String, kMaxNumberedTextureSlots> names;
             uint32_t count = 0;
+            String screenName;
             for (const JsonView parameter : used) {
                 const Optional<JsonView> type = parameter.Find(kType);
                 const Optional<JsonView> shape = type ? type->Find(kBaseShape) : std::nullopt;
@@ -560,12 +568,19 @@ namespace BECore {
                 if (!space || !index) {
                     return std::unexpected(space ? index.error() : space.error());
                 }
+                if (Document::KindIs(*binding, kDescriptorTableSlot) && *space == 0 && *index == kScreenTextureIndex) {
+                    if (!screenName.empty() && screenName != *parameterName) {
+                        return document.Refuse(Format("the textures '{}' and '{}' are both declared with BAGI_SCREEN_TEXTURE, and a shader has one screen texture", screenName, *parameterName));
+                    }
+                    screenName = *parameterName;
+                    continue;
+                }
                 if (!Document::KindIs(*binding, kDescriptorTableSlot) || *index != 0 || *space < kFirstTextureSpace) {
                     return document.Refuse(Format("the texture '{}' is not declared with BAGI_TEXTURE(slot)", *parameterName));
                 }
                 const uint32_t slot = *space - static_cast<uint32_t>(kFirstTextureSpace);
-                if (slot >= kMaxShaderTextureSlots) {
-                    return document.Refuse(Format("the texture '{}' is in slot {}, and the engine has {} slots", *parameterName, slot, kMaxShaderTextureSlots));
+                if (slot >= kMaxNumberedTextureSlots) {
+                    return document.Refuse(Format("the texture '{}' is in slot {}, and the engine has {} slots for BAGI_TEXTURE", *parameterName, slot, kMaxNumberedTextureSlots));
                 }
                 if (names[slot].empty()) {
                     names[slot] = *parameterName;
@@ -577,7 +592,12 @@ namespace BECore {
                     return document.Refuse(Format("the texture slots of the fragment entry have a gap at slot {}", slot));
                 }
             }
-            return Vector<String>(names.begin(), names.begin() + count);
+            FragmentTextures textures{.names = Vector<String>(names.begin(), names.begin() + count)};
+            if (!screenName.empty()) {
+                textures.names.push_back(std::move(screenName));
+                textures.screen = true;
+            }
+            return textures;
         }
 
         constexpr StringView kVertexLabel = "reflection of the vertex entry";
@@ -633,11 +653,12 @@ namespace BECore {
             if (!fragmentUsed) {
                 return std::unexpected(fragmentUsed.error());
             }
-            auto textures = ReadTextureNames(fragment, *fragmentUsed);
+            auto textures = ReadTextures(fragment, *fragmentUsed);
             if (!textures) {
                 return std::unexpected(std::move(textures.error()));
             }
-            reflection.textureNames = std::move(*textures);
+            reflection.textureNames = std::move(textures->names);
+            reflection.screenTexture = textures->screen;
             reflection.textureSlots = static_cast<uint32_t>(reflection.textureNames.size());
         }
         return reflection;

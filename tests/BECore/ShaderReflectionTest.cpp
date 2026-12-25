@@ -53,6 +53,7 @@ namespace BECore::Tests {
             EXPECT_EQ(actual.frameConstantsSize, expected.frameConstantsSize) << name;
             EXPECT_EQ(actual.drawConstantsSize, expected.drawConstantsSize) << name;
             EXPECT_EQ(actual.textureSlots, expected.textureSlots) << name;
+            EXPECT_EQ(actual.screenTexture, expected.screenTexture) << name;
             EXPECT_EQ(actual.fragmentStage, expected.fragmentStage) << name;
             EXPECT_EQ(actual.storageStride, expected.storageStride) << name;
             ASSERT_EQ(actual.vertexLocations.size(), expected.vertexLocations.size()) << name;
@@ -185,6 +186,26 @@ namespace BECore::Tests {
         const TestTempFolder work("ShaderReflectionTest");
         const auto reflected = ReflectShader(MakeEngineShaderRequest(ShippedDescriptor("Lit3D"), work.PathOf(".")));
         EXPECT_EQ(Require(reflected).textureSlots, 1u);
+    }
+
+    TEST(ShaderReflectionTest, AScreenTextureTakesTheSlotAfterTheNumberedOnes) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        const TestTempFolder work("ShaderReflectionTest");
+        const String source = work.Write("Screen.slang", R"(#include "ShaderBindings.slangh"
+BAGI_TEXTURE(0) Sampler2D baseColor;
+BAGI_SCREEN_TEXTURE(1) Sampler2D behind;
+[shader("vertex")]
+float4 vsMain() : SV_Position { return float4(0.0, 0.0, 0.0, 1.0); }
+[shader("fragment")]
+float4 fsMain() : SV_Target { return baseColor.Sample(float2(0.5, 0.5)) + behind.Sample(float2(0.5, 0.5)); }
+)");
+        ShaderCompileRequest request = MakeEngineShaderRequest(MakeDescriptor("Screen.slang", "vsMain", "fsMain"), work.PathOf("."));
+        request.sourcePath = source;
+        const auto reflected = ReflectShader(request);
+        ASSERT_TRUE(reflected.has_value()) << reflected.error().c_str();
+        EXPECT_EQ(reflected->textureNames, (Vector<String>{"baseColor", "behind"}));
+        EXPECT_EQ(reflected->textureSlots, 2u);
+        EXPECT_TRUE(reflected->screenTexture);
     }
 
     TEST(ShaderReflectionTest, CompileShaderGivesTheNameTheInterfaceAndTheCode) {
@@ -338,6 +359,20 @@ namespace BECore::Tests {
         EXPECT_NE(cube.find("'image' is not a texture2D"), String::npos) << cube.c_str();
     }
 
+    TEST(ShaderReflectionParseTest, ATextureInTheFrameSetsScreenBindingIsTheLastSlot) {
+        const String screen = Replaced(Replaced(kGoodFragment, "\"space\":3,\"index\":0}", "\"index\":2}"), "\"space\":3,\"index\":0,\"used\":0", "\"index\":2,\"used\":1");
+        const auto parsed = ParseShaderReflection(kGoodVertex, screen);
+        const ShaderReflection& shader = Require(parsed);
+        EXPECT_EQ(shader.textureNames, (Vector<String>{"image", "shadow", "unused"}));
+        EXPECT_EQ(shader.textureSlots, 3u);
+        EXPECT_TRUE(shader.screenTexture);
+        EXPECT_EQ(shader.ToInterface().NumberedTextureSlots(), 2u);
+
+        const String two = Replaced(Replaced(screen, "\"space\":2,\"index\":0}", "\"index\":2}"), "\"space\":2,\"index\":0,\"used\":1", "\"index\":2,\"used\":1");
+        const String refusal = RefusalOf(kGoodVertex, two);
+        EXPECT_NE(refusal.find("'shadow' and 'unused' are both declared with BAGI_SCREEN_TEXTURE"), String::npos) << refusal.c_str();
+    }
+
     TEST(ShaderReflectionParseTest, AGapInTheTextureSlotsIsRefused) {
         // The fragment entry reads slots 0 and 2
         const String refusal = RefusalOf(kGoodVertex, Replaced(Replaced(kGoodFragment, "\"space\":2,\"index\":0,\"used\":1", "\"space\":2,\"index\":0,\"used\":0"),
@@ -347,8 +382,8 @@ namespace BECore::Tests {
 
     TEST(ShaderReflectionParseTest, MoreTexturesThanTheEngineHasSlotsIsRefused) {
         const String refusal = RefusalOf(
-            kGoodVertex, Replaced(Replaced(kGoodFragment, "\"space\":3,\"index\":0,\"used\":0", "\"space\":3,\"index\":0,\"used\":1"), "\"space\":3,\"index\":0}", "\"space\":9,\"index\":0}"));
-        EXPECT_NE(refusal.find("is in slot 8"), String::npos) << refusal.c_str();
+            kGoodVertex, Replaced(Replaced(kGoodFragment, "\"space\":3,\"index\":0,\"used\":0", "\"space\":3,\"index\":0,\"used\":1"), "\"space\":3,\"index\":0}", "\"space\":8,\"index\":0}"));
+        EXPECT_NE(refusal.find("is in slot 7"), String::npos) << refusal.c_str();
     }
 
     TEST(ShaderReflectionParseTest, ABindingThatNamesNoParameterIsRefused) {

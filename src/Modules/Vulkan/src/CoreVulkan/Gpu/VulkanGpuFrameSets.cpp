@@ -1,4 +1,4 @@
-#include "VulkanGpuStorageSets.h"
+#include "VulkanGpuFrameSets.h"
 
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
@@ -7,19 +7,30 @@ namespace BECore {
 
     namespace {
 
-        // A frame binds a pair per storage block it adds, rarely more than one
+        // A frame binds a set per storage block it adds and per screen texture, rarely more than one of each
         constexpr uint32_t kSetsPerPool = 8;
+
+        VkWriteDescriptorSet BufferWrite(VkDescriptorSet set, uint32_t binding, VkDescriptorType type, const VkDescriptorBufferInfo& buffer) {
+            VkWriteDescriptorSet write{};
+            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            write.dstSet = set;
+            write.dstBinding = binding;
+            write.descriptorCount = 1;
+            write.descriptorType = type;
+            write.pBufferInfo = &buffer;
+            return write;
+        }
 
     }  // namespace
 
-    void VulkanGpuStorageSets::Initialize(VkDevice device, VkDescriptorSetLayout setLayout, uint32_t framesInFlight) {
+    void VulkanGpuFrameSets::Initialize(VkDevice device, VkDescriptorSetLayout setLayout, uint32_t framesInFlight) {
         ASSERT(_device == VK_NULL_HANDLE);
         _device = device;
         _setLayout = setLayout;
         _slots.resize(framesInFlight);
     }
 
-    void VulkanGpuStorageSets::Destroy() {
+    void VulkanGpuFrameSets::Destroy() {
         if (_device == VK_NULL_HANDLE) {
             return;
         }
@@ -32,13 +43,13 @@ namespace BECore {
         _device = VK_NULL_HANDLE;
     }
 
-    void VulkanGpuStorageSets::BeginFrame(uint32_t slot) {
+    void VulkanGpuFrameSets::BeginFrame(uint32_t slot) {
         if (slot < _slots.size()) {
             _slots[slot].used = 0;
         }
     }
 
-    VkDescriptorSet VulkanGpuStorageSets::Get(uint32_t slot, const Key& key) {
+    VkDescriptorSet VulkanGpuFrameSets::Get(uint32_t slot, const Key& key) {
         ASSERT(slot < _slots.size());
         FrameSlot& frame = _slots[slot];
         for (size_t i = 0; i < frame.used; ++i) {
@@ -56,23 +67,27 @@ namespace BECore {
         const VkDescriptorBufferInfo constants{key.constants, 0, kMaxFrameConstantsBytes};
         const VkDescriptorBufferInfo storage{key.storage, key.offset, key.size};
         Array<VkWriteDescriptorSet, 2> writes{};
-        for (uint32_t binding = 0; binding < writes.size(); ++binding) {
-            writes[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[binding].dstSet = entry.set;
-            writes[binding].dstBinding = binding;
-            writes[binding].descriptorCount = 1;
+        uint32_t writeCount = 0;
+        if (key.constants != VK_NULL_HANDLE) {
+            writes[writeCount++] = BufferWrite(entry.set, 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, constants);
         }
-        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-        writes[0].pBufferInfo = &constants;
-        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        writes[1].pBufferInfo = &storage;
-        vkUpdateDescriptorSets(_device, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+        if (key.storage != VK_NULL_HANDLE) {
+            writes[writeCount++] = BufferWrite(entry.set, 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, storage);
+        }
+        VkCopyDescriptorSet copy{};
+        copy.sType = VK_STRUCTURE_TYPE_COPY_DESCRIPTOR_SET;
+        copy.srcSet = key.screen;
+        copy.dstSet = entry.set;
+        copy.dstBinding = 2;
+        copy.descriptorCount = 1;
+        vkUpdateDescriptorSets(_device, writeCount, writes.data(), key.screen != VK_NULL_HANDLE ? 1 : 0, &copy);
         return entry.set;
     }
 
-    bool VulkanGpuStorageSets::AddPool(FrameSlot& slot) {
-        BE_PROFILE_SCOPE("VulkanGpuStorageSets::AddPool");
-        const Array<VkDescriptorPoolSize, 2> sizes{{{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, kSetsPerPool}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kSetsPerPool}}};
+    bool VulkanGpuFrameSets::AddPool(FrameSlot& slot) {
+        BE_PROFILE_SCOPE("VulkanGpuFrameSets::AddPool");
+        const Array<VkDescriptorPoolSize, 3> sizes{
+            {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, kSetsPerPool}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kSetsPerPool}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kSetsPerPool}}};
         VkDescriptorPoolCreateInfo poolInfo{};
         poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         poolInfo.maxSets = kSetsPerPool;
@@ -81,7 +96,7 @@ namespace BECore {
 
         VkDescriptorPool pool = VK_NULL_HANDLE;
         if (vkCreateDescriptorPool(_device, &poolInfo, nullptr, &pool) != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: the descriptor pool of the frame storage could not be made");
+            LOG_ERROR("Vulkan: the descriptor pool of set 0 could not be made");
             return false;
         }
 
@@ -94,7 +109,7 @@ namespace BECore {
         allocInfo.pSetLayouts = layouts.data();
         Array<VkDescriptorSet, kSetsPerPool> sets{};
         if (vkAllocateDescriptorSets(_device, &allocInfo, sets.data()) != VK_SUCCESS) {
-            LOG_ERROR("Vulkan: the descriptor sets of the frame storage could not be made");
+            LOG_ERROR("Vulkan: the descriptor sets of set 0 could not be made");
             vkDestroyDescriptorPool(_device, pool, nullptr);
             return false;
         }

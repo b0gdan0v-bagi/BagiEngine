@@ -146,6 +146,8 @@ namespace BECore::Tests {
         // The shadowed surface shaders have seven (the environment's map is the last), so they need eight bound sets
         EXPECT_TRUE(VulkanTextureSlotsFit(7, 8));
         EXPECT_FALSE(VulkanTextureSlotsFit(7, 7));
+        // A screen texture is an eighth slot and no set of its own
+        EXPECT_TRUE(VulkanTextureSlotsFit(ShaderInterface{.textureSlots = 8, .screenTexture = true}.NumberedTextureSlots(), 8));
     }
 
     TEST(VulkanGpuResourceTest, PipelinesOfEveryBlendCullAndDepthStateAreMade) {
