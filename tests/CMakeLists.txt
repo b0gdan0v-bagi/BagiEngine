@@ -62,7 +62,8 @@ endforeach()
 add_test(NAME BagiLogFormatCompileFail
     COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DCONFIG=$<CONFIG> "-DCASE_TARGETS=${LOG_FORMAT_CASE_TARGETS}"
         -P ${CMAKE_CURRENT_SOURCE_DIR}/CompileFail/CheckCompileFail.cmake)
-# RUN_SERIAL: with a stale tree the build relinks BECoreModule and its dependants in the folder whose executables the other tests are running.
+# RUN_SERIAL: with a stale tree the build of a case rebuilds BECoreModule on every core and starves the timed shards, or Ninja re-runs
+# configure in the folder the other tests are running from.
 set_tests_properties(BagiLogFormatCompileFail PROPERTIES RUN_SERIAL TRUE TIMEOUT 300)
 
 # The fuzz targets: a library of its own, because the libFuzzer executables (cmake/BagiFuzz.cmake) link the same functions

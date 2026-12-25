@@ -289,6 +289,7 @@ namespace BECore::Tests {
         }
         text += "  <b x=\"2\" />\n</root>\n";
         WriteFile(_path, text);
+        // Above kMaxScratchSaveBytes of XmlDocument.cpp, so the save reads the file on disk into a heap block
         ASSERT_GT(text.size(), size_t{256} * 1024);
 
         XmlDocument document;

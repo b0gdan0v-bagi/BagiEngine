@@ -19,11 +19,11 @@ namespace BECore::Tests {
         constexpr size_t kElementCount = 100;
         constexpr size_t kFixedCapacity = 3;
         constexpr size_t kOverCapacity = 5;
-        // Measured with the tracker: 6 allocations for the load of 1000 numbers (the vector's one block and the reader's bookkeeping);
-        // without the reserves the vector and the element list doubled about eleven times each (26 in all).
+        // With the reserves the load allocates a few times (the vector's one block and the reader's bookkeeping), whatever the count. The limit
+        // leaves a little room and stays far below what a vector and an element list that grow by doubling would cost.
         constexpr uint64_t kMaxLoadAllocs = 10;
-        // Measured: the walk over 1000 elements allocates 5 times (the element list, the array and node stacks, the path), none per
-        // element; before the element list was counted first it doubled about eleven times as well.
+        // The walk allocates for the element list, the array and node stacks and the path, none per element; the limit leaves a little room
+        // and an element list that was not counted first would pass it
         constexpr uint64_t kMaxWalkAllocs = 8;
 
         ReserveHolder MakeHolder() {

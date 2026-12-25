@@ -204,7 +204,7 @@ namespace BECore::Tests {
                 ++probe.calls;
                 probe.self->Cancel();
                 probe.endedAtCancel = probe.ended;  // the capture is still alive: the setter is mid-call
-                // started in the setter that just freed its own id: the new tween must not be taken for it
+                // started in the setter of a tween that has just cancelled itself (its id stays reserved until the tombstone is compacted): the new tween must not be taken for it
                 probe.successor = StartNumbered(*probe.tweens, probe.events, 7, kHalfSecond);
             },
             {}, [&probe] { ++probe.cancels; });

@@ -161,7 +161,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(expected.load_string(ConfigText(Joined({kTitle, kBell, kStart})).c_str(), kWithComments));
         const auto written = [](pugi::xml_node elements, const char* name) { return XmlFieldDiff::CompactText(elements.find_child_by_attribute("element", "name", name)); };
         EXPECT_EQ(written(list, "Title"), written(ElementsOf(expected), "Title"));
-        // Of the two that changed places one is moved, the other is made again
+        // Of the two that changed places one stays as the file spells it; the other is taken out and made again from the form, without its comments and spelling
         EXPECT_TRUE(written(list, "Bell") == written(ElementsOf(expected), "Bell") || written(list, "Start") == written(ElementsOf(expected), "Start")) << saved.c_str();
     }
 
