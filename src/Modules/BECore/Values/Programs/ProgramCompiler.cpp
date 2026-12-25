@@ -202,6 +202,7 @@ namespace BECore {
             }
 
             /// Writes the code that leaves the value of @p id in @p dst, which is the top register; the operands go into @p dst and the registers above it
+            /// So a left-leaning chain of binary operators takes 2 registers at any length, and a right-nested one takes one more per level, up to `kMaxProgramRegisters`
             std::expected<void, ProgramError> Lower(TypedNodeId id, uint8_t dst) {
                 const TypedNode& node = _expr[id];
                 if (_isConstant[id]) {
@@ -466,6 +467,7 @@ namespace BECore {
     }  // namespace
 
     std::expected<CompiledExpression, ProgramError> CompileExpression(StringView text, const ContextDecl& declaration, const TypeDesc& expected, const CompileOptions& options) {
+        // Ahead of the parse: an asked type that is refused is the error whatever the text says
         const auto wanted = CheckExpectedType(expected);
         if (!wanted.has_value()) {
             return std::unexpected(wanted.error());

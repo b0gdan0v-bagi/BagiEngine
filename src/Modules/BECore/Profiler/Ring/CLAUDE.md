@@ -8,7 +8,7 @@
 - **Epochs:** the ring holds only what happened since the last `Start()`, and the first frame of an epoch begins at the epoch's tick, so the time the ring was off is in no frame.
 - **Frames:** a frame ends at a `FrameMark` tick and begins at the one before, or where the main loop's last wait since then ended (`LoopWaited`), so a sleep is no spike. A zone belongs to the frame its begin tick falls in. `FrameMark` reads the clock inside its mutex, so mark ticks never go backwards.
 - **A reader never blocks a writer:** `Snapshot()` copies without a lock, then drops what was overwritten meanwhile. `Snapshot(into)` and `ComputeZoneStats(..., rows)` refill in place, so a steady frame of a view allocates nothing once they have grown.
-- Memory is bounded and malloc'd; neither the ring nor a `FanOutBackend` is ever destroyed or mutated, because a zone ends on the backend it began on.
+- Memory is bounded and malloc'd; the ring is never destroyed, and a `FanOutBackend` is never mutated or destroyed, because a zone ends on the backend it began on.
 
 ## Ring pause (`RingPause.h`)
 

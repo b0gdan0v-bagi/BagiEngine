@@ -34,7 +34,7 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`): 
 
 - **Private like `mcp-token`:** written with `WritePrivateFile`; a file others can read is refused with a sentence that names it. An error never quotes the text.
 - **The token never reaches a log or a message:** it lives in `TodoSecret`, which formats as `<token>`; `Reveal()` is for the code that builds the request.
-- **`CheckTodoAddress`** is the `service_address` rule of `tools/todo/bagitodo_cli.py`: `https://host[:port]`, or `http://` to this machine only, nothing after the host. A token goes only to an address that passes: on read, on write, in `HttpClient::Send`.
+- **`CheckTodoAddress`** is the `service_address` rule of `tools/todo/bagitodo_cli.py`: `https://host[:port]`, or `http://` to this machine only, no path, query, fragment or user name. A token goes only to an address that passes: on read, on write, in `HttpClient::Send`.
 - **Import:** `ImportTodoCliLogin` reads the file `todo.py login` saved, the first step of Sign in. Never a checkout's `.env`.
 
 ## The sign-in in the editor
@@ -62,7 +62,7 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`): 
 - **When it sends:** only while the panel is open, the oldest `Waiting` entry, when the session is signed in and idle; an offline try waits before the next (`todo.sendNow` and `todo.refresh` skip the wait). The order of the sources in the asset matters: `todo` comes first so that the model that sends wins the frame's one request slot, `workers` last since it asks the store for nothing.
 - **A chat window's File button** (`TodoNewEntryRequestEvent`) fills the form and never opens the panel: the person opens it.
 - **The preview** is rebuilt on events only; the pointers of the selection events are valid for the event only, so the handler just sets a flag.
-- **The default area** (`ChooseDefaultArea`: the one named like the active app first) is offered until the person chooses one; an offline tab with no area ever read can still queue.
+- **The default area** (`ChooseDefaultArea`: the one named like the active app first) is offered until the person chooses one. With no area ever read and a sign-in present, the offered one is the active app's name, else `engine`, so an offline tab can still queue.
 
 ## The Entries tab
 
