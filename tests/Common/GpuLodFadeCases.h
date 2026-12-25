@@ -5,6 +5,7 @@
 // GpuScatterCases.h: every case takes a started backend with a back buffer of GpuShadow::kSceneWidth x kSceneHeight. Which pixel of the
 // pattern a backend counts from differs, so the cases judge how the pixels of a shape are shared and never which one goes where.
 
+#include <BECore/Format/Format.h>
 #include <BECore/Model/ModelImpostor.h>
 #include <BECore/Renderer/Render3D/LodFade.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
