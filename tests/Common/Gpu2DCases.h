@@ -6,6 +6,7 @@
 #include <BECore/Math/Color.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -123,6 +124,56 @@ namespace BECore::Tests::Gpu2D {
         ExpectPixel(image, 9, 9, average);
         ExpectPixel(image, 12, 12, average);
         ExpectPixel(image, 14, 10, average);
+    }
+
+    /// Every level of the chain of a texture of @p width x @p height, drawn at its own size, has the middle of each quarter of the picture in
+    /// its place. The levels whose quarters are too small to sample are left out.
+    inline void ExpectEveryLevelOfATextureToShowItsPicture(IRenderer& backend, uint32_t width, uint32_t height) {
+        SCOPED_TRACE(::testing::Message() << "a texture of " << width << " x " << height);
+        constexpr uint32_t kSmallestSide = 16;
+        constexpr float kCell = 16.0f;  // of the frame, in which one quarter is looked at
+        const Array<Color, 4> quarters{Color{255, 0, 0, 255}, Color{0, 255, 0, 255}, Color{0, 0, 255, 255}, Color{255, 255, 255, 255}};
+        Vector<uint8_t> pixels;
+        pixels.reserve(size_t{width} * height * kPixelChannels);
+        for (uint32_t row = 0; row < height; ++row) {
+            for (uint32_t column = 0; column < width; ++column) {
+                const Color& color = quarters[(row * 2 < height ? 0 : 2) + (column * 2 < width ? 0 : 1)];
+                pixels.insert(pixels.end(), {color.r, color.g, color.b, color.a});
+            }
+        }
+        const IntrusivePtr<ITexture> texture = backend.CreateTexture(pixels.data(), width, height);
+        ASSERT_TRUE(texture);
+        for (uint32_t level = 0; level < texture->GetMipLevelCount(); ++level) {
+            const uint32_t shownWidth = MipChain::LevelSide(width, level);
+            const uint32_t shownHeight = MipChain::LevelSide(height, level);
+            if (shownWidth < kSmallestSide || shownHeight < kSmallestSide) {
+                continue;
+            }
+            SCOPED_TRACE(::testing::Message() << "level " << level);
+            // A level may be larger than the frame: each quarter gets a cell of it, with the level moved so that its middle is the cell's
+            const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                for (uint32_t quarter = 0; quarter < quarters.size(); ++quarter) {
+                    const float cellX = kCell * static_cast<float>(quarter);
+                    const auto middleX = static_cast<float>(shownWidth * (1 + quarter % 2 * 2) / 4);
+                    const auto middleY = static_cast<float>(shownHeight * (1 + quarter / 2 * 2) / 4);
+                    backend.PushClipRect(Rect{cellX, 0.0f, kCell, kCell});
+                    backend.DrawTexture(*texture, nullptr, cellX + kCell * 0.5f - middleX, kCell * 0.5f - middleY, static_cast<float>(shownWidth), static_cast<float>(shownHeight));
+                    backend.PopClipRect();
+                }
+            });
+            for (uint32_t quarter = 0; quarter < quarters.size(); ++quarter) {
+                const auto cellMiddle = static_cast<uint32_t>(kCell * 0.5f);
+                ExpectPixel(image, static_cast<uint32_t>(kCell) * quarter + cellMiddle, cellMiddle, quarters[quarter]);
+            }
+        }
+    }
+
+    /// Widths at which Intel's driver shows some levels wrong without the workaround (VulkanDevice::GetSampledImageExtraUsage()), and 256, at which it does not
+    inline void ExpectEveryLevelToShowItsPictureAtTheWidthsIntelFails(IRenderer& backend) {
+        constexpr uint32_t kTextureHeight = 256;
+        for (const uint32_t width : {256u, 260u, 323u, 388u, 1028u}) {
+            ExpectEveryLevelOfATextureToShowItsPicture(backend, width, kTextureHeight);
+        }
     }
 
     inline void ExpectAShrunkCheckerOfTransparentTexelsNotToBeDarkened(IRenderer& backend) {

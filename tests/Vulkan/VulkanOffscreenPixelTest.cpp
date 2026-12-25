@@ -55,6 +55,10 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectAShrunkTextureToShowTheAverageOfItsTexels(backend); });
     }
 
+    TEST(VulkanOffscreenPixelTest, EveryLevelOfATextureShowsItsPicture) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectEveryLevelToShowItsPictureAtTheWidthsIntelFails(backend); });
+    }
+
     TEST(VulkanOffscreenPixelTest, AShrunkCheckerOfTransparentTexelsIsNotDarkened) {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectAShrunkCheckerOfTransparentTexelsNotToBeDarkened(backend); });
     }
