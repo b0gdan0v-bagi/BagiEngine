@@ -10,6 +10,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <EASTL/sort.h>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
@@ -315,6 +316,28 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(View().changedOnDisk);
         EXPECT_FALSE(View().hasStaged);
+    }
+
+    TEST_F(ConfigEditorPanelModelTest, TheFileChosenInFilesIsTheSelectedConfig) {
+        AssetSelectedEvent::Emit("config/PanelConfig.xml"_intern, AssetKind::Config);
+
+        EXPECT_EQ(_model->GetStore().GetSelectedName(), kPanelConfig);
+
+        StageNewValue("two");
+        AssetSelectedEvent::Emit("config/OtherPanelConfig.xml"_intern, AssetKind::Config);
+
+        EXPECT_EQ(_model->GetStore().GetSelectedName(), kOtherPanelConfig);
+        const ConfigDocumentSession* const left = _model->GetStore().Find(kPanelConfig);
+        ASSERT_NE(left, nullptr);
+        EXPECT_TRUE(left->HasUnsavedEdits());
+
+        // A scene file is a loaded config too, but the file chosen is no config then
+        AssetSelectedEvent::Emit("config/PanelConfig.xml"_intern, AssetKind::Scene);
+        EXPECT_TRUE(_model->GetStore().GetSelectedName().Empty());
+
+        AssetSelectedEvent::Emit("config/OtherPanelConfig.xml"_intern, AssetKind::Config);
+        AssetSelectedEvent::Emit("config/Gone.xml"_intern, AssetKind::Config);
+        EXPECT_TRUE(_model->GetStore().GetSelectedName().Empty());
     }
 
     TEST_F(ConfigEditorPanelModelTest, ACommandOfAnotherPanelIsNotTheModels) {

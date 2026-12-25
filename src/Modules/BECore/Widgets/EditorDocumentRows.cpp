@@ -139,6 +139,23 @@ namespace BECore {
         }
     }
 
+    PoolString FindConfigOfFile(const ConfigManager& manager, StringView virtualPath) {
+        if (virtualPath.empty()) {
+            return {};
+        }
+        const Vector<PoolString>& mounts = manager.GetContentMounts();
+        const Vector<ConfigLayer> layers = CollectConfigLayers(manager.GetFileSystem(), {mounts.data(), mounts.size()});
+        const StringView fileName = PathFilename(virtualPath);
+        for (const PoolString name : manager.GetAllConfigNames()) {
+            const Path file = manager.GetConfigFilePath(name);
+            // The file name first: the virtual path costs a normalised absolute path per config
+            if (PathFilename(file.View()) == fileName && StringView(ConfigVirtualPath(layers, file)) == virtualPath) {
+                return name;
+            }
+        }
+        return {};
+    }
+
     EditorDocumentState MakeUIFileDocument(const FileSystem& fileSystem, PoolString path, bool dirty) {
         return MakeContentFileRow(fileSystem, EditorDocumentKind::UIDocument, path, dirty);
     }

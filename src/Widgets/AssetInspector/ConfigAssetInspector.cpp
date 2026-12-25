@@ -67,21 +67,16 @@ namespace BECore {
     void ConfigAssetInspector::FindConfig(const ConfigManager& manager) const {
         _config = PoolString{};
         _refusal = kNotLoaded;
-        const StringView fileName = PathFilename(_path.ToStringView());
-        for (const PoolString name : manager.GetAllConfigNames()) {
-            // A config is known by its stem, so only the file it was loaded from may be edited as it
-            if (PathFilename(manager.GetConfigFilePath(name).View()) != fileName ||
-                StringView(MakeConfigDocument(manager, EditorDocumentKind::Config, name.ToStringView(), false, name).path) != _path.ToStringView()) {
-                continue;
-            }
-            if (name == ConfigNames::textureLibrary && _role == ConfigAssetRole::Main) {
-                _refusal = kSpriteLibrary;
-                // A cooked config has no document: its session shows that it is read-only
-            } else if (manager.GetConfig(name) || manager.IsBinaryConfig(name)) {
-                _config = name;
-                _refusal = {};
-            }
+        const PoolString name = FindConfigOfFile(manager, _path.ToStringView());
+        if (name.Empty()) {
             return;
+        }
+        if (name == ConfigNames::textureLibrary && _role == ConfigAssetRole::Main) {
+            _refusal = kSpriteLibrary;
+            // A cooked config has no document: its session shows that it is read-only
+        } else if (manager.GetConfig(name) || manager.IsBinaryConfig(name)) {
+            _config = name;
+            _refusal = {};
         }
     }
 

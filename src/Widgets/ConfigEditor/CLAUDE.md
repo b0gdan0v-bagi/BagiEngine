@@ -8,6 +8,8 @@ Edits any loaded XML config. The panel is an asset, `config/panels/ConfigEditorP
 
 Commands are rows of the command table (`config.save` and `configEditor.select|reload|reloadDiscard|reloadCancel|switchDiscard|switchCancel`; the last six are not rebindable). Like every asset panel's commands they reach the model **only while the panel is open**, so `config.save` does not save the edits of a closed panel. While another editor of the configs claims the command (`ConfigDocumentStore::ClaimSave`) and is the undo target, the model leaves it alone: one chord saves what the person looks at. `view.configEditor` is the asset's `command`. A popup is open while its bool in the view is true; its buttons run a command that clears the bool.
 
+**The file chosen in Files is the selected config** (`AssetSelectedEvent`), so `config.save`, `configEditor.reload` and `editor_state` mean it: the loaded config whose file is that path, none for another file or one of a kind other than `Config`. It asks and discards nothing; the session left behind stays while it has unsaved edits.
+
 `Initialize()` (the `IPanelModel` hook, once after registration) initializes the store, adds the two sources and registers the slot `configTree`; commands are not an event: `AssetPanelWidget::OnCommand` calls the model's `RunCommand` while the panel is open. Tests reach the model through `SelectConfig`, `SaveSelectedConfig`, `StageText`, `Undo`, `Redo`, `JumpTo`, `GetHistory`, `GetDocument`, `GetStagedChanges`, `GetStore`, `HasUnsavedEdits`, `DropStagedForChange`, `ShowsChangedOnDiskNotice`, `AppendDocuments`, `GetDocumentSource` and `UseConfigManager`.
 
 ## Sessions

@@ -17,7 +17,10 @@
 #include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetReferences.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/EditorLayout/IEditorLayoutHost.h>
+#include <Widgets/EditorLayout/PhoneLayoutModel.h>
 
 namespace BECore {
 
@@ -51,6 +54,7 @@ namespace BECore {
         }
         _slots.Register();
         Subscribe<EditorPreferencesChangedEvent, &AssetBrowserPanelModel::OnPreferencesChanged>(this);
+        Subscribe<AssetRevealRequestEvent, &AssetBrowserPanelModel::OnRevealRequest>(this);
     }
 
     void AssetBrowserPanelModel::WatchMount(PoolString mount) {
@@ -146,7 +150,7 @@ namespace BECore {
         // Told here and not in SetSelection: a rename clears the selection and sets it again inside one call, which is one change
         if (_view.selectedPath != _announcedSelection) {
             _announcedSelection = _view.selectedPath;
-            AssetSelectedEvent::Emit(_announcedSelection.empty() ? PoolString() : PoolString::Intern(_announcedSelection));
+            AssetSelectedEvent::Emit(_announcedSelection.empty() ? PoolString() : PoolString::Intern(_announcedSelection), _view.selectedKind);
         }
         if (_openedAsset) {
             const PoolString opened = *_openedAsset;
@@ -228,6 +232,35 @@ namespace BECore {
             _view.typeFilter = *filter;
         } else if (!name.empty()) {
             ShowMessage(Format("'{}' is no kind of file", name));
+        }
+    }
+
+    void AssetBrowserPanelModel::OnRevealRequest(const AssetRevealRequestEvent& event) {
+        ShowPanel();
+        if (!event.path.Empty()) {
+            RunReveal(event.path.ToStringView());
+            return;
+        }
+        ClearMessage();
+        _view.search.clear();
+        _view.typeFilter = event.filter;
+        Update();
+    }
+
+    void AssetBrowserPanelModel::ShowPanel() {
+        IEditorPanel* const panel = EditorPanelRegistry::GetInstance().Find(EditorPanelIds::kAssetBrowser);
+        if (panel == nullptr) {
+            return;
+        }
+        IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get();
+        if (!panel->IsOpen()) {
+            // A window that appears takes the front of its dock node by itself
+            panel->SetOpen(true);
+        } else if (host != nullptr) {
+            static_cast<void>(host->BringCoveredPanelToFront(EditorPanelIds::kAssetBrowser));
+        }
+        if (PhoneLayoutModel* const pages = host != nullptr ? host->GetPhonePages() : nullptr) {
+            pages->NotifyOpened(EditorPanelIds::kAssetBrowser);
         }
     }
 

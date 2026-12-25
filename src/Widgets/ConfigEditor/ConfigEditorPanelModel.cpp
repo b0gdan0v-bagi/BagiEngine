@@ -4,6 +4,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <Generated/ConfigEditorPanelModel.gen.hpp>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore {
@@ -24,6 +25,7 @@ namespace BECore {
         _configFiles = AssetConfigFilesRegistry::GetInstance().Register(*this);
         // The closure keeps `this` only: it is called inside the frame and the handle ends with the model
         _treeSlot = PanelSlots::GetInstance().Register(kTreeSlotName, [this] { DrawConfig(); });
+        Subscribe<AssetSelectedEvent, &ConfigEditorPanelModel::OnAssetSelected>(this);
     }
 
     TypedRef ConfigEditorPanelModel::GetObject() {
@@ -143,6 +145,18 @@ namespace BECore {
             break;
         }
         _viewDirty = true;
+    }
+
+    void ConfigEditorPanelModel::OnAssetSelected(const AssetSelectedEvent& event) {
+        const PoolString chosen = event.kind == AssetKind::Config ? FindConfigOfFile(_store.GetConfigManager(), event.path.ToStringView()) : PoolString{};
+        if (chosen == _store.GetSelectedName()) {
+            return;
+        }
+        // A question about the config left has nothing to answer any more
+        _showReloadConfirm = false;
+        _showSwitchConfirm = false;
+        _pendingSwitchConfig = PoolString{};
+        SelectConfig(chosen);
     }
 
     void ConfigEditorPanelModel::RequestReload() {

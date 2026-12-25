@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/EditorLayoutHostProbe.h>
 #include <BECore/FileSystem/FakeFileWatchBackend.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/FileWatcher.h>
@@ -17,7 +18,9 @@
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetBrowser/AssetBrowserPanelModel.h>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -36,6 +39,24 @@ namespace BECore::Tests {
             paths = event.paths;
         }
     };
+
+    namespace {
+
+        /// The window of the Files panel as the registry sees it
+        class FilesPanelProbe : public IEditorPanel {
+        public:
+            [[nodiscard]] bool IsOpen() const override {
+                return open;
+            }
+
+            void SetOpen(bool value) override {
+                open = value;
+            }
+
+            bool open = false;
+        };
+
+    }  // namespace
 
     /// The Asset Browser's model over a content root on disk and a watcher on a fake backend, whose clock the test moves
     class AssetBrowserPanelModelTest : public ::testing::Test {
@@ -790,6 +811,41 @@ namespace BECore::Tests {
                 _model.Update();
             }
         });
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, ARevealRequestOpensAClosedPanelAndNeverClosesAnOpenOne) {
+        FilesPanelProbe panel;
+        const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kAssetBrowser, panel);
+        ProbeEditorLayoutHost host(_dir / "user");
+        const EditorLayoutHostHandle hostHandle = EditorLayoutHostRegistry::GetInstance().Register(host);
+        _model.Initialize();
+
+        AssetRevealRequestEvent::Emit("assets/pieces/rook.png"_intern);
+
+        EXPECT_TRUE(panel.open);
+        EXPECT_EQ(_model.GetSelectedFile(), "assets/pieces/rook.png"_intern);
+        EXPECT_EQ(host.phonePages.GetCurrent(), EditorPanelIds::kAssetBrowser);
+
+        AssetRevealRequestEvent::Emit("assets/board.png"_intern);
+
+        EXPECT_TRUE(panel.open);
+        EXPECT_EQ(_model.GetSelectedFile(), "assets/board.png"_intern);
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, ARevealRequestOfAKindSetsTheChipAndOneOfAnUnlistedPathSaysSo) {
+        Open();
+        View().search = "rook";
+
+        AssetRevealRequestEvent::Emit(AssetTypeFilter::Config);
+
+        EXPECT_EQ(View().typeFilter, AssetTypeFilter::Config);
+        EXPECT_TRUE(View().search.empty());
+        EXPECT_EQ(Listed(), Vector<String>{"config/GameConfig.xml"});
+
+        AssetRevealRequestEvent::Emit("config/Gone.xml"_intern);
+
+        EXPECT_TRUE(View().hasMessage);
+        EXPECT_TRUE(_model.GetSelectedFile().Empty());
     }
 
 }  // namespace BECore::Tests

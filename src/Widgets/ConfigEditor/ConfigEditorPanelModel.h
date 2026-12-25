@@ -6,6 +6,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetBrowser/AssetConfigFiles.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSource.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
@@ -16,6 +17,8 @@
 #include <Widgets/PanelAssets/PanelSlots.h>
 
 namespace BECore {
+
+    struct AssetSelectedEvent;
 
     /// A row of the list of loaded configs; `selected` highlights the one the editor shows
     struct ConfigListRow {
@@ -64,11 +67,14 @@ namespace BECore {
      * memory until Save; Reload and switching configs ask first when there are some, unless a window keeps showing the config left. The model is an undo
      * target (`EditorUndoRegistry`): it takes the focus with its window, gives it back when the panel closes, and runs `edit.undo` and `edit.redo` only while it has it.
      *
+     * The file chosen in Files is the selected config (`AssetSelectedEvent`): none for a file that is no `Config` or no loaded one. It asks nothing and
+     * discards nothing.
+     *
      * Commands (`EditorCommandIds`): `config.save`, `configEditor.select` (the argument is the name of a loaded config; any other text does nothing),
      * `configEditor.reload` and the four that answer the two popups. The view is rebuilt only when the selection, the number of configs, the unsaved flag,
      * the open document or a notice changed, so a steady frame allocates nothing.
      */
-    class ConfigEditorPanelModel : public IPanelModel, public IUndoTarget, public IAssetConfigFiles {
+    class ConfigEditorPanelModel : public IPanelModel, public IUndoTarget, public IAssetConfigFiles, public SubscriptionHolder {
         BE_CLASS(ConfigEditorPanelModel)
     public:
         ConfigEditorPanelModel() = default;
@@ -171,6 +177,7 @@ namespace BECore {
         /// The saver of the source of `editor_state`: the session of any config, selected or not
         void SaveDocument(StringView id);
         void SelectByName(StringView name);
+        void OnAssetSelected(const AssetSelectedEvent& event);
         void RequestReload();
         void ReloadSelectedConfig();
         void DrawConfig();
