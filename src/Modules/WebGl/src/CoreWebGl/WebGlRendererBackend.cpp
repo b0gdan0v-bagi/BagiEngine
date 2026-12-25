@@ -212,6 +212,7 @@ void main() {
             _blockFormats[static_cast<size_t>(format)] = EnableWebGlBlockFormat(format);
         }
         _floatTargets = EnableWebGlFloatTargets();
+        _maxAnisotropy = EnableWebGlAnisotropy();
         _frameTimer.Create();
         return true;
     }
@@ -226,7 +227,7 @@ void main() {
 
     void WebGlRendererBackend::CreateGpuDevice() {
         _gpuDevice = New<WebGlDevice>();
-        _gpuDevice->Initialize(*this, _objects, _maxTextureSide);
+        _gpuDevice->Initialize(*this, _objects, _maxTextureSide, _maxAnisotropy);
     }
 
     bool WebGlRendererBackend::CreateBackBuffer(uint32_t width, uint32_t height) {
