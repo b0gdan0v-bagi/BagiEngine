@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
+#include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -1205,6 +1206,10 @@ namespace BECore::Tests {
                                          BloomChain::MakePipelineDesc(BloomStep::Threshold),
                                          BloomChain::MakePipelineDesc(BloomStep::Downsample),
                                          BloomChain::MakePipelineDesc(BloomStep::Upsample),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Prefilter),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Gather),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Fill),
+                                         DepthOfFieldChain::MakePipelineDesc(DepthOfFieldStep::Composite),
                                          LdrChain::MakePipelineDesc(LdrPass::Fxaa),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLut),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeVignette),

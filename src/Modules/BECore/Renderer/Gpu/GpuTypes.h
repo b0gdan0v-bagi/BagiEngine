@@ -69,6 +69,11 @@ namespace BECore {
         // The passes over the pre-pass depth (AmbientOcclusionPass): config/shaders/AmbientOcclusion.slang and AmbientOcclusionBlur.slang
         static constexpr auto ambientOcclusion = "AmbientOcclusion"_intern;
         static constexpr auto ambientOcclusionBlur = "AmbientOcclusionBlur"_intern;
+        // The depth of field passes (DepthOfFieldChain): config/shaders/DepthOfField.slang compiled with DOF_PREFILTER, DOF_GATHER, DOF_FILL or DOF_COMPOSITE
+        static constexpr auto depthOfFieldPrefilter = "DepthOfFieldPrefilter"_intern;
+        static constexpr auto depthOfFieldGather = "DepthOfFieldGather"_intern;
+        static constexpr auto depthOfFieldFill = "DepthOfFieldFill"_intern;
+        static constexpr auto depthOfFieldComposite = "DepthOfFieldComposite"_intern;
     };
 
     /// The type of one vertex attribute

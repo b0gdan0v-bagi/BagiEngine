@@ -80,7 +80,8 @@ namespace BECore {
      * output's size instead (its pipelines are made for that format) and the PostChain draws the tonemapped picture over the whole output after
      * it, which replaces what the output held: that target starts with the clear colour of @p base, or with IRenderer::GetOutputClearColor()
      * when @p base loads. Where the chain cannot run (the device lacks the format, no target) the pass is the plain one and one warning says why.
-     * The chain is also given the lit pass's depth with the camera's projection (SceneDepth), which `post.view` can show in the picture's place.
+     * The chain is also given the lit pass's depth with the camera's projection (SceneDepth), which `post.depthOfField` blurs by and `post.view` can
+     * show in the picture's place.
      *
      * With Scene3D::renderScale below 1 the lit pass, its depth and the post chain have the output's size times the scale, the finished picture
      * goes into a target of that size, and one last pass stretches it over the whole output (UpscalePass), with or without a tonemap. It

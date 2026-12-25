@@ -4,6 +4,7 @@
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
+#include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Types/Types.h>
@@ -17,13 +18,13 @@ namespace BECore {
     struct SceneDepth;
 
     /**
-     * @brief The passes that follow the 3D picture once it is drawn into a float target: the bloom, which adds into that target, the tonemap, which writes the output
-     * (or, when an LDR step is on, the first target of the LdrChain), and the LDR steps after it.
+     * @brief The passes that follow the 3D picture once it is drawn into a float target: the depth of field, which blends into that target, the bloom, which adds into
+     * it, the tonemap, which writes the output (or, when an LDR step is on, the first target of the LdrChain), and the LDR steps after it.
      *
      * With `PostSettings::view` another than the picture, one pass that draws that view of the lit pass's depth replaces all of those.
      *
      * Knows no scene: Renderer3D draws its lit pass into ColorTarget() and then calls Resolve(). Owns the target (the picture's size, made again
-     * when that changes), one pipeline per operator and per view it has been asked for and the BloomChain. Main thread, with the device of Prepare(); call Reset() before
+     * when that changes), one pipeline per operator and per view it has been asked for and the chains of the steps. Main thread, with the device of Prepare(); call Reset() before
      * the renderer is destroyed.
      */
     class PostChain {
@@ -35,7 +36,10 @@ namespace BECore {
          * not above 0 lets go of the bloom's targets. The same for the LDR steps of `settings.ldr`: ones the LdrChain cannot make are one warning
          * for a run of such frames and the tonemap writes the output as without them; with none on its targets are let go of.
          *
-         * A `settings.view` other than the picture makes the pipeline of that view, lets go of the bloom and the LDR steps and makes neither; a
+         * The depth of field of `settings.depthOfField` likewise: one the DepthOfFieldChain cannot make is one warning for a run of such frames
+         * and the picture is drawn without it; when it is off (IsDepthOfFieldOn()) its targets and pipelines are let go of.
+         *
+         * A `settings.view` other than the picture makes the pipeline of that view, lets go of every step of the chain and makes none; a
          * pipeline the device refuses is one warning for a run of such frames and the picture is drawn as without the view.
          *
          * @return why the chain cannot run: a device without ColorFormat::Rgba16Float, no tonemap or an exposure not above 0 in @p settings, no
@@ -49,22 +53,22 @@ namespace BECore {
         }
 
         /**
-         * @brief Records the bloom passes that add into ColorTarget() (when the last Prepare() made them), the pass that draws the tonemapped picture over the whole target
-         * and the passes of the LDR steps (when the last Prepare() made them)
+         * @brief Records the depth of field passes that blend into ColorTarget() and then the bloom passes that add into it (each when the last
+         * Prepare() made it), the pass that draws the tonemapped picture over the whole target and the passes of the LDR steps (the same)
          *
          * @p outputPass says where the last pass writes (`target`, `clearColor`; the caller's `colorLoadOp` and `depth` are not read: the pass clears,
          * since a triangle that covers the target replaces it, and has no depth). With LDR steps the tonemap pass writes the LdrChain's first target
          * instead, cleared to black. After the pass of ColorTarget(), and valid after a successful Prepare().
          *
-         * @p depth is what the pass of ColorTarget() wrote its depth into, with the camera's projection. It is read only for a view the last
-         * Prepare() made, which is then the one pass recorded; without it that view is not drawn and the tonemap writes the output alone.
+         * @p depth is what the pass of ColorTarget() wrote its depth into, with the camera's projection. It is read by a view the last
+         * Prepare() made, which is then the one pass recorded, and by the depth of field; without it neither is drawn.
          */
         void Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth = nullptr);
 
         /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
 
-        /// Lets go of the target, the bloom, the LDR chain and the pipelines
+        /// Lets go of the target, the chains of the steps and the pipelines
         void Reset();
 
         /// The description of the pipeline that draws the tonemap @p tonemap (not None): the output's format, no depth, a full-screen triangle
@@ -79,6 +83,9 @@ namespace BECore {
 
         /// Makes the LDR chain for the output or lets it go; never fails the chain
         void PrepareLdr(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const LdrSettings& settings);
+
+        /// Makes the depth of field for the picture or lets it go; never fails the chain
+        void PrepareDepthOfField(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const DepthOfFieldSettings& settings);
 
         /// Makes the pipeline of @p view and says in _view whether Resolve() may draw it; never fails the chain
         void PrepareView(IGpuDevice& device, PostView view);
@@ -102,6 +109,9 @@ namespace BECore {
         LdrChain _ldr;
         bool _ldrActive = false;           ///< the last Prepare() made the LDR chain, so Resolve() records it and the tonemap writes its first target
         bool _ldrFailureReported = false;  ///< until the LDR steps run or are off again
+        DepthOfFieldChain _depthOfField;
+        bool _depthOfFieldActive = false;           ///< the last Prepare() made the depth of field, so Resolve() records it when it has a depth
+        bool _depthOfFieldFailureReported = false;  ///< until the depth of field runs or is off again
     };
 
 }  // namespace BECore

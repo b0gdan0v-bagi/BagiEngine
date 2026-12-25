@@ -52,7 +52,7 @@ MEASURES = ("work", "cpu")
 PHYSICS_MODES = ("settled", "shaken")
 PHYSICS_SHAPES = ("sphere", "box", "capsule", "hull", "mixed")
 PHYSICS_FLOORS = ("box", "mesh")
-POST_STEPS = ("tonemap", "bloom", "fxaa", "lut", "vignette")  # the names of `--stress-post` (Stress/StressSettings.cpp); `all` is every one of them
+POST_STEPS = ("tonemap", "bloom", "fxaa", "lut", "vignette", "dof")  # the names of `--stress-post` (Stress/StressSettings.cpp); `all` is every one of them
 POST_VIEWS = ("depth", "normals")  # the other names of the flag: a view replaces the picture, the app takes one at a time
 AO_QUALITIES = ("low", "medium", "high")  # the values of `--stress-ao`
 PHYSICS_SCENES = ("physics", "physics3d")
@@ -264,7 +264,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-shadow", action="store_true", help="draw a 3D scene without its shadow map (--stress-no-shadow)")
     parser.add_argument("--no-culling", action="store_true", help="draw what is out of a 3D scene's view too (--stress-no-culling)")
     parser.add_argument("--lod", action="store_true", help="show the figure of the crowd scene with its levels of detail (--stress-lod)")
-    parser.add_argument("--post", type=post_list, help="draw a 3D scene through these steps of the post chain: tonemap,bloom,fxaa,lut,vignette or all, or a view: depth, normals (--stress-post)")
+    parser.add_argument("--post", type=post_list, help="draw a 3D scene through these steps of the post chain: tonemap,bloom,fxaa,lut,vignette,dof or all, or a view: depth, normals (--stress-post)")
     parser.add_argument("--ao", choices=AO_QUALITIES, help="draw a 3D scene with an ambient occlusion of this quality (--stress-ao)")
     parser.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"frames per step (default {DEFAULT_CHUNK})")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS, help=f"seconds the whole run may take (default {DEFAULT_TIMEOUT_SECONDS:g})")

@@ -328,12 +328,28 @@ namespace BECore::Stress::Tests {
         EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
         ASSERT_GE(shaders.size(), 8u);
         const size_t firstPost = shaders.size() - 6;
+        EXPECT_EQ(shaders[firstPost - 1], ShaderIds::depthOfFieldComposite) << "the bloom reads the blurred picture";
         EXPECT_EQ(shaders[firstPost], ShaderIds::bloomThreshold);
         EXPECT_EQ(shaders[firstPost + 1], ShaderIds::bloomDownsample);
         EXPECT_EQ(shaders[firstPost + 2], ShaderIds::bloomUpsample);
         EXPECT_EQ(shaders[firstPost + 3], ShaderIds::tonemapAces);
         EXPECT_EQ(shaders[firstPost + 4], ShaderIds::colorGradeLutVignette) << "the table and the vignette in one pass";
         EXPECT_EQ(shaders[firstPost + 5], ShaderIds::fxaa) << "last: it reads display values";
+    }
+
+    TEST_F(StressCubesTest, TheDepthOfFieldIsFourPassesBetweenTheLitOneAndTheTonemap) {
+        StartCubes({"--stress-post=dof"});
+        const auto device = GiveADevice();
+
+        const Vector<PoolString> shaders = ShadersOfAFrame(*device);
+
+        EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        ASSERT_EQ(shaders.size(), 7u);
+        EXPECT_EQ(shaders[2], ShaderIds::depthOfFieldPrefilter);
+        EXPECT_EQ(shaders[3], ShaderIds::depthOfFieldGather);
+        EXPECT_EQ(shaders[4], ShaderIds::depthOfFieldFill);
+        EXPECT_EQ(shaders[5], ShaderIds::depthOfFieldComposite);
+        EXPECT_EQ(shaders[6], ShaderIds::tonemapAces);
     }
 
     TEST_F(StressCubesTest, AViewIsOnePassInThePlaceOfThePictureAndItsSteps) {

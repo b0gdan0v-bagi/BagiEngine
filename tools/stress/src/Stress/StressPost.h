@@ -14,8 +14,9 @@ namespace BECore::Stress {
     /**
      * @brief The settings of the steps @p post asks for; the other steps stay at their defaults, which are off.
      *
-     * The values are fixed: every step touches every pixel, so what it costs does not depend on them. `ldr.grade.lut` is left empty, since a texture
-     * belongs to a renderer; `post.lut` only decides whether the table is made and given to it.
+     * The values are fixed: every step touches every pixel, so what it costs does not depend on them. The depth of field is the exception (a pixel in
+     * focus gathers nothing), so its lens leaves most of the picture blurred. `ldr.grade.lut` is left empty, since a texture belongs to a renderer;
+     * `post.lut` only decides whether the table is made and given to it.
      */
     [[nodiscard]] PostSettings MakePostSettings(const StressPost& post);
 

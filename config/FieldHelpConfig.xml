@@ -31,6 +31,10 @@
     <item component="Camera3DComponent" field="bloomLevels" text="How many levels the bloom blurs through, 1 to 8, each half the size of the one before: each doubles the radius of the halo. A small output gets fewer. Not read without a tonemap." />
     <item component="Camera3DComponent" field="bloomStrength" text="A factor of the glow around what is brighter than the bloom threshold, added before the tonemap; 0 is off. Needs a tonemap other than None and a device with float targets." />
     <item component="Camera3DComponent" field="bloomThreshold" text="The light, in linear units, above which the picture glows; 1 is white. Not read without a tonemap." />
+    <item component="Camera3DComponent" field="dofAperture" text="Depth of field: the diameter of the lens in world units; a wider one blurs more what is nearer and farther than the focus. 0 is off. Not read without a tonemap." />
+    <item component="Camera3DComponent" field="dofFocusDistance" text="How far ahead of the camera the picture is sharp, in world units along the direction it looks; above 0. Read while dofFocusNode gives no distance." />
+    <item component="Camera3DComponent" field="dofFocusNode" text="A node to keep sharp: its depth along the view is the focus distance, wherever it and the camera move. Empty, or a node behind the camera, leaves dofFocusDistance." />
+    <item component="Camera3DComponent" field="dofMaxBlur" text="The largest radius of the depth of field blur, as a share of the height of the picture, up to 0.05; more is cut to it." />
     <item component="Camera3DComponent" field="exposure" text="A factor of the light before the tonemap, above 0; 1 leaves it, 2 doubles it. Not read with Tonemap None." />
     <item component="Camera3DComponent" field="farPlane" text="The far end of what the camera sees, in world units; above the near plane." />
     <item component="Camera3DComponent" field="fovYDegrees" text="The full vertical angle the camera sees, in degrees; the width follows the shape of the output." />

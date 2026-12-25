@@ -99,14 +99,25 @@ The light of the sky reaches every surface from all sides, even a corner or the 
 
 It only dims the light of the sky (or the flat ambient colour). The sun, the lamps and what glows keep their light, so it shows most in shade. It knows only what the camera sees: something hidden or off the screen darkens nothing. See-through meshes and particles neither cast it nor take it.
 
+## Depth of field
+
+A camera can blur what is nearer and farther than the thing it looks at, as a lens does. It is off until you ask for it, and it is a part of the camera component, next to the bloom:
+
+- `dofAperture` is the diameter of the lens in world units. A wider one blurs more, and 0 is off.
+- `dofFocusDistance` is how far ahead of the camera the picture is sharp, in world units measured along the direction it looks.
+- `dofFocusNode` names a node to keep sharp, by the node's `refId`. The focus then follows the node, and the camera, wherever they go. With no node, or with one behind the camera, `dofFocusDistance` is used.
+- `dofMaxBlur` is the largest radius of the blur, as a share of the height of the picture, so it looks the same at every resolution. The engine limits how large it can be.
+
+The camera needs a tonemap, as it does for the bloom: with `tonemap="None"` the fields do nothing. To pull the focus slowly from one thing to another, let a [tween](tween-and-timeline.md) in your code write `dofFocusDistance`, or move the node that `dofFocusNode` names. The sky counts as infinitely far, and billboard particles take the blur of what is behind them.
+
 ## Graphics for a weaker device
 
-A 3D scene asks for its shadows, bloom, ambient occlusion and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
+A 3D scene asks for its shadows, bloom, ambient occlusion, depth of field and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
 
 <!-- source: config/RenderQualityConfig.xml -->
 ```xml
 <root desktop="High" android="Medium" ios="Medium" web="Medium">
-  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" ambientOcclusion="false" />
+  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" ambientOcclusion="false" depthOfField="false" />
   <medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" anisotropy="4" ambientOcclusionQuality="Low" />
   <high />
 </root>

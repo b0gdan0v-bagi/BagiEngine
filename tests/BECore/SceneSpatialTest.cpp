@@ -1,9 +1,11 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Math/Mat4.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/Render3D/DepthOfField.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/ComponentProblems.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
@@ -395,6 +397,79 @@ namespace BECore::Tests {
         EXPECT_EQ(plain._lutStrength, 1.0f);
         EXPECT_EQ(plain._vignetteStrength, 0.0f);
         EXPECT_EQ(plain._vignetteRadius, 0.5f);
+    }
+
+    TEST_F(SceneSpatialTest, TheDepthOfFieldFieldsOfTheCameraReachThePostSettingsAndDefaultToOff) {
+        GiveADevice();
+        Draw();
+        const DepthOfFieldSettings& depthOfField = System().GetFilledScene().post.depthOfField;
+        EXPECT_EQ(depthOfField.aperture, 0.0f) << "off until a camera asks";
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_dofAperture = 0.5f;
+        camera->_dofFocusDistance = 3.0f;
+        camera->_dofMaxBlur = 0.01f;
+        Draw();
+
+        EXPECT_EQ(depthOfField.aperture, 0.5f);
+        EXPECT_EQ(depthOfField.focusDistance, 3.0f);
+        EXPECT_EQ(depthOfField.maxBlur, 0.01f);
+    }
+
+    TEST_F(SceneSpatialTest, ACameraReadsItsDepthOfFieldFromContentAndAFileWithoutTheFieldsAsksForNone) {
+        constexpr const char* kXml = R"(
+<SceneManager><scenes><scene type="Scene" name="Focused"><nodes>
+  <node name="Eye"><components><component type="Camera3DComponent" tonemap="Aces" dofAperture="0.25" dofFocusDistance="4" dofFocusNode="mark" dofMaxBlur="0.03"/></components></node>
+  <node name="Plain"><components><component type="Camera3DComponent" tonemap="Aces"/></components></node>
+  <node name="Mark" refId="mark"/>
+</nodes></scene></scenes></SceneManager>)";
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(kXml));
+        const IntrusivePtr<SceneManager> manager = New<SceneManager>();
+        manager->Deserialize(deserializer);
+        ASSERT_FALSE(deserializer.HasErrors());
+        manager->Initialize();
+
+        Scene& scene = Require(manager->GetSceneByName("Focused"_intern));
+        const Camera3DComponent& focused = Require(Require(FindNodeBelow(scene.GetRootNode(), "Eye")).GetComponent<Camera3DComponent>());
+        EXPECT_EQ(focused._dofAperture, 0.25f);
+        EXPECT_EQ(focused._dofFocusDistance, 4.0f);
+        EXPECT_EQ(focused._dofMaxBlur, 0.03f);
+        EXPECT_EQ(focused._dofFocusNode.Get(focused.GetNode()), FindNodeBelow(scene.GetRootNode(), "Mark"));
+        const Camera3DComponent& plain = Require(Require(FindNodeBelow(scene.GetRootNode(), "Plain")).GetComponent<Camera3DComponent>());
+        EXPECT_FALSE(IsDepthOfFieldOn(plain.MakePostSettings().depthOfField));
+        EXPECT_TRUE(plain._dofFocusNode.IsEmpty());
+    }
+
+    TEST_F(SceneSpatialTest, TheFocusFollowsItsNodeByTheDepthAlongTheViewAndKeepsTheFieldWhereTheNodeGivesNone) {
+        constexpr float kFieldDistance = 3.0f;
+        GiveADevice();
+        SceneNode& target = Node("Left");  // at (-1, 2, 3), before a camera at (0, 8, 0) that looks down
+        target.SetRefId("mark"_intern);
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_dofAperture = 0.5f;
+        camera->_dofFocusDistance = kFieldDistance;
+        camera->_dofFocusNode.SetText("mark"_intern);
+        const auto focusDistance = [this] {
+            Draw();
+            return System().GetFilledScene().post.depthOfField.focusDistance;
+        };
+
+        EXPECT_NEAR(focusDistance(), 6.0f, kTolerance) << "the depth along the view, not the distance from the camera";
+        SceneSpatialSystem& system = System();
+        ExpectNoAllocations([&] { EXPECT_TRUE(system.Fill(*_renderer)); });
+
+        const auto transform = target.GetComponent<TransformComponent>();
+        transform->SetPosition({-2.0f, -2.0f, 0.0f});
+        EXPECT_NEAR(focusDistance(), 8.0f, kTolerance) << "a moved node";
+        Node("Eye").GetComponent<TransformComponent>()->SetPosition({0.0f, 9.0f, 0.0f});
+        EXPECT_NEAR(focusDistance(), 9.0f, kTolerance) << "a moved camera";
+
+        transform->SetPosition({-2.0f, 10.0f, 0.0f});
+        EXPECT_EQ(focusDistance(), kFieldDistance) << "a node behind the camera";
+        transform->SetPosition({-2.0f, -2.0f, 0.0f});
+        camera->_dofFocusNode.SetText("gone"_intern);
+        EXPECT_EQ(focusDistance(), kFieldDistance) << "no such node";
     }
 
     /// A camera with a colour table: the files of the folder are whatever bytes, the decoder of the renderer answers a strip of 16 and counts

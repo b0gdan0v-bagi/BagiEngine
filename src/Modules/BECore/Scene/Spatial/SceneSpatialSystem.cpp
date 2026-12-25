@@ -54,6 +54,22 @@ namespace BECore {
                                [](const IntrusivePtr<IComponent>& component) { return component->IsEnabled() && (component->Is<MeshRendererComponent>() || component->Is<ModelRendererComponent>()); });
         }
 
+        /// Puts the focus on the node `dofFocusNode` of @p camera names, at the depth of its place along the view of @p eye. What the camera's field
+        /// asked for stays with no such node, and with one that is not in front of the eye
+        void FollowFocus(const Camera3DComponent& camera, const Camera3D& eye, DepthOfFieldSettings& settings) {
+            if (camera._dofFocusNode.IsEmpty()) {
+                return;
+            }
+            const SceneNode* const focus = camera._dofFocusNode.Get(camera.GetNode());
+            if (focus == nullptr) {
+                return;
+            }
+            const float depth = Dot(GetSpatialWorld(*focus).TransformPoint({}) - eye.position, (eye.target - eye.position).Normalized());
+            if (depth > 0.0f) {
+                settings.focusDistance = depth;
+            }
+        }
+
         // Pixels of one model are up to 256 MB, and one is uploaded a frame: more would be held than will soon be drawn
         constexpr ptrdiff_t kMaxDecodes = 2;
 
@@ -234,6 +250,7 @@ namespace BECore {
             _scene3D.post = camera->MakePostSettings();
             _scene3D.post.view = _view;
             _scene3D.post.ldr.grade.lut = FindLut(renderer, camera->_lutTexture);
+            FollowFocus(*camera, _scene3D.camera, _scene3D.post.depthOfField);
             _scene3D.anisotropy = camera->_anisotropy;
             _scene3D.ambientOcclusion = camera->MakeAmbientOcclusionSettings();
         }
