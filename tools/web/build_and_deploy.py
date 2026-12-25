@@ -505,10 +505,11 @@ def run(argv: list[str] | None = None, emsdk_dir: Path = EMSDK_DIR, which=shutil
 
 
 def recorded_result(results_file: Path | None, project: Path, commit: str) -> dict | None:
-    """The record of `commit` in the results file of tools/alltests (None: there is none, or the file cannot be read)."""
+    """The full run's record that answers for `commit` in the results file of tools/alltests (None: there is none, or the file
+    cannot be read)."""
     try:
         results_file = results_file or alltests_results.default_results_file(project)
-        return alltests_results.load(results_file).get("results", {}).get(commit)
+        return alltests_results.answering(alltests_results.load(results_file), commit)
     except (alltests_results.GitError, OSError, ValueError):
         return None
 

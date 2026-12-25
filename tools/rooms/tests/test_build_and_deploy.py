@@ -284,7 +284,8 @@ class AlltestsGateTest(DeployTestCase):
         super().setUp()
         self.results = Path(self._temp.name) / "results.json"
         data = alltests_results.empty_results("source")
-        data["results"][GREEN_COMMIT] = {"status": "green", "preset": "macos-debug-all", "finished": "2026-11-19T10:00:00Z", "failed": []}
+        data["results"][GREEN_COMMIT] = {"status": "green", "preset": "macos-debug-all", "presets": ["macos-debug-all"],
+                                         "finished": "2026-11-19T10:00:00Z", "failed": []}
         alltests_results.save(self.results, data)
 
     def deploy(self, commit: str, *argv: str, changes=None):

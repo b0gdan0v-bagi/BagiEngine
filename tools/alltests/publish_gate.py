@@ -9,7 +9,6 @@ for a caller that names a `suite` the one of that suite, which a green full run 
 from __future__ import annotations
 
 import functools
-import json
 import os
 import platform
 import re
@@ -34,7 +33,6 @@ ALLTESTS_SCRIPT = Path(__file__).resolve().parent / "alltests.py"
 # alltests.py: 0 green, 3 red (both record a result), 1 an error (nothing is recorded)
 ALLTESTS_RECORDED = (0, 3)
 BACKGROUND_LOG = "background.log"
-PRESETS_FILE = "CMakePresets.json"
 
 
 class PublishError(Exception):
@@ -62,26 +60,11 @@ def release_tag(root: Path, commit: str) -> str:
 
 
 def declared_suite(root: Path, suite: str) -> str:
-    """`suite` when the repository at `root` declares a visible test preset for it, `<default preset of this OS>-<suite>`, in
-    CMakePresets.json or a file that one includes; else "", which leaves a gate asking for the full run. CMakeUserPresets.json is
-    not read: the worktree of a test run has none."""
+    """`suite` when the repository at `root` declares the test preset `<default preset of this OS>-<suite>`
+    (`alltests.declares_test_preset`); else "", which leaves a gate asking for the full run."""
     preset = alltests.DEFAULT_PRESETS.get(platform.system())
-    if not preset:
-        return ""
-    name = alltests.ctest_preset(preset, suite)
-    pending, seen = [root / PRESETS_FILE], set()
-    while pending:
-        file = pending.pop().resolve()
-        if file in seen:
-            continue
-        seen.add(file)
-        try:
-            presets = json.loads(file.read_text(encoding="utf-8"))
-            if any(entry.get("name") == name and not entry.get("hidden") for entry in presets.get("testPresets", [])):
-                return suite
-            pending += [file.parent / included for included in presets.get("include", [])]
-        except (OSError, ValueError, AttributeError, TypeError):
-            continue
+    if preset and alltests.declares_test_preset(root, alltests.ctest_preset(preset, suite)):
+        return suite
     return ""
 
 
