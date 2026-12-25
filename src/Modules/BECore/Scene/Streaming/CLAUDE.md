@@ -12,10 +12,20 @@ A `WorldPiece` is a node file (the reference of `<node ref>`), the place it stan
 
 - **The focus** is the node of `focus`, else the first shown 3D camera. With neither, what is loaded stays.
 - **A shown piece** is a generated child of the component's node, named `<name in the file> <index>`, so no save writes it. Its position is `Scene::ToScene(place)` at the moment of the insert; the turn and the scale of the file stay. The component's node and the nodes above it therefore have no transform (`content_validate` says so).
-- **A piece goes** `Waiting` (wanted, nothing started: where a step before the read belongs) → `Reading` (a few at a time) → `Preparing` (the node is made and in no scene, its assets are on the way) → `Ready` → `Shown`. Dropped before `Shown`, it is abandoned; a shown node leaves by `RemoveNodeLater` (`Removing` until it is out). A removed component drops everything.
+- **A piece goes** `Waiting` (wanted, nothing started: where a step before the read belongs) → `Reading` (a few at a time) → `Making` (its nodes, in no scene) → `Preparing` (its assets are on the way) → `Ready` → `Adding` ("Over several frames") → `Shown`. Dropped before `Adding`, it is abandoned; a node in the scene leaves by `RemoveNodeLater` (`Removing` until it is out). A removed component drops everything at once.
 - **Holes:** a broken piece is one error and is not tried again while its entry lasts. A piece that the focus stands in and that is not shown is one warning.
-- **No hole allowed:** `LoadNow()` shows every wanted piece before it returns, its assets loaded on the main thread. On the control service's manual clock every update does, since a replay must not depend on how fast the machine reads.
+- **No hole allowed:** `LoadNow()` shows every wanted piece before it returns, its assets loaded on the main thread and with no bound of nodes. On the control service's manual clock every update does, since a replay must not depend on how fast the machine reads.
+- **`scene_get`** answers the loaded and the failed pieces, how many are pending and what their assets take (`live`).
 - **The list:** one that only grew keeps what is loaded, so an app may extend a corridor as it goes; any other change drops all and starts over.
+
+## Over several frames
+
+One update makes, attaches or removes at most `nodesPerFrame` nodes, counted together. A child of a piece's node goes whole, with all below it, so a child larger than the bound has an update of its own.
+
+- **In:** the node of the piece goes in hidden, then its children one `InsertNode` each, and it is shown after the last. An XML file is read into nodes a child at a time too; a cooked one comes whole in one update.
+- **So a component of a piece may look up as it attaches only its own subtree and the piece's node,** and one of the piece's node finds no children of the file then. A piece that needs more waits for its first update. The hidden children already update and collide.
+- **References between the parts** are checked once, after the last: the component holds `Scene::ReferenceCheckHold` while a piece is partly in (one goes in at a time), which holds the check of every other insert of the scene too.
+- **Out:** the node is hidden, its children leave within the bound, the node last. A piece dropped half way in leaves the same way.
 
 ## Assets
 
@@ -41,7 +51,7 @@ A piece goes into the scene only when what it loads at the attach is cached, so 
 
 - **On the pool:** the file is found through the content layers (`FindNodeFile`), then an XML one is parsed and expanded with its nested references, and of a cooked one only the bytes are read. No node is made and nothing is logged there: findings are kept as text. A single-thread build runs it in the cooperative queue of the frame.
 - `ReadNow` does the first half on the caller's thread.
-- **On the main thread:** `MakeNode` makes the node from that and logs the findings, reading no file.
-- **An XML file that nests a cooked one** (a project over a cooked package) is expanded again in `MakeNode`: the elements of a cooked file come from its node. The task keeps every file it met for that.
+- **On the main thread:** `MakeRoot` and `MakeChild` make the nodes from that and log the findings, reading no file.
+- **An XML file that nests a cooked one** (a project over a cooked package) is expanded again in `MakeRoot`: the elements of a cooked file come from its node. The task keeps every file it met for that.
 - The file system is read on the worker without a lock, so nothing may mount or unmount on it; the engine's is mounted at start.
 - Dropping the request abandons it: the task holds its own reference and writes only into the request.

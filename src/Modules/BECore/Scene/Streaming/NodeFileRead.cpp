@@ -33,6 +33,12 @@ namespace BECore {
             return ReadCookedNode(reader, loaded, CookedLabel(ref), error);
         }
 
+        size_t CountNodeElements(pugi::xml_node node) {
+            size_t count = 1;
+            VisitChildNodes(node, [&count](pugi::xml_node child) { count += CountNodeElements(child); });
+            return count;
+        }
+
     }  // namespace
 
     IntrusivePtr<NodeFileRead> NodeFileRead::Start(const FileSystem& fs, StringView ref) {
@@ -70,7 +76,7 @@ namespace BECore {
 
         const NodeFileLoader files = MakeFileSystemNodeLoader(_fs);
         Expand([this, &files](StringView ref, pugi::xml_document& out, String& error) {
-            // The elements of a cooked file come from its node, which only the main thread may make: an empty node stands for it until MakeNode()
+            // The elements of a cooked file come from its node, which only the main thread may make: an empty node stands for it until MakeRoot()
             if (const auto nested = FindNodeFile(_fs, ref); nested && nested->cooked) {
                 Vector<uint8_t> bytes;
                 if (!ReadCookedBytes(nested->file, ref, bytes, error)) {
@@ -120,7 +126,7 @@ namespace BECore {
         _warnings.insert(_warnings.end(), nested.warnings.begin(), nested.warnings.end());
     }
 
-    IntrusivePtr<SceneNode> NodeFileRead::MakeNode(StringView what) {
+    IntrusivePtr<SceneNode> NodeFileRead::MakeRoot(StringView what, size_t& made) {
         ASSERT(IsDone());
         BE_MEM_TAG(Scene);
         if (!_nestedCooked.empty()) {
@@ -139,6 +145,7 @@ namespace BECore {
             return {};
         }
         if (node) {
+            made += CountSubtreeNodes(*node);
             return node;
         }
 
@@ -148,7 +155,28 @@ namespace BECore {
         for (const String& warning : _warnings) {
             LOG_WARNING("{}: node file '{}': {}", what, _ref, warning);
         }
-        return DeserializeNode(_expanded.document_element(), what);
+        ++made;
+        return MakeExpandedRoot(what);
+    }
+
+    IntrusivePtr<SceneNode> NodeFileRead::MakeExpandedRoot(StringView what) {
+        const pugi::xml_node root = _expanded.document_element();
+        _unmade = _expanded.append_child(kChildrenElementName.data());
+        VisitChildNodes(root, [this](pugi::xml_node child) { _unmade.append_move(child); });
+        return DeserializeNode(root, what);
+    }
+
+    size_t NodeFileRead::GetNextChildSize() const {
+        const pugi::xml_node next = _unmade.first_child();
+        return next ? CountNodeElements(next) : 0;
+    }
+
+    IntrusivePtr<SceneNode> NodeFileRead::MakeChild(StringView what) {
+        BE_MEM_TAG(Scene);
+        const pugi::xml_node next = _unmade.first_child();
+        IntrusivePtr<SceneNode> child = DeserializeNode(next, what);
+        _unmade.remove_child(next);
+        return child;
     }
 
 }  // namespace BECore

@@ -4,51 +4,17 @@
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/WorldStreamingFixture.h>
 #include <Common/EvictProbe.h>
-#include <Common/GlbBuilder.h>
 #include <Common/HeldWorkers.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Physics/Jolt/PhysicsWorld3DState.h>
+#include <Physics/PhysicsWorld3D.h>
 #include <TaskSystem/TaskManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
 
     namespace {
-
-        /// Little-endian, as the formats are
-        void AppendNumber(Vector<uint8_t>& out, uint32_t value, int bytes) {
-            for (int i = 0; i < bytes; ++i) {
-                out.push_back(static_cast<uint8_t>(value >> (8 * i)));
-            }
-        }
-
-        /// A mono 16-bit `.wav` of @p samples silent samples
-        Vector<uint8_t> MakeSilence(uint32_t samples) {
-            constexpr uint32_t kRate = 44100;
-            constexpr uint32_t kSampleBytes = 2;
-            const uint32_t dataBytes = samples * kSampleBytes;
-            Vector<uint8_t> file;
-            const auto tag = [&file](StringView name) { file.insert(file.end(), name.begin(), name.end()); };
-            tag("RIFF");
-            AppendNumber(file, 36 + dataBytes, 4);
-            tag("WAVE");
-            tag("fmt ");
-            AppendNumber(file, 16, 4);
-            AppendNumber(file, 1, 2);  // PCM
-            AppendNumber(file, 1, 2);  // mono
-            AppendNumber(file, kRate, 4);
-            AppendNumber(file, kRate * kSampleBytes, 4);
-            AppendNumber(file, kSampleBytes, 2);
-            AppendNumber(file, kSampleBytes * 8, 2);
-            tag("data");
-            AppendNumber(file, dataBytes, 4);
-            file.insert(file.end(), dataBytes, uint8_t{0});
-            return file;
-        }
-
-        void WriteBytes(const Path& path, const Vector<uint8_t>& bytes) {
-            WriteFile(path, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
-        }
 
         constexpr StringView kModel = "world_streaming/cell.glb";
         constexpr StringView kHull = "world_streaming/hull.glb";
@@ -72,10 +38,7 @@ namespace BECore::Tests {
                 WorldStreamingFixture::SetUp();
                 CoreManager::GetResourceManager().ClearCache();
 
-                GlbBuilder builder;
-                const uint32_t corners = builder.Accessor<float>("VEC3", {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f});
-                const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2});
-                const Vector<uint8_t> glb = builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}}],"nodes":[{{"mesh":0}}])", corners, indices));
+                const Vector<uint8_t> glb = MakeTetrahedronGlb();
                 WriteBytes(_dir / "cell.glb", glb);
                 WriteBytes(_dir / "hull.glb", glb);
                 WriteFile(_dir / "skin.material.xml", R"(<Material><textures><item name="baseColor" spriteId="WorldSkin"/></textures></Material>)");
@@ -172,6 +135,25 @@ namespace BECore::Tests {
         SettleAndFree();
         EXPECT_FALSE(Cached(kModel)) << "a replaced list releases too";
         EXPECT_FALSE(Cached(kClipB));
+    }
+
+    TEST_F(WorldStreamingAssetsTest, AColliderShapeCookedFromADroppedPiecesModelDoesNotKeepIt) {
+        WritePiece("world_solid",
+                   Format(R"(<component type="TransformComponent"/><component type="RigidBodyComponent" bodyType="Static"/><component type="ConvexHullColliderComponent" model="{}"/>)", kHull));
+        LoadWorld(0.0f, R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent"/></components></node>)");
+        Add(0.0, "nodes/world_solid");
+        SettleAndFree();
+        const PhysicsWorld3D& physics = Require(Root().TryGetScene()).GetOrMakeSystem<PhysicsWorld3D>();
+        for (int i = 0; i < 3; ++i) {
+            Frame();
+        }
+        ASSERT_EQ(physics.GetState().modelShapes.GetCookCount(), 1u);
+
+        MoveFocus(static_cast<float>(kApart));
+        SettleAndFree();
+
+        ASSERT_EQ(Pieces(), "");
+        EXPECT_FALSE(Cached(kHull));
     }
 
     TEST_F(WorldStreamingAssetsTest, APieceDroppedWhileItsAssetsAreOnTheWayNeverGoesIn) {

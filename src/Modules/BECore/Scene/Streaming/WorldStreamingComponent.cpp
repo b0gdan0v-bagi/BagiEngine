@@ -1,6 +1,7 @@
 #include "WorldStreamingComponent.h"
 
 #include <BECore/Control/ControlService.h>
+#include <BECore/Control/JsonWriter.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -72,11 +73,14 @@ namespace BECore {
 
     void WorldStreamingComponent::OnDetached() {
         DropAll();
-        // Nothing updates a removed component, so what its pieces hold is let go at once
+        // Nothing updates a removed component, so its pieces leave at once and what they hold is let go
         for (Leaving& leaving : _leaving) {
+            RemoveFromScene(*leaving.node);
             Release(leaving.group);
         }
         _leaving.clear();
+        _halfRemoved.clear();
+        _hold.reset();  // after the removals: the check leaves out what is on its way out
     }
 
     void WorldStreamingComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
@@ -142,36 +146,51 @@ namespace BECore {
     }
 
     void WorldStreamingComponent::Stream(bool now) {
+        // What a piece runs as it attaches may ask for LoadNow(), and one step of the streaming must not run inside another
+        if (_streaming) {
+            return;
+        }
+        // What it runs may take this component off its node too
+        const IntrusivePtr<WorldStreamingComponent> self(this);
+        _streaming = true;
+
         if (_dirty) {
             TakeInChanges();
         }
         FinishRemovals();
+        NodeBudget budget{.limit = now || _nodesPerFrame <= 0 ? SIZE_MAX : static_cast<size_t>(_nodesPerFrame)};
         // Without a focus what is loaded stays
-        if (const Optional<Vec3d> focus = FindFocus()) {
+        const Optional<Vec3d> focus = FindFocus();
+        if (focus) {
             const double threshold = _unloadMargin * kReselectShare;
             if (_reselect || (*focus - _selectedFocus).LengthSquared() > threshold * threshold) {
                 Select(*focus);
             }
-            bool weighed = Advance(now);
+        }
+        // Before anything goes in, so that what was left behind cannot wait for ever behind what is ahead
+        RemoveDropped(budget);
+        if (focus) {
+            // What is ready goes in before anything more is made, so that a near piece does not wait for the nodes of farther ones
+            AttachPieces(budget);
+            bool weighed = Advance(now, budget);
             // What a piece takes is known once its assets are there, so the budget is asked again before it is shown
             while (weighed && _budgetMB > 0.0f) {
                 Select(*focus);
                 // Without holes: what the budget lets in instead is not left to a later update
-                weighed = now && Advance(now);
+                weighed = now && Advance(now, budget);
             }
-            // By index, asked anew after Show(): what a piece runs as it attaches may clear the pieces
-            for (size_t i = 0; i < _selection.wanted.size(); ++i) {
-                if (const size_t piece = _selection.wanted[i].piece; _runs[piece].state == WorldPieceState::Ready) {
-                    Show(piece);
-                }
-            }
+            AttachPieces(budget);
+            // What the budget of memory has dropped since
+            RemoveDropped(budget);
             for (const StreamingWanted& wanted : _selection.wanted) {
                 WarnWhenLate(wanted.piece, *focus);
             }
-            if (GetPendingCount() > 0) {
-                CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
-            }
         }
+        ReleaseHold();
+        if ((focus || !_leaving.empty()) && GetPendingCount() > 0) {
+            CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
+        }
+        _streaming = false;
     }
 
     void WorldStreamingComponent::TakeInChanges() {
@@ -242,7 +261,7 @@ namespace BECore {
         _reselect = false;
     }
 
-    bool WorldStreamingComponent::Advance(bool now) {
+    bool WorldStreamingComponent::Advance(bool now, NodeBudget& budget) {
         auto reads = static_cast<size_t>(eastl::count_if(_runs.begin(), _runs.end(), [](const PieceRun& run) { return run.state == WorldPieceState::Reading; }));
         const FileSystem& files = CoreManager::GetFileSystem();
 
@@ -257,8 +276,10 @@ namespace BECore {
                 run.read = NodeFileRead::ReadNow(files, run.source.node.ToStringView());
             }
             if (run.state == WorldPieceState::Reading && run.read->IsDone()) {
-                --reads;
-                Build(wanted.piece);
+                Make(wanted.piece, budget);
+                reads -= run.state != WorldPieceState::Reading ? 1 : 0;
+            } else if (run.state == WorldPieceState::Making) {
+                Make(wanted.piece, budget);
             }
             if (run.state == WorldPieceState::Preparing && LoadAssets(run, now)) {
                 run.state = WorldPieceState::Ready;
@@ -268,21 +289,50 @@ namespace BECore {
         return weighed;
     }
 
-    void WorldStreamingComponent::Build(size_t piece) {
+    void WorldStreamingComponent::Make(size_t piece, NodeBudget& budget) {
         PieceRun& run = _runs[piece];
-        const IntrusivePtr<NodeFileRead> read = eastl::move(run.read);
-        IntrusivePtr<SceneNode> node = read->MakeNode(Format("World piece {} of '{}'", piece, GetNode().GetName().ToStringView()));
-        if (!node) {
-            run.state = WorldPieceState::Failed;
+        const bool rootMade = run.state == WorldPieceState::Making;
+        if (!budget.Allows(rootMade ? run.read->GetNextChildSize() : 1)) {
             return;
         }
-        PreparePieceNode(*node, piece);
+        const String what = Format("World piece {} of '{}'", piece, GetNode().GetName().ToStringView());
+        if (!rootMade) {
+            run.node = run.read->MakeRoot(what, budget.used);
+            if (!run.node) {
+                run.read.Reset();
+                run.state = WorldPieceState::Failed;
+                return;
+            }
+            PreparePieceNode(*run.node, piece);
+            // A cooked file comes whole: its children go into the scene one at a time all the same
+            for (auto& child : run.node->TakeLoadedChildren()) {
+                run.parts.push_back(eastl::move(child));
+            }
+            run.state = WorldPieceState::Making;
+        }
+        for (size_t nodes = run.read->GetNextChildSize(); nodes != 0; nodes = run.read->GetNextChildSize()) {
+            if (!budget.Allows(nodes)) {
+                return;
+            }
+            budget.used += nodes;
+            run.parts.push_back(run.read->MakeChild(what));
+        }
+        run.read.Reset();
+        AskAssets(run);
+    }
+
+    void WorldStreamingComponent::AskAssets(PieceRun& run) {
         _named.clear();
-        CollectComponentAssets(*node, _named);
-        CollectHardAssets(*node, _named);
+        CollectComponentAssets(*run.node, _named);
+        for (const auto& part : run.parts) {
+            CollectComponentAssets(*part, _named);
+        }
+        CollectHardAssets(*run.node, _named);
+        for (const auto& part : run.parts) {
+            CollectHardAssets(*part, _named);
+        }
         run.paths.clear();
         AppendNamed(run);
-        run.node = eastl::move(node);
         run.state = WorldPieceState::Preparing;
         if (!run.paths.empty()) {
             run.group = TakeGroup();
@@ -354,16 +404,117 @@ namespace BECore {
         run.assets.push_back(entry - 1);
     }
 
-    void WorldStreamingComponent::Show(size_t piece) {
+    void WorldStreamingComponent::AttachPieces(NodeBudget& budget) {
+        // The one that is half in first, wherever it stands in the order by now: one at a time, so that the hold of the reference checks ends
+        for (size_t piece = 0; piece < _runs.size(); ++piece) {
+            if (_runs[piece].state == WorldPieceState::Adding) {
+                Attach(piece, budget);
+                if (piece < _runs.size() && _runs[piece].state == WorldPieceState::Adding) {
+                    return;
+                }
+            }
+        }
+        // By index, asked anew after Attach(): what a piece runs as it attaches may clear the pieces
+        for (size_t i = 0; i < _selection.wanted.size(); ++i) {
+            if (const size_t piece = _selection.wanted[i].piece; _runs[piece].state == WorldPieceState::Ready) {
+                Attach(piece, budget);
+                if (piece < _runs.size() && _runs[piece].state != WorldPieceState::Shown) {
+                    return;
+                }
+            }
+        }
+    }
+
+    void WorldStreamingComponent::Attach(size_t piece, NodeBudget& budget) {
+        const IntrusivePtr<SceneNode> node = _runs[piece].node;
+        if (_runs[piece].state == WorldPieceState::Ready) {
+            if (!budget.Allows(1)) {
+                return;
+            }
+            ++budget.used;
+            // Placed now, since the origin of the scene may have moved since the node was made
+            node->FindTransform()->SetPosition(GetScene().ToScene(_runs[piece].source.place));
+            node->SetVisible(false);
+            if (!_hold) {
+                _hold.emplace(GetScene());
+            }
+            _runs[piece].state = WorldPieceState::Adding;
+            GetScene().InsertNode(node, &GetNode());
+            if (!IsStillAdding(piece, *node)) {
+                // A node that attaches is not yet one the scene can take out, so a component that was removed by what ran in it could not
+                if (TryGetNode() == nullptr) {
+                    RemoveFromScene(*node);
+                }
+                return;
+            }
+        }
+        // Somebody else may have taken the node out, and then nothing more goes into it
+        while (node->TryGetScene() != nullptr && _runs[piece].nextPart < _runs[piece].parts.size()) {
+            PieceRun& run = _runs[piece];
+            const size_t nodes = CountSubtreeNodes(*run.parts[run.nextPart]);
+            if (!budget.Allows(nodes)) {
+                return;
+            }
+            budget.used += nodes;
+            const size_t index = run.nextPart++;
+            const IntrusivePtr<SceneNode> part = eastl::move(run.parts[index]);
+            GetScene().InsertNode(part, node.Get(), index);
+            if (!IsStillAdding(piece, *node)) {
+                return;
+            }
+        }
         PieceRun& run = _runs[piece];
-        const IntrusivePtr<SceneNode> node = run.node;
-        // Placed now, since the origin of the scene may have moved since the node was built
-        node->FindTransform()->SetPosition(GetScene().ToScene(run.source.place));
+        run.parts.clear();
+        run.nextPart = 0;
         run.state = WorldPieceState::Shown;
-        GetScene().InsertNode(node, &GetNode());
-        // A node that attaches is not yet one the scene can take out, so a piece that was dropped by what ran in it is taken out now
-        if (piece >= _runs.size() || _runs[piece].node != node) {
-            RemoveFromScene(*node);
+        node->SetVisible(true);
+    }
+
+    bool WorldStreamingComponent::IsStillAdding(size_t piece, const SceneNode& node) const {
+        return TryGetNode() != nullptr && piece < _runs.size() && _runs[piece].node.Get() == &node && _runs[piece].state == WorldPieceState::Adding;
+    }
+
+    void WorldStreamingComponent::RemoveDropped(NodeBudget& budget) {
+        for (const Leaving& leaving : _leaving) {
+            RemoveStep(*leaving.node, budget);
+        }
+        for (const PieceRun& run : _runs) {
+            if (run.state == WorldPieceState::Removing) {
+                RemoveStep(*run.node, budget);
+            }
+        }
+    }
+
+    void WorldStreamingComponent::RemoveStep(SceneNode& node, NodeBudget& budget) {
+        Scene* const scene = node.TryGetScene();
+        if (scene == nullptr || node.IsPendingRemoval()) {
+            return;
+        }
+        node.SetVisible(false);
+        const auto& children = node.GetChildren();
+        for (size_t i = children.size(); i-- > 0;) {
+            SceneNode& child = *children[i];
+            if (child.IsPendingRemoval()) {
+                continue;
+            }
+            const size_t nodes = CountSubtreeNodes(child);
+            if (!budget.Allows(nodes)) {
+                return;
+            }
+            budget.used += nodes;
+            scene->RemoveNodeLater(child);
+        }
+        if (budget.Allows(1)) {
+            ++budget.used;
+            scene->RemoveNodeLater(node);
+        }
+    }
+
+    void WorldStreamingComponent::ReleaseHold() {
+        eastl::erase_if(_halfRemoved, [](const IntrusivePtr<SceneNode>& node) { return node->TryGetScene() == nullptr; });
+        const bool adding = eastl::any_of(_runs.begin(), _runs.end(), [](const PieceRun& run) { return run.state == WorldPieceState::Adding; });
+        if (!adding && _halfRemoved.empty()) {
+            _hold.reset();
         }
     }
 
@@ -382,8 +533,13 @@ namespace BECore {
 
     void WorldStreamingComponent::Drop(PieceRun& run) {
         run.warnedLate = false;
-        if (run.state == WorldPieceState::Shown) {
-            RemoveFromScene(*run.node);
+        if (run.state == WorldPieceState::Adding) {
+            _halfRemoved.push_back(run.node);
+        }
+        const bool inScene = run.state == WorldPieceState::Shown || run.state == WorldPieceState::Adding;
+        run.parts.clear();
+        run.nextPart = 0;
+        if (inScene) {
             run.state = WorldPieceState::Removing;
             return;
         }
@@ -395,8 +551,10 @@ namespace BECore {
 
     void WorldStreamingComponent::DropAll() {
         for (PieceRun& run : _runs) {
-            if (run.state == WorldPieceState::Shown || run.state == WorldPieceState::Removing) {
-                RemoveFromScene(*run.node);
+            if (run.state == WorldPieceState::Adding) {
+                _halfRemoved.push_back(run.node);
+            }
+            if (run.state == WorldPieceState::Shown || run.state == WorldPieceState::Adding || run.state == WorldPieceState::Removing) {
                 _leaving.push_back({eastl::move(run.node), run.group});
             } else {
                 Release(run.group);
@@ -422,6 +580,39 @@ namespace BECore {
             _freeGroups.push_back(group);
             group = {};
         }
+    }
+
+    void WorldStreamingComponent::WriteLiveMember(JsonWriter& writer) const {
+        const auto writeIndices = [this, &writer](StringView key, WorldPieceState state) {
+            writer.Key(key);
+            writer.BeginArray();
+            for (size_t i = 0; i < _runs.size(); ++i) {
+                if (_runs[i].state == state) {
+                    writer.Value(static_cast<uint64_t>(i));
+                }
+            }
+            writer.EndArray();
+        };
+        // What the pieces whose assets are there hold, a shared asset once
+        Vector<uint8_t> counted(_assetBytes.size(), 0);
+        uint64_t heldBytes = 0;
+        for (const PieceRun& run : _runs) {
+            if (run.state != WorldPieceState::Ready && run.state != WorldPieceState::Adding && run.state != WorldPieceState::Shown && run.state != WorldPieceState::Removing) {
+                continue;
+            }
+            for (const uint32_t asset : run.assets) {
+                heldBytes += counted[asset] != 0 ? 0 : _assetBytes[asset];
+                counted[asset] = 1;
+            }
+        }
+
+        writer.Key("live");
+        writer.BeginObject();
+        writeIndices("failed", WorldPieceState::Failed);
+        writer.Member("heldBytes", heldBytes);
+        writeIndices("loaded", WorldPieceState::Shown);
+        writer.Member("pending", GetPendingCount());
+        writer.EndObject();
     }
 
     void WorldStreamingComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
@@ -452,6 +643,7 @@ namespace BECore {
         checkNotNegative("pathAhead", _pathAhead);
         checkNotNegative("pathBehind", _pathBehind);
         checkNotNegative("budgetMB", _budgetMB);
+        checkNotNegative("nodesPerFrame", static_cast<float>(_nodesPerFrame));
 
         for (const SceneNode* above = &node; above != nullptr; above = above->GetParent()) {
             if (above->FindTransform() != nullptr) {

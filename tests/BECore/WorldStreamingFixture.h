@@ -6,10 +6,54 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Streaming/WorldStreamingComponent.h>
 #include <BECore/ScriptSceneFixture.h>
+#include <Common/GlbBuilder.h>
 #include <Common/TempPath.h>
 #include <Common/Wait.h>
 
 namespace BECore::Tests {
+
+    /// Little-endian, as the formats are
+    inline void AppendNumber(Vector<uint8_t>& out, uint32_t value, int bytes) {
+        for (int i = 0; i < bytes; ++i) {
+            out.push_back(static_cast<uint8_t>(value >> (8 * i)));
+        }
+    }
+
+    /// A mono 16-bit `.wav` of @p samples silent samples
+    inline Vector<uint8_t> MakeSilence(uint32_t samples) {
+        constexpr uint32_t kRate = 44100;
+        constexpr uint32_t kSampleBytes = 2;
+        const uint32_t dataBytes = samples * kSampleBytes;
+        Vector<uint8_t> file;
+        const auto tag = [&file](StringView name) { file.insert(file.end(), name.begin(), name.end()); };
+        tag("RIFF");
+        AppendNumber(file, 36 + dataBytes, 4);
+        tag("WAVE");
+        tag("fmt ");
+        AppendNumber(file, 16, 4);
+        AppendNumber(file, 1, 2);  // PCM
+        AppendNumber(file, 1, 2);  // mono
+        AppendNumber(file, kRate, 4);
+        AppendNumber(file, kRate * kSampleBytes, 4);
+        AppendNumber(file, kSampleBytes, 2);
+        AppendNumber(file, kSampleBytes * 8, 2);
+        tag("data");
+        AppendNumber(file, dataBytes, 4);
+        file.insert(file.end(), dataBytes, uint8_t{0});
+        return file;
+    }
+
+    /// The smallest model a renderer and a hull take
+    inline Vector<uint8_t> MakeTetrahedronGlb() {
+        GlbBuilder builder;
+        const uint32_t corners = builder.Accessor<float>("VEC3", {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f});
+        const uint32_t indices = builder.Accessor<uint16_t>("SCALAR", {0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2});
+        return builder.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}},"indices":{}}}]}}],"nodes":[{{"mesh":0}}])", corners, indices));
+    }
+
+    inline void WriteBytes(const Path& path, const Vector<uint8_t>& bytes) {
+        WriteFile(path, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+    }
 
     /// A running scene with a world of pieces. Node files are found in the config layers of the engine's file system, so the pieces of a test are files
     /// of a layer mounted over them

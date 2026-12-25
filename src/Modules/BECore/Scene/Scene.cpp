@@ -111,7 +111,7 @@ namespace BECore {
         for (const IntrusivePtr<SceneNode>& node : unchecked) {
             // One below another of them is checked with that one
             const bool covered = eastl::any_of(unchecked.begin(), unchecked.end(), [&node](const IntrusivePtr<SceneNode>& other) { return node->IsDescendantOf(*other); });
-            if (!covered && IsInTree(*node)) {
+            if (!covered && IsInTree(*node) && !node->IsPendingRemoval()) {
                 CheckReferences(*node);
             }
         }

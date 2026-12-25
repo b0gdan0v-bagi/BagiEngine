@@ -29,8 +29,25 @@ namespace BECore::Tests {
             return Require(node.FindTransform()).GetPosition().x;
         }
 
-        const SceneNode& ChildOf(const SceneNode& node, size_t index) {
-            return Require(At(node.GetChildren(), index));
+        /// What a read makes: the node of the file, and its children where they are made apart
+        struct Made {
+            IntrusivePtr<SceneNode> node;
+            Vector<IntrusivePtr<SceneNode>> children;
+        };
+
+        Made Make(NodeFileRead& read, StringView what) {
+            Made made;
+            size_t count = 0;
+            made.node = read.MakeRoot(what, count);
+            if (made.node) {
+                for (const auto& child : made.node->TakeLoadedChildren()) {
+                    made.children.push_back(child);
+                }
+            }
+            while (read.GetNextChildSize() != 0) {
+                made.children.push_back(read.MakeChild(what));
+            }
+            return made;
         }
 
     }  // namespace
@@ -86,12 +103,12 @@ namespace BECore::Tests {
         WriteXml("nodes/Inner", NodeXml("Inner", 7));
         WriteXml("nodes/Top", NodeXml("Top", 2, R"(<node ref="nodes/Inner" name="Left"/>)"));
 
-        const IntrusivePtr<SceneNode> node = ReadAndRemoveFiles("nodes/Top")->MakeNode("test");
+        const Made made = Make(*ReadAndRemoveFiles("nodes/Top"), "test");
 
-        ASSERT_NE(node, nullptr);
-        EXPECT_EQ(node->GetSourceRef(), "nodes/Top"_intern);
-        EXPECT_EQ(XOf(*node), 2.0f);
-        const SceneNode& child = ChildOf(*node, 0);
+        ASSERT_NE(made.node, nullptr);
+        EXPECT_EQ(made.node->GetSourceRef(), "nodes/Top"_intern);
+        EXPECT_EQ(XOf(*made.node), 2.0f);
+        const SceneNode& child = Require(At(made.children, 0));
         EXPECT_EQ(child.GetName(), "Left"_intern);
         EXPECT_EQ(child.GetSourceRef(), "nodes/Inner"_intern);
         EXPECT_EQ(XOf(child), 7.0f);
@@ -100,7 +117,7 @@ namespace BECore::Tests {
     TEST_F(NodeFileReadTest, ACookedFileIsMadeFromTheBytesTheTaskRead) {
         WriteCooked("nodes/Cooked", NodeXml("Cooked", 3));
 
-        const IntrusivePtr<SceneNode> node = ReadAndRemoveFiles("nodes/Cooked")->MakeNode("test");
+        const IntrusivePtr<SceneNode> node = Make(*ReadAndRemoveFiles("nodes/Cooked"), "test").node;
 
         ASSERT_NE(node, nullptr);
         EXPECT_EQ(node->GetName(), "Cooked"_intern);
@@ -113,10 +130,10 @@ namespace BECore::Tests {
         WriteXml("nodes/Top", NodeXml("Top", 2, R"(<node ref="nodes/Cooked" name="Right"><components><component type="TransformComponent" x="9"/></components></node>)"));
         LogRecorder log;
 
-        const IntrusivePtr<SceneNode> node = ReadAndRemoveFiles("nodes/Top")->MakeNode("test");
+        const Made made = Make(*ReadAndRemoveFiles("nodes/Top"), "test");
 
-        ASSERT_NE(node, nullptr);
-        const SceneNode& child = ChildOf(*node, 0);
+        ASSERT_NE(made.node, nullptr);
+        const SceneNode& child = Require(At(made.children, 0));
         EXPECT_EQ(child.GetName(), "Right"_intern);
         EXPECT_EQ(child.GetSourceRef(), "nodes/Cooked"_intern);
         EXPECT_EQ(XOf(child), 9.0f);
@@ -135,14 +152,14 @@ namespace BECore::Tests {
         ASSERT_TRUE(WaitUntil([&] { return absent->IsDone() && broken->IsDone() && damaged->IsDone() && holed->IsDone(); }));
         LogRecorder log;
 
-        EXPECT_EQ(absent->MakeNode("piece"), nullptr);
-        EXPECT_EQ(broken->MakeNode("piece"), nullptr);
-        EXPECT_EQ(damaged->MakeNode("piece"), nullptr);
-        const IntrusivePtr<SceneNode> node = holed->MakeNode("piece");
+        EXPECT_EQ(Make(*absent, "piece").node, nullptr);
+        EXPECT_EQ(Make(*broken, "piece").node, nullptr);
+        EXPECT_EQ(Make(*damaged, "piece").node, nullptr);
+        const Made made = Make(*holed, "piece");
         LogEvent::Flush();
 
-        ASSERT_NE(node, nullptr);
-        EXPECT_TRUE(node->GetChildren().empty()) << "the reference that cannot be used goes alone";
+        ASSERT_NE(made.node, nullptr);
+        EXPECT_TRUE(made.children.empty()) << "the reference that cannot be used goes alone";
         for (const char* ref : {"nodes/Absent", "nodes/Broken", "nodes/Damaged", "nodes/Gone"}) {
             EXPECT_EQ(log.Count(LogLevel::Error, {"piece", ref}), 1u) << ref;
         }

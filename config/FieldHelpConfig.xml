@@ -276,6 +276,7 @@
     <item component="WorldStreamingComponent" field="budgetMB" text="How much memory the assets of the loaded pieces may take, a shared one counted once; the farthest pieces are left out. The piece the focus stands in is always loaded. 0: no limit." />
     <item component="WorldStreamingComponent" field="focus" text="The node the pieces are loaded around. Empty: the first shown 3D camera." />
     <item component="WorldStreamingComponent" field="loadDistance" text="A piece whose edge is this near the focus, or the stretch of the path around it, is loaded; world units." />
+    <item component="WorldStreamingComponent" field="nodesPerFrame" text="How many nodes of the pieces one update makes, adds or removes, so that a large piece does not stall a frame. A child of a piece's node goes whole, however large. 0: no limit." />
     <item component="WorldStreamingComponent" field="path" text="Places the focus moves along, such as a corridor: the pieces near the stretch ahead of it are loaded early. Fewer than two points: no path." />
     <item component="WorldStreamingComponent" field="pathAhead" text="How much of the path before the focus loads pieces, measured along it; world units." />
     <item component="WorldStreamingComponent" field="pathBehind" text="How much of the path behind the focus still holds pieces, measured along it; world units." />

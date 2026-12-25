@@ -37,12 +37,20 @@ namespace BECore {
         }
 
         /**
-         * @brief Main thread, once IsDone(): the node, with its components and children, attached to nothing. Its instances and itself
-         * are marked with their node files (SceneNode::GetSourceRef())
+         * @brief Main thread, once IsDone() and once: the node of the file with its components, attached to nothing. It and the
+         * instances below are marked with their node files (SceneNode::GetSourceRef())
          *
-         * Logs what the read met, each line naming @p what; null, with one error, when the file gives no node.
+         * The children of an XML file's node are left for MakeChild(), so that a large file can be made over several frames; a cooked
+         * one comes whole. Adds to @p made the nodes made. Logs what the read met, each line naming @p what; null, with one error, when
+         * the file gives no node.
          */
-        [[nodiscard]] IntrusivePtr<SceneNode> MakeNode(StringView what);
+        [[nodiscard]] IntrusivePtr<SceneNode> MakeRoot(StringView what, size_t& made);
+
+        /// How many nodes the next MakeChild() makes, a child of the file's node with all below it; 0 when none is left
+        [[nodiscard]] size_t GetNextChildSize() const;
+
+        /// The next child of the node of MakeRoot(), in the order of the file, attached to nothing
+        [[nodiscard]] IntrusivePtr<SceneNode> MakeChild(StringView what);
 
     private:
         static Task<void> ReadInBackground(IntrusivePtr<NodeFileRead> read);
@@ -53,6 +61,9 @@ namespace BECore {
         /// Expands again on the main thread, from what Read() kept, now that the nodes of the nested cooked files can be made
         void ExpandWithCooked();
 
+        /// The node of the expanded document, its children moved aside for MakeChild()
+        [[nodiscard]] IntrusivePtr<SceneNode> MakeExpandedRoot(StringView what);
+
         /// Fills _expanded, _error and the findings from the files @p loader gives
         void Expand(NodeFileLoaderRef loader);
 
@@ -61,9 +72,10 @@ namespace BECore {
 
         // Written by the task before _done and read only after it
         pugi::xml_document _expanded;  // of an XML file: its node with the references expanded
+        pugi::xml_node _unmade;        // in _expanded: the children MakeChild() has not made yet
         Vector<uint8_t> _cooked;       // of a cooked one, instead
         bool _isCooked = false;
-        HashMap<String, pugi::xml_document> _nestedXml;  // the files an XML one nests, kept for MakeNode() when one of them is cooked
+        HashMap<String, pugi::xml_document> _nestedXml;  // the files an XML one nests, kept for MakeRoot() when one of them is cooked
         HashMap<String, Vector<uint8_t>> _nestedCooked;  // the cooked ones among them
         Vector<String> _errors;                          // of nested references that were dropped
         Vector<String> _warnings;
