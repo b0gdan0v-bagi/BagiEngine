@@ -6,6 +6,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <Widgets/AssetBrowser/AssetConfigFiles.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSource.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 #include <Widgets/ConfigEditor/ConfigEditCommands.h>
@@ -67,12 +68,12 @@ namespace BECore {
      * `configEditor.reload` and the four that answer the two popups. The view is rebuilt only when the selection, the number of configs, the unsaved flag,
      * the open document or a notice changed, so a steady frame allocates nothing.
      */
-    class ConfigEditorPanelModel : public IPanelModel, public IUndoTarget {
+    class ConfigEditorPanelModel : public IPanelModel, public IUndoTarget, public IAssetConfigFiles {
         BE_CLASS(ConfigEditorPanelModel)
     public:
         ConfigEditorPanelModel() = default;
 
-        /// Starts the store and registers it, the `editor_state` source, the document source and the slot; called once by the widget that hosts the model
+        /// Starts the store and registers it, the `editor_state` source, the document source, the config files of the catalog and the slot; called once by the widget that hosts the model
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
@@ -99,6 +100,9 @@ namespace BECore {
             const ConfigDocumentSession* const session = _store.GetSelected();
             return session != nullptr && session->HasUnsavedEdits();
         }
+
+        /// The files of the configs of this editor's manager, which the Files panel lists as `Config`
+        void AppendConfigFiles(Vector<PoolString>& out) const override;
 
         /// For `editor_state` (`.claude/rules/control-editor-api.md`): the selected config with its unsaved flag, and every other session with unsaved edits
         void AppendDocuments(Vector<EditorDocumentState>& out);
@@ -192,6 +196,7 @@ namespace BECore {
         ConfigDocumentStoreHandle _storeHandle;
         EditorDocumentsHandle _documents;  // the source of `editor_state`
         ContentDocumentsHandle _contentDocuments;
+        AssetConfigFilesHandle _configFiles;
         PanelSlotHandle _treeSlot;
     };
 

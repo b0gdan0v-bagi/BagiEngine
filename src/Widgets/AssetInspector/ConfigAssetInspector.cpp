@@ -68,7 +68,8 @@ namespace BECore {
             }
             if (name == ConfigNames::textureLibrary) {
                 _refusal = kSpriteLibrary;
-            } else if (manager.GetConfig(name)) {
+                // A cooked config has no document: its session shows that it is read-only
+            } else if (manager.GetConfig(name) || manager.IsBinaryConfig(name)) {
                 _config = name;
                 _refusal = {};
             }

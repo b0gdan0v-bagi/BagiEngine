@@ -284,6 +284,8 @@ namespace BECore {
         /// The listed files of the record, newest first
         void ReadChanged();
         void OnFileChanged(StringView virtualPath);
+        /// Watches the mount once; the catalog brings mounts of content roots that are not known at `Initialize`
+        void WatchMount(PoolString mount);
         void Evict(StringView virtualPath);
         /// After the panel's own write or removal of @p virtualPath, which the watch may report late or never
         void EvictOwnChange(StringView virtualPath);
@@ -341,6 +343,7 @@ namespace BECore {
         /// The kind the popup's fields are of
         Optional<AssetMakeKind> _shownMakeKind;
         Vector<FileWatchHandle> _watches;
+        Vector<PoolString> _watchedMounts;
         AssetBrowserSlots _slots{*this};
         /// The files chosen last, newest first, listed by this content or not
         Vector<PoolString> _recent;

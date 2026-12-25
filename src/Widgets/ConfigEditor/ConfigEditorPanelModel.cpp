@@ -21,6 +21,7 @@ namespace BECore {
         _storeHandle = ConfigDocumentStoreRegistry::GetInstance().Register(_store);
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); }, [this](StringView id) { SaveDocument(id); });
         _contentDocuments = CoreManager::GetContentDocuments().Add(_documentSource);
+        _configFiles = AssetConfigFilesRegistry::GetInstance().Register(*this);
         // The closure keeps `this` only: it is called inside the frame and the handle ends with the model
         _treeSlot = PanelSlots::GetInstance().Register(kTreeSlotName, [this] { DrawConfig(); });
     }
@@ -32,6 +33,10 @@ namespace BECore {
     void ConfigEditorPanelModel::UseConfigManager(ConfigManager* manager) {
         _store.UseConfigManager(manager);
         _viewDirty = true;
+    }
+
+    void ConfigEditorPanelModel::AppendConfigFiles(Vector<PoolString>& out) const {
+        AppendConfigFilePaths(_store.GetConfigManager(), out);
     }
 
     void ConfigEditorPanelModel::AppendDocuments(Vector<EditorDocumentState>& out) {

@@ -37,6 +37,7 @@ namespace BECore {
 
     AssetTree::AssetTree() {
         for (const PoolString mount : GetAssetMounts()) {
+            _mounts.insert(mount);
             _open.insert(mount);
         }
     }
@@ -193,6 +194,9 @@ namespace BECore {
             while (!_filesDue.empty() && folders[_filesDue.back()].depth >= depth) {
                 AppendFiles(catalog, _filesDue.back());
                 _filesDue.pop_back();
+            }
+            if (depth == 0 && _mounts.insert(folders[i].path).second) {
+                _open.insert(folders[i].path);
             }
             if (_counts[i] == 0 || (_parents[i] != kNoFolder && !_expanded[_parents[i]])) {
                 continue;

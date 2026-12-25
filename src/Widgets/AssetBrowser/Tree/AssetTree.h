@@ -44,7 +44,7 @@ namespace BECore {
         /// Whether @p search holds a word: the rows are then those of a search, every listed folder open
         [[nodiscard]] static bool IsSearch(StringView search);
 
-        /// The mounts start open
+        /// The mounts start open, one a catalog brings later too
         AssetTree();
 
         /// Allocates nothing once it was called with a catalog and a result of this size
@@ -97,6 +97,8 @@ namespace BECore {
         void AppendFolders(const AssetCatalog& catalog, bool allOpen);
         void AppendFiles(const AssetCatalog& catalog, uint32_t folder);
 
+        /// The mounts already met: each starts open, and stays as the person left it
+        HashSet<PoolString> _mounts;
         HashSet<PoolString> _open;
         Vector<AssetTreeRow> _rows;
         Vector<uint32_t> _matches;

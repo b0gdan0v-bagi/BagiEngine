@@ -16,6 +16,8 @@ namespace BECore {
         /// The extensions of two parts: a rename that kept only the last one would make another kind of file
         constexpr Array<StringView, 3> kDoubleExtensions = {".ui.xml", ".ui.html", kMaterialFileSuffix};
 
+        constexpr StringView kCookedExtension = ".bin";
+
         /// The mount point of a content path and the path below it
         struct ContentPath {
             PoolString mount;
@@ -117,6 +119,11 @@ namespace BECore {
                kind == AssetKind::Material || kind == AssetKind::Other;
     }
 
+    AssetKind AssetChangeKind(StringView virtualPath, AssetKind kind) {
+        const bool document = kind == AssetKind::Config && !PathIsUnder(virtualPath, MountPoints::config.ToPoolString().ToStringView());
+        return document ? AssetKind::Other : kind;
+    }
+
     std::expected<Path, String> ResolveContentRootFile(const FileSystem& fileSystem, StringView path) {
         const Optional<ContentPath> content = SplitContentPath(path);
         if (!content) {
@@ -147,10 +154,13 @@ namespace BECore {
         if (!file) {
             return std::unexpected(std::move(file.error()));
         }
-        AssetKind kind = AssetKindOfFile(fileSystem, path);
+        AssetKind kind = AssetChangeKind(path, AssetKindOfFile(fileSystem, path));
         // A script is no kind the browser lists, yet it is a file of the game as another is
         if (kind == AssetKind::None && content->mount == MountPoints::assets.ToPoolString() && AsciiText::EqualsIgnoreCase(PathExtension(path), kScriptExtension)) {
             kind = AssetKind::Other;
+        }
+        if (kind == AssetKind::None && AsciiText::EqualsIgnoreCase(PathExtension(path), kCookedExtension)) {
+            return std::unexpected(Format("'{}' is a cooked file: it stays as it is", path));
         }
         if (!IsChangeableAssetKind(kind)) {
             return std::unexpected(kind == AssetKind::None ? Format("'{}' is not an asset", path) : String("A config and a scene file stay as they are: code reads them by name"));
@@ -176,7 +186,7 @@ namespace BECore {
         }
         const StringView folder = PathParent(content.relative);
         String newPath = Format("{}/{}", PathParent(path), newName);
-        if (AssetKindOfName(newPath) != AssetKindOfName(path)) {
+        if (AssetChangeKind(newPath, AssetKindOfName(newPath)) != AssetChangeKind(path, AssetKindOfName(path))) {
             return std::unexpected(Format("'{}' would be another kind of file", newName));
         }
         if (isNode) {

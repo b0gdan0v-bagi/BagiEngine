@@ -8,6 +8,7 @@
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureHotReload.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Utils/AsciiText.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <Generated/AssetBrowserPanelModel.gen.hpp>
@@ -46,10 +47,18 @@ namespace BECore {
 
     void AssetBrowserPanelModel::Initialize() {
         for (const PoolString mount : GetAssetMounts()) {
-            _watches.push_back(Watcher().WatchFolder(mount.ToStringView(), [this](FileChange& change) { OnFileChanged(change.virtualPath.ToStringView()); }, kWatchConsumer));
+            WatchMount(mount);
         }
         _slots.Register();
         Subscribe<EditorPreferencesChangedEvent, &AssetBrowserPanelModel::OnPreferencesChanged>(this);
+    }
+
+    void AssetBrowserPanelModel::WatchMount(PoolString mount) {
+        if (eastl::find(_watchedMounts.begin(), _watchedMounts.end(), mount) != _watchedMounts.end()) {
+            return;
+        }
+        _watchedMounts.push_back(mount);
+        _watches.push_back(Watcher().WatchFolder(mount.ToStringView(), [this](FileChange& change) { OnFileChanged(change.virtualPath.ToStringView()); }, kWatchConsumer));
     }
 
     TypedRef AssetBrowserPanelModel::GetObject() {
@@ -352,7 +361,8 @@ namespace BECore {
 
     void AssetBrowserPanelModel::OnFileChanged(StringView virtualPath) {
         const AssetKind kind = AssetKindOfName(virtualPath);
-        if (kind != AssetKind::None) {
+        // A cooked config is listed by no extension, so its file is told by the `.bin`
+        if (kind != AssetKind::None || AsciiText::EqualsIgnoreCase(PathExtension(virtualPath), ".bin")) {
             _catalogStale = true;
             if (kind == AssetKind::Texture) {
                 Evict(virtualPath);
@@ -389,6 +399,14 @@ namespace BECore {
     void AssetBrowserPanelModel::RebuildCatalog() {
         _catalog.Rebuild(Files());
         _catalogStale = false;
+        // Only a model that watches: the mounts of the listing are those of its folders without a parent
+        if (!_watchedMounts.empty()) {
+            for (const AssetFolder& folder : _catalog.GetFolders()) {
+                if (folder.depth == 0) {
+                    WatchMount(folder.path);
+                }
+            }
+        }
         ++_catalogRevision;
         if (_view.hasSelection) {
             SetSelection(_catalog.Find(_view.selectedPath));

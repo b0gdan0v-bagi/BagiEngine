@@ -661,6 +661,9 @@ namespace BECore {
                 }
                 _loadedRoots.push_back(rootName);
             }
+            if (const PoolString mount = PoolString::Intern(root.mount); eastl::find(_contentMounts.begin(), _contentMounts.end(), mount) == _contentMounts.end()) {
+                _contentMounts.push_back(mount);
+            }
             const ContentRootListing listing = ListContentRootDocuments(GetFileSystem(), root);
             for (const String& error : listing.errors) {
                 LOG_ERROR("[ConfigManager] Content root '{}': {}", root.name, error);
