@@ -55,26 +55,26 @@ namespace BECore {
             }
         }
 
-        /// An element and its ancestors, on the stack of a walk
-        struct Lineage {
-            const UIElement& element;
-            const Lineage* parent = nullptr;
-        };
-
-        bool AreAllOn(const Lineage& lineage, const Vector<PoolString>& states) {
-            return std::all_of(states.begin(), states.end(), [&lineage](PoolString state) {
-                for (const Lineage* at = &lineage; at; at = at->parent) {
-                    if (at->element.IsStateOn(state)) {
-                        return true;
-                    }
+        bool IsOnFor(const UIStateLineage& lineage, PoolString state) {
+            for (const UIStateLineage* at = &lineage; at; at = at->parent) {
+                if (at->element.IsStateOn(state)) {
+                    return true;
                 }
-                return false;
-            });
+            }
+            return false;
+        }
+
+        bool AreAllOn(const UIStateLineage& lineage, const Vector<PoolString>& states) {
+            return std::all_of(states.begin(), states.end(), [&lineage](PoolString state) { return IsOnFor(lineage, state); });
+        }
+
+        bool HasElement(const UIElement& element, PoolString name) {
+            return element.name == name || std::any_of(element.children.begin(), element.children.end(), [name](const auto& child) { return HasElement(*child, name); });
         }
 
         /// Marks the elements a paint of @p override can reach and, when the size condition @p matches, applies it to those the states hold for. @return whether some element took it
-        bool ApplyOverride(UIElement& element, const UIElementOverride& override, const Vector<PoolString>& states, bool matches, const Lineage* parent) {
-            const Lineage lineage{element, parent};
+        bool ApplyOverride(UIElement& element, const UIElementOverride& override, const Vector<PoolString>& states, bool matches, const UIStateLineage* parent) {
+            const UIStateLineage lineage{element, parent};
             bool applied = false;
             if (element.name == override.element) {
                 if (!override.paint.IsEmpty()) {
@@ -274,6 +274,64 @@ namespace BECore {
             }
         }
         return matched;
+    }
+
+    void UIVariants::CollectForItems(const UIElement& itemTemplate, const UIStateLineage& view, Span<const UIVariant> variants, const Rect& bounds, Vector<UIVariant>& out) {
+        out.clear();
+        if (std::all_of(variants.begin(), variants.end(), [](const UIVariant& variant) { return variant.when.states.empty(); })) {
+            return;
+        }
+        bool asksItem = false;
+        for (const UIVariant& variant : variants) {
+            if (!variant.when.Matches(bounds)) {
+                continue;
+            }
+            UIVariant taken;
+            for (const UIElementOverride& override : variant.overrides) {
+                if (HasElement(itemTemplate, override.element)) {
+                    taken.overrides.push_back(override);
+                }
+            }
+            if (taken.overrides.empty()) {
+                continue;
+            }
+            for (const PoolString state : variant.when.states) {
+                if (!IsOnFor(view, state)) {
+                    taken.when.states.push_back(state);
+                }
+            }
+            asksItem = asksItem || !taken.when.states.empty();
+            out.push_back(eastl::move(taken));
+        }
+        if (!asksItem) {
+            out.clear();
+        }
+    }
+
+    void UIVariants::ApplyToItem(const UIElement& authored, const UIStateLineage& lineage, Span<const UIVariant> variants, UIElement& item) {
+        item.active = authored.style;
+        item.activePaint = {};
+        for (const UIVariant& variant : variants) {
+            if (!AreAllOn(lineage, variant.when.states)) {
+                continue;
+            }
+            for (const UIElementOverride& override : variant.overrides) {
+                if (override.element == authored.name) {
+                    override.ApplyTo(item);
+                }
+            }
+        }
+    }
+
+    void UIVariants::CollectStatesOn(const UIElement& element, Span<const PoolString> states, Vector<UIStateOn>& found) {
+        for (const PoolString state : states) {
+            if (element.IsStateOn(state)) {
+                found.push_back({&element, state});
+            }
+        }
+        for (const auto& child : element.children) {
+            CollectStatesOn(*child, states, found);
+        }
     }
 
     void UIVariants::Sources(Span<const UIVariant> variants, const Rect& bounds, PoolString element, Vector<UIVariantSource>& sources, Span<const IntrusivePtr<UIElement>> path) {

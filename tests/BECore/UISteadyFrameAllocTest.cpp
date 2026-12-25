@@ -303,6 +303,26 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        constexpr const char* kStatesListSceneXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Hud" layer="10"><components>
+      <component type="UICanvasComponent" space="Screen" scaleMode="ConstantPixelSize">
+        <variants><variant when="state:hinted"><overrides><set element="Cell" color="200,0,0,255"/></overrides></variant></variants>
+        <elements>
+          <element type="UIListView" name="Items" bind="flock" x="10" y="10" width="200" height="300">
+            <children>
+              <element type="UIElement" name="Cell" height="40" color="40,40,70,255">
+                <components><component type="UIStatesComponent" bind="hinted:.hinted"/></components>
+              </element>
+            </children>
+          </element>
+        </elements>
+      </component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
         constexpr const char* kTreeSceneXml = R"(
 <SceneManager><scenes>
   <scene type="Scene" name="Main"><nodes>
@@ -858,6 +878,38 @@ namespace BECore::Tests {
         const uint64_t allocations = CountSteadyFrameAllocations([&](int) {
             // Short steps turn the pool, long ones recycle every element of it
             for (const float offset : {0.0f, 40.0f, 120.0f, 80.0f, 20000.0f, 39700.0f, 500.0f}) {
+                list.ScrollTo(offset);
+                CoreManager::GetTime().Advance(kScrollFrame);
+                Draw();
+                FrameArena::Advance();
+            }
+        });
+
+        EXPECT_EQ(list.GetFirstShown(), 12u);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(allocations, 0u);
+        }
+        CoreManager::GetTime().Reset();
+    }
+
+    TEST_F(UISteadyFrameAllocTest, ScrollingAListWithStatesOfItsItemsAllocatesNothing) {
+        CoreManager::GetTime().Reset();
+        UIVars& variables = CoreManager::GetUIVars();
+        variables.Set("flock"_intern, 1000);
+        variables.Set("unrelated"_intern, "0");
+        for (int i = 0; i < 1000; i += 3) {
+            const String name = Format("flock.{}.hinted", i);
+            variables.Set(PoolString::Intern(StringView(name)), true);
+        }
+        ASSERT_NO_FATAL_FAILURE(LoadScene(kStatesListSceneXml));
+        UIListView& list = Get<UIListView>("Items");
+        Draw();
+
+        const uint64_t allocations = CountSteadyFrameAllocations([&](int frame) {
+            // The list looks at the states of its items again, then turns and recycles its pool
+            variables.Set("unrelated"_intern, frame % 2 == 0 ? "1" : "2");
+            Draw();
+            for (const float offset : {0.0f, 40.0f, 120.0f, 20000.0f, 500.0f}) {
                 list.ScrollTo(offset);
                 CoreManager::GetTime().Advance(kScrollFrame);
                 Draw();

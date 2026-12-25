@@ -23,7 +23,7 @@ The items come from a `UIListSource` (C++) given with `SetSource(source)`, or wi
 - **`children[0]` is the item template.** It is authored, saved and edited like any element, and never laid out, drawn or hit: its `rect` stays empty. Further authored children are reported once and ignored.
 - **The items are copies of it**, made from its serialized form, so they are no part of the authored tree and nothing saves, diffs or edits them. A change of the template (the inspector, a variant's override of an element in it) makes them anew at the next variant run; any other `Invalidate()` keeps them and binds them again, so an open dropdown in an item stays open.
 - **The shown-children invariant:** `UIElement::GetShownChildren()` is what is on the screen (a list: its items, a tree: its visible rows (`ui-tree-view.md`), a table: its header row and body (`ui-table.md`), elsewhere `children`). **Every walk of the live tree reads it** (layout, draw list, hit test, visible rect, popups, scroll views, validator, `FindPathTo`); **every walk of the authored tree reads `children`** (save, variants, `FindByName`, prefab overrides, file documents, editor tools). Shown child `k` is item `first + k`, and each one holds a real item.
-- An item takes `active` of the template, so a variant reaches it. `style.visible` of an item (what the source writes) stands, unless a variant changes that element of the template.
+- An item takes `active` and `activePaint` of the template, so a variant reaches it. `style.visible` of an item (what the source writes) stands, unless a variant changes that element of the template.
 - The editor's pick treats a list as a leaf.
 - `UIPages` and `UITransitionComponent` inside an item are not supported; a list inside an item is untried.
 
@@ -65,7 +65,7 @@ With no source the list is data in `UIVars` alone: the variable `bind` names hol
 |-------|-------|---------|
 | `{.x}` | a text: `text` of a text and a tooltip, `placeholder` of a text field | `{heroes.3.x}`, expanded like any variable of a text |
 | `{$index}` | the same texts | `3` |
-| `.x` at the start | `bind` of a progress bar, badge, counter, toggle, slider, text field, segmented group and dropdown | `heroes.3.x` |
+| `.x` at the start | `bind` of a progress bar, badge, counter, toggle, slider, text field, segmented group and dropdown, and a variable of a `UIStatesComponent` | `heroes.3.x` |
 | `$index` | `action` and `value` of a clicker, `action` of a toggle, slider, text field and dropdown | `3` |
 | `{.x}` as the whole field | `sprite` of an image and a panel | the value of `heroes.3.x` |
 
@@ -73,6 +73,15 @@ With no source the list is data in `UIVars` alone: the variable `bind` names hol
 - A translation is not substituted: a `{#key}` whose string holds `{.x}` shows nothing there.
 - The names of a field are made for every item when the count changes, so a scroll makes none.
 - With a source the count is the source's, and `bind` still resolves the tokens; an empty `bind` leaves `{.x}` and `.x` as written.
+
+## Item states
+
+A `state:` variant (`ui-states.md`) holds item by item: `<component type="UIStatesComponent" bind="hinted:.hinted"/>` in the template turns `hinted` on for the item whose `heroes.3.hinted` is `true`, and a source turns a state on with `item.SetState` in `BindItem`, for any index. A row of a table or a tree is the same.
+
+- **Who has it in an item:** an element of the item or one above it in the item, the elements of the template they copy (code's `SetState` on the template, by name, holds for every item), the list and what is above the list.
+- **Order** is the variants' list order: an item whose states ask for it starts from the template's authored style and takes the matching variants again.
+- An item whose states moved is bound again (`BindItem`); an unrelated variable binds nothing again for them. A `SetState` on an item from outside `BindItem` is gone once its element takes another index.
+- A state of one item does not change the size or the place of the item itself: all have the template's.
 
 ## Refresh and recycle
 

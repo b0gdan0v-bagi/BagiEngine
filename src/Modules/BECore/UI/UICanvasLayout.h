@@ -210,14 +210,6 @@ namespace BECore {
             const UIElement* named = nullptr;
         };
 
-        /// A state that is on for an element itself; the element is only compared, never read
-        struct StateOn {
-            const UIElement* element = nullptr;
-            PoolString state;
-
-            [[nodiscard]] bool operator==(const StateOn&) const = default;
-        };
-
         /// Back to the state of a canvas that no Update() ran on
         void ForgetLayout();
 
@@ -233,15 +225,12 @@ namespace BECore {
         /// Lists in `_variantStates` the states the variants of the bounds name and in `_statesOn` those that are on
         void FollowStates();
 
-        /// Appends what of `_variantStates` is on in the subtree of @p element, through `children` as UIVariants::Apply walks it
-        void CollectStatesOn(const UIElement& element, Vector<StateOn>& found) const;
-
         /// Whether the windows, or whether the scenes are edited, changed since the last choice
         [[nodiscard]] bool HaveWindowsMoved() const;
 
         /// What follows a choice of the variants in the subtree of @p element: hides the pages that are not shown and lists its `UIPages` in `_pages`, arranges the window layers and lists them in
-        /// `_windowLayers`, tells each list to look at its template again and each table to bring its shown children up to date
-        void FollowVariants(UIElement& element);
+        /// `_windowLayers`, gives each list the variants its items need (@p parent: what is above @p element) and tells each table to bring its shown children up to date
+        void FollowVariants(UIElement& element, const UIStateLineage* parent);
 
         UICanvasScaleParams _params;
         UIRegionSet _regions;
@@ -260,8 +249,8 @@ namespace BECore {
         Vector<PagesChoice> _pages;                                ///< found when the variants were last chosen, hidden ones too
         uint64_t _pagesVarsVersion = 0;                            ///< `UIVars::GetVersion()` when `_pages` were last looked at
         Vector<PoolString> _variantStates;                         ///< the states the variants of the last choice name
-        Vector<StateOn> _statesOn;                                 ///< what of them was on then
-        Vector<StateOn> _statesScratch;                            ///< scratch of HaveStatesMoved
+        Vector<UIStateOn> _statesOn;                               ///< what of them was on then
+        Vector<UIStateOn> _statesScratch;                          ///< scratch of HaveStatesMoved
         uint64_t _stateRevision = 0;                               ///< `UIEnvironment::GetStateRevision()` when the states were last looked at
         uint64_t _statesVarsVersion = 0;                           ///< `UIVars::GetVersion()` then
         Vector<IntrusivePtr<UIWindowLayer>> _windowLayers;         ///< found when the variants were last chosen, hidden ones too

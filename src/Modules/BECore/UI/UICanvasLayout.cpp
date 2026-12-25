@@ -272,17 +272,6 @@ namespace BECore {
         return std::any_of(_pages.begin(), _pages.end(), [](const PagesChoice& choice) { return choice.pages->FindNamedPage() != choice.named; });
     }
 
-    void UICanvasLayout::CollectStatesOn(const UIElement& element, Vector<StateOn>& found) const {
-        for (const PoolString state : _variantStates) {
-            if (element.IsStateOn(state)) {
-                found.push_back({&element, state});
-            }
-        }
-        for (const auto& child : element.children) {
-            CollectStatesOn(*child, found);
-        }
-    }
-
     bool UICanvasLayout::HaveStatesMoved() {
         if (_variantStates.empty()) {
             return false;
@@ -295,7 +284,7 @@ namespace BECore {
         _stateRevision = revision;
         _statesVarsVersion = varsVersion;
         _statesScratch.clear();
-        CollectStatesOn(*root, _statesScratch);
+        UIVariants::CollectStatesOn(*root, _variantStates, _statesScratch);
         return _statesScratch != _statesOn;
     }
 
@@ -317,7 +306,7 @@ namespace BECore {
         }
         _stateRevision = CoreManager::GetUIEnvironment().GetStateRevision();
         _statesVarsVersion = CoreManager::GetUIVars().GetVersion();
-        CollectStatesOn(*root, _statesOn);
+        UIVariants::CollectStatesOn(*root, _variantStates, _statesOn);
     }
 
     bool UICanvasLayout::HaveWindowsMoved() const {
@@ -369,7 +358,8 @@ namespace BECore {
         return revision;
     }
 
-    void UICanvasLayout::FollowVariants(UIElement& element) {
+    void UICanvasLayout::FollowVariants(UIElement& element, const UIStateLineage* parent) {
+        const UIStateLineage lineage{element, parent};
         if (UIPages* pages = element.AsPages()) {
             _pages.push_back({IntrusivePtr<UIPages>(pages), pages->HideOtherPages()});
         }
@@ -378,13 +368,13 @@ namespace BECore {
             _windowLayers.push_back(IntrusivePtr<UIWindowLayer>(layer));
         }
         if (UIListView* list = element.AsListView()) {
-            list->MarkTemplateStale();
+            list->FollowVariants(variants, _resolved.bounds, lineage);
         }
         if (UITable* table = element.AsTable()) {
             table->SyncParts();  // before the walk below, and the later ones, read its shown children
         }
         for (const auto& child : element.GetShownChildren()) {
-            FollowVariants(*child);
+            FollowVariants(*child, &lineage);
         }
     }
 
@@ -413,7 +403,7 @@ namespace BECore {
             _windowLayers.clear();
             _windowsVersion = CoreManager::GetUIWindows().GetVersion();
             _windowsEditing = CoreManager::GetPlaySession().IsEditing();
-            FollowVariants(*root);
+            FollowVariants(*root, nullptr);
             if (!_pages.empty()) {
                 _pagesVarsVersion = CoreManager::GetUIVars().GetVersion();
             }

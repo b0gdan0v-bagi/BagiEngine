@@ -11,7 +11,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. Variants: `ui-layout.m
 
 A named state is a word of the app (`hinted`) that is on or off for one element. It is no part of the visual state (`hovered`, `pressed`, `selected`, disabled, checked), which the canvas and the controls set and `UIStateLook` draws. A variant depends on it through `when="state:hinted"`, which takes size parts beside it (`state:hinted;orientation:portrait`).
 
-- **Who has it.** `state:S` holds for the element an override names when S is on for it **or for an ancestor** of it (CSS `.card.hinted .title`). A state on one card leaves the title of the next card alone.
+- **Who has it.** `state:S` holds for the element an override names when S is on for it **or for an ancestor** of it (CSS `.card.hinted .title`). A state on one card leaves the title of the next card alone. The items of a list, a table and a tree have states of their own (`ui-virtual-list.md`, "Item states").
 - **On.** S is on for an element while code holds it on **or** its bound variable is `true`; no `Invalidate()` either way.
   - Code: `UIElement::SetState(S, on)` (also from a script), by name `UICanvasComponent::SetElementState` / `SetElementStateByName`, from a bindings document `ui.SetElementState`. Runtime: not saved, turned off by `Recycle`.
   - Variable: `<component type="UIStatesComponent" bind="hinted:puzzle.hinted;warning:timer.low"/>` (`UIVars`), saved with the screen. `SetState(S, false)` does not turn off what a variable holds.
