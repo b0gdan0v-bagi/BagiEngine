@@ -330,6 +330,8 @@ namespace BECore::Fuzz {
                     Text(button->argument);
                     Text(button->enableWhen);
                     Text(button->fillWhen);
+                    Text(button->textBind);
+                    Binding(button->textBind, false);
                     if (button->command.empty()) {
                         Fail();
                     }
@@ -404,6 +406,10 @@ namespace BECore::Fuzz {
                     Text(dropdown->icon);
                     Text(dropdown->enableWhen);
                     Text(dropdown->openCommand);
+                    Text(dropdown->textBind);
+                    Text(dropdown->openRequestBind);
+                    Binding(dropdown->textBind, false);
+                    Binding(dropdown->openRequestBind, false);
                     if ((dropdown->text.empty() && dropdown->icon.empty()) || _dropdownDepth > 0 || _popupDepth > 0 || ++_dropdownCount > PanelAssetLimits::kMaxDropdowns) {
                         Fail();
                     }
@@ -418,6 +424,10 @@ namespace BECore::Fuzz {
                     Text(tab->selectRequestBind);
                     Binding(tab->selectRequestBind, false);
                     if (parent == nullptr || !parent->Is<PanelTabs>() || tab->title.empty() || ++_tabCount > PanelAssetLimits::kMaxTabs) {
+                        Fail();
+                    }
+                } else if (element.Is<PanelSpacer>()) {
+                    if (parent == nullptr || !parent->Is<PanelRow>()) {
                         Fail();
                     }
                 } else if (!element.Is<PanelRow>()) {

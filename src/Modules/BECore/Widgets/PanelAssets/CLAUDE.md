@@ -30,7 +30,7 @@ A model (C++) owns the logic and the data: it registers a reflected object under
 
 The meaning of each element's and column's fields is its class comment in `PanelElements.h` and `PanelColumn.h`; here is what they do not say and what crosses elements. The element `type`s:
 
-- layout: `PanelSection`, `PanelRow`, `PanelChild`, `PanelSeparator`, `PanelTabs`, `PanelTab`, `PanelPopup`, `PanelDropdown`;
+- layout: `PanelSection`, `PanelRow`, `PanelChild`, `PanelSeparator`, `PanelTabs`, `PanelTab`, `PanelPopup`, `PanelDropdown`, `PanelSpacer` (free room on the line of a `PanelRow`, only its direct child);
 - read-outs: `PanelText`, `PanelProgress`, `PanelEmptyState`, `PanelTable` (columns of type `Text|Button|Selectable|Input|Checkbox`), `PanelSlot` (a hand-written drawer);
 - controls: `PanelField`, `PanelFields` (drawn as the inspector draws), `PanelInput`, `PanelCheckbox`, `PanelCombo`, `PanelNumber`, `PanelRadio`, `PanelButton`;
 - menus (a `Bar` asset only): `PanelMenu` (its `category` makes the host list that category's commands after the explicit children), `PanelMenuItem`, `PanelMenuItems`.
@@ -50,7 +50,7 @@ The meaning of each element's and column's fields is its class comment in `Panel
 - A control's condition is `enableWhen`, not `enabled`: the factory writes and reads `enabled` itself on every element of a factory list, so a binding text there would make the element vanish at load.
 - `PanelInput`, `PanelCheckbox`, `PanelCombo`, `PanelNumber` and `PanelRadio` write the field themselves (`PanelBindingWriter`), nothing while their `enableWhen` reads false, as a table's `Input` and `Checkbox` cells write the row's. The model reads its object again in its next `Update`; a command runs only where the file names one (an input's submit and commit, a number's commit).
 - `PanelButton`, a table's `Button` and `Selectable` cells and the menu items emit a command. A button's `argument` is a literal text with no control character (it has no row); a column's `argument` is a path of the row.
-- Exclusions the loader holds: a multiline input (`lines`) takes no `submitCommand`; a `PanelNumber` is at most one of `slider`, `input` and `stepper`, `slider` needs `min` < `max`, `stepFast` needs `stepper`; a `PanelCheckbox` needs `text` or `labelBind`, a `PanelRadio` and a `PanelDropdown` need `text` or `icon`; a popup needs `open` and a progress bar `bind`; a combo's row paths need `items`.
+- Exclusions the loader holds: a multiline input (`lines`) takes no `submitCommand`; a `PanelNumber` is at most one of `slider`, `input` and `stepper`, `slider` needs `min` < `max`, `stepFast` needs `stepper`; a `PanelCheckbox` needs `text` or `labelBind`, a `PanelRadio` and a `PanelDropdown` need `text` or `icon` (a `textBind` does not stand in: the file's text is what shows when it cannot be read); a popup needs `open` and a progress bar `bind`; a combo's row paths need `items`.
 - There is no `format` on a number: a printf format chosen by an untrusted file is a hole, so the editor builds one from `decimals` and `unit`.
 
 ### Bindings and conditions

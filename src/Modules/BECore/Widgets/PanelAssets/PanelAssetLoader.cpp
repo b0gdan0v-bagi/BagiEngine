@@ -235,6 +235,7 @@ namespace BECore {
                         _issues.Add(where, "fillWhen needs a fill");
                     }
                     Literal(where, "argument", button->argument);
+                    Binding(where, "textBind", button->textBind, false);
                     if (button->width != kPanelFillLineWidth && !IsExtent(button->width)) {
                         _issues.Add(where, Format("width must be {} (the rest of the line) or from 0 to {}", kPanelFillLineWidth, PanelAssetLimits::kMaxChildExtent));
                     }
@@ -270,6 +271,8 @@ namespace BECore {
                     CheckTabs(*tabs, where);
                 } else if (const auto* tab = element.Cast<PanelTab>()) {
                     CheckTab(*tab, where, parent);
+                } else if (element.Is<PanelSpacer>() && (parent == nullptr || !parent->Is<PanelRow>())) {
+                    _issues.Add(where, "a spacer belongs directly in a row");
                 }
             }
 
@@ -453,6 +456,8 @@ namespace BECore {
                 }
                 Condition(where, "enableWhen", dropdown.enableWhen);
                 OptionalCommand(where, "openCommand", dropdown.openCommand);
+                Binding(where, "textBind", dropdown.textBind, false);
+                Binding(where, "openRequestBind", dropdown.openRequestBind, false);
                 if (_dropdownDepth > 0) {
                     _issues.Add(where, "a dropdown is not nested in a dropdown");
                 }
