@@ -1,4 +1,4 @@
-#include "FieldDrawers.h"
+#include <Widgets/FieldDrawers/FieldDrawers.h>
 
 #include <EASTL/algorithm.h>
 #include <Widgets/SceneEditor/FieldTooltips.h>
