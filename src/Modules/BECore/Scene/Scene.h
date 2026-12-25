@@ -71,9 +71,14 @@ namespace BECore {
          */
         void Update();
 
-        /// The place where the scene positions are counted from; zero until an origin shift. Not saved
+        /// The place where the scene positions are counted from; zero until an origin shift. A scene file does not keep it
         [[nodiscard]] const Vec3d& GetOrigin() const {
             return _origin;
+        }
+
+        /// For what brings a kept state back, before it makes the nodes: nothing moves and nobody is told, unlike a shift
+        void RestoreOrigin(const Vec3d& origin) {
+            _origin = origin;
         }
 
         /// The scene position of @p place, rounded to float: exact enough near the origin only

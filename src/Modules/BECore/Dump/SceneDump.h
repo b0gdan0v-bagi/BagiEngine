@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Dump/StateDump.h>
+#include <BECore/Math/Vec3d.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/SceneNode.h>
@@ -53,6 +54,7 @@ namespace BECore {
 
         struct KeptScene {
             PoolString name;
+            Vec3d origin;  ///< Scene::GetOrigin()
             Node root;
         };
 

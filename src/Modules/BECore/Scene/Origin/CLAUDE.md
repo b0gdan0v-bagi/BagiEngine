@@ -35,6 +35,13 @@ A built `PhysicsWorld3D` moves its bodies with their nodes without waking one, s
 
 A character keeps its ground state and velocity, and is found at its new place before the next step. A rope moves with what it remembers of itself and its ends, so it keeps swinging and is not laid anew.
 
+## What says positions
+
+The control API, state dumps and queries say scene positions; `scene_tree`, `scene_find` and a `<scene>` of a dump say the `origin` beside them. An app's own saves and `bagi.store` keep places.
+
+- A Stop, a restart of the run, a scene read anew and a load of a dump set the origin with the positions (`Scene::RestoreOrigin()`): nothing is moved and nobody is told, the nodes are made after it.
+- A save of a shifted scene is refused: places written back into floats would be rounded, and only a run shifts.
+
 ## What is not moved
 
 - A node laid out on the screen (a 2D box or a 2D camera, `IComponent::KeepsPlaceOnOriginShift()`) with nothing spatial on it or below it (a rigid body and a collider of a 3D scene are spatial). A focus on such a node shifts nothing.
@@ -45,3 +52,4 @@ A character keeps its ground state and velocity, and is found at its new place b
 
 - A tween or an animation clip that writes the position of a node with no transform above writes scene positions from before the shift: put an animated node under a parent, or start it again on the event.
 - A node file spawned at run time takes scene positions: convert a place with `ToScene`.
+- A step of the scene history holds the scene positions of its time: an undo in a Play that crosses a shift writes them as they are.

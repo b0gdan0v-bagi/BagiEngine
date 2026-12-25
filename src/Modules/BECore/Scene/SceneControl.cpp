@@ -82,6 +82,9 @@ namespace BECore {
             }
             SceneTreeAnswer answer;
             answer.scene = TextView((*scene)->GetName().ToStringView());
+            if (const Vec3d& origin = (*scene)->GetOrigin(); origin != Vec3d{}) {
+                answer.origin = origin;
+            }
             if (const Vec2 view = (*scene)->GetDefaultViewSize(); view.x > 0.0f && view.y > 0.0f) {
                 SceneViewSizeAnswer& size = answer.view.emplace();
                 size.width = view.x;
