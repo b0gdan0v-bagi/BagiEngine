@@ -649,6 +649,23 @@ namespace BECore::Tests {
             static constexpr const char* kChord = "Ctrl+Shift+O";
         };
 
+        /// A provider that says one panel is open, with no chords
+        class OneOpenPanel : public PanelChordText {
+        public:
+            explicit OneOpenPanel(StringView command) : _command(command) {}
+
+            StringView ChordOf(StringView /*command*/) override {
+                return {};
+            }
+
+            bool IsPanelOpen(StringView command) override {
+                return command == _command;
+            }
+
+        private:
+            StringView _command;
+        };
+
     }  // namespace
 
     /// The interpreter in an ImGui context of its own with no backend, driven by the mouse like a person; the host window is `##Host`
@@ -988,6 +1005,22 @@ namespace BECore::Tests {
             const float circleRight = record->minX + (record->maxY - record->minY);
             for (const ImDrawVert& vertex : ImGui::FindWindowByName(kHostName)->DrawList->VtxBuffer) {
                 if (vertex.col == dot && vertex.pos.x >= record->minX && vertex.pos.x <= circleRight && vertex.pos.y >= record->minY && vertex.pos.y <= record->maxY) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// Whether the menu item @p id of @p popup is drawn with a check mark: it stands in the square at the right end of the row, past every label
+        bool ItemMarked(const ImGuiWindow& popup, ImGuiID id) {
+            const Optional<ImGuiItemRecord> record = RecordOf(id);
+            EXPECT_TRUE(record.has_value()) << "item not drawn";
+            if (!record) {
+                return false;
+            }
+            const float markLeft = record->maxX - (record->maxY - record->minY);
+            for (const ImDrawVert& vertex : popup.DrawList->VtxBuffer) {
+                if (vertex.col == ImGui::GetColorU32(ImGuiCol_Text) && vertex.pos.x >= markLeft && vertex.pos.x <= record->maxX && vertex.pos.y > record->minY && vertex.pos.y < record->maxY) {
                     return true;
                 }
             }
@@ -2048,6 +2081,29 @@ namespace BECore::Tests {
             }
         }
         EXPECT_GT(listed, 0u);
+    }
+
+    TEST_F(PanelInterpreterTest, ARowOfACategoryMenuIsCheckedWhileTheProviderSaysItsPanelIsOpen) {
+        menuBar = true;
+        Load(kCategoryMenus);
+        OpenMenu("tools", "Tools");
+        const ImGuiWindow* popup = MenuPopup();
+        ASSERT_NE(popup, nullptr);
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        const auto rowId = [&](PoolString id) {
+            const EditorCommand* const command = FindEditorCommand(id.ToStringView());
+            return CategoryRowId(*popup, *command, static_cast<size_t>(command - commands.data()), "tools");
+        };
+        const ImGuiID console = rowId(EditorCommandIds::kViewConsole);
+        const ImGuiID profiler = rowId(EditorCommandIds::kViewProfiler);
+        EXPECT_FALSE(ItemMarked(*popup, console)) << "with no provider";
+
+        OneOpenPanel open(EditorCommandIds::kViewConsole.View());
+        interpreter.SetChordText(&open);
+        Settle();
+
+        EXPECT_TRUE(ItemMarked(*popup, console));
+        EXPECT_FALSE(ItemMarked(*popup, profiler));
     }
 
     TEST_F(PanelInterpreterTest, ACategoryMenuDrawsItsExplicitItemsBeforeTheRowsOfTheTable) {

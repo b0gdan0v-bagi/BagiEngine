@@ -3,6 +3,7 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/KeyChord.h>
+#include <Widgets/EditorLayout/PanelShell/PanelList.h>
 
 namespace BECore {
 
@@ -15,6 +16,23 @@ namespace BECore {
         if (PanelChordTextRegistry::IsInstanceCreated()) {
             PanelChordTextRegistry::GetInstance().Uninstall(this);
         }
+    }
+
+    bool EditorChordText::IsPanelOpen(StringView command) {
+        IEditorLayoutHost* host = EditorLayoutHostRegistry::GetInstance().Get();
+        if (host == nullptr) {
+            return false;
+        }
+        // The chat column is no panel of the list
+        if (command == EditorCommandIds::kViewAgent.View()) {
+            return host->HasChatColumn() && host->IsChatColumnShown();
+        }
+        for (const PanelListRow& row : host->GetPanelPlaces()) {
+            if (StringView(row.command) == command) {
+                return row.open;
+            }
+        }
+        return false;
     }
 
     StringView EditorChordText::ChordOf(StringView command) {

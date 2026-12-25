@@ -186,6 +186,18 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsInFront("Console###Console"));
     }
 
+    TEST_F(PanelAllTest, APanelBehindAnotherTabIsStillOpenForTheMenus) {
+        Run(EditorCommandIds::kViewConsole, "");
+        Run(EditorCommandIds::kViewProfiler, "");
+        ASSERT_FALSE(IsInFront("Console###Console"));
+
+        PanelChordText* const menus = PanelChordTextRegistry::GetInstance().Get();
+        ASSERT_NE(menus, nullptr);
+        EXPECT_TRUE(menus->IsPanelOpen("view.console"));
+        EXPECT_TRUE(menus->IsPanelOpen("view.profiler"));
+        EXPECT_FALSE(menus->IsPanelOpen("view.history"));
+    }
+
     TEST_F(PanelAllTest, APinAddsATabToTheRailAndKeepsTheListOpen) {
         OpenAll();
         EXPECT_EQ(Find("History", "##PanelRail"), nullptr);

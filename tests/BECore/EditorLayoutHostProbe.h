@@ -3,6 +3,7 @@
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
+#include <Widgets/EditorLayout/PanelShell/PanelList.h>
 #include <Widgets/EditorLayout/PhoneLayoutModel.h>
 
 namespace BECore::Tests {
@@ -49,6 +50,10 @@ namespace BECore::Tests {
             chatColumnShown = true;
         }
 
+        [[nodiscard]] Span<const PanelListRow> GetPanelPlaces() override {
+            return {places.data(), places.size()};
+        }
+
         [[nodiscard]] PhoneLayoutModel* GetPhonePages() override {
             return &phonePages;
         }
@@ -82,6 +87,7 @@ namespace BECore::Tests {
         Vector<WorkspaceId> appWorkspaces;
         /// The chat column the toolbar's button shows and the chat windows ask about
         bool hasChatColumn = false;
+        Vector<PanelListRow> places;
         bool chatColumnShown = true;
         /// The pages the Phone bar lists and changes
         PhoneLayoutModel phonePages;
