@@ -1,0 +1,162 @@
+#pragma once
+
+#include <BECore/File/Path.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <Widgets/EditorLayout/PanelShell/PanelShellModel.h>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
+#include <cstdint>
+#include <imgui.h>
+
+namespace BECore {
+
+    class IEditorPanel;
+
+    /// What a dock node is in the skeleton of PanelDock. Outside: floating or another tree; Stale: a node that is gone, or a split of the tree
+    CORE_ENUM(PanelNodeRole, uint8_t, Outside, Left, Bottom, Chat, Center, Stale)
+
+    /// Before the Begin of the window @p window, of the size @p size (a side of 0 is unknown): one ImGui has no place for opens in a cascade inside the work
+    /// area, so no two lie exactly on each other
+    void SetNextPanelWindowPos(const char* window, ImVec2 size);
+
+    /**
+     * @brief Puts PanelShellModel on screen: the dock skeleton, the places of the windows and the open flags of the panels
+     *
+     * The contract is in `PanelShell/CLAUDE.md`. The host calls ApplyPending before every ImGui::NewFrame, Draw in every frame of a layout with a dock space
+     * and Shutdown at its death. ApplyPreset, Reset and LoadLayout may come at any time of a frame: the screen follows at the next call.
+     */
+    class PanelDock {
+    public:
+        /// Reads `panels.json` of @p userDirectory; empty keeps everything in memory. @p firstStart is the preset shown when nothing is stored; Scene and Chat
+        /// give the start layout
+        explicit PanelDock(Path userDirectory, WorkspaceCatalog catalog = {}, WorkspaceId firstStart = EditorWorkspace::Scene);
+
+        [[nodiscard]] const PanelShellModel& GetModel() const {
+            return _model;
+        }
+
+        [[nodiscard]] const WorkspaceCatalog& GetCatalog() const {
+            return _catalog;
+        }
+
+        /// Nothing was stored for this user when the dock was made
+        [[nodiscard]] bool IsFirstStart() const {
+            return _firstStart;
+        }
+
+        void ApplyPreset(WorkspaceId preset);
+
+        /// The last workspace applied; the one of a first start where the start layout is shown
+        [[nodiscard]] WorkspaceId GetShownWorkspace() const {
+            return _model.GetPreset().Empty() ? _start : WorkspaceId(_model.GetPreset());
+        }
+
+        /// Back to the start layout with the default places, pins and sizes
+        void Reset();
+
+        /// `IEditorLayoutHost::FindPlacedPanelOpen` of this editor
+        [[nodiscard]] Optional<bool> FindPlacedPanelOpen(PoolString panel) const;
+
+        /// Shows the layout text @p text, which has a dock tree
+        void LoadLayout(String text);
+
+        /// In a paged layout, what Desktop left, the one thing a saved layout may hold then; empty when nothing was on screen
+        [[nodiscard]] StringView GetDesktopLayout() const {
+            return StringView(_desktopLayout);
+        }
+
+        /// Before ImGui::NewFrame
+        void ApplyPending();
+
+        /// In a frame, inside the host window: takes what the screen shows, puts on it what the model says and makes the DockSpace() of @p dockspaceId
+        void Draw(ImGuiID dockspaceId, ImVec2 size);
+
+        /**
+         * @brief Tells that a paged layout is in force (IsPagedLayout: Phone) or is over: it places its windows itself and has no dock space
+         *
+         * The change comes between frames. While it lasts the screen is not noted and ImGui gets no file name for `imgui.ini`: the windows leave their dock
+         * nodes, which then merge, and neither file may keep that. On the way out the desktop layout and the open flags of before are shown again.
+         */
+        void SetPaged(bool paged);
+
+        /// One warning per panel a declared workspace names that is neither in PanelCatalog nor a document's. Call once, after every panel has registered
+        void WarnOfUnknownPanels() const;
+
+        void Shutdown();
+
+        /// The dock node of a place; 0 for a window of its own and before the first Draw
+        [[nodiscard]] ImGuiID GetNodeId(PanelPlace place) const;
+
+        /// The dock node of the chat column; 0 before the first Draw
+        [[nodiscard]] ImGuiID GetChatNodeId() const {
+            return _nodes.chat;
+        }
+
+    private:
+        struct Nodes {
+            ImGuiID left = 0;
+            ImGuiID viewport = 0;
+            ImGuiID bottom = 0;
+            ImGuiID chat = 0;
+        };
+
+        struct Shown {
+            PoolString id;
+            String window;
+            ImGuiID windowId = 0;
+            IEditorPanel* panel = nullptr;
+            bool placed = false;  // its window has been put at the model's place
+        };
+
+        /// Takes the panels of the catalogue again when it moved
+        void CollectPanels();
+        /// Has the next Draw put the screen at what a preset left in the model
+        void FollowPreset(WorkspaceId preset);
+        /// Takes the node ids of the skeleton; false when the tree is not the skeleton, and the ids of before stay
+        [[nodiscard]] bool ReadSkeleton();
+        void RecordSizes();
+        /// Makes the skeleton anew and docks what stood in the tree; @p fresh, of a preset or a reset, brings every chat window into the column
+        void Build(ImVec2 size, bool fresh);
+        /// Docks the chat windows that are new into the column
+        void SyncChats();
+        /// Keeps a window that the person cannot be moving, a closed or a new one, at the place of the model
+        void PlacePanels();
+        void PlaceWindow(const Shown& panel);
+        [[nodiscard]] const PanelOrders& NoteScreen();
+        void Execute(const PanelOrders& orders);
+        void BringToFront(const PanelOrders& orders);
+        /// Keeps panels off the viewport and the chat column
+        void GuardNodes();
+        [[nodiscard]] PanelNodeRole RoleOf(ImGuiID node) const;
+        [[nodiscard]] ImGuiID NodeOfRole(PanelNodeRole role) const;
+        [[nodiscard]] const Shown* FindShown(PoolString id) const;
+
+        PanelShellModel _model;
+        WorkspaceCatalog _catalog;
+        WorkspaceId _start;
+        Vector<Shown> _panels;
+        Vector<PanelSighting> _sightings;
+        Vector<String> _knownChats;  // the registered chat windows the skeleton has seen
+        Nodes _nodes;
+        ImGuiID _dockspace = 0;
+        uint64_t _catalogVersion = 0;
+        float _seenLeft = 0.0f;  // the SizeRef of the node at the last frame, 0 when not seen since the skeleton was built
+        float _seenBottom = 0.0f;
+        float _seenChat = 0.0f;
+        String _desktopLayout;  // of a paged layout
+        Optional<String> _pendingLayout;
+        Optional<bool> _viewportOpen;  // what a preset asks of the viewport
+        Optional<bool> _viewportBeforePaged;
+        const char* _iniFilename = nullptr;  // ImGui's own, put back when the paged layout ends
+        bool _firstStart = false;
+        bool _startDue = true;
+        bool _rebuild = false;
+        bool _checkLoaded = false;  // a loaded layout text may hold no skeleton
+        bool _adoptSizes = false;   // the sizes of a loaded layout become the model's
+        bool _readIni = false;      // the run began in a paged layout, so ImGui has not read its file
+        bool _drawn = false;
+        bool _paged = false;
+    };
+
+}  // namespace BECore

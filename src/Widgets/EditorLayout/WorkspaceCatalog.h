@@ -9,7 +9,7 @@
 
 namespace BECore {
 
-    /// The engine's workspaces; the names are the keys of `workspaces.json`
+    /// The engine's workspaces; a name is the end of the command `workspace.<name>` and what `panels.json` keeps as the last applied
     CORE_ENUM(EditorWorkspace, uint8_t, Scene, UI, Animation, Profiling, Agents, Chat)
 
     /// A workspace by its name: one of the engine's or one an app declares
@@ -55,7 +55,6 @@ namespace BECore {
 
     /// What a workspace puts on screen
     struct WorkspaceState {
-        String layout;              // ImGui's ini text; empty stands for the ready layout
         WorkspacePanelStates open;  // a panel it does not list stays as it is
     };
 
@@ -101,7 +100,7 @@ namespace BECore {
 
     [[nodiscard]] const ReadyWorkspace& GetReadyWorkspace(EditorWorkspace workspace);
 
-    /// The ready definition of an engine workspace as a state: no layout text, every engine panel listed
+    /// The panels the ready definition of an engine workspace opens and closes, every engine panel listed
     [[nodiscard]] WorkspaceState MakeReadyState(EditorWorkspace workspace);
 
     /**
@@ -156,7 +155,7 @@ namespace BECore {
         /// The ready definition; that of Scene for a workspace the catalog lacks. `docks` is valid until the next Add
         [[nodiscard]] ReadyWorkspace GetReady(WorkspaceId id) const;
 
-        /// The ready definition as a state: no layout text
+        /// The panels the ready definition opens and closes
         [[nodiscard]] WorkspaceState MakeReadyState(WorkspaceId id) const;
 
     private:

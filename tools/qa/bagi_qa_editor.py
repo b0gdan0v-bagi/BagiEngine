@@ -11,9 +11,10 @@ label) is a constant here, the one place to fix when the editor renames it. What
 - **A number is typed**: Ctrl+click on a drag field turns it into a text field (Ctrl is Cmd on macOS, which `imgui_input` means by `ctrl`), select all, text,
   Enter. A text field takes the same without the Ctrl.
 - **The dirty state is not an item** ("(unsaved changes)" is text): `dirty` reads the scene document of `editor_state`, which is what the marker shows.
-- **A workspace is a button of the main toolbar** and shows its own layout and panels a few frames after the click; "Reset to Defaults" brings back the
-  ready ones of the active workspace only.
-- **A panel is as wide as the dock gave it.** The default layout leaves the Scene Editor too narrow for its inspector, which is then clipped and has no
+- **A first start shows the Viewport alone**, so a panel is opened by its menu (`open_panel`) before anything is done in it. One panel stands on the
+  left at a time.
+- **A workspace is a button of the main toolbar** and opens its panels a few frames after the click; "Reset to Defaults" brings back the start layout.
+- **A panel is as wide as the dock gave it.** The left column starts too narrow for the Scene Editor's inspector, which is then clipped and has no
   items; `widen_left_dock` drags the splitter, as a person would.
 
 A move that cannot do what was asked raises `SessionError` (kept in `session_errors` by the session) naming what the editor showed instead.
@@ -66,7 +67,7 @@ ITEM_LIMIT = 500
 MENU_RESET_LAYOUT = "Reset to Defaults"
 TOOLBAR_CHILD = "##MainToolbar"  # the child window of the main toolbar; a workspace's button there is labelled with the workspace's name alone
 WORKSPACE_FRAMES = 6  # the editor loads or builds the layout in the frames after the click, then docks the windows
-# the panels the ready layout of each workspace opens (`Workspaces.cpp`), by menu item
+# the panels the ready layout of each workspace opens (`WorkspaceCatalog.cpp`), by menu item
 WORKSPACE_PANELS = {
     "Scene": ("Viewport", "Scene Editor", "Config Editor", "Sprite Library"),
     "UI": ("Viewport", "Scene Editor", "Asset Browser", "Sprite Library", "Config Editor"),
@@ -235,7 +236,7 @@ def closed_workspace_panels(session: Any, name: str) -> list[str]:
 
 
 def reset_layout(session: Any) -> None:
-    """View, "Reset to Defaults": the ready layout and panels of the active workspace."""
+    """View, "Reset to Defaults": the start layout, with the Viewport alone and default places and widths."""
     _click_menu_item(session, MENU_VIEW, MENU_RESET_LAYOUT)
     session.step(WORKSPACE_FRAMES)
 
@@ -244,7 +245,7 @@ def widen_left_dock(session: Any) -> None:
     """Drags the splitter between the left column and the viewport to the right, until the Scene Editor shows its inspector next to its hierarchy.
 
     A press needs the pointer over the splitter in an earlier frame and a drag moves a step per frame, so each stage is its own call. The splitter is
-    found by the Scene Editor's window: how wide the column starts depends on the window's size and on the layout the editor starts with."""
+    found by the Scene Editor's window, which therefore has to be open: how wide the column starts depends on the window's size."""
     windows = session.imgui_find(kind="window", label=SCENE_EDITOR)["matches"]
     if not windows:
         raise SessionError(f"no '{SCENE_EDITOR}' window: the left dock cannot be widened")

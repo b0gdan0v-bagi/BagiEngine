@@ -60,6 +60,9 @@ namespace BECore {
         /// The panels this run has, with their default places and pins; call it again when PanelCatalog's version moves. A panel left out keeps its stored state
         void SetPanels(Span<const PanelCatalogEntry> panels);
 
+        /// The next Note sets the screen by the stored open flags again, as after a paged layout, whose flags are not carried back
+        void FollowStored();
+
         /**
          * @brief Takes what the screen shows and answers what to change there, which the caller does before the next call
          *

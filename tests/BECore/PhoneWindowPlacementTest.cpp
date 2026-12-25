@@ -10,9 +10,9 @@
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
+#include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
+#include <Widgets/EditorLayout/PanelShell/PanelDock.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
-#include <Widgets/EditorLayout/WorkspaceLayouts.h>
-#include <Widgets/EditorLayout/WorkspaceSwitcher.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
@@ -39,6 +39,10 @@ namespace BECore::Tests {
                 // As a fresh editor opens them: the panels of the Scene workspace
                 open = MakeReadyState(EditorWorkspace::Scene).open[id];
                 handle = EditorPanelRegistry::GetInstance().Register(id, *this);
+                // The viewport is the middle of the editor, no panel of the catalogue
+                if (id != kViewport) {
+                    listed = PanelCatalog::GetInstance().Register({id, String(window), String(window), {}, {}, PanelPlace::Bottom, 0, this});
+                }
             }
 
             [[nodiscard]] bool IsOpen() const override {
@@ -64,6 +68,7 @@ namespace BECore::Tests {
             StringView window;
             bool open = false;
             EditorPanelHandle handle;
+            PanelCatalogHandle listed;
         };
 
         constexpr StringView kConfigName = "PhoneProbePanel";
@@ -85,7 +90,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The switcher and the placement over a real ImGui docking context with no backend, driven as EditorLayoutWidget drives them
+    /// The dock and the placement over a real ImGui docking context with no backend, driven as EditorLayoutWidget drives them
     class PhoneWindowPlacementTest : public ::testing::Test {
     protected:
         void SetUp() override {
@@ -102,8 +107,8 @@ namespace BECore::Tests {
             RemoveDirectory(_directory);
         }
 
-        /// A new editor: a context with no ini, new panels, a switcher that reads the folder
-        void StartRun() {
+        /// A new editor: a context with no ini, new panels, a dock that reads the folder. @p preset applies the Scene workspace, so that there are panels on screen
+        void StartRun(bool preset = true) {
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
             io.DisplaySize = kDisplaySize;
@@ -116,17 +121,20 @@ namespace BECore::Tests {
             for (const WorkspacePanel& panel : GetWorkspacePanels()) {
                 _panels.push_back(MakeUnique<PageWindow>(panel));
             }
-            _switcher.emplace(_directory);
+            _dock.emplace(_directory);
+            if (preset) {
+                _dock->ApplyPreset(EditorWorkspace::Scene);
+            }
             SetActiveEditorLayout(EditorLayoutKind::Desktop);
             _wanted = EditorLayoutKind::Desktop;
         }
 
-        /// The editor's end: the panels die first, then the switcher stores, then the context
+        /// The editor's end: the panels die first, then the dock stores, then the context
         void EndRun() {
             _panels.clear();
-            if (_switcher) {
-                _switcher->Shutdown();
-                _switcher.reset();
+            if (_dock) {
+                _dock->Shutdown();
+                _dock.reset();
             }
             ImGui::DestroyContext();
         }
@@ -136,18 +144,16 @@ namespace BECore::Tests {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             if (_wanted != GetActiveEditorLayout()) {
                 SetActiveEditorLayout(_wanted);
-                _switcher->SetPaged(_wanted == EditorLayoutKind::Phone);
+                _dock->SetPaged(_wanted == EditorLayoutKind::Phone);
             }
-            _switcher->ApplyPending();
+            _dock->ApplyPending();
             ImGui::NewFrame();
             SetPhonePageArea(_page, kBarHeight);
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(kDisplaySize);
             ImGui::Begin("##Host", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus);
-            _dockspace = ImGui::GetID("MainDockSpace");
             if (_wanted == EditorLayoutKind::Desktop) {
-                _switcher->Update(_dockspace, kDisplaySize);
-                ImGui::DockSpace(_dockspace);
+                _dock->Draw(ImGui::GetID("PanelDock"), kDisplaySize);
             }
             ImGui::End();
             for (const UniquePtr<PageWindow>& panel : _panels) {
@@ -195,18 +201,17 @@ namespace BECore::Tests {
             Settle();
         }
 
-        [[nodiscard]] String WorkspacesFile() const {
-            return ReadFile(_directory / kWorkspacesFileName);
+        [[nodiscard]] String PanelsFile() const {
+            return ReadFile(_directory / kPanelsFileName);
         }
 
         Path _directory;
         Path _ini;
         Vector<UniquePtr<PageWindow>> _panels;
-        Optional<WorkspaceSwitcher> _switcher;
+        Optional<PanelDock> _dock;
         EditorLayoutKind _activeLayout = EditorLayoutKind::Desktop;
         EditorLayoutKind _wanted = EditorLayoutKind::Desktop;
         PoolString _page = kViewport;
-        ImGuiID _dockspace = 0;
     };
 
     TEST_F(PhoneWindowPlacementTest, TheDesktopLayoutIsLeftAlone) {
@@ -241,16 +246,16 @@ namespace BECore::Tests {
 
     TEST_F(PhoneWindowPlacementTest, TheStoredLayoutIsWhatDesktopLeftAndStaysWhilePhoneLasts) {
         Settle();
-        EXPECT_TRUE(_switcher->GetStoredLayout().empty()) << "nothing is stored while the layout is on screen";
+        EXPECT_TRUE(_dock->GetDesktopLayout().empty()) << "nothing is kept while the layout is on screen";
 
         ChooseLayout(EditorLayoutKind::Phone);
-        const String stored(_switcher->GetStoredLayout());
+        const String stored(_dock->GetDesktopLayout());
         ASSERT_FALSE(stored.empty());
         EXPECT_TRUE(LooksLikeLayoutText(StringView(stored)));
 
         _page = kSceneEditor;
         Settle();
-        EXPECT_EQ(String(_switcher->GetStoredLayout()), stored);
+        EXPECT_EQ(String(_dock->GetDesktopLayout()), stored);
     }
 
     TEST_F(PhoneWindowPlacementTest, ThePanelsTheTableHidesAreNotDrawnWhateverThePage) {
@@ -316,51 +321,50 @@ namespace BECore::Tests {
 
     TEST_F(PhoneWindowPlacementTest, PhoneStoresNothingOfTheScreenSoTheDesktopLayoutStaysInTheFileAndInImGui) {
         Settle();
-        MoveWindowToNodeOf(kSpriteLibrary, kSceneEditor);
+        MoveWindowToNodeOf(kSpriteLibrary, kViewport);
         ChooseLayout(EditorLayoutKind::Phone);
-        const String stored = WorkspacesFile();
+        const String stored = PanelsFile();
         ASSERT_FALSE(stored.empty());
-        ASSERT_NE(stored.find("Docking"), String::npos);
 
         Panel(kConsole).open = true;
         Panel(kSceneEditor).open = false;
         _page = kConsole;
         Settle();
-        EXPECT_EQ(WorkspacesFile(), stored) << "no open flag and no layout text of the Phone screen";
+        EXPECT_EQ(PanelsFile(), stored) << "no open flag and no place of the Phone screen";
         EXPECT_NE(IniText().find("[Docking][Data]"), String::npos) << "ImGui still has the dock tree the imgui.ini holds";
 
-        _switcher->Shutdown();
-        EXPECT_EQ(WorkspacesFile(), stored) << "not at the end of a run in Phone either";
+        _dock->Shutdown();
+        EXPECT_EQ(PanelsFile(), stored) << "not at the end of a run in Phone either";
     }
 
-    TEST_F(PhoneWindowPlacementTest, AStartInPhoneWritesNoDockTreeAndDesktopThenStartsWithTheReadyLayout) {
+    TEST_F(PhoneWindowPlacementTest, AStartInPhoneWritesNoDockTreeAndDesktopThenStartsWithTheStartLayout) {
         EndRun();
         RemoveDirectory(_directory);
         MakeEmptyDirectory(_directory);
-        StartRun();
+        StartRun(false);
         _wanted = EditorLayoutKind::Phone;
         Settle();
 
         EXPECT_EQ(IniText().find("DockNode"), String::npos) << "no dock space was ever made";
-        _switcher->Shutdown();
-        EXPECT_FALSE(GetFileInfo(_directory / kWorkspacesFileName));
+        _dock->Shutdown();
+        EXPECT_FALSE(GetFileInfo(_directory / kPanelsFileName));
 
         ChooseLayout(EditorLayoutKind::Desktop);
-        EXPECT_NE(NodeOf(kSceneEditor), nullptr);
-        EXPECT_NE(NodeOf(kViewport), nullptr);
-        EXPECT_NE(NodeOf(kViewport), NodeOf(kSceneEditor));
+        ASSERT_NE(NodeOf(kViewport), nullptr);
+        EXPECT_TRUE(NodeOf(kViewport)->IsCentralNode());
+        EXPECT_FALSE(Panel(kSceneEditor).open) << "a first start shows no panel";
     }
 
     TEST_F(PhoneWindowPlacementTest, AWorkspaceChosenInPhoneIsShownWhenDesktopComesBack) {
         Settle();
         ChooseLayout(EditorLayoutKind::Phone);
 
-        _switcher->SwitchTo(EditorWorkspace::Profiling);
+        _dock->ApplyPreset(EditorWorkspace::Profiling);
         Settle();
         EXPECT_FALSE(Panel(kProfiler).open) << "nothing of a workspace is put on screen in Phone";
 
         ChooseLayout(EditorLayoutKind::Desktop);
-        EXPECT_EQ(_switcher->GetActive(), EditorWorkspace::Profiling);
+        EXPECT_EQ(_dock->GetShownWorkspace(), WorkspaceId(EditorWorkspace::Profiling));
         EXPECT_TRUE(Panel(kProfiler).open);
         EXPECT_NE(NodeOf(kProfiler), nullptr);
         EXPECT_FALSE(Panel(kSpriteLibrary).open);

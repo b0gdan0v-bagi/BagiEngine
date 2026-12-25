@@ -1,6 +1,6 @@
 # PanelShell: the panels and their places
 
-The editor's panels as a person finds them: which panels there are and where each one stands. Editor only, part of `EditorLayout`. No class here calls ImGui.
+The editor's panels as a person finds them: which panels there are, where each one stands and the dock that shows it. Editor only, part of `EditorLayout`. Of the classes here only `PanelDock` calls ImGui.
 
 ## The catalogue
 
@@ -20,4 +20,28 @@ The editor's panels as a person finds them: which panels there are and where eac
 - **Stored against shown.** The first word about a panel, and the one after a preset or reset, sets the screen by the stored flag; after that the screen is stored. A panel nothing is stored of stays as its asset says. A panel that comes and goes by itself (`PanelSighting::kept` false) keeps its own open flag.
 - **A panel this run does not have** (another host, a closed document, an app's removed panel) keeps its stored state.
 - **The rail** (`GetRail`): the pinned panels of this run by pin, then the other open ones in the order they opened.
-- **Presets** are the workspaces of `WorkspaceCatalog`: the first `Left` slot is the left column, every other slot but the viewport is under it, and what the ready state lists as closed is closed. These places become the panels' own. The start layout is the `Chat` preset with default places, pins and sizes, so an app's panel that no workspace names stays as it is.
+- **Presets** are the workspaces of `WorkspaceCatalog`: the first `Left` slot is the left column, every other slot but the viewport is under the viewport, and what the ready state lists as closed is closed. These places become the panels' own. The start layout is the `Chat` preset with default places, pins and sizes, so an app's panel that no workspace names stays as it is.
+
+## Workspaces of an app
+
+The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
+
+- **Slots:** the first `Left` panel takes the left column, every other but the Viewport opens under the viewport. The `*Width` / `*Height` shares are read but not applied: sizes are the person's.
+- **What can be placed:** a panel of `PanelCatalog`, by its id. Dialog hosts, bars, an app's debug panels and chat windows are none.
+- **Closing.** A panel of the app that some declared workspace names is closed by every workspace that does not name it, the engine's too; a document's panel only by the declared ones.
+- **Problems** are one log line each and the rest works: a bad name drops the workspace, a bad slot or a repeated panel drops the panel, an id that is no panel is told once the panels are there.
+
+## The dock shell
+
+`PanelDock` puts the model on screen; `EditorLayoutWidget` owns it. It replaces whole-layout switching: the tree is fixed and only the windows in it move.
+
+- **The skeleton:** the chat column over the whole height on the right, then the left column, then the part under the middle only, the Viewport in the central node. It hangs under a dock space id of its own, so a tree an older build left in `imgui.ini` is never applied.
+- **Built** at a preset or reset, over a tree of a run or a loaded text that is not the skeleton, and after a move of the person took a node away (ImGui drops a node whose last window leaves): then only once the move is noted and the drag is over. Never in a steady frame.
+- **Sizes** are the person's: a share of the dock space, stored when a splitter moves it or a loaded layout brings it, so a rebuild, an empty column and a restart keep it. The width fields of an app's workspace are not read.
+- **Docking:** no window splits a node or lies over the Viewport or the chat column (the guard is lifted while the Viewport or a chat is dragged back). A catalogued panel may be docked whatever its asset's kind; one with no stored place that opens as a window takes the next step of a cascade.
+- **A column no panel stands in** takes no room and no drop: a panel gets there by a preset or a loaded layout.
+- **Chats** of `EditorChatWindows` dock into the column, those made later too; one of an earlier run stays where it was left, a preset or reset takes them all back.
+- **A first start** (no `panels.json`) applies the configured workspace once; `Scene` and `Chat` give the start layout.
+- **A paged layout** (Phone): nothing is noted or built and ImGui gets no file name, because the pages' windows leave their nodes and neither file may keep that tree. On the way back the desktop layout text and the Viewport's flag return and the panels take their stored flags.
+- **A saved layout** is ImGui's text: loading one moves windows, and the model takes their places from the screen. A panel it does not mention stays at its place.
+- **A declared workspace's panel** that is not in the catalogue is one warning; a document's panel is no error, and `FindPlacedPanelOpen` answers for it from the model.

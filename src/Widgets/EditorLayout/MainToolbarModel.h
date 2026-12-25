@@ -1,12 +1,12 @@
 #pragma once
 
 #include <BECore/Reflection/ReflectionMarkers.h>
-#include <Widgets/EditorLayout/Workspaces.h>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 
 namespace BECore {
 
-    /// What `MainToolbarPanel.xml` binds to: the state of the editor's play model as flags the buttons read, the speed of the game and the active workspace
+    /// What `MainToolbarPanel.xml` binds to: the state of the editor's play model as flags the buttons read, the speed of the game and the last workspace applied
     struct MainToolbarView {
         BE_CLASS(MainToolbarView)
 
@@ -23,7 +23,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the main toolbar (an asset of the window kind `Bar`): a copy of the host's `EditorPlayModel` and active workspace in `Update`
+     * @brief The model of the main toolbar (an asset of the window kind `Bar`): a copy of the host's `EditorPlayModel` and last applied workspace in `Update`
      *
      * The buttons run `workspace.*` and `play.*`, which `EditorLayoutWidget` owns, so the model runs no command. With no host the
      * view is a stopped game, and every workspace button and every button that needs the game is disabled.

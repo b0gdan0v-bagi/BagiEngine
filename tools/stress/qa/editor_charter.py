@@ -6,13 +6,14 @@
 Run from the root of the repository, with `--out` outside every git work tree. The charters (the moves are `tools/qa/bagi_qa_editor.py`, the checks the
 session's and `tools/qa/bagi_qa_scene_file.py`'s):
 
-- **edit**: start with `--stress-scene=entities --stress-count=1` (the editor stays editing: no game runs, so the scene holds what its file holds), widen the left dock, select the node `Run`, change a number (`TransformComponent` x), the
+- **edit**: start with `--stress-scene=entities --stress-count=1` (the editor stays editing: no game runs, so the scene holds what its file holds), open the Scene Editor and widen the left dock, select the node `Run`, change a number (`TransformComponent` x), the
   layer and the name through the inspector, see the unsaved-changes marker, Save, see it go, and compare the saved `SceneConfig.xml` with the one before
   (the edits are there, nothing else of the scene changed: the findings `editor.*`). Then **reload**: the game is started again on the same overlay,
   so it reads the saved copy, and the hierarchy must show the renamed node. Sessions `<out>/edit` and `<out>/reload`.
 - **panels**: open every panel this module knows from the menu of its category, a rebindable chord closes and opens the App panel, the command palette opens, filters and closes, the
   `ui` scene is shown in the editor by a `play`, a `reset` and a `stop`, switch through the four workspaces (a panel of one that is not open is the finding
-  `editor.workspace_panel_missing`) and end on `Scene` after "Reset to Defaults", so the next run starts at the default layout; a picture of each.
+  `editor.workspace_panel_missing`), then `Scene` and "Reset to Defaults", which gives the start layout back (a panel it leaves open is the finding
+  `editor.reset_panel_left`); a picture of each.
   Nothing is saved, so a write of the content file is the finding `editor.content_file_written`.
   The `ui` scene's `ui_tree` is not checked: the canvas of the `Screen` space takes the shape of the viewport panel while the stress grid
   fills a view of its own size, so the labels of the second column are `OutsideCanvas`: a property of the scene, not of the editor.
@@ -93,7 +94,8 @@ NAME_PANEL_MISSING = "editor.panel_missing"
 NAME_CHORD_NO_EFFECT = "editor.chord_no_effect"
 NAME_PALETTE_FILTER = "editor.palette_filter_wrong"
 NAME_WORKSPACE_PANEL = "editor.workspace_panel_missing"
-HOME_WORKSPACE = "Scene"  # the workspace a fresh editor is in: its ready layout is the default one
+NAME_RESET_PANEL = "editor.reset_panel_left"
+HOME_WORKSPACE = "Scene"  # the last one the charter switches to, so the reset after it has panels to close
 
 
 @dataclass
@@ -142,8 +144,8 @@ def play_edit(exe: Path, out: Path, content_file: Path, invariants: checks.Invar
     saved: bytes | None = None
     try:
         before = content_file.read_bytes()
-        editor.widen_left_dock(session)
         editor.open_panel(session, editor.SCENE_EDITOR)
+        editor.widen_left_dock(session)
         editor.select_node(session, EDITED_NODE)
         session.shot("selected", EDITOR_SHOT_SIZE)
         editor.open_component(session, EDITED_COMPONENT)
@@ -187,6 +189,7 @@ def play_reload(exe: Path, out: Path, overlay: Path) -> Played:
     session = QaSession(out / SESSION_RELOAD, EDIT_TEXT + " (the start after the save)", INVARIANTS)
     launch(session, exe, EDIT_FLAGS, content_overlay=overlay)
     try:
+        editor.open_panel(session, editor.SCENE_EDITOR)
         editor.widen_left_dock(session)
         found = editor.rows_matching(session, RENAMED_NODE)
         if RENAMED_NODE not in found:
@@ -239,7 +242,8 @@ def ui_scene(session: QaSession) -> None:
 
 
 def chord(session: QaSession) -> None:
-    """The App panel's chord shuts it and opens it again; the panel was opened from the menu, so it starts open."""
+    """The App panel's chord shuts it and opens it again. It is opened first: a later panel of the left column took its place."""
+    editor.open_panel(session, "App Panel")
     for expected in (False, True):
         editor.press_chord(session, editor.APP_PANEL_CHORD)
         session.step(editor.PANEL_CLOSE_FRAMES)
@@ -249,13 +253,16 @@ def chord(session: QaSession) -> None:
 
 
 def workspaces(session: QaSession) -> None:
-    """Every workspace shows its panels; the way home and the reset leave the default layout in the editor's ini."""
+    """Every workspace shows its panels; the reset then leaves the Viewport alone."""
     for name in (*editor.WORKSPACE_PANELS, HOME_WORKSPACE):
         editor.switch_workspace(session, name)
         check_workspace(session, name)
         session.shot(f"workspace-{name}", EDITOR_SHOT_SIZE)
     editor.reset_layout(session)
-    check_workspace(session, HOME_WORKSPACE)
+    session.step(editor.PANEL_CLOSE_FRAMES)
+    left = [title for title in editor.WORKSPACE_PANELS[HOME_WORKSPACE] if title != "Viewport" and editor.panel_open(session, title)]
+    if left:
+        session.flag(NAME_RESET_PANEL, f"after Reset to Defaults the panels {left} are still open")
     session.shot("workspace-reset", EDITOR_SHOT_SIZE)
     session.note(f"switched through the workspaces {list(editor.WORKSPACE_PANELS)} and reset {HOME_WORKSPACE}")
 

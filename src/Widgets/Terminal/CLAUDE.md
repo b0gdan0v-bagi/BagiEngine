@@ -36,7 +36,7 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 
 - `TerminalChatsWidget` (in no `EditorPanelRegistry`) owns the chats and a window per chat. A window whose chat closed is erased in `Update`, never inside a draw, and `terminal.json` is written when `GetVersion()` moved. Inert without PTYs and in a browser.
 - **The destructor** ends every program and revokes every token and **writes nothing**: a mode switch brings the windows back, not begun.
-- Nothing is drawn in the Phone layout. Each window holds an `EditorChatWindowHandle` (`EditorLayout/EditorChatWindows.h`), so the Chat workspace docks it by that id (`EditorLayout/CLAUDE.md`, "The first workspace"); the registration ends with the window.
+- Nothing is drawn in the Phone layout. Each window holds an `EditorChatWindowHandle` (`EditorLayout/EditorChatWindows.h`), so `PanelDock` docks it into the chat column by that id (`EditorLayout/PanelShell/CLAUDE.md`, "The dock shell"); the registration ends with the window.
 - **Starts.** The "New chat" dialog (`config/panels/NewChatPanel.xml`) and the Todo card's Start agent only ask with an event; the widget makes the chat, and its window begins at once if the server listens. Start agent takes the remembered launcher and pastes the entry id once the program's screen is quiet (an agent draws its input box late), with no Enter.
 
 ## Screen, view, session

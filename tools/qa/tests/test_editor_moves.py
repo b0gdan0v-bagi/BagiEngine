@@ -231,7 +231,7 @@ class FakeEditor:
         if window.startswith(tuple(f"{menu}###Menu_" for menu in self.menus)):
             self.menu_open = None
             if part_before_hashes(label) == "Reset to Defaults":
-                self.show_workspace(self.workspace)
+                self.workspace, self.open_panels = "", {"Viewport"}
             else:
                 self.toggle_panel(part_before_hashes(label))
         elif window == TOOLBAR:
@@ -469,11 +469,10 @@ def test_a_panel_a_workspace_does_not_show_is_named(ed):
     assert editor.closed_workspace_panels(ed, "Animation") == ["Asset Browser"]
 
 
-def test_reset_layout_brings_back_the_panels_of_the_active_workspace(ed):
+def test_reset_layout_gives_the_start_layout_back(ed):
     editor.switch_workspace(ed, "UI")
-    ed.open_panels = {"Viewport"}
     editor.reset_layout(ed)
-    assert ed.workspace == "UI" and editor.closed_workspace_panels(ed, "UI") == []
+    assert not ed.menu_open and editor.closed_workspace_panels(ed, "UI") == ["Scene Editor", "Asset Browser", "Sprite Library", "Config Editor"]
 
 
 def test_an_item_that_is_not_there_names_the_labels_the_window_shows(ed):

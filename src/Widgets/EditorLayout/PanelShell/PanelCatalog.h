@@ -37,6 +37,11 @@ namespace BECore {
         /// Removes the entry now (a no-op for an empty handle)
         void Reset();
 
+        /// Whether it holds an entry
+        explicit operator bool() const {
+            return _token != 0;
+        }
+
     private:
         friend class PanelCatalog;
         explicit PanelCatalogHandle(uint64_t token) : _token(token) {}

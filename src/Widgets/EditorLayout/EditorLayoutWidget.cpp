@@ -53,6 +53,8 @@ namespace BECore {
         constexpr int kFramesForCommit = 2;
         // ImGui's own delay is too long for a page, which is reloaded without a clean exit that would write imgui.ini
         constexpr float kBrowserIniSavingSeconds = 1.0f;
+        // A name of its own: the dock tree an older build left in imgui.ini under another name is never applied to the skeleton
+        constexpr const char* kDockSpaceName = "PanelDock";
         constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
         constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them. The "
                                                   "editor's preferences, hotkeys and layouts stay.";
@@ -143,9 +145,8 @@ namespace BECore {
             UnregisterEditorCommandControl(CoreManager::GetControlService());
             UnregisterPanelRootControl(CoreManager::GetControlService());
         }
-        // ImGuiWidget is created first, so it dies after this widget and the context is alive
-        if (_workspaces && ImGui::GetCurrentContext() != nullptr) {
-            _workspaces->Shutdown();
+        if (_dock) {
+            _dock->Shutdown();
         }
         TouchHighlights::GetInstance().Reset();
         SetActiveEditorLayout(DefaultEditorLayout());
@@ -173,23 +174,23 @@ namespace BECore {
             catalog.SetDocumentPanels({documentPanels.data(), documentPanels.size()});
         }
         const WorkspaceId firstStart = FirstStartWorkspace(FindConfiguredWorkspace(config, catalog));
-        _workspaces.emplace(userDirectory, firstStart, std::move(catalog));
+        _dock.emplace(userDirectory, std::move(catalog), firstStart);
         _appWorkspacesSlot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
-        _gameCommands.SetWorkspaces(_workspaces->GetCatalog().GetDeclared());
+        _gameCommands.SetWorkspaces(_dock->GetCatalog().GetDeclared());
         // Before the first Update: an agent may list the commands between the two
         _gameCommands.Sync(ActiveAppTools());
         _settings.emplace(userDirectory);
         _settings->Load();
         // The Chat layout of an older build is now a workspace; shown once, as the preferences are saved with `auto` at once
         if (_settings->TakeLegacyChatLayout() && IsEditorCommandAvailable(PoolString(EditorCommandIds::kWorkspaceChat).ToStringView())) {
-            _workspaces->SwitchTo(EditorWorkspace::Chat);
+            _dock->ApplyPreset(EditorWorkspace::Chat);
             _settings->SavePreferences();
         }
         _autoLayout = config.layout;
         ApplyPreferences(_settings->GetPreferences());
         ApplyLayout();
         LOG_INFO("Editor layout: {}", EnumUtils<EditorLayoutKind>::ToString(GetActiveEditorLayout()));
-        LOG_INFO("Editor workspace: {}", _workspaces->GetActive().name.ToStringView());
+        LOG_INFO("Editor workspace: {}", _dock->GetShownWorkspace().name.ToStringView());
         _statusBar.SetBranch(ReadGitBranch(EngineRepositoryStart()));
         _statusBar.StartHardwareMonitor();
         if (GetEditorHost() == EditorHostKind::Browser) {
@@ -250,7 +251,7 @@ namespace BECore {
         SetActiveEditorLayout(_wantedLayout);
         _layoutSource.Set(_wantedLayout);
         ApplySizeProfile();
-        _workspaces->SetPaged(IsPagedLayout(_wantedLayout));
+        _dock->SetPaged(IsPagedLayout(_wantedLayout));
     }
 
     void EditorLayoutWidget::ApplySizeProfile() {
@@ -370,11 +371,11 @@ namespace BECore {
         } else if (event.commandId == kModeToggle) {
             Leave(EditorLeaveAction::SwitchMode);
         } else if (event.commandId == kViewResetLayout) {
-            _workspaces->Reset();
+            _dock->Reset();
         } else if (const Optional<EditorLayoutChoice> choice = LayoutChoiceOfCommand(event.commandId)) {
             ChooseLayout(*choice);
-        } else if (const Optional<WorkspaceId> workspace = WorkspaceOfCommand(event.commandId, _workspaces->GetCatalog())) {
-            _workspaces->SwitchTo(*workspace);
+        } else if (const Optional<WorkspaceId> workspace = WorkspaceOfCommand(event.commandId, _dock->GetCatalog())) {
+            _dock->ApplyPreset(*workspace);
         } else if (event.commandId == kViewCommandPalette) {
             _palette.Open();
         } else if (event.commandId == kEditLayerExport) {
@@ -425,11 +426,11 @@ namespace BECore {
     }
 
     void EditorLayoutWidget::OnImGuiNewFrame() {
-        // Between frames, so the workspaces store the screen of the layout that ends and show the one that begins before any window is drawn in it
+        // Between frames, so the dock keeps the screen of the layout that ends and shows the one that begins before any window is drawn in it
         if (_wantedLayout != GetActiveEditorLayout()) {
             ApplyLayout();
         }
-        _workspaces->ApplyPending();
+        _dock->ApplyPending();
     }
 
     void EditorLayoutWidget::SyncPhonePages() {
@@ -497,13 +498,9 @@ namespace BECore {
         if (!paged) {
             // It takes what the status bar leaves; the bars are children of the host, so no dock node can overlap them
             const float dockHeight = eastl::max(0.0f, ImGui::GetContentRegionAvail().y - StatusBar::GetHeight());
-            const ImGuiID dockspaceId = ImGui::GetID("MainDockSpace");
-
-            _workspaces->Update(dockspaceId, ImVec2(mainViewport->WorkSize.x, dockHeight));
-
             // ImGui colours a dock splitter with Border, not Separator: in the gap colour it parts the panels with no line
             ImGui::PushStyleColor(ImGuiCol_Border, GetImGuiPalette().windowBg);
-            ImGui::DockSpace(dockspaceId, ImVec2(0.0f, dockHeight), ImGuiDockNodeFlags_None);
+            _dock->Draw(ImGui::GetID(kDockSpaceName), ImVec2(mainViewport->WorkSize.x, dockHeight));
             ImGui::PopStyleColor();
             CloseItemGap();
             _statusBar.Draw();
@@ -517,7 +514,7 @@ namespace BECore {
         // The panels' Initialize ran before the first Update, so they are all registered and hear the stored preferences now
         bool preferencesChanged = !_preferencesAnnounced;
         if (!_preferencesAnnounced) {
-            _workspaces->WarnOfUnknownPanels();
+            _dock->WarnOfUnknownPanels();
         }
         _preferencesAnnounced = true;
         if (_preferencesNotified) {
@@ -545,15 +542,15 @@ namespace BECore {
     }
 
     Optional<WorkspaceId> EditorLayoutWidget::GetActiveWorkspace() const {
-        return _workspaces ? Optional<WorkspaceId>(_workspaces->GetActive()) : std::nullopt;
+        return _dock ? Optional<WorkspaceId>(WorkspaceId(_dock->GetModel().GetPreset())) : std::nullopt;
     }
 
     Span<const WorkspaceId> EditorLayoutWidget::GetAppWorkspaces() const {
-        return _workspaces ? _workspaces->GetCatalog().GetDeclared() : Span<const WorkspaceId>();
+        return _dock ? _dock->GetCatalog().GetDeclared() : Span<const WorkspaceId>();
     }
 
     Optional<bool> EditorLayoutWidget::FindPlacedPanelOpen(PoolString panel) const {
-        return _workspaces ? _workspaces->FindPlacedPanelOpen(panel) : std::nullopt;
+        return _dock ? _dock->FindPlacedPanelOpen(panel) : std::nullopt;
     }
 
     PhoneLayoutModel* EditorLayoutWidget::GetPhonePages() {
@@ -737,14 +734,14 @@ namespace BECore {
             return;
         }
         // a layout saved before a window was renamed would float the window
-        _workspaces->LoadLayout(MigrateLegacyWindowNames(*text));
+        _dock->LoadLayout(MigrateLegacyWindowNames(*text));
     }
 
     std::expected<void, String> EditorLayoutWidget::SaveCurrentLayoutAs(StringView name) {
         StringView layout;
         if (IsPagedLayout(GetActiveEditorLayout())) {
             // The tree on screen is the merge of the windows of a paged layout, which is nobody's layout
-            layout = _workspaces->GetStoredLayout();
+            layout = _dock->GetDesktopLayout();
             if (layout.empty()) {
                 return std::unexpected(String(kNoPhoneLayoutToSave));
             }

@@ -10,6 +10,8 @@
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/PanelShell/PanelDock.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiTheme.h>
@@ -33,9 +35,10 @@ namespace BECore {
                                                        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus;
         constexpr ImVec2 kDialogsHostSize{1.0f, 1.0f};
 
-        /// The flags of the window of an asset that is no `Dialogs` host and no `Bar`; null (nothing read yet) is a docked one
-        ImGuiWindowFlags PanelWindowFlags(const PanelAsset* asset) {
-            return asset != nullptr && asset->window == PanelWindowKind::Floating ? ImGuiWindowFlags_NoDocking : ImGuiWindowFlags_None;
+        /// The flags of the window of an asset that is no `Dialogs` host and no `Bar`; null (nothing read yet) is a docked one. A panel of the catalogue
+        /// (@p listed) stands where the person or a workspace puts it, so its asset's kind keeps it out of no dock node
+        ImGuiWindowFlags PanelWindowFlags(const PanelAsset* asset, bool listed) {
+            return !listed && asset != nullptr && asset->window == PanelWindowKind::Floating ? ImGuiWindowFlags_NoDocking : ImGuiWindowFlags_None;
         }
 
         /// A broken first load has no kind and is drawn like a floating window, so its banner shows in the Phone layout whatever the current page is
@@ -374,7 +377,7 @@ namespace BECore {
             ImGui::SetNextWindowViewport(mainViewport->ID);
             ImGui::SetNextWindowSize(kDialogsHostSize);
         } else {
-            flags = PanelWindowFlags(asset);
+            flags = PanelWindowFlags(asset, static_cast<bool>(_catalogHandle));
             _fade.Advance(true, ImGui::GetIO().DeltaTime, kPanelFadeSeconds);
         }
         _result.Clear();
@@ -385,6 +388,9 @@ namespace BECore {
         } else {
             if (!dialogs && asset != nullptr && (asset->width > 0.0f || asset->height > 0.0f)) {
                 SetNextDesktopWindowSize(ImVec2(asset->width, asset->height));
+            }
+            if (!dialogs && asset != nullptr && (asset->window == PanelWindowKind::Floating || asset->place == PanelPlace::Window) && !IsPagedLayout(GetActiveEditorLayout())) {
+                SetNextPanelWindowPos(_windowTitle.c_str(), ImVec2(asset->width, asset->height));
             }
             // A dialog is not faded: its host draws nothing, and the alpha would reach its modals
             const ScopedAlpha alpha(dialogs ? 1.0f : _fade.Alpha());
@@ -421,7 +427,7 @@ namespace BECore {
             return;
         }
         const PanelAsset* const asset = _holder.Current().Get();
-        ImGuiWindowFlags flags = PanelWindowFlags(asset) | ImGuiWindowFlags_NoInputs;
+        ImGuiWindowFlags flags = PanelWindowFlags(asset, static_cast<bool>(_catalogHandle)) | ImGuiWindowFlags_NoInputs;
         // In the Phone layout a window that is not the page is not faded either
         if (!BeginPhonePage(_pageId, PhoneRoleOf(asset), flags)) {
             return;

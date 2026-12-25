@@ -5,7 +5,7 @@
 #include <Widgets/EditorLayout/EditorPlayModel.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
-#include <Widgets/EditorLayout/Workspaces.h>
+#include <Widgets/EditorLayout/WorkspaceCatalog.h>
 #include <cstdint>
 #include <expected>
 
@@ -34,8 +34,8 @@ namespace BECore {
         /// model only reads it
         [[nodiscard]] virtual const EditorPlayModel* GetPlayModel() const = 0;
 
-        /// The workspace the editor is in, also while it is still on its way to the screen; nothing when the host has none. The host changes it by the commands
-        /// `workspace.*`, so a model only reads it
+        /// The last workspace applied, with no name at a start layout; nothing when the host has none. The host changes it by the commands `workspace.*`, so a
+        /// model only reads it
         [[nodiscard]] virtual Optional<WorkspaceId> GetActiveWorkspace() const = 0;
 
         /// The workspaces the app declares, in their order; empty when there are none
@@ -43,7 +43,7 @@ namespace BECore {
             return {};
         }
 
-        /// How a document's panel that a declared workspace names opens now: the flag the user left in the active workspace, else that of its ready layout, and always
+        /// How a document's panel that a declared workspace names opens now: the flag the user left it with, else that of the last workspace applied, and always
         /// open in a paged layout. Nothing for a panel no workspace places: it opens with its document and no workspace keeps it
         [[nodiscard]] virtual Optional<bool> FindPlacedPanelOpen(PoolString /*panel*/) const {
             return std::nullopt;

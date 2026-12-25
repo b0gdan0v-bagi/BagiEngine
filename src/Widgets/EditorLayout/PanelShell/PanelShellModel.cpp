@@ -180,12 +180,13 @@ namespace BECore {
         });
         content.SetWith(kPanelsKey, [&](JsonWriter& writer) { panels.Write(writer); });
 
+        // A write that fails is not tried again until something else moves: the caller saves whenever IsChanged(), which would be every frame
+        _changed = false;
         const std::expected<void, String> written = WriteEditorJsonFile(_directory / kPanelsFileName, content, _unreadable, &_copyDue);
         if (!written) {
             LOG_ERROR("Editor settings: {}", written.error());
             return false;
         }
-        _changed = false;
         return true;
     }
 
@@ -209,6 +210,12 @@ namespace BECore {
             }
         }
         RebuildRail();
+    }
+
+    void PanelShellModel::FollowStored() {
+        for (Record& record : _records) {
+            record.follows = false;
+        }
     }
 
     const PanelOrders& PanelShellModel::Note(Span<const PanelSighting> sightings) {

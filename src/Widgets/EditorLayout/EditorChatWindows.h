@@ -30,9 +30,9 @@ namespace BECore {
     };
 
     /**
-     * @brief The chat windows that are alive, by the ImGui id each is docked by, for the Chat workspace's layout
+     * @brief The chat windows that are alive, by the ImGui id each is docked by, for the chat column of PanelDock
      *
-     * A chat window is made and closed at run time and has no open flag a workspace could store, so it is no entry of EditorPanelRegistry. The id is the part
+     * A chat window is made and closed at run time and has no open flag to store, so it is no entry of EditorPanelRegistry. The id is the part
      * that never changes, `###chat<id>` with no title: ImGui hashes only what follows `###`, so `Title###chat<id>` is the same window. Main thread only, so it
      * takes no lock.
      */

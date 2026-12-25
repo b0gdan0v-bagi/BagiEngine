@@ -135,7 +135,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewLayoutPhone, "view.layoutPhone", CATEGORY = View);
         /// Shows the panel the argument names (its id) as the page of the Phone layout, opening it when it is closed; nothing for a Hidden or unknown id. PhoneBarModel owns it
         BE_EDITOR_COMMAND(kPhoneOpen, "phone.open", CATEGORY = View);
-        /// Each shows one workspace (Workspaces.h)
+        /// Each applies one workspace (WorkspaceCatalog.h)
         BE_EDITOR_COMMAND(kWorkspaceScene, "workspace.scene", CATEGORY = View);
         BE_EDITOR_COMMAND(kWorkspaceUI, "workspace.ui", CATEGORY = View);
         BE_EDITOR_COMMAND(kWorkspaceAnimation, "workspace.animation", CATEGORY = View);
