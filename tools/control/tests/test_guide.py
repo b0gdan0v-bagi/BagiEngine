@@ -20,6 +20,10 @@ TOOL_DIR = Path(__file__).resolve().parents[1]
 PROFILES = (LOCAL, APP, EDITOR, NATIVE)
 # A call written in a text; a method of an object (`ui.SetVar`, `self:on`) is not one
 CALL = re.compile(r"(?<![\w.:])([a-z][a-z0-9_]*)\(")
+# A snake_case name in backticks or called; Luau's own names have no underscore or follow an object
+TOOL_NAME = re.compile(r"(?:`|(?<![\w.:]))([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?=`|\()")
+# A tool the text says not every server has
+QUALIFIED = re.compile(r"the tool `\w+` where there is one")
 # The topics that write Luau calls with no object, which are no tools: the hooks of a script, a handler, a builtin
 LUAU_TOPICS = ("scripts",)
 LUAU_NAMES = {"start", "update", "stop", "save", "restore", "handler", "print", "warn", "assert", "tonumber"}
@@ -80,6 +84,22 @@ def test_every_call_a_topic_writes_is_a_tool_of_every_server_that_serves_it():
         for topic, text in texts(profile).items():
             calls = set(CALL.findall(text)) - (LUAU_NAMES if topic in LUAU_TOPICS else set())
             assert calls <= tools, f"{topic} on the {server} server: {sorted(calls - tools)}"
+
+
+def test_every_tool_the_scripts_topic_names_is_a_tool_of_every_server_that_serves_it():
+    pytest.importorskip("mcp")
+    import bagi_mcp_profiles
+    import bagi_mcp
+
+    servers = {
+        "local": (LOCAL, {tool.name for tool in bagi_mcp.server._tool_manager.list_tools()}),
+        "app": (bagi_mcp_profiles.APP.guide, set(bagi_mcp_profiles.APP.tools)),
+    }
+    not_tools = set(script_status_names()) | HINTS.keys()
+    for server, (profile, tools) in servers.items():
+        named = set(TOOL_NAME.findall(QUALIFIED.sub("", bagi_guide.read("scripts", profile)))) - not_tools
+        assert "script_write" in named, "the names were not found: the test needs an update"
+        assert named <= tools, f"scripts on the {server} server: {sorted(named - tools)}"
 
 
 def test_no_topic_and_no_instruction_sends_the_model_to_a_file_of_the_repository():

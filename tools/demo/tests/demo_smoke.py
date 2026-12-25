@@ -146,9 +146,11 @@ def check_physics_3d_scene(client: BagiControlClient, headless: bool) -> None:
     client.call("perform_action", {"type": "switch_scene", "scene": DEMO_SCENE})
     client.call("step", {"frames": 2})
     check_shown(client, DEMO_SCENE, DEMO_BUTTON)
-    lines = [line["message"] for line in client.call("log_since", {"mark": mark})["lines"]]
+    log = client.call("log_since", {"mark": mark})
+    lines = [line["message"] for line in log["lines"]]
     unexpected = [line for line in lines if "Scene 'DemoPhysics3D': cannot draw in 3D" not in line]
     check(not unexpected, f"the 3D physics scene logged: {unexpected}")
+    check(not log["dropped"], f"the log dropped lines of the 3D physics scene: {log['dropped']}")
     count = len(lines) - len(unexpected)
     check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
 
@@ -168,9 +170,11 @@ def check_meadow_scene(client: BagiControlClient, headless: bool) -> None:
     client.call("perform_action", {"type": "switch_scene", "scene": DEMO_SCENE})
     client.call("step", {"frames": 2})
     check_shown(client, DEMO_SCENE, DEMO_BUTTON)
-    lines = [line["message"] for line in client.call("log_since", {"mark": mark})["lines"]]
+    log = client.call("log_since", {"mark": mark})
+    lines = [line["message"] for line in log["lines"]]
     unexpected = [line for line in lines if f"Scene '{MEADOW_SCENE}': cannot draw in 3D" not in line]
     check(not unexpected, f"the meadow scene logged: {unexpected}")
+    check(not log["dropped"], f"the log dropped lines of the meadow scene: {log['dropped']}")
     count = len(lines) - len(unexpected)
     check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
 
@@ -195,9 +199,11 @@ def check_showcase_scene(client: BagiControlClient, headless: bool) -> None:
         client.call("step", {"frames": 30})
         check_shown(client, SHOWCASE_SCENE, SHOWCASE_ELEMENT)
 
-    lines = [line["message"] for line in client.call("log_since", {"mark": 0})["lines"]]
+    log = client.call("log_since", {"mark": 0})
+    lines = [line["message"] for line in log["lines"]]
     unexpected = [line for line in lines if f"Scene '{SHOWCASE_SCENE}': cannot draw in 3D" not in line]
     check(not unexpected, f"the showcase scene logged: {unexpected}")
+    check(not log["dropped"], f"the log dropped lines of the showcase scene: {log['dropped']}")
     count = len(lines) - len(unexpected)
     check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
 
@@ -239,9 +245,11 @@ def check_stress_scenes(client: BagiControlClient, headless: bool) -> None:
         client.call("step", {"frames": 2})
         check_shown(client, DEMO_SCENE, DEMO_BUTTON)
 
-    lines = [line["message"] for line in client.call("log_since", {"mark": mark})["lines"]]
+    log = client.call("log_since", {"mark": mark})
+    lines = [line["message"] for line in log["lines"]]
     unexpected = [line for line in lines if not any(expected in line for expected in NO_3D_ERRORS)]
     check(not unexpected, f"the stress scenes logged: {unexpected}")
+    check(not log["dropped"], f"the log dropped lines of the stress scenes: {log['dropped']}")
     for expected in NO_3D_ERRORS:
         count = sum(expected in line for line in lines)
         check(count <= 1 and (count == 1 or not headless), f"expected the by-design line '{expected}' {'once' if headless else 'at most once'}, the log has it {count} times: {lines}")
