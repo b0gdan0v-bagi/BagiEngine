@@ -96,6 +96,7 @@ namespace BECore::Stress {
         bool fxaa = false;
         bool lut = false;
         bool vignette = false;
+        bool dof = false;                   // depth of field
         PostView view = PostView::Picture;  // `depth` or `normals`: it replaces the picture and its steps, so `all` asks for neither
 
         bool operator==(const StressPost&) const = default;
@@ -144,7 +145,7 @@ namespace BECore::Stress {
      * | --stress-no-shadow | bare flag |
      * | --stress-no-culling | bare flag |
      * | --stress-lod | bare flag |
-     * | --stress-post= | a comma list of tonemap, bloom, fxaa, lut, vignette, or all, and one of depth, normals, in any order (any case); each implies tonemap |
+     * | --stress-post= | a comma list of tonemap, bloom, fxaa, lut, vignette, dof, or all, and one of depth, normals, in any order (any case); each implies tonemap |
      * | --stress-atlases= | kMinAtlases..kMaxAtlases |
      * | --stress-language= | en, ru |
      * | --stress-sprite-size= | 1..kMaxSpriteSize |
@@ -168,7 +169,7 @@ namespace BECore::Stress {
     StringView ToFlagValue(StressPhysicsMode mode);
     StringView ToFlagValue(StressPhysicsShape shape);
     StringView ToFlagValue(StressPhysicsFloor floor);
-    /// The steps in the order `tonemap,bloom,fxaa,lut,vignette` and then the view, joined by commas, as the flag takes them; `none` for no step
+    /// The steps in the order `tonemap,bloom,fxaa,lut,vignette,dof` and then the view, joined by commas, as the flag takes them; `none` for no step
     String ToFlagValue(const StressPost& post);
 
     /// A scene whose objects are bodies of a physics world: a run of it measures only once the pile has reached the state to measure (StressContext::IsReadyToMeasure)

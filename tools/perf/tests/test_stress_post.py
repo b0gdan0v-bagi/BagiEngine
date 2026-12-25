@@ -13,7 +13,7 @@ import stress_frames  # noqa: E402
 import stress_post  # noqa: E402
 
 BASE_FRAME_MS = 2.0
-STEP_COST_MS = {"tonemap": 0.5, "bloom": 1.0, "fxaa": 0.25, "lut": 0.25, "vignette": 0.0, "all": 2.0, "depth": 0.1, "normals": 0.4}
+STEP_COST_MS = {"tonemap": 0.5, "bloom": 1.0, "fxaa": 0.25, "lut": 0.25, "vignette": 0.0, "dof": 1.5, "all": 2.0, "depth": 0.1, "normals": 0.4}
 
 
 def line_of(flags: list[str], round_bias: float = 0.0, gpu: float = 1.0) -> dict:
@@ -61,6 +61,7 @@ def test_the_deltas_are_against_the_row_without_the_flag(monkeypatch, capsys, tm
     assert rows["none"] == ["2.00", "1.90", "1.00", "+0.00", "+0.00", "+0.00"]
     assert rows["tonemap+bloom"][0] == "3.50" and rows["tonemap+bloom"][3] == "+1.50"
     assert rows["all"][3] == "+2.00"
+    assert rows["tonemap+dof"][3] == "+2.00"
     assert rows["tonemap+depth"][3] == "+0.60" and rows["tonemap+normals"][3] == "+0.90"
     assert "Output 1920 x 1080, count 200" in out and "Machine: `" in out
 

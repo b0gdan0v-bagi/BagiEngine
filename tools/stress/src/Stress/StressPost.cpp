@@ -10,6 +10,10 @@ namespace BECore::Stress {
         constexpr uint32_t kBloomLevels = 5;
         constexpr float kVignetteStrength = 0.4f;
         constexpr float kVignetteRadius = 0.5f;
+        // A lens focused across the middle of the field of the cubes and the crowd, wide: all but a thin band of the field is blurred on either side of it
+        constexpr float kDofAperture = 1.0f;
+        constexpr float kDofFocusDistance = 14.0f;
+        constexpr float kDofMaxBlur = 0.02f;
         constexpr float kGradeCurve = 0.4f;  // how much of the smoothstep replaces the identity
         constexpr float kMaxByte = 255.0f;
         constexpr uint32_t kBytesPerPixel = 4;
@@ -37,6 +41,9 @@ namespace BECore::Stress {
         settings.ldr.fxaa = post.fxaa;
         if (post.vignette) {
             settings.ldr.vignette = VignetteSettings{kVignetteStrength, kVignetteRadius};
+        }
+        if (post.dof) {
+            settings.depthOfField = DepthOfFieldSettings{kDofAperture, kDofFocusDistance, kDofMaxBlur};
         }
         settings.view = post.view;
         return settings;

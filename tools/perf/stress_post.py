@@ -37,6 +37,7 @@ ROWS = (
     ("tonemap+lut", "tonemap,lut"),
     ("tonemap+vignette", "tonemap,vignette"),
     ("tonemap+lut+vignette", "tonemap,lut,vignette"),
+    ("tonemap+dof", "tonemap,dof"),
     ("all", "all"),
 )
 DEFAULT_COUNT = 200

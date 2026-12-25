@@ -244,7 +244,8 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(Parse({"--stress-post=fxaa"})->post, (StressPost{.tonemap = true, .fxaa = true}));
         EXPECT_EQ(Parse({"--stress-post=lut"})->post, (StressPost{.tonemap = true, .lut = true}));
         EXPECT_EQ(Parse({"--stress-post=vignette"})->post, (StressPost{.tonemap = true, .vignette = true}));
-        EXPECT_EQ(Parse({"--stress-post=all"})->post, (StressPost{true, true, true, true, true}));
+        EXPECT_EQ(Parse({"--stress-post=dof"})->post, (StressPost{.tonemap = true, .dof = true}));
+        EXPECT_EQ(Parse({"--stress-post=all"})->post, (StressPost{true, true, true, true, true, true}));
     }
 
     TEST(StressSettingsTest, AViewIsReadBesideTheStepsAndImpliesTheTonemap) {
@@ -264,14 +265,14 @@ namespace BECore::Stress::Tests {
         const StressPost expected{.tonemap = true, .bloom = true, .lut = true};
         EXPECT_EQ(Parse({"--stress-post=lut,bloom"})->post, expected);
         EXPECT_EQ(Parse({"--stress-post=BLOOM,Tonemap,lut,bloom"})->post, expected);
-        EXPECT_EQ(Parse({"--stress-post=vignette,all"})->post, (StressPost{true, true, true, true, true}));
+        EXPECT_EQ(Parse({"--stress-post=vignette,all"})->post, (StressPost{true, true, true, true, true, true}));
     }
 
     TEST(StressSettingsTest, ThePostListComesBackInTheCanonicalOrder) {
         EXPECT_EQ(ToFlagValue(StressPost{}), "none");
         EXPECT_EQ(ToFlagValue(Parse({"--stress-post=vignette,bloom"})->post), "tonemap,bloom,vignette");
-        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=all"})->post), "tonemap,bloom,fxaa,lut,vignette");
-        EXPECT_EQ(Parse({"--stress-post=tonemap,bloom,fxaa,lut,vignette"})->post, Parse({"--stress-post=all"})->post);
+        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=all"})->post), "tonemap,bloom,fxaa,lut,vignette,dof");
+        EXPECT_EQ(Parse({"--stress-post=tonemap,bloom,fxaa,lut,vignette,dof"})->post, Parse({"--stress-post=all"})->post);
     }
 
     TEST(StressSettingsTest, ABadPostListNamesItsFlag) {

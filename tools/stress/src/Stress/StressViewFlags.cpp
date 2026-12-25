@@ -47,6 +47,9 @@ namespace BECore::Stress {
                     camera->_lutStrength = settings.ldr.grade.strength;
                     camera->_vignetteStrength = settings.ldr.vignette.strength;
                     camera->_vignetteRadius = settings.ldr.vignette.radius;
+                    camera->_dofAperture = settings.depthOfField.aperture;
+                    camera->_dofFocusDistance = settings.depthOfField.focusDistance;
+                    camera->_dofMaxBlur = settings.depthOfField.maxBlur;
                 }
             }
         }
