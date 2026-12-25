@@ -12,19 +12,21 @@ namespace BECore {
 
     class AssetBrowserPanelModel;
     struct AssetFile;
+    struct AssetFolder;
 
     /**
-     * @brief The drawer of `AssetBrowserPanel.xml` that the format cannot say: the tree of files, or the grid of the pictures
+     * @brief The drawers of `AssetBrowserPanel.xml` that the format cannot say: the chips of the kinds, and the path line over the tree of files or
+     * the grid of the pictures
      *
-     * Owned by `AssetBrowserPanelModel`, which registers it as the slot `assetTree` in its `Initialize` and takes it back when it dies. **A slot notes,
-     * the model applies**: a clicked folder or file is handed to the model (`Note...`) and applied in its `EndUpdate`, because applying it inside the
-     * walk would change the rows that are being drawn. The thumbnails live here: only a row or a tile in view loads its texture.
+     * Owned by `AssetBrowserPanelModel`, which registers them as the slots `assetKinds` and `assetTree` in its `Initialize` and takes them back when
+     * it dies. **A slot notes, the model applies**: a click is handed to the model (`Note...`) and applied in its `EndUpdate`, because applying it
+     * inside the walk would change the rows that are being drawn. The thumbnails live here: only a row or a tile in view loads its texture.
      */
     class AssetBrowserSlots {
     public:
         explicit AssetBrowserSlots(AssetBrowserPanelModel& model) : _model(model) {}
 
-        /// Registers the slot in the global `PanelSlots`; the handle ends with this object
+        /// Registers the slots in the global `PanelSlots`; the handles end with this object
         void Register();
 
         /// Lets go of every thumbnail (the panel closed); a later draw loads what it shows again
@@ -40,7 +42,17 @@ namespace BECore {
             float offset = 0.0f;  ///< of its top below the top of the view
         };
 
+        static constexpr size_t kChipLabelSize = 48;
+
+        void DrawKinds();
+        /// The labels of the chips, with the counts of the catalog
+        void MakeChipLabels();
         void Draw();
+        /// The line over the list: where the topmost row is, or how much a search found, and the buttons of the list
+        void DrawPathLine(float rowHeight, bool grid);
+        /// The folders of the topmost row, the deepest ones that fit @p width
+        void DrawPath(float rowHeight, float width);
+        void DrawPathPart(const AssetFolder& folder, const char* label, float width);
         /// Sets the scroll of the list begun next: to what the model asked to reveal, else to what keeps the anchor where it was
         void PlaceTree(float rowHeight);
         /// A second press of a double click opens the file the first one chose: the rows may have moved under the pointer in between
@@ -63,6 +75,11 @@ namespace BECore {
         PoolString _pressedFile;
         bool _openedByPress = false;  ///< the press in progress has opened a file, so it chooses no row
 
+        Array<Array<char, kChipLabelSize>, EnumUtils<AssetTypeFilter>::Count()> _chipLabels{};
+        uint32_t _chipRevision = 0;  ///< the catalog the labels of the chips count
+        Vector<uint32_t> _pathFolders;
+
+        PanelSlotHandle _kindsSlot;
         PanelSlotHandle _slot;
     };
 

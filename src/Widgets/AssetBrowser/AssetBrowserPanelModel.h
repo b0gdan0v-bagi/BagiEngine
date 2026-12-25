@@ -82,7 +82,7 @@ namespace BECore {
     /**
      * @brief What the Asset Browser's asset binds to
      *
-     * `search` and `typeFilter` are written by the controls of the panel and read by the model in its next `Update`; the rest is written by the model.
+     * `search` is written by the field of the panel and read by the model in its next `Update`; the rest is written by the model.
      * A condition of an asset is one bool (the format has no AND), so every state the panel shows is a field of its own.
      */
     struct AssetBrowserView {
@@ -120,6 +120,9 @@ namespace BECore {
      *
      * `assetBrowser.delete` and `assetBrowser.rename` open the dialog about the selected asset, `assetBrowser.confirm` does it after checking
      * everything again, `assetBrowser.cancel` closes it (`AssetBrowser/CLAUDE.md`, "Delete and rename in the panel").
+     *
+     * `assetBrowser.reveal`, `filter`, `collapseAll` and `toggleGrid` are what the tree's own controls do. A path or a kind that is not one changes
+     * nothing and the panel says so.
      *
      * `assetBrowser.make` opens the popup of a new picture or sound; `confirm` makes it and reveals the file, a refusal stays in the popup.
      */
@@ -162,7 +165,7 @@ namespace BECore {
          */
         bool Reveal(StringView path);
 
-        /// A click of this frame on a folder of the tree, applied in `EndUpdate`: it opens or closes, and does nothing during a search
+        /// A click of this frame on a folder of the tree, applied in `EndUpdate`: it opens or closes; during a search it reveals the folder instead
         void NoteFolderClick(PoolString folder) {
             _clickedFolder = folder;
         }
@@ -175,6 +178,26 @@ namespace BECore {
         /// A double click of this frame on a file: `EndUpdate` asks for the window of the asset (`AssetOpenRequestEvent`)
         void NoteAssetOpen(PoolString path) {
             _openedAsset = path;
+        }
+
+        /// A click of this frame on a chip, applied in `EndUpdate`
+        void NoteFilterClick(AssetTypeFilter filter) {
+            _clickedFilter = filter;
+        }
+
+        /// A click of this frame on a folder of the path line, applied in `EndUpdate`: the tree scrolls to it, the search and the filter stay
+        void NotePathClick(PoolString folder) {
+            _clickedPathFolder = folder;
+        }
+
+        /// A click of this frame on Collapse all, applied in `EndUpdate`
+        void NoteCollapseAll() {
+            _collapseClicked = true;
+        }
+
+        /// A click of this frame on the tree / grid button, applied in `EndUpdate`
+        void NoteGridToggle() {
+            _gridClicked = true;
         }
 
         /// Whether the pointer is over the panel, told every frame it is drawn: coming back to it, the user may have saved or edited elsewhere
@@ -200,6 +223,11 @@ namespace BECore {
         /// The path `Reveal` asks the slot to scroll to, handed out once
         [[nodiscard]] Optional<PoolString> TakeRevealRequest() {
             return std::exchange(_revealRequest, {});
+        }
+
+        /// True once after the tree was collapsed: the slot shows its top then
+        [[nodiscard]] bool TakeScrollTopRequest() {
+            return std::exchange(_scrollTopRequest, false);
         }
 
         /// Moves each time the catalog is made again: a holder of something read from the files (a failed thumbnail) tries again then
@@ -230,6 +258,17 @@ namespace BECore {
         /// The fields of the picked kind's sort
         void ShowMakeKind();
         void ConfirmMake();
+        /// Applies the clicks on the chips, the path line, its buttons and the folders
+        void ApplyTreeClicks();
+        /// Opens the folders down to @p folder and asks the slot to scroll to it
+        void ShowFolder(PoolString folder);
+        /// Closes every folder and clears the search, so that what is left is what is shown
+        void CollapseAll();
+        /// Nothing while the filter is not `Texture`: the button is not there then
+        void ToggleGrid();
+        void RunReveal(StringView path);
+        void RunFilter(StringView name);
+        void ClearMessage();
         void RebuildCatalog();
         void RebuildTree();
         void SetSelection(const AssetFile* file);
@@ -265,6 +304,11 @@ namespace BECore {
         Optional<PoolString> _clickedAsset;
         Optional<PoolString> _openedAsset;
         Optional<PoolString> _revealRequest;
+        Optional<PoolString> _clickedPathFolder;
+        Optional<AssetTypeFilter> _clickedFilter;
+        bool _collapseClicked = false;
+        bool _gridClicked = false;
+        bool _scrollTopRequest = false;
         const EditorDocuments* _documents = nullptr;
         /// The selected path `AssetSelectedEvent` last told
         String _announcedSelection;

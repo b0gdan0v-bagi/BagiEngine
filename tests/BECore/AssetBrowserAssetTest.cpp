@@ -373,16 +373,52 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Open());
         ASSERT_EQ(Find("##browser_probe_pawn.png"), nullptr);
 
-        // No control of the asset switches the grid on yet, so the fields are written as one would
-        AssetBrowserView& view = const_cast<AssetBrowserView&>(View());
-        view.typeFilter = AssetTypeFilter::Texture;
-        view.grid = true;
+        ASSERT_NO_FATAL_FAILURE(Click("##Texture"));
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("##toggleGrid"));
         Settle();
 
         EXPECT_NE(Find("##browser_probe_pawn.png"), nullptr);
         EXPECT_NE(Find("##browser_probe_board.png"), nullptr);
         EXPECT_EQ(Find("##pieces"), nullptr);
         EXPECT_TRUE(IsDrawn(*pawn));
+    }
+
+    TEST_F(AssetBrowserAssetTest, AChipNarrowsTheTreeAndCollapseAllClosesEveryFolder) {
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        EXPECT_NE(Find("Sounds 2##Sound"), nullptr);
+        EXPECT_EQ(Find("##Font"), nullptr) << "a kind outside the first five has a chip only with a file";
+        EXPECT_EQ(Find("##toggleGrid"), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(Click("##Sound"));
+        Settle();
+        EXPECT_EQ(Find("##browser_probe_board.png"), nullptr);
+        ASSERT_NE(Find("##browser_probe_click.wav"), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(Click("##collapseAll"));
+        Settle();
+        EXPECT_EQ(Find("##pieces"), nullptr);
+        EXPECT_EQ(Find("##browser_probe_click.wav"), nullptr);
+        EXPECT_NE(Find("##assets"), nullptr);
+    }
+
+    TEST_F(AssetBrowserAssetTest, AClickOnAPartOfThePathScrollsToThatFolder) {
+        for (int i = 0; i < kManyFiles; ++i) {
+            WriteFile(_dir / "content/assets/many/browser_probe_{:04}.wav"_format(i), "x");
+        }
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        ASSERT_TRUE(AssetBrowserTestModel::instance->Reveal("assets/many/browser_probe_0150.wav"));
+        Settle();
+        ASSERT_EQ(Find("##many"), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(Click("many##path"));
+        Settle();
+
+        ASSERT_NE(Find("##many"), nullptr);
+        EXPECT_NE(Find("##browser_probe_0000.wav"), nullptr);
+        EXPECT_EQ(Find("##browser_probe_0150.wav"), nullptr);
     }
 
     TEST_F(AssetBrowserAssetTest, ADragOfARowCarriesItsFile) {

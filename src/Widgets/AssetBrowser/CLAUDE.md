@@ -2,7 +2,7 @@
 
 The editor's view of the content files. Editor only: the folder is in the `BE_WITH_EDITOR` regex of `src/CMakeLists.txt` (`.claude/rules/widgets-module.md`).
 
-The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###AssetBrowser`, hidden at start, opened by the UI and Animation workspaces, `view.assetBrowser`; the format: `src/Widgets/PanelAssets/CLAUDE.md`), over `AssetBrowserPanelModel` and the slot of `AssetBrowserSlots`: the search, the toolbar, the line of the selected file and the empty state are the asset's, the list under them (`assetTree`) is C++. The tree's rules, as a list and on screen: `Tree/CLAUDE.md`.
+The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###AssetBrowser`, hidden at start, opened by the UI and Animation workspaces, `view.assetBrowser`; the format: `src/Widgets/PanelAssets/CLAUDE.md`), over `AssetBrowserPanelModel` and the slots of `AssetBrowserSlots`: the chips (`assetKinds`) and the list with its path line (`assetTree`) are C++, the rest is the asset's. The tree's rules and commands: `Tree/CLAUDE.md`.
 
 ## Catalog
 
@@ -31,7 +31,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 `AssetBrowserSlots` (ImGui, a member of the model; `AssetBrowserAssetTest` draws the shipped asset over a content root of its own).
 
-- **A slot notes, the model applies.** A click on a row or a tile goes to `NoteFolderClick` / `NoteAssetClick` and is applied in `EndUpdate`, so the rows never change while they are walked. A row is chosen by `IsTreeRowChosen` (a finger's on release) or by the keyboard; a folder's click opens or closes it, and does nothing during a search.
+- **A slot notes, the model applies.** A click on a row or a tile goes to `NoteFolderClick` / `NoteAssetClick` and is applied in `EndUpdate`, so the rows never change while they are walked. A row is chosen by `IsTreeRowChosen` (a finger's on release) or by the keyboard; a folder's click opens or closes it.
 - **A double click on a file** selects it and asks for its window: `NoteAssetOpen`, sent in `EndUpdate` as `AssetOpenRequestEvent` (`AssetEvents.h`), which the asset inspectors answer (`src/Widgets/AssetInspector/CLAUDE.md`).
 - **The selection is told:** `EndUpdate` sends `AssetSelectedEvent` (`AssetEvents.h`, the asset's virtual path, empty for none) when the selected path differs from the one last told, so a click, a rename that moves the selection and a delete that clears it are one event each and a steady frame sends none. The Todo tab reads it (`src/Widgets/Todo/CLAUDE.md`, "The context").
 - **The grid** (`grid` of the view, only while the filter is `Texture`) shows the pictures of every folder that pass the search, as tiles.

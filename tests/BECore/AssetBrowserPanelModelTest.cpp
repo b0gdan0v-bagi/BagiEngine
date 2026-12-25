@@ -5,6 +5,7 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/AllocCheck.h>
+#include <Common/FreshText.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -90,8 +91,8 @@ namespace BECore::Tests {
             _model.EndUpdate();
         }
 
-        bool Command(PoolString command) {
-            return _model.RunCommand(command.ToStringView(), {});
+        bool Command(PoolString command, StringView argument = {}) {
+            return _model.RunCommand(command.ToStringView(), argument);
         }
 
         [[nodiscard]] Vector<String> Users() const {
@@ -134,9 +135,6 @@ namespace BECore::Tests {
         View().search = "rook";
         _model.Update();
         EXPECT_EQ(Listed(), Vector<String>{"assets/pieces/rook.png"});
-        ClickFolder("assets/pieces"_intern);
-        EXPECT_EQ(Listed(), Vector<String>{"assets/pieces/rook.png"}) << "a search has nothing to close";
-
         View().typeFilter = AssetTypeFilter::Sound;
         _model.Update();
         EXPECT_TRUE(Listed().empty());
@@ -186,6 +184,78 @@ namespace BECore::Tests {
         EXPECT_EQ(View().selectedPath, "assets/pieces/tower.png");
         EXPECT_EQ(Listed().front(), "assets/pieces/tower.png");
         EXPECT_EQ(_model.TakeRevealRequest(), Optional<PoolString>("assets/pieces/tower.png"_intern));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, AClickOnAFolderDuringASearchLeavesTheSearchForTheFolder) {
+        Open();
+        View().search = "rook";
+        _model.Update();
+
+        ClickFolder("assets/pieces"_intern);
+
+        EXPECT_TRUE(View().search.empty());
+        EXPECT_EQ(Listed(), (Vector<String>{"assets/pieces/rook.png", "assets/board.png", "assets/click.wav", "config/GameConfig.xml"}));
+        EXPECT_EQ(_model.TakeRevealRequest(), Optional<PoolString>("assets/pieces"_intern));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, TheRevealCommandShowsAListedPathAndSaysSoForAnyOther) {
+        Open();
+        const String unknown = FreshText("assets/pieces/pawn");
+
+        EXPECT_TRUE(Command(EditorCommandIds::kAssetBrowserReveal, unknown));
+        EXPECT_TRUE(View().hasMessage);
+        EXPECT_FALSE(_model.TakeRevealRequest().has_value());
+        EXPECT_EQ(Listed().size(), 3u);
+        EXPECT_FALSE(PoolString::Find(StringView(unknown)).has_value()) << "a text from a client is interned only once it matched";
+
+        Command(EditorCommandIds::kAssetBrowserReveal, "assets/pieces");
+        EXPECT_FALSE(View().hasMessage);
+        EXPECT_FALSE(View().hasSelection);
+        EXPECT_EQ(Listed().front(), "assets/pieces/rook.png");
+
+        Command(EditorCommandIds::kAssetBrowserReveal, "assets/pieces/rook.png");
+        EXPECT_EQ(View().selectedPath, "assets/pieces/rook.png");
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, TheFilterCommandTakesTheNameOfAKind) {
+        Open();
+
+        Command(EditorCommandIds::kAssetBrowserFilter, "Sound");
+        EXPECT_EQ(Listed(), Vector<String>{"assets/click.wav"});
+
+        Command(EditorCommandIds::kAssetBrowserFilter, "Sounds");
+        EXPECT_TRUE(View().hasMessage);
+        EXPECT_EQ(View().typeFilter, AssetTypeFilter::Sound);
+
+        Command(EditorCommandIds::kAssetBrowserFilter, "All");
+        EXPECT_FALSE(View().hasMessage);
+        EXPECT_EQ(Listed().size(), 3u);
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, CollapseAllClosesTheMountsAndDropsTheSearch) {
+        Open();
+        View().search = "rook";
+        _model.Update();
+
+        Command(EditorCommandIds::kAssetBrowserCollapseAll);
+
+        EXPECT_TRUE(View().search.empty());
+        EXPECT_TRUE(Listed().empty());
+        EXPECT_FALSE(View().showEmpty) << "the closed mounts are still rows";
+        EXPECT_TRUE(_model.TakeScrollTopRequest());
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, TheGridIsSwitchedOnlyWhileTheFilterIsTexture) {
+        Open();
+
+        Command(EditorCommandIds::kAssetBrowserToggleGrid);
+        EXPECT_FALSE(View().grid);
+
+        Command(EditorCommandIds::kAssetBrowserFilter, "Texture");
+        Command(EditorCommandIds::kAssetBrowserToggleGrid);
+        EXPECT_TRUE(View().grid);
+        Command(EditorCommandIds::kAssetBrowserToggleGrid);
+        EXPECT_FALSE(View().grid);
     }
 
     TEST_F(AssetBrowserPanelModelTest, OnlyAListedFileCanBeSelected) {

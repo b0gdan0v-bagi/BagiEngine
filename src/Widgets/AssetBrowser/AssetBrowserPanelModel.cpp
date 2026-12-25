@@ -101,14 +101,7 @@ namespace BECore {
     }
 
     void AssetBrowserPanelModel::EndUpdate() {
-        if (_clickedFolder) {
-            // A search lists every folder open, so a click there has nothing to close
-            if (!AssetTree::IsSearch(_view.search)) {
-                _tree.SetOpen(*_clickedFolder, !_tree.IsOpen(*_clickedFolder));
-                Update();
-            }
-            _clickedFolder.reset();
-        }
+        ApplyTreeClicks();
         if (_clickedAsset) {
             SelectAsset(_clickedAsset->ToStringView());
             _clickedAsset.reset();
@@ -135,11 +128,86 @@ namespace BECore {
         }
     }
 
-    bool AssetBrowserPanelModel::RunCommand(StringView id, StringView /*argument*/) {
+    void AssetBrowserPanelModel::ApplyTreeClicks() {
+        const bool clicked = _clickedFolder || _clickedFilter || _clickedPathFolder || _collapseClicked || _gridClicked;
+        if (!clicked) {
+            return;
+        }
+        if (const Optional<AssetTypeFilter> filter = std::exchange(_clickedFilter, {})) {
+            _view.typeFilter = *filter;
+        }
+        if (const Optional<PoolString> folder = std::exchange(_clickedFolder, {})) {
+            // A search lists every folder open, so a click there leaves the search for the folder
+            if (AssetTree::IsSearch(_view.search)) {
+                Reveal(folder->ToStringView());
+            } else {
+                _tree.SetOpen(*folder, !_tree.IsOpen(*folder));
+            }
+        }
+        if (const Optional<PoolString> folder = std::exchange(_clickedPathFolder, {})) {
+            ShowFolder(*folder);
+        }
+        if (std::exchange(_collapseClicked, false)) {
+            CollapseAll();
+        }
+        if (std::exchange(_gridClicked, false)) {
+            ToggleGrid();
+        }
+        Update();
+    }
+
+    void AssetBrowserPanelModel::ShowFolder(PoolString folder) {
+        if (const Optional<PoolString> listed = _tree.Reveal(_catalog, folder.ToStringView())) {
+            _revealRequest = listed;
+        }
+    }
+
+    void AssetBrowserPanelModel::CollapseAll() {
+        _view.search.clear();
+        _tree.CollapseAll();
+        _scrollTopRequest = true;
+    }
+
+    void AssetBrowserPanelModel::ToggleGrid() {
+        if (_view.typeFilter == AssetTypeFilter::Texture) {
+            _view.grid = !_view.grid;
+        }
+    }
+
+    void AssetBrowserPanelModel::RunReveal(StringView path) {
+        ClearMessage();
+        if (!path.empty() && !Reveal(path)) {
+            ShowMessage(Format("'{}' is not a listed file or folder", path));
+        }
+    }
+
+    void AssetBrowserPanelModel::RunFilter(StringView name) {
+        ClearMessage();
+        if (const Optional<AssetTypeFilter> filter = EnumUtils<AssetTypeFilter>::Cast(name)) {
+            _view.typeFilter = *filter;
+        } else if (!name.empty()) {
+            ShowMessage(Format("'{}' is no kind of file", name));
+        }
+    }
+
+    void AssetBrowserPanelModel::ClearMessage() {
+        _view.hasMessage = false;
+        _view.message.clear();
+    }
+
+    bool AssetBrowserPanelModel::RunCommand(StringView id, StringView argument) {
         // Any command, a save of another panel too, may change what the buttons depend on; the next Update looks, after every subscriber ran
         _actionsStale = true;
         if (IsCommand(id, EditorCommandIds::kAssetBrowserRescan)) {
             _catalogStale = true;
+        } else if (IsCommand(id, EditorCommandIds::kAssetBrowserReveal)) {
+            RunReveal(argument);
+        } else if (IsCommand(id, EditorCommandIds::kAssetBrowserFilter)) {
+            RunFilter(argument);
+        } else if (IsCommand(id, EditorCommandIds::kAssetBrowserCollapseAll)) {
+            CollapseAll();
+        } else if (IsCommand(id, EditorCommandIds::kAssetBrowserToggleGrid)) {
+            ToggleGrid();
         } else if (IsCommand(id, EditorCommandIds::kAssetBrowserDelete)) {
             OpenChange(false);
         } else if (IsCommand(id, EditorCommandIds::kAssetBrowserRename)) {
@@ -164,8 +232,7 @@ namespace BECore {
 
     void AssetBrowserPanelModel::SelectAsset(StringView path) {
         Update();
-        _view.hasMessage = false;
-        _view.message.clear();
+        ClearMessage();
         SetSelection(_catalog.Find(path));
         Update();
     }
@@ -296,8 +363,7 @@ namespace BECore {
         if (_view.change.deleteOpen || _view.change.renameOpen || _view.make.open || !_view.hasSelection) {
             return;
         }
-        _view.hasMessage = false;
-        _view.message.clear();
+        ClearMessage();
         const auto target = CheckChange(_view.selectedPath);
         const Optional<FileInfo> info = target ? GetFileInfo(target->file.View()) : Optional<FileInfo>();
         if (!target || !info) {
@@ -402,8 +468,7 @@ namespace BECore {
         if (make.open || _view.change.deleteOpen || _view.change.renameOpen) {
             return;
         }
-        _view.hasMessage = false;
-        _view.message.clear();
+        ClearMessage();
         make.name.clear();
         make.sprite.clear();
         make.hasProblem = false;

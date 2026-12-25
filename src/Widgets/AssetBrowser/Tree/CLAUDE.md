@@ -25,3 +25,9 @@ A row holds indices into the catalog of the last `Rebuild`: after `AssetCatalog:
 - **Ids.** A row's ImGui id is its section and path under the label `##<name>`, which tests and the control API find it by. A tile of the grid is found the same way.
 - **Rows made again must not jump under the pointer.** The clicked file or folder row, else the topmost one, keeps its place on screen; without a click a list at its very top stays there, so a section that appears above is seen. The scroll and the content height are set before the child begins, so no frame shows the rows elsewhere.
 - **A double click opens the file of its first press,** not the row under the pointer at the second: the first press may move the rows.
+- **Chips** (`assetKinds`) stand for the filter; their counts are of the whole catalog, and their labels are made only when it is listed again. The first five kinds stand even with no file, so the usual ones do not move as content changes.
+- **The path line** says where the topmost row is, a part of it scrolls the list there and keeps the search and the filter. It is one line of a fixed height, so the list never moves under a scroll: a long path loses its outer folders. During a search it says how many files were found, and a click on a folder row leaves the search for that folder.
+
+## Commands
+
+`assetBrowser.reveal` (a virtual path of a file or folder), `filter` (an `AssetTypeFilter` name), `collapseAll` (the search goes too) and `toggleGrid` (nothing unless the filter is `Texture`) do for an agent what the controls do for a person; the search is the panel's binding `browser.search`. A text that is no listed path or no kind changes nothing and the panel's message says so, and it is never interned: it came from a client (`AssetBrowserPanelModelTest`).

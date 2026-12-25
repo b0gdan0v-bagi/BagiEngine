@@ -18,6 +18,14 @@ namespace BECore {
     namespace {
 
         constexpr StringView kSlotName = "assetTree";
+        constexpr StringView kKindsSlotName = "assetKinds";
+
+        /// The chips in their order; the first `kKeptChips` stand even with no file
+        constexpr AssetTypeFilter kChipOrder[] = {AssetTypeFilter::All,        AssetTypeFilter::Config,   AssetTypeFilter::Texture, AssetTypeFilter::Sound,
+                                                  AssetTypeFilter::Model,      AssetTypeFilter::Font,     AssetTypeFilter::Scene,   AssetTypeFilter::Node,
+                                                  AssetTypeFilter::UiDocument, AssetTypeFilter::Material, AssetTypeFilter::Other};
+        static_assert(eastl::size(kChipOrder) == EnumUtils<AssetTypeFilter>::Count());
+        constexpr size_t kKeptChips = 5;
 
         constexpr const char* kTreeId = "##tree";
         constexpr const char* kGridId = "##grid";
@@ -47,6 +55,43 @@ namespace BECore {
             return "All files";
         }
 
+        const char* TitleOfChip(AssetTypeFilter filter) {
+            switch (filter) {
+                case AssetTypeFilter::All:
+                    break;
+                case AssetTypeFilter::Texture:
+                    return "Sprites";
+                case AssetTypeFilter::Font:
+                    return "Fonts";
+                case AssetTypeFilter::Sound:
+                    return "Sounds";
+                case AssetTypeFilter::Scene:
+                    return "Scenes";
+                case AssetTypeFilter::Node:
+                    return "Nodes";
+                case AssetTypeFilter::UiDocument:
+                    return "Screens";
+                case AssetTypeFilter::Config:
+                    return "Configs";
+                case AssetTypeFilter::Model:
+                    return "Models";
+                case AssetTypeFilter::Material:
+                    return "Materials";
+                case AssetTypeFilter::Other:
+                    return "Other";
+            }
+            return "All";
+        }
+
+        /// A button that is bare text until it is pointed at
+        bool TextButton(const char* label, float width, float height) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{});
+            ImGui::PushStyleColor(ImGuiCol_Text, GetImGuiPalette().textDisabled);
+            const bool clicked = BlendedButton(label, width, height);
+            ImGui::PopStyleColor(2);
+            return clicked;
+        }
+
         void WriteLabel(char (&label)[kLabelSize], StringView name) {
             snprintf(label, sizeof(label), "##%.*s", static_cast<int>(name.size()), name.data());
         }
@@ -54,8 +99,55 @@ namespace BECore {
     }  // namespace
 
     void AssetBrowserSlots::Register() {
-        // The closure keeps `this` only: it is called inside the frame and the handle ends with this object
+        // The closures keep `this` only: they are called inside the frame and the handles end with this object
+        _kindsSlot = PanelSlots::GetInstance().Register(kKindsSlotName, [this] { DrawKinds(); });
         _slot = PanelSlots::GetInstance().Register(kSlotName, [this] { Draw(); });
+    }
+
+    void AssetBrowserSlots::DrawKinds() {
+        if (_chipRevision != _model.GetCatalogRevision()) {
+            _chipRevision = _model.GetCatalogRevision();
+            MakeChipLabels();
+        }
+
+        const AssetTypeFilter chosen = _model.GetView().typeFilter;
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        bool first = true;
+        for (size_t i = 0; i < eastl::size(kChipOrder); ++i) {
+            const AssetTypeFilter filter = kChipOrder[i];
+            const bool current = filter == chosen;
+            if (i >= kKeptChips && !current && _model.GetTree().GetKindCount(filter) == 0) {
+                continue;
+            }
+            const char* label = _chipLabels[static_cast<size_t>(filter)].data();
+            const float width = ImGui::CalcTextSize(label, nullptr, true).x + style.FramePadding.x * 2.0f;
+            if (!first && ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right) {
+                ImGui::SameLine();
+            }
+            first = false;
+
+            bool clicked = false;
+            if (current) {
+                ImGui::PushStyleColor(ImGuiCol_Button, GetImGuiPalette().accentMuted);
+                const ScopedHoverSnap snap(true);
+                clicked = BlendedButton(label);
+                ImGui::PopStyleColor();
+            } else {
+                clicked = TextButton(label, 0.0f, 0.0f);
+            }
+            if (clicked) {
+                _model.NoteFilterClick(filter);
+            }
+        }
+    }
+
+    void AssetBrowserSlots::MakeChipLabels() {
+        for (const AssetTypeFilter filter : kChipOrder) {
+            const StringView name = EnumUtils<AssetTypeFilter>::ToString(filter);
+            Array<char, kChipLabelSize>& label = _chipLabels[static_cast<size_t>(filter)];
+            snprintf(label.data(), label.size(), "%s %u##%.*s", TitleOfChip(filter), _model.GetTree().GetKindCount(filter), static_cast<int>(name.size()), name.data());
+        }
     }
 
     void AssetBrowserSlots::Draw() {
@@ -69,6 +161,11 @@ namespace BECore {
         const AssetBrowserView& view = _model.GetView();
         const bool grid = view.grid && view.typeFilter == AssetTypeFilter::Texture;
         const float rowHeight = ImGui::GetFrameHeight();
+        DrawPathLine(rowHeight, grid);
+        // With nothing to list the empty state of the asset follows the line
+        if (view.showEmpty) {
+            return;
+        }
         if (!grid) {
             PlaceTree(rowHeight);
         }
@@ -84,20 +181,126 @@ namespace BECore {
         ImGui::EndChild();
     }
 
+    void AssetBrowserSlots::DrawPathLine(float rowHeight, bool grid) {
+        const AssetBrowserView& view = _model.GetView();
+        const bool pictures = view.typeFilter == AssetTypeFilter::Texture;
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float side = ImGui::GetFrameHeight();
+        const float buttons = pictures ? side * 2.0f + style.ItemSpacing.x : side;
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        const float right = start.x + ImGui::GetContentRegionAvail().x;
+
+        if (AssetTree::IsSearch(view.search)) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("Found: %u", static_cast<uint32_t>(_model.GetTree().GetMatches().size()));
+        } else if (!grid) {
+            DrawPath(rowHeight, right - start.x - buttons - style.ItemSpacing.x);
+        }
+
+        ImGui::SetCursorScreenPos(ImVec2(right - buttons, start.y));
+        if (pictures) {
+            if (IconButton(grid ? ICON_LC_LIST_TREE : ICON_LC_LAYOUT_GRID, grid ? "Show as a tree" : "Show as a grid", "toggleGrid")) {
+                _model.NoteGridToggle();
+            }
+            ImGui::SameLine();
+        }
+        if (IconButton(ICON_LC_CHEVRONS_DOWN_UP, "Collapse all folders", "collapseAll")) {
+            _model.NoteCollapseAll();
+        }
+    }
+
+    void AssetBrowserSlots::DrawPath(float rowHeight, float width) {
+        const Span<const AssetTreeRow> rows = _model.GetTree().GetRows();
+        const AssetCatalog& catalog = _model.GetCatalog();
+        // Of the frame before: the list is placed after the line is drawn
+        const size_t top = static_cast<size_t>(_scroll / rowHeight);
+        if (top >= rows.size() || rows[top].kind == AssetTreeRowKind::Header || width <= 0.0f) {
+            return;
+        }
+        AssetTree::GetParentFolders(catalog, rows[top], _pathFolders);
+        if (rows[top].kind == AssetTreeRowKind::Folder) {
+            _pathFolders.push_back(rows[top].index);
+        }
+        if (_pathFolders.empty()) {
+            return;
+        }
+
+        const Span<const AssetFolder> folders = catalog.GetFolders();
+        const float padding = ImGui::GetStyle().FramePadding.x * kHalf;
+        const float separator = ImGui::CalcTextSize("/").x;
+        const float more = ImGui::GetFrameHeight();
+        const auto widthOf = [&](size_t part) {
+            const StringView name = PathFilename(folders[_pathFolders[part]].path.ToStringView());
+            return ImGui::CalcTextSize(name.data(), name.data() + name.size()).x + padding * 2.0f;
+        };
+        size_t first = _pathFolders.size() - 1;
+        float used = widthOf(first);
+        while (first > 0) {
+            const float next = used + separator + widthOf(first - 1);
+            // What stands for the parts left out needs its room too
+            if (next + (first > 1 ? more + separator : 0.0f) > width) {
+                break;
+            }
+            used = next;
+            --first;
+        }
+
+        ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, padding);
+        float left = width;
+        if (first > 0) {
+            DrawPathPart(folders[_pathFolders[first - 1]], ICON_LC_ELLIPSIS "##pathMore", more);
+            ImGui::SameLine(0.0f, 0.0f);
+            ImGui::TextDisabled("/");
+            ImGui::SameLine(0.0f, 0.0f);
+            left -= more + separator;
+        }
+        for (size_t part = first; part < _pathFolders.size(); ++part) {
+            const AssetFolder& folder = folders[_pathFolders[part]];
+            const StringView name = PathFilename(folder.path.ToStringView());
+            char label[kLabelSize];
+            snprintf(label, sizeof(label), "%.*s##path", static_cast<int>(name.size()), name.data());
+            const float partWidth = eastl::max(1.0f, eastl::min(widthOf(part), left));
+            DrawPathPart(folder, label, partWidth);
+            left -= partWidth + separator;
+            if (part + 1 < _pathFolders.size()) {
+                ImGui::SameLine(0.0f, 0.0f);
+                ImGui::TextDisabled("/");
+                ImGui::SameLine(0.0f, 0.0f);
+            }
+        }
+        ImGui::PopStyleVar();
+    }
+
+    void AssetBrowserSlots::DrawPathPart(const AssetFolder& folder, const char* label, float width) {
+        ImGui::PushID(folder.path.CStr());
+        ImGui::AlignTextToFramePadding();
+        if (TextButton(label, width, ImGui::GetFrameHeight())) {
+            _model.NotePathClick(folder.path);
+        }
+        ItemTooltip(folder.path.CStr());
+        ImGui::PopID();
+    }
+
     void AssetBrowserSlots::PlaceTree(float rowHeight) {
         const AssetTree& tree = _model.GetTree();
         const AssetCatalog& catalog = _model.GetCatalog();
         const Span<const AssetTreeRow> rows = tree.GetRows();
         float scroll = -1.0f;  // ImGui's "leave it"
 
+        const bool toTop = _model.TakeScrollTopRequest();
         if (const Optional<PoolString> reveal = _model.TakeRevealRequest()) {
             if (const Optional<uint32_t> row = tree.FindRow(catalog, *reveal)) {
                 const float top = static_cast<float>(*row) * rowHeight;
                 const float height = ImGui::GetContentRegionAvail().y;
-                if (top < _scroll || top + rowHeight > _scroll + height) {
+                if (rows[*row].kind == AssetTreeRowKind::Folder) {
+                    // A folder goes to the top, so what is in it is seen
+                    scroll = top;
+                } else if (top < _scroll || top + rowHeight > _scroll + height) {
                     scroll = eastl::max(0.0f, top - (height - rowHeight) * kHalf);
                 }
             }
+        } else if (toTop) {
+            scroll = 0.0f;
         } else if (_anchor && _rowsRevision != _model.GetRowsRevision()) {
             // A file clicked in a section may have left it, so its row in the tree stands for it then
             Optional<uint32_t> found = tree.FindRow(catalog, _anchor->path);
