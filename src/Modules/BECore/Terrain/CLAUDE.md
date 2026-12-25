@@ -1,6 +1,6 @@
 # Terrain (BECore)
 
-Large ground as height maps: `HeightField` (the samples and the queries), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`).
+Large ground as height maps: `HeightField` (the samples and the queries), `TerrainStrips` (beds for roads), `TerrainGeometry` (chunk meshes and their levels of detail), `TerrainComponent` (a tile on a node, registered with `SceneSpatialSystem`).
 
 ## A tile
 
@@ -11,10 +11,19 @@ Large ground as height maps: `HeightField` (the samples and the queries), `Terra
 
 ## The surface
 
-A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), as Jolt's `HeightFieldShape` splits it. Drawing, height queries and the collider read one `HeightField`, so they are one surface; arithmetic that another platform must repeat bit for bit stays in `HeightField.cpp` (no floating-point contraction).
+A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), as Jolt's `HeightFieldShape` splits it. Drawing, height queries and the collider read one `HeightField`, so they are one surface; arithmetic that another platform must repeat bit for bit stays in `HeightField.cpp` and `TerrainStrips.cpp` (no floating-point contraction).
 
 `FindTerrainHeight(scene, x, z)` and `FindTerrainNormal` answer from the first enabled tile that covers the point; a hidden one answers too. `GetRevision()` moves when what is built from the samples is stale; a move of the node is no revision.
 
+## Strips
+
+`strips` are lines in the node's space that roads or paths lie along (`points`, `width`, `depth`, `shoulder`). The samples are reshaped from the file's (or `SetHeights()`') own at every change, so editing a strip leaves no trace of the old one. In the bed the ground is the line's height at its nearest point minus `depth`, cut and filled; over `shoulder` it blends back. A later strip wins, and a bed wins over any shoulder.
+
+- The bed is wider than `width` by the diagonal of a cell on each side, so every triangle under the road has all its corners in it.
+- **`depth` has to exceed the rise of the road over that diagonal**, or a corner uphill of a point stands above the road there.
+- A coarse vertex takes the lowest bed sample within one stride of it, so no level of detail rises through a road.
+- A road near the border of two tiles is listed in both: each tile shapes its own samples only.
+
 ## Levels of detail
 
-A chunk of `chunkCells` cells is culled and takes a level on its own: level l takes every 2^l-th sample, up to one quad. Cracks between chunks of different levels are closed by **skirts** (walls under the four sides), not by stitched indices, so no chunk or tile knows its neighbour. A skirt reaches twice as far down as any level of the chunk's edges leaves the full-resolution line.
+A chunk of `chunkCells` cells is culled and takes a level on its own: level l takes every 2^l-th sample, up to one quad. Cracks between chunks of different levels are closed by **skirts** (walls under the four sides), not by stitched indices, so no chunk or tile knows its neighbour. A skirt reaches twice as far down as any level of the chunk's edges leaves the full-resolution line, and no less than what the strips of the tile cut.

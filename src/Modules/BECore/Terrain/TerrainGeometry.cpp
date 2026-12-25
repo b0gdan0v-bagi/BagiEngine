@@ -25,18 +25,43 @@ namespace BECore {
             return field.Sample(edge.column + offset * edge.stepColumn, edge.row + offset * edge.stepRow);
         }
 
+        /**
+         * @brief The height of a vertex at the sample in a level that takes every @p stride-th one
+         *
+         * A coarse vertex stands no higher than any bed sample within a stride of it. Each corner of a coarse cell is then under every bed sample of
+         * the cell, so no coarse triangle rises through what lies on a strip.
+         */
+        float VertexHeight(const HeightField& field, uint32_t column, uint32_t row, uint32_t stride) {
+            float height = field.Sample(column, row);
+            if (stride == 1 || !field.HasBed()) {
+                return height;
+            }
+            const uint32_t last = field.Side() - 1;
+            for (uint32_t atRow = row - std::min(row, stride); atRow <= std::min(row + stride, last); ++atRow) {
+                for (uint32_t atColumn = column - std::min(column, stride); atColumn <= std::min(column + stride, last); ++atColumn) {
+                    if (field.IsBed(atColumn, atRow)) {
+                        height = std::min(height, field.Sample(atColumn, atRow));
+                    }
+                }
+            }
+            return height;
+        }
+
         /// How far the line of any level along @p edge gets from the full-resolution samples
         float EdgeDeviation(const HeightField& field, const TerrainChunkGrid& grid, const Edge& edge) {
             float largest = 0.0f;
             for (uint32_t level = 1; level <= grid.maxLevel; ++level) {
                 const uint32_t stride = 1u << level;
+                const auto vertexAt = [&field, &edge, stride](uint32_t offset) { return VertexHeight(field, edge.column + offset * edge.stepColumn, edge.row + offset * edge.stepRow, stride); };
+                float from = vertexAt(0);
                 for (uint32_t start = 0; start < grid.cells; start += stride) {
-                    const float from = SampleAlong(field, edge, start);
-                    const float to = SampleAlong(field, edge, start + stride);
-                    for (uint32_t i = 1; i < stride; ++i) {
+                    const float to = vertexAt(start + stride);
+                    // The ends count too: a vertex in a bed's reach stands below its sample
+                    for (uint32_t i = 0; i <= stride; ++i) {
                         const float onLine = from + (to - from) * (static_cast<float>(i) / static_cast<float>(stride));
                         largest = std::max(largest, std::abs(onLine - SampleAlong(field, edge, start + i)));
                     }
+                    from = to;
                 }
             }
             return largest;
@@ -46,7 +71,8 @@ namespace BECore {
          * @brief How far down the skirts of a chunk reach
          *
          * Two neighbours at any levels are each within the largest deviation of the shared edge from the full-resolution line, so their gap is within
-         * twice that. Both compute it from the same samples, also across the border of two tiles that agree there.
+         * twice that. Both compute it from the same samples. Across the border of two tiles a coarse vertex sees the bed of its own side alone,
+         * so no skirt is shallower than what the strips of its tile cut.
          */
         float SkirtDepth(const HeightField& field, const TerrainChunkGrid& grid, uint32_t firstColumn, uint32_t firstRow) {
             const Array<Edge, kSideCount> edges = {{
@@ -60,7 +86,7 @@ namespace BECore {
                 deviation = std::max(deviation, EdgeDeviation(field, grid, edge));
             }
             const Vec2 spacing = field.Spacing();
-            return 2.0f * deviation + kSkirtMargin * std::min(spacing.x, spacing.y);
+            return std::max(2.0f * deviation, field.CutDepth()) + kSkirtMargin * std::min(spacing.x, spacing.y);
         }
 
         /// One side of a chunk's grid of vertices: from `first`, `step` apart, in the order that turns the wall under them outwards
@@ -136,7 +162,9 @@ namespace BECore {
             for (uint32_t i = 0; i < width; ++i) {
                 const uint32_t sampleColumn = firstColumn + i * stride;
                 const Vec2 uv{static_cast<float>(sampleColumn) / tileCells, static_cast<float>(sampleRow) / tileCells};
-                mesh.vertices.push_back(Vertex3D{field.Position(sampleColumn, sampleRow), field.SampleNormal(sampleColumn, sampleRow), uv});
+                Vec3 position = field.Position(sampleColumn, sampleRow);
+                position.y = VertexHeight(field, sampleColumn, sampleRow, stride);
+                mesh.vertices.push_back(Vertex3D{position, field.SampleNormal(sampleColumn, sampleRow), uv});
             }
         }
         for (uint32_t j = 0; j < quads; ++j) {

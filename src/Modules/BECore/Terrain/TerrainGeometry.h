@@ -27,7 +27,8 @@ namespace BECore {
      * @brief The mesh of one chunk, in the space of the tile, with u and v running from 0 to 1 over the whole tile
      *
      * @p column and @p row count chunks along X and Z. A @p level above the grid's last is the last. The four sides carry skirts: walls facing out of
-     * the chunk, deep enough to close the gap to a neighbour of any level, so no chunk needs to know what is beside it.
+     * the chunk, deep enough to close the gap to a neighbour of any level, so no chunk needs to know what is beside it. Near the bed of a strip a
+     * coarse vertex is lowered into it, so no level rises over what lies there.
      */
     [[nodiscard]] MeshData MakeTerrainChunk(const HeightField& field, const TerrainChunkGrid& grid, uint32_t column, uint32_t row, uint32_t level);
 

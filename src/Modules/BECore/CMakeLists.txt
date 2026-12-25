@@ -56,7 +56,9 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Scene/Spatial/ScatterPl
     PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>"
 )
 # The terrain's collider takes these heights
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Terrain/HeightField.cpp"
+set_source_files_properties(
+    "${CMAKE_CURRENT_SOURCE_DIR}/Terrain/HeightField.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Terrain/TerrainStrips.cpp"
     PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>"
 )
 

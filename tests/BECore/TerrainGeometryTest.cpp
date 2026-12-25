@@ -1,4 +1,5 @@
 #include <BECore/Terrain/TerrainGeometry.h>
+#include <BECore/Terrain/TerrainStrips.h>
 #include <Common/Require.h>
 #include <algorithm>
 #include <cmath>
@@ -82,6 +83,25 @@ namespace BECore::Tests {
             }
         }
 
+        /// ExpectNoGap() of every two neighbouring chunks of @p field at every two levels
+        void ExpectNoGapsAtAnyLevels(const HeightField& field) {
+            const TerrainChunkGrid grid = MakeTerrainChunkGrid(field, kChunkCells);
+            for (uint32_t firstLevel = 0; firstLevel <= grid.maxLevel; ++firstLevel) {
+                for (uint32_t secondLevel = 0; secondLevel <= grid.maxLevel; ++secondLevel) {
+                    SCOPED_TRACE(testing::Message() << "levels " << firstLevel << " and " << secondLevel);
+                    for (uint32_t i = 0; i < grid.count; ++i) {
+                        for (uint32_t j = 0; j + 1 < grid.count; ++j) {
+                            // Along X the neighbours share a line of constant x, along Z one of constant z
+                            const float x = field.Position((j + 1) * grid.cells, 0).x;
+                            ExpectNoGap(MakeTerrainChunk(field, grid, j, i, firstLevel), MakeTerrainChunk(field, grid, j + 1, i, secondLevel), &Vec3::x, x, &Vec3::z);
+                            const float z = field.Position(0, (j + 1) * grid.cells).z;
+                            ExpectNoGap(MakeTerrainChunk(field, grid, i, j, firstLevel), MakeTerrainChunk(field, grid, i, j + 1, secondLevel), &Vec3::z, z, &Vec3::x);
+                        }
+                    }
+                }
+            }
+        }
+
     }  // namespace
 
     TEST(TerrainGeometryTest, ChunkCellsArePowersOfTwoWithinTheTile) {
@@ -139,22 +159,15 @@ namespace BECore::Tests {
     }
 
     TEST(TerrainGeometryTest, SkirtsCloseTheGapBetweenNeighboursOfAnyTwoLevels) {
-        const HeightField field = MakeHills();
-        const TerrainChunkGrid grid = MakeTerrainChunkGrid(field, kChunkCells);
+        const HeightField hills = MakeHills();
+        // A deep bed along the line that two columns of chunks share, which lowers the coarse vertices on it and beside it
+        TerrainStrip strip;
+        strip.points = {{0.0f, -15.0f, -40.0f}, {4.0f, -15.0f, 40.0f}};
+        const HeightField carved = CarveTerrainStrips(hills, {&strip, 1});
 
-        for (uint32_t firstLevel = 0; firstLevel <= grid.maxLevel; ++firstLevel) {
-            for (uint32_t secondLevel = 0; secondLevel <= grid.maxLevel; ++secondLevel) {
-                SCOPED_TRACE(testing::Message() << "levels " << firstLevel << " and " << secondLevel);
-                for (uint32_t i = 0; i < grid.count; ++i) {
-                    for (uint32_t j = 0; j + 1 < grid.count; ++j) {
-                        // Along X the neighbours share a line of constant x, along Z one of constant z
-                        const float x = field.Position((j + 1) * grid.cells, 0).x;
-                        ExpectNoGap(MakeTerrainChunk(field, grid, j, i, firstLevel), MakeTerrainChunk(field, grid, j + 1, i, secondLevel), &Vec3::x, x, &Vec3::z);
-                        const float z = field.Position(0, (j + 1) * grid.cells).z;
-                        ExpectNoGap(MakeTerrainChunk(field, grid, i, j, firstLevel), MakeTerrainChunk(field, grid, i, j + 1, secondLevel), &Vec3::z, z, &Vec3::x);
-                    }
-                }
-            }
+        for (const HeightField* field : {&hills, &carved}) {
+            SCOPED_TRACE(field == &hills ? "the hills" : "a bed cut into them");
+            ASSERT_NO_FATAL_FAILURE(ExpectNoGapsAtAnyLevels(*field));
         }
     }
 

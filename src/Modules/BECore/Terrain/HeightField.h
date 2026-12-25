@@ -53,6 +53,23 @@ namespace BECore {
             return _samples[size_t{row} * _side + column];
         }
 
+        /// This grid with other heights, as the strips leave it: @p samples and @p bed (1 where a strip laid its bed) are one per sample, finite
+        [[nodiscard]] HeightField Reshaped(Vector<float> samples, Vector<uint8_t> bed, float cutDepth) const;
+
+        /// Whether a strip laid its bed over some sample
+        [[nodiscard]] bool HasBed() const {
+            return !_bed.empty();
+        }
+
+        [[nodiscard]] bool IsBed(uint32_t column, uint32_t row) const {
+            return HasBed() && _bed[size_t{row} * _side + column] != 0;
+        }
+
+        /// How deep the strips reshaped the ground, which every skirt of the tile reaches at least
+        [[nodiscard]] float CutDepth() const {
+            return _cutDepth;
+        }
+
         /// Where the sample is, its height as Y
         [[nodiscard]] Vec3 Position(uint32_t column, uint32_t row) const;
 
@@ -76,6 +93,8 @@ namespace BECore {
         [[nodiscard]] Optional<Cell> FindCell(float x, float z) const;
 
         Vector<float> _samples;
+        Vector<uint8_t> _bed;  // empty without a bed
+        float _cutDepth = 0.0f;
         uint32_t _side = 0;
         Vec2 _size;
     };

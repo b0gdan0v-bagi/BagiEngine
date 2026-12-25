@@ -66,7 +66,7 @@ namespace BECore {
     }
 
     TerrainComponent::Inputs TerrainComponent::MakeInputs() const {
-        return {_heightMap, _size, _minHeight, _maxHeight, _chunkCells};
+        return {_heightMap, _size, _minHeight, _maxHeight, _chunkCells, _strips};
     }
 
     void TerrainComponent::Refresh() {
@@ -100,7 +100,7 @@ namespace BECore {
             return;
         }
         if (std::expected<HeightField, String> field = HeightField::FromSamples(_samples, _side, _size)) {
-            _field = std::move(*field);
+            _field = CarveTerrainStrips(*field, {_strips.data(), _strips.size()});
         } else {
             LOG_ERROR("TerrainComponent: {}", field.error());
         }
@@ -123,15 +123,14 @@ namespace BECore {
     }
 
     std::expected<void, String> TerrainComponent::SetHeights(Vector<float> samples, uint32_t side) {
-        std::expected<HeightField, String> field = HeightField::FromSamples(samples, side, _size);
-        if (!field) {
-            return std::unexpected(std::move(field.error()));
+        if (const std::expected<HeightField, String> field = HeightField::FromSamples(samples, side, _size); !field) {
+            return std::unexpected(field.error());
         }
         _samples = std::move(samples);
         _side = side;
         _isGenerated = true;
         _inputs = MakeInputs();  // so an attach that follows does not read the file over them
-        _field = std::move(*field);
+        BuildField();
         ++_revision;
         return {};
     }
@@ -157,6 +156,7 @@ namespace BECore {
     }
 
     void TerrainComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
+        uint32_t side = _side;
         if (!(_size.IsFinite() && _size.x > 0.0f && _size.y > 0.0f)) {
             problems.Add(ContentSeverity::Error, "size", "both sides of the size must be above 0: there is no ground");
         } else if (_heightMap.Empty()) {
@@ -164,8 +164,20 @@ namespace BECore {
                 problems.Add(ContentSeverity::Error, "heightMap", "no height map is named: there is no ground");
             }
         } else if (const FileSystem* const files = problems.GetFiles()) {
-            if (const std::expected<HeightField, String> loaded = LoadHeightMap(*files); !loaded) {
+            if (const std::expected<HeightField, String> loaded = LoadHeightMap(*files); loaded) {
+                side = loaded->Side();
+            } else {
                 problems.Add(ContentSeverity::Error, "heightMap", loaded.error());
+            }
+        }
+        // Metres between samples along the coarser axis; 0 while the number of samples is not known
+        const float spacing = side > 1 ? std::max(_size.x, _size.y) / static_cast<float>(side - 1) : 0.0f;
+        for (size_t i = 0; i < _strips.size(); ++i) {
+            const TerrainStrip& strip = _strips[i];
+            if (strip.points.size() < 2) {
+                problems.Add(ContentSeverity::Warning, "strips", Format("strip {} has fewer than two points: it shapes nothing", i));
+            } else if (!(strip.width >= 2.0f * spacing)) {
+                problems.Add(ContentSeverity::Warning, "strips", Format("strip {} is narrower than two sample spacings ({} m): the ground does not follow it closely", i, 2.0f * spacing));
             }
         }
         if (!IsOnlyMoved(GetSpatialWorld(node))) {

@@ -8,6 +8,7 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Terrain/HeightField.h>
+#include <BECore/Terrain/TerrainStrips.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 #include <expected>
@@ -77,6 +78,7 @@ namespace BECore {
         BE_REFLECT_FIELD uint32_t _chunkCells = 64;   ///< along a side of a chunk, as MakeTerrainChunkGrid() takes it
         BE_REFLECT_FIELD float _lodDistance = 64.0f;  ///< from the camera to a chunk, below which it is drawn in full; 0: always
         BE_REFLECT_FIELD MeshRendererMaterial _material;
+        BE_REFLECT_FIELD Vector<TerrainStrip> _strips;  ///< in the node's space; a later one wins
 
     private:
         /// The fields the height field is made from, as it was last made
@@ -86,6 +88,7 @@ namespace BECore {
             float minHeight = 0.0f;
             float maxHeight = 0.0f;
             uint32_t chunkCells = 0;
+            Vector<TerrainStrip> strips;
 
             [[nodiscard]] bool operator==(const Inputs&) const = default;
         };
@@ -93,7 +96,7 @@ namespace BECore {
         [[nodiscard]] Inputs MakeInputs() const;
         /// Makes the height field again when the fields it is made from differ from the last time
         void Refresh();
-        /// Makes `_field` of the samples held, empty when they or `_size` make none
+        /// Makes `_field` of the samples held under `_strips`, empty when the samples or `_size` make none
         void BuildField();
         [[nodiscard]] std::expected<HeightField, String> LoadHeightMap(const FileSystem& files) const;
 

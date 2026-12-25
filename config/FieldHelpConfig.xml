@@ -173,6 +173,7 @@
     <item component="TerrainComponent" field="maxHeight" text="The height of a sample of 65535 in the height map, above the node." />
     <item component="TerrainComponent" field="minHeight" text="The height of a sample of 0 in the height map, above the node." />
     <item component="TerrainComponent" field="size" text="Metres the tile covers along X and Z (y here), centred on the node. Only the position of the node places it: a turn or a scale is not read." />
+    <item component="TerrainComponent" field="strips" text="Lines that roads lie along, in the node&apos;s space: the ground under each is cut and filled to its height minus depth, over width and a little beyond, and blends back over shoulder. A later strip wins." />
     <item component="TextComponent" field="align" text="Where each line stands horizontally in the node's rect." />
     <item component="TextComponent" field="color" text="The colour of the glyphs, alpha included." />
     <item component="TextComponent" field="fontFamily" text="A family of the families table of TextConfig.xml; empty is its default family. A font path wins over it." />

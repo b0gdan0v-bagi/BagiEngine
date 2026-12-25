@@ -198,6 +198,29 @@ namespace BECore::Tests {
         EXPECT_NE(Height(-13.0f, 0.0f), 2.5f);
     }
 
+    TEST_F(TerrainComponentTest, AWriteOfTheStripsShapesTheGroundOfTheFileAgain) {
+        TerrainComponent& west = Tile("West");
+        const uint32_t revision = west.GetRevision();
+        TerrainStrip strip;
+        strip.points = {{-4.0f, 4.0f, 0.0f}, {4.0f, 4.0f, 0.0f}};
+        strip.width = 4.0f;
+        strip.depth = 1.0f;
+        strip.shoulder = 0.0f;
+
+        west._strips = {strip};
+        west.OnPropertyWritten("strips");
+        EXPECT_NE(west.GetRevision(), revision);
+        EXPECT_NEAR(Height(-4.0f, 0.0f), 3.0f, kTolerance);
+
+        west._strips.front().depth = 2.0f;
+        west.OnPropertyWritten("strips");
+        EXPECT_NEAR(Height(-4.0f, 0.0f), 2.0f, kTolerance);
+
+        west._strips.clear();
+        west.OnPropertyWritten("strips");
+        EXPECT_NEAR(Height(-4.0f, 0.0f), Slope(-4.0f, 0.0f), kTolerance);
+    }
+
     TEST_F(TerrainComponentTest, SaysWhatLeavesNoGroundOrIsNotRead) {
         EXPECT_EQ(Problems("West"), Vector<String>{});
         TerrainComponent& west = Tile("West");
@@ -211,6 +234,17 @@ namespace BECore::Tests {
         west._size = {0.0f, 8.0f};
         EXPECT_EQ(Problems("West"), Vector<String>{"size"});
 
+        // Samples of the east tile are 2 m apart
+        TerrainStrip strip;
+        strip.points = {{0.0f, 0.0f, 0.0f}};
+        Tile("East")._strips = {strip};
+        EXPECT_EQ(Problems("East"), Vector<String>{"strips"});
+        Tile("East")._strips.front().points.push_back({1.0f, 0.0f, 0.0f});
+        EXPECT_EQ(Problems("East"), Vector<String>{});
+        Tile("East")._strips.front().width = 3.0f;
+        EXPECT_EQ(Problems("East"), Vector<String>{"strips"});
+        Tile("East")._strips.clear();
+
         TransformComponent& transform = Require(Node("East").GetComponent<TransformComponent>());
         transform.SetRotationDegrees(90.0f);
         EXPECT_EQ(Problems("East"), Vector<String>{""});
@@ -222,6 +256,10 @@ namespace BECore::Tests {
     TEST_F(TerrainComponentTest, ASaveKeepsTheGround) {
         Tile("West")._lodDistance = 7.0f;
         Tile("West")._chunkCells = 32;
+        TerrainStrip strip;
+        strip.points = {{-4.0f, 2.0f, 3.0f}, {4.0f, 2.0f, 3.0f}};
+        strip.shoulder = 0.0f;
+        Tile("West")._strips = {strip};
         XmlSerializer serializer;
         _manager->Serialize(serializer);
         const String saved = serializer.SaveToString();
@@ -230,7 +268,8 @@ namespace BECore::Tests {
 
         EXPECT_FLOAT_EQ(Tile("West")._lodDistance, 7.0f);
         EXPECT_EQ(Tile("West")._chunkCells, 32u);
-        EXPECT_NEAR(Height(-3.0f, 1.0f), Slope(-3.0f, 1.0f), kTolerance);
+        EXPECT_EQ(Tile("West")._strips, Vector<TerrainStrip>{strip});
+        EXPECT_NEAR(Height(-4.0f, 3.0f), 2.0f - strip.depth, kTolerance);
         EXPECT_NEAR(Height(5.0f, 1.0f), Slope(5.0f, 1.0f), kTolerance);
     }
 

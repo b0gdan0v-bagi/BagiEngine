@@ -60,6 +60,15 @@ namespace BECore {
         return field;
     }
 
+    HeightField HeightField::Reshaped(Vector<float> samples, Vector<uint8_t> bed, float cutDepth) const {
+        ASSERT(samples.size() == _samples.size() && (bed.empty() || bed.size() == _samples.size()));
+        HeightField field = *this;
+        field._samples = std::move(samples);
+        field._bed = std::move(bed);
+        field._cutDepth = cutDepth;
+        return field;
+    }
+
     Vec2 HeightField::Spacing() const {
         if (IsEmpty()) {
             return {};
