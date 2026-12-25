@@ -18,6 +18,9 @@ namespace BECore {
 
         constexpr StringView kSaveNote = "the running app keeps the strings it loaded until it starts again";
 
+        // A table with no language takes no string
+        constexpr StringView kNewText = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<UIStrings default=\"en\">\n    <language id=\"en\">\n    </language>\n</UIStrings>\n";
+
         const XmlShape& StringShape() {
             static const XmlShape shape = [] {
                 XmlShape string{.attributes = {{.name = "key", .required = true}, {.name = "text"}}};
@@ -190,8 +193,14 @@ namespace BECore {
 
     void AddUIStringsShape(XmlShapeRegistry& registry) {
         if (registry.FindByStem(kStem) == nullptr) {
-            registry.Register(
-                {.stem = kStem, .projectFile = {}, .rootElement = "UIStrings", .shape = &GetUIStringsShape(), .check = CheckForSave, .saveNote = kSaveNote, .warnings = FindUIStringsShapeGaps});
+            registry.Register({.stem = kStem,
+                               .projectFile = {},
+                               .rootElement = "UIStrings",
+                               .shape = &GetUIStringsShape(),
+                               .check = CheckForSave,
+                               .saveNote = kSaveNote,
+                               .warnings = FindUIStringsShapeGaps,
+                               .newText = kNewText});
         }
     }
 

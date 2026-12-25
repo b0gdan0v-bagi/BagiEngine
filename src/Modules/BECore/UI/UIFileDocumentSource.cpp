@@ -1,9 +1,7 @@
 #include "UIFileDocumentSource.h"
 
-#include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Scene.h>
@@ -12,6 +10,7 @@
 #include <BECore/UI/UIDocumentHotReload.h>
 #include <BECore/UI/UIFileDocument.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/NewContentFile.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -101,20 +100,7 @@ namespace BECore {
         if (FindOpen(path) != nullptr || _fileSystem.Exists(path)) {
             return RefuseTakenPath(path);
         }
-        const Path target = _fileSystem.WriteTarget(_fileSystem.PathInTopLayer(path));
-        if (target.Empty() || !WriteFileAtomically(target.View(), kNewScreenText)) {
-            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("'{}' cannot be written", path)));
-        }
-        std::expected<ContentDocument*, ControlError> opened = Open(path);
-        // A folder spelled in another case than the disk's takes the file and lists it under its own name
-        if (!opened || *opened == nullptr) {
-            if (const auto removed = RemoveFile(target.View()); !removed) {
-                LOG_WARNING("The new screen '{}' was not removed: {}", target.View(), removed.error());
-            }
-            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' is not listed under this spelling: spell the folders as doc_list does", path)));
-        }
-        NoteProjectFileWritten(_fileSystem, target);
-        return opened;
+        return WriteNewContentFile(_fileSystem, path, kNewScreenText, [this, path] { return Open(path); });
     }
 
     ContentDocument* UIFileDocumentSource::Find(StringView id) {

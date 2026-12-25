@@ -1,14 +1,24 @@
 #include "MaterialDocumentSource.h"
 
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Renderer/Material/MaterialDocument.h>
 #include <BECore/Renderer/Material/MaterialLoader.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/NewContentFile.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
+
+    namespace {
+
+        constexpr NewFilePlace kNewMaterialPlace{.folder = "assets/", .suffix = kMaterialFileSuffix, .subfolders = true};
+
+    }  // namespace
 
     MaterialDocumentSource::MaterialDocumentSource(const FileSystem& fileSystem, ShaderLibrary& shaders, ResourceManager& resources)
         : _fileSystem(fileSystem), _shaders(shaders), _resources(resources) {}
@@ -56,7 +66,41 @@ namespace BECore {
     }
 
     void MaterialDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
-        out.push_back({.path = "assets/[<folder>/]<name>.material.xml", .reason = "'create' makes no material", .document = EditorDocumentKind::Material, .asset = AssetKind::Material});
+        out.push_back({.create = NewContentWords::kMaterial,
+                       .path = kNewMaterialPlace.Pattern(),
+                       .suggested = "assets/materials/material.material.xml",
+                       .of = _shaders.GetNames(),
+                       .document = EditorDocumentKind::Material,
+                       .asset = AssetKind::Material});
+    }
+
+    std::expected<ContentDocument*, ControlError> MaterialDocumentSource::Create(const NewContentRequest& request) {
+        if (request.create != NewContentWords::kMaterial) {
+            return nullptr;
+        }
+        const StringView path = request.path;
+        if (const auto fits = CheckNewDocumentPath(request.create, kNewMaterialPlace, path); !fits) {
+            return std::unexpected(fits.error());
+        }
+        pugi::xml_document document;
+        pugi::xml_node root = document.append_child("Material");
+        if (!request.of.empty()) {
+            // Compared as text: a client's name is never interned
+            const Vector<ShaderId> shaders = _shaders.GetNames();
+            const auto shader = eastl::find_if(shaders.begin(), shaders.end(), [&request](ShaderId name) { return name.ToStringView() == request.of; });
+            if (shader == shaders.end()) {
+                return std::unexpected(
+                    MakeControlError(ControlErrors::kInvalidParams, Format("'{}' is no shader of the library: the 'of' of doc_list {{creatable: true}} names them", ShownClientText(request.of))));
+            }
+            root.append_attribute("shader").set_value(shader->ToStringView().data());
+        }
+        // An open document outlives its file, with the edits a new one would drop
+        if (FindOpen(path) != nullptr || _fileSystem.Exists(path)) {
+            return RefuseTakenPath(path);
+        }
+        XmlDocument text;
+        text.LoadFromNode(root);
+        return WriteNewContentFile(_fileSystem, path, text.ToText(), [this, path] { return Open(path); });
     }
 
     ContentDocument* MaterialDocumentSource::Find(StringView id) {

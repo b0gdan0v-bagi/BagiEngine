@@ -1,13 +1,16 @@
 #include "NodeFileDocumentSource.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Scene/NodeFileDocument.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/UI/UINodeFileSave.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/NewContentFile.h>
 
 namespace BECore {
 
@@ -23,6 +26,8 @@ namespace BECore {
             path.remove_suffix(kNodeFileExtension.size());
             return IsValidNodeRef(path) ? path : StringView();
         }
+
+        constexpr NewFilePlace kNewNodePlace{.folder = "config/nodes/", .suffix = kNodeFileExtension, .subfolders = true};
 
         /// Whether @p path is a file of the config mount point as the disk spells it: a file system that ignores case would take a client's other spelling
         bool IsListedFile(const FileSystem& fileSystem, StringView path) {
@@ -101,10 +106,36 @@ namespace BECore {
     }
 
     void NodeFileDocumentSource::AppendNewKinds(Vector<NewContentKind>& out) {
-        out.push_back({.path = "config/nodes/[<folder>/]<name>.xml",
-                       .reason = "editor_command 'sceneEditor.newNodeFile' makes a node file from a node of the scene",
-                       .document = EditorDocumentKind::NodeFile,
-                       .asset = AssetKind::Node});
+        out.push_back({.create = NewContentWords::kNode, .path = kNewNodePlace.Pattern(), .suggested = "config/nodes/node.xml", .document = EditorDocumentKind::NodeFile, .asset = AssetKind::Node});
+    }
+
+    std::expected<ContentDocument*, ControlError> NodeFileDocumentSource::Create(const NewContentRequest& request) {
+        if (request.create != NewContentWords::kNode) {
+            return nullptr;
+        }
+        const StringView path = request.path;
+        if (const auto fits = CheckNewDocumentPath(request.create, kNewNodePlace, path); !fits) {
+            return std::unexpected(fits.error());
+        }
+        const StringView ref = RefOfPath(path);
+        // An open document outlives its file, with the edits a new one would drop
+        if (FindOpen(ref) != nullptr || _fileSystem.Exists(path)) {
+            return RefuseTakenPath(path);
+        }
+        const std::expected<PoolString, String> free = ValidateNewNodeFileRef(_fileSystem, ref);
+        if (!free) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, free.error()));
+        }
+        pugi::xml_document document;
+        pugi::xml_node node = document.append_child(kNodeElementName.data());
+        const size_t slash = ref.rfind('/');
+        node.append_attribute("name").set_value(String(ref.substr(slash + 1)).c_str());
+        node.append_attribute(kContentVersionAttribute.data()).set_value(kContentVersion);
+        const std::expected<Path, String> written = WriteNodeFile(_fileSystem, *free, document);
+        if (!written) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, written.error()));
+        }
+        return OpenNewContentFile(_fileSystem, path, *written, [this, path] { return Open(path); });
     }
 
     ContentDocument* NodeFileDocumentSource::Find(StringView id) {

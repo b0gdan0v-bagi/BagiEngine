@@ -29,6 +29,8 @@ namespace BECore {
     /// The words of `doc_open`'s `create`, each the source's that makes such a file
     namespace NewContentWords {
         inline constexpr StringView kScreen = "screen";
+        inline constexpr StringView kMaterial = "material";
+        inline constexpr StringView kNode = "node";
         inline constexpr StringView kBindings = "bindings";
         /// Every config; the path says which
         inline constexpr StringView kConfig = "config";
