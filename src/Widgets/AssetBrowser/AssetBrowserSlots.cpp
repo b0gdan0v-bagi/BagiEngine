@@ -162,6 +162,7 @@ namespace BECore {
     }
 
     void AssetBrowserSlots::Draw() {
+        NoteEdits();
         // The slot is drawn whenever the panel is, so it is the one to say where the pointer is
         const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
         _model.NotePointerOver(hovered);
@@ -196,6 +197,22 @@ namespace BECore {
             ImGui::EndChild();
             DrawDetail();
         }
+    }
+
+    void AssetBrowserSlots::NoteEdits() {
+        const bool shownAgain = ImGui::GetFrameCount() != _drawnFrame + 1;
+        _drawnFrame = ImGui::GetFrameCount();
+        if (shownAgain || ImGui::IsMouseReleased(ImGuiMouseButton_Left) || ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) {
+            _model.NoteUnsavedCause();
+        }
+        // The press that opened a file is over a frame after its release; a row chosen by the keyboard counts again then
+        if (_openedByPress && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+            _openedByPress = false;
+        }
+    }
+
+    void AssetBrowserSlots::DrawUnsavedMark(const ImVec2& center) {
+        ImGui::GetWindowDrawList()->AddCircleFilled(center, ImGui::GetFontSize() * kMarkRadiusEm, ImGui::GetColorU32(GetImGuiPalette().modified));
     }
 
     void AssetBrowserSlots::BeginListAboveDetail() {
@@ -567,8 +584,15 @@ namespace BECore {
         x += iconBox + style.ItemInnerSpacing.x;
 
         const StringView name = PathFilename(path.ToStringView());
-        const ImVec2 nameMax(right, textTop + ImGui::GetTextLineHeight());
-        ImGui::RenderTextEllipsis(drawList, ImVec2(x, textTop), nameMax, nameMax.x, name.data(), name.data() + name.size(), nullptr);
+        const bool unsaved = row.kind == AssetTreeRowKind::File && _model.IsUnsaved(path);
+        // The mark follows the name, so a long name is cut to leave it room
+        const float markRoom = unsaved ? em * kMarkRadiusEm * 2.0f + padding : 0.0f;
+        const ImVec2 nameMax(right - markRoom, textTop + ImGui::GetTextLineHeight());
+        const ImVec2 nameSize = ImGui::CalcTextSize(name.data(), name.data() + name.size());
+        ImGui::RenderTextEllipsis(drawList, ImVec2(x, textTop), nameMax, nameMax.x, name.data(), name.data() + name.size(), &nameSize);
+        if (unsaved) {
+            DrawUnsavedMark(ImVec2(eastl::min(x + nameSize.x, nameMax.x) + padding + em * kMarkRadiusEm, (min.y + max.y) * kHalf));
+        }
     }
 
     void AssetBrowserSlots::PlaceGrid(float rowHeight, size_t columns) {
@@ -646,9 +670,14 @@ namespace BECore {
 
         const char* nameEnd = name.data() + name.size();
         const ImVec2 nameSize = ImGui::CalcTextSize(name.data(), nameEnd);
-        const ImVec2 nameMin(origin.x + eastl::max(0.0f, (size.x - nameSize.x) * kHalf), pictureMin.y + side + padding);
-        const ImVec2 nameMax(origin.x + size.x, nameMin.y + ImGui::GetTextLineHeight());
+        const bool unsaved = _model.IsUnsaved(file.path);
+        const float markRoom = unsaved ? em * kMarkRadiusEm * 2.0f + padding : 0.0f;
+        const ImVec2 nameMin(origin.x + eastl::max(0.0f, (size.x - markRoom - nameSize.x) * kHalf), pictureMin.y + side + padding);
+        const ImVec2 nameMax(origin.x + size.x - markRoom, nameMin.y + ImGui::GetTextLineHeight());
         ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), nameMin, nameMax, nameMax.x, name.data(), nameEnd, &nameSize);
+        if (unsaved) {
+            DrawUnsavedMark(ImVec2(eastl::min(nameMin.x + nameSize.x, nameMax.x) + padding + em * kMarkRadiusEm, nameMin.y + ImGui::GetTextLineHeight() * kHalf));
+        }
     }
 
     void AssetBrowserSlots::DrawDragPreview(const AssetFile& file) {

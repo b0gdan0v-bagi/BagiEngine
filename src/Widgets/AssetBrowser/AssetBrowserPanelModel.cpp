@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlFileTouches.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Control/ControlTouches.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -92,6 +93,50 @@ namespace BECore {
         return eastl::find(_changed.begin(), _changed.end(), path) != _changed.end();
     }
 
+    const ControlTouches& AssetBrowserPanelModel::NodeTouches() const {
+        return _nodeTouches != nullptr ? *_nodeTouches : CoreManager::GetControlService().Touches();
+    }
+
+    void AssetBrowserPanelModel::SetNodeTouches(const ControlTouches& touches) {
+        _nodeTouches = &touches;
+        _seenNodeTouches = 0;
+    }
+
+    const EditorDocuments& AssetBrowserPanelModel::Documents() const {
+        return _documents != nullptr ? *_documents : CoreManager::GetEditorDocuments();
+    }
+
+    bool AssetBrowserPanelModel::IsUnsaved(PoolString path) const {
+        return eastl::find(_unsaved.begin(), _unsaved.end(), path) != _unsaved.end();
+    }
+
+    void AssetBrowserPanelModel::NoteUnsavedCause() {
+        if (_unsavedWait == 0) {
+            _unsavedWait = kUnsavedReadDelay;
+        } else {
+            _unsavedAgain = true;
+        }
+    }
+
+    void AssetBrowserPanelModel::AdvanceUnsavedRead() {
+        if (_unsavedWait == 0 || --_unsavedWait != 0) {
+            return;
+        }
+        _unsavedRead.clear();
+        for (const EditorDocumentState& document : Documents().Collect()) {
+            if (!document.dirty) {
+                continue;
+            }
+            if (const AssetFile* file = _catalog.Find(document.path)) {
+                _unsavedRead.push_back(file->path);
+            }
+        }
+        _unsaved.swap(_unsavedRead);
+        if (std::exchange(_unsavedAgain, false)) {
+            NoteUnsavedCause();
+        }
+    }
+
     void AssetBrowserPanelModel::SetFileSystem(const FileSystem& fileSystem) {
         _fileSystem = &fileSystem;
         _catalogStale = true;
@@ -123,7 +168,13 @@ namespace BECore {
             RebuildCatalog();
         }
         if (_readTouches != FileTouches().GetVersion() || _readCatalog != _catalogRevision) {
+            // A client's write of a file, or files listed anew
+            NoteUnsavedCause();
             ReadChanged();
+        }
+        if (_seenNodeTouches != NodeTouches().GetVersion()) {
+            _seenNodeTouches = NodeTouches().GetVersion();
+            NoteUnsavedCause();
         }
         if (_treeKey.catalogRevision != _catalogRevision || _treeKey.openRevision != _tree.GetOpenRevision() || _treeKey.search != _view.search || _treeKey.filter != _view.typeFilter ||
             _treeKey.recentRevision != _recentRevision || _treeKey.changedRevision != _changedRevision) {
@@ -138,6 +189,7 @@ namespace BECore {
     }
 
     void AssetBrowserPanelModel::EndUpdate() {
+        AdvanceUnsavedRead();
         ApplyTreeClicks();
         if (std::exchange(_closeClicked, false)) {
             SelectAsset({});
@@ -162,7 +214,9 @@ namespace BECore {
     }
 
     void AssetBrowserPanelModel::OnOpenChanged(bool open) {
-        if (!open) {
+        if (open) {
+            NoteUnsavedCause();
+        } else {
             _slots.ReleaseThumbnails();
             // Nothing under the list shows, so what draws it gives it back
             if (IAssetDetailView* const detail = AssetDetailViewRegistry::GetInstance().Get()) {
@@ -284,6 +338,7 @@ namespace BECore {
     bool AssetBrowserPanelModel::RunCommand(StringView id, StringView argument) {
         // Any command, a save of another panel too, may change what the buttons depend on; the next Update looks, after every subscriber ran
         _actionsStale = true;
+        NoteUnsavedCause();
         if (IsCommand(id, EditorCommandIds::kAssetBrowserRescan)) {
             _catalogStale = true;
         } else if (IsCommand(id, EditorCommandIds::kAssetBrowserReveal)) {
@@ -496,6 +551,7 @@ namespace BECore {
         const StringView path = _selectedFile.ToStringView();
         _view.selectedPath.assign(path.data(), path.size());
         _actionsStale = true;
+        NoteUnsavedCause();
     }
 
     void AssetBrowserPanelModel::RefreshActions() {
@@ -512,9 +568,8 @@ namespace BECore {
     }
 
     std::expected<AssetFileTarget, String> AssetBrowserPanelModel::CheckChange(StringView path) const {
-        const EditorDocuments& documents = _documents != nullptr ? *_documents : CoreManager::GetEditorDocuments();
         // The reference check reads the saved files, and a later Save would write the old path back
-        for (const EditorDocumentState& document : documents.Collect()) {
+        for (const EditorDocumentState& document : Documents().Collect()) {
             if (document.dirty) {
                 return std::unexpected(Format("Save or revert the unsaved changes first ({})", document.id));
             }

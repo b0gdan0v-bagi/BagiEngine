@@ -26,6 +26,10 @@ The model lists those of `ControlService::FileTouches()` (`.claude/rules/control
 
 The model keeps the files chosen last: a choice is a click or a reveal, not `SelectAsset`. **A choice made on a row of the Recent section does not reorder it:** the second press of a double click would meet another file. A rename in the panel renames the entry where it stands, and a path this content does not list is kept, so a file that comes back, or one of another project, is not forgotten. The list is stored with the editor's preferences (`RecentFilesChangedEvent` out, `EditorPreferencesChangedEvent` back); with no layout widget it lasts as long as the model.
 
+## Unsaved files
+
+A row and a tile of a file with unsaved edits, as `EditorDocuments` (`editor_state`) lists them, carry a mark in the palette's `modified` after the name; the agent's mark stays at the right. `Collect()` allocates, so the model asks `kUnsavedReadDelay` frames after a cause, when the edit has landed, and never on a timer: the panel opened or drawn again, the catalog listed, an editor command, a client's write of a file or a touch of a node, a selection change, a mouse button let go anywhere and Enter. An edit or a save with none of these leaves the mark stale until the next one: a field left with Tab, a control's `editor_panel_set`, a write an app makes by itself.
+
 ## On screen
 
 `AssetBrowserSlots` draws the rows in one child window, all of one height and clipped, so a frame submits only those in view (`AssetBrowserAssetTest`).

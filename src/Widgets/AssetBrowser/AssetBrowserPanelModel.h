@@ -20,6 +20,7 @@
 namespace BECore {
 
     class ControlFileTouches;
+    class ControlTouches;
     class EditorDocuments;
     class TextureLibrary;
     struct AssetFileTarget;
@@ -131,6 +132,9 @@ namespace BECore {
      *
      * The files a client of the control API changed (`ControlService::FileTouches`) are read again when that record or the catalog moved.
      *
+     * The files with unsaved edits are those of the editor's documents (`EditorDocuments`), asked for a few updates after a cause and never on a timer
+     * (`AssetBrowser/Tree/CLAUDE.md`, "Unsaved files").
+     *
      * The files chosen last (by a click or a reveal) are told with `RecentFilesChangedEvent` and come back with `EditorPreferencesChangedEvent`.
      *
      * Another module shows a file here by `AssetRevealRequestEvent`, which the model answers also while the panel is closed, as it does `view.configEditor` and
@@ -147,6 +151,8 @@ namespace BECore {
 
         /// The most files of the section of those a client changed
         static constexpr size_t kShownChanged = 16;
+        /// The frames from a cause to the reading of the unsaved files: the command or the click of this frame has landed by then
+        static constexpr uint32_t kUnsavedReadDelay = 3;
 
         AssetBrowserPanelModel() = default;
 
@@ -166,6 +172,8 @@ namespace BECore {
         void SetEviction(Eviction eviction);
         /// Asks @p documents for unsaved changes instead of CoreManager's; it must outlive the model
         void SetDocuments(const EditorDocuments& documents);
+        /// Reads what clients touched in a scene from @p touches instead of CoreManager's control service; it must outlive the model
+        void SetNodeTouches(const ControlTouches& touches);
         /// Adds a new sprite entry to @p library instead of CoreManager's and saves it with @p save; the library must outlive the model
         void SetTextureLibrary(TextureLibrary& library, SaveLibrary save);
 
@@ -174,6 +182,12 @@ namespace BECore {
 
         /// Whether a client of the control API changed the listed file @p path in this run: its rows carry a mark
         [[nodiscard]] bool IsChanged(PoolString path) const;
+
+        /// Whether the listed file @p path had unsaved edits at the last reading: its rows carry a mark
+        [[nodiscard]] bool IsUnsaved(PoolString path) const;
+
+        /// Something happened that may have made or saved an edit: the unsaved files are read `kUnsavedReadDelay` frames later
+        void NoteUnsavedCause();
 
         /// Selects a listed file, without counting it as chosen by the person; any other text selects nothing
         void SelectAsset(StringView path);
@@ -286,6 +300,10 @@ namespace BECore {
         [[nodiscard]] const FileSystem& Files() const;
         [[nodiscard]] FileWatcher& Watcher() const;
         [[nodiscard]] const ControlFileTouches& FileTouches() const;
+        [[nodiscard]] const ControlTouches& NodeTouches() const;
+        [[nodiscard]] const EditorDocuments& Documents() const;
+        /// Counts the delay of the last cause down and reads the documents at its end; once a frame
+        void AdvanceUnsavedRead();
         /// The listed files of the record, newest first
         void ReadChanged();
         void OnFileChanged(StringView virtualPath);
@@ -366,6 +384,16 @@ namespace BECore {
         uint64_t _readTouches = 0;
         uint32_t _readCatalog = 0;
         uint32_t _changedRevision = 0;
+        const ControlTouches* _nodeTouches = nullptr;
+        /// The listed files with unsaved edits, and the buffer they are read into
+        Vector<PoolString> _unsaved;
+        Vector<PoolString> _unsavedRead;
+        /// The version of `_nodeTouches` a cause was noted for; 0: none yet
+        uint64_t _seenNodeTouches = 0;
+        /// The frames left until the reading; 0: nothing to read
+        uint32_t _unsavedWait = 0;
+        /// A cause came while the reading was counted down, so another follows it
+        bool _unsavedAgain = false;
         Optional<PoolString> _clickedFolder;
         Optional<PoolString> _clickedAsset;
         Optional<PoolString> _openedAsset;

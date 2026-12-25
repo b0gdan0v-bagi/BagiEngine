@@ -48,6 +48,8 @@ namespace BECore {
         /// The labels of the chips, with the counts of the catalog
         void MakeChipLabels();
         void Draw();
+        /// Tells the model when an edit may just have been made or saved: a button released, Enter, or the panel drawn again after frames without it
+        void NoteEdits();
         /// The window of the list above the chosen file, its lower border dragged; ended with `ImGui::EndChild()`
         static void BeginListAboveDetail();
         /// The tree or the grid in a window of its own; @p moved: the list is another window than in the frame before
@@ -68,6 +70,8 @@ namespace BECore {
         void NoteChosen(PoolString path, bool onRecentRow);
         /// A second press of a double click opens the file the first one chose: the rows may have moved under the pointer in between
         void NotePress();
+        /// The mark of a file with unsaved edits, centred at @p center
+        static void DrawUnsavedMark(const ImVec2& center);
         void DrawRows(float rowHeight);
         /// Returns true on the frame the row is chosen
         bool DrawRow(const AssetTreeRow& row, float height);
@@ -86,6 +90,7 @@ namespace BECore {
         PoolString _pressedFile;
         bool _pressedRecentRow = false;
         double _chosenTime = 0.0;     ///< when `_pressedFile` was chosen, in ImGui's time
+        int _drawnFrame = 0;          ///< the ImGui frame the slot was last drawn in
         bool _openedByPress = false;  ///< the press in progress has opened a file, so it chooses no row
         bool _split = false;          ///< the list of the frame before stood above the chosen file
         float _gridScroll = 0.0f;     ///< of the grid, as last drawn

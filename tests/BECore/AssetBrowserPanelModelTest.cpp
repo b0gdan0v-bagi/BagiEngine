@@ -110,6 +110,7 @@ namespace BECore::Tests {
                 call.ReplyEmpty();
             });
             _model.SetFileTouches(_service.FileTouches());
+            _model.SetNodeTouches(_service.Touches());
             _model.SetTextureLibrary(_library, []() { return true; });
         }
 
@@ -894,6 +895,46 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(View().hasMessage);
         EXPECT_TRUE(_model.GetSelectedFile().Empty());
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, AFileIsMarkedUnsavedAfterACauseAndUntilTheReadingThatFollowsItsSave) {
+        bool dirty = false;
+        const EditorDocumentsHandle source = _documents.Add([&dirty](Vector<EditorDocumentState>& out) {
+            EditorDocumentState document;
+            document.id = "config:GameConfig";
+            document.path = "config/GameConfig.xml";
+            document.dirty = dirty;
+            out.push_back(std::move(document));
+        });
+        const PoolString config = "config/GameConfig.xml"_intern;
+        const auto frames = [this](uint32_t count) {
+            for (uint32_t i = 0; i < count; ++i) {
+                _model.Update();
+                _model.EndUpdate();
+            }
+        };
+        Open();
+        frames(2 * AssetBrowserPanelModel::kUnsavedReadDelay);
+
+        dirty = true;
+        frames(AssetBrowserPanelModel::kUnsavedReadDelay);
+        EXPECT_FALSE(_model.IsUnsaved(config)) << "nothing happened that could have made an edit, so nothing was asked";
+        ExpectNoAllocations([&] { frames(AssetBrowserPanelModel::kUnsavedReadDelay); });
+
+        // A client touched a node: the edit it made is read a few frames later
+        _service.ReportTouch(_agent.Get(), 1);
+        frames(AssetBrowserPanelModel::kUnsavedReadDelay);
+        EXPECT_TRUE(_model.IsUnsaved(config));
+        EXPECT_FALSE(_model.IsUnsaved("assets/board.png"_intern));
+
+        // A cause that comes while another is counted down gets a reading of its own, a whole delay later
+        _model.NoteUnsavedCause();
+        frames(1);
+        Command(EditorCommandIds::kAssetBrowserCollapseAll);
+        frames(AssetBrowserPanelModel::kUnsavedReadDelay - 1);
+        dirty = false;
+        frames(AssetBrowserPanelModel::kUnsavedReadDelay);
+        EXPECT_FALSE(_model.IsUnsaved(config));
     }
 
 }  // namespace BECore::Tests

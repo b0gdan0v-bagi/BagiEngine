@@ -5,6 +5,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Resource/ResourceManager.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -190,6 +191,19 @@ namespace BECore::Tests {
             Settle();
         }
 
+        /// Whether something of the last frame is drawn in the colour of the unsaved mark; its alpha aside, which the panel's fade scales
+        static bool IsUnsavedMarkDrawn() {
+            const ImU32 colour = ImGui::GetColorU32(GetImGuiPalette().modified) & ~IM_COL32_A_MASK;
+            for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists) {
+                for (const ImDrawVert& vertex : list->VtxBuffer) {
+                    if ((vertex.col & ~IM_COL32_A_MASK) == colour && (vertex.col & IM_COL32_A_MASK) != 0) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         static const AssetBrowserView& View() {
             return AssetBrowserTestModel::instance->GetView();
         }
@@ -360,6 +374,63 @@ namespace BECore::Tests {
         ASSERT_EQ(requests.paths.size(), 1u);
         EXPECT_EQ(At(requests.paths, 0).ToStringView(), kBoard);
         EXPECT_EQ(View().selectedPath, kBoard);
+    }
+
+    TEST_F(AssetBrowserAssetTest, EnterChoosesARowAgainAfterADoubleClickOpenedAFile) {
+        CacheProbe(kBoard);
+        ASSERT_NO_FATAL_FAILURE(Open());
+        ImGuiIO& io = ImGui::GetIO();
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        ASSERT_NO_FATAL_FAILURE(Click("##browser_probe_click.wav"));
+        Wait();
+        const ImGuiItemRecord* row = Find("##browser_probe_click.wav");
+        ASSERT_NE(row, nullptr);
+        const ImVec2 point(row->CenterX(), row->CenterY());
+        ASSERT_NO_FATAL_FAILURE(ClickAt(point));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(point));
+        Wait();
+        ASSERT_EQ(View().selectedPath, "assets/browser_probe_click.wav");
+
+        // The click stood on the row among the recent files: three rows down is the board's in the tree
+        for (const ImGuiKey key : {ImGuiKey_DownArrow, ImGuiKey_DownArrow, ImGuiKey_DownArrow, ImGuiKey_Enter}) {
+            io.AddKeyEvent(key, true);
+            Frame();
+            io.AddKeyEvent(key, false);
+            Settle();
+        }
+
+        EXPECT_EQ(View().selectedPath, kBoard);
+    }
+
+    TEST_F(AssetBrowserAssetTest, ARowAndATileOfAFileWithUnsavedEditsCarryTheMarkUntilItIsSaved) {
+        CacheProbe(kBoard);
+        bool dirty = true;
+        const EditorDocumentsHandle source = CoreManager::GetEditorDocuments().Add([&dirty](Vector<EditorDocumentState>& out) {
+            EditorDocumentState document;
+            document.id = "config:browser_probe";
+            document.path = String(kBoard);
+            document.dirty = dirty;
+            out.push_back(std::move(document));
+        });
+        ASSERT_NO_FATAL_FAILURE(Open());
+        Settle();
+        ASSERT_TRUE(IsUnsavedMarkDrawn());
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
+
+        ASSERT_NO_FATAL_FAILURE(Click("##Texture"));
+        ASSERT_NO_FATAL_FAILURE(Click("##toggleGrid"));
+        Settle();
+        ASSERT_NE(Find("##browser_probe_board.png"), nullptr);
+        EXPECT_TRUE(IsUnsavedMarkDrawn());
+
+        dirty = false;
+        // A button let go anywhere may have been a Save
+        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(kDisplaySize.x - 1.0f, kDisplaySize.y - 1.0f)));
+        EXPECT_FALSE(IsUnsavedMarkDrawn());
     }
 
     TEST_F(AssetBrowserAssetTest, ASearchTypedIntoThePanelThatMatchesNothingLeavesNoRow) {
