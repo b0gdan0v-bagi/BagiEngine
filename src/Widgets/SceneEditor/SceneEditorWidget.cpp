@@ -153,7 +153,7 @@ namespace BECore {
         entry.place = PanelPlace::Left;
         entry.pin = 1;
         entry.panel = &panel;
-        entry.description = "The nodes of the scene and the fields of the selected one";
+        entry.description = "The hierarchy of the scene and the inspector of the selected node";
         entry.category = EditorCommandCategoryTitle(EditorCommandCategory::Scene);
         entry.width = kDefaultWindowWidth;
         entry.height = kDefaultWindowHeight;

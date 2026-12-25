@@ -153,7 +153,7 @@ namespace BECore {
     ReloadNoticeContent ReloadNoticeText(EditLayerState state) {
         if (GetEditorHost() == EditorHostKind::Phone) {
             return {"Your edits are kept on this phone",
-                    "What you change and save here is kept on this phone for this app, also over an update of the app. Discard My Edits, in the command palette, drops it "
+                    "What you change and save here is kept on this phone for this app, also over an update of the app. Discard My Edits (More, then Find) drops it "
                     "and closes the app, and the next start shows the content the app came with. Deleting or renaming an asset is not possible. The editor's preferences, "
                     "hotkeys and layouts are kept too, and Discard My Edits leaves them."};
         }

@@ -13,8 +13,8 @@ namespace BECore {
      * frame in progress is required. The bar is a child of the window that is current, not a window of its own, so it is neither draggable nor part of the saved
      * layout. A game whose `WidgetsConfig.xml` does not list the toolbar asset gets the menu button alone.
      *
-     * The other parts that are not the asset's are two slots: the app's workspaces, because their number is data, and the scene switcher, which is a bar of its own
-     * (`ScenesPanel`, with its model and its questions) and stands in the phone's bar too.
+     * The other parts that are not the asset's are three slots: the app's workspaces, because their number is data, the scene switcher, which is a bar of its own
+     * (`ScenesPanel`, with its model and its questions) and stands in the phone's bar too, and the search field (`FindField`), which the list opens over.
      */
     class MainToolbar {
     public:
@@ -26,6 +26,9 @@ namespace BECore {
 
         /// The `PanelSlot` of the two top bars that DrawSceneSwitcher fills; `EditorLayoutWidget` registers it
         static constexpr StringView kSceneSwitcherSlot = "sceneSwitcher";
+
+        /// The `PanelSlot` of the asset that the search field fills; `EditorLayoutWidget` registers it
+        static constexpr StringView kFindFieldSlot = "findField";
 
         /// Draws the child across the width that is free, the menu button and the asset's buttons in it
         static void Draw();

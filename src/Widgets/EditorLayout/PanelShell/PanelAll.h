@@ -12,6 +12,9 @@ namespace BECore {
     /// Longest query the search field of PanelAll takes
     inline constexpr size_t kMaxPanelQueryLength = 64;
 
+    /// Shows the panel of a row of the list and closes nothing: an open one comes to the front, a closed one is opened by its command, or by the dock when it has none
+    void ShowListedPanel(PanelDock& dock, const PanelListRow& row);
+
     /**
      * @brief "All": a popup with every panel of PanelList in two columns of groups, a search field and a pin per row
      *

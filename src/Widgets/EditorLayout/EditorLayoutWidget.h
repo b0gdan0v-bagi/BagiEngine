@@ -17,6 +17,7 @@
 #include <Widgets/EditorLayout/EditorLeaveQuestion.h>
 #include <Widgets/EditorLayout/EditorPlayModel.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/EditorLayout/Find/FindField.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
 #include <Widgets/EditorLayout/MainToolbar.h>
@@ -54,7 +55,7 @@ namespace BECore {
     // while something is unsaved (EditorLeaveQuestion).
     //
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the places of the panels in PanelDock) and runs the commands it is in charge of
-    // (EditorCommandEvent): quit, switch mode, apply a workspace, choose the layout of the windows (`view.layout*`, EditorLayoutKind.h), reset its dock layout and open the palette
+    // (EditorCommandEvent): quit, switch mode, apply a workspace, choose the layout of the windows (`view.layout*`, EditorLayoutKind.h), reset its dock layout and open the search
     // (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by `EditorDialogsModel`). It also turns the chords of the hotkey map into those events. The toolbar's
     // buttons are the asset `MainToolbarPanel` and the menus its button opens the asset `MainMenuPanel`, both drawn through `PanelBarsRegistry` (`MainToolbar`); the `play.*` commands change the
     // engine (`EditorPlayCommands.h`), which is the single truth: the play model is copied from it every frame.
@@ -99,6 +100,10 @@ namespace BECore {
         void OnCommand(const EditorCommandEvent& event);
         /// `view.allPanels`: opens "All"; a toast in a paged layout
         void OpenAllPanels();
+        /// What the search is filled from, as the editor stands now; its spans are good until the next change of what they view
+        [[nodiscard]] FindSources GatherFindSources();
+        /// A panel chosen through the search: brought to the front or opened, as a press in "All"
+        void ShowFoundPanel(PoolString panel);
         /// `view.agent`: shows or hides the chat column; a toast where there is none
         void ToggleChatColumn();
         /// A move or pin command on the panel @p panel: @p change answers false for one that takes neither. That, an unknown id and a paged layout are a toast
@@ -170,8 +175,9 @@ namespace BECore {
         ToastOverlay _toasts;
 
         CommandPalette _palette;
+        FindField _findField;
         Optional<EditorBrowserInput> _browserInput;  // only in the browser host
-        AppEditorCommands _gameCommands;             // the rows of the palette: the table and the active game's
+        AppEditorCommands _gameCommands;             // the commands the search lists: the table and the active game's
         bool _commandControlRegistered = false;      // `editor_commands` and `editor_command` are on the control service until the destructor
         AppCommandRunner _gameRunner;
         AppEditorPanels _appPanels;
@@ -182,6 +188,7 @@ namespace BECore {
         PanelList _places;  // every panel, for GetPanelPlaces
         PanelSlotHandle _appWorkspacesSlot;
         PanelSlotHandle _sceneSwitcherSlot;
+        PanelSlotHandle _findFieldSlot;
         PhoneLayoutModel _phonePages;
         Vector<PoolString> _openPanels;  // scratch of SyncPhonePages
         EditorLayoutKind _wantedLayout = EditorLayoutKind::Desktop;

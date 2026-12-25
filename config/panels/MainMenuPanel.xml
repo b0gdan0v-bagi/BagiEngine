@@ -42,7 +42,7 @@
     <element type="PanelMenu" id="tools" title="Tools" category="Tools"/>
     <element type="PanelMenu" id="view" title="View" category="View">
       <elements>
-        <element type="PanelMenuItem" id="commandPalette" text="Command Palette..." command="view.commandPalette"/>
+        <element type="PanelMenuItem" id="commandPalette" text="Find..." command="view.commandPalette"/>
         <element type="PanelMenuItem" id="preferences" text="Preferences..." command="view.preferences"/>
         <element type="PanelSeparator" id="layoutsLine"/>
         <element type="PanelMenu" id="layouts" title="Layouts" enableWhen="menu.hasStore" openCommand="layouts.menuOpened">

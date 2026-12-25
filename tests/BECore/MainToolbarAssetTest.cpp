@@ -19,6 +19,8 @@
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/Find/FindField.h>
+#include <Widgets/EditorLayout/HotkeyMap.h>
 #include <Widgets/EditorLayout/MainToolbar.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -45,6 +47,7 @@ namespace BECore::Tests {
         // Play and Stop carry no element id in their label: an icon and the word
         constexpr StringView kPlayWord = " Play";
         constexpr StringView kStopWord = " Stop";
+        constexpr StringView kFindWords = " Find a file, node or scene###findField";
         constexpr const char* kHostName = "##Host";
         constexpr float kPixelTolerance = 2.0f;
         /// The element ids of the menus of the shipped menu asset
@@ -119,6 +122,7 @@ namespace BECore::Tests {
             _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
             _slot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
             _scenesSlot = PanelSlots::GetInstance().Register(MainToolbar::kSceneSwitcherSlot, [] { MainToolbar::DrawSceneSwitcher(); });
+            _findSlot = PanelSlots::GetInstance().Register(MainToolbar::kFindFieldSlot, [this] { _findField.Draw(_hotkeys); });
 
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
@@ -353,6 +357,9 @@ namespace BECore::Tests {
         EditorLayoutHostHandle _hostHandle;
         PanelSlotHandle _slot;
         PanelSlotHandle _scenesSlot;
+        PanelSlotHandle _findSlot;
+        HotkeyMap _hotkeys;
+        FindField _findField;
         IntrusivePtr<AssetPanelWidget> _scenes;
         ImGuiFontBuffers _buffers;
         ImGuiFonts _fonts;
@@ -480,7 +487,7 @@ namespace BECore::Tests {
         const ImGuiItemRecord& scenes = Require(Find("switcher"));
         const ImGuiItemRecord& undo = Require(Find("undo"));
         const ImGuiItemRecord& save = Require(FindEndingWith(" Saved###save"));
-        const ImGuiItemRecord& search = Require(FindEndingWith(" Search commands"));
+        const ImGuiItemRecord& search = Require(FindEndingWith(kFindWords));
         const ImGuiItemRecord& play = Require(FindEndingWith(kPlayWord));
         const ImGuiItemRecord& speed = Require(Find("speed"));
         const ImGuiItemRecord& newChat = Require(Find("newChat"));
@@ -523,7 +530,7 @@ namespace BECore::Tests {
 
         const ImGuiItemRecord& lab = Require(FindText("Lab"));
         const ImGuiItemRecord& bench = Require(FindText("Bench"));
-        EXPECT_LT(Require(FindEndingWith(" Search commands")).maxX, lab.minX);
+        EXPECT_LT(Require(FindEndingWith(kFindWords)).maxX, lab.minX);
         EXPECT_LT(lab.maxX, bench.minX);
         EXPECT_LT(bench.maxX, Require(FindEndingWith(kPlayWord)).minX);
         EXPECT_EQ(lab.minY, Require(FindEndingWith(kPlayWord)).minY) << "one row";
@@ -568,9 +575,9 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kFileSaveAll), 1u);
     }
 
-    TEST_F(MainToolbarAssetTest, TheSearchButtonOpensTheCommandPalette) {
+    TEST_F(MainToolbarAssetTest, TheSearchFieldRunsTheCommandThatOpensTheSearch) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        const ImGuiItemRecord* search = FindEndingWith(" Search commands");
+        const ImGuiItemRecord* search = FindEndingWith(kFindWords);
         ASSERT_NE(search, nullptr);
         ClickItem(*search);
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewCommandPalette), 1u);

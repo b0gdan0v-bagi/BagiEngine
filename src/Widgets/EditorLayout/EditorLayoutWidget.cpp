@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/EditLayer.h>
@@ -27,6 +28,7 @@
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorPlayCommands.h>
+#include <Widgets/EditorLayout/Find/FindJump.h>
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
@@ -39,6 +41,7 @@
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/PanelAssets/PanelRootControl.h>
+#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -198,6 +201,7 @@ namespace BECore {
         _dock.emplace(userDirectory, std::move(catalog), firstStart);
         _appWorkspacesSlot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
         _sceneSwitcherSlot = PanelSlots::GetInstance().Register(MainToolbar::kSceneSwitcherSlot, [] { MainToolbar::DrawSceneSwitcher(); });
+        _findFieldSlot = PanelSlots::GetInstance().Register(MainToolbar::kFindFieldSlot, [this] { _findField.Draw(_settings->GetHotkeys()); });
         _gameCommands.SetWorkspaces(_dock->GetCatalog().GetDeclared());
         // Before the first Update: an agent may list the commands between the two
         _gameCommands.Sync(ActiveAppTools());
@@ -439,6 +443,29 @@ namespace BECore {
         }
     }
 
+    FindSources EditorLayoutWidget::GatherFindSources() {
+        FindSources sources;
+        sources.panels = GetPanelPlaces();
+        sources.paged = IsPagedLayout(GetActiveEditorLayout());
+        sources.commands = _gameCommands.GetCommands();
+        sources.hotkeys = &_settings->GetHotkeys();
+        sources.scenes = CoreManager::FindSceneManager();
+        sources.playing = CoreManager::GetPlaySession().IsSaveBlocked();
+        sources.remote = RemoteSessionRegistry::GetInstance().GetRemote() != nullptr;
+        const Vector<String>& recent = _settings->GetPreferences().recentFiles;
+        sources.recentFiles = {recent.data(), recent.size()};
+        return sources;
+    }
+
+    void EditorLayoutWidget::ShowFoundPanel(PoolString panel) {
+        for (const PanelListRow& row : GetPanelPlaces()) {
+            if (row.id == panel) {
+                ShowListedPanel(*_dock, row);
+                return;
+            }
+        }
+    }
+
     void EditorLayoutWidget::ToggleChatColumn() {
         if (!HasChatColumn()) {
             EditorToastEvent::Emit(ToastLevel::Warning, kNoChatColumn);
@@ -568,8 +595,8 @@ namespace BECore {
         _gameCommands.Sync(gameTools);
         _gameRunner.SetTools(gameTools);
         ApplyBack();
-        if (const PoolString chosen = _palette.Draw(_settings->GetHotkeys(), _gameCommands.GetCommands(), _gameCommands.GetVersion()); !chosen.Empty()) {
-            EditorCommandEvent::Emit(chosen);
+        if (const Optional<FindKey> chosen = _palette.Draw([this] { return GatherFindSources(); }, _gameCommands.GetVersion(), _findField.GetRect())) {
+            JumpToFound(*chosen, [this](PoolString panel) { ShowFoundPanel(panel); });
         }
         _gameRunner.Draw();
         DrawReloadNotice();

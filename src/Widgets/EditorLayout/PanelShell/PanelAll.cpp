@@ -133,18 +133,17 @@ namespace BECore {
             ImGui::EndGroup();
         }
 
-        /// Closes nothing: an open panel comes to the front, a closed one is opened by its command, or by the dock when it has none
-        void Show(PanelDock& dock, const PanelListRow& row) {
-            if (row.open) {
-                ImGui::SetWindowFocus(row.window.c_str());
-            } else if (row.command.empty()) {
-                dock.Press(row.id);
-            } else {
-                EditorCommandEvent::Emit(PoolString::Intern(StringView(row.command)));
-            }
-        }
-
     }  // namespace
+
+    void ShowListedPanel(PanelDock& dock, const PanelListRow& row) {
+        if (row.open) {
+            ImGui::SetWindowFocus(row.window.c_str());
+        } else if (row.command.empty()) {
+            dock.Press(row.id);
+        } else {
+            EditorCommandEvent::Emit(PoolString::Intern(StringView(row.command)));
+        }
+    }
 
     void PanelAll::Draw(PanelDock& dock, const AppEditorTools* tools, ImVec2 position, float maxHeight) {
         if (_openRequested) {
@@ -210,7 +209,7 @@ namespace BECore {
 
         // After the popup: a command may open a popup of its own
         if (press.chosen != nullptr) {
-            Show(dock, *press.chosen);
+            ShowListedPanel(dock, *press.chosen);
         } else if (press.pin != nullptr) {
             const PoolString command = *press.pin->pinned ? PoolString(EditorCommandIds::kViewUnpinPanel) : PoolString(EditorCommandIds::kViewPinPanel);
             EditorCommandEvent::Emit(command, String(press.pin->id.ToStringView()));

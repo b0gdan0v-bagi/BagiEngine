@@ -319,11 +319,11 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 1u);
 
-        EXPECT_EQ(FindEnding("Command palette"), nullptr) << "the palette button is in the closed dropdown";
+        EXPECT_EQ(FindEnding(" Find"), nullptr) << "the Find button is in the closed dropdown";
         ASSERT_NO_FATAL_FAILURE(Click("more"));
-        ASSERT_NO_FATAL_FAILURE(ClickText("Command palette"));
+        ASSERT_NO_FATAL_FAILURE(ClickText(" Find"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewCommandPalette), 1u);
-        EXPECT_EQ(FindEnding("Command palette"), nullptr) << "a pick closes the dropdown";
+        EXPECT_EQ(FindEnding(" Find"), nullptr) << "a pick closes the dropdown";
     }
 
     TEST_F(PhoneBarAssetTest, ADisabledPauseSaysThatPlayComesFirst) {

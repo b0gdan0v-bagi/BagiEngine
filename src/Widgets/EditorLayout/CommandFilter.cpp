@@ -150,19 +150,6 @@ namespace BECore {
         return result;
     }
 
-    bool CommandMatchList::Update(StringView query, Span<const EditorCommand> commands) {
-        const bool same = _valid && _commands == commands.data() && _commandCount == commands.size() && StringView(_query.data(), _query.size()) == query;
-        if (same) {
-            return false;
-        }
-        FilterCommandsInto(query, commands, _matches);
-        _query.assign(query.data(), query.size());
-        _commands = commands.data();
-        _commandCount = commands.size();
-        _valid = true;
-        return true;
-    }
-
     int MoveSelection(int selected, int delta, int count) {
         if (count <= 0) {
             return 0;
