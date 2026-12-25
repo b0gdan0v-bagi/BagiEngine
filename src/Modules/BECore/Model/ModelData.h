@@ -7,6 +7,7 @@
 #include <BECore/Math/Vec4.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
+#include <BECore/Renderer/TextureSampling.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cmath>
@@ -60,6 +61,7 @@ namespace BECore {
         float occlusionStrength = 1.0f;             ///< 0 to 1
         Vec3 emissiveFactor;                        ///< linear, from 0; the file's 0 to 1 times KHR_materials_emissive_strength, so it may pass 1
         Optional<uint32_t> emissiveImage;           ///< into ModelData::images; the image is sRGB
+        SurfaceWraps wraps;                         ///< how the sampler of each map's texture reads it past UV 0 to 1
     };
 
     /// The most KHR_materials_emissive_strength the import takes: the strength is a plain number of the file, and a hostile one must not make an unbounded light

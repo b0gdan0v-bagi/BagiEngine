@@ -100,13 +100,13 @@ A 3D scene asks for its shadows, bloom and the rest. A quality level (`low`, `me
 <!-- source: config/RenderQualityConfig.xml -->
 ```xml
 <root desktop="High" android="Medium" ios="Medium" web="Medium">
-  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" />
-  <medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" />
+  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" />
+  <medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" anisotropy="4" />
   <high />
 </root>
 ```
 
-The attributes of `root` are the level each platform starts with. `high` has no limits, so a desktop draws what the scene asks for. A lower level also draws the 3D picture smaller (`renderScale`, a share of the width and height) and scales it up over the screen. It looks softer, while the 2D scene and the interface stay sharp. To set your own starting levels or limits, put a `RenderQualityConfig.xml` in the `config` folder of your app. It replaces the engine's file whole, so copy all of it, and it is read at start.
+The attributes of `root` are the level each platform starts with. `high` has no limits, so a desktop draws what the scene asks for. A lower level also draws the 3D picture smaller (`renderScale`, a share of the width and height) and scales it up over the screen. It looks softer, while the 2D scene and the interface stay sharp. `anisotropy` limits the filtering that keeps a surface sharp at a low angle: a camera asks for it with its field of the same name, and 1 is off. To set your own starting levels or limits, put a `RenderQualityConfig.xml` in the `config` folder of your app. It replaces the engine's file whole, so copy all of it, and it is read at start.
 
 To switch while the app runs, a script calls `bagi.quality.set("low")`, and `bagi.quality.get()` reads the level. The engine does not remember the choice between launches: keep it in `bagi.store` and set it again in `start`.
 

@@ -160,18 +160,18 @@ namespace BECore {
 
             IntrusivePtr<MaterialResource> material = MaterialResource::Create(Names::imported, std::move(asset));
             if (source.baseColorImage && textures[*source.baseColorImage].color) {
-                material->SetTexture(SurfaceTextureNames::baseColor, textures[*source.baseColorImage].color);
+                material->SetTexture(SurfaceTextureNames::baseColor, textures[*source.baseColorImage].color, source.wraps.baseColor);
             }
-            const auto setData = [&](Optional<uint32_t> image, PoolString name) {
+            const auto setData = [&](Optional<uint32_t> image, PoolString name, TextureWrapping wrap) {
                 if (image && textures[*image].data) {
-                    material->SetTexture(name, textures[*image].data);
+                    material->SetTexture(name, textures[*image].data, wrap);
                 }
             };
-            setData(source.normalImage, SurfaceTextureNames::normalMap);
-            setData(source.metallicRoughnessImage, SurfaceTextureNames::metallicRoughnessMap);
-            setData(source.occlusionImage, SurfaceTextureNames::occlusionMap);
+            setData(source.normalImage, SurfaceTextureNames::normalMap, source.wraps.normal);
+            setData(source.metallicRoughnessImage, SurfaceTextureNames::metallicRoughnessMap, source.wraps.metallicRoughness);
+            setData(source.occlusionImage, SurfaceTextureNames::occlusionMap, source.wraps.occlusion);
             if (source.emissiveImage && textures[*source.emissiveImage].color) {
-                material->SetTexture(SurfaceTextureNames::emissiveMap, textures[*source.emissiveImage].color);
+                material->SetTexture(SurfaceTextureNames::emissiveMap, textures[*source.emissiveImage].color, source.wraps.emissive);
             }
             return material;
         }
@@ -299,23 +299,28 @@ namespace BECore {
             if (!namesBaseColor) {
                 surface.texture = std::move(instance.material.texture);
                 surface.uvRect = instance.material.uvRect;
+                surface.wraps.baseColor = instance.material.wraps.baseColor;
             }
             material.Apply(surface);
             // The model's maps stay where the material gave none, unless the colour now lies in another part of its texture
             if (surface.uvRect == instance.material.uvRect) {
                 if (!surface.normalMap) {
                     surface.normalMap = std::move(instance.material.normalMap);
+                    surface.wraps.normal = instance.material.wraps.normal;
                     surface.normalScale *= instance.material.normalScale;
                 }
                 if (!surface.metallicRoughnessMap) {
                     surface.metallicRoughnessMap = std::move(instance.material.metallicRoughnessMap);
+                    surface.wraps.metallicRoughness = instance.material.wraps.metallicRoughness;
                 }
                 if (!surface.occlusionMap) {
                     surface.occlusionMap = std::move(instance.material.occlusionMap);
+                    surface.wraps.occlusion = instance.material.wraps.occlusion;
                     surface.occlusionStrength *= instance.material.occlusionStrength;
                 }
                 if (!surface.emissiveMap) {
                     surface.emissiveMap = std::move(instance.material.emissiveMap);
+                    surface.wraps.emissive = instance.material.wraps.emissive;
                 }
             }
             instance.material = std::move(surface);

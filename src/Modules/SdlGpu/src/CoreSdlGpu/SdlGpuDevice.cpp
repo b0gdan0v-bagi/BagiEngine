@@ -29,16 +29,30 @@ namespace BECore {
             return SDL_GPU_LOADOP_CLEAR;
         }
 
-        // Trilinear and clamped to the edge, as the textures of the Vulkan backend are sampled
-        SDL_GPUSampler* CreateTextureSampler(SDL_GPUDevice& device) {
+        SDL_GPUSamplerAddressMode ToSdlAddressMode(TextureWrap wrap) {
+            switch (wrap) {
+                case TextureWrap::Clamp:
+                    return SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+                case TextureWrap::Repeat:
+                    return SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+                case TextureWrap::Mirror:
+                    return SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT;
+            }
+            return SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        }
+
+        // Trilinear, as the textures of the Vulkan backend are sampled
+        SDL_GPUSampler* CreateTextureSampler(SDL_GPUDevice& device, const TextureSampling& sampling) {
             SDL_GPUSamplerCreateInfo info{};
             info.min_filter = SDL_GPU_FILTER_LINEAR;
             info.mag_filter = SDL_GPU_FILTER_LINEAR;
             info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
-            info.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-            info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+            info.address_mode_u = ToSdlAddressMode(sampling.wrap.u);
+            info.address_mode_v = ToSdlAddressMode(sampling.wrap.v);
             info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
             info.max_lod = kEveryMipLevel;
+            info.enable_anisotropy = sampling.anisotropy > 1;
+            info.max_anisotropy = static_cast<float>(sampling.anisotropy);
             return SDL_CreateGPUSampler(&device, &info);
         }
 
@@ -64,11 +78,11 @@ namespace BECore {
     }  // namespace
 
     bool SdlGpuDevice::Initialize(SdlGpuRendererBackend& backend, SDL_GPUDevice& device, SdlGpuDriver driver, SdlGpuObjects& objects) {
-        _textureSampler = CreateTextureSampler(device);
-        _depthSampler = _textureSampler ? CreateDepthSampler(device) : nullptr;
+        _textureSamplers.front() = CreateTextureSampler(device, TextureSampling{});
+        _depthSampler = _textureSamplers.front() ? CreateDepthSampler(device) : nullptr;
         if (!_depthSampler) {
             LOG_ERROR("SdlGpuDevice: cannot make the samplers: {}", SDL_GetError());
-            ReleaseSampler(&device, _textureSampler);
+            ReleaseSampler(&device, _textureSamplers.front());
             return false;
         }
         _frameGeometry.Initialize(device);
@@ -89,7 +103,9 @@ namespace BECore {
         _instanceBlocks.clear();
         _storageBlocks.clear();
         _frameGeometry.Destroy();
-        ReleaseSampler(_device, _textureSampler);
+        for (SDL_GPUSampler*& sampler : _textureSamplers) {
+            ReleaseSampler(_device, sampler);
+        }
         ReleaseSampler(_device, _depthSampler);
         _backend = nullptr;
         _device = nullptr;
@@ -488,7 +504,16 @@ namespace BECore {
         _bound.staleInstances = false;
     }
 
-    void SdlGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
+    SDL_GPUSampler* SdlGpuDevice::FindTextureSampler(const TextureSampling& sampling) {
+        const TextureSampling clamped{sampling.wrap, ClampAnisotropy(sampling.anisotropy, GetMaxAnisotropy())};
+        SDL_GPUSampler*& sampler = _textureSamplers[TextureSamplingIndex(clamped)];
+        if (!sampler) {
+            sampler = CreateTextureSampler(*_device, clamped);
+        }
+        return sampler;
+    }
+
+    void SdlGpuDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) {
         if (!RequirePass("SetTexture")) {
             return;
         }
@@ -500,6 +525,12 @@ namespace BECore {
             Report(SdlGpuFault::Texture, "SetTexture got no loaded texture of this backend");
             return;
         }
+        SDL_GPUSampler* sampler = FindTextureSampler(sampling);
+        if (sampler == nullptr) {
+            Report(SdlGpuFault::Texture, SDL_GetError());
+            sampler = _textureSamplers.front();
+        }
+        _bound.samplers[slot] = sampler;
         _bound.textures[slot] = IntrusivePtr<SdlGpuTexture>(sdlTexture);
         _bound.depthTextures[slot] = {};
         _bound.targetTextures[slot] = {};
@@ -631,10 +662,10 @@ namespace BECore {
         Array<SDL_GPUTextureSamplerBinding, kMaxTextureSlots> bindings{};
         for (uint32_t slot = 0; slot < count; ++slot) {
             if (_bound.textures[slot]) {
-                bindings[slot] = {_bound.textures[slot]->GetSdlTexture(), _textureSampler};
+                bindings[slot] = {_bound.textures[slot]->GetSdlTexture(), _bound.samplers[slot]};
             } else if (_bound.targetTextures[slot]) {
                 // One level, so the trilinear sampler of the textures filters it linearly
-                bindings[slot] = {_bound.targetTextures[slot]->GetSdlTexture(), _textureSampler};
+                bindings[slot] = {_bound.targetTextures[slot]->GetSdlTexture(), _textureSamplers.front()};
             } else {
                 bindings[slot] = {_bound.depthTextures[slot]->GetSdlTexture(), _depthSampler};
             }

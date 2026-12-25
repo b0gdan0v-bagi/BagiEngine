@@ -208,6 +208,8 @@ namespace BECore {
         Array<bool, EnumUtils<TextureBlockFormat>::Count()> _blockFormats{};
         // The context draws into GL_RGBA16F
         bool _floatTargets = false;
+        // The highest anisotropy level the context of now samples at
+        uint32_t _maxAnisotropy = 1;
         // What the textures and the targets own in the context
         WebGlObjects _objects;
         // Bound by SetRenderTarget(), null for the back buffer

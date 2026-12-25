@@ -169,6 +169,9 @@ namespace BECore {
             const float asked = UpscalePass::IsScaled(scene.renderScale) ? scene.renderScale : 1.0f;
             scene.renderScale = std::min(asked, limits._renderScale);
         }
+        if (limits._anisotropy != 0) {
+            scene.anisotropy = std::min(scene.anisotropy, limits._anisotropy);
+        }
     }
 
 }  // namespace BECore

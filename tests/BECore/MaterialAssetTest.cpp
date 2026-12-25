@@ -63,6 +63,18 @@ namespace BECore::Tests {
         EXPECT_EQ(asset.textures[0].texturePath, "assets/foam.png"_intern);
     }
 
+    TEST(MaterialAssetTest, ATextureSaysTheWrapModeOfEachAxisAndClampsWhereItSaysNone) {
+        const MaterialAsset asset = Read(R"(<Material><textures>
+  <item name="road" texturePath="road.png" wrapU="Mirror" wrapV="Repeat"/>
+  <item name="sign" texturePath="sign.png"/>
+</textures></Material>)");
+        ASSERT_EQ(asset.textures.size(), 2u);
+        EXPECT_EQ(asset.textures[0].wrapU, TextureWrap::Mirror);
+        EXPECT_EQ(asset.textures[0].wrapV, TextureWrap::Repeat);
+        EXPECT_EQ(asset.textures[1].wrapU, TextureWrap::Clamp);
+        EXPECT_EQ(asset.textures[1].wrapV, TextureWrap::Clamp);
+    }
+
     TEST(MaterialAssetTest, EveryRefusalSaysWhatIsWrongAndWhere) {
         struct Refusal {
             const char* text;
@@ -74,6 +86,7 @@ namespace BECore::Tests {
             {"<Material>\n<parameters><item name=\"a\"/><item name=\"a\"/></parameters>\n</Material>", "'a' is listed twice"},
             {"<Material>\n<parameters><item x=\"1\"/></parameters>\n</Material>", "has no name"},
             {"<Material>\n<textures><item name=\"a\"/></textures>\n</Material>", "neither texturePath nor spriteId"},
+            {"<Material>\n<textures><item name=\"a\" texturePath=\"a.png\" wrapU=\"Tile\"/></textures>\n</Material>", "Tile"},
             {"<Material>\n<parameters mystery=\"1\"/>\n</Material>", "mystery"},
         };
         for (const Refusal& refusal : refusals) {

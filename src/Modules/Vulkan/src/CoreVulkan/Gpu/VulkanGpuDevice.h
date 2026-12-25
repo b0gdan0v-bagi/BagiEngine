@@ -105,7 +105,11 @@ namespace BECore {
         void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override;
         void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) override;
         void SetFrameStorage(const GpuFrameStorage& storage) override;
-        void SetTexture(uint32_t slot, ITexture& texture) override;
+        using IGpuDevice::SetTexture;
+        void SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) override;
+        uint32_t GetMaxAnisotropy() const override {
+            return _maxAnisotropy;
+        }
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetTargetTexture(uint32_t slot, IRenderTarget& target) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
@@ -137,7 +141,8 @@ namespace BECore {
             Array<IntrusivePtr<VulkanTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<VulkanGpuDepthTexture>, kMaxTextureSlots> depthTextures;
             Array<IntrusivePtr<IRenderTarget>, kMaxTextureSlots> targetTextures;
-            uint32_t staleTextures = 0;  ///< a bit per slot whose set the next draw has to bind
+            Array<TextureSampling, kMaxTextureSlots> samplings{};  ///< of the slots that hold one of textures, its level within the device's
+            uint32_t staleTextures = 0;                            ///< a bit per slot whose set the next draw has to bind
             bool hasVertexBuffer = false;
             uint32_t indexCapacity = 0;   ///< indices the bound index buffer holds; 0 without one
             GpuFrameInstances instances;  ///< empty without one
@@ -170,7 +175,8 @@ namespace BECore {
         Vector<InstanceBlock> _instanceBlocks;  // of the frame being recorded
         Vector<StorageBlock> _storageBlocks;    // the same
         VkDeviceSize _storageAlignment = 1;     // of the offset of a storage buffer descriptor
-        uint64_t _frame = 0;                    // counts BeginFrame(), which dates a block
+        uint32_t _maxAnisotropy = 1;
+        uint64_t _frame = 0;  // counts BeginFrame(), which dates a block
         VkDevice _vkDevice = VK_NULL_HANDLE;
         uint32_t _frameSlot = 0;
         uint32_t _reportedFaults = 0;  ///< a bit per VulkanGpuFault

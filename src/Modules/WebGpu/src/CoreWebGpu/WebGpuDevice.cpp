@@ -471,9 +471,10 @@ namespace BECore {
         _bound.textures[slot] = {};
         _bound.depthTextures[slot] = {};
         _bound.targetTextures[slot] = {};
+        _bound.samplings[slot] = {};
     }
 
-    void WebGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
+    void WebGpuDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) {
         if (!RequirePass("SetTexture") || !CheckSlot(slot)) {
             return;
         }
@@ -484,6 +485,7 @@ namespace BECore {
         }
         ClearSlot(slot);
         _bound.textures[slot] = IntrusivePtr<WebGpuTexture>(webGpuTexture);
+        _bound.samplings[slot] = {sampling.wrap, ClampAnisotropy(sampling.anisotropy, GetMaxAnisotropy())};
     }
 
     void WebGpuDevice::SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) {
@@ -594,6 +596,7 @@ namespace BECore {
         const PipelineDesc& desc = _bound.pipeline->GetDesc();
         WebGpuBindings::Textures textures;
         textures.count = _bound.pipeline->GetTextureSlotCount();
+        textures.samplings = _bound.samplings;
         for (uint32_t slot = 0; slot < textures.count; ++slot) {
             if (const WebGpuDepthTexture* depth = _bound.depthTextures[slot].Get()) {
                 textures.serials[slot] = depth->GetImageSerial();

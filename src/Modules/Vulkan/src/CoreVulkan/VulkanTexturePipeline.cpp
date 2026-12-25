@@ -13,6 +13,18 @@ namespace BECore {
             return result == VK_ERROR_OUT_OF_POOL_MEMORY || result == VK_ERROR_FRAGMENTED_POOL;
         }
 
+        VkSamplerAddressMode ToVkAddressMode(TextureWrap wrap) {
+            switch (wrap) {
+                case TextureWrap::Clamp:
+                    return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+                case TextureWrap::Repeat:
+                    return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+                case TextureWrap::Mirror:
+                    return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+            }
+            return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        }
+
     }  // namespace
 
     bool VulkanTexturePipeline::Initialize(VkDevice device) {
@@ -37,15 +49,24 @@ namespace BECore {
             return false;
         }
 
+        return FindSampler(device, TextureSampling{}) != VK_NULL_HANDLE;
+    }
+
+    VkSampler VulkanTexturePipeline::FindSampler(VkDevice device, const TextureSampling& sampling) {
+        VkSampler& sampler = _samplers[TextureSamplingIndex(sampling)];
+        if (sampler != VK_NULL_HANDLE) {
+            return sampler;
+        }
+
         VkSamplerCreateInfo samplerInfo{};
         samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
         samplerInfo.magFilter = VK_FILTER_LINEAR;
         samplerInfo.minFilter = VK_FILTER_LINEAR;
-        samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerInfo.addressModeU = ToVkAddressMode(sampling.wrap.u);
+        samplerInfo.addressModeV = ToVkAddressMode(sampling.wrap.v);
         samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        samplerInfo.anisotropyEnable = VK_FALSE;
-        samplerInfo.maxAnisotropy = 1.0f;
+        samplerInfo.anisotropyEnable = sampling.anisotropy > 1 ? VK_TRUE : VK_FALSE;
+        samplerInfo.maxAnisotropy = static_cast<float>(sampling.anisotropy);
         samplerInfo.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
         samplerInfo.unnormalizedCoordinates = VK_FALSE;
         samplerInfo.compareEnable = VK_FALSE;
@@ -53,12 +74,10 @@ namespace BECore {
         // A texture's own level count bounds the read; the default of zero would never leave level 0
         samplerInfo.maxLod = VK_LOD_CLAMP_NONE;
 
-        if (vkCreateSampler(device, &samplerInfo, nullptr, &_sampler) != VK_SUCCESS) {
-            LOG_ERROR("VulkanTexturePipeline: failed to create sampler");
-            return false;
+        if (!VulkanSucceeded(vkCreateSampler(device, &samplerInfo, nullptr, &sampler), "vkCreateSampler")) {
+            sampler = VK_NULL_HANDLE;
         }
-
-        return true;
+        return sampler;
     }
 
     void VulkanTexturePipeline::Forget(VulkanTexture& texture) {
@@ -76,9 +95,10 @@ namespace BECore {
             vkDestroyDescriptorPool(device, pool, nullptr);
         }
         _descriptorPools.clear();
-        if (_sampler != VK_NULL_HANDLE) {
-            vkDestroySampler(device, _sampler, nullptr);
-            _sampler = VK_NULL_HANDLE;
+        for (VkSampler& sampler : _samplers) {
+            // Vulkan takes a null handle in the calls that destroy
+            vkDestroySampler(device, sampler, nullptr);
+            sampler = VK_NULL_HANDLE;
         }
         if (_descriptorSetLayout != VK_NULL_HANDLE) {
             vkDestroyDescriptorSetLayout(device, _descriptorSetLayout, nullptr);
@@ -107,7 +127,7 @@ namespace BECore {
     }
 
     VulkanTexturePipeline::DescriptorAllocation VulkanTexturePipeline::AllocateDescriptorSet(VkDevice device, VkImageView imageView) {
-        return AllocateDescriptorSet(device, VkDescriptorImageInfo{_sampler, imageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+        return AllocateDescriptorSet(device, VkDescriptorImageInfo{_samplers.front(), imageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
     }
 
     VulkanTexturePipeline::DescriptorAllocation VulkanTexturePipeline::AllocateDescriptorSet(VkDevice device, const VkDescriptorImageInfo& image) {

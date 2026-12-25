@@ -94,6 +94,7 @@ namespace BECore::Tests {
         Vector<uint32_t> frameIndices;                       ///< SetFrameGeometry
         uint32_t textureSlot = 0;                            ///< SetTexture, SetDepthTexture, SetTargetTexture
         const ITexture* texture = nullptr;                   ///< SetTexture
+        TextureSampling sampling;                            ///< SetTexture, as it was asked for
         const IGpuDepthTexture* depthTexture = nullptr;      ///< SetDepthTexture
         const IRenderTarget* targetTexture = nullptr;        ///< SetTargetTexture
         ConstantsSlot constantsSlot = ConstantsSlot::Frame;  ///< SetConstants
@@ -120,7 +121,8 @@ namespace BECore::Tests {
         Array<const ITexture*, kMaxTextureSlots> textures{};      ///< null where a depth texture or a target holds the slot
         Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
         Array<const IRenderTarget*, kMaxTextureSlots> targetTextures{};
-        Rect viewport;  ///< as set in the pass; empty when none was (the whole target)
+        Array<TextureSampling, kMaxTextureSlots> samplings{};  ///< of the textures as they were asked for; default in the other slots
+        Rect viewport;                                         ///< as set in the pass; empty when none was (the whole target)
         Rect scissor;
         uint32_t indexCount = 0;
         uint32_t firstIndex = 0;
@@ -191,6 +193,10 @@ namespace BECore::Tests {
 
         bool SupportsColorFormat(ColorFormat format) const override {
             return format == ColorFormat::Output || (format == ColorFormat::Rgba16Float && supportsRgba16Float);
+        }
+
+        uint32_t GetMaxAnisotropy() const override {
+            return maxAnisotropy;
         }
 
         IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t width, uint32_t height) override {
@@ -407,7 +413,8 @@ namespace BECore::Tests {
             commands.push_back(std::move(command));
         }
 
-        void SetTexture(uint32_t slot, ITexture& texture) override {
+        using IGpuDevice::SetTexture;
+        void SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) override {
             if (!RequirePass("SetTexture")) {
                 return;
             }
@@ -416,12 +423,14 @@ namespace BECore::Tests {
                 return;
             }
             _state.textures[slot] = &texture;
+            _state.samplings[slot] = sampling;
             _state.depthTextures[slot] = nullptr;
             _state.targetTextures[slot] = nullptr;
             GpuCommand command;
             command.kind = GpuCommandKind::SetTexture;
             command.textureSlot = slot;
             command.texture = &texture;
+            command.sampling = sampling;
             commands.push_back(std::move(command));
         }
 
@@ -443,6 +452,7 @@ namespace BECore::Tests {
                 return;
             }
             _state.depthTextures[slot] = &texture;
+            _state.samplings[slot] = {};
             _state.textures[slot] = nullptr;
             _state.targetTextures[slot] = nullptr;
             GpuCommand command;
@@ -462,6 +472,7 @@ namespace BECore::Tests {
                 return;
             }
             _state.targetTextures[slot] = &target;
+            _state.samplings[slot] = {};
             _state.textures[slot] = nullptr;
             _state.depthTextures[slot] = nullptr;
             GpuCommand command;
@@ -573,6 +584,7 @@ namespace BECore::Tests {
             draw.textures = _state.textures;
             draw.depthTextures = _state.depthTextures;
             draw.targetTextures = _state.targetTextures;
+            draw.samplings = _state.samplings;
             draw.viewport = _state.viewport;
             draw.scissor = _state.scissor;
             draw.indexCount = indexCount;
@@ -619,6 +631,8 @@ namespace BECore::Tests {
         uint32_t depthTexturesCreated = 0;
         /// What SupportsColorFormat(Rgba16Float) answers: a test of the fallback of a device without float targets sets it false
         bool supportsRgba16Float = true;
+        /// What GetMaxAnisotropy() answers
+        uint32_t maxAnisotropy = kMaxTextureAnisotropy;
 
     private:
         /// What is bound in the open pass
@@ -634,6 +648,7 @@ namespace BECore::Tests {
             Array<const ITexture*, kMaxTextureSlots> textures{};
             Array<const IGpuDepthTexture*, kMaxTextureSlots> depthTextures{};
             Array<const IRenderTarget*, kMaxTextureSlots> targetTextures{};
+            Array<TextureSampling, kMaxTextureSlots> samplings{};
             Rect viewport;
             Rect scissor;
             GpuFrameInstances instances;
@@ -682,7 +697,8 @@ namespace BECore::Tests {
         void SetIndexBuffer(IGpuBuffer&, IndexType) override {}
         void SetFrameGeometry(Span<const std::byte>, Span<const uint32_t>) override {}
         void SetViewport(const Rect&) override {}
-        void SetTexture(uint32_t, ITexture&) override {}
+        using IGpuDevice::SetTexture;
+        void SetTexture(uint32_t, ITexture&, const TextureSampling&) override {}
         void SetDepthTexture(uint32_t, IGpuDepthTexture&) override {}
         void SetTargetTexture(uint32_t, IRenderTarget&) override {}
         void SetConstants(ConstantsSlot, Span<const std::byte>) override {}

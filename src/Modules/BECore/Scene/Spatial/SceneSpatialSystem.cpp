@@ -147,6 +147,7 @@ namespace BECore {
             _scene3D.post = camera->MakePostSettings();
             _scene3D.post.view = _view;
             _scene3D.post.ldr.grade.lut = FindLut(renderer, camera->_lutTexture);
+            _scene3D.anisotropy = camera->_anisotropy;
         }
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;

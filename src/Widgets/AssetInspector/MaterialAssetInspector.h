@@ -56,6 +56,9 @@ namespace BECore {
         void DrawParameter(size_t row);
         void DrawTextures();
         void DrawTexture(const MaterialEdits::TextureRow& row);
+        /// How a mesh reads the texture of @p item past UV 0 to 1, a combo an axis
+        void DrawWraps(const MaterialTexture& item);
+        void DrawWrap(const char* label, PoolString texture, StringView field, TextureWrap value);
         /// The names the shader does not have, each with a button that takes it out of the file
         void DrawUnknown();
         /// A pick of a combo or a box is one step of the document

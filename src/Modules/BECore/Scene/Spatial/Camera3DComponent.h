@@ -5,6 +5,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
+#include <BECore/Renderer/TextureSampling.h>
 #include <BECore/Scene/IComponent.h>
 
 namespace BECore {
@@ -68,9 +69,15 @@ namespace BECore {
         BE_REFLECT_FIELD float _vignetteStrength = 0.0f;
         /// 0 to 1: where the darkening starts, as a share of the distance from the centre to the corner (a camera without a tonemap does not read it)
         BE_REFLECT_FIELD float _vignetteRadius = 0.5f;
+        /// Anisotropic filtering of the textures of meshes, for a surface seen at a low angle such as a road; 1 is off. The device and the
+        /// quality level may allow less (`Scene3D::anisotropy`)
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(1, 16)) uint32_t _anisotropy = 1;
 
     private:
         SceneSpatialSystem* _system = nullptr;  // set while registered
     };
+
+    // The generator reads `range` from the source text, so the bound is a literal
+    static_assert(kMaxTextureAnisotropy == 16, "the range of Camera3DComponent::_anisotropy spells kMaxTextureAnisotropy");
 
 }  // namespace BECore

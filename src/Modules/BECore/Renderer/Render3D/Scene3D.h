@@ -97,6 +97,9 @@ namespace BECore {
         /// The share of the output's width and height that the 3D picture is drawn at before it is stretched over the output: above 0 and below
         /// 1; any other value is the whole size. A scaled picture replaces what the output held before the pass, as a tonemap does
         float renderScale = 1.0f;
+        /// The most samples along the squeezed axis that the textures of meshes are read with (TextureSampling::anisotropy): 1 is off. The
+        /// renderer lowers it to what the device can
+        uint32_t anisotropy = 1;
     };
 
 }  // namespace BECore

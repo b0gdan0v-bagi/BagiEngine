@@ -67,7 +67,7 @@ namespace BECore::MaterialEdits {
      * @brief Replaces what @p path names by @p value, all or nothing: a refused put changes nothing
      *
      * `parameters.<name>` takes a number (a one-component parameter), an object of its components (`x y z w` or `r g b a`) or `null`; `textures.<name>` an object
-     * `{texturePath?, spriteId?}` or `null`. What an item does not name goes back to the shader's default, and `null` takes the item out. `parameters` and
+     * `{texturePath?, spriteId?, wrapU?, wrapV?}` or `null`. What an item does not name goes back to the shader's default, and `null` takes the item out. `parameters` and
      * `textures` take an object of such items, the items it does not name are taken out. Every name and value is judged as Set() judges it. Any other
      * path is a leaf: a scalar value is Set(), any other value is `type_mismatch`.
      */

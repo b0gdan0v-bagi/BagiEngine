@@ -261,6 +261,8 @@ namespace BECore {
         bool PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
         /// The depth texture of the shadow: of one map, or of the atlas of _cascades
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
+        /// Binds a mesh's texture to @p slot with @p wrap and _anisotropy, or for null the white texture with the default sampling
+        void BindMeshTexture(IGpuDevice& device, uint32_t slot, ITexture* texture, const TextureWrapping& wrap);
         /// Binds the parameter block and the textures of a batch drawn by a material's own shader
         void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
         /// The depth-only pass that draws @p instances of the built batches and the shadow draws of @p sets as the light sees them: through
@@ -302,6 +304,7 @@ namespace BECore {
         /// Per chunk of kCullChunkInstances instances, the box around their boxes (left out for one with a NaN); none when none has a box. A frustum
         /// that holds it keeps every instance of the chunk, so Cull() tests no block of the chunk against it
         Vector<Optional<Aabb>> _chunkBounds;
+        uint32_t _anisotropy = 1;              ///< of this Render(): the scene's, as the device can
         ShadowCascades _cascades;              ///< of this Render(); a count of 0 without them
         Vector<Optional<Aabb>> _casterBounds;  ///< the boxes of the instances with a mesh and of the groups that cast, for the fit of the cascades
         LocalLightSelection _lightSelection;

@@ -51,8 +51,8 @@ namespace BECore {
     class WebGlDevice final : public IGpuDevice {
     public:
         /// @p objects owns what the resources hold; it and @p backend are alive until Destroy(), and the context, which takes texture sides up
-        /// to @p maxTextureSide, is current
-        void Initialize(WebGlRendererBackend& backend, WebGlObjects& objects, uint32_t maxTextureSide);
+        /// to @p maxTextureSide and anisotropy levels up to @p maxAnisotropy (EnableWebGlAnisotropy()), is current
+        void Initialize(WebGlRendererBackend& backend, WebGlObjects& objects, uint32_t maxTextureSide, uint32_t maxAnisotropy);
 
         /// Drops a pass still open and deletes what the device made, while the context is current. Safe to repeat
         void Destroy();
@@ -95,7 +95,11 @@ namespace BECore {
         void SetFrameInstances(const GpuFrameInstances& instances, uint32_t firstInstance) override;
         void SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) override;
         void SetFrameStorage(const GpuFrameStorage& storage) override;
-        void SetTexture(uint32_t slot, ITexture& texture) override;
+        using IGpuDevice::SetTexture;
+        void SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) override;
+        uint32_t GetMaxAnisotropy() const override {
+            return _maxAnisotropy;
+        }
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
         void SetTargetTexture(uint32_t slot, IRenderTarget& target) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
@@ -112,7 +116,8 @@ namespace BECore {
             Array<IntrusivePtr<WebGlTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<WebGlDepthTexture>, kMaxTextureSlots> depthTextures;
             Array<IntrusivePtr<WebGlRenderTarget>, kMaxTextureSlots> targetTextures;
-            GpuFrameInstances instances;  // empty for none
+            Array<TextureSampling, kMaxTextureSlots> samplings{};  // of the slots that hold a texture, at a level the context has
+            GpuFrameInstances instances;                           // empty for none
             uint32_t firstInstance = 0;
             uint32_t instanceBuffer = 0;
             uint32_t instanceOffset = 0;  // bytes, of the first instance
@@ -151,10 +156,15 @@ namespace BECore {
         [[nodiscard]] WebGlBuffer* FindBuffer(IGpuBuffer& buffer, BufferUsage usage);
         // Puts into the context what a draw reads and a creation of a resource may have moved
         void BindForDraw(int64_t vertexStart);
+        // Puts @p sampler over the parameters of whatever texture @p unit holds, or takes the one there away for 0
+        void BindSampler(uint32_t unit, uint32_t sampler);
+        // The sampler object of @p sampling, made at its first use; 0, which is the parameters of the texture, when the context makes none
+        [[nodiscard]] uint32_t FindSampler(const TextureSampling& sampling);
 
         WebGlRendererBackend* _backend = nullptr;  // null before Initialize() and after Destroy()
         WebGlObjects* _objects = nullptr;
         uint32_t _maxTextureSide = 0;
+        uint32_t _maxAnisotropy = 1;
         WebGlFrameGeometry _frameGeometry;
         WebGlFrameStorage _frameStorage;
         // The blocks handed out in this frame, by the index in their handle
@@ -165,6 +175,11 @@ namespace BECore {
         uint32_t _depthFramebuffer = 0;
         // A bit per texture unit a draw has bound a depth texture or a render target to, which EndPass() unbinds
         uint32_t _sampledUnits = 0;
+        // By TextureSamplingIndex(). The default sampling has none: it is the parameters every texture is made with
+        Array<uint32_t, kTextureSamplingCount> _samplers{};
+        // A bit per texture unit that holds a sampler object, which EndPass() unbinds: it would override the parameters of a texture that
+        // ImGui or the present puts there
+        uint32_t _samplerUnits = 0;
         uint32_t _vertexArray = 0;
         // A bit per attribute location that is enabled in _vertexArray
         uint32_t _enabledAttributes = 0;

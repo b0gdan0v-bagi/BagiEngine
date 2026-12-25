@@ -1,6 +1,7 @@
 #include "VulkanDevice.h"
 
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/TextureSampling.h>
 #include <CoreVulkan/VulkanFramePolicy.h>
 #include <CoreVulkan/VulkanResult.h>
 #include <EASTL/string.h>
@@ -245,6 +246,7 @@ namespace BECore {
         features.textureCompressionASTC_LDR = supported.textureCompressionASTC_LDR;
         features.textureCompressionBC = supported.textureCompressionBC;
         features.textureCompressionETC2 = supported.textureCompressionETC2;
+        features.samplerAnisotropy = supported.samplerAnisotropy;
 
         VkDeviceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -316,6 +318,15 @@ namespace BECore {
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(_physicalDevice, &props);
         return props.limits.maxImageDimension2D;
+    }
+
+    uint32_t VulkanDevice::GetMaxSamplerAnisotropy() const {
+        if (_device == VK_NULL_HANDLE || _features.samplerAnisotropy != VK_TRUE) {
+            return 1;
+        }
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(_physicalDevice, &props);
+        return ClampAnisotropy(kMaxTextureAnisotropy, static_cast<uint32_t>(props.limits.maxSamplerAnisotropy));
     }
 
     uint32_t VulkanDevice::GetTimestampValidBits() const {

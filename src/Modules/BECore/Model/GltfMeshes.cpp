@@ -10,7 +10,7 @@ namespace BECore {
 
         constexpr uint32_t kTrianglesMode = 4;
         constexpr uint32_t kCorners = 3;
-        /// How far past 0..1 a texture coordinate may be before the clamping of the engine's textures is worth a warning: exporters round
+        /// How far past 0..1 a texture coordinate may be before a clamped texture under it is worth a warning: exporters round
         constexpr float kUvTolerance = 1e-3f;
 
         /// A vector of any finite length as a unit one; zero stays zero. In doubles: the square of a large float is infinite
@@ -49,6 +49,16 @@ namespace BECore {
         /// Floats, or fractions in unsigned bytes or shorts
         bool IsFraction(const GltfAccessor& accessor) {
             return IsFloat(accessor) || (accessor.normalized && (accessor.componentType == GltfComponentType::Uint8 || accessor.componentType == GltfComponentType::Uint16));
+        }
+
+        /// Whether a texture of @p material clamps along an axis that the coordinates leave, so its edge texels are stretched there
+        bool ClampsPast(const ModelMaterial& material, bool outsideU, bool outsideV) {
+            const auto clamps = [outsideU, outsideV](const Optional<uint32_t>& image, const TextureWrapping& wrap) {
+                return image && ((outsideU && wrap.u == TextureWrap::Clamp) || (outsideV && wrap.v == TextureWrap::Clamp));
+            };
+            const SurfaceWraps& wraps = material.wraps;
+            return clamps(material.baseColorImage, wraps.baseColor) || clamps(material.normalImage, wraps.normal) || clamps(material.metallicRoughnessImage, wraps.metallicRoughness) ||
+                   clamps(material.occlusionImage, wraps.occlusion) || clamps(material.emissiveImage, wraps.emissive);
         }
 
         class MeshImporter {
@@ -187,15 +197,16 @@ namespace BECore {
                     if (auto read = source.uvs->ReadFloats(_floats); !read) {
                         return read;
                     }
-                    bool outside = false;
+                    const auto isOutside = [](float value) { return value < -kUvTolerance || value > 1.0f + kUvTolerance; };
+                    bool outsideU = false;
+                    bool outsideV = false;
                     for (size_t i = 0; i < vertices.size(); ++i) {
                         vertices[i].uv = {_floats[2 * i], _floats[2 * i + 1]};
-                        for (const float value : {vertices[i].uv.x, vertices[i].uv.y}) {
-                            outside |= value < -kUvTolerance || value > 1.0f + kUvTolerance;
-                        }
+                        outsideU |= isOutside(vertices[i].uv.x);
+                        outsideV |= isOutside(vertices[i].uv.y);
                     }
-                    if (outside) {
-                        _model.AddWarning("texture coordinates outside 0 to 1: textures do not repeat");
+                    if (result.material && ClampsPast(_model.materials[*result.material], outsideU, outsideV)) {
+                        _model.AddWarning("texture coordinates outside 0 to 1 under a texture that clamps: its edge is stretched");
                     }
                 }
                 return source.joints ? ReadInfluences(*source.joints, *source.weights, result.influences) : std::expected<void, String>{};
