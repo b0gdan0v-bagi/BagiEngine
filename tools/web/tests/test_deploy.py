@@ -254,7 +254,7 @@ class TargetTest(DeployTestCase):
         # The page has no shader tools: the desktop build that cooks them comes first, and the page's configure names its folder
         self.assertTrue(lines[0].endswith("cmake --preset macos-release"), lines[0])
         self.assertTrue(lines[1].endswith("cmake --build --preset macos-release --target BagiMahjongCook"), lines[1])
-        self.assertIn(f"cmake --preset web-editor -DENGINE_WEB_SHADER_DIR={self.checkout_dir}/build/macos-release/cooked/BagiMahjong", lines[2])
+        self.assertIn(f"cmake --preset web-editor -DENGINE_WEB_SHADER_DIR={self.checkout_dir / 'build' / 'macos-release' / 'cooked' / 'BagiMahjong'}", lines[2])
         self.assertIn("cmake --build --preset web-editor --target BagiMahjong", lines[3])
         self.assertIn("--app BagiMahjong", lines[4])
         self.assertEqual(runner.calls, [])
