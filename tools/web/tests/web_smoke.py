@@ -137,7 +137,7 @@ import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Callable, TypeVar
 
 TOOLS_DIR = Path(__file__).resolve().parents[2]
 SHELL_PATH = TOOLS_DIR.parent / "web" / "shell.html"
@@ -218,8 +218,6 @@ EDITS_APPLY_FIRST_VERDICT = "new"
 EDITS_APPLY_SECOND_VERDICT = "unchanged"
 EDITS_APPLY_CHECKOUT_NAME = "game"
 EDITS_EXPORT_ZIP_NAME = "export.zip"
-# Check 9: the console line of Application.cpp, the two chords of ProfilerToggle.h, the file the overlay saves, and what a good trace
-# holds. The export is tried again while the ring (which runs only while the overlay is open) has too few frames
 # Check 12: the two ways an init script leaves the page without a WebGPU device before web/webgpu_device.js asks for it, and the
 # warning of SDL3ApplicationFabric when a renderer gives way to the config's fallback
 FALLBACK_SCRIPTS = {
@@ -232,6 +230,8 @@ FALLBACK_SCRIPTS = {
 })();""",
 }
 FALLBACK_CONSOLE_PATTERN = r"drawing with the fallback '"
+# Check 9: the console line of Application.cpp, the two chords of ProfilerToggle.h, the file the overlay saves, and what a good trace
+# holds. The export is tried again while the ring (which runs only while the overlay is open) has too few frames
 STATS_CONSOLE_PATTERN = r"Profiler: stats build"
 STATS_OVERLAY_KEY = "Control+Shift+P"
 STATS_EXPORT_KEY = "Control+Shift+T"
@@ -1538,8 +1538,11 @@ def fetch_from(base_url: str) -> Callable[[str], tuple[int, str, bytes]]:
     return fetch
 
 
-def poll(grab: Callable[[], bytes], accept: Callable[[bytes], bool], timeout: float, interval: float | None = None,
-         now: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> tuple[bytes, bool]:
+Polled = TypeVar("Polled")
+
+
+def poll(grab: Callable[[], Polled], accept: Callable[[Polled], bool], timeout: float, interval: float | None = None,
+         now: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> tuple[Polled, bool]:
     """Calls `grab` until `accept` likes its result or `timeout` seconds are gone (at least one call is made).
 
     Returns the last result and whether it was accepted."""
@@ -1980,27 +1983,28 @@ def run_saves_persistence(browser, url: str, options: Options) -> SavesPersistRu
     """Check 8 (a): write a file, flush, reload, read it back."""
     run = SavesPersistRun(written=list(secrets.token_bytes(SAVES_FILE_SIZE)))
     page, canvas = open_game_page(browser, url, options, run.console, run.page_errors)
-    if not game_draws(page, canvas, options.timeout):
-        run.error = "the game did not draw a frame (the module may not have run), so the save folder was not tried"
-        return run
-    answer = page.evaluate(SAVES_WRITE_SCRIPT, [SAVES_FILE_PATH, run.written, SAVES_FLUSH_TIMEOUT_SECONDS * 1000])
-    if "error" in answer:
-        run.error = answer["error"]
-        return run
-    run.state = answer.get("state")
-    run.flush = answer.get("flush")
-    if run.state != "persistent" or run.flush is not None:
-        return run
-    page.reload(wait_until="load", timeout=options.timeout * 1000)
-    run.restarted = game_draws(page, canvas, options.timeout)
-    if not run.restarted:
-        return run
-    answer = page.evaluate(SAVES_READ_SCRIPT, SAVES_FILE_PATH)
-    run.state_after = answer.get("state")
-    if "bytes" in answer:
-        run.read_back = answer["bytes"]
-    elif run.state_after is None:
-        run.error = answer.get("error")
+    with contextlib.closing(page):  # as in run_fallback
+        if not game_draws(page, canvas, options.timeout):
+            run.error = "the game did not draw a frame (the module may not have run), so the save folder was not tried"
+            return run
+        answer = page.evaluate(SAVES_WRITE_SCRIPT, [SAVES_FILE_PATH, run.written, SAVES_FLUSH_TIMEOUT_SECONDS * 1000])
+        if "error" in answer:
+            run.error = answer["error"]
+            return run
+        run.state = answer.get("state")
+        run.flush = answer.get("flush")
+        if run.state != "persistent" or run.flush is not None:
+            return run
+        page.reload(wait_until="load", timeout=options.timeout * 1000)
+        run.restarted = game_draws(page, canvas, options.timeout)
+        if not run.restarted:
+            return run
+        answer = page.evaluate(SAVES_READ_SCRIPT, SAVES_FILE_PATH)
+        run.state_after = answer.get("state")
+        if "bytes" in answer:
+            run.read_back = answer["bytes"]
+        elif run.state_after is None:
+            run.error = answer.get("error")
     return run
 
 
@@ -2008,12 +2012,13 @@ def run_saves_refused(browser, url: str, options: Options, mode: str) -> SavesRe
     """Check 8 (b), (c): the page starts with IndexedDB failing as `mode` says and keeps its saves in memory."""
     run = SavesRefusedRun(mode)
     page, canvas = open_game_page(browser, url, options, run.console, run.page_errors, SAVES_REFUSED_SCRIPTS[mode])
-    run.started = game_draws(page, canvas, options.timeout)
-    if not run.started:
-        return run
-    answer = page.evaluate(SAVES_WRITE_SCRIPT, [SAVES_FILE_PATH, list(range(SAVES_FILE_SIZE)), SAVES_FLUSH_TIMEOUT_SECONDS * 1000])
-    run.state = answer.get("state")
-    run.error = answer.get("error")
+    with contextlib.closing(page):  # as in run_fallback
+        run.started = game_draws(page, canvas, options.timeout)
+        if not run.started:
+            return run
+        answer = page.evaluate(SAVES_WRITE_SCRIPT, [SAVES_FILE_PATH, list(range(SAVES_FILE_SIZE)), SAVES_FLUSH_TIMEOUT_SECONDS * 1000])
+        run.state = answer.get("state")
+        run.error = answer.get("error")
     return run
 
 
