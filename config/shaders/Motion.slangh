@@ -1,0 +1,19 @@
+// A motion vector: the UV of the picture (u right, v down from the top) where a surface is now minus the UV where it was before
+// (Render3D/MotionVectors.h, which mirrors these).
+
+static const float kOffPictureMotion = 2.0;  // kOffPictureMotion of MotionVectors.h
+
+// Of a clip position with a w above 0
+float2 UvOfClip(float4 clip) {
+    return clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
+}
+
+// Of what is at `uv` now and was at `previous` in clip space. What had no place on the picture (behind the previous camera) gets a motion that
+// puts its previous UV off the picture
+float2 MotionFrom(float2 uv, float4 previous) {
+    float2 motion = float2(kOffPictureMotion, kOffPictureMotion);
+    if (previous.w > 0.0) {
+        motion = uv - UvOfClip(previous);
+    }
+    return motion;
+}

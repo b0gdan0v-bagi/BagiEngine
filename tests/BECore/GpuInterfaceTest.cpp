@@ -6,6 +6,7 @@
 #include <BECore/Renderer/Render3D/BloomChain.h>
 #include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
+#include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
@@ -1203,6 +1204,8 @@ namespace BECore::Tests {
                                          PostChain::MakeTonemapPipelineDesc(Tonemap::Agx),
                                          PostChain::MakeViewPipelineDesc(PostView::Depth),
                                          PostChain::MakeViewPipelineDesc(PostView::Normals),
+                                         PostChain::MakeViewPipelineDesc(PostView::Motion),
+                                         MotionPass::MakeCameraPipelineDesc(),
                                          BloomChain::MakePipelineDesc(BloomStep::Threshold),
                                          BloomChain::MakePipelineDesc(BloomStep::Downsample),
                                          BloomChain::MakePipelineDesc(BloomStep::Upsample),

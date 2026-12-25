@@ -11,6 +11,8 @@
 #include <BECore/Renderer/Render3D/InstanceSetDraws.h>
 #include <BECore/Renderer/Render3D/LocalLightSelection.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
+#include <BECore/Renderer/Render3D/MotionPass.h>
+#include <BECore/Renderer/Render3D/MotionVectors.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
@@ -83,6 +85,10 @@ namespace BECore {
      * The chain is also given the lit pass's depth with the camera's projection (SceneDepth), which `post.depthOfField` blurs by and `post.view` can
      * show in the picture's place.
      *
+     * With a tonemap and `post.taa` on or the view PostView::Motion, the MotionPass writes the motion vectors of the lit picture after the lit
+     * pass. The previous picture it compares with is that of the previous moment (Scene3D::temporal): what was drawn last under another key.
+     * A changed cut or size, another device, a picture with nothing to draw and one that needs no motion vectors forget it.
+     *
      * With Scene3D::renderScale below 1 the lit pass, its depth and the post chain have the output's size times the scale, the finished picture
      * goes into a target of that size, and one last pass stretches it over the whole output (UpscalePass), with or without a tonemap. It
      * replaces what the output held, as a tonemap does. Every aspect stays the output's, and the shadow map keeps its size. Where the target or
@@ -125,6 +131,12 @@ namespace BECore {
 
         /// Lets go of the device and what was made on it
         void Reset();
+
+        /// Every position of the scene loses @p offset from the next Render() on (an origin shift): moves what is remembered of the previous
+        /// picture, so that the shift is no motion
+        void ShiftOrigin(const Vec3& offset) {
+            _temporal.ShiftOrigin(offset);
+        }
 
         /// Off: both passes draw every instance with a mesh. On by default, and kept by Reset()
         void SetCullingEnabled(bool enabled) {
@@ -251,6 +263,9 @@ namespace BECore {
         /// Whether the picture is drawn below the output's size: asks _upscale to make its part, and says once why it cannot
         bool PrepareUpscale(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, float scale);
         void FollowShaderReplacements(IGpuDevice& device);
+        /// Whether the picture of @p size gets motion vectors: when @p wanted, makes what their pass needs and says once why it cannot; else
+        /// lets go of the target. Without them what was remembered of the previous picture is dropped
+        bool PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, bool wanted);
         /// Makes the billboard pipelines of the built draws, and the quad they share, where not made yet
         std::expected<void, String> PrepareBillboards(IGpuDevice& device, ColorFormat format);
         /// Makes the pipelines the built batches and set draws need and have not been made, and says in _litBindings what each lit batch is drawn
@@ -317,6 +332,10 @@ namespace BECore {
         BillboardBatches _billboards;
         MaterialPipelines _materialPipelines;
         PostChain _post;
+        MotionPass _motion;
+        TemporalState _temporal;
+        uint64_t _renderCount = 0;            ///< the key of a picture whose scene gives none
+        bool _motionFailureReported = false;  ///< until the motion vectors are drawn or wanted no more
         UpscalePass _upscale;
         AmbientOcclusionPass _ambientOcclusion;
         bool _ambientOcclusionFailureReported = false;  ///< until the occlusion is drawn or off again

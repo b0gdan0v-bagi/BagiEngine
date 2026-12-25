@@ -99,7 +99,7 @@ namespace BECore::Stress {
         bool lut = false;
         bool vignette = false;
         bool dof = false;                   // depth of field
-        PostView view = PostView::Picture;  // `depth` or `normals`: it replaces the picture and its steps, so `all` asks for neither
+        PostView view = PostView::Picture;  // `depth`, `normals` or `motion`: it replaces the picture and its steps, so `all` asks for neither
 
         bool operator==(const StressPost&) const = default;
     };

@@ -64,6 +64,10 @@ namespace BECore {
         // The views of the lit pass's depth (PostChain): config/shaders/SceneDepthView.slang compiled with SCENE_VIEW_DEPTH or SCENE_VIEW_NORMALS
         static constexpr auto sceneDepthView = "SceneDepthView"_intern;
         static constexpr auto sceneNormalView = "SceneNormalView"_intern;
+        // The view of the motion vectors (PostChain): SceneDepthView.slang compiled with SCENE_VIEW_MOTION
+        static constexpr auto sceneMotionView = "SceneMotionView"_intern;
+        // The motion of each pixel by the camera (MotionPass): config/shaders/CameraMotion.slang, a full-screen triangle over the lit depth
+        static constexpr auto cameraMotion = "CameraMotion"_intern;
         // The last pass of a scaled 3D picture (UpscalePass): config/shaders/Upscale.slang
         static constexpr auto upscale = "Upscale"_intern;
         // The passes over the pre-pass depth (AmbientOcclusionPass): config/shaders/AmbientOcclusion.slang and AmbientOcclusionBlur.slang

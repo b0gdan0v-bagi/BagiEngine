@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Render3D/DepthOfFieldChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
+#include <BECore/Renderer/Render3D/MotionPass.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/UpscalePass.h>
@@ -31,6 +32,12 @@ namespace BECore {
             }
             if (id == PoolString(ShaderIds::sceneDepthView) || id == PoolString(ShaderIds::sceneNormalView)) {
                 return PostChain::MakeViewPipelineDesc(id == PoolString(ShaderIds::sceneNormalView) ? PostView::Normals : PostView::Depth);
+            }
+            if (id == PoolString(ShaderIds::sceneMotionView)) {
+                return PostChain::MakeViewPipelineDesc(PostView::Motion);
+            }
+            if (id == PoolString(ShaderIds::cameraMotion)) {
+                return MotionPass::MakeCameraPipelineDesc();
             }
             if (id == PoolString(ShaderIds::ambientOcclusion)) {
                 return AmbientOcclusionPass::MakeOcclusionPipelineDesc();

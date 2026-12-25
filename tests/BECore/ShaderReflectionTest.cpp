@@ -50,6 +50,8 @@ namespace BECore::Tests {
                     ShaderIds::colorGradeLutVignette,
                     ShaderIds::sceneDepthView,
                     ShaderIds::sceneNormalView,
+                    ShaderIds::sceneMotionView,
+                    ShaderIds::cameraMotion,
                     ShaderIds::upscale,
                     ShaderIds::ambientOcclusion,
                     ShaderIds::ambientOcclusionBlur};

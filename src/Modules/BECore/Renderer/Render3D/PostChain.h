@@ -21,7 +21,8 @@ namespace BECore {
      * @brief The passes that follow the 3D picture once it is drawn into a float target: the depth of field, which blends into that target, the bloom, which adds into
      * it, the tonemap, which writes the output (or, when an LDR step is on, the first target of the LdrChain), and the LDR steps after it.
      *
-     * With `PostSettings::view` another than the picture, one pass that draws that view of the lit pass's depth replaces all of those.
+     * With `PostSettings::view` another than the picture, one pass that draws that view of the lit pass's depth or of the motion vectors
+     * replaces all of those.
      *
      * Knows no scene: Renderer3D draws its lit pass into ColorTarget() and then calls Resolve(). Owns the target (the picture's size, made again
      * when that changes), one pipeline per operator and per view it has been asked for and the chains of the steps. Main thread, with the device of Prepare(); call Reset() before
@@ -52,6 +53,11 @@ namespace BECore {
             return *_target;
         }
 
+        /// The view the last Prepare() can draw: PostSettings::view, or the picture when the device refused the view's pipeline
+        [[nodiscard]] PostView View() const {
+            return _view;
+        }
+
         /**
          * @brief Records the depth of field passes that blend into ColorTarget() and then the bloom passes that add into it (each when the last
          * Prepare() made it), the pass that draws the tonemapped picture over the whole target and the passes of the LDR steps (the same)
@@ -62,8 +68,11 @@ namespace BECore {
          *
          * @p depth is what the pass of ColorTarget() wrote its depth into, with the camera's projection. It is read by a view the last
          * Prepare() made, which is then the one pass recorded, and by the depth of field; without it neither is drawn.
+         *
+         * @p motion is the target of the MotionPass of this picture, or null without one: the view PostView::Motion shows it, and without it the
+         * picture is drawn in the view's place.
          */
-        void Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth = nullptr);
+        void Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth = nullptr, IRenderTarget* motion = nullptr);
 
         /// Makes the pipelines of shaders replaced after @p seenRevision anew, as Renderer3D does its own
         void FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision);
@@ -74,7 +83,7 @@ namespace BECore {
         /// The description of the pipeline that draws the tonemap @p tonemap (not None): the output's format, no depth, a full-screen triangle
         [[nodiscard]] static PipelineDesc MakeTonemapPipelineDesc(Tonemap tonemap);
 
-        /// The description of the pipeline that draws the view @p view (not Picture) of the depth: as MakeTonemapPipelineDesc()
+        /// The description of the pipeline that draws the view @p view (not Picture): as MakeTonemapPipelineDesc()
         [[nodiscard]] static PipelineDesc MakeViewPipelineDesc(PostView view);
 
     private:
@@ -90,11 +99,11 @@ namespace BECore {
         /// Makes the pipeline of @p view and says in _view whether Resolve() may draw it; never fails the chain
         void PrepareView(IGpuDevice& device, PostView view);
 
-        /// The pass that draws _view of @p depth over the target of @p outputPass
-        void DrawView(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth& depth);
+        /// The pass that draws _view over the target of @p outputPass: of @p motion for the motion view, else of @p depth
+        void DrawView(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth, IRenderTarget* motion);
 
         static constexpr size_t kOperatorCount = 2;  ///< Aces and Agx
-        static constexpr size_t kViewCount = 2;      ///< Depth and Normals
+        static constexpr size_t kViewCount = 3;      ///< Depth, Normals and Motion
 
         IntrusivePtr<IRenderTarget> _target;
         Array<IntrusivePtr<IGpuPipeline>, kOperatorCount> _pipelines;  ///< by operator, the one after None first

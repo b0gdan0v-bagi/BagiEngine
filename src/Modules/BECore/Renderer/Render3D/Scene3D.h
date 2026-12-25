@@ -58,6 +58,14 @@ namespace BECore {
         Ambient ambient;
     };
 
+    /// Which moment a picture is of, for what one picture takes from the pictures before it: the motion vectors and what stands on them
+    struct TemporalFrame {
+        /// The key of the moment drawn: pictures of one key read the same previous moment, so the same scene gives the same picture however
+        /// often it is drawn; a new key makes what was drawn last the previous one. None: Renderer3D counts its own Render() calls
+        Optional<uint64_t> frame;
+        uint64_t cut = 0;  ///< a value that differs from the last picture's drops what was remembered, as after a jump of the camera
+    };
+
     /**
      * @brief Everything one 3D pass draws: a camera, the lights, the instances, the instance sets and the billboards.
      *
@@ -103,6 +111,7 @@ namespace BECore {
         /// The most samples along the squeezed axis that the textures of meshes are read with (TextureSampling::anisotropy): 1 is off. The
         /// renderer lowers it to what the device can
         uint32_t anisotropy = 1;
+        TemporalFrame temporal;
     };
 
 }  // namespace BECore

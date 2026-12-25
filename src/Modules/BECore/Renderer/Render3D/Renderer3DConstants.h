@@ -71,6 +71,21 @@ namespace BECore {
         Array<float, 2> padding{};
     };
 
+    /// ConstantsSlot::Frame of the pipeline `CameraMotion`
+    struct CameraMotionConstants {
+        Mat4 previousFromView;       ///< from the view space of this picture to the clip space of the previous one (PreviousFromView())
+        SceneDepthConstants camera;  ///< of the depth the lit pass wrote, its texel size included
+    };
+    static_assert(sizeof(CameraMotionConstants) == 96 && offsetof(CameraMotionConstants, camera) == 64, "the layout of the CameraMotion shader's Frame block");
+    static_assert(std::is_standard_layout_v<CameraMotionConstants> && std::is_trivially_copyable_v<CameraMotionConstants>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipeline `SceneMotionView`: one row
+    struct MotionViewConstants {
+        float scale = 1.0f;  ///< a factor of the motion before it is shown around mid grey
+        Array<float, 3> padding{};
+    };
+    static_assert(sizeof(MotionViewConstants) == 16, "the layout of the SceneMotionView shader's Frame block");
+
     /// ConstantsSlot::Frame of the pipelines `AmbientOcclusion` and `AmbientOcclusionBlur`; each reads what it needs of it
     struct AmbientOcclusionConstants {
         SceneDepthConstants camera;  ///< of the depth the pre-pass wrote, its texel size included

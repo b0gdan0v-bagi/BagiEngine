@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Render3D/DepthOfField.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
+#include <BECore/Renderer/Render3D/MotionVectors.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/SceneDepth.h>
 
@@ -27,6 +28,9 @@ namespace BECore {
     }
 
     PipelineDesc PostChain::MakeViewPipelineDesc(PostView view) {
+        if (view == PostView::Motion) {
+            return MakeFullScreenPipelineDesc(PoolString(ShaderIds::sceneMotionView), sizeof(MotionViewConstants), ColorFormat::Output, BlendMode::Alpha);
+        }
         return MakeFullScreenPipelineDesc(view == PostView::Normals ? PoolString(ShaderIds::sceneNormalView) : PoolString(ShaderIds::sceneDepthView), sizeof(SceneDepthConstants), ColorFormat::Output,
                                           BlendMode::Alpha);
     }
@@ -151,7 +155,7 @@ namespace BECore {
         return {};
     }
 
-    void PostChain::DrawView(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth& depth) {
+    void PostChain::DrawView(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth, IRenderTarget* motion) {
         IGpuPipeline& pipeline = *_viewPipelines[ViewIndex(_view)];
         PassDesc pass;
         pass.target = outputPass.target;
@@ -160,16 +164,22 @@ namespace BECore {
         pass.debugName = pipeline.GetDesc().shader;
         device.BeginPass(pass);
         device.SetPipeline(pipeline);
-        device.SetDepthTexture(0, *depth.texture);
-        const Vec2 texelSize{1.0f / static_cast<float>(depth.texture->GetWidth()), 1.0f / static_cast<float>(depth.texture->GetHeight())};
-        SetFrameConstants(device, SceneDepthConstants{depth.nearPlane, depth.farPlane, depth.tanHalfFovY, depth.aspect, texelSize, {}});
+        if (_view == PostView::Motion) {
+            device.SetTargetTexture(0, *motion);
+            SetFrameConstants(device, MotionViewConstants{kMotionViewScale, {}});
+        } else {
+            device.SetDepthTexture(0, *depth->texture);
+            const Vec2 texelSize{1.0f / static_cast<float>(depth->texture->GetWidth()), 1.0f / static_cast<float>(depth->texture->GetHeight())};
+            SetFrameConstants(device, SceneDepthConstants{depth->nearPlane, depth->farPlane, depth->tanHalfFovY, depth->aspect, texelSize, {}});
+        }
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
         device.EndPass();
     }
 
-    void PostChain::Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth) {
-        if (_view != PostView::Picture && depth != nullptr) {
-            DrawView(device, outputPass, *depth);
+    void PostChain::Resolve(IGpuDevice& device, const PassDesc& outputPass, const SceneDepth* depth, IRenderTarget* motion) {
+        const bool hasViewInput = _view == PostView::Motion ? motion != nullptr : depth != nullptr;
+        if (_view != PostView::Picture && hasViewInput) {
+            DrawView(device, outputPass, depth, motion);
             return;
         }
         if (_depthOfFieldActive && depth != nullptr) {

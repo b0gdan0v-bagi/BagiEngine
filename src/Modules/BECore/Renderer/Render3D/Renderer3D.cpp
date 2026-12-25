@@ -521,6 +521,8 @@ namespace BECore {
         _litPipelines = {};
         _materialPipelines.Clear();
         _post.Reset();
+        _motion.Reset();
+        _temporal.Drop();
         _upscale.Reset();
         _ambientOcclusion.Reset();
         _occluderDraws.clear();
@@ -816,6 +818,27 @@ namespace BECore {
         return false;
     }
 
+    bool Renderer3D::PrepareMotion(IRenderer& renderer, IGpuDevice& device, const RenderSize& size, bool wanted) {
+        if (!wanted) {
+            _motion.Release();
+            _temporal.Drop();
+            _motionFailureReported = false;
+            return false;
+        }
+        const std::expected<void, String> prepared = _motion.Prepare(renderer, device, size.width, size.height);
+        if (prepared) {
+            _motionFailureReported = false;
+            return true;
+        }
+        _motion.Release();
+        _temporal.Drop();
+        if (!_motionFailureReported) {
+            _motionFailureReported = true;
+            LOG_WARNING("Renderer3D: the motion vectors are not drawn: {}", prepared.error());
+        }
+        return false;
+    }
+
     void Renderer3D::FollowShaderReplacements(IGpuDevice& device) {
         const ShaderLibrary& library = CoreManager::GetShaderLibrary();
         const uint64_t revision = library.GetRevision();
@@ -842,6 +865,7 @@ namespace BECore {
         }
         _materialPipelines.FollowShaderReplacements(device, _shaderRevision);
         _post.FollowShaderReplacements(device, library, _shaderRevision);
+        _motion.FollowShaderReplacements(device, library, _shaderRevision);
         _upscale.FollowShaderReplacements(device, library, _shaderRevision);
         _ambientOcclusion.FollowShaderReplacements(device, library, _shaderRevision);
         _shaderRevision = revision;
@@ -1148,6 +1172,7 @@ namespace BECore {
         const bool hasSets = std::any_of(sets.begin(), sets.end(), InstanceSetDraws::IsDrawable);
         const bool hasBillboards = std::any_of(scene.billboardGroups.begin(), scene.billboardGroups.end(), [](const BillboardGroup& group) { return !group.billboards.empty(); });
         if (!hasMeshes && !hasSets && !hasBillboards) {
+            _temporal.Drop();
             return {};
         }
         // Without a mesh or a set nothing casts a shadow or takes one
@@ -1232,6 +1257,14 @@ namespace BECore {
             if (std::expected<void, String> made = PrepareShadowMap(gpu, shadow->resolution); !made) {
                 return made;
             }
+        }
+
+        // A view replaces the anti-aliasing with the rest of the chain
+        const bool wantsMotion = tonemapped && (_post.View() == PostView::Motion || (_post.View() == PostView::Picture && scene.post.taa.enabled));
+        const bool moves = PrepareMotion(renderer, gpu, *size, wantsMotion);
+        if (moves) {
+            const Optional<uint64_t>& key = scene.temporal.frame;
+            _temporal.Advance({key ? *key : ++_renderCount, !key, scene.temporal.cut, size->width, size->height}, CameraView{scene.camera, width / height});
         }
 
         renderer.CountCulled(culled.picture + _setDraws.CulledInstances(), culled.shadowMap + _setDraws.CulledShadowInstances());
@@ -1402,7 +1435,10 @@ namespace BECore {
         gpu.EndPass();
         if (tonemapped) {
             const SceneDepth depth{_depth.Get(), scene.camera.nearPlane, scene.camera.farPlane, std::tan(scene.camera.fovYRadians * 0.5f), width / height};
-            _post.Resolve(gpu, output, &depth);
+            if (moves) {
+                _motion.Record(gpu, depth, _temporal.Current(), _temporal.Previous());
+            }
+            _post.Resolve(gpu, output, &depth, moves ? &_motion.Target() : nullptr);
         }
         if (size->scaled) {
             _upscale.Record(gpu, base, outputWidth, outputHeight);
