@@ -19,7 +19,8 @@ namespace BECore::Player {
     }  // namespace
 
     ProjectGame::ProjectGame() : _name(NoProjectNames::app), _startScene(NoProjectNames::scene) {
-        const Path& folder = CoreManager::GetFileSystem().GetProjectFolder();
+        const FileSystem& fileSystem = CoreManager::GetFileSystem();
+        const Path folder = fileSystem.GetProjectFolder().Empty() ? FindManifestRoot(fileSystem.GetContentRoots()) : fileSystem.GetProjectFolder();
         if (folder.Empty()) {
             return;
         }

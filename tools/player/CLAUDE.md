@@ -42,7 +42,7 @@ An app template is data and scripts only, with its own names and art, a script o
 
 ## The app
 
-`ProjectGame` is the only `IApp`. Its name, which `list_apps` answers, is the manifest's (`Player` without a project), and `startScene` is the scene a run of the app starts with. The editor's Play runs the open scene instead (`PlaysOpenScene()`).
+`ProjectGame` is the only `IApp`. Its name, which `list_apps` answers, is the manifest's, and `startScene` is the scene a run of the app starts with. The manifest is the open project's, else the one in the highest content root (an app packaged from a project, `src/Modules/BECore/FileSystem/CLAUDE.md`, "Content roots and layers"); without either the app is `Player`. The editor's Play runs the open scene instead (`PlaysOpenScene()`).
 
 The control method `reset` starts the run again (`PlaySession::RestartRun`): the game keeps what every loaded scene held as it started and brings that back, the scene it started on shown. So it is no reload of the files: what an editor had not saved at Play is still there.
 
