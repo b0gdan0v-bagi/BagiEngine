@@ -394,7 +394,7 @@ namespace BECore {
         _hasContext = true;
         _resolved = UICanvasScaler::Resolve(params, context);
 
-        // The variants depend on the bounds only: a change of the safe area or of the density that leaves them alone does not choose again
+        // The variants depend on the bounds and the named states: a change of the regions, the safe area or the density alone does not choose again
         bool variantsChosen = false;
         if (!_valid || !_variantsChosen || _resolved.bounds != _variantBounds) {
             UIVariants::Apply(*root, variants, _resolved.bounds);

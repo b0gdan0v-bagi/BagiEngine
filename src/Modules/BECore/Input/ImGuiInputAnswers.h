@@ -9,7 +9,7 @@
 
 namespace BECore {
 
-    // The answers of `imgui_input` and `imgui_find` (`ImGuiInputControl.cpp`). A float of ImGui is a double here, so the text of the widened float stays
+    // The answers of `imgui_input` and `imgui_find` (`ImGuiInputControl.cpp`). A float of ImGui is a double here, so its text has the digits of the widened value (0.1f reads 0.10000000149011612)
 
     /// `imgui_input`: what ImGui made of the request, read after the frame that followed the last event
     struct ImGuiInputAnswer {

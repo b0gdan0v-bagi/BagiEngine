@@ -24,8 +24,8 @@ namespace BECore {
      * and cannot shrink is a defect of the layout validator.
      *
      * **Two hooks of the owner.** The text is drawn in `owner.GetComponentArea()` (the rect unless the owner keeps part of it for something else) and an owner that answers
-     * `GetTextOverride()` shows that text instead of `text`: the header of a `UIDropdown` is a text component that draws left of the arrow and shows the chosen caption. For every other
-     * element both are the plain case: the rect and `text`.
+     * `GetTextOverride()` shows that text instead of `text`: the header of a `UIDropdown` is a text component that draws left of the arrow and shows the chosen caption. A component of
+     * the owner may answer too (`UIComponent::GetTextOverride`: the number of a `UICounterComponent`). For every other element both are the plain case: the rect and `text`.
      */
     class UITextComponent : public UIComponent {
         BE_CLASS(UITextComponent)

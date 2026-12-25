@@ -12,10 +12,10 @@ namespace BECore {
      */
     struct TextEffects {
         Color outlineColor;
-        float outlineWidth = 0.0f;  ///< output pixels
+        float outlineWidth = 0.0f;  ///< pixels of the layout, which Draw stretches (output pixels without a camera zoom)
         Color shadowColor;
-        float shadowOffsetX = 0.0f;  ///< output pixels, to the right
-        float shadowOffsetY = 0.0f;  ///< output pixels, down
+        float shadowOffsetX = 0.0f;  ///< pixels of the layout, to the right
+        float shadowOffsetY = 0.0f;  ///< pixels of the layout, down
 
         [[nodiscard]] bool HasOutline() const {
             return outlineWidth > 0.0f && outlineColor.a > 0;
