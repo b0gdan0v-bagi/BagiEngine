@@ -36,6 +36,7 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 - **The index**, `<streamed>` with two kinds of elements:
   - `<file path="assets/streamed/a.png" root="/bagi/app" url="streamed/app/assets/streamed/a.png" size="12"/>` for each file: `path` is the virtual path with the extension of the shipped file (`.bin` of a cooked config), `root` the virtual root of the highest layer that has it, `url` relative to the page and percent-encoded.
   - `<node ref="streamed/road"><file path="config/streamed/road.xml"/>...</node>` for each node file, preloaded or not, that needs streamed ones: its own file when streamed and every one it nests, at any depth. Assets are not listed per node: the running engine asks for those from what nodes and resources name.
+- **The page** (`web/streamed.js`, `Module.bagiStreamed`, asked by `BECore/FileSystem/RemoteContent`): `fetch` with same-origin credentials, a bounded number at once in the order asked, a time limit per try and a few tries; an answer that is not OK or not of the listed size is a failure. A file goes into the page's file system as the fetched bytes, with no second copy.
 
 ## The headers of `serve.py`, and why
 

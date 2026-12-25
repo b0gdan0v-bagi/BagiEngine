@@ -25,6 +25,7 @@
 #include <BECore/FileSystem/FileWatchControl.h>
 #include <BECore/FileSystem/FileWatcher.h>
 #include <BECore/FileSystem/PlatformFileWatchBackend.h>
+#include <BECore/FileSystem/RemoteContent.h>
 #include <BECore/Input/ActionsLibrary.h>
 #include <BECore/Input/ImGuiInputControl.h>
 #include <BECore/Input/InputControl.h>
@@ -124,10 +125,10 @@ namespace BECore {
 
     CoreManager::CoreManager()
         : _frameDemand(MakeUnique<FrameDemand>()),  //
-          _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)), _editorDocuments(MakeUnique<EditorDocuments>()),
-          _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()),
-          _nodeFileImages(MakeUnique<NodeFileImages>(*_fileSystem)), _nodeFileSync(MakeUnique<NodeFileSync>(*_nodeFileImages)), _configManager(MakeUnique<ConfigManager>()),
-          _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()),
+          _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _remoteContent(MakeUnique<RemoteContent>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)),
+          _editorDocuments(MakeUnique<EditorDocuments>()), _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()),
+          _playSession(MakeUnique<PlaySession>()), _nodeFileImages(MakeUnique<NodeFileImages>(*_fileSystem)), _nodeFileSync(MakeUnique<NodeFileSync>(*_nodeFileImages)),
+          _configManager(MakeUnique<ConfigManager>()), _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()),
           _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })),
           _textureHotReload(MakeUnique<TextureHotReload>(*_fileSystem, *_resourceManager)), _uiDocumentHotReload(MakeUnique<UIDocumentHotReload>(*_fileSystem, *_resourceManager)),
           _widgetManager(MakeUnique<WidgetManager>()), _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
@@ -210,6 +211,11 @@ namespace BECore {
         return store;
     }
 
+    UniquePtr<RemoteContent> CoreManager::SwapRemoteContentForTest(UniquePtr<RemoteContent> content, PassKey<Tests::EngineEnvironment>) {
+        std::swap(_remoteContent, content);
+        return content;
+    }
+
     void CoreManager::UpdateGameForTest(FrameKind kind, PassKey<Tests::EngineEnvironment>) {
         UpdateGame(kind);
     }
@@ -226,6 +232,7 @@ namespace BECore {
             auto stackTraceHandler = New<BECore::StackTraceHandler>();
             stackTraceHandler->Initialize();
 
+            _remoteContent->Initialize();  // first: the folders it makes have to be there for the mounts
             _fileSystem->Initialize();
             TaskManager::GetInstance().Initialize(PassKey<CoreManager>{});
             _configManager->Initialize();
@@ -368,6 +375,7 @@ namespace BECore {
             _playSession->ApplyRequests(_widgetManager->GetMode());  // here no scene updates or draws and no widget is inside a call
             _nodeFileSync->Update();                                 // and neither here, after a Stop too
             _resourceManager->Update();                              // in every frame kind, before the logic reads what a background load delivered
+            _remoteContent->Update(_resourceManager->GetPendingCount() == 0);
             UpdateGame(kind);
             {
                 // Every kind of frame: a paused game keeps its music fed (a held frame has a frame time of 0, so the fades stand still)

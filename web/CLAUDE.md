@@ -15,6 +15,7 @@ The files the browser build links or packs in (`cmake/BagiWeb.cmake`), and `lice
 | `shell.html` | The page around the wasm (`--shell-file`): canvas, WebGL test, loading bar, error messages, fullscreen, `window.bagiWebPost` (the page of the match upload), "Report a problem" where the host takes reports (`tools/web/CLAUDE.md`, "Problem reports") |
 | `licenses/` | Copies of the licence texts of the Emscripten SDK for a page's third-party notices (`README.md` inside); not packed into a page |
 | `kept_folder.js` | The machinery that keeps a folder of the page in IndexedDB (`--pre-js`, first of the scripts that use it): "`kept_folder.js`" |
+| `streamed.js` | The downloads of the files a page does not preload (`--pre-js`): `tools/web/CLAUDE.md`, "Streamed folders" |
 | `webgpu_device.js` | The WebGPU device asked for before `main()` (`--pre-js`, only with `ENGINE_WITH_WEBGPU`): "`webgpu_device.js`" |
 | `saves.js` | The persistent save folder (`--pre-js`, with `-lidbfs.js`): `/bagi/saves` kept in the site's IndexedDB. The C++ side is `src/Modules/BECore/Save/SaveStorage.*` (`Save/CLAUDE.md`, "In the browser") |
 | `edits_package.js` | The writer of the edits package of an editor page (`--pre-js`, only in a build with the editor, before `edits.js`): the files of the layer in, the bytes of the zip out; byte for byte `tools/webedit/edits_package.py`'s. "`edits_package.js`" |

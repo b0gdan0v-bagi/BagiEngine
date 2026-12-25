@@ -354,6 +354,22 @@ foreach(list_name options single_options)
     endif()
 endforeach()
 
+# --- the streamed files: web/streamed.js is linked as --pre-js in every page, and C++ reads the index where the build preloads it
+check_equal("streamed script" "${BE_WEB_STREAMED_JS}" "${BAGI_ENGINE_DIR}/web/streamed.js")
+if(NOT EXISTS "${BE_WEB_STREAMED_JS}")
+    message(FATAL_ERROR "a pre-js script does not exist: ${BE_WEB_STREAMED_JS}")
+endif()
+foreach(list_name options single_options)
+    list(FIND ${list_name} "SHELL:--pre-js \"${BE_WEB_STREAMED_JS}\"" index)
+    if(index EQUAL -1)
+        message(FATAL_ERROR "${list_name} lacks web/streamed.js: ${${list_name}}")
+    endif()
+endforeach()
+file(STRINGS "${BAGI_ENGINE_DIR}/src/Modules/BECore/FileSystem/RemoteContent.cpp" index_path REGEX "kIndexPath = ")
+if(NOT index_path MATCHES "\"${BE_WEB_STREAMED_INDEX}\"")
+    message(FATAL_ERROR "RemoteContent.cpp reads the index elsewhere than ${BE_WEB_STREAMED_INDEX}: ${index_path}")
+endif()
+
 # --- the edit layer: web/edits_package.js and then web/edits.js are linked after saves.js only for EDITOR, in both lists (edits.js reads the
 # name the writer defines), and a page without the editor has no trace of either
 check_equal("edits script" "${BE_WEB_EDITS_JS}" "${BAGI_ENGINE_DIR}/web/edits.js")

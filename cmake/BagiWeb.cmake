@@ -122,6 +122,8 @@ set(BE_WEB_EDITS_PACKAGE_JS "${BE_WEB_DIR}/edits_package.js")
 set(BE_WEB_EDITS_JS "${BE_WEB_DIR}/edits.js")
 # The script that asks the browser for the WebGPU device before main() (web/webgpu_device.js, --pre-js with ENGINE_WITH_WEBGPU)
 set(BE_WEB_WEBGPU_DEVICE_JS "${BE_WEB_DIR}/webgpu_device.js")
+# The script that brings the files of the streamed folders into the page (web/streamed.js, --pre-js in every page)
+set(BE_WEB_STREAMED_JS "${BE_WEB_DIR}/streamed.js")
 
 function(be_web_preload_args)
     cmake_parse_arguments(ARG "EDITOR" "OUT;ENGINE_ROOT;APP_ROOT;WEB_ROOT;APP_WEB_ROOT;COOKED_DIR;SHADER_DIR;MISSING;STREAMED;SPLIT_ARGS;SPLIT_INPUTS" "" ${ARGN})
@@ -311,6 +313,8 @@ function(be_web_link_options)
         -lidbfs.js
         "SHELL:--pre-js \"${BE_WEB_KEPT_FOLDER_JS}\""
         "SHELL:--pre-js \"${BE_WEB_SAVES_JS}\""
+        # The downloads of a page with streamed folders (web/streamed.js), which write into FS; idle in a page without them
+        "SHELL:--pre-js \"${BE_WEB_STREAMED_JS}\""
         -sEXPORTED_RUNTIME_METHODS=FS
         # Runtime checks of the glue code (memory growth, stack, wrong calls); they cost speed and size, so Debug only
         $<$<CONFIG:Debug>:-sASSERTIONS=1>
@@ -457,7 +461,7 @@ function(be_web_configure_target TARGET_NAME)
     # which configure_file() triggers; the source is listed too)
     set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_SHELL_FILE}" "${_shell}")
     # The pre-js scripts are part of the output .js: an edit relinks
-    set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_KEPT_FOLDER_JS}" "${BE_WEB_SAVES_JS}")
+    set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_KEPT_FOLDER_JS}" "${BE_WEB_SAVES_JS}" "${BE_WEB_STREAMED_JS}")
     if(BE_EDITOR_ENABLED)
         set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS "${BE_WEB_EDITS_PACKAGE_JS}" "${BE_WEB_EDITS_JS}")
     endif()

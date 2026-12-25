@@ -43,6 +43,7 @@ namespace BECore {
     class MainWindowManager;
     class PlaySession;
     class PoolStringMonitor;
+    class RemoteContent;
     class RenderQuality;
     class RendererManager;
     class ResourceManager;
@@ -108,6 +109,11 @@ namespace BECore {
 
         static FileSystem& GetFileSystem() {
             return *GetInstance()._fileSystem;
+        }
+
+        /// The files a web page downloads when somebody needs them (`FileSystem/CLAUDE.md`, "Files a page does not carry"). Main thread only
+        static RemoteContent& GetRemoteContent() {
+            return *GetInstance()._remoteContent;
         }
 
         static ConfigManager& GetConfigManager() {
@@ -352,6 +358,8 @@ namespace BECore {
         // it replaced, which it hands back at the end. Nothing keeps a pointer to the manager in the test executable (no file watcher)
         UniquePtr<ConfigManager> SwapConfigManagerForTest(UniquePtr<ConfigManager> manager, PassKey<Tests::EngineEnvironment>);
         UniquePtr<ScriptStore> SwapScriptStoreForTest(UniquePtr<ScriptStore> store, PassKey<Tests::EngineEnvironment>);
+        // A test puts an index and a backend of its own in place of a page's
+        UniquePtr<RemoteContent> SwapRemoteContentForTest(UniquePtr<RemoteContent> content, PassKey<Tests::EngineEnvironment>);
 
         // The part of OnGameCycle that a pause skips (game time of the tasks, tasks, tweens, scene update), so a test can run it without a window and the widgets
         void UpdateGameForTest(FrameKind kind, PassKey<Tests::EngineEnvironment>);
@@ -420,6 +428,7 @@ namespace BECore {
         UniquePtr<FrameDemand> _frameDemand;  // first, so destroyed last: what holds a token of it (a tween, a widget, a component) goes before
         UniquePtr<CommandLine> _commandLine;
         UniquePtr<FileSystem> _fileSystem;
+        UniquePtr<RemoteContent> _remoteContent;        // before the scenes and their components, which hold its files
         UniquePtr<FileWatcher> _fileWatcher;            // after _fileSystem, which it resolves paths with; the handles of the services below must not outlive it
         UniquePtr<EditorDocuments> _editorDocuments;    // before every widget: their handles must not outlive it
         UniquePtr<ContentDocuments> _contentDocuments;  // before every widget: their handles must not outlive it
