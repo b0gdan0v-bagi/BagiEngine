@@ -209,7 +209,8 @@ namespace BECore {
      *
      * A game registers at start-up, before its content loads (`Domain/CLAUDE.md`): `RegisterType<CellMask>("mask")`, then `AddOperation<&Popcount>("popcount")`. Both are
      * append-only: an id never moves or goes away, so a program in the pool keeps meaning what it meant. `Type(id)` and `Operation(id)` take no lock and return an address that
-     * never changes; registering and finding by name take one. A registration that is refused returns the reason and changes nothing.
+     * never changes. Registering and `FindType` take the lock; `FindTypeByDescriptor` and `FindOperations` read without it. A registration that is refused returns the reason
+     * and changes nothing.
      */
     class ProgramDomain {
     public:

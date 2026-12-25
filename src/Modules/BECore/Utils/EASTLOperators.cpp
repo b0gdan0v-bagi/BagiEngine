@@ -1,4 +1,4 @@
-// The operator new overloads EASTL calls when EASTL_DEBUGPARAMS_LEVEL >= 1; they forward to the plain operators. The debug
+// The operator new overloads EASTL calls (at EASTL_DEBUGPARAMS_LEVEL 0 too, with a null name); they forward to the plain operators. The debug
 // parameters are dropped except the allocation name: with ENGINE_PROFILER_ALLOC it goes to AllocTracker (the profile build defines
 // EASTL_NAME_ENABLED, cmake/BagiPlatformOptions.cmake); without it the overloads are plain forwarders.
 
