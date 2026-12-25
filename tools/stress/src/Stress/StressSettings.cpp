@@ -23,6 +23,8 @@ namespace BECore::Stress {
         constexpr size_t kPostAll = std::size(kPostNames) - 1;
         constexpr char kPostSeparator = ',';
         constexpr StringView kNoPostText = "none";
+        constexpr StringView kAmbientOcclusionNames[] = {"low", "medium", "high"};
+        constexpr StringView kNoAmbientOcclusionText = "none";
 
         // The tables are indexed by the enum value (ToFlagValue, Parse*): a value added to an enum without a name would read past the end
         static_assert(std::size(kSceneNames) == EnumUtils<StressScene>::Count());
@@ -32,6 +34,7 @@ namespace BECore::Stress {
         static_assert(std::size(kPhysicsShapeNames) == EnumUtils<StressPhysicsShape>::Count());
         static_assert(std::size(kPhysicsFloorNames) == EnumUtils<StressPhysicsFloor>::Count());
         static_assert(std::size(kPostNames) == kPostSteps + EnumUtils<PostView>::Count(), "`Picture` has no name, `all` has one");
+        static_assert(std::size(kAmbientOcclusionNames) == EnumUtils<AmbientOcclusionQuality>::Count());
 
         /// The names as the text of an error: `a, b, c`
         String JoinNames(Span<const StringView> names) {
@@ -151,6 +154,20 @@ namespace BECore::Stress {
             return std::nullopt;
         }
 
+        /// ReadChoice for a flag whose absence is a choice of its own: @p target stays empty without it
+        template <typename E, size_t N>
+        Optional<String> ReadOptionalChoice(const CommandLine& line, StringView flag, const StringView (&names)[N], Optional<E>& target) {
+            if (!line.HasFlag(flag) && !line.FindValue(flag)) {
+                return std::nullopt;
+            }
+            E choice{};
+            Optional<String> error = ReadChoice(line, flag, names, choice);
+            if (!error) {
+                target = choice;
+            }
+            return error;
+        }
+
     }  // namespace
 
     std::expected<StressSettings, String> ParseStressSettings(const CommandLine& commandLine) {
@@ -170,6 +187,7 @@ namespace BECore::Stress {
             CheckBareFlag(commandLine, StressFlags::kNoCulling),
             CheckBareFlag(commandLine, StressFlags::kLod),
             ReadPost(commandLine, StressFlags::kPost, settings.post),
+            ReadOptionalChoice(commandLine, StressFlags::kAmbientOcclusion, kAmbientOcclusionNames, settings.ambientOcclusion),
             ReadNumber(commandLine, StressFlags::kAtlases, kMinAtlases, kMaxAtlases, settings.atlases),
             ReadChoice(commandLine, StressFlags::kLanguage, kLanguageNames, settings.language),
             ReadNumber(commandLine, StressFlags::kSpriteSize, 1, kMaxSpriteSize, settings.load.spriteSize),
@@ -227,6 +245,10 @@ namespace BECore::Stress {
             text.append(kPostNames[step].data(), kPostNames[step].size());
         }
         return text.empty() ? String(kNoPostText.data(), kNoPostText.size()) : text;
+    }
+
+    StringView ToFlagValue(Optional<AmbientOcclusionQuality> quality) {
+        return quality ? kAmbientOcclusionNames[static_cast<size_t>(*quality)] : kNoAmbientOcclusionText;
     }
 
     bool IsLoadIn3D(StressScene scene) {

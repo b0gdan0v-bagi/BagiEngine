@@ -228,6 +228,17 @@ def test_the_post_steps_are_passed_only_when_asked_for():
     assert not any(flag.startswith("--stress-post") for flag in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan")))
 
 
+def test_the_occlusion_is_passed_only_when_asked_for():
+    assert "--stress-ao=medium" in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan", "--ao=medium"))
+    assert not any(flag.startswith("--stress-ao") for flag in stress_frames.stress_flags(make_args("--scene=cubes", "--backend=vulkan")))
+
+
+def test_an_unknown_occlusion_quality_is_refused(capsys):
+    with pytest.raises(SystemExit):
+        make_args("--scene=cubes", "--backend=vulkan", "--ao=ultra")
+    assert "--ao" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("value", ["", "tonemap,", "glow", "tonemap,glow"])
 def test_a_post_list_with_an_unknown_name_is_refused(value, capsys):
     with pytest.raises(SystemExit):

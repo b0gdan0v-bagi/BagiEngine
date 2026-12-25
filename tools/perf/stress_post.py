@@ -1,10 +1,11 @@
-"""The extra frame time of the steps of the post chain on a 3D scene of BagiStress, as one markdown table per backend. Standard library only.
+"""The extra frame time of the post steps and the ambient occlusion on a 3D scene of BagiStress, a markdown table per backend. Standard library only.
 
     python3 tools/perf/stress_post.py --exe build/macos-release/bin/BagiStress [--scene cubes|crowd|vegetation] [--backends vulkan,sdl-gpu-api]
         [--count N] [--frames N] [--warmup N] [--repetitions N] [--out table.md]
 
-Each row is a fixed run of `stress_frames.py` with `--post <steps>` (the first row has no flag), at a small `--count` so that the scene is cheap
-and the frame is mostly the post chain. The rows are run **interleaved** (round 1 of every row, then round 2, ...), so that the drift of the
+Each row is a fixed run of `stress_frames.py` with `--post <steps>` and, on the `ao-` rows, `--ao <quality>` (the first row has no flag), at a
+small `--count` so that the scene is cheap and the frame is mostly the post chain. The occlusion also draws the scene's depth a second time, so
+its cost grows with `--count`. The rows are run **interleaved** (round 1 of every row, then round 2, ...), so that the drift of the
 machine hits every row alike, and a cell is the median over the rounds. The delta columns are the row minus the `none` row. The GPU time is
 shown only when it is above 0 in every run of the row (the timestamps of some drivers are stale; the SDL GPU API has none): the uncapped
 present makes the CPU wait for the GPU, so `frameMsP50` and `cpuMsP50` follow the GPU's time of a light scene. A backend this machine lacks is
@@ -26,18 +27,22 @@ import stress_frames  # noqa: E402
 BACKENDS = stress_frames.BACKENDS_3D
 SCENES = stress_frames.SCENES_3D
 NONE_ROW = "none"
-# The rows of the table: a label and the `--post` list of the run (None: no flag). The first is the one the deltas are taken against.
+# The rows of the table: a label, the `--post` list and the `--ao` quality of the run (None: no flag). The first is the one the deltas are
+# taken against.
 ROWS = (
-    (NONE_ROW, None),
-    ("tonemap", "tonemap"),
-    ("tonemap+depth", "tonemap,depth"),
-    ("tonemap+normals", "tonemap,normals"),
-    ("tonemap+bloom", "tonemap,bloom"),
-    ("tonemap+fxaa", "tonemap,fxaa"),
-    ("tonemap+lut", "tonemap,lut"),
-    ("tonemap+vignette", "tonemap,vignette"),
-    ("tonemap+lut+vignette", "tonemap,lut,vignette"),
-    ("all", "all"),
+    (NONE_ROW, None, None),
+    ("tonemap", "tonemap", None),
+    ("tonemap+depth", "tonemap,depth", None),
+    ("tonemap+normals", "tonemap,normals", None),
+    ("tonemap+bloom", "tonemap,bloom", None),
+    ("tonemap+fxaa", "tonemap,fxaa", None),
+    ("tonemap+lut", "tonemap,lut", None),
+    ("tonemap+vignette", "tonemap,vignette", None),
+    ("tonemap+lut+vignette", "tonemap,lut,vignette", None),
+    ("all", "all", None),
+    ("tonemap+ao-low", "tonemap", "low"),
+    ("tonemap+ao-medium", "tonemap", "medium"),
+    ("tonemap+ao-high", "tonemap", "high"),
 )
 DEFAULT_COUNT = 200
 DEFAULT_FRAMES = 300
@@ -64,13 +69,15 @@ def summarize(lines: list[dict]) -> dict:
 
 def run_rows(exe: Path, scene: str, backend: str, args: argparse.Namespace) -> tuple[dict[str, list[dict] | None], str | None]:
     """The lines of every row, interleaved by round: a row that failed in any round is None. A backend the machine lacks gives its reason instead."""
-    lines: dict[str, list[dict] | None] = {label: [] for label, _ in ROWS}
+    lines: dict[str, list[dict] | None] = {label: [] for label, _, _ in ROWS}
     for repetition in range(args.repetitions):
-        for label, post in ROWS:
+        for label, post, ao in ROWS:
             print(f"stress_post: {scene} on {backend}: {label} (round {repetition + 1}/{args.repetitions})", file=sys.stderr, flush=True)
             argv = ["--exe", str(exe), "--scene", scene, "--backend", backend, "--count", str(args.count), "--frames", str(args.frames), "--warmup", str(args.warmup)]
             if post is not None:
                 argv += ["--post", post]
+            if ao is not None:
+                argv += ["--ao", ao]
             try:
                 line = json.loads(stress_frames.run(stress_frames.parse_args(argv)))
             except stress_frames.BackendUnavailable as unavailable:
@@ -97,7 +104,7 @@ def format_table(lines: dict[str, list[dict] | None]) -> list[str]:
     summaries = {label: summarize(rows) if rows else None for label, rows in lines.items()}
     base = summaries.get(NONE_ROW)
     text = ["| row | frame ms | cpu ms | gpu ms | Δ frame | Δ cpu | Δ gpu |", "|---|---|---|---|---|---|---|"]
-    for label, _ in ROWS:
+    for label, _, _ in ROWS:
         summary = summaries[label]
         if summary is None:
             text.append(f"| {label} | {FAILED} | {FAILED} | {FAILED} | {NO_VALUE} | {NO_VALUE} | {NO_VALUE} |")
@@ -121,7 +128,7 @@ def format_report(fingerprint: dict, scene: str, args: argparse.Namespace, resul
     sizes = {size for lines, _ in results.values() if (size := output_size(lines)) is not None}
     size_text = ", ".join(sorted(sizes)) if sizes else "unknown"
     text = [
-        f"## BagiStress `{scene}`: the extra frame time of the post steps",
+        f"## BagiStress `{scene}`: the extra frame time of the post steps and the ambient occlusion",
         "",
         f"Machine: `{perf_baseline.machine_slug(fingerprint)}` `{json.dumps(fingerprint, sort_keys=True)}`.",
         f"Output {size_text}, count {args.count}, {args.frames} frames after {args.warmup} of warm-up, median of {args.repetitions} interleaved round(s). "

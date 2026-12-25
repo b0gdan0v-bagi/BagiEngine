@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Renderer/Render3D/AmbientOcclusion.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -64,6 +65,7 @@ namespace BECore::Stress {
         inline constexpr StringView kNoCulling = "--stress-no-culling";
         inline constexpr StringView kLod = "--stress-lod";
         inline constexpr StringView kPost = "--stress-post";
+        inline constexpr StringView kAmbientOcclusion = "--stress-ao";
         inline constexpr StringView kAtlases = "--stress-atlases";
         inline constexpr StringView kLanguage = "--stress-language";
         inline constexpr StringView kSpriteSize = "--stress-sprite-size";
@@ -117,6 +119,8 @@ namespace BECore::Stress {
         bool noCulling = false;                  // the scenes in 3D (IsLoadIn3D) also draw what the camera and the light's box cannot see
         bool lod = false;                        // the scene `crowd` shows its figure with levels of detail
         StressPost post;                         // the scenes in 3D (IsLoadIn3D) draw through these steps of the post chain
+        // The scenes in 3D (IsLoadIn3D) take an ambient occlusion of this quality; empty: none
+        Optional<AmbientOcclusionQuality> ambientOcclusion;
         uint32_t atlases = kDefaultAtlases;
         StressLanguage language = StressLanguage::En;
         StressLoad load;
@@ -145,6 +149,7 @@ namespace BECore::Stress {
      * | --stress-no-culling | bare flag |
      * | --stress-lod | bare flag |
      * | --stress-post= | a comma list of tonemap, bloom, fxaa, lut, vignette, or all, and one of depth, normals, in any order (any case); each implies tonemap |
+     * | --stress-ao= | low, medium, high (any case) |
      * | --stress-atlases= | kMinAtlases..kMaxAtlases |
      * | --stress-language= | en, ru |
      * | --stress-sprite-size= | 1..kMaxSpriteSize |
@@ -170,6 +175,8 @@ namespace BECore::Stress {
     StringView ToFlagValue(StressPhysicsFloor floor);
     /// The steps in the order `tonemap,bloom,fxaa,lut,vignette` and then the view, joined by commas, as the flag takes them; `none` for no step
     String ToFlagValue(const StressPost& post);
+    /// `none` without a quality
+    StringView ToFlagValue(Optional<AmbientOcclusionQuality> quality);
 
     /// A scene whose objects are bodies of a physics world: a run of it measures only once the pile has reached the state to measure (StressContext::IsReadyToMeasure)
     [[nodiscard]] bool IsPhysicsScene(StressScene scene);

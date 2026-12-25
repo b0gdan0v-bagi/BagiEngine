@@ -25,6 +25,20 @@ namespace BECore::Stress {
             }
         }
 
+        void ApplyAmbientOcclusion(Scene& scene, Optional<AmbientOcclusionQuality> quality) {
+            if (!quality) {
+                return;  // no flag: the camera keeps what the scene file says
+            }
+            const AmbientOcclusionSettings settings = MakeAmbientOcclusionSettings(quality);
+            for (const auto& node : scene.GetRootNode().GetChildren()) {
+                if (const auto camera = node->GetComponent<Camera3DComponent>()) {
+                    camera->_ambientOcclusionStrength = settings.strength;
+                    camera->_ambientOcclusionRadius = settings.radius;
+                    camera->_ambientOcclusionQuality = settings.quality;
+                }
+            }
+        }
+
         void ApplyPost(Scene& scene, const StressPost& post, PoolString gradeLut) {
             if (!post.tonemap) {
                 return;  // no step: the camera keeps what the scene file says
@@ -61,6 +75,7 @@ namespace BECore::Stress {
             DropCulling(scene);
         }
         ApplyPost(scene, settings.post, gradeLut);
+        ApplyAmbientOcclusion(scene, settings.ambientOcclusion);
     }
 
 }  // namespace BECore::Stress

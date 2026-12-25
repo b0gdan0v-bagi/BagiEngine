@@ -7,6 +7,7 @@
 #include <Stress/CubeField.h>
 #include <Stress/StressContext.h>
 #include <Stress/StressNames.h>
+#include <Stress/StressPost.h>
 
 namespace BECore::Stress {
 
@@ -68,6 +69,7 @@ namespace BECore::Stress {
         Scene3D& scene = _stage.GetScene();
         scene.camera.position = kCameraPosition;
         scene.camera.target = kCameraTarget;
+        scene.ambientOcclusion = MakeAmbientOcclusionSettings(settings.ambientOcclusion);
         scene.light.direction = kLightDirection;
         if (!settings.noShadow) {
             scene.light.shadow = DirectionalShadow{.center = kShadowCenter, .radius = kShadowRadius, .resolution = kShadowResolution, .bias = kShadowBias};
@@ -86,7 +88,7 @@ namespace BECore::Stress {
         const Mat4 floor = Mat4::Translation(Vec3{0.0f, -0.5f * kFloorThickness, 0.0f}) * Mat4::Scale(Vec3{floorSide, kFloorThickness, floorSide});
         scene.instances.push_back(MeshInstance{.mesh = _stage.GetMesh(), .material = Material{.tint = kFloorTint}, .model = floor});
         Turn(CoreManager::GetTime().GetTotalTime());
-        // The limits are written into the kept scene, so only a build that sets the shadow, the post and the scale anew undoes them
+        // The limits are written into the kept scene, so only a build that sets the shadow, the post, the occlusion and the scale anew undoes them
         scene.renderScale = 1.0f;
         ApplyRenderQuality(CoreManager::GetRenderQuality().GetLimits(), scene);
     }

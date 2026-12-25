@@ -14,12 +14,15 @@ import stress_post  # noqa: E402
 
 BASE_FRAME_MS = 2.0
 STEP_COST_MS = {"tonemap": 0.5, "bloom": 1.0, "fxaa": 0.25, "lut": 0.25, "vignette": 0.0, "all": 2.0, "depth": 0.1, "normals": 0.4}
+AO_COST_MS = {"low": 0.2, "medium": 0.4, "high": 0.8}
 
 
 def line_of(flags: list[str], round_bias: float = 0.0, gpu: float = 1.0) -> dict:
-    """What a fake game prints: the frame time grows with the steps of `--stress-post`, plus `round_bias` for the drift of the machine."""
+    """What a fake game prints: the frame time grows with the steps of `--stress-post` and the quality of `--stress-ao`, plus `round_bias` for the
+    drift of the machine."""
     post = next((flag.split("=", 1)[1] for flag in flags if flag.startswith("--stress-post=")), "")
     cost = sum(STEP_COST_MS[step] for step in post.split(",")) if post else 0.0
+    cost += sum(AO_COST_MS[flag.split("=", 1)[1]] for flag in flags if flag.startswith("--stress-ao="))
     frame = BASE_FRAME_MS + cost + round_bias
     return {"frameMsP50": frame, "cpuMsP50": frame - 0.1, "gpuMsP50": gpu, "outputWidth": 1920, "outputHeight": 1080}
 
@@ -62,13 +65,14 @@ def test_the_deltas_are_against_the_row_without_the_flag(monkeypatch, capsys, tm
     assert rows["tonemap+bloom"][0] == "3.50" and rows["tonemap+bloom"][3] == "+1.50"
     assert rows["all"][3] == "+2.00"
     assert rows["tonemap+depth"][3] == "+0.60" and rows["tonemap+normals"][3] == "+0.90"
+    assert rows["tonemap+ao-low"][3] == "+0.70" and rows["tonemap+ao-medium"][3] == "+0.90" and rows["tonemap+ao-high"][3] == "+1.30"
     assert "Output 1920 x 1080, count 200" in out and "Machine: `" in out
 
 
 def test_the_rows_are_run_interleaved_and_a_cell_is_the_median_of_the_rounds(monkeypatch, capsys, tmp_path):
     biases = iter([0.0, 0.0, 10.0, 10.0, 0.0, 0.0])  # round 2 hit by a slow moment: the median of three rounds ignores it
     asked = fake_run(monkeypatch, make_line=lambda flags: line_of(flags, round_bias=next(biases)))
-    monkeypatch.setattr(stress_post, "ROWS", (("none", None), ("tonemap", "tonemap")))
+    monkeypatch.setattr(stress_post, "ROWS", (("none", None, None), ("tonemap", "tonemap", None)))
     code, out, _ = run_script(monkeypatch, capsys, tmp_path, "--backends", "vulkan", "--repetitions", "3")
     assert code == 0
     posts = [next((flag for flag in stress_frames.stress_flags(args) if flag.startswith("--stress-post")), "-") for args in asked]
@@ -80,7 +84,7 @@ def test_the_rows_are_run_interleaved_and_a_cell_is_the_median_of_the_rounds(mon
 def test_the_gpu_time_is_shown_only_when_every_run_has_one(monkeypatch, capsys, tmp_path):
     gpus = iter([1.0, 1.0, 1.0, 0.0])  # in the order of the runs: the second run of `tonemap` has a stale timestamp (0)
     fake_run(monkeypatch, make_line=lambda flags: line_of(flags, gpu=next(gpus)))
-    monkeypatch.setattr(stress_post, "ROWS", (("none", None), ("tonemap", "tonemap")))
+    monkeypatch.setattr(stress_post, "ROWS", (("none", None, None), ("tonemap", "tonemap", None)))
     _, out, _ = run_script(monkeypatch, capsys, tmp_path, "--backends", "vulkan", "--repetitions", "2")
     rows = rows_of(out, "vulkan")
     assert rows["none"][2] == "1.00" and rows["tonemap"][2] == "-" and rows["tonemap"][5] == "-"

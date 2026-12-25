@@ -154,6 +154,7 @@ namespace BECore::Stress::Tests {
             EXPECT_NE(shader, ShaderIds::tonemapAces);
         }
         EXPECT_EQ(Node("StressCrowd", "Camera"_intern).GetComponent<Camera3DComponent>()->_tonemap, Tonemap::None);
+        EXPECT_EQ(Node("StressCrowd", "Camera"_intern).GetComponent<Camera3DComponent>()->_ambientOcclusionStrength, 0.0f);
     }
 
     TEST_F(StressCrowdTest, UnderThePostFlagTheCameraDrawsThroughEveryStepInTheOrderOfThePostChain) {
@@ -190,6 +191,18 @@ namespace BECore::Stress::Tests {
 
         ASSERT_FALSE(shaders.empty());
         EXPECT_EQ(shaders.back(), ShaderIds::sceneNormalView);
+    }
+
+    TEST_F(StressCrowdTest, TheOcclusionFlagIsTheCamerasAndItsPassesAreRecorded) {
+        StartCrowd({"--stress-ao=low"});
+
+        const Vector<PoolString> shaders = ShaderRunsOfAFrame();
+
+        const auto camera = Node("StressCrowd", "Camera"_intern).GetComponent<Camera3DComponent>();
+        EXPECT_GT(camera->_ambientOcclusionStrength, 0.0f);
+        EXPECT_EQ(camera->_ambientOcclusionQuality, AmbientOcclusionQuality::Low);
+        EXPECT_TRUE(_device->errors.empty());
+        EXPECT_NE(std::find(shaders.begin(), shaders.end(), PoolString(ShaderIds::ambientOcclusionBlur)), shaders.end());
     }
 
     TEST_F(StressCrowdTest, ACharacterOutOfViewIsLeftOutOfBothPasses) {

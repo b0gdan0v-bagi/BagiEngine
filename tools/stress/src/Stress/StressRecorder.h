@@ -145,12 +145,14 @@ namespace BECore::Stress {
 
     /// What a run measured on, for the line of either mode
     struct RunTarget {
-        StringView backend;        // BackendNameOf
-        StringView platform;       // SDL_GetPlatform()
-        bool shadow = false;       // the run drew a shadow map (a scene in 3D, IsLoadIn3D, unless `--stress-no-shadow`)
-        bool culling = false;      // the run left out what is out of view (those scenes unless `--stress-no-culling`)
-        bool lod = false;          // the crowd's figure has levels of detail (`--stress-lod`)
-        String post;               // the steps of the post chain the run drew through (ToFlagValue(StressPost)); `none` for a scene without 3D
+        StringView backend;    // BackendNameOf
+        StringView platform;   // SDL_GetPlatform()
+        bool shadow = false;   // the run drew a shadow map (a scene in 3D, IsLoadIn3D, unless `--stress-no-shadow`)
+        bool culling = false;  // the run left out what is out of view (those scenes unless `--stress-no-culling`)
+        bool lod = false;      // the crowd's figure has levels of detail (`--stress-lod`)
+        String post;           // the steps of the post chain the run drew through (ToFlagValue(StressPost)); `none` for a scene without 3D
+        // The quality of `--stress-ao` (ToFlagValue); `none` without it and for a scene without 3D
+        StringView ambientOcclusion;
         uint32_t outputWidth = 0;  // the renderer's output in pixels: a post step costs per pixel, so a time says little without it
         uint32_t outputHeight = 0;
     };

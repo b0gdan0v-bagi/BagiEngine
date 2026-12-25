@@ -177,6 +177,7 @@ namespace BECore::Stress {
         target.culling = loadIn3D && !stress.GetSettings().noCulling;
         target.lod = stress.GetState().GetScene() == StressScene::Crowd && stress.GetSettings().lod;
         target.post = ToFlagValue(loadIn3D ? stress.GetSettings().post : StressPost{});
+        target.ambientOcclusion = ToFlagValue(loadIn3D ? stress.GetSettings().ambientOcclusion : std::nullopt);
         return target;
     }
 
