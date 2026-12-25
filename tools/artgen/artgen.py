@@ -353,7 +353,8 @@ def accepted_line(pick, name, answer):
 
 
 def cmd_accept(args):
-    """The picks of a CI run through the editor's Accept; the refusals (exit 2) are found before the editor starts."""
+    """The picks of a CI run through the editor's Accept; the refusals (exit 2) of the picks are found before the editor starts,
+    the editor's own (artgen_import.launch_editor) before any Accept."""
     from bagi_control_client import ControlError
     from bagi_session import SessionError
 
@@ -370,6 +371,7 @@ def cmd_accept(args):
             names = artgen_picks.check_names([part.strip() for part in args.name.split(",")], picks, taken, args.replace)
         else:
             names = artgen_picks.derive_names(picks, taken)
+        artgen_import.groups_of(picks)  # only for its refusals: picks that cannot be imported start no editor
         for pick, name in zip(picks, names):
             print(describe_accept(pick, name, folder), flush=True)
         if args.dry_run:

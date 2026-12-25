@@ -5,10 +5,11 @@ The generation step of an app's `artgen` CI pipeline (tools/artgen/ci/CLAUDE.md)
     ARTGEN_SUBJECT="a white knight" python3 tools/artgen/ci_generate.py --app-root . --preset <name> --count 4
                                           [--subject-file <file>] [--seed N] [--out <folder>] [--generator comfyui|fake] [--url URL]
 
-The subject comes from the environment, or from a file. A person's free text goes through `env = { ARTGEN_SUBJECT = ... }`, as a
-command line would need quoting that a shell is not asked to do; it is a single line of at most MAX_SUBJECT characters. The text of a
-todo entry (a pipeline param with `todo`) is the file the CI writes (`--subject-file ${params.subject.file}`): UTF-8 of at most
-MAX_FILE_BYTES with the title, a blank line and the body, joined into one line (every run of whitespace is one space) and, past
+The subject comes from the environment, or from a file. In the env form a person's free text goes through
+`env = { ARTGEN_SUBJECT = ... }` and no command line: a step runs without a shell, so the text would become arguments split at spaces;
+it is a single line of at most MAX_SUBJECT characters. A pipeline param with `todo` comes as the file the CI writes
+(`--subject-file ${params.subject.file}`), of the typed text or a todo entry's: UTF-8 of at most MAX_FILE_BYTES (of an entry the
+title, a blank line and the body), joined into one line (every run of whitespace is one space) and, past
 MAX_FILE_SUBJECT characters, cut at the last space within the limit (a hard cut without one); the run says so on stdout (`subject
 cut: ...`, a line that does not start with `[`). The file wins when `ARTGEN_SUBJECT` is set too. `--count` is read here (1 to
 MAX_CI_COUNT, of each object), as the CI hands it over as plain text, and the preset is a name the app (or the engine's starters) has.
