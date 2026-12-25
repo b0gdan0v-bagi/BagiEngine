@@ -255,6 +255,10 @@ namespace BECore::Tests {
         const Material own = At(At(data->Meshes(), 0), 0).material;
         Vector<MeshInstance> instances(1);
         instances[0].material = own;
+        const TextureWrapping repeat{TextureWrap::Repeat, TextureWrap::Repeat};
+        const TextureWrapping mirror{TextureWrap::Mirror, TextureWrap::Mirror};
+        instances[0].material.wraps = {repeat, mirror, repeat, mirror, repeat};
+        const SurfaceWraps wraps = instances[0].material.wraps;
         const IntrusivePtr<MaterialResource> plain = MaterialResource::Create("plain"_intern, MaterialAsset{});
 
         OverrideModelMaterials(*plain, {instances.data(), instances.size()});
@@ -266,6 +270,7 @@ namespace BECore::Tests {
         EXPECT_EQ(shown.occlusionMap.Get(), own.occlusionMap.Get());
         EXPECT_EQ(shown.occlusionStrength, 0.5f);
         EXPECT_EQ(shown.emissiveMap.Get(), own.emissiveMap.Get());
+        EXPECT_TRUE(shown.wraps == wraps) << "each wrap goes with its map";
     }
 
     TEST_F(ModelRenderDataTest, AnImageThatTheEmissionAndANormalMapShareBecomesOneTextureOfEachKind) {

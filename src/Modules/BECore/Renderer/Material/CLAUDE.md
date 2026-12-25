@@ -27,6 +27,7 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 - A parameter the file does not set takes the default of the shader's descriptor, else zero.
 - A colour (the descriptor's `color` mark) is written as sRGB from 0 to 1, like every colour a person picks, and packed linear; alpha is not converted.
 - A name the shader does not have is a finding of `PackMaterial`, and stays in the asset: changing the shader of a material and back loses no value.
+- `wrapU` / `wrapV` of a texture item say what a mesh shows past UV 0 to 1: `Clamp` (the default), `Repeat` or `Mirror`, each axis apart. Tiling is by the mesh's own UVs over the whole texture, so a road repeats along the axis its UVs run past 1 on. `Apply` gives a surface the wraps of the maps it takes, and `SetTexture` takes them for a picture given in memory. They are not read on an item with a `spriteId` (a repeat would tile the whole atlas) or by a sprite shader (2D keeps one sampler).
 
 ## The resource
 
@@ -71,7 +72,7 @@ Each declares what `config/shaders/Lit3D.slang` compiled the same way does, as f
 - vertex inputs at the locations of `Vertex3D` and `InstanceData`, in a `Skinned` one those of `SkinnedVertex3D` and the joint storage of `Skinning.slangh`;
 - a fragment stage;
 - the material block, the same in every member: the values are laid out by `<name>`. Its type is `DrawConstants` (`../Shader/CLAUDE.md`);
-- textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` for `baseColor` and the instance's own map for `normalMap`, `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the lit surface's textures: `SurfaceTextureNames`), else white. A shader that declares none of these names still draws.
+- textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` for `baseColor` and the instance's own map for `normalMap`, `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the lit surface's textures: `SurfaceTextureNames`), else white; a map the instance gave is read with the instance's wraps, a texture the material names with its item's. A shader that declares none of these names still draws.
 
 With shadow cascades (`DirectionalShadow::cascades`) `shadowMap` is an atlas of tiles. A `Shadowed` member that reads it declares `LitFrameConstants` up to the cascades at least and calls the `ShadowShare()` of `config/shaders/Shadows.slangh` that takes the block's `cascades`; one that declares less is passed over with a warning while the light has cascades, and the member without the shadow draws.
 

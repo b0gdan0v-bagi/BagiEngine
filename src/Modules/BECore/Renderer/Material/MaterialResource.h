@@ -39,8 +39,8 @@ namespace BECore {
         /// A loaded material of @p asset that no file holds
         [[nodiscard]] static IntrusivePtr<MaterialResource> Create(PoolString path, MaterialAsset asset);
 
-        /// Gives the texture of the name @p name as a ready picture, which nothing then loads; before Prepare()
-        void SetTexture(PoolString name, IntrusivePtr<ITexture> texture);
+        /// Gives the texture of the name @p name as a ready picture, which nothing then loads, read on a mesh as @p wrap says; before Prepare()
+        void SetTexture(PoolString name, IntrusivePtr<ITexture> texture, TextureWrapping wrap = {});
 
         /**
          * @brief Resolves the shader, packs the parameter block and loads the textures; a second call does nothing
@@ -61,7 +61,7 @@ namespace BECore {
         /**
          * @brief Makes @p material show this one: `asset` is set, and the fields of the lit surface are filled, preparing first
          *
-         * The tint is multiplied into the one there, a texture already there stays, and cull `None` is `doubleSided`. A map (normal, metallic-roughness,
+         * The tint is multiplied into the one there, a texture already there stays with its wrap, and cull `None` is `doubleSided`. A map (normal, metallic-roughness,
          * occlusion, emissive) lying in another part of its texture than the colour is not set. A material that did not load leaves @p material as it is. @p material borrows this object.
          */
         void Apply(Material& material);
@@ -108,6 +108,8 @@ namespace BECore {
 
         /// The texture of the name @p name, null when the material sets none; after Prepare()
         [[nodiscard]] ITexture* FindTexture(PoolString name) const;
+        /// The wrap modes a mesh reads that texture with, the default when the material sets none; after Prepare()
+        [[nodiscard]] TextureWrapping FindWrapping(PoolString name) const;
 
     private:
         friend class MaterialLoader;
@@ -116,6 +118,7 @@ namespace BECore {
         struct NamedPicture {
             PoolString name;
             SurfacePicture picture;
+            TextureWrapping wrap;
             bool given = false;  ///< by SetTexture(): no asset loads it, so none replaces it
         };
 
@@ -137,7 +140,7 @@ namespace BECore {
         void LoadTextures();
         /// Lets go of the loaded pictures and loads those the block names now
         void ReloadTextures();
-        [[nodiscard]] const SurfacePicture* FindPicture(StringView name) const;
+        [[nodiscard]] const NamedPicture* FindPicture(StringView name) const;
         /// The parameter @p name of the block, zeros when the shader has none
         [[nodiscard]] Array<float, 4> ReadValue(StringView name) const;
 

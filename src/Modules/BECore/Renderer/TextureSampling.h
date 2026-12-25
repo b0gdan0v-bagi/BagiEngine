@@ -18,6 +18,17 @@ namespace BECore {
         [[nodiscard]] bool operator==(const TextureWrapping&) const = default;
     };
 
+    /// The wrap modes of each map of a surface (Material)
+    struct SurfaceWraps {
+        TextureWrapping baseColor;
+        TextureWrapping normal;
+        TextureWrapping metallicRoughness;
+        TextureWrapping occlusion;
+        TextureWrapping emissive;
+
+        [[nodiscard]] bool operator==(const SurfaceWraps&) const = default;
+    };
+
     /// The highest anisotropy level any backend samples at
     inline constexpr uint32_t kMaxTextureAnisotropy = 16;
 

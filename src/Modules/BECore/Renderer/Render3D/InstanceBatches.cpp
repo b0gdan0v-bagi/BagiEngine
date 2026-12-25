@@ -33,9 +33,18 @@ namespace BECore {
             return 0;
         }
 
+        /// The modes as one number, only to bring equal ones together
+        uint32_t PackedWraps(const SurfaceWraps& wraps) {
+            uint32_t packed = 0;
+            for (const TextureWrapping& wrapping : {wraps.baseColor, wraps.normal, wraps.metallicRoughness, wraps.occlusion, wraps.emissive}) {
+                packed = static_cast<uint32_t>((packed * kTextureWrapCount + static_cast<size_t>(wrapping.u)) * kTextureWrapCount + static_cast<size_t>(wrapping.v));
+            }
+            return packed;
+        }
+
         bool BindSame(const InstanceBatch& a, const InstanceBatch& b) {
             return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material &&
-                   a.cutout == b.cutout && a.fades == b.fades;
+                   a.cutout == b.cutout && a.fades == b.fades && a.wraps == b.wraps;
         }
 
         /// MeshInstance::fade in [-1, 1], 0 for what is no number
@@ -53,7 +62,12 @@ namespace BECore {
         }
 
         InstanceBatch ShadowDrawOf(const InstanceBatch& lit) {
-            return InstanceBatch{.mesh = lit.mesh, .texture = lit.cutout ? lit.texture : nullptr, .doubleSided = lit.doubleSided, .skinned = lit.skinned, .cutout = lit.cutout};
+            return InstanceBatch{.mesh = lit.mesh,
+                                 .texture = lit.cutout ? lit.texture : nullptr,
+                                 .doubleSided = lit.doubleSided,
+                                 .skinned = lit.skinned,
+                                 .cutout = lit.cutout,
+                                 .wraps = {.baseColor = lit.cutout ? lit.wraps.baseColor : TextureWrapping{}}};
         }
 
         /// Adds @p count instances from @p first to the last draw of @p draws when that binds what @p draw does, or starts one with them. Runs of
@@ -105,7 +119,8 @@ namespace BECore {
                    .skinned = skinned,
                    .material = own,
                    .cutout = alphaTested && !skinned && !ownShader,
-                   .fades = fades};
+                   .fades = fades,
+                   .wraps = material.wraps};
     }
 
     InstanceBatch InstanceBatches::DrawOf(const Key& key) {
@@ -120,7 +135,8 @@ namespace BECore {
                              .occlusionMap = key.occlusionMap,
                              .emissiveMap = key.emissiveMap,
                              .cutout = key.cutout,
-                             .fades = key.fades};
+                             .fades = key.fades,
+                             .wraps = key.wraps};
     }
 
     InstanceBatch InstanceBatches::BindingOf(Mesh& mesh, const Material& material) {
@@ -188,6 +204,9 @@ namespace BECore {
             }
             if (const int byMaps = CompareMaps(MapsOf(a.key), MapsOf(b.key)); byMaps != 0) {
                 return byMaps < 0;
+            }
+            if (a.key.wraps != b.key.wraps) {
+                return PackedWraps(a.key.wraps) < PackedWraps(b.key.wraps);
             }
             if (a.key.surface != b.key.surface) {
                 return b.key.surface;

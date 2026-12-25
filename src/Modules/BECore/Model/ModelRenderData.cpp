@@ -299,23 +299,28 @@ namespace BECore {
             if (!namesBaseColor) {
                 surface.texture = std::move(instance.material.texture);
                 surface.uvRect = instance.material.uvRect;
+                surface.wraps.baseColor = instance.material.wraps.baseColor;
             }
             material.Apply(surface);
             // The model's maps stay where the material gave none, unless the colour now lies in another part of its texture
             if (surface.uvRect == instance.material.uvRect) {
                 if (!surface.normalMap) {
                     surface.normalMap = std::move(instance.material.normalMap);
+                    surface.wraps.normal = instance.material.wraps.normal;
                     surface.normalScale *= instance.material.normalScale;
                 }
                 if (!surface.metallicRoughnessMap) {
                     surface.metallicRoughnessMap = std::move(instance.material.metallicRoughnessMap);
+                    surface.wraps.metallicRoughness = instance.material.wraps.metallicRoughness;
                 }
                 if (!surface.occlusionMap) {
                     surface.occlusionMap = std::move(instance.material.occlusionMap);
+                    surface.wraps.occlusion = instance.material.wraps.occlusion;
                     surface.occlusionStrength *= instance.material.occlusionStrength;
                 }
                 if (!surface.emissiveMap) {
                     surface.emissiveMap = std::move(instance.material.emissiveMap);
+                    surface.wraps.emissive = instance.material.wraps.emissive;
                 }
             }
             instance.material = std::move(surface);

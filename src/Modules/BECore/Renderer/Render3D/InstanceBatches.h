@@ -37,6 +37,7 @@ namespace BECore {
         /// Each instance keeps a share of its pixels: by its distance (InstanceSet::fade, in both passes; said as `sways` is) or by its own
         /// value (MeshInstance::fade, in the lit pass alone)
         bool fades = false;
+        SurfaceWraps wraps;  ///< of the maps above; a shadow draw keeps that of `texture` for a `cutout` alone
     };
 
     /**
@@ -44,13 +45,13 @@ namespace BECore {
      *
      * Instances without a mesh are left out. Those with an opaque tint or an alpha cutoff come first, gathered by mesh, within a mesh by sidedness
      * (so that the shadow pass has one draw for each of the two), within that the solid ones before the cut-out ones (InstanceBatch::cutout,
-     * so that the solid ones stay one shadow draw) and then by (texture, maps, surface, material): meshes, sides and groups each in the
+     * so that the solid ones stay one shadow draw) and then by (texture, maps, wraps, surface, material): meshes, sides and groups each in the
      * order of their first instance, list order within a group. The others follow in list order, so that blending sees the order of the list: so
      * does every instance of a material that keeps it (MaterialResource::KeepsListOrder()), whatever its tint. A material counts only when its
      * draws need their own pipeline or block.
      *
      * The order is that of the whole list, kept between builds and made again only when the sequence of what decides it changed (mesh, texture,
-     * maps, surface, material, sidedness, opaque, cutout). The data and the draws are written at every build from the instances a pass draws, so
+     * maps, wraps, surface, material, sidedness, opaque, cutout). The data and the draws are written at every build from the instances a pass draws, so
      * a build in which only they, their values or the joint matrices changed allocates nothing. When both passes draw the same instances they share one
      * run of Instances(), else those of the shadow pass follow those of the lit one.
      *
@@ -113,11 +114,11 @@ namespace BECore {
         [[nodiscard]] Span<const uint32_t> TranslucentInstances() const {
             return {_translucent.data(), _translucent.size()};
         }
-        /// Runs of one mesh, texture, maps, surface, material, sidedness and cutout
+        /// Runs of one mesh, texture, maps, wraps, surface, material, sidedness and cutout
         [[nodiscard]] Span<const InstanceBatch> LitDraws() const {
             return {_litDraws.data(), _litDraws.size()};
         }
-        /// Runs of one mesh and sidedness; those of a cutout also of one texture
+        /// Runs of one mesh and sidedness; those of a cutout also of one texture and its wrap
         [[nodiscard]] Span<const InstanceBatch> ShadowDraws() const {
             return {_shadowDraws.data(), _shadowDraws.size()};
         }
@@ -142,6 +143,7 @@ namespace BECore {
             const MaterialResource* material = nullptr;
             bool cutout = false;
             bool fades = false;
+            SurfaceWraps wraps;
 
             bool operator==(const Key&) const = default;
         };

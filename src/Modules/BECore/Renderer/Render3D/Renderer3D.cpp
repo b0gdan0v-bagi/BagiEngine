@@ -977,7 +977,11 @@ namespace BECore {
                 pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]);
                 // The depth shader of the fading casters samples whatever the caster is: a solid one has white, and no cutoff to fall below
                 if (draw.cutout || draw.fades) {
-                    device.SetTexture(kLitTextureSlot, draw.cutout && draw.texture != nullptr ? *draw.texture : *_white);
+                    if (draw.cutout && draw.texture != nullptr) {
+                        device.SetTexture(kLitTextureSlot, *draw.texture, TextureSampling{.wrap = draw.wraps.baseColor});
+                    } else {
+                        device.SetTexture(kLitTextureSlot, *_white);
+                    }
                 }
             };
             DrawBatches(device, instances, joints, _batches.ShadowDraws(), bind, kDrawUncut);
@@ -1018,21 +1022,36 @@ namespace BECore {
             // The instance's maps are the material's where it has none of its own (MaterialResource::Apply()), which leaves off a map lying
             // elsewhere than the colour: such a map is never fetched from the material here
             ITexture* texture = nullptr;
+            TextureWrapping wrap;
             if (name == SurfaceTextureNames::normalMap) {
                 texture = draw.normalMap;
+                wrap = draw.wraps.normal;
             } else if (name == SurfaceTextureNames::metallicRoughnessMap) {
                 texture = draw.metallicRoughnessMap;
+                wrap = draw.wraps.metallicRoughness;
             } else if (name == SurfaceTextureNames::occlusionMap) {
                 texture = draw.occlusionMap;
+                wrap = draw.wraps.occlusion;
             } else if (name == SurfaceTextureNames::emissiveMap) {
                 texture = draw.emissiveMap;
+                wrap = draw.wraps.emissive;
             } else if (name == SurfaceTextureNames::baseColor && draw.texture != nullptr) {
                 texture = draw.texture;
+                wrap = draw.wraps.baseColor;
             } else {
                 texture = material.FindTexture(name);
+                wrap = material.FindWrapping(name);
             }
-            device.SetTexture(slot, texture != nullptr ? *texture : *_white);
+            BindMeshTexture(device, slot, texture, wrap);
         }
+    }
+
+    void Renderer3D::BindMeshTexture(IGpuDevice& device, uint32_t slot, ITexture* texture, const TextureWrapping& wrap) {
+        if (texture == nullptr) {
+            device.SetTexture(slot, *_white);
+            return;
+        }
+        device.SetTexture(slot, *texture, TextureSampling{.wrap = wrap});
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
@@ -1210,12 +1229,12 @@ namespace BECore {
                 gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
                 shadowSlotTaken = false;
             }
-            gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
+            BindMeshTexture(gpu, kLitTextureSlot, draw.texture, draw.wraps.baseColor);
             if (draw.surface) {
                 const Array<ITexture*, kSurfaceMapCount> maps{draw.normalMap, draw.metallicRoughnessMap, draw.occlusionMap, draw.emissiveMap};
-                uint32_t slot = firstMapSlot;
-                for (ITexture* map : maps) {
-                    gpu.SetTexture(slot++, map != nullptr ? *map : *_white);
+                const Array<TextureWrapping, kSurfaceMapCount> wraps{draw.wraps.normal, draw.wraps.metallicRoughness, draw.wraps.occlusion, draw.wraps.emissive};
+                for (uint32_t i = 0; i < kSurfaceMapCount; ++i) {
+                    BindMeshTexture(gpu, firstMapSlot + i, maps[i], wraps[i]);
                 }
             }
             gpu.SetTexture(draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot, environmentTexture);

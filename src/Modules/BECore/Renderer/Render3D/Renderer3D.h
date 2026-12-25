@@ -261,6 +261,8 @@ namespace BECore {
         bool PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
         /// The depth texture of the shadow: of one map, or of the atlas of _cascades
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
+        /// Binds a mesh's texture to @p slot with @p wrap, or for null the white texture with the default sampling
+        void BindMeshTexture(IGpuDevice& device, uint32_t slot, ITexture* texture, const TextureWrapping& wrap);
         /// Binds the parameter block and the textures of a batch drawn by a material's own shader
         void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
         /// The depth-only pass that draws @p instances of the built batches and the shadow draws of @p sets as the light sees them: through
