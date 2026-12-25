@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="FieldHelp" title="Field Help" command="view.fieldHelp" category="Tools" open="false" width="900" height="520">
+<PanelAsset id="FieldHelp" title="Field Help" command="view.fieldHelp" category="Tools" icon="circle-question-mark" place="Left" open="false" width="900" height="520">
   <sources>
     <item name="help" model="FieldHelpPanelModel"/>
   </sources>

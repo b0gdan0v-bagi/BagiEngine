@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="FileChanges" title="File changes" command="view.fileChanges" category="Assets" open="false" width="640" height="320">
+<PanelAsset id="FileChanges" title="File changes" command="view.fileChanges" category="Assets" icon="file-diff" open="false" width="640" height="320">
   <sources>
     <item name="files" model="FileChangesPanelModel"/>
   </sources>

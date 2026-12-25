@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Shaders" title="Shaders" command="view.shaders" category="Assets" open="false" width="760" height="320">
+<PanelAsset id="Shaders" title="Shaders" command="view.shaders" category="Assets" icon="braces" open="false" width="760" height="320">
   <sources>
     <item name="shaders" model="ShadersPanelModel"/>
   </sources>

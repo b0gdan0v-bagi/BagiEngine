@@ -47,6 +47,7 @@ namespace BECore {
 
     AssetPanelWidget::~AssetPanelWidget() {
         _controlHandle.Reset();
+        _catalogHandle.Reset();
         _panelHandle.Reset();
         _barHandle.Reset();
         EndBarFrame();
@@ -143,6 +144,7 @@ namespace BECore {
             NotifyOpenChanged();
             _barHandle.Reset();
             _panelHandle.Reset();
+            _catalogHandle.Reset();
             _controlHandle.Reset();
             _models.clear();
             return;
@@ -171,7 +173,16 @@ namespace BECore {
         _interpreter.Prepare(_holder.Current());
         SyncModels();
         SyncPanelRegistration(*asset);
+        SyncCatalogRegistration(*asset);
         SyncControlRegistration(*asset);
+    }
+
+    void AssetPanelWidget::SyncCatalogRegistration(const PanelAsset& asset) {
+        if (Optional<PanelCatalogEntry> entry = MakePanelCatalogEntry(asset, *this, static_cast<bool>(_onHostedFocus))) {
+            _catalogHandle = PanelCatalog::GetInstance().Register(std::move(*entry));
+        } else {
+            _catalogHandle.Reset();
+        }
     }
 
     void AssetPanelWidget::SyncControlRegistration(const PanelAsset& asset) {

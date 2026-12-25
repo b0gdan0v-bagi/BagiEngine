@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="AppPanel" title="App" command="view.app" category="App" open="false" width="420" height="560">
+<PanelAsset id="AppPanel" title="App" command="view.app" category="App" tab="App" icon="gamepad-2" place="Left" pin="3" open="false" width="420" height="560">
   <sources>
     <item name="panel" model="AppPanelAssetModel"/>
     <item name="app" model="ActiveAppSourceModel"/>

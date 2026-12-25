@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Console" title="Console" titleBind="console.title" command="view.console" category="Tools" open="false" width="720" height="280">
+<PanelAsset id="Console" title="Console" titleBind="console.title" command="view.console" category="Tools" icon="terminal" place="Bottom" pin="5" open="false" width="720" height="280">
   <sources>
     <item name="console" model="ConsolePanelModel"/>
   </sources>
