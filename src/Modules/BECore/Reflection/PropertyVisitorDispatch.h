@@ -37,6 +37,11 @@ namespace BECore {
             return false;
         }
 
+        /// As a link: the id of a live node, which no editor of one value can pick
+        inline bool Visit(IPropertyVisitor& /*v*/, NodeId& /*value*/, eastl::string_view /*key*/) {
+            return false;
+        }
+
         template <IsObjectReference T>
         bool Visit(IPropertyVisitor& v, T& value, eastl::string_view key) {
             ReferenceInfo info{T::kTarget, T::kSoft};

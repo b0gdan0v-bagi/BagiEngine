@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/ISerializer.h>
 #include <BECore/Reflection/TypeDesc.h>
+#include <BECore/Scripting/IScriptLinks.h>
 #include <BECore/Scripting/ScriptValue.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
@@ -12,12 +13,13 @@ namespace BECore {
      * @brief The result of one call by name as a `ScriptValue`: the one value `CallMethod` writes under `result`
      *
      * @p type is the method's `MethodDesc::result`, which says what math value the components are of. A text is copied into
-     * @p scratch, which the value then views; a `PoolString` is viewed in the pool. Nothing written (a `void` method, an empty
-     * `Optional`) is `monostate`.
+     * @p scratch, which the value then views; a `PoolString` is viewed in the pool; a `NodeId`, a node and a component are what
+     * @p links hands out. Nothing written (a `void` method, an empty `Optional`, a link to nothing a script may reach, the id 0) is
+     * `monostate`. A struct or a list result is not written here.
      */
     class ScriptResultWriter final : public ISerializer {
     public:
-        ScriptResultWriter(const TypeDesc& type, String& scratch) : _type(type), _scratch(scratch) {}
+        ScriptResultWriter(const TypeDesc& type, String& scratch, IScriptLinks* links) : _type(type), _scratch(scratch), _links(links) {}
 
         ScriptResultWriter(const ScriptResultWriter&) = delete;
         ScriptResultWriter& operator=(const ScriptResultWriter&) = delete;
@@ -104,13 +106,16 @@ namespace BECore {
             Write(name, value);
         }
 
-        /// A math result, the only object a result can be
+        void WriteNodeLink(StringView name, const SceneNode* node) override;
+        void WriteComponentLink(StringView name, const IComponent* component) override;
+
+        /// A math result, the only object written here
         bool BeginObject(StringView name) override;
         void EndObject() override {
             _inObject = false;
         }
 
-        /// No result of a call by name is a list
+        /// A list result goes to the caller's serializer, not here
         bool BeginArray(StringView /*name*/, StringView /*elementName*/, size_t& /*count*/) override {
             return false;
         }
@@ -127,6 +132,7 @@ namespace BECore {
 
         const TypeDesc& _type;
         String& _scratch;
+        IScriptLinks* _links;
         ScriptValue _value;
         bool _inObject = false;
     };

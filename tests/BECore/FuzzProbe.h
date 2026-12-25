@@ -11,6 +11,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TypeTraits.h>
+#include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
@@ -129,6 +130,17 @@ namespace BECore {
 
             BE_FUNCTION void Touch() {
                 ++calls;
+            }
+
+            /// Links, alone and in a list
+            BE_FUNCTION SceneNode* Follow(SceneNode* node, const Vector<SceneNode*>& others, Optional<const IComponent*> component) {
+                ++calls;
+                return others.empty() && !component.has_value() ? node : nullptr;
+            }
+
+            BE_FUNCTION void Collect(const Vector<ProbeLeaf>& leaves, Vector<ProbeLeaf>& out) {
+                ++calls;
+                out.assign(leaves.begin(), leaves.end());
             }
 
             BE_FUNCTION ProbeCalls* Self() {

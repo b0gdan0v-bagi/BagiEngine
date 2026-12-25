@@ -234,7 +234,7 @@ namespace BECore {
         return std::visit(
             [state](const auto& held) -> Optional<LeafRefusal> {
                 using T = std::remove_cvref_t<decltype(held)>;
-                if constexpr (std::is_same_v<T, std::monostate> || std::is_same_v<T, ScriptHandle>) {
+                if constexpr (std::is_same_v<T, std::monostate> || std::is_same_v<T, ScriptHandle> || std::is_same_v<T, NodeId> || std::is_same_v<T, ScriptTable>) {
                     lua_pushnil(state);
                 } else if constexpr (std::is_same_v<T, bool>) {
                     lua_pushboolean(state, held ? 1 : 0);
