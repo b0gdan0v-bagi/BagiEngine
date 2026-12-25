@@ -23,22 +23,28 @@ namespace BECore {
 
     }  // namespace
 
-    ConfigAssetInspector::ConfigAssetInspector(const AssetInspectorContext& context)
-        : _path(context.path), _reloadPopup(Format("Unsaved Changes###ConfigAssetReload/{}", context.path.ToStringView())) {
+    ConfigAssetInspector::ConfigAssetInspector(const AssetInspectorContext& context, ConfigAssetRole role)
+        : _path(context.path), _role(role), _reloadPopup(Format("Unsaved Changes###ConfigAssetReload/{}", context.path.ToStringView())) {
         // Marked at once, so the window has its session before it is drawn
-        if (ConfigDocumentStore* const store = FindStore()) {
+        if (ConfigDocumentStore* const store = role == ConfigAssetRole::Main ? FindStore() : nullptr) {
             store->Show(_config, this);
         }
     }
 
     ConfigAssetInspector::~ConfigAssetInspector() {
-        // The undo target is given back by `~IUndoTarget`
-        if (ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get()) {
-            store->ReleaseSave(*this);
-            if (!_config.Empty()) {
-                store->Unshow(_config, this);
-            }
+        Release();
+    }
+
+    void ConfigAssetInspector::Release() {
+        GiveBackUndoTarget();
+        if (ConfigDocumentStore* const store = ConfigDocumentStoreRegistry::GetInstance().Get(); store != nullptr && !_config.Empty()) {
+            store->Unshow(_config, this);
         }
+    }
+
+    bool ConfigAssetInspector::RefusesLibrary() const {
+        FindStore();
+        return _refusal == kSpriteLibrary;
     }
 
     ConfigDocumentStore* ConfigAssetInspector::FindStore() const {
@@ -61,12 +67,14 @@ namespace BECore {
     void ConfigAssetInspector::FindConfig(const ConfigManager& manager) const {
         _config = PoolString{};
         _refusal = kNotLoaded;
+        const StringView fileName = PathFilename(_path.ToStringView());
         for (const PoolString name : manager.GetAllConfigNames()) {
             // A config is known by its stem, so only the file it was loaded from may be edited as it
-            if (StringView(MakeConfigDocument(manager, EditorDocumentKind::Config, name.ToStringView(), false, name).path) != _path.ToStringView()) {
+            if (PathFilename(manager.GetConfigFilePath(name).View()) != fileName ||
+                StringView(MakeConfigDocument(manager, EditorDocumentKind::Config, name.ToStringView(), false, name).path) != _path.ToStringView()) {
                 continue;
             }
-            if (name == ConfigNames::textureLibrary) {
+            if (name == ConfigNames::textureLibrary && _role == ConfigAssetRole::Main) {
                 _refusal = kSpriteLibrary;
                 // A cooked config has no document: its session shows that it is read-only
             } else if (manager.GetConfig(name) || manager.IsBinaryConfig(name)) {

@@ -667,7 +667,7 @@ namespace BECore::Tests {
         EXPECT_NEAR(list->Size.y, height - 30.0f, 4.0f);
     }
 
-    TEST_F(AssetBrowserAssetTest, ASceneFileOffersTheSceneEditorAndAsksForNoInspector) {
+    TEST_F(AssetBrowserAssetTest, ASceneFileOffersTheSceneEditorAndNoWindowButHasADetail) {
         WriteFile(_dir / "content/config/SceneConfig.xml", "<root/>");
         const FakeDetailView detail;
         CacheProbe(kBoard);
@@ -676,7 +676,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(AssetBrowserTestModel::instance->Reveal("config/SceneConfig.xml"));
         Wait();
 
-        EXPECT_EQ(detail.draws, 0);
+        EXPECT_GT(detail.draws, 0);
         EXPECT_EQ(Find("Open in window"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click("Show in the Scene Editor"));
 

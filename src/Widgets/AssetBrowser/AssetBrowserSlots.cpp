@@ -178,7 +178,7 @@ namespace BECore {
         const bool grid = view.grid && view.typeFilter == AssetTypeFilter::Texture;
         const float rowHeight = ImGui::GetFrameHeight();
         DrawPathLine(rowHeight, grid);
-        if (IAssetDetailView* const detail = AssetDetailViewRegistry::GetInstance().Get(); detail != nullptr && (!view.hasSelection || view.selectedKind == AssetKind::Scene)) {
+        if (IAssetDetailView* const detail = AssetDetailViewRegistry::GetInstance().Get(); detail != nullptr && !view.hasSelection) {
             detail->CloseDetail();
         }
         // With nothing to list the empty state of the asset follows the line
@@ -237,7 +237,7 @@ namespace BECore {
             ImGui::BeginDisabled();
         }
         DrawDetailHeader(path, detail != nullptr);
-        if (detail != nullptr && view.selectedKind != AssetKind::Scene) {
+        if (detail != nullptr) {
             const float height = eastl::max(ImGui::GetContentRegionAvail().y, ImGui::GetFrameHeightWithSpacing() * kMinDetailBodyRows);
             // No horizontal scroll: with one, ImGui wraps text at the widest item instead of at the edge of the panel
             if (ImGui::BeginChild("##detail", ImVec2(0.0f, height), ImGuiChildFlags_NavFlattened)) {

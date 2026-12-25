@@ -1,3 +1,4 @@
+#include <BECore/AssetInspectorProbe.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Input/ImGuiItemIndex.h>
@@ -42,6 +43,10 @@ namespace BECore::Tests {
         constexpr const char* kTypedFile = "config/LoggerConfig.xml";
         constexpr const char* kSpriteFile = "config/TextureLibrary.xml";
         constexpr const char* kLateFile = "config/LateConfig.xml";
+        constexpr const char* kSceneFile = "config/SceneConfig.xml";
+        constexpr const char* kNodeRefFile = "config/nodes/HudRef.xml";
+        constexpr const char* kScreenFile = "config/Hud.ui.xml";
+        constexpr const char* kDetailWindow = "files";
         constexpr StringView kTextText = "<InspectedTextConfig value=\"one\"/>\n";
         constexpr StringView kTypedText = "<root>\n    <sinks>\n        <sink type=\"ConsoleSink\" priority=\"1\"/>\n    </sinks>\n</root>\n";
         const ConfigTextAddress kValue{{}, "value", 0};
@@ -61,7 +66,10 @@ namespace BECore::Tests {
             MakeEmptyDirectory(_dir);
             WriteFile(_dir / kTextFile, kTextText);
             WriteFile(_dir / kTypedFile, kTypedText);
-            WriteFile(_dir / kSpriteFile, "<root/>");
+            WriteFile(_dir / kSpriteFile, "<root value=\"one\"/>");
+            WriteFile(_dir / kSceneFile, "<SceneManager value=\"one\"/>");
+            WriteFile(_dir / kNodeRefFile, "<node value=\"one\" ref=\"nodes/Other\"/>");
+            WriteFile(_dir / kScreenFile, "<screen value=\"one\"/>");
             _fileSystem.AddContentRoot(_dir);
             _fileSystem.Initialize();
             _manager.Initialize();
@@ -99,11 +107,20 @@ namespace BECore::Tests {
             RemoveDirectory(_dir);
         }
 
-        /// A frame of the editor as far as the two see it: the panel's tree in a window of its own while `_showPanel`, then the asset windows
+        /// A frame of the editor as far as the two see it: the panel's tree in a window of its own while `_showPanel`, the detail of `_detail` as
+        /// the Files panel draws it, then the asset windows
         void Frame(FunctionRef<void()> before) {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
             before();
+            if (!_detail.Empty()) {
+                ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+                ImGui::SetNextWindowSize(kPanelSize);
+                if (ImGui::Begin(kDetailWindow)) {
+                    _widget->DrawDetail(_detail, _detailKind);
+                }
+                ImGui::End();
+            }
             if (_showPanel) {
                 _model->Update();
                 ImGui::SetNextWindowPos(kPanelPosition);
@@ -214,6 +231,25 @@ namespace BECore::Tests {
             Settle(kPauseFrames);
         }
 
+        /// Draws the detail of @p file in every frame from now on
+        void ShowDetail(const char* file, AssetKind kind) {
+            _detail = PoolString::Intern(file);
+            _detailKind = kind;
+            Settle();
+        }
+
+        /// Clicks into the field of the section and types after what it shows, confirmed with Enter
+        void TypeInSection(const char* text) {
+            ClickItem(FindAnywhere("##value"));
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddInputCharactersUTF8(text);
+            Settle();
+            io.AddKeyEvent(ImGuiKey_Enter, true);
+            Frame();
+            io.AddKeyEvent(ImGuiKey_Enter, false);
+            Settle(kPauseFrames);
+        }
+
         void Run(PoolString command) {
             EditorCommandEvent::Emit(command);
             Settle();
@@ -240,6 +276,8 @@ namespace BECore::Tests {
         IntrusivePtr<ConfigEditorPanelModel> _model;
         IntrusivePtr<AssetInspectorWidget> _widget;
         bool _showPanel = false;
+        PoolString _detail;  ///< empty: no detail is drawn
+        AssetKind _detailKind = AssetKind::None;
     };
 
     TEST_F(ConfigAssetInspectorTest, TheWindowAndThePanelEditOneSession) {
@@ -510,6 +548,58 @@ namespace BECore::Tests {
         EXPECT_EQ(Find(kTextFile, "Save"), nullptr);
         EXPECT_EQ(Find(kTextFile, "##value"), nullptr);
         EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsSceneTarget());
+    }
+
+    TEST_F(ConfigAssetInspectorTest, TheSceneFileANodeRefFileAndTheLibraryAreEditedInTheSectionAsConfig) {
+        const Array<Pair<const char*, AssetKind>, 3> files = {Pair<const char*, AssetKind>{kSceneFile, AssetKind::Scene}, {kNodeRefFile, AssetKind::Node}, {kSpriteFile, AssetKind::Config}};
+        for (const auto& [file, kind] : files) {
+            SCOPED_TRACE(file);
+            const PoolString config = PoolString::Intern(PathStem(file));
+            const String before = OnDisk(file);
+            ShowDetail(file, kind);
+            ASSERT_EQ(Store().Find(config), nullptr) << "a closed section holds no session";
+
+            ClickItem(FindAnywhere("As config"));
+            ASSERT_NE(Store().Find(config), nullptr);
+            EXPECT_FALSE(EditorUndoRegistry::GetInstance().IsSceneTarget());
+            TypeInSection("x");
+            EXPECT_TRUE(IsReportedDirty(config));
+            Run(EditorCommandIds::kEditUndo);
+            EXPECT_FALSE(IsReportedDirty(config));
+            Run(EditorCommandIds::kEditRedo);
+            Run(EditorCommandIds::kConfigSave);
+
+            EXPECT_FALSE(IsReportedDirty(config));
+            EXPECT_NE(OnDisk(file), before);
+            EXPECT_NE(OnDisk(file).find("\"onex\""), String::npos) << OnDisk(file).c_str();
+
+            ClickItem(FindAnywhere("As config"));
+            EXPECT_EQ(Store().Find(config), nullptr) << "a closed section holds no session";
+            EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsSceneTarget());
+        }
+    }
+
+    TEST_F(ConfigAssetInspectorTest, AClosedSectionGivesTheFocusBackToTheInspectorAboveAndKeepsNoUnsavedEdit) {
+        InspectorProbes probes;
+        _registry.RegisterSuffix("probe"_intern, ".ui.xml", probes.Factory());
+        ShowDetail(kScreenFile, AssetKind::UiDocument);
+        ClickItem(FindAnywhere("As config"));
+        ProbeInspector* const probe = probes.Find(kScreenFile);
+        ASSERT_NE(probe, nullptr);
+        TypeInSection("x");
+        const int focuses = probe->focuses;
+        const PoolString config = "Hud.ui"_intern;
+
+        ClickItem(FindAnywhere("As config"));
+
+        EXPECT_EQ(probe->focuses, focuses + 1);
+        EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsSceneTarget()) << "the probe takes no target of its own";
+        EXPECT_TRUE(IsReportedDirty(config)) << "closing drops no edit";
+        const ConfigDocumentSession* const session = Store().Find(config);
+        ASSERT_NE(session, nullptr);
+        EXPECT_FALSE(Store().IsShown(config));
+        // The probes of this case die before the fixture's widget would
+        _widget.Reset();
     }
 
     TEST_F(ConfigAssetInspectorTest, TheListOfTheWindowsSaysWhichHasUnsavedEdits) {

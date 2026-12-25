@@ -52,7 +52,8 @@ namespace BECore {
         void Update() override;
         void Draw() override {}
 
-        /// Under the panel's own name and folder of the file: "Used by", read only once the person opens it, and the inspector
+        /// Under the panel's own name and folder of the file: "Used by", read only once the person opens it, the inspector, and "As config" for a loaded
+        /// config the inspector does not edit as one
         void DrawDetail(PoolString path, AssetKind kind) override;
         void CloseDetail() override {
             _host.CloseDetail();
@@ -86,6 +87,10 @@ namespace BECore {
         void DrawCommonPart(AssetInspectorWindow& window) const;
         /// The body of "Used by": the button that reads again and what the last read found
         void DrawReferences(AssetInspectorWindow& window) const;
+        /// The section "Used by" of a detail
+        void DrawDetailUses(AssetInspectorDetail& detail) const;
+        /// The section "As config": it takes the undo target and `config.save` while it is open and gives them back to the inspector above
+        static void DrawConfigSection(AssetInspectorDetail& detail, bool focusArrived);
         static void ShowSceneEditor();
 
         AssetInspectorHost _host;

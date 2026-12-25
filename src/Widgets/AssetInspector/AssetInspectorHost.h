@@ -103,7 +103,7 @@ namespace BECore {
          * @brief The detail of the listed file @p path, which its caller draws now; made when it is another file than the last
          *
          * A change of its file is taken in here, before the frame names what the inspector draws. A scene file and a file no type takes have no
-         * inspector. Valid until the next `ShowDetail` or `ApplyPending`.
+         * inspector; `asConfig` is made for every file its inspector does not edit as a config. Valid until the next `ShowDetail` or `ApplyPending`.
          */
         AssetInspectorDetail& ShowDetail(PoolString path, AssetKind kind);
 
@@ -135,6 +135,8 @@ namespace BECore {
         void ReadCommonPart(AssetInspectorWindow& window) const;
         /// Gives @p window the inspector of its type, if one takes the file
         void MakeInspector(AssetInspectorWindow& window) const;
+        /// Gives @p detail the section "As config" unless its inspector edits the file as a config
+        void MakeConfigSection(AssetInspectorDetail& detail) const;
         void OnFileNotice(StringView virtualPath);
         /// Whether the file is marked: by a notice or by what its inspector wrote
         static bool TakeChange(AssetInspectorWindow& window);

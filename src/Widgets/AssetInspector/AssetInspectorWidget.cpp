@@ -116,7 +116,11 @@ namespace BECore {
                 return;
             }
         }
-        if (const AssetInspectorDetail* const detail = _host.GetDetail(); detail != nullptr && detail->inspector) {
+        const AssetInspectorDetail* const detail = _host.GetDetail();
+        if (detail == nullptr || (detail->asConfig && detail->asConfig->RunCommand(event.commandId.ToStringView()))) {
+            return;
+        }
+        if (detail->inspector) {
             detail->inspector->RunCommand(event.commandId.ToStringView());
         }
     }
@@ -238,37 +242,75 @@ namespace BECore {
         // A window of the same asset draws the same inspector type, and the two share no widget id
         ImGui::PushID("assetDetail");
         ImGui::PushID(path.CStr());
-        const bool unsaved = detail.inspector && detail.inspector->HasUnsavedEdits();
+        ConfigAssetInspector* const section = detail.asConfig.get();
+        const bool hasSection = section != nullptr && section->TakesConfig();
+        const bool unsaved = (detail.inspector && detail.inspector->HasUnsavedEdits()) || (hasSection && section->HasUnsavedEdits());
+        const bool editor = detail.inspector || hasSection;
         if (detail.missing) {
             DrawAssetWarning(unsaved ? "The file is gone. It is still shown because of its unsaved edits" : "The file is gone");
         }
-        if (detail.inspector && (!detail.missing || unsaved)) {
+        if (editor && (!detail.missing || unsaved)) {
             const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-            if (focused && !detail.focused) {
+            const bool arrived = focused && !detail.focused;
+            if (arrived && detail.inspector) {
                 detail.inspector->OnFocusGained();
             }
             detail.focused = focused;
-            ImGui::SetNextItemOpen(detail.usesOpen);
-            detail.usesOpen = SectionHeader("Used by");
-            if (detail.usesOpen) {
-                // Every content source is read, so never for a file that was only chosen
-                if (!detail.referencesRead) {
-                    _host.CheckReferences(detail);
-                    detail.referencesRead = true;
-                }
-                DrawReferences(detail);
-                ImGui::Separator();
+            if (detail.inspector) {
+                DrawDetailUses(detail);
+                detail.inspector->Draw();
             }
-            detail.inspector->Draw();
-        } else if (detail.inspector) {
+            if (hasSection) {
+                DrawConfigSection(detail, arrived);
+            }
+        } else if (editor) {
             // Nothing of a gone file is drawn, so it holds no undo target either
             detail.focused = false;
-            detail.inspector->OnHidden();
+            if (detail.inspector) {
+                detail.inspector->OnHidden();
+            }
+            if (section != nullptr) {
+                section->OnHidden();
+            }
         } else if (!detail.missing && kind != AssetKind::Scene) {
             DrawProperty("File", detail.file.View());
         }
         ImGui::PopID();
         ImGui::PopID();
+    }
+
+    void AssetInspectorWidget::DrawDetailUses(AssetInspectorDetail& detail) const {
+        ImGui::SetNextItemOpen(detail.usesOpen);
+        detail.usesOpen = SectionHeader("Used by");
+        if (!detail.usesOpen) {
+            return;
+        }
+        // Every content source is read, so never for a file that was only chosen
+        if (!detail.referencesRead) {
+            _host.CheckReferences(detail);
+            detail.referencesRead = true;
+        }
+        DrawReferences(detail);
+        ImGui::Separator();
+    }
+
+    void AssetInspectorWidget::DrawConfigSection(AssetInspectorDetail& detail, bool focusArrived) {
+        ConfigAssetInspector& section = *detail.asConfig;
+        const bool wasOpen = detail.configOpen;
+        ImGui::SetNextItemOpen(wasOpen);
+        detail.configOpen = SectionHeader("As config");
+        if (detail.configOpen) {
+            section.Draw();
+            // After the inspector above, which claimed when the focus arrived
+            if (detail.focused && (focusArrived || !wasOpen)) {
+                section.OnFocusGained();
+            }
+        } else if (wasOpen) {
+            section.Release();
+            if (detail.focused && detail.inspector) {
+                detail.inspector->OnFocusGained();
+            }
+        }
     }
 
     void AssetInspectorWidget::ShowSceneEditor() {

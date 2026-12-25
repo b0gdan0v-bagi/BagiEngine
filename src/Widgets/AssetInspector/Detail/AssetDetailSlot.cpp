@@ -29,6 +29,9 @@ namespace BECore {
         if (detail.inspector) {
             detail.inspector->OnHidden();
         }
+        if (detail.asConfig) {
+            detail.asConfig->OnHidden();
+        }
     }
 
 }  // namespace BECore

@@ -113,6 +113,14 @@ namespace BECore {
         }
     }
 
+    void AssetInspectorHost::MakeConfigSection(AssetInspectorDetail& detail) const {
+        // An inspector of configs that takes the file is the section already
+        if (detail.inspectorId == ConfigAssetInspector::kId && !static_cast<ConfigAssetInspector*>(detail.inspector.get())->RefusesLibrary()) {
+            return;
+        }
+        detail.asConfig = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{detail.path, detail.kind, Files(), Documents()}, ConfigAssetRole::Section);
+    }
+
     AssetInspectorDetail& AssetInspectorHost::ShowDetail(PoolString path, AssetKind kind) {
         AssetInspectorDetail* detail = _detail.Get();
         if (detail == nullptr || detail->path != path) {
@@ -124,12 +132,17 @@ namespace BECore {
             if (kind != AssetKind::Scene) {
                 MakeInspector(*made);
             }
+            MakeConfigSection(*made);
             detail = &_detail.Replace(std::move(made));
-        } else if (TakeChange(*detail)) {
-            if (ApplyChange(*detail)) {
-                detail->file = Files().ResolvePath(path.ToStringView());
+        } else {
+            // A save of the section is a change of the file, as one of the inspector
+            detail->changed = (detail->asConfig && detail->asConfig->TakeFileWritten()) || detail->changed;
+            if (TakeChange(*detail)) {
+                if (ApplyChange(*detail)) {
+                    detail->file = Files().ResolvePath(path.ToStringView());
+                }
+                detail->referencesRead = false;
             }
-            detail->referencesRead = false;
         }
         detail->drawn = true;
         return *detail;

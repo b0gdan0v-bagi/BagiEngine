@@ -16,6 +16,9 @@ namespace BECore {
     class ConfigDocumentStore;
     class ConfigManager;
 
+    /// `Main` is the inspector of a config asset; `Section` is the view under another inspector of the same file, which holds a session only from `Draw` to `Release`
+    CORE_ENUM(ConfigAssetRole, uint8_t, Main, Section)
+
     /**
      * @brief The window of a config asset: the objects or the XML tree of the session the Config Editor's store keeps, with Save, Reload and undo
      *
@@ -26,12 +29,24 @@ namespace BECore {
     public:
         static constexpr auto kId = "configInspector"_intern;
 
-        explicit ConfigAssetInspector(const AssetInspectorContext& context);
+        explicit ConfigAssetInspector(const AssetInspectorContext& context, ConfigAssetRole role = ConfigAssetRole::Main);
         ~ConfigAssetInspector() override;
         ConfigAssetInspector(const ConfigAssetInspector&) = delete;
         ConfigAssetInspector& operator=(const ConfigAssetInspector&) = delete;
 
         void Draw() override;
+
+        /// Whether the file is a config this one edits now; a `Section` takes the sprite library's file, a `Main` refuses it
+        [[nodiscard]] bool TakesConfig() const {
+            return FindStore() != nullptr;
+        }
+
+        /// Whether the file is the sprite library's, which a `Main` refuses: a section under it is how its fields are edited
+        [[nodiscard]] bool RefusesLibrary() const;
+
+        /// Gives back the undo target, the `config.save` claim and the session; a later `Draw` takes a session again
+        void Release();
+
         /// Nothing is read here: a config follows its file by the config manager's hot reload, as in the Config Editor, and a notice must drop no edit
         void OnFileChanged() override {}
         [[nodiscard]] bool HasUnsavedEdits() const override;
@@ -70,6 +85,7 @@ namespace BECore {
         void GiveBackUndoTarget();
 
         PoolString _path;
+        ConfigAssetRole _role;
         String _reloadPopup;  // the title of the popup, its id the path's
         ConfigSessionView _view;
         CommandHistory _noHistory;  // what `GetHistory` answers with no session

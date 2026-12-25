@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <Widgets/AssetInspector/AssetInspectorWindow.h>
+#include <Widgets/AssetInspector/ConfigAssetInspector.h>
 
 namespace BECore {
 
@@ -12,6 +13,9 @@ namespace BECore {
         bool focused = false;         ///< the drawing window had the focus when it was last drawn
         bool usesOpen = false;        ///< the person has opened "Used by"
         bool referencesRead = false;  ///< `references` is of the file as it is; false until "Used by" is opened
+        bool configOpen = false;      ///< the person has opened "As config"
+        /// The section "As config", of a file whose inspector does not edit it as a config; null where there is none. It holds a session only while open
+        UniquePtr<ConfigAssetInspector> asConfig;
     };
 
     /**
