@@ -26,16 +26,12 @@ namespace BECore {
         // ImGui splits a draw list before an index reaches the largest value, which WebGL 2 would take for a primitive restart
         constexpr GLenum kIndexType = sizeof(ImDrawIdx) == sizeof(uint16_t) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
 
-        const void* AsOffset(size_t bytes) {
-            return reinterpret_cast<const void*>(bytes);
-        }
-
         // The attributes of the vertices that start @p offset bytes into the bound array buffer
         void PointAttributes(size_t offset) {
             constexpr auto kStride = static_cast<GLsizei>(sizeof(ImDrawVert));
-            glVertexAttribPointer(kPositionLocation, 2, GL_FLOAT, GL_FALSE, kStride, AsOffset(offset + offsetof(ImDrawVert, pos)));
-            glVertexAttribPointer(kUvLocation, 2, GL_FLOAT, GL_FALSE, kStride, AsOffset(offset + offsetof(ImDrawVert, uv)));
-            glVertexAttribPointer(kColorLocation, 4, GL_UNSIGNED_BYTE, GL_TRUE, kStride, AsOffset(offset + offsetof(ImDrawVert, col)));
+            glVertexAttribPointer(kPositionLocation, 2, GL_FLOAT, GL_FALSE, kStride, WebGlBufferOffset(offset + offsetof(ImDrawVert, pos)));
+            glVertexAttribPointer(kUvLocation, 2, GL_FLOAT, GL_FALSE, kStride, WebGlBufferOffset(offset + offsetof(ImDrawVert, uv)));
+            glVertexAttribPointer(kColorLocation, 4, GL_UNSIGNED_BYTE, GL_TRUE, kStride, WebGlBufferOffset(offset + offsetof(ImDrawVert, col)));
         }
 
         void DestroyTexture(ImTextureData& texture) {
@@ -217,7 +213,7 @@ namespace BECore {
                 glBindTexture(GL_TEXTURE_2D, texture);
                 // GL ES 3.0 adds no vertex offset at a draw: the attributes start that many vertices further instead
                 PointAttributes(range->vertexOffset + command.VtxOffset * sizeof(ImDrawVert));
-                glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(command.ElemCount), kIndexType, AsOffset(range->indexOffset + command.IdxOffset * sizeof(ImDrawIdx)));
+                glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(command.ElemCount), kIndexType, WebGlBufferOffset(range->indexOffset + command.IdxOffset * sizeof(ImDrawIdx)));
             }
         }
         glBindVertexArray(0);
