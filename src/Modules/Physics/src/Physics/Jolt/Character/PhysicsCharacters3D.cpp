@@ -11,6 +11,7 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 // clang-format on
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <EASTL/sort.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/MeshColliderComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
@@ -190,7 +191,7 @@ namespace BECore {
                 return;
             }
             if (!character.GetInnerBodyID().IsInvalid()) {
-                WakePhysicsPartners(state, character.GetInnerBodyID());
+                state.movedCharacterBodies.push_back(character.GetInnerBodyID().GetIndexAndSequenceNumber());
             }
             if (transform != nullptr) {
                 WritePosition3D(record.seen.above, position * unitsPerMeter, *transform);
@@ -319,6 +320,10 @@ namespace BECore {
             }
             record.jumpSpeed = 0.0f;
         }
+        // Once for all of them: a pass over the pairs for each would cost characters times pairs
+        eastl::sort(state.movedCharacterBodies.begin(), state.movedCharacterBodies.end());
+        WakePhysicsPartners(state, state.movedCharacterBodies);
+        state.movedCharacterBodies.clear();
     }
 
     void GiveHeldCharacterMotion3D(const PhysicsWorld3DState& state, PhysicsCharacterRecord3D& record) {

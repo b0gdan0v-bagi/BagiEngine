@@ -22,7 +22,11 @@ namespace BECore {
      *
      * The first set of a frame cycles the buffers, away from what earlier frames still read; the sets after it go beside it, never over it. A
      * buffer that is full is followed by a bigger one that holds the whole frame, so a steady frame makes none. A set is bound as soon as it is
-     * copied, a block of instances at any later time of its frame, so an outgrown instance buffer is released only by the next BeginFrame().
+     * added, a block of instances at any later time of its frame, so an outgrown instance buffer is released only by the next BeginFrame().
+     *
+     * The copy of the first set of a buffer is recorded at once: the buffer is cycled by it, and a draw binds the buffer as it is after that.
+     * The later sets wait in the transfer buffer and are recorded together, by Submit() or before their buffer is outgrown: a copy per set costs
+     * much of the submission of a 2D batch.
      */
     class SdlGpuFrameGeometry {
     public:
@@ -73,7 +77,8 @@ namespace BECore {
             SDL_GPUBuffer* buffer = nullptr;
             SDL_GPUTransferBuffer* source = nullptr;
             uint32_t capacity = 0;
-            uint32_t used = 0;  ///< bytes this frame has taken
+            uint32_t used = 0;      ///< bytes this frame has taken
+            uint32_t recorded = 0;  ///< of `used`, the bytes whose copy is in the copy pass; those behind wait in `source`
         };
 
         /// The open copy pass of the command buffer of the copies, begun when there is none; null (logged) when SDL fails
@@ -81,7 +86,9 @@ namespace BECore {
         void EndCopyPass();
         /// The offset @p bytes were put at; @p usage is the SDL usage of the buffer
         [[nodiscard]] Optional<uint32_t> Append(SDL_GPUCopyPass& pass, Stream& stream, uint32_t usage, Span<const std::byte> bytes);
-        [[nodiscard]] bool Grow(Stream& stream, uint32_t usage, uint64_t needed);
+        [[nodiscard]] bool Grow(SDL_GPUCopyPass& pass, Stream& stream, uint32_t usage, uint64_t needed);
+        /// Records the copy of what waits in @p stream, if anything does
+        void RecordCopy(SDL_GPUCopyPass& pass, Stream& stream, bool cycle);
         void Release(Stream& stream);
         void ReleaseOutgrown();
 
