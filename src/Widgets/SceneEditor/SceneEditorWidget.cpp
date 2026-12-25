@@ -2,6 +2,7 @@
 
 #include <BECore/Board/BoardPreview.h>
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlayEvents.h>
@@ -23,6 +24,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/ScenePick.h>
 #include <BECore/Scene/Streaming/WorldStreamingComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -153,7 +155,7 @@ namespace BECore {
         entry.place = PanelPlace::Left;
         entry.pin = 1;
         entry.panel = &panel;
-        entry.description = "The nodes of the scene and the fields of the selected one";
+        entry.description = "The hierarchy of the scene and the inspector of the selected node";
         entry.category = EditorCommandCategoryTitle(EditorCommandCategory::Scene);
         entry.width = kDefaultWindowWidth;
         entry.height = kDefaultWindowHeight;
@@ -337,6 +339,9 @@ namespace BECore {
         }
         if (event.commandId == EditorCommandIds::kSceneEditorAddNodeFile) {
             AddNodeFile(event.argument);
+        }
+        if (event.commandId == EditorCommandIds::kSceneEditorSelectNode) {
+            SelectNodeByPath(event.argument);
         }
         if (event.commandId == EditorCommandIds::kSceneEditorSelectionBack) {
             StepSelectionHistory(false);
@@ -814,6 +819,25 @@ namespace BECore {
                 return;
             }
             why = Format("the node file '{}' is not placed: {}", ref, added.error());
+        }
+        LOG_WARNING("SceneEditor: {}", why);
+        EditorToastEvent::Emit(ToastLevel::Warning, why);
+    }
+
+    void SceneEditorWidget::SelectNodeByPath(StringView path) {
+        Scene* const scene = FindActiveScene();
+        String why;
+        if (FindRemote() != nullptr) {
+            why = "the editor is attached to another program: no local node is selected";
+        } else if (scene == nullptr) {
+            why = "there is no active scene";
+        } else if (const auto found = FindSceneNodeByPath(scene->GetRootNode(), path); !found) {
+            why = Format("'{}' is no node path: {}", ShownClientText(path), found.error());
+        } else if (*found == nullptr) {
+            why = Format("no node of the scene is at '{}'", ShownClientText(path));
+        } else {
+            OnSelectRequest(SelectSceneNodeRequestEvent(scene, *found));
+            return;
         }
         LOG_WARNING("SceneEditor: {}", why);
         EditorToastEvent::Emit(ToastLevel::Warning, why);

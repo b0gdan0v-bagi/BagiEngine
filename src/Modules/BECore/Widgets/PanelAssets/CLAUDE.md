@@ -80,7 +80,7 @@ A failed hot reload of the file is `ConfigEvents::ConfigReloadFailedEvent` (`Con
 
 `SingleFieldVisitor` lets one top-level field through to an inner `IPropertyVisitor`, so the inspector's own drawing draws one bound field.
 
-`PanelControlSurface` is a panel as a caller with no ImGui sees it: it lists the controls and read-outs the asset names, reads them and writes them. **An asset names exactly what a person can edit**, so nothing else is writable. Its `Write` checks `visible` and `enableWhen` and repeats what the interpreter's controls do before `PanelBindingWriter` is reached (clamp, radio literal, never a separator or a disabled row), so a change of one is made in both.
+`PanelControlSurface` is a panel as a caller with no ImGui sees it: it lists the controls and read-outs the asset names, reads them and writes them. **An asset names exactly what a person can edit**, so nothing else is writable. Its `Write` checks `visible` and `enableWhen` and repeats what the interpreter's controls do before `PanelBindingWriter` is reached (clamp, radio literal, never a separator or a disabled row), so a change of one is made in both. `CanPress` says whether a click now would run a command: a new element or column that runs one is added there.
 
 ## Tests and fuzzing
 

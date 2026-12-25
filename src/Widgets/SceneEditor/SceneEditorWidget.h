@@ -251,6 +251,10 @@ namespace BECore {
         /// `sceneEditor.addNodeFile`: the node file @p ref as an instance at the top of the active scene, where the file puts it, selected and revealed
         void AddNodeFile(StringView ref);
 
+        /// `sceneEditor.selectNode`: the node at @p path of the active scene is selected and revealed, as a SelectSceneNodeRequestEvent does; a path with no node
+        /// behind it is one toast and a warning
+        void SelectNodeByPath(StringView path);
+
         /// `sceneEditor.newNodeFile`: the primary selected node becomes the node file @p ref and an instance of it, one step; without a @p ref the dialog opens for it
         void NewNodeFile(StringView ref);
 

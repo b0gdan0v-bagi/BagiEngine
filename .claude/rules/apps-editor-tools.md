@@ -21,7 +21,7 @@ An app adds cheat commands, debug panels and component categories to the editor 
 
 ## The editor
 
-The command palette lists `<App>: <title>` for a command (one with parameters opens a form) and `<App>: Panel <title>` for a panel, which the editor's list of all panels ("All") holds too. A panel is a dockable window in the Editor run mode only; the draw callback is called between its `ImGui::Begin` and `ImGui::End`, only while the window shows, so it draws the content and leaves the ImGui stacks as it found them. The window is kept in layouts by the prefix and the panel id. Details: `src/Widgets/AppPanel/CLAUDE.md`.
+The editor's search lists `<App>: <title>` for a command (one with parameters opens a form) and `<App>: Panel <title>` for a panel, which the editor's list of all panels ("All") holds too. A panel is a dockable window in the Editor run mode only; the draw callback is called between its `ImGui::Begin` and `ImGui::End`, only while the window shows, so it draws the content and leaves the ImGui stacks as it found them. The window is kept in layouts by the prefix and the panel id. Details: `src/Widgets/AppPanel/CLAUDE.md`.
 
 An app may also describe a panel as an asset instead of C++ (`src/Widgets/PanelAssets/CLAUDE.md`): its button names the app's command by the method id, and its model is a `BE_CLASS` of the app (an `IPanelModel`, found by name like the engine's). The asset is listed in the app's own `config/WidgetsConfig.xml` as an `AssetPanelWidget`.
 

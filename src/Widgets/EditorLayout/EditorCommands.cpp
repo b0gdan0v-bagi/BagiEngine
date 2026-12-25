@@ -6,6 +6,7 @@ namespace BECore {
 
     namespace {
 
+        constexpr KeyChord kCtrlK{ImGuiKey_K, kChordModCtrl};
         constexpr KeyChord kCtrlP{ImGuiKey_P, kChordModCtrl};
         constexpr KeyChord kCtrlComma{ImGuiKey_Comma, kChordModCtrl};
         constexpr KeyChord kCtrlS{ImGuiKey_S, kChordModCtrl};
@@ -32,11 +33,17 @@ namespace BECore {
             bool repeats = false;
             bool idleOnly = false;
             bool inMenu = false;
+            Optional<KeyChord> extraChord = std::nullopt;
         };
 
         /// Marks a row the menu of its category lists by itself
         Row InMenu(Row row) {
             row.inMenu = true;
+            return row;
+        }
+
+        Row WithExtraChord(Row row, KeyChord chord) {
+            row.extraChord = chord;
             return row;
         }
 
@@ -56,7 +63,7 @@ namespace BECore {
             Vector<EditorCommand> table;
             table.reserve(rows.size());
             for (const Row& row : rows) {
-                table.push_back({row.id, GeneratedCategory(row.id), row.title, row.defaultChord, row.rebindable, row.repeats, row.idleOnly, row.inMenu});
+                table.push_back({row.id, GeneratedCategory(row.id), row.title, row.defaultChord, row.rebindable, row.repeats, row.idleOnly, row.inMenu, row.extraChord});
             }
             return table;
         }
@@ -76,7 +83,7 @@ namespace BECore {
                 {kHelpGetEditor, "Get the Editor to Make an App", std::nullopt, false},
                 {kEditLayerExport, "Export Changes", std::nullopt, false},
                 {kEditLayerDiscard, "Discard My Edits", std::nullopt, false},
-                {kViewCommandPalette, "Command Palette", kCtrlP, true},
+                WithExtraChord({kViewCommandPalette, "Find", kCtrlP, true}, kCtrlK),
                 {kViewPreferences, "Preferences", kCtrlComma, true},
                 {kViewResetLayout, "Reset Layout", std::nullopt, true},
                 InMenu({kViewAllPanels, "All Panels", std::nullopt, true}),
@@ -113,6 +120,7 @@ namespace BECore {
                 {kSceneEditorAddComponent, "Add Component", std::nullopt, false},
                 {kSceneEditorNewNodeFile, "New Node File", std::nullopt, false},
                 {kSceneEditorAddNodeFile, "Add Node File", std::nullopt, false},
+                {kSceneEditorSelectNode, "Select Node", std::nullopt, false},
                 {kSceneEditorRenameNode, "Apply Node Name", std::nullopt, false},
                 {kSceneEditorSelectionBack, "Selection Back", kAltLeft, true},
                 {kSceneEditorSelectionForward, "Selection Forward", kAltRight, true},

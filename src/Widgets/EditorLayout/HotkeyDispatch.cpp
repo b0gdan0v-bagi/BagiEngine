@@ -44,6 +44,9 @@ namespace BECore {
             if (chord && ImGui::Shortcut(chord->ToImGui(), flags)) {
                 EditorCommandEvent::Emit(CommandOfChord(command));
             }
+            if (command.extraChord && hotkeys.Find(*command.extraChord).Empty() && ImGui::Shortcut(command.extraChord->ToImGui(), flags)) {
+                EditorCommandEvent::Emit(CommandOfChord(command));
+            }
         }
     }
 

@@ -171,27 +171,6 @@ namespace BECore::Tests {
         EXPECT_EQ(Titles(out), "Reset Layout|Save Layout As");
     }
 
-    TEST(CommandFilterTest, MatchListRefiltersOnlyWhenTheInputChanges) {
-        const auto commands = MakeCommands();
-        const Span<const EditorCommand> span{commands.data(), commands.size()};
-        CommandMatchList list;
-        EXPECT_TRUE(list.Update("lay", span));
-        const String first = Titles(list.GetMatches());
-        EXPECT_EQ(first, "Reset Layout|Save Layout As");
-
-        EXPECT_FALSE(list.Update("lay", span));
-        EXPECT_EQ(Titles(list.GetMatches()), first);
-
-        EXPECT_TRUE(list.Update("quit", span));
-        EXPECT_EQ(Titles(list.GetMatches()), "Quit");
-
-        list.Invalidate();
-        EXPECT_TRUE(list.Update("quit", span));
-        EXPECT_FALSE(list.Update("quit", span));
-
-        EXPECT_TRUE(list.Update("quit", span.subspan(0, 3)));
-    }
-
     TEST(CommandFilterTest, MoveSelectionWrapsAndHandlesEmptyList) {
         EXPECT_EQ(MoveSelection(0, 1, 3), 1);
         EXPECT_EQ(MoveSelection(2, 1, 3), 0);

@@ -598,7 +598,7 @@ namespace BECore {
                                              "'query' (the palette's search): the rows, at most 50. 'id': one row in full, with its argument, the panel it belongs to, the fields of that panel to set "
                                              "first (inputs), whether it can run now and, for a long row, the panel values (watch) that show its progress",
                                              {{"group", "string", false, "The text of an id before its first dot, such as view or export"},
-                                              {"query", "string", false, "Words of a title or an id, as typed in the command palette"},
+                                              {"query", "string", false, "Words of a title or an id, as typed in the editor's search"},
                                               {"id", "string", false, "One command's id, such as view.poolStrings"}},
                                              /*quiet=*/true});
         service.DescribeMethod(kRunMethod,

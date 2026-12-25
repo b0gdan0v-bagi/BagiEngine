@@ -11,7 +11,7 @@
         <element type="PanelButton" id="undo" icon="undo-2" enableWhen="play.canUndo" command="edit.undo" tooltip="Undo" tooltipBind="play.undoTooltip"/>
         <element type="PanelButton" id="save" icon="save" text="Saved" textBind="save.label" enableWhen="save.canSave" command="file.saveAll" tooltip="All saved" tooltipBind="save.tooltip"/>
         <element type="PanelSpacer" id="beforeSearch"/>
-        <element type="PanelButton" id="search" icon="search" text="Search commands" width="22" command="view.commandPalette" tooltip="Find a command and run it"/>
+        <element type="PanelSlot" id="findField" name="findField"/>
         <element type="PanelSpacer" id="afterSearch"/>
         <element type="PanelSlot" id="appWorkspaces" name="appWorkspaces" visible="play.hasAppWorkspaces"/>
         <element type="PanelButton" id="play" icon="play" text="Play" visible="play.stopped" command="play.play" tooltip="Play: run the app on the edited scenes"/>

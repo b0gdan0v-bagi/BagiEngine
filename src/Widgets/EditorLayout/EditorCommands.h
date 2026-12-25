@@ -27,7 +27,7 @@ namespace BECore {
     )
 
     /**
-     * @brief One command of the editor: what the command palette lists and what a hotkey runs.
+     * @brief One command of the editor: what the editor's search lists and what a hotkey runs.
      *
      * The table (GetEditorCommands) is static, so it does not depend on which panels are alive (they die and are
      * re-created at a mode switch). A panel acts on the commands it owns by subscribing to EditorCommandEvent.
@@ -36,7 +36,7 @@ namespace BECore {
         PoolString id;  // "area.action", the key in hotkeys.json and in EditorCommandEvent
         /// Gathered by the generator from the `BE_EDITOR_COMMAND` marker of the id (GetGeneratedEditorCommands); an app's runtime rows say it in code
         EditorCommandCategory category;
-        StringView title;  // shown in the palette and in the hotkey table
+        StringView title;  // shown in the search and in the hotkey table
         Optional<KeyChord> defaultChord;
         bool rebindable = true;  // false: the chord is fixed and not in the map's reach (mode.toggle)
         bool repeats = false;    // the hotkey fires again while the chord is held (play.step)
@@ -44,6 +44,8 @@ namespace BECore {
         bool idleOnly = false;
         /// A menu whose category is this row's lists it by itself (the panel toggles and plain commands); the stateful items stay explicit in the menu asset
         bool inMenu = false;
+        /// A second, fixed chord of the row: DispatchEditorHotkeys runs it while the hotkey map gives that chord to no command
+        Optional<KeyChord> extraChord = std::nullopt;
     };
 
     /// The display name of @p category (the palette's tag and the menu's title), a static text
@@ -162,6 +164,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSceneEditorNewNodeFile, "sceneEditor.newNodeFile", CATEGORY = Scene);
         /// Places a node file as a node at the top of the active scene (`SceneEditorWidget`, not rebindable, no chord): the argument is the ref of the file (`nodes/Hud`)
         BE_EDITOR_COMMAND(kSceneEditorAddNodeFile, "sceneEditor.addNodeFile", CATEGORY = Scene);
+        /// Selects and reveals the node the argument names by its path (`SceneNodePath.h`): the door of an agent to a node, as a row of the search is a person's
+        BE_EDITOR_COMMAND(kSceneEditorSelectNode, "sceneEditor.selectNode", CATEGORY = Scene);
         /// The `commitCommand` of the inspector's name field: `SceneEditorPanelModel` renames the node with what was typed
         BE_EDITOR_COMMAND(kSceneEditorRenameNode, "sceneEditor.renameNode", CATEGORY = Scene);
         /// Steps through the primary selections of the Scene Editor: `SceneEditorWidget` selects and reveals the node (SelectionHistory)

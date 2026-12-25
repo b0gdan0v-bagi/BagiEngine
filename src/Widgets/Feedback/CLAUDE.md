@@ -58,7 +58,7 @@ What the editor says back to its user. Editor only (`.claude/rules/widgets-modul
 
 ## Motion
 
-- Besides the flashes above, three things move: a docked or floating asset panel fades in and out (`src/Widgets/PanelAssets/CLAUDE.md`), the command palette fades in, and the hover colour of a button blends (`IconButton`, `IconTextButton` and the asset panels' buttons, all through `BlendedButton` of `EditorLayout/EditorControls.h`). A new button of a panel goes through one of them.
+- Besides the flashes above, three things move: a docked or floating asset panel fades in and out (`src/Widgets/PanelAssets/CLAUDE.md`), the list of the editor's search fades in, and the hover colour of a button blends (`IconButton`, `IconTextButton` and the asset panels' buttons, all through `BlendedButton` of `EditorLayout/EditorControls.h`). A new button of a panel goes through one of them.
 - A disabled button and a filled one (`ScopedHoverSnap`: a `fill`, a toggle that is on) keep ImGui's colours, which change at once.
 - The blend follows the hover one frame late, and an item that is not drawn for a frame starts from rest.
 - Time is `io.DeltaTime`: on the manual clock only a `step` moves them, so a closed panel's window stays drawn and a hovered button unlit until the clock goes on.

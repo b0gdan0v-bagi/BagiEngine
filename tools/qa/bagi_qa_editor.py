@@ -120,7 +120,7 @@ PANELS = (
     Panel("Tools", "Field Help", "Field Help"),
 )
 PANEL_MENUS = ("Scene", "Assets", "App", "Agents", "Build", "Tools")  # the menus built from the command table: one per category that has panels
-VIEW_MENU_COMMANDS = ("Command Palette...", "Preferences...", "Layouts", "Save Layout As...", "Delete Layout", MENU_RESET_LAYOUT, "Layout", "All Panels")  # View's items: no panel
+VIEW_MENU_COMMANDS = ("Find...", "Preferences...", "Layouts", "Save Layout As...", "Delete Layout", MENU_RESET_LAYOUT, "Layout", "All Panels")  # View's items: no panel
 CATEGORY_MENU_COMMANDS = ("Save Scene", "Play / Stop", "Pause / Resume", "Step One Frame", "New Chat...")  # items of a panel menu that open no panel
 
 
@@ -559,14 +559,14 @@ def palette_open(session: Any) -> bool:
 
 
 def open_palette(session: Any) -> None:
-    """Opens the command palette by its chord; its query field has the focus, so `imgui_type` filters it."""
+    """Opens the editor's search by its chord; its query field has the focus, so `imgui_type` filters it."""
     press_chord(session, PALETTE_CHORD)
     if not palette_open(session):
-        raise SessionError("the command palette did not open after its chord")
+        raise SessionError("the search did not open after its chord")
 
 
 def palette_rows(session: Any) -> list[str]:
-    """The commands the open palette lists, in order."""
+    """The titles of the rows the open search lists, in order."""
     rows = find_items(session, child=PALETTE_LIST_CHILD)
     return [item["label"] for item in rows if item["window"].startswith(PALETTE_POPUP) and item["label"] and item["visible"]]
 
@@ -577,4 +577,4 @@ def close_palette(session: Any) -> None:
             return
         session.imgui_key("Escape")
     if palette_open(session):
-        raise SessionError("the command palette is still open after Escape")
+        raise SessionError("the search is still open after Escape")
