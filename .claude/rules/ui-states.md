@@ -3,6 +3,7 @@ paths:
   - "src/Modules/BECore/UI/UIState*"
   - "src/Modules/BECore/UI/UIVariant*"
   - "tests/BECore/UIStates*"
+  - "tests/BECore/UIWebStates*"
 ---
 
 # Named states of UI elements
@@ -19,5 +20,6 @@ A named state is a word of the app (`hinted`) that is on or off for one element.
 - **Look.** A variant also overrides colours, the box and the opacity (`ui-layout.md`, "Layout"): into `UIElement::activePaint`, never into the authored fields, so a save keeps those. Named states change the authored base and the built-in looks are then derived over that base by `UIStateLook` (disabled over pressed over hovered, over selected): an authored `hoverColor`, `pressedColor` and so on stays unless a variant overrides it too.
 - **Eased.** A change eases over the element's `stateDuration` (`ui-transitions.md`, "The smooth state"), 0 snaps. `textColor` reaches the `UITextComponent`, the text field and the dropdown arrow of the element named, `tint` its `UIImageComponent`; neither reaches its children. `UIVariants::Apply` marks every element a variant can repaint (`MarkRepaintable`), on or off, so the first change eases too.
 - A state variant that sets `visible` shows or hides the element through its `UITransitionComponent`, like any variant. No state name is special.
-- **Validated.** `UICanvasLayout::ValidateStates` (`ui_tree`, `ValidateOnMatrix`) checks the screen as it stands and then with each state its variants name on for every element, one state at a time: what only two states together break is not found. A finding says its `state`.
+- **Validated.** `UICanvasLayout::ValidateStates` (`ui_tree`, `content_validate`, `ValidateOnMatrix`) checks the screen as it stands and then with each state its variants name on for every element, one state at a time: what only two states together break is not found. A finding says its `state`.
 - A view variant of a scene (`SceneViewVariant`) takes no state: it is a load error.
+- In HTML + CSS a state is declared by `data-state` and styled by a class rule (`ui-web.md`, "Named states").

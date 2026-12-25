@@ -168,7 +168,8 @@ namespace BECore {
         /**
          * @brief Lays the canvas out for @p context, calls @p visit while it stands so, and gives the live layout back (`UICanvasLayout::Probe`): for a check that must not depend on the window.
          *
-         * It is no draw: the window view and its version stay, and a canvas that never had a layout has none again. @p visit reads the layout (GetLayout(), ValidateLayout()) and edits nothing.
+         * It is no draw: the window view and its version stay, and a canvas that never had a layout has none again. @p visit reads the layout (GetLayout(), ValidateLayout(), ValidateLayoutStates())
+         * and edits nothing.
          */
         void ProbeLayout(const UILayoutContext& context, FunctionRef<void()> visit);
 
