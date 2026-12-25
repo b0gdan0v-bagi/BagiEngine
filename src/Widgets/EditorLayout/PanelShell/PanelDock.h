@@ -40,11 +40,6 @@ namespace BECore {
             return _catalog;
         }
 
-        /// Nothing was stored for this user when the dock was made
-        [[nodiscard]] bool IsFirstStart() const {
-            return _firstStart;
-        }
-
         void ApplyPreset(WorkspaceId preset);
 
         /// The last workspace applied; the one of a first start where the start layout is shown
@@ -168,8 +163,6 @@ namespace BECore {
         Optional<bool> _viewportOpen;  // what a preset asks of the viewport
         Optional<bool> _viewportBeforePaged;
         const char* _iniFilename = nullptr;  // ImGui's own, put back when the paged layout ends
-        bool _firstStart = false;
-        bool _startDue = true;
         bool _rebuild = false;
         bool _checkLoaded = false;  // a loaded layout text may hold no skeleton
         bool _adoptSizes = false;   // the sizes of a loaded layout become the model's

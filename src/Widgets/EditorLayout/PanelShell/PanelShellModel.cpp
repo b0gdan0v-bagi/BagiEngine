@@ -21,6 +21,7 @@ namespace BECore {
         constexpr StringView kChatWidthKey = "chatWidth";
         constexpr StringView kOrderKey = "order";
         constexpr StringView kPanelsKey = "panels";
+        constexpr StringView kStartDueKey = "startDue";  // written only while the start layout is due
         constexpr StringView kOpenKey = "open";
         constexpr StringView kPlaceKey = "place";
         constexpr StringView kPinKey = "pin";
@@ -80,8 +81,16 @@ namespace BECore {
             return false;
         }
         const JsonView content(tape, 0);
-        _extra.Assign(content, {kVersionKey, kChatKey, kPresetKey, kLeftWidthKey, kBottomHeightKey, kChatWidthKey, kOrderKey, kPanelsKey});
+        _extra.Assign(content, {kVersionKey, kChatKey, kPresetKey, kLeftWidthKey, kBottomHeightKey, kChatWidthKey, kOrderKey, kPanelsKey, kStartDueKey});
         ReadContent(content, false);
+        _startDue = false;
+        if (const Optional<JsonView> due = FindParam(content, kStartDueKey)) {
+            if (const Optional<bool> value = due->AsBool()) {
+                _startDue = *value;
+            } else {
+                WarnWrongType(kStartDueKey, "true or false");
+            }
+        }
         return true;
     }
 
@@ -136,6 +145,7 @@ namespace BECore {
                 }
             }
         }
+        _startDue = false;
         _changed = true;
         RebuildRail();
         return true;
@@ -266,6 +276,9 @@ namespace BECore {
         JsonMemberMap content = _extra;
         SetValue(content, kVersionKey, kFileVersion);
         SetValue(content, kChatKey, _chatShown);
+        if (_startDue) {
+            SetValue(content, kStartDueKey, true);
+        }
         if (!_preset.Empty()) {
             SetValue(content, kPresetKey, _preset.ToStringView());
         }
@@ -438,6 +451,7 @@ namespace BECore {
         }
         _chatShown = _chatShown || preset == WorkspaceId(EditorWorkspace::Chat);
         _preset = preset.name;
+        _startDue = false;
         _changed = true;
         RebuildRail();
     }

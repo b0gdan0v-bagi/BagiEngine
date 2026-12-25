@@ -89,7 +89,6 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(lab.rightWidth, 0.4f);
         EXPECT_FLOAT_EQ(lab.leftBottomHeight, 0.5f);
         EXPECT_FLOAT_EQ(lab.leftWidth, kDockLeftWidth) << "an omitted size";
-        EXPECT_FALSE(lab.chatSlot);
     }
 
     TEST_F(WorkspaceCatalogTest, AProductWithoutTheFileHasTheEnginesWorkspacesAloneAndSaysNothing) {

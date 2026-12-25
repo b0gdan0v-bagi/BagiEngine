@@ -543,6 +543,15 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Count(LogLevel::Warning, {}), 2u);
     }
 
+    TEST_F(PanelDockTest, APressReachesAPanelListedSinceTheLastFrame) {
+        Settle();
+        // The rail draws from the live catalogue, so a document's panel made just now already has a tab
+        AddPanel("Document"_intern, "Document###Document", PanelPlace::Bottom, false);
+        _dock->Press("Document"_intern);
+
+        EXPECT_TRUE(Panel("Document"_intern).open);
+    }
+
     TEST_F(PanelDockTest, ASettledFrameAllocatesNothing) {
         const EditorChatWindowHandle source = EditorChatWindows::GetInstance().RegisterSource();
         Settle();

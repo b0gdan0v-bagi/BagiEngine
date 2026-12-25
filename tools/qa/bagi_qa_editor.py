@@ -62,7 +62,7 @@ CARD_ENABLED_MARK = "##card_enabled"  # ends the label of the checkbox on a card
 
 LEFT_DOCK_SPLITTER_OFFSET = 1.0  # from the right edge of the Scene Editor into the gap to the viewport (output pixels)
 LEFT_DOCK_PRESS_Y = 400.0  # a height at which the left column is beside the viewport
-LEFT_DOCK_DRAG_TO = (500.0, 700.0)
+LEFT_DOCK_DRAG_WIDTHS = (500.0, 700.0)  # the widths the column is dragged through, from its left edge, which the rail precedes
 ROW_CLICK_OFFSET = 60.0  # a hierarchy row also holds hide and lock toggles at its right end: click near its left
 ITEM_LIMIT = 500
 MENU_RESET_LAYOUT = "Reset to Defaults"
@@ -239,13 +239,14 @@ def widen_left_dock(session: Any) -> None:
     windows = session.imgui_find(kind="window", label=SCENE_EDITOR)["matches"]
     if not windows:
         raise SessionError(f"no '{SCENE_EDITOR}' window: the left dock cannot be widened")
-    x, y = windows[0]["x"] + windows[0]["width"] + LEFT_DOCK_SPLITTER_OFFSET, LEFT_DOCK_PRESS_Y
+    left = windows[0]["x"]
+    x, y = left + windows[0]["width"] + LEFT_DOCK_SPLITTER_OFFSET, LEFT_DOCK_PRESS_Y
     session.imgui_input([{"type": "move", "x": x, "y": y}])
     session.step(2)
     session.imgui_input([{"type": "down"}])
     session.step(2)
-    for target in LEFT_DOCK_DRAG_TO:
-        session.imgui_input([{"type": "move", "x": target, "y": y}])
+    for width in LEFT_DOCK_DRAG_WIDTHS:
+        session.imgui_input([{"type": "move", "x": left + width, "y": y}])
         session.step(1)
     session.imgui_input([{"type": "up"}])
     session.step(2)

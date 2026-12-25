@@ -23,7 +23,7 @@ namespace BECore {
         PoolString name;
     };
 
-    /// Where a ready layout docks a window: the middle of the dock space or a column beside it, each with a part below it
+    /// Where a ready layout puts a panel. The first `Left` of a definition is the column on the left; every other slot of a panel but the viewport is under the viewport
     CORE_ENUM(WorkspaceSlot, uint8_t, Left, LeftBottom, Center, CenterBottom, Right, RightBottom)
 
     /// An engine panel that a ready layout opens or closes
@@ -38,16 +38,14 @@ namespace BECore {
         WorkspaceSlot slot = WorkspaceSlot::Center;
     };
 
-    /// The ready definition of a workspace. A column and a lower part exist only when a window is docked in them
+    /// The ready definition of a workspace. The `*Width` / `*Height` shares are read but not applied: the sizes of the dock are the person's
     struct ReadyWorkspace {
-        float rightWidth = 0.0f;          // of the dock space
-        float leftWidth = 0.0f;           // of what the right column leaves (of the dock space without one)
-        float leftBottomHeight = 0.0f;    // of the left column
-        float centerBottomHeight = 0.0f;  // of the middle
-        float rightBottomHeight = 0.0f;   // of the right column
+        float rightWidth = 0.0f;
+        float leftWidth = 0.0f;
+        float leftBottomHeight = 0.0f;
+        float centerBottomHeight = 0.0f;
+        float rightBottomHeight = 0.0f;
         Span<const WorkspaceDock> docks;  // every panel it opens; the others are closed
-        /// Where the chat windows dock, when any exist. They are no engine panels (no row in `docks`): TerminalChatsWidget makes and closes them
-        Optional<WorkspaceSlot> chatSlot;
     };
 
     /// Which panels are open, by id
@@ -58,7 +56,7 @@ namespace BECore {
         WorkspacePanelStates open;  // a panel it does not list stays as it is
     };
 
-    /// The shares of a column or a part that the ready layouts use, and that an app's workspace gets for a size it omits
+    /// The default shares of the dock space (the chat column, the left column, the part under the viewport), which a workspace also gets for a size it omits
     inline constexpr float kDockSideWidth = 0.25f;
     inline constexpr float kDockLeftWidth = 0.22f;
     inline constexpr float kDockBottomHeight = 0.3f;

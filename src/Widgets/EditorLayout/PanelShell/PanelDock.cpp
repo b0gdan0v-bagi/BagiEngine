@@ -103,7 +103,8 @@ namespace BECore {
     }
 
     PanelDock::PanelDock(Path userDirectory, WorkspaceCatalog catalog, WorkspaceId firstStart) : _model(std::move(userDirectory)), _catalog(std::move(catalog)), _start(firstStart) {
-        _firstStart = !_model.Load();
+        // With nothing to read the model says by itself that the start layout is due
+        static_cast<void>(_model.Load());
     }
 
     void PanelDock::ApplyPreset(WorkspaceId preset) {
@@ -123,12 +124,13 @@ namespace BECore {
         if (const auto viewport = ready.open.find(EditorPanelIds::kViewport); viewport != ready.open.end()) {
             _viewportOpen = viewport->second;
         }
-        _startDue = false;
         _rebuild = true;
         _pendingLayout.reset();
     }
 
     void PanelDock::Press(PoolString id) {
+        // The rail draws from the live catalogue: a panel made again since the last Draw must not be reached by its old pointer
+        CollectPanels();
         const Shown* const shown = FindShown(id);
         const Optional<PanelPress> press = _model.Press(id);
         if (shown == nullptr || !press) {
@@ -163,7 +165,7 @@ namespace BECore {
             return stored;
         }
         const PoolString preset = _model.GetPreset();
-        const WorkspaceId shown = _startDue && _firstStart ? _start : preset.Empty() ? WorkspaceId(EditorWorkspace::Chat) : WorkspaceId(preset);
+        const WorkspaceId shown = _model.IsStartDue() ? _start : preset.Empty() ? WorkspaceId(EditorWorkspace::Chat) : WorkspaceId(preset);
         // A workspace of the engine lists no document panel, which then opens with its document
         const WorkspaceState ready = _catalog.MakeReadyState(shown);
         const auto found = ready.open.find(panel);
@@ -201,7 +203,7 @@ namespace BECore {
     void PanelDock::Draw(ImGuiID dockspaceId, ImVec2 size) {
         _dockspace = dockspaceId;
         CollectPanels();
-        if (std::exchange(_startDue, false) && _firstStart) {
+        if (_model.IsStartDue()) {
             if (_start == WorkspaceId(EditorWorkspace::Scene) || _start == WorkspaceId(EditorWorkspace::Chat)) {
                 Reset();
             } else {
@@ -295,7 +297,7 @@ namespace BECore {
     void PanelDock::WarnOfUnknownPanels() const {
         for (const PoolString panel : _catalog.GetNamedPanels()) {
             if (!_catalog.IsDocumentPanel(panel) && PanelCatalog::GetInstance().Find(panel) == nullptr) {
-                LOG_WARNING("EditorWorkspaces: '{}' is no panel of this editor; the workspaces that name it leave its place empty", panel.ToStringView());
+                LOG_WARNING("EditorWorkspaces: '{}' is no panel of this editor (a panel asset needs a `command` to be one); the workspaces that name it leave its place empty", panel.ToStringView());
             }
         }
     }

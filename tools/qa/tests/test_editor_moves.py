@@ -306,7 +306,7 @@ def test_a_clipped_inspector_is_named_when_the_dock_was_not_widened(ed):
 def test_widen_left_dock_finds_the_splitter_of_a_column_of_another_width(ed):
     ed.dock_width = 315.0  # the default layout of a larger window
     editor.widen_left_dock(ed)
-    assert ed.dock_width == editor.LEFT_DOCK_DRAG_TO[-1]
+    assert ed.dock_width == editor.LEFT_DOCK_DRAG_WIDTHS[-1]
     ed.open_panels = {"Viewport"}
     with pytest.raises(SessionError, match="no 'Scene Editor' window"):
         editor.widen_left_dock(ed)

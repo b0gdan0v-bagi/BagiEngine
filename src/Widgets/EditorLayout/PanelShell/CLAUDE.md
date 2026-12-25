@@ -35,7 +35,7 @@ The editor's panels as a person finds them: which panels there are, where each o
 The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 
 - **Slots:** the first `Left` panel takes the left column, every other but the Viewport opens under the viewport. The `*Width` / `*Height` shares are read but not applied: sizes are the person's.
-- **What can be placed:** a panel of `PanelCatalog`, by its id. Dialog hosts, bars, an app's debug panels and chat windows are none.
+- **What can be placed:** a panel of `PanelCatalog`, by its id, so a panel asset needs a `command`. Dialog hosts, bars, an app's debug panels and chat windows are none.
 - **Closing.** A panel of the app that some declared workspace names is closed by every workspace that does not name it, the engine's too; a document's panel only by the declared ones.
 - **Problems** are one log line each and the rest works: a bad name drops the workspace, a bad slot or a repeated panel drops the panel, an id that is no panel is told once the panels are there.
 
@@ -49,7 +49,7 @@ The file is `src/Widgets/EditorLayout/CLAUDE.md`, "Workspaces of an app".
 - **Docking:** no window splits a node or lies over the Viewport or the chat column (the guard is lifted while the Viewport or a chat is dragged back). A catalogued panel may be docked whatever its asset's kind; one with no stored place that opens as a window takes the next step of a cascade.
 - **A column no panel stands in** takes no room and no drop: a panel gets there by a preset or a loaded layout.
 - **Chats** of `EditorChatWindows` dock into the column, those made later too; one of an earlier run stays where it was left, a preset or reset takes them all back.
-- **A first start** (no `panels.json`) applies the configured workspace once; `Scene` and `Chat` give the start layout.
+- **A first start** applies the configured workspace once; `Scene` and `Chat` give the start layout. It stays due until a preset, a reset or a loaded layout has set the panels: a `panels.json` written before that (a run of a paged layout) says `startDue`.
 - **A paged layout** (Phone): nothing is noted or built and ImGui gets no file name, because the pages' windows leave their nodes and neither file may keep that tree. On the way back the desktop layout text and the Viewport's flag return and the panels take their stored flags.
 - **A declared workspace's panel** that is not in the catalogue is one warning; a document's panel is no error, and `FindPlacedPanelOpen` answers for it from the model.
 

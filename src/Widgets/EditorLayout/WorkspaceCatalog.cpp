@@ -110,7 +110,7 @@ namespace BECore {
             {kDockSideWidth, kDockLeftWidth, 0.0f, kDockBottomHeight, 0.0f, {animation.data(), animation.size()}},
             {kWideSideWidth, kLeftWidthBesideWide, 0.0f, kDockBottomHeight, 0.0f, {profiling.data(), profiling.size()}},
             {0.0f, kAgentsLeftWidth, 0.0f, 0.0f, 0.0f, {agents.data(), agents.size()}},
-            {0.0f, kChatLeftWidth, 0.0f, 0.0f, 0.0f, {chat.data(), chat.size()}, Slot::Left},
+            {0.0f, kChatLeftWidth, 0.0f, 0.0f, 0.0f, {chat.data(), chat.size()}},
         }};
         return ready[static_cast<size_t>(workspace)];
     }

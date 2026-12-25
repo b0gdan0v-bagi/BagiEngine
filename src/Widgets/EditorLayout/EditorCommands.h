@@ -222,9 +222,9 @@ namespace BECore {
         BE_EDITOR_COMMAND(kTerminalFileTodo, "terminal.fileTodo", CATEGORY = Agents);
         /// `begin` starts the chat's program with the MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again
         BE_EDITOR_COMMAND(kTerminalBegin, "terminal.begin", CATEGORY = Agents);
-        /// Opens the "New chat" dialog (config/panels/NewChatPanel.xml); `startChat` (argument: a launcher's key, the dialog's table cell) makes the chat, `newChatCancel` closes the dialog
         /// Shows or hides the chat column; hidden chats go on running
         BE_EDITOR_COMMAND(kViewAgent, "view.agent", CATEGORY = Agents);
+        /// Opens the "New chat" dialog (config/panels/NewChatPanel.xml); `startChat` (argument: a launcher's key, the dialog's table cell) makes the chat, `newChatCancel` closes the dialog
         BE_EDITOR_COMMAND(kTerminalNewChat, "terminal.newChat", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalStartChat, "terminal.startChat", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalNewChatCancel, "terminal.newChatCancel", CATEGORY = Agents);

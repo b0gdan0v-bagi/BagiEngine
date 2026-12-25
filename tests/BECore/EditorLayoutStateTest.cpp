@@ -10,6 +10,7 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
@@ -44,6 +45,7 @@ namespace BECore::Tests {
             {"Console", R"(tab="Console" command="view.console" icon="terminal" place="Bottom")"},
             {"Profiler", R"(tab="Profiler" command="view.profiler" icon="gauge" place="Bottom")"},
             {"History", R"(tab="History" command="view.history" icon="history" window="Floating")"},
+            {"Todo", R"(tab="Todo" command="view.todo" icon="list-todo" place="Left")"},
         };
 
         class ViewportFlag : public IEditorPanel {
@@ -258,6 +260,29 @@ namespace BECore::Tests {
         EXPECT_EQ(toasts.texts.size(), 1u);
         EXPECT_TRUE(IsFile(_directory / kPanelsFileName));
         EXPECT_EQ(ReadFile(_directory / "workspaces.json"), "{}");
+    }
+
+    TEST_F(EditorLayoutStateTest, AFirstStartInPhoneAfterAnOlderBuildLeavesTheConfiguredWorkspaceToTheFirstDesktopStart) {
+        const Path product = TestTempDirectory("EditorLayoutStateProduct");
+        MakeEmptyDirectory(product);
+        WriteFile(product / "EditorConfig.xml", R"(<?xml version="1.0"?><root workspace="Agents" />)");
+        // Open by its asset, as the Config Editor of the engine is
+        WriteFile(_directory / "config" / "Console.xml", R"(<PanelAsset id="Console" title="Console" command="view.console" place="Bottom" open="true"><elements/></PanelAsset>)");
+        WriteFile(_directory / "workspaces.json", "{}");
+        {
+            const ScopedShippedConfig config(product);
+            SetDefaultEditorLayout(EditorLayoutKind::Phone);
+            ASSERT_NO_FATAL_FAILURE(Start());
+            Stop();
+            SetDefaultEditorLayout(EditorLayoutKind::Desktop);
+            ASSERT_NO_FATAL_FAILURE(Start());
+        }
+        RemoveDirectory(product);
+
+        EXPECT_TRUE(IsOpen("Todo"));
+        EXPECT_FALSE(IsOpen("Console"));
+        EXPECT_FALSE(IsOpen("Profiler"));
+        EXPECT_FALSE(IsOpen("History"));
     }
 
 }  // namespace BECore::Tests

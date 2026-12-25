@@ -47,8 +47,14 @@ namespace BECore {
     public:
         explicit PanelShellModel(Path userDirectory);
 
-        /// Reads the file, before any other call. False when nothing was read (no folder, no file, an unreadable one): a first start
+        /// Reads the file, before any other call. False when nothing was read (no folder, no file, an unreadable one)
         [[nodiscard]] bool Load();
+
+        /// No preset, reset or loaded layout has set this user's panels, so the start layout of a first start is still to be applied. A Save keeps it, so a run
+        /// with no dock (a paged layout) does not use the first start up
+        [[nodiscard]] bool IsStartDue() const {
+            return _startDue;
+        }
 
         /// False when nothing was written: no folder, or a failed write (logged)
         bool Save();
@@ -191,6 +197,7 @@ namespace BECore {
         float _bottomHeight = kDockBottomHeight;
         float _chatWidth = kDockSideWidth;
         bool _chatShown = true;
+        bool _startDue = true;
         bool _railDue = false;
         bool _changed = false;
         bool _unreadable = false;
