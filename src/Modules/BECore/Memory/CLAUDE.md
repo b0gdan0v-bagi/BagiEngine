@@ -7,6 +7,7 @@ Arenas (a bump pointer over a few big blocks, freed all at once) serve per-frame
 Every arena publishes its counters into a static `constinit` table, so an arena on any thread claims a slot without `CoreManager`, a lock or an allocation. A full table is not an error: that arena runs uncounted.
 
 - **A table, not a list of arenas:** a reader must never hold a pointer to an arena, because a thread's scratch arena ends with its thread. It copies numbers out of slots and drops a slot that was released or reused during the copy.
+- **One protocol for both tables** (`SlotSeqlock.h`, `PoolStats` uses it too): a reader takes the slot's epoch before its state, and a claim bumps the epoch with release and fences before it stores the fields, so a copy never mixes two owners.
 - **Single writer:** only the arena that claimed a slot writes it, so publishing on the bump path is a relaxed load and store, no read-modify-write.
 - `GetArenaStats()` allocates: never on a frame path. `GetArenaTotals()` does not.
 - The arena name is a string literal; the registry keeps the pointer.
