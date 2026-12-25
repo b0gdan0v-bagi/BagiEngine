@@ -62,7 +62,7 @@ def test_the_program_name_is_the_projects_name_as_a_file_name(manifest_name, exp
     assert data_project.program_name(manifest_name) == expected
 
 
-@pytest.mark.parametrize("manifest_name", ["", "///", " .. ", "Player", "PLAYER", "bagiEngine", "Bagi*Engine"])
+@pytest.mark.parametrize("manifest_name", ["", "///", " .. ", "Player", "PLAYER", "Editor", "shader-cache", "bagiEngine", "Bagi*Engine"])
 def test_a_name_that_leaves_no_file_name_or_takes_the_engines_is_refused(manifest_name):
     with pytest.raises(PackageError):
         data_project.program_name(manifest_name)

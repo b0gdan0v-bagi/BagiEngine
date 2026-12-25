@@ -30,8 +30,8 @@ FORBIDDEN_CHARACTERS = '/\\:*?"<>|'
 # ASCII alone, so that another language reads the rule the same way
 WHITE_SPACE = " \t\n\v\f\r"
 MAX_NAME_LENGTH = 64
-# The player's own per-user folder, and the editor's
-RESERVED_NAMES = ("player", "bagiengine")
+# The per-user folders of the player, the editor and the shader cache; the last is the editor's bundle and zip name
+RESERVED_NAMES = ("player", "editor", "shader-cache", "bagiengine")
 FNV_OFFSET = 0x811C9DC5
 FNV_PRIME = 0x01000193
 TEMP_PREFIX = "bagi-export-project-"

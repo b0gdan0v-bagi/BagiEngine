@@ -24,7 +24,7 @@ namespace BECore::Player {
         if (folder.Empty()) {
             return;
         }
-        // The start-up has read it once already, so a failure here is a file that changed since
+        // The start-up has read an open project's manifest and the export a packaged one's, so a failure here is a file that changed since
         if (const auto manifest = ReadProjectManifest(folder)) {
             UseManifest(*manifest);
         } else {
