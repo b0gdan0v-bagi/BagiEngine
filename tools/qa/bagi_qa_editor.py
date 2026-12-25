@@ -15,6 +15,10 @@ label) is a constant here, the one place to fix when the editor renames it. What
   left at a time.
 - **A panel also has a tab on the rail** at the left edge (`press_tab`): the pinned ones always, others while open. A press opens a closed panel, brings
   one behind another tab to the front and closes the one in front. "Reset to Defaults" brings back the start layout.
+- **The rail's last button, "All",** opens a popup with every panel, a search field and a pin per row (`open_from_all`, `pin_from_all`). A row and a
+  tab name a panel by its short label (`tab_label`), and `places` of `editor_panels` says where each stands and whether it is pinned (`panel_row`).
+- **A panel's header has a button** for each place it is not at and, while it is not pinned, a pin (`press_header`). A docked panel's buttons are items of
+  the dock space's window, not of the panel's, so they are found by where they stand; `shown_place` reads the place off the screen.
 - **A panel is as wide as the dock gave it.** The left column starts too narrow for the Scene Editor's inspector, which is then clipped and has no
   items; `widen_left_dock` drags the splitter, as a person would.
 
@@ -72,6 +76,21 @@ RAIL_CHILD = "##PanelRail"  # the child window of the rail; a tab there is a but
 LAYOUT_FRAMES = 6  # the editor builds the layout in the frames after the click, then docks the windows
 # the pinned panels of the rail that `PANELS` knows (Todo has a tab too), tab label to menu item
 RAIL_TABS = {"Scene": "Scene Editor", "Files": "Asset Browser", "App": "App Panel", "Generate": "Generate Art", "Console": "Console", "Profiler": "Profiler"}
+# what a tab, "All" and `places` call a panel whose menu item says something else
+TAB_LABELS = {**{title: label for label, title in RAIL_TABS.items()}, "File Changes": "File changes"}
+ALL_TAB = "All"  # the rail's last button
+ALL_QUERY_FIELD = "##panelQuery"
+ALL_ROW_MARK = "##all"  # ends the label of a row of "All"
+PIN_LABEL = "##pin.{}"  # the pin of a row of "All", by the panel's id
+HEADER_LEFT = "##panelLeft"
+HEADER_BOTTOM = "##panelBottom"
+HEADER_WINDOW = "##panelWindow"
+HEADER_PIN = "##panelPin"
+DOCK_SPACE_CHILD = "##EditorRoot/DockSpace"  # the window that holds the header buttons of docked panels
+PLACE_LEFT = "Left"  # the places as `places` of `editor_panels` names them
+PLACE_BOTTOM = "Bottom"
+PLACE_WINDOW = "Window"
+EDGE_TOLERANCE = 1.0  # output pixels
 PANEL_CLOSE_FRAMES = 12  # at the default step, longer than the fade of a closing panel, whose window is drawn until it ends
 
 
@@ -230,6 +249,118 @@ def reset_layout(session: Any) -> None:
     """View, "Reset to Defaults": the start layout, with the Viewport alone and default places and widths."""
     _click_menu_item(session, MENU_VIEW, MENU_RESET_LAYOUT)
     session.step(LAYOUT_FRAMES)
+
+
+def tab_label(title: str) -> str:
+    """What the panel of the menu item `title` is called on its tab and in "All"."""
+    return TAB_LABELS.get(title, title)
+
+
+def has_tab(session: Any, title: str) -> bool:
+    return any(item["visible"] for item in find_items(session, child=RAIL_CHILD, label=tab_label(title)))
+
+
+def panel_row(session: Any, title: str) -> dict[str, Any]:
+    """The row of the panel in `places` of `editor_panels` (`id`, `open` and, where they apply, `place`, `pinned`, `front`)."""
+    answer = session.call("editor_panels", {})
+    if not answer.accepted:
+        raise SessionError(f"editor_panels was refused: {answer.error_code} {answer.error_message}")
+    found = [row for row in answer.result["places"] if row["title"] == tab_label(title)]
+    if len(found) != 1:
+        raise SessionError(f"{len(found)} rows of `places` are called '{tab_label(title)}': {[row['title'] for row in answer.result['places']]}")
+    return found[0]
+
+
+def all_open(session: Any) -> bool:
+    return bool(find_items(session, label=ALL_QUERY_FIELD))
+
+
+def open_all(session: Any) -> None:
+    """Opens "All" by the rail's button; an open one is left alone. Its search field has the keyboard."""
+    if all_open(session):
+        return
+    press_tab(session, ALL_TAB)
+    if not all_open(session):
+        raise SessionError(f"\"{ALL_TAB}\" did not open after a press of its button on the rail")
+
+
+def close_all(session: Any) -> None:
+    if all_open(session):
+        session.imgui_key("Escape")
+    if all_open(session):
+        raise SessionError(f"\"{ALL_TAB}\" is still open after Escape")
+
+
+def search_all(session: Any, text: str) -> None:
+    """Replaces the query of the open "All"."""
+    click_item(session, find_item(session, label=ALL_QUERY_FIELD))
+    session.imgui_key("A", ["ctrl"])
+    session.imgui_type(text)
+
+
+def all_rows(session: Any) -> list[str]:
+    """The panels the open "All" lists, column by column."""
+    return [item["label"].removesuffix(ALL_ROW_MARK) for item in find_items(session) if item["label"].endswith(ALL_ROW_MARK)]
+
+
+def open_from_all(session: Any, title: str) -> None:
+    """Presses the row of the panel in "All", which opens it or brings it to the front and closes the popup. Whether it shows is the caller's check."""
+    open_all(session)
+    search_all(session, tab_label(title))
+    click_item(session, find_item(session, label=tab_label(title) + ALL_ROW_MARK))
+    session.step(LAYOUT_FRAMES)
+    if all_open(session):
+        raise SessionError(f"\"{ALL_TAB}\" is still open after a press on the row of '{title}'")
+
+
+def pin_from_all(session: Any, title: str) -> None:
+    """Pins the panel by the pin of its row in "All" and closes the popup; a pinned one is left pinned, as a second press would unpin it."""
+    row = panel_row(session, title)
+    if row.get("pinned"):
+        return
+    open_all(session)
+    search_all(session, tab_label(title))
+    click_item(session, find_item(session, label=PIN_LABEL.format(row["id"])))
+    session.step(1)
+    close_all(session)
+
+
+def _panel_window(session: Any, title: str) -> dict[str, Any] | None:
+    panel = _panel(title)
+    filters = {"label_contains": panel.window} if panel.contains else {"label": panel.window}
+    windows = session.imgui_find(kind="window", **filters)["matches"]
+    return windows[0] if windows else None
+
+
+def press_header(session: Any, title: str, button: str) -> None:
+    """Presses a button of the header of the panel (`HEADER_LEFT`, ...), which the panel that is seen alone has."""
+    window = _panel_window(session, title)
+    if window is None:
+        raise SessionError(f"the panel '{title}' draws no window, so it has no header")
+
+    def in_header(item: dict[str, Any]) -> bool:
+        if item["window"] == window["label"]:
+            return True
+        over = window["x"] <= item["x"] < window["x"] + window["width"] and abs(item["y"] - window["y"]) <= EDGE_TOLERANCE
+        return over and item["window"].startswith(DOCK_SPACE_CHILD)
+
+    found = [item for item in find_items(session, label=button) if item["visible"] and in_header(item)]
+    if len(found) != 1:
+        raise SessionError(f"{len(found)} buttons '{button}' are in the header of '{title}'")
+    click_item(session, found[0])
+    session.step(LAYOUT_FRAMES)
+
+
+def shown_place(session: Any, title: str) -> str | None:
+    """Where the window of the panel stands against the Viewport's: left of it, under it, else a window of its own; None when it draws no window."""
+    window, viewport = _panel_window(session, title), _panel_window(session, "Viewport")
+    if window is None or viewport is None:
+        return None
+    if window["x"] + window["width"] <= viewport["x"] + EDGE_TOLERANCE:
+        return PLACE_LEFT
+    if window["y"] >= viewport["y"] + viewport["height"] - EDGE_TOLERANCE:
+        return PLACE_BOTTOM
+    return PLACE_WINDOW
 
 
 def widen_left_dock(session: Any) -> None:

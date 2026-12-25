@@ -8,6 +8,7 @@ until the left dock is widened, and the unsaved changes are no item: `editor_sta
 import pytest
 
 import bagi_qa_editor as editor
+from bagi_qa import ActOutcome
 from bagi_session import SessionError
 
 DISPLAY = {"width": 1920.0, "height": 1080.0, "scaleX": 1.0, "scaleY": 1.0}
@@ -38,6 +39,14 @@ CARD_MENU = "\ue0b7##card_menu"
 CARD_ENABLED = "##card_enabled"
 HIERARCHY = "Scene Editor/##hierarchy_8D0B9DE4"
 INSPECTOR = "Scene Editor/##inspector_828F5624"
+ALL_POPUP = "##Popup_5fbbb8f5"
+ALL_LIST = f"{ALL_POPUP}/##panels_AD3810A5"
+DOCK_SPACE = "##EditorRoot/DockSpace_EB41D5A7"
+# the rows of "All" by their title: the id of the panel
+ALL_PANELS = {"Scene": "SceneEditor", "Console": "Console", "Field Help": "FieldHelp", "Files": "AssetBrowser"}
+# where the window of a placed panel is drawn, clear of the items the other tests click
+PLACED = {"Viewport": (1200, 400, 400, 300), "Left": (900, 400, 200, 300), "Bottom": (1200, 700, 400, 200), "Window": (1300, 100, 300, 250)}
+HEADER_PLACES = {"##panelLeft": "Left", "##panelBottom": "Bottom", "##panelWindow": "Window"}
 
 
 def item(label, window, x, y, width, height, visible=True):
@@ -81,6 +90,10 @@ class FakeEditor:
         self.keys = []
         self.typed = []
         self.steps = 0
+        self.all_open = False
+        self.all_query = ""
+        self.pinned = set()
+        self.places = {}  # panel title to the place its window is drawn at; a panel without one is drawn at the origin, with no header
 
     # -- what is drawn
 
@@ -92,8 +105,12 @@ class FakeEditor:
         found = [item(menu, "##EditorRoot", 20.0 + index * MENU_BAR_STEP, MENU_BAR_Y, 40.0, 24.0) for index, menu in enumerate(self.menus)]
         if "Config Editor" in self.open_panels:
             found.append(item("ConsolePanel##select", "Config Editor###ConfigEditor/##list_0F0F0F0F", 20.0, 700.0, 200.0, MENU_ROW_HEIGHT))
-        for index, label in enumerate(editor.RAIL_TABS):
+        tabs = [*editor.RAIL_TABS, *sorted(self.pinned - set(editor.RAIL_TABS)), "All"]
+        for index, label in enumerate(tabs):
             found.append(item(label, RAIL, 0.0, 60.0 + index * 30.0, 18.0, 24.0))
+        for title, place in self.places.items():
+            if title in self.open_panels:
+                found += self.header_items(title, place)
         if self.palette:
             found.append(item("##query", "##Popup_c0f026a4", 730.0, 224.0, 459.0, 24.0))
             commands = [command for command in PALETTE_COMMANDS if self.query in command.lower()]
@@ -118,7 +135,20 @@ class FakeEditor:
             x = 20.0 + list(self.menus).index(self.menu_open) * MENU_BAR_STEP
             for index, name in enumerate(self.menus[self.menu_open]):
                 found.append(item(f"{name}###{index}", f"{self.menu_open}###Menu_00", x, 155.0 + index * MENU_ROW_HEIGHT, 217.0, MENU_ROW_HEIGHT))
+        if self.all_open:
+            found.append(item("##panelQuery", ALL_POPUP, 700.0, 100.0, 300.0, 24.0))
+            rows = [title for title in ALL_PANELS if self.all_query.lower() in title.lower()]
+            for index, title in enumerate(rows):
+                y = 130.0 + index * MENU_ROW_HEIGHT
+                found.append(item(f"{title}##all", ALL_LIST, 700.0, y, 250.0, MENU_ROW_HEIGHT))
+                found.append(item(f"##pin.{ALL_PANELS[title]}", ALL_LIST, 960.0, y, 20.0, MENU_ROW_HEIGHT))
         return found
+
+    def header_items(self, title, place):
+        x, y, width, _ = PLACED[place]
+        window, top = (PANEL_TITLES.get(title, title), y + 5.0) if place == "Window" else (DOCK_SPACE, y)
+        buttons = [label for label, to in HEADER_PLACES.items() if to != place]
+        return [item(label, window, x + width - 30.0 * (index + 1), top, 24.0, 24.0) for index, label in enumerate(buttons)]
 
     def inspector_items(self):
         x = 318.0
@@ -140,7 +170,12 @@ class FakeEditor:
 
     def windows(self):
         widths = {"Scene Editor": self.dock_width}  # the left column
-        return [{"kind": "window", "label": PANEL_TITLES.get(title, title), "window": None, "x": 0, "y": 0, "width": widths.get(title, 100), "height": 100, "visible": True, "hovered": False, "id": "0x2"} for title in sorted(self.open_panels)]
+        found = []
+        for title in sorted(self.open_panels):
+            place = "Viewport" if title == "Viewport" and self.places else self.places.get(title)
+            x, y, width, height = PLACED[place] if place else (0, 0, widths.get(title, 100), 100)
+            found.append({"kind": "window", "label": PANEL_TITLES.get(title, title), "window": None, "x": x, "y": y, "width": width, "height": height, "visible": True, "hovered": False, "id": "0x2"})
+        return found
 
     # -- the session's methods
 
@@ -188,11 +223,18 @@ class FakeEditor:
                     self.search = event["text"]
                 if self.focus == "##query":
                     self.query = event["text"]
+                if self.focus == "##panelQuery":
+                    self.all_query = event["text"]
         return {"events": len(events), "frames": 3, "wantCaptureKeyboard": True, "wantCaptureMouse": True, "wantTextInput": self.focus is not None}
 
     def imgui_click(self, label=None, x=None, y=None, mods=(), count=1, **ignored):
         assert label is None, "the moves click points: a label click would not move first"
         return self.imgui_input([{"type": "click", "x": x, "y": y, "mods": list(mods)}])
+
+    def call(self, method, params=None):
+        assert method == "editor_panels"
+        rows = [{"id": panel, "title": title, "open": title in self.open_panels, "pinned": title in self.pinned, "place": self.places.get(title, "Left")} for title, panel in ALL_PANELS.items()]
+        return ActOutcome(True, {"places": rows})
 
     def imgui_key(self, key, mods=()):
         return self.imgui_input([{"type": "key", "key": key, "mods": list(mods)}])
@@ -221,7 +263,7 @@ class FakeEditor:
         was_hovering = self.hover_target
         target = self.hit(x, y)
         self.hover_target = None if target is None else (target["label"], target["window"])
-        self.focus = None if target is None or target["label"] not in ("##search", "##node_name", "##node_layer") else target["label"]
+        self.focus = None if target is None or target["label"] not in ("##search", "##node_name", "##node_layer", "##panelQuery") else target["label"]
         if target is None:
             self.menu_open = None
             return
@@ -232,8 +274,19 @@ class FakeEditor:
                 self.open_panels = {"Viewport"}
             else:
                 self.toggle_panel(part_before_hashes(label))
+        elif window == RAIL and label == "All":
+            self.all_open, self.all_query = True, ""
         elif window == RAIL:
-            self.toggle_panel(editor.RAIL_TABS[label])
+            self.toggle_panel(editor.RAIL_TABS.get(label, label))
+        elif label.endswith("##all"):
+            self.all_open = False
+            title = label.removesuffix("##all")
+            title = editor.RAIL_TABS.get(title, title)
+            self.open_panels.add(title)
+        elif label.startswith("##pin."):
+            self.pinned.add(next(title for title, panel in ALL_PANELS.items() if label == f"##pin.{panel}"))
+        elif label in HEADER_PLACES:
+            self.move_to(target, HEADER_PLACES[label])
         elif window == "##EditorRoot" and label in self.menus:
             self.menu_open = None if self.menu_open == label else label
         elif label == "####clear_search":
@@ -250,6 +303,10 @@ class FakeEditor:
             self.dirty_flag = False
         self.pointer = (x, y)
 
+    def move_to(self, button, place):
+        title = next(title for title, at in self.places.items() if button in self.header_items(title, at))
+        self.places[title] = place
+
     def toggle_panel(self, label):
         self.open_panels ^= {label}
 
@@ -265,12 +322,13 @@ class FakeEditor:
         if event["key"] == "Enter" and self.focus is not None:
             if self.focus == "##node_name" and self.typed:
                 self.names[self.selected] = self.typed[-1]
-            if self.focus != "##search":
+            if self.focus not in ("##search", "##panelQuery"):
                 self.dirty_flag = True
                 self.values[self.focus] = self.typed[-1] if self.typed else None
             self.focus = None
         if event["key"] == "Escape":
             self.menu_open = None
+            self.all_open = False
 
 
 @pytest.fixture
@@ -514,3 +572,53 @@ def test_a_game_that_is_not_the_editor_passes_its_error_through(ed):
     ed.not_editor = True
     with pytest.raises(SessionError, match="editor run mode"):
         editor.dirty(ed)
+
+
+def test_all_opens_by_the_rails_button_searches_and_closes_by_escape(ed):
+    editor.open_all(ed)
+    editor.open_all(ed)
+    assert editor.all_rows(ed) == list(ALL_PANELS)
+    editor.search_all(ed, "field")
+    assert editor.all_rows(ed) == ["Field Help"] and ("A", ("ctrl",)) in ed.keys
+    editor.close_all(ed)
+    assert not editor.all_open(ed)
+
+
+def test_a_panel_is_opened_from_all_by_the_name_of_its_tab(ed):
+    editor.open_from_all(ed, "Asset Browser")
+    assert editor.panel_open(ed, "Asset Browser") and not editor.all_open(ed)
+
+
+def test_a_pin_from_all_gives_a_tab_and_a_pinned_panel_is_left_pinned(ed):
+    assert not editor.has_tab(ed, "Field Help")
+    editor.pin_from_all(ed, "Field Help")
+    assert editor.has_tab(ed, "Field Help") and editor.panel_row(ed, "Field Help")["pinned"] and not editor.all_open(ed)
+    ed.imgui_input = None  # nothing is pressed for a panel that is pinned
+    editor.pin_from_all(ed, "Field Help")
+
+
+def test_a_header_button_of_a_docked_panel_is_found_by_where_it_stands(ed):
+    ed.open_panels |= {"Field Help", "Console"}
+    ed.places = {"Field Help": "Left", "Console": "Bottom"}
+    editor.press_header(ed, "Field Help", editor.HEADER_WINDOW)
+    assert ed.places == {"Field Help": "Window", "Console": "Bottom"}
+    editor.press_header(ed, "Field Help", editor.HEADER_BOTTOM)  # the title bar of a window of its own
+    assert ed.places["Field Help"] == "Bottom"
+
+
+def test_a_header_without_the_button_is_an_error(ed):
+    ed.open_panels.add("Field Help")
+    ed.places = {"Field Help": "Left"}
+    with pytest.raises(SessionError, match="0 buttons '##panelLeft'"):
+        editor.press_header(ed, "Field Help", editor.HEADER_LEFT)
+    with pytest.raises(SessionError, match="draws no window"):
+        editor.press_header(ed, "Profiler", editor.HEADER_LEFT)
+
+
+@pytest.mark.parametrize("place", [editor.PLACE_LEFT, editor.PLACE_BOTTOM, editor.PLACE_WINDOW])
+def test_the_place_a_panel_shows_at_is_read_against_the_viewport(ed, place):
+    ed.open_panels.add("Field Help")
+    ed.places = {"Field Help": place}
+    assert editor.shown_place(ed, "Field Help") == place
+    ed.open_panels.discard("Field Help")
+    assert editor.shown_place(ed, "Field Help") is None

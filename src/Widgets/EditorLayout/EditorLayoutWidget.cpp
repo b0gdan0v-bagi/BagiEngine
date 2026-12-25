@@ -253,7 +253,8 @@ namespace BECore {
         _gameRunner.Connect();
         RegisterEditorCommandControl(
             CoreManager::GetControlService(), [this] { return _gameCommands.GetCommands(); },
-            [] { return GetUnsavedEditIds(CoreManager::GetEditorDocuments(), CoreManager::GetSceneEditHistory().IsDirty()); });
+            [] { return GetUnsavedEditIds(CoreManager::GetEditorDocuments(), CoreManager::GetSceneEditHistory().IsDirty()); },
+            [this] { return _preferencesAnnounced; });  // set by the first Update, which also sets the panels
         RegisterPanelRootControl(CoreManager::GetControlService());
         _commandControlRegistered = true;
         _backHandler = CoreManager::GetLifecycle().AddBackHandler([this] { return OnBack(EditorBackAction::ClosePopup); });
