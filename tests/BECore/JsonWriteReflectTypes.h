@@ -239,6 +239,14 @@ namespace BECore {
             BE_REFLECT_FIELD int32_t aaa = 11;
         };
 
+        /// An event with a reflected parent; `count` is in both
+        struct JsonWriteChildEvent : JsonWriteInner {
+            BE_EVENT(JsonWriteChildEvent)
+
+            BE_REFLECT_FIELD String aaa;
+            BE_REFLECT_FIELD int32_t count = 0;
+        };
+
         /// A factory base of the pointer cases; abstract, so only the derived classes register
         class JsonWritePtrBase : public RefCounted {
             BE_CLASS(JsonWritePtrBase, FACTORY_BASE, ELEMENT = item)

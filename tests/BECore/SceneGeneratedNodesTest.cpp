@@ -226,4 +226,20 @@ namespace BECore::Tests {
         EXPECT_FALSE(Components(*node).empty());
     }
 
+    TEST_F(SceneNodeDefaultsTest, AClearedListThatIsNotEmptyByDefaultIsWrittenAndLoadsBackEmpty) {
+        const IntrusivePtr<SceneNode> node = Load(R"(<node name="N"><components><component type="ListDefaultTestComponent"/></components></node>)");
+        const auto lists = node->GetComponent<ListDefaultTestComponent>();
+        ASSERT_TRUE(lists);
+        EXPECT_EQ(Written(*node, true).find("steps"), String::npos);
+        lists->steps.clear();
+
+        pugi::xml_document document;
+        AppendNodeElement(document, *node, NodeWriteOptions{.skipDefaults = true});
+        const IntrusivePtr<SceneNode> loaded = DeserializeNode(document.document_element(), "round trip");
+
+        const auto again = loaded->GetComponent<ListDefaultTestComponent>();
+        ASSERT_TRUE(again);
+        EXPECT_TRUE(again->steps.empty()) << Written(*node, true).c_str();
+    }
+
 }  // namespace BECore::Tests

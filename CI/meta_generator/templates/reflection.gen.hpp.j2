@@ -255,6 +255,9 @@ size_t {{ cls.full_qualified_name }}::GetStaticFieldCount() {
 {% if cls.fields %}
 // {{ cls.full_qualified_name }}::Serialize() - auto-generated from BE_REFLECT_FIELD markers
 void {{ cls.full_qualified_name }}::Serialize(::BECore::ISerializer& s) const {
+{% if cls.parent_has_be_class %}
+    {{ cls.parent_full_qualified_name }}::Serialize(s);
+{% endif %}
 {% for field in cls.fields %}
 {% set xml_name = field.name[1:] if field.name.startswith('_') else field.name %}
     ::BECore::Ser::Save(s, {{ field.name }}, "{{ xml_name }}");
@@ -263,6 +266,9 @@ void {{ cls.full_qualified_name }}::Serialize(::BECore::ISerializer& s) const {
 
 // {{ cls.full_qualified_name }}::Deserialize() - auto-generated from BE_REFLECT_FIELD markers
 void {{ cls.full_qualified_name }}::Deserialize(::BECore::IDeserializer& d) {
+{% if cls.parent_has_be_class %}
+    {{ cls.parent_full_qualified_name }}::Deserialize(d);
+{% endif %}
 {% for field in cls.fields %}
 {% set xml_name = field.name[1:] if field.name.startswith('_') else field.name %}
 {% if field.attributes_init %}
