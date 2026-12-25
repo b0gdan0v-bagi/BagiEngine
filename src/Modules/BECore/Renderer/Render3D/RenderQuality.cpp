@@ -69,6 +69,14 @@ namespace BECore {
             }
         }
 
+        void LimitAmbientOcclusion(const RenderQualityLimits& limits, AmbientOcclusionSettings& occlusion) {
+            if (!limits._ambientOcclusion) {
+                occlusion.strength = 0.0f;
+            }
+            // The qualities are declared from the cheapest up
+            occlusion.quality = std::min(occlusion.quality, limits._ambientOcclusionQuality);
+        }
+
         void LimitInstanceSet(const RenderQualityLimits& limits, InstanceSet& set) {
             const float density = std::isnan(set.density) ? 1.0f : set.density;
             set.density = std::min(density, limits._instanceDensity);
@@ -161,6 +169,7 @@ namespace BECore {
             LimitShadow(limits, scene.camera.nearPlane, *scene.light.shadow);
         }
         LimitPost(limits, scene.post);
+        LimitAmbientOcclusion(limits, scene.ambientOcclusion);
         for (InstanceSet& set : scene.instanceSets) {
             LimitInstanceSet(limits, set);
         }

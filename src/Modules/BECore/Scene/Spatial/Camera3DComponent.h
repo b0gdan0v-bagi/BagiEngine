@@ -3,6 +3,7 @@
 #include <BECore/Math/Angles.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Renderer/Render3D/AmbientOcclusion.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Renderer/TextureSampling.h>
@@ -41,6 +42,10 @@ namespace BECore {
             return settings;
         }
 
+        [[nodiscard]] AmbientOcclusionSettings MakeAmbientOcclusionSettings() const {
+            return {_ambientOcclusionStrength, _ambientOcclusionRadius, _ambientOcclusionQuality};
+        }
+
         [[deprecated("use kDegreesToRadians")]] static constexpr float kRadiansPerDegree = kDegreesToRadians;
 
         BE_REFLECT_FIELD float _fovYDegrees = Camera3D::kDefaultFovYRadians / kDegreesToRadians;  ///< full vertical angle, between 0 and 180
@@ -72,6 +77,12 @@ namespace BECore {
         /// Anisotropic filtering of the textures of meshes, for a surface seen at a low angle such as a road; 1 is off. The device and the
         /// quality level may allow less (`Scene3D::anisotropy`)
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(1, 16)) uint32_t _anisotropy = 1;
+        /// 0 to 1: how much of the ambient light nearby geometry keeps from a point; 0 is off. Needs no tonemap
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _ambientOcclusionStrength = 0.0f;
+        /// World units: how far geometry occludes; not above 0 is off
+        BE_REFLECT_FIELD float _ambientOcclusionRadius = 0.5f;
+        /// How finely it is worked out; the quality level may allow less
+        BE_REFLECT_FIELD AmbientOcclusionQuality _ambientOcclusionQuality = AmbientOcclusionQuality::Medium;
 
     private:
         SceneSpatialSystem* _system = nullptr;  // set while registered

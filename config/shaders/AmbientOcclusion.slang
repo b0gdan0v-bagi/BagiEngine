@@ -13,7 +13,7 @@
 static const float kMaxReachShare = 0.15;  // of the picture's height: the farthest tap, so that a near point scatters no taps over the screen
 static const float kSpiralTurns = 3.0;
 static const float kAngleBias = 0.1;  // of the sine above the tangent plane: what rounding lifts off a flat surface occludes nothing
-static const float kIntensity = 2.5;  // a corner of two walls hides about a quarter of a hemisphere from the taps, not half
+static const float kIntensity = 4.0;  // a corner hides only about a quarter of a hemisphere from the taps; high, so that a contact reads and strength only turns it down
 static const float kTwoPi = 6.283185307;
 
 uint Bayer2(uint2 cell) {

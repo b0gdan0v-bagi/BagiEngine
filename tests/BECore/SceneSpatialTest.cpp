@@ -276,6 +276,27 @@ namespace BECore::Tests {
         EXPECT_EQ(System().GetFilledScene().anisotropy, 1u) << "the scene is reused, and nothing of the last fill stays";
     }
 
+    TEST_F(SceneSpatialTest, TheAmbientOcclusionFieldsOfTheCameraReachTheFilledSceneWithoutATonemap) {
+        GiveADevice();
+        Draw();
+        EXPECT_EQ(AmbientOcclusionStrengthOf(System().GetFilledScene().ambientOcclusion), 0.0f) << "a camera that does not ask has none";
+
+        const auto camera = Node("Eye").GetComponent<Camera3DComponent>();
+        camera->_ambientOcclusionStrength = 0.75f;
+        camera->_ambientOcclusionRadius = 2.0f;
+        camera->_ambientOcclusionQuality = AmbientOcclusionQuality::High;
+        Draw();
+        const AmbientOcclusionSettings& on = System().GetFilledScene().ambientOcclusion;
+        EXPECT_EQ(on.strength, 0.75f);
+        EXPECT_EQ(on.radius, 2.0f);
+        EXPECT_EQ(on.quality, AmbientOcclusionQuality::High);
+        EXPECT_EQ(System().GetFilledScene().post.tonemap, Tonemap::None);
+
+        camera->_ambientOcclusionStrength = 0.0f;
+        Draw();
+        EXPECT_EQ(System().GetFilledScene().ambientOcclusion.strength, 0.0f) << "the scene is reused, and nothing of the last fill stays";
+    }
+
     TEST_F(SceneSpatialTest, TheBloomFieldsOfTheCameraReachThePostSettingsAndDefaultToOff) {
         GiveADevice();
         Draw();

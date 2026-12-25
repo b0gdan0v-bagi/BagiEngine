@@ -51,7 +51,7 @@ The camera of the demo's scene tonemaps:
 
 <!-- source: tools/demo/config/SceneConfig.xml -->
 ```xml
-<component type="Camera3DComponent" tonemap="Aces" exposure="1" bloomStrength="0.15" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" />
+<component type="Camera3DComponent" tonemap="Aces" exposure="1" bloomStrength="0.15" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" ambientOcclusionStrength="1" ambientOcclusionRadius="1" />
 ```
 
 That matters for the sky. A camera with `tonemap="None"` writes the sky straight to the screen, and everything above 1 is cut to white, so a bright sun becomes a flat white disc. Give the camera a tonemap when the picture has a sun.
@@ -93,20 +93,26 @@ build/macos-debug/bin/BagiTextureCook tools/demo
 
 For a real sky, take a picture from a free library. Poly Haven publishes high dynamic range skies under CC0, which asks nothing in return; a 1k or 2k `.hdr` is plenty for the light and a 4k for a sky that fills the screen. An app that commits one adds a row for it to `THIRD_PARTY_NOTICES.md` where the licence asks for it.
 
+## Darken corners and contacts
+
+The light of the sky reaches every surface from all sides, even a corner or the floor under a crate, so objects can look pasted onto the ground. **Ambient occlusion** takes some of that light away where other geometry is close. A camera asks for it, as the demo's camera above does with its last two fields. `ambientOcclusionStrength` runs from 0 (off, the default) to 1. `ambientOcclusionRadius` says how far geometry reaches, in world units. `ambientOcclusionQuality` is `Low`, `Medium` (the default) or `High`: a higher one is smoother and costs more. It needs no tonemap.
+
+It only dims the light of the sky (or the flat ambient colour). The sun, the lamps and what glows keep their light, so it shows most in shade. It knows only what the camera sees: something hidden or off the screen darkens nothing. See-through meshes and particles neither cast it nor take it.
+
 ## Graphics for a weaker device
 
-A 3D scene asks for its shadows, bloom and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
+A 3D scene asks for its shadows, bloom, ambient occlusion and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
 
 <!-- source: config/RenderQualityConfig.xml -->
 ```xml
 <root desktop="High" android="Medium" ios="Medium" web="Medium">
-  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" />
-  <medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" anisotropy="4" />
+  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" ambientOcclusion="false" />
+  <medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" anisotropy="4" ambientOcclusionQuality="Low" />
   <high />
 </root>
 ```
 
-The attributes of `root` are the level each platform starts with. `high` has no limits, so a desktop draws what the scene asks for. A lower level also draws the 3D picture smaller (`renderScale`, a share of the width and height) and scales it up over the screen. It looks softer, while the 2D scene and the interface stay sharp. `anisotropy` limits the filtering that keeps a surface sharp at a low angle: a camera asks for it with its field of the same name, and 1 is off. To set your own starting levels or limits, put a `RenderQualityConfig.xml` in the `config` folder of your app. It replaces the engine's file whole, so copy all of it, and it is read at start.
+The attributes of `root` are the level each platform starts with. `high` has no limits, so a desktop draws what the scene asks for. A lower level also draws the 3D picture smaller (`renderScale`, a share of the width and height) and scales it up over the screen. It looks softer, while the 2D scene and the interface stay sharp. `anisotropy` limits the filtering that keeps a surface sharp at a low angle: a camera asks for it with its field of the same name, and 1 is off. `ambientOcclusion="false"` turns the effect off, and `ambientOcclusionQuality` is the most a level works it out at. To set your own starting levels or limits, put a `RenderQualityConfig.xml` in the `config` folder of your app. It replaces the engine's file whole, so copy all of it, and it is read at start.
 
 To switch while the app runs, a script calls `bagi.quality.set("low")`, and `bagi.quality.get()` reads the level. The engine does not remember the choice between launches: keep it in `bagi.store` and set it again in `start`.
 

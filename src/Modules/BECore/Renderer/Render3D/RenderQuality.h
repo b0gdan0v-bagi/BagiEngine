@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Renderer/Render3D/AmbientOcclusion.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Types/Types.h>
@@ -39,6 +40,8 @@ namespace BECore {
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _instanceDensity = 1.0f;  ///< the most of InstanceSet::density
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1)) float _renderScale = 1.0f;      ///< the most of Scene3D::renderScale; 0 or 1: no limit
         BE_REFLECT_FIELD uint32_t _anisotropy = 0;                                   ///< the most of Scene3D::anisotropy; 0: no limit
+        BE_REFLECT_FIELD bool _ambientOcclusion = true;
+        BE_REFLECT_FIELD AmbientOcclusionQuality _ambientOcclusionQuality = AmbientOcclusionQuality::High;  ///< the most of AmbientOcclusionSettings::quality
     };
 
     // The generator reads `range` from the source text, so the bounds are literals: keep them the constants
