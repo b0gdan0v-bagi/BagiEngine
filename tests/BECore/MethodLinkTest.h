@@ -73,6 +73,12 @@ namespace BECore::MethodLinkData {
             return static_cast<int32_t>(nodes.size());
         }
 
+        BE_FUNCTION void Twice(SceneNode* node, Vector<SceneNode*>& out) {
+            ++calls;
+            out.push_back(node);
+            out.push_back(node);
+        }
+
         BE_FUNCTION LinkHolder Hold(const LinkHolder& holder) {
             ++calls;
             return holder;

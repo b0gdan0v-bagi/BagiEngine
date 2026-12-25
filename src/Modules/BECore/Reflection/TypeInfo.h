@@ -153,7 +153,10 @@ namespace BECore {
      *
      * `callable`: every parameter can be default made and read through `Ser::Load` and the result is `void` or can be written through
      * `Ser::Save`, and none of them is or holds an intrusive pointer. A method that is not (an `IDeserializer&`, a pointer that is no
-     * link, a non-const reference) is listed all the same.
+     * link, a non-const reference) is listed all the same. One non-const reference is taken: the **out list**, the last parameter of a
+     * `void` method, a list (`Vector`, `SmallVector`, `FixedVector`, `Array`). The method fills it and it is the result of the call: a caller
+     * does not pass it, `params` leaves it out and `result` is its descriptor. A list taken by reference keeps its buffer from call to
+     * call, so a method keeps no pointer or view into one.
      */
     struct MethodDesc {
         StringView name;
@@ -170,8 +173,9 @@ namespace BECore {
          * Then calls `args.FinishLoad()`, so a key that no parameter asked for is a finding too. The method runs only when
          * @p args holds no error then, so who wants a wrong argument refused (not defaulted, not ignored) turns on strict values and
          * the diagnostics `Error` first (`CallMethod` does). A virtual method goes through the member pointer of the declaring
-         * class, so the override runs. A non-void result is written to @p result under the key `result`, also when it is the default
-         * value. Returns whether the method ran. Never asserts on @p args.
+         * class, so the override runs. A non-void result, or the out list, is written to @p result under the key `result`, also when it
+         * is the default value. The buffer of a list taken by reference is kept for the next call (`Detail::KeptArgument`). Returns
+         * whether the method ran. Never asserts on @p args.
          */
         bool (*invoke)(void* object, IDeserializer& args, ISerializer& result) = nullptr;
         /**
@@ -179,8 +183,8 @@ namespace BECore {
          *
          * `arguments[i]` is the address of a value of parameter i's type without `const` and reference. It is only read (a by-value
          * parameter gets a copy) and nothing checks its type: the caller has linked it against `params`. Non-null exactly when
-         * `callable` and every parameter can be passed from a `const P&`, so not for a `P&&` or a move-only parameter taken by
-         * value. Allocates nothing of its own.
+         * `callable` and every parameter can be passed from a `const P&`, so not for a `P&&`, a move-only parameter taken by value or
+         * a method with an out list. Allocates nothing of its own.
          */
         void (*invokeValues)(void* object, const void* const* arguments) = nullptr;
     };
@@ -406,13 +410,48 @@ namespace BECore {
         template <typename R>
         concept SavableResult = std::is_void_v<R> || (Describable<std::remove_cvref_t<R>> && Ser::HasDataAccessor<std::remove_cvref_t<R>>);
 
+        /// Whether a call by name can make and read an argument of parameter type @p P
+        template <typename P>
+        consteval bool IsTakenParam() {
+            return LoadableParam<P> && !CarriesPointer<P>();
+        }
+
+        /// Whether @p P has the shape of an out list: a non-const lvalue reference to a list that can be made and written
+        template <typename P>
+        consteval bool IsOutListShape() {
+            if constexpr (std::is_lvalue_reference_v<P> && !std::is_const_v<std::remove_reference_t<P>> && IsListType<std::remove_reference_t<P>>) {
+                return IsTakenParam<std::remove_reference_t<P>>();
+            } else {
+                return false;
+            }
+        }
+
+        /// Whether the last parameter is an out list, the method's result: the method returns nothing and every parameter before it is taken
+        template <typename R, typename... A>
+        consteval bool HasOutList() {
+            if constexpr (std::is_void_v<R> && sizeof...(A) > 0) {
+                const Array<bool, sizeof...(A)> taken = {{IsTakenParam<A>()...}};
+                const Array<bool, sizeof...(A)> out = {{IsOutListShape<A>()...}};
+                for (size_t i = 0; i + 1 < sizeof...(A); ++i) {
+                    if (!taken[i]) {
+                        return false;
+                    }
+                }
+                return out[sizeof...(A) - 1];
+            } else {
+                return false;
+            }
+        }
+
         /// What a method's declaration tells the registry; @p Const is the `const` of the member function
         template <bool Const, typename R, typename... A>
         struct MethodSignatureOf {
             using Result = R;
             static constexpr bool kConst = Const;
-            static constexpr size_t kParamCount = sizeof...(A);
-            static constexpr bool kCallable = (LoadableParam<A> && ...) && SavableResult<R> && !(CarriesPointer<A>() || ...) && !CarriesPointer<R>();
+            static constexpr bool kOutList = HasOutList<R, A...>();
+            /// The parameters a caller passes: all of them but an out list
+            static constexpr size_t kParamCount = sizeof...(A) - (kOutList ? 1 : 0);
+            static constexpr bool kCallable = kOutList || ((IsTakenParam<A>() && ...) && SavableResult<R> && !CarriesPointer<R>());
             template <size_t I>
             using Param = std::tuple_element_t<I, Tuple<A...>>;
         };
@@ -505,7 +544,7 @@ namespace BECore {
 
         template <typename Signature, size_t... Is>
         consteval bool TakesValues(std::index_sequence<Is...> /*indices*/) {
-            if constexpr (Signature::kCallable) {
+            if constexpr (Signature::kCallable && !Signature::kOutList) {
                 return (PassableFromConst<typename Signature::template Param<Is>>() && ...);
             } else {
                 return false;
@@ -531,6 +570,74 @@ namespace BECore {
 
         /// The key under which `MethodDesc::invoke` writes the result
         inline constexpr StringView kMethodResultKey = "result";
+
+        /// A list whose buffer may outlive a call. An arena list is bound to memory that goes back at the end of a frame
+        template <typename List>
+        concept KeepsBuffer = requires(List & list) {
+            typename List::allocator_type;
+            list.clear();
+        }
+        &&!std::is_same_v<typename List::allocator_type, ArenaAllocator>;
+
+        /// The value of one argument of one call by name
+        template <typename V>
+        struct LocalArgument {
+            V value{};
+
+            V& Get() {
+                return value;
+            }
+        };
+
+        /**
+         * @brief A list argument that keeps its buffer between the calls of a method: one list per parameter @p J of method @p I of @p T and per thread
+         *
+         * A call made while the list is in use (the method calls itself) takes a list of its own. The list is cleared when the call ends, so
+         * no element, and no link in one, outlives it.
+         */
+        template <typename T, size_t I, size_t J, typename List>
+        class KeptArgument {
+        public:
+            KeptArgument() : _kept(InUse() ? nullptr : &Storage()) {
+                if (_kept != nullptr) {
+                    InUse() = true;
+                }
+            }
+
+            ~KeptArgument() {
+                if (_kept != nullptr) {
+                    _kept->clear();
+                    InUse() = false;
+                }
+            }
+
+            KeptArgument(const KeptArgument&) = delete;
+            KeptArgument& operator=(const KeptArgument&) = delete;
+
+            List& Get() {
+                return _kept != nullptr ? *_kept : _own;
+            }
+
+        private:
+            static List& Storage() {
+                static thread_local List list;
+                return list;
+            }
+
+            static bool& InUse() {
+                static thread_local bool inUse = false;
+                return inUse;
+            }
+
+            List* _kept;
+            List _own;
+        };
+
+        /// How a call by name holds the argument of parameter type @p P. Only a list taken by reference keeps its buffer: by value or by
+        /// `&&` the method takes the buffer away
+        template <typename T, size_t I, size_t J, typename P>
+        using ArgumentOf =
+            std::conditional_t<std::is_lvalue_reference_v<P> && KeepsBuffer<std::remove_cvref_t<P>>, KeptArgument<T, I, J, std::remove_cvref_t<P>>, LocalArgument<std::remove_cvref_t<P>>>;
 
         /// A missing key is the error of its argument, but an `Optional` parameter may be left out
         template <typename V>
@@ -558,16 +665,21 @@ namespace BECore {
             // Static: the lambda below uses it, and cl does not capture a local constant there (C2326)
             static constexpr auto ptr = std::get<I>(ReflectionTraits<T>::methods).ptr;
 
-            Tuple<std::remove_cvref_t<typename Signature::template Param<Js>>...> values;
-            (LoadArgument(args, Table::kParams[Js].name, std::get<Js>(values)), ...);
+            Tuple<ArgumentOf<T, I, Js, typename Signature::template Param<Js>>...> arguments;
+            (LoadArgument(args, Table::kParams[Js].name, std::get<Js>(arguments).Get()), ...);
             args.FinishLoad();
             if (args.HasErrors()) {
                 return false;
             }
 
             T& self = *static_cast<T*>(object);
-            const auto call = [&]() -> decltype(auto) { return (self.*ptr)(std::forward<typename Signature::template Param<Js>>(std::get<Js>(values))...); };
-            if constexpr (std::is_void_v<Result>) {
+            const auto call = [&](auto&... out) -> decltype(auto) { return (self.*ptr)(std::forward<typename Signature::template Param<Js>>(std::get<Js>(arguments).Get())..., out...); };
+            if constexpr (Signature::kOutList) {
+                using Out = typename Signature::template Param<sizeof...(Js)>;
+                ArgumentOf<T, I, sizeof...(Js), Out> out;
+                call(out.Get());
+                Ser::DataAccessor<std::remove_reference_t<Out>>::Save(result, out.Get(), kMethodResultKey);
+            } else if constexpr (std::is_void_v<Result>) {
                 call();
             } else {
                 Ser::DataAccessor<std::remove_cvref_t<Result>>::Save(result, call(), kMethodResultKey);
@@ -601,7 +713,11 @@ namespace BECore {
             desc.isConst = Table::Signature::kConst;
             desc.callable = Table::Signature::kCallable;
             desc.params = Span<const ParamDesc>(Table::kParams.data(), Table::kParams.size());
-            desc.result = &DescribeSignatureType<typename Table::Signature::Result>();
+            if constexpr (Table::Signature::kOutList) {
+                desc.result = &DescribeSignatureType<typename Table::Signature::template Param<Table::Signature::kParamCount>>();
+            } else {
+                desc.result = &DescribeSignatureType<typename Table::Signature::Result>();
+            }
             if constexpr (Table::Signature::kCallable) {
                 desc.invoke = &InvokeMethodDescThunk<T, I>;
             }

@@ -198,6 +198,20 @@ namespace BECore::Tests {
         EXPECT_EQ(tool.calls, 1);
     }
 
+    TEST(MethodLinkTest, AnOutListOfLinksIsTheResult) {
+        const LinkWorld world;
+        LinkTool tool;
+        LinkReader reader;
+        world.Name(reader);
+        LinkRecorder writer;
+
+        const auto ran = Call(tool, "Twice", reader, R"(<args node="second"/>)", writer);
+
+        ASSERT_TRUE(ran.has_value()) << ran.error().message.c_str();
+        const Vector<WrittenLink> expected = {{"value", world.second.Get()}, {"value", world.second.Get()}};
+        EXPECT_EQ(writer.links, expected);
+    }
+
     TEST(MethodLinkTest, AComponentOfAnotherClassIsRefusedAndTheMethodDoesNotRun) {
         const LinkWorld world;
         LinkTool tool;
