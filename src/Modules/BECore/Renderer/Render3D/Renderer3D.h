@@ -4,6 +4,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BillboardBatches.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
@@ -50,6 +51,12 @@ namespace BECore {
      *
      * Scene3D::wind bends the instances of a set that carry a bend (InstanceSet), in both passes; a group of them is culled by its box with
      * the wind's reach.
+     *
+     * With Scene3D::ambientOcclusion on, what the camera sees of the opaque meshes is drawn once more before the lit pass, depth only, with
+     * the depth pipelines of the shadow map, and the AmbientOcclusionPass works the occlusion out of that depth at the lit pass's size. Left
+     * out of it: what is see-through (InstanceBatches::IsOpaque()), an instance that fades by its own value and the billboards; a mesh of a
+     * material with its own shader is drawn as the plain mesh. Off, it records, makes and keeps nothing. A texture, a target or a pipeline
+     * the device refuses leaves the picture without occlusion, with one warning.
      *
      * Scene3D::environment and Scene3D::fog reach the instanced lit pipelines alone (the plain, surface and skinned ones; not a material's own
      * shader and not the single-draw ones): the environment texture is bound to the last slot of each, the white texture standing in when
@@ -242,7 +249,7 @@ namespace BECore {
         /// Makes the pipelines the built batches and set draws need and have not been made, and says in _litBindings what each lit batch is drawn
         /// with and in _setBindings what each drawn set is
         std::expected<void, String> PreparePipelines(IGpuDevice& device, Span<const InstanceSet> sets, bool shadowed, ColorFormat format);
-        /// Makes the pipeline of the shadow map that @p draw takes, where not made yet
+        /// Makes the depth-only pipeline that @p draw takes in the shadow map and among the occluders, where not made yet
         std::expected<void, String> PrepareShadowPipeline(IGpuDevice& device, const InstanceBatch& draw);
         /// What the lit pass draws @p draw with, its pipeline made where not yet
         std::expected<LitBinding, String> PrepareLitBinding(IGpuDevice& device, const InstanceBatch& draw, bool shadowed, ColorFormat format);
@@ -265,6 +272,18 @@ namespace BECore {
         void BindMeshTexture(IGpuDevice& device, uint32_t slot, ITexture* texture, const TextureWrapping& wrap);
         /// Binds the parameter block and the textures of a batch drawn by a material's own shader
         void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
+        /// Whether the picture of @p size gets ambient occlusion: with @p settings on, makes what its passes need and says once why it cannot;
+        /// with them off, lets go of all of it
+        bool PrepareAmbientOcclusion(IRenderer& renderer, IGpuDevice& device, Span<const InstanceSet> sets, const RenderSize& size, const AmbientOcclusionSettings& settings);
+        /// Writes into _occluderDraws and _occluderSetDraws what the lit pass draws opaque, and makes the depth pipelines these need
+        std::expected<void, String> PrepareOccluders(IGpuDevice& device, Span<const InstanceSet> sets);
+        /// The depth pass of the occluders from @p camera and the ambient occlusion passes over it
+        void DrawAmbientOcclusion(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Camera3D& camera, float aspect,
+                                  const WindConstants& wind);
+        /// Draws into the open depth-only pass @p draws over @p instances and @p setDraws over @p sets with the depth pipelines, seen through
+        /// the matrix of @p frame
+        void DrawDepth(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
+                       const ShadowPassWindConstants& frame, Span<const InstanceBatch> draws, Span<const InstanceSetDraw> setDraws);
         /// The depth-only pass that draws @p instances of the built batches and the shadow draws of @p sets as the light sees them: through
         /// @p lightViewProjection into the whole shadow map, or with _cascades through the matrix of each into its tile of @p resolution texels a side
         void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceSet> sets, const Vec3& cameraPosition,
@@ -290,13 +309,17 @@ namespace BECore {
         MaterialPipelines _materialPipelines;
         PostChain _post;
         UpscalePass _upscale;
-        bool _upscaleFailureReported = false;      ///< until the pass runs or the scale is whole again
-        bool _postFailureReported = false;         ///< until the chain runs again
-        bool _environmentFailureReported = false;  ///< until a scene has a usable environment or none
-        bool _skyFailureReported = false;          ///< until the sky pipeline is made
-        Vector<LitBinding> _litBindings;           ///< per InstanceBatches::LitDraws()
-        Vector<LitBinding> _setBindings;           ///< per instance set of the scene; meant for those with a lit draw
-        Vector<uint8_t> _visibility;               ///< per instance of the scene, for InstanceBatches::Build()
+        AmbientOcclusionPass _ambientOcclusion;
+        bool _ambientOcclusionFailureReported = false;  ///< until the occlusion is drawn or off again
+        bool _upscaleFailureReported = false;           ///< until the pass runs or the scale is whole again
+        bool _postFailureReported = false;              ///< until the chain runs again
+        bool _environmentFailureReported = false;       ///< until a scene has a usable environment or none
+        bool _skyFailureReported = false;               ///< until the sky pipeline is made
+        Vector<LitBinding> _litBindings;                ///< per InstanceBatches::LitDraws()
+        Vector<LitBinding> _setBindings;                ///< per instance set of the scene; meant for those with a lit draw
+        Vector<uint8_t> _visibility;                    ///< per instance of the scene, for InstanceBatches::Build()
+        Vector<InstanceBatch> _occluderDraws;           ///< the opaque part of InstanceBatches::LitDraws(), while ambient occlusion is on
+        Vector<InstanceSetDraw> _occluderSetDraws;      ///< the same of InstanceSetDraws::LitDraws()
         /// The world box of instance i in lane i % kLanes of block i / kLanes; a lane of an instance without one holds a NaN center, which every
         /// frustum keeps
         Vector<AabbBlock> _bounds;

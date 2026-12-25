@@ -71,6 +71,21 @@ namespace BECore {
         Array<float, 2> padding{};
     };
 
+    /// ConstantsSlot::Frame of the pipelines `AmbientOcclusion` and `AmbientOcclusionBlur`; each reads what it needs of it
+    struct AmbientOcclusionConstants {
+        SceneDepthConstants camera;  ///< of the depth the pre-pass wrote, its texel size included
+        float radius = 0.0f;         ///< world units
+        float strength = 0.0f;       ///< 0 to 1
+        float taps = 0.0f;           ///< a whole number: the samples around a point
+        float depthStep = 1.0f;      ///< a whole number: depth texels per texel of the occlusion target along an axis
+        Vec2 targetSize;             ///< of the occlusion target, in texels
+        Array<float, 2> padding{};
+    };
+    static_assert(sizeof(AmbientOcclusionConstants) == 64 && offsetof(AmbientOcclusionConstants, radius) == 32 && offsetof(AmbientOcclusionConstants, targetSize) == 48,
+                  "the layout of the ambient occlusion shaders' Frame block");
+    static_assert(sizeof(AmbientOcclusionConstants) % kConstantsAlignment == 0 && std::is_standard_layout_v<AmbientOcclusionConstants> && std::is_trivially_copyable_v<AmbientOcclusionConstants>,
+                  "the bytes are copied to the device");
+
     /// ConstantsSlot::Frame of the pipeline `BloomThreshold`: one row, as a Frame block is a multiple of 16 bytes
     struct BloomThresholdConstants {
         Vec2 texelSize;          ///< one texel of the source (the HDR target) in UV

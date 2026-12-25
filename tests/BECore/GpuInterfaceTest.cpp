@@ -2,6 +2,7 @@
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
@@ -1208,7 +1209,9 @@ namespace BECore::Tests {
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLut),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeVignette),
                                          LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette),
-                                         UpscalePass::MakePipelineDesc()};
+                                         UpscalePass::MakePipelineDesc(),
+                                         AmbientOcclusionPass::MakeOcclusionPipelineDesc(),
+                                         AmbientOcclusionPass::MakeBlurPipelineDesc()};
         for (const PipelineDesc& desc : descs) {
             const Optional<ShaderInterface> declared = FindShaderInterface(desc.shader);
             ASSERT_TRUE(declared.has_value()) << desc.shader.CStr();

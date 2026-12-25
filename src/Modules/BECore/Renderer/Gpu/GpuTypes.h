@@ -66,6 +66,9 @@ namespace BECore {
         static constexpr auto sceneNormalView = "SceneNormalView"_intern;
         // The last pass of a scaled 3D picture (UpscalePass): config/shaders/Upscale.slang
         static constexpr auto upscale = "Upscale"_intern;
+        // The passes over the pre-pass depth (AmbientOcclusionPass): config/shaders/AmbientOcclusion.slang and AmbientOcclusionBlur.slang
+        static constexpr auto ambientOcclusion = "AmbientOcclusion"_intern;
+        static constexpr auto ambientOcclusionBlur = "AmbientOcclusionBlur"_intern;
     };
 
     /// The type of one vertex attribute

@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Aabb.h>
 #include <BECore/Math/Mat4.h>
+#include <BECore/Renderer/Render3D/AmbientOcclusion.h>
 #include <BECore/Renderer/Render3D/Billboard.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
@@ -92,6 +93,8 @@ namespace BECore {
         Vector<MeshInstance> instances;
         Vector<InstanceSet> instanceSets;
         Vector<BillboardGroup> billboardGroups;
+        /// Darkens the ambient light where geometry is close around a point, on the instanced lit shaders; the default is off and costs nothing
+        AmbientOcclusionSettings ambientOcclusion;
         /// What follows the 3D pass; the default draws the pass straight into the output
         PostSettings post;
         /// The share of the output's width and height that the 3D picture is drawn at before it is stretched over the output: above 0 and below
