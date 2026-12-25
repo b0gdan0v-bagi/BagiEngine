@@ -21,8 +21,7 @@ namespace BECore {
 
         /// The library's refusal under the same name
         std::unexpected<ScriptError> Refuse(PropertyError error) {
-            const ScriptStatus code = EnumUtils<ScriptStatus>::FromString(EnumUtils<PropertyErrorCode>::ToString(error.code));
-            return Refuse(code, std::move(error.message));
+            return Refuse(ScriptStatusOf(error.code), std::move(error.message));
         }
 
         /// The refusal of a write, under `limit_exceeded` when it is the budget of new texts that refused it
@@ -390,8 +389,7 @@ namespace BECore {
         ScriptArgumentReader reader(desc, arguments, &_internBudget);
         ScriptResultWriter writer(*desc.result, _scratch);
         if (const auto ran = CallMethod(target->object, method, reader, writer, _registry); !ran) {
-            const ScriptStatus code =
-                std::exchange(_internBudget.refused, false) ? ScriptStatus::limit_exceeded : EnumUtils<ScriptStatus>::FromString(EnumUtils<CallStatus>::ToString(ran.error().status));
+            const ScriptStatus code = std::exchange(_internBudget.refused, false) ? ScriptStatus::limit_exceeded : ScriptStatusOf(ran.error().status);
             return Refuse(code, ran.error().message);
         }
         return writer.Value();
@@ -513,7 +511,7 @@ namespace BECore {
                 }
             });
             if (refusal) {
-                return RefusePath(EnumUtils<ScriptStatus>::FromString(EnumUtils<PropertyErrorCode>::ToString(refusal->code)), property.path, refusal->reason);
+                return RefusePath(ScriptStatusOf(refusal->code), property.path, refusal->reason);
             }
             NotifyWritten(target, property.path);
             return {};
@@ -788,7 +786,7 @@ namespace BECore {
         TypedRef object = target->object;
         object.isConst = object.isConst || target->readOnly;
         if (auto subscribed = subscriptions.Subscribe(object, event, std::move(handler), _registry); !subscribed) {
-            return Refuse(EnumUtils<ScriptStatus>::FromString(EnumUtils<EventByNameStatus>::ToString(subscribed.error().status)), std::move(subscribed.error().message));
+            return Refuse(ScriptStatusOf(subscribed.error().status), std::move(subscribed.error().message));
         }
         return {};
     }

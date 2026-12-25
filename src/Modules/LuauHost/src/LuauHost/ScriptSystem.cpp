@@ -304,7 +304,7 @@ namespace BECore {
             return host.Subscribe(*object, event, _events, std::move(deliver));
         }
         if (auto subscribed = _events.Subscribe(event, std::move(deliver), host.Registry()); !subscribed) {
-            return std::unexpected(ScriptError{EnumUtils<ScriptStatus>::FromString(EnumUtils<EventByNameStatus>::ToString(subscribed.error().status)), std::move(subscribed.error().message)});
+            return std::unexpected(ScriptError{ScriptStatusOf(subscribed.error().status), std::move(subscribed.error().message)});
         }
         return {};
     }

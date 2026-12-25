@@ -312,6 +312,21 @@ namespace BECore {
                               Format("'{}' is a {}, which has no members to write", FormatPropertyPath(segments, count - 1), lua_typename(state, lua_type(state, parent))));
             }
 
+            // Every table of the way is asked before one is copied: a clone of a frozen table of the class is writable
+            lua_pushvalue(state, self);
+            for (size_t depth = 0;; ++depth) {
+                if (lua_getreadonly(state, -1) != 0) {
+                    return Refuse(PropertyErrorCode::read_only, depth == 0 ? String("'self' is frozen") : Format("'{}' is frozen", FormatPropertyPath(segments, depth)));
+                }
+                if (depth + 1 == count) {
+                    break;
+                }
+                PushKey(state, path.segments[depth]);
+                ReadRaw(state, lua_gettop(state) - 1);
+                lua_remove(state, -2);
+            }
+            lua_pop(state, 1);
+
             // Down again from self, copying the tables that are the class's: every instance reads those. A copy is shallow, so what is below
             // one is found by being the very table the class holds at the same place
             lua_pushvalue(state, self);
@@ -320,9 +335,6 @@ namespace BECore {
                 lua_pushnil(state);
             }
             int defaults = lua_gettop(state);
-            const auto frozen = [&](size_t depth) -> std::unexpected<ControlError> {
-                return Refuse(PropertyErrorCode::read_only, depth == 0 ? String("'self' is frozen") : Format("'{}' is frozen", FormatPropertyPath(segments, depth)));
-            };
             for (size_t i = 0; i + 1 < count; ++i) {
                 if (lua_istable(state, defaults)) {
                     PushKey(state, path.segments[i]);
@@ -336,17 +348,11 @@ namespace BECore {
                 if (!own || lua_rawequal(state, -1, defaults) != 0) {
                     lua_clonetable(state, -1);
                     lua_remove(state, -2);
-                    if (lua_getreadonly(state, current) != 0) {
-                        return frozen(i);
-                    }
                     PushKey(state, path.segments[i]);
                     lua_pushvalue(state, -2);
                     lua_rawset(state, current);
                 }
                 current = lua_gettop(state);
-            }
-            if (lua_getreadonly(state, current) != 0) {
-                return frozen(count - 1);
             }
             PushKey(state, path.segments[count - 1]);
             lua_pushvalue(state, held);

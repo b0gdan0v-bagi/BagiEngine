@@ -32,6 +32,11 @@ namespace BECore {
 
         [[nodiscard]] bool Has(PoolString name) const;
 
+        /// How many names are set
+        [[nodiscard]] size_t GetCount() const {
+            return _values.size();
+        }
+
         /// Every name that is set, in the order of the texts: a walk that is the same in every run
         [[nodiscard]] Vector<PoolString> GetSortedNames() const;
 

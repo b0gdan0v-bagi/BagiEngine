@@ -180,7 +180,7 @@ namespace BECore {
         bool VisitDeclared(IPropertyVisitor& v, const ScriptFieldDecl& field);
         bool VisitNodeList(IPropertyVisitor& v, const ScriptFieldDecl& field, Optional<size_t> at, bool readOnly);
         bool VisitUnused(IPropertyVisitor& v);
-        /// The entry at @p at, the one that fits the field; with none, a new one for it
+        /// The entry at @p at, the one that fits the field; with none, a new one for it, ahead of the entries of the field that do not fit
         ScriptFieldEntry& Claim(const ScriptFieldDecl& field, Optional<size_t> at);
         /// Puts @p value into the entry Claim() gives
         void Store(const ScriptFieldDecl& field, Optional<size_t> at, const ScriptFieldValue& value);
