@@ -579,6 +579,7 @@ namespace BECore::Tests {
         ASSERT_EQ(log.Total(), 1u);
         EXPECT_EQ(log.LastAction(), "DdTestLevel"_intern);
         EXPECT_EQ(log.LastValue(), "medium"_intern);
+        EXPECT_EQ(log.LastNode(), _canvas->GetNode().GetNodeId());
         EXPECT_FALSE(Get<UIDropdown>("Level").IsPopupOpen());
         Draw();
         EXPECT_TRUE(Element("Medium").rect.IsEmpty());
