@@ -26,7 +26,7 @@ WIDE_DOCK = 400.0
 PANEL_TITLES = {"Viewport": "Viewport", "Scene Editor": "Scene Editor", "Console": "Console (1 errors)###Console", "App Panel": "App###AppPanel", "Profiler": "Profiler", "Field Help": "Field Help###FieldHelp", "File Changes": "File changes###FileChanges", "Files": "Files###AssetBrowser"}
 # a menu item's label ends with the id of its element, as the engine draws it
 MENUS = {
-    "View": ["Command Palette...", "Preferences...", "Layouts", "Reset to Defaults", "Layout"],
+    "View": ["Find...", "Preferences...", "Layouts", "Reset to Defaults", "Layout"],
     "Scene": ["Save Scene", "Viewport", "Scene Editor"],
     "Assets": ["Files"],
     "App": ["Play / Stop", "App Panel", "Attach to a Running App"],

@@ -3,7 +3,7 @@ panel has a child window of the same name as the palette's list."""
 
 import bagi_qa_editor as editor
 
-MENU_NAMES = {"Scene": ["Viewport"], "Assets": [], "App": ["App Panel"], "Agents": [], "Build": [], "Tools": [], "View": ["Command Palette...", "Layouts"]}
+MENU_NAMES = {"Scene": ["Viewport"], "Assets": [], "App": ["App Panel"], "Agents": [], "Build": [], "Tools": [], "View": ["Find...", "Layouts"]}
 MENU_SPACING = 100.0  # the x of the menu with the index n is n * MENU_SPACING, among the titles and in its own popup
 TITLE_Y = 20.0  # below the menu button, whose y is 0
 APP_TITLED_WINDOW = "App###AppPanel/fake/board"  # the App panel's window is titled like its menu

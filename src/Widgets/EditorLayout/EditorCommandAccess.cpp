@@ -94,6 +94,7 @@ namespace BECore {
             {"sceneDialogs.addComponent", Text("the class name of the component")},
             {"spriteLibrary.select", Text("the name of a sprite of the library")},
             {"sceneEditor.addNodeFile", Text("the ref of a node file (`doc_list` kind nodeFile)")},
+            {"sceneEditor.selectNode", Text("the path of a node of the active scene, as `scene_tree` lists it")},
             {"sceneEditor.newNodeFile", OptionalText("the ref of the new file, `nodes/Hud`; without one the dialog opens for the selected node")},
             {"scene.open", Text("the name of a loaded scene (`doc_list` kind scene)")},
             {"scene.new", OptionalText("the name of the new scene; without one the scene list's name field")},

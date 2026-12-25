@@ -13,9 +13,9 @@ build/macos-debug/bin/BagiDemo --catalog --editor --content-overlay=$HOME/bagi-s
 
 The editor is the same engine with panels drawn over the scene. It starts with the **Viewport** in the middle and the column of your agent's chats on the right. Every other panel is a tab away.
 
-One row of buttons runs along the top. The **menu button** at the left (three lines) holds every menu, from `File` to `View`; the menus named on this page are there. Beside it stands the **scene button**, which says the name of the open scene (with `*` while it has unsaved changes), then **Undo** and the Save button, then **Search commands**, which opens the command palette, and on the right the play buttons, **+** for a new chat and **Agent**.
+One row of buttons runs along the top. The **menu button** at the left (three lines) holds every menu, from `File` to `View`; the menus named on this page are there. Beside it stands the **scene button**, which says the name of the open scene (with `*` while it has unsaved changes), then **Undo** and the Save button, then the search field, **Find a file, node or scene** (section 4), and on the right the play buttons, **+** for a new chat and **Agent**.
 
-The list under the scene button has the scenes of the app, with the open one and the one the app starts with marked, a button per row to open one and a button to delete one, and a name field with **Create** for a new scene ([The editor app](editor-app.md), section 4). Only the open scene holds unsaved changes, so before another one is opened the editor asks: **Save**, **Discard** or **Cancel**. Stop the app first: a play keeps what the app did out of the scenes. `Scene > Scenes`, and the same row of the command palette, open the list too.
+The list under the scene button has the scenes of the app, with the open one and the one the app starts with marked, a button per row to open one and a button to delete one, and a name field with **Create** for a new scene ([The editor app](editor-app.md), section 4). Only the open scene holds unsaved changes, so before another one is opened the editor asks: **Save**, **Discard** or **Cancel**. Stop the app first: a play keeps what the app did out of the scenes. `Scene > Scenes`, and the same row in the search, open the list too.
 
 The tabs stand at the left edge. **Scene**, **Files**, **App**, **Generate**, **Console**, **Profiler** and **Todo** are pinned there from the start, and any other panel that is open has a tab while it is open. Press a tab to open its panel and press it again to close it. When the panel is behind another one, the press brings it to the front instead.
 
@@ -27,11 +27,11 @@ A panel opens at its own place. The column on the left holds one panel at a time
 
 The chats have the column on the right to themselves. **Agent** in the toolbar (also `Agents > Agent Column`) hides and shows it, and a hidden chat goes on running. **+** starts a [chat](#chats). A browser has no chats, no Todo panel and no Generate panel.
 
-Some tasks need several panels at once. The command palette (`Ctrl+P`) has a row for each set: `Workspace: Scene`, `UI`, `Animation`, `Profiling`, `Agents` and `Chat`. A set opens its panels at their places and closes the other docked ones; `Profiling`, for example, opens the Scene Editor, the Console and the Profiler.
+Some tasks need several panels at once. The search (`Ctrl+K`) has a row for each set: `Workspace: Scene`, `UI`, `Animation`, `Profiling`, `Agents` and `Chat`. A set opens its panels at their places and closes the other docked ones; `Profiling`, for example, opens the Scene Editor, the Console and the Profiler.
 
 If you used an older version of the editor, which had workspace buttons at the top: your arrangement of them is not carried over (a note says so once, and the file `workspaces.json` stays in your folder), and a layout saved by that version is refused with a note instead of being loaded.
 
-An app can add sets of its own, in a file `EditorWorkspaces.xml` of its `config` folder. Each name gets a button on the toolbar and a row `Workspace: <name>` in the command palette. This one puts a panel of the app, here `Experiment`, to the left of the Viewport:
+An app can add sets of its own, in a file `EditorWorkspaces.xml` of its `config` folder. Each name gets a button on the toolbar and a row `Workspace: <name>` in the search. This one puts a panel of the app, here `Experiment`, to the left of the Viewport:
 
 <!-- illustration: the engine ships no EditorWorkspaces.xml -->
 ```xml
@@ -64,7 +64,7 @@ With no search and the **All** chip, two short lists stand above the tree when t
 
 Click a file to choose it. Its name, its folder and what it holds appear under the tree. Drag the line above them to share the height, and close them with the cross. **Open in window**, or a double click on the file, opens a window about that file. The window, and **Used by** under the tree, list the saved content files that name it, with the line, and **Check again** looks again after you saved something. Dock several windows side by side to compare files. A double click on the scene file shows the Scene Editor instead.
 
-**A config** shows its fields under the tree, and you edit it right there. The **Configs** chip lists every config the engine has loaded, as typed fields, or as its XML tree when the engine has no type for it. **Save** writes what you changed into the config's file and **Reload** reads the file again. Some files show something else first, such as the scene file, a node file or the sprite library's file: their fields are in a section **As config** at the bottom, closed until you open it. In the command palette, `Files: Show Configs` opens Files with the chip set.
+**A config** shows its fields under the tree, and you edit it right there. The **Configs** chip lists every config the engine has loaded, as typed fields, or as its XML tree when the engine has no type for it. **Save** writes what you changed into the config's file and **Reload** reads the file again. Some files show something else first, such as the scene file, a node file or the sprite library's file: their fields are in a section **As config** at the bottom, closed until you open it. In the search, `Files: Show Configs` opens Files with the chip set.
 
 **A picture** shows itself, then **On this scene**: the nodes of the open scene that draw it. A click on one selects the node and leaves Files as it is. Under that are the sprites cut from the picture. Pick one, or **Add** one, and set its name, its texture and its rectangle: drag on the picture or type the numbers. **Slice sheet** cuts a whole sheet at once, and **Atlas** packs a group of sprites into one picture. **Save** above the list writes the sprite library. The library's own file, `TextureLibrary.xml`, shows every sprite of the app; `Files: Show Sprites` in the palette opens it.
 
@@ -212,7 +212,11 @@ The effect itself is saved with the scene, as before (`Ctrl+S`): a preset is onl
 
 ## 4. Commands and hotkeys
 
-Everything the editor can do is a **command**: a menu item, a button, a key and an entry of the palette all send the same one. Press `Ctrl+P` (`Cmd+P` on a Mac) for the **command palette**: type a few letters of what you want, Enter runs it, and the chord of each command is written beside it. `Ctrl+,` opens Preferences, whose second tab lists every hotkey and lets you rebind it.
+Everything the editor can do is a **command**: a menu item, a button, a key and a row of the search all send the same one. `Ctrl+,` opens Preferences, whose second tab lists every hotkey and lets you rebind it.
+
+**The search.** Press `Ctrl+K` or `Ctrl+P` (`Cmd` on a Mac), or click the field at the top. One list finds the panels, the scenes, the files, the nodes of the open scene and the commands, and each row says which it is. Type a few letters of what you want, pick with the arrows and press Enter, or click: a panel opens, a scene is opened, a file is shown in **Files**, a node is selected in the **Scene** panel and a command runs, with its chord written beside it. With nothing typed the list has what you chose before, the files you opened last, the scenes and the commands. A long list of files or nodes is cut, and a line says how many more there are: type more. A command that cannot run now is not listed, and one that ends your session, such as Quit, is never what a plain Enter runs: press the down arrow first.
+
+If you bind `Ctrl+K` to a command of your own, it runs that one and `Ctrl+P` stays the search.
 
 Moving and pinning a panel are commands too, and each takes the id of a panel: `view.movePanelLeft`, `view.movePanelBottom`, `view.movePanelWindow`, `view.pinPanel` and `view.unpinPanel`. So an agent does with them what you do with the buttons, and reads where each panel stands in `places` of `editor_panels`.
 
@@ -224,7 +228,7 @@ The chords worth knowing:
 | `Ctrl+S` | save the scene |
 | `Ctrl+Shift+S` | save the config chosen in Files, or the one of the config window you work in |
 | `Ctrl+Z`, `Ctrl+Shift+Z` | undo and redo a change of the scene, of a config or of a dragged sprite rectangle (section 5); in a text field they take back your typing. They cannot be rebound |
-| `Ctrl+P` | the command palette |
+| `Ctrl+K`, `Ctrl+P` | the search: panels, scenes, files, nodes and commands |
 | `Ctrl+Shift+L`, `Ctrl+Shift+G`, `Ctrl+Shift+P` | the Console, the App panel, the Profiler |
 | `F6`, `F7` | while the app plays: pause or resume it, step one paused frame |
 | `F8` | where a click on the viewport goes: `Edit` keeps it for the editor, `Play` sends it to the app |
@@ -252,7 +256,7 @@ The collider handles (`C`, or the fourth button of the viewport's second row) sh
 - **A config change**, made in Files or in a config's window, is kept in the editor until its Save. Save writes only what you changed into the loaded document, so the comments and the values you did not touch stay as they were. If the file changes on disk under it, the editor drops your unsaved edits and says `changed on disk`; [Config and reflection](config-and-reflection.md) tells how the engine reloads a config.
 - **A file changed by another program** (your text editor, git) is noticed by the engine on a desktop, which watches the content folders. The File changes window (`Assets` menu) has a Rescan button: it lists the files that differ from what the engine knows, and Apply all takes them.
 - **The sprite library** has a Save of its own, above the list of sprites.
-- **Save them all** with the button after Undo in the toolbar, or with `File > Save All` (in the command palette too). The button says `Saved` while nothing waits, `Save` for one file and `Save 3` for three, and its tooltip names the files. `Ctrl+S` still saves the scene alone. While the app plays the scene and its node files are left out, and the tooltip says to stop first. A file that two editors hold unsaved changes of is saved by neither. A note names what stayed unsaved.
+- **Save them all** with the button after Undo in the toolbar, or with `File > Save All` (in the search too). The button says `Saved` while nothing waits, `Save` for one file and `Save 3` for three, and its tooltip names the files. `Ctrl+S` still saves the scene alone. While the app plays the scene and its node files are left out, and the tooltip says to stop first. A file that two editors hold unsaved changes of is saved by neither. A note names what stayed unsaved.
 - The Saves (the scene, the open config, a node file, the library) each have a flag of their own, and `editor_state` lists them.
 
 ## 6. In a browser
@@ -261,7 +265,7 @@ The same editor runs in a web page when the app is built for it with the editor 
 
 What is different. The writer built the page (`web-editor`) and drove it in a headless Chromium on a Mac, so what a line calls seen was seen; the rest is read from the code and its notes (`src/Widgets/EditorLayout/CLAUDE.md`, "The editor in a browser") and **not observed**.
 
-- **There are no chats and no MCP panel in a page.** The page cannot start a program or serve a socket, so it offers no button for that and has no chat column, and the palette does not list `Workspace: Chat` and `Workspace: Agents`.
+- **There are no chats and no MCP panel in a page.** The page cannot start a program or serve a socket, so it offers no button for that and has no chat column, and the search does not list `Workspace: Chat` and `Workspace: Agents`.
 - **A notice opens with the page**: a window titled `Your edits are kept in this browser` says that what you change is kept in this browser for this page, that a reload brings it back, that File > Export Changes downloads what you saved as a zip for `tools/webedit/apply_edits.py`, that File > Discard My Edits drops it and brings back the content the page came with, that deleting or renaming an asset is not possible yet, and that the editor's preferences, hotkeys and layouts are kept too and Discard My Edits leaves them. When the browser refuses to store the edits, it says `Nothing is kept` instead, and that those settings start over too. Seen: the window with this text, closed with its `OK` button. Not observed: the `Nothing is kept` text.
 - **Where an edit lives.** Every save of an editor lands in a folder of the page's file system above the content the page came with, and the page keeps that folder in this browser (IndexedDB), one per app and per page address. Seen: a file written below that folder was still there after a reload, and gone after the page's discard call (what File > Discard My Edits runs) reloaded the page; the menu item and its confirmation window reloaded the page too. Not observed: a save made with the panels; the desktop tests cover that the writers use the folder.
 - **The editor's own settings.** Preferences, hotkeys, the places of the panels, named layouts and the layout of the windows (`imgui.ini`) are kept the same way, one set per app and page address, and are there after a reload. They are no edit of the content: Export Changes leaves them out and Discard My Edits keeps them. Seen: a preference (the grid over the viewport) and a panel border moved with the mouse were there after a reload, and again after File > Discard My Edits. Not observed: hotkeys, the places of the panels and named layouts.

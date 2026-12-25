@@ -164,6 +164,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSceneEditorNewNodeFile, "sceneEditor.newNodeFile", CATEGORY = Scene);
         /// Places a node file as a node at the top of the active scene (`SceneEditorWidget`, not rebindable, no chord): the argument is the ref of the file (`nodes/Hud`)
         BE_EDITOR_COMMAND(kSceneEditorAddNodeFile, "sceneEditor.addNodeFile", CATEGORY = Scene);
+        /// Selects and reveals the node the argument names by its path (`SceneNodePath.h`): the door of an agent to a node, as a row of the search is a person's
+        BE_EDITOR_COMMAND(kSceneEditorSelectNode, "sceneEditor.selectNode", CATEGORY = Scene);
         /// The `commitCommand` of the inspector's name field: `SceneEditorPanelModel` renames the node with what was typed
         BE_EDITOR_COMMAND(kSceneEditorRenameNode, "sceneEditor.renameNode", CATEGORY = Scene);
         /// Steps through the primary selections of the Scene Editor: `SceneEditorWidget` selects and reveals the node (SelectionHistory)

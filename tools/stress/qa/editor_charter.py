@@ -10,7 +10,7 @@ session's and `tools/qa/bagi_qa_scene_file.py`'s):
   layer and the name through the inspector, see the unsaved-changes marker, Save, see it go, and compare the saved `SceneConfig.xml` with the one before
   (the edits are there, nothing else of the scene changed: the findings `editor.*`). Then **reload**: the game is started again on the same overlay,
   so it reads the saved copy, and the hierarchy must show the renamed node. Sessions `<out>/edit` and `<out>/reload`.
-- **panels**: open every panel this module knows from the menu of its category, a rebindable chord closes and opens the App panel, the command palette opens, filters and closes, the
+- **panels**: open every panel this module knows from the menu of its category, a rebindable chord closes and opens the App panel, the search opens, filters and closes, the
   `ui` scene is shown in the editor by a `play`, a `reset` and a `stop`, each pinned panel of the rail is opened and closed by its tab (a panel a press does
   not show is the finding `editor.rail_panel_missing`, one the next press leaves `editor.rail_panel_left`), then "Reset to Defaults", which gives the start
   layout back (a panel it leaves open is the finding `editor.reset_panel_left`). Last, a panel is opened from "All" (`editor.all_panel_missing`) and

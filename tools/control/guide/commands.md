@@ -3,11 +3,11 @@
 ## The editor's commands
 <!-- keywords: editor_commands, editor_command, command row, menu, palette, hotkey, run a command -->
 
-Menus, toolbar, palette and hotkeys run one table of rows. `editor_commands()` lists its groups; `editor_commands(group="view")` or `editor_commands(query="pool strings")` lists rows (id, label), at most 50; `editor_commands(id="view.poolStrings")` reads one: its argument, chord, `enabled` and its panel. `file.quit`, `file.restart`, `mode.toggle` and opening a project end the editor (`format`, "Quit and restart").
+Menus, toolbar, search and hotkeys run one table of rows. `editor_commands()` lists its groups; `editor_commands(group="view")` or `(query="pool strings")` lists rows (id, label), at most 50; `editor_commands(id="view.poolStrings")` reads one: its argument, chord, `enabled` and panel. `file.quit`, `file.restart`, `mode.toggle` and opening a project end the editor (`format`, "Quit and restart").
 
-`editor_command(id, argument)` runs a row as a click does and answers after the frame. `ran` means it was sent, not that anything changed: read the effect with `editor_state`, `scene_tree` or `status`. The argument is a string, or a number for a number row.
+`editor_command(id, argument)` runs a row as a click does and answers after the frame. `ran` means sent, not that anything changed: read `editor_state`, `scene_tree` or `status`. The argument is a string, or a number for a number row. `sceneEditor.selectNode` selects a node by path.
 
-`editor_commands(id=...)` also lists the `inputs` of the row's panel: set them first, with `editor_panel_set` (topic `panels`). A button works only while its panel is open, else `panel_closed`: run the `view.*` row the message names first. `enabled` does not know a button its panel disabled.
+`editor_commands(id=...)` also lists the `inputs` of the row's panel: set them first with `editor_panel_set` (topic `panels`). A button works only while its panel is open, else `panel_closed`: run the `view.*` row the message names first. `enabled` does not know a button its panel disabled.
 
 ## Long rows
 <!-- keywords: long row, export, started, job, job_status, job_cancel, artgen, progress -->

@@ -120,6 +120,7 @@ namespace BECore {
                 {kSceneEditorAddComponent, "Add Component", std::nullopt, false},
                 {kSceneEditorNewNodeFile, "New Node File", std::nullopt, false},
                 {kSceneEditorAddNodeFile, "Add Node File", std::nullopt, false},
+                {kSceneEditorSelectNode, "Select Node", std::nullopt, false},
                 {kSceneEditorRenameNode, "Apply Node Name", std::nullopt, false},
                 {kSceneEditorSelectionBack, "Selection Back", kAltLeft, true},
                 {kSceneEditorSelectionForward, "Selection Forward", kAltRight, true},
