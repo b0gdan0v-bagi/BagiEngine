@@ -1,0 +1,15 @@
+#pragma once
+
+namespace BECore::Tests {
+
+    /**
+     * @brief Makes a crash of this process print its address, its module and the stack of the thread that crashed to stderr
+     *
+     * ctest says no more than "SegFault" of a crash. gtest answers for one in the body of a case by itself, without a stack
+     * (`--gtest_catch_exceptions=0` leaves it to this report); one on another thread, of a driver or a layer for example, reaches only this.
+     *
+     * @note Windows only; elsewhere the call does nothing: the system writes a crash report
+     */
+    void InstallCrashReport();
+
+}  // namespace BECore::Tests
