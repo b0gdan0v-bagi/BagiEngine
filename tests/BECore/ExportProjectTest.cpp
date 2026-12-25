@@ -110,10 +110,13 @@ namespace BECore::Tests {
             RemoveFileIfPresent(_project / name);
         }
 
+// A link needs a right that a Windows account may not have
+#ifndef _WIN32
         const Path shared = Path(_folder.PathOf("shared"));
         WriteFile(shared / "linked.slang", "x");
         CreateSymlink(_project / "config" / "shared", shared);
         ExpectRefused("linked.slang");
+#endif
     }
 
     TEST_F(ExportProjectTest, APermissionsFileThatWouldDropOrBreakAUsageTextIsRefused) {

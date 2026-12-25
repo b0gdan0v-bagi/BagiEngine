@@ -8,11 +8,21 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 | `ExportLog.{h,cpp}` | the output as classified lines, read from the log file; no ImGui |
 | `ExportScenes.{h,cpp}` | the scene names of the app's content; no ImGui |
 | `ExportProject.{h,cpp}` | what makes a project folder into an app: the name, the bundle id, the refusals, the files a package takes (`tools/export/CLAUDE.md`, "A project's app"); no ImGui |
+| `ExportApp.{h,cpp}` | the export a macOS package of the editor makes by itself ("The export without the script"); no ImGui |
 | `ExportJobKind.{h,cpp}` | the job kind `export`: an agent's view of the run (below) |
 | `ExportPanelModel.{h,cpp}` | the model of the Export window and its reflected view; no ImGui |
 | `ExportSlots.{h,cpp}` | the slot `exportOutput`, the output list: the one part that draws with ImGui |
 
 The script is found among the content roots and run by the Python of `BECore/Utils/EngineTools.h`, which the Generate panel's bridge shares. What it gets as `--exe` is `argv[0]` (`CommandLine::GetProgramPath`) made absolute: an editor started by a bare name from `PATH`, or a packaged one, cannot export.
+
+## The export without the script
+
+`ExportApp` makes a project folder into its macOS app out of the editor's own package, for a machine with no compiler and no Python. `PlanExportApp` (main thread) finds everything that can be refused and writes nothing; `RunExportApp` only copies files and runs `chmod`, `codesign` and `ditto`, so a worker thread may run it.
+
+- **From the package** (its folder is `Contents/Resources`): every file of `Contents/MacOS`, the program renamed; `content/engine` whole, with the cooked shaders (nothing here compiles one, hence the refusal of a project's own shaders); the renderers of `content/platform`'s `ApplicationConfig.xml`; the notices and the icon. The editor's own `content/app` and the rest of its platform folder stay out.
+- **Shared with the script, and changed together with it:** the naming and refusals (`ExportProject`, `data_project.py`); the bundle's layout, `Info.plist` and the config rewrite (`package_app.py`); the rules of the output folder and its `.partial` / `.previous` (`package_desktop.py`); the lines and exit codes ("Output").
+- **Where it differs:** no cook and no migration (the project is open in the editor, which did both), the bundle is signed ad hoc and a signing that fails is only a warning, `CFBundleVersion` is 1, and of `permissions.json` only `apple.usage` is taken.
+- Files are copied by the engine, not by a tool, so the app does not inherit the editor's quarantine attribute.
 
 ## Process
 
@@ -56,4 +66,4 @@ The script is found among the content roots and run by the Python of `BECore/Uti
 
 ## Tests
 
-`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportPanelModelTest` (the states, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the export.
+`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportAppTest` (the export without the script over a fake package and fake tools), `ExportPanelModelTest` (the states, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the script's export or runs a real tool.

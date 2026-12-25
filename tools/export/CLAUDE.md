@@ -102,6 +102,7 @@ ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
 - `content/app` is the copy with `project.xml` at its root, from which `BagiPlayer` takes its name and start scene (`src/Modules/BECore/FileSystem/CLAUDE.md`, "Content roots and layers"). The player's own content does not ship: it is one `SceneConfig.xml`, which the project's replaces.
 - What the manifest, the scenes or the output folder can refuse is refused before the configure; so are the web, Windows and a missing `--app --play`.
 - The version is the engine's; `CFBundleVersion` counts the commits of the project folder's repository.
+- A downloaded macOS editor makes the same app with no script, in C++ (`src/Widgets/Export/CLAUDE.md`, "The export without the script"): a change of this form is made there too.
 
 ## The Windows package
 
