@@ -13,7 +13,8 @@ namespace BECore {
      * frame in progress is required. The bar is a child of the window that is current, not a window of its own, so it is neither draggable nor part of the saved
      * layout. A game whose `WidgetsConfig.xml` does not list the toolbar asset gets the menu button alone.
      *
-     * The other part that is not the asset's is the slot of the app's workspaces, because their number is data.
+     * The other parts that are not the asset's are two slots: the app's workspaces, because their number is data, and the scene switcher, which is a bar of its own
+     * (`ScenesPanel`, with its model and its questions) and stands in the phone's bar too.
      */
     class MainToolbar {
     public:
@@ -23,11 +24,17 @@ namespace BECore {
         /// The `PanelSlot` of the asset that DrawAppWorkspaces fills; `EditorLayoutWidget` registers it
         static constexpr StringView kAppWorkspacesSlot = "appWorkspaces";
 
+        /// The `PanelSlot` of the two top bars that DrawSceneSwitcher fills; `EditorLayoutWidget` registers it
+        static constexpr StringView kSceneSwitcherSlot = "sceneSwitcher";
+
         /// Draws the child across the width that is free, the menu button and the asset's buttons in it
         static void Draw();
 
         /// A button in a row per workspace the app declares (`IEditorLayoutHost::GetAppWorkspaces`), the active one filled; a click emits its command
         static void DrawAppWorkspaces();
+
+        /// The bar `ScenesPanel`; nothing when no widget hosts it
+        static void DrawSceneSwitcher();
 
     private:
         /// The menu button, the popup of the menus it opens and the mark of an offered release

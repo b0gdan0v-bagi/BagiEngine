@@ -7,6 +7,7 @@
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/ReleaseServicesProbe.h>
+#include <BECore/Scene/SceneManager.h>
 #include <BECore/UndoTargetProbe.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <Common/AllocCheck.h>
@@ -40,6 +41,7 @@ namespace BECore::Tests {
         constexpr int kHoldFrames = 60;
         constexpr StringView kAsset = "MainToolbarPanel";
         constexpr StringView kMenuAsset = "MainMenuPanel";
+        constexpr StringView kScenesAsset = "ScenesPanel";
         /// The label of the Speed dropdown button: a text button with an element id keeps the `##` suffix
         // Play and Stop carry no element id in their label: an icon and the word
         constexpr StringView kPlayWord = " Play";
@@ -110,12 +112,14 @@ namespace BECore::Tests {
             MakeEmptyDirectory(_settingsDir);
             WriteFile(_dir / "MainToolbarPanel.xml", ReadFile(ShippedFile()));
             ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _dir));
-            // Hosted only by the tests that open the menus
+            // Hosted only by the tests that open the menus or the scene list
             WriteFile(_dir / "MainMenuPanel.xml", ReadFile(ShippedFile(kMenuAsset)));
+            WriteFile(_dir / "ScenesPanel.xml", ReadFile(ShippedFile(kScenesAsset)));
             _manager.Initialize();
             _host.emplace(_settingsDir);
             _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
             _slot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
+            _scenesSlot = PanelSlots::GetInstance().Register(MainToolbar::kSceneSwitcherSlot, [] { MainToolbar::DrawSceneSwitcher(); });
 
             ImGui::CreateContext();
             ImGuiIO& io = ImGui::GetIO();
@@ -131,11 +135,14 @@ namespace BECore::Tests {
         void TearDown() override {
             _widget.Reset();
             _menu.Reset();
+            _scenes.Reset();
             AppDocuments::DestroyInstance();
             ReleaseCheck::DestroyInstance();
             _index.Disarm();
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
+            _scenesSlot.Reset();
+            EngineEnvironment::UseSceneManager({});
             _slot.Reset();
             _hostHandle.Reset();
             _host.reset();
@@ -174,6 +181,9 @@ namespace BECore::Tests {
             if (_menu) {
                 _menu->Update();
             }
+            if (_scenes) {
+                _scenes->Update();
+            }
             ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
             ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
             constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground;
@@ -195,6 +205,22 @@ namespace BECore::Tests {
             for (int i = 0; i < kSettleFrames; ++i) {
                 Frame();
             }
+        }
+
+        /// The visible menu item of the text @p text
+        const ImGuiItemRecord* FindRow(StringView text) {
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && item.MatchesLabel(text)) {
+                    return &item;
+                }
+            }
+            return nullptr;
+        }
+
+        /// Hosts the scene switcher over a scene manager with no scene, which its model reads in every frame
+        void StartScenes() {
+            EngineEnvironment::UseSceneManager(New<SceneManager>());
+            ASSERT_NO_FATAL_FAILURE(Host(_scenes, kScenesAsset));
         }
 
         /// The visible button whose label has the element id @p id
@@ -327,6 +353,8 @@ namespace BECore::Tests {
         Optional<ProbeEditorLayoutHost> _host;
         EditorLayoutHostHandle _hostHandle;
         PanelSlotHandle _slot;
+        PanelSlotHandle _scenesSlot;
+        IntrusivePtr<AssetPanelWidget> _scenes;
         ImGuiFontBuffers _buffers;
         ImGuiFonts _fonts;
         ImGuiItemIndex _index;
@@ -447,8 +475,10 @@ namespace BECore::Tests {
 
     TEST_F(MainToolbarAssetTest, TheRowRunsFromTheMenuButtonToTheAgentButtonWithTheSearchBetweenEqualGaps) {
         _host->hasChatColumn = true;
+        ASSERT_NO_FATAL_FAILURE(StartScenes());
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         const ImGuiItemRecord& menu = Require(Find("mainMenu"));
+        const ImGuiItemRecord& scenes = Require(Find("switcher"));
         const ImGuiItemRecord& undo = Require(Find("undo"));
         const ImGuiItemRecord& save = Require(FindEndingWith(" Saved###save"));
         const ImGuiItemRecord& search = Require(FindEndingWith(" Search commands"));
@@ -458,7 +488,7 @@ namespace BECore::Tests {
         const ImGuiItemRecord& agent = Require(FindEndingWith(" Agent"));
         EXPECT_EQ(Find("todo"), nullptr);
 
-        const ImGuiItemRecord* row[] = {&menu, &undo, &save, &search, &play, &Require(Find("pause")), &Require(Find("step")), &speed, &newChat, &agent};
+        const ImGuiItemRecord* row[] = {&menu, &scenes, &undo, &save, &search, &play, &Require(Find("pause")), &Require(Find("step")), &speed, &newChat, &agent};
         for (size_t i = 1; i < std::size(row); ++i) {
             EXPECT_LE(row[i - 1]->maxX, row[i]->minX) << row[i]->label.c_str();
             EXPECT_EQ(row[i]->minY, menu.minY) << row[i]->label.c_str();
@@ -561,6 +591,20 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("commandPalette"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewCommandPalette), 1u);
         EXPECT_EQ(Find("view"), nullptr) << "a click on an item closes the menu and the popup";
+    }
+
+    TEST_F(MainToolbarAssetTest, TheScenesRowOfTheSceneMenuOpensTheListOfTheSwitcher) {
+        ASSERT_NO_FATAL_FAILURE(StartScenes());
+        ASSERT_NO_FATAL_FAILURE(StartMenu());
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        EXPECT_EQ(Find("newName"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("mainMenu"));
+        ASSERT_NO_FATAL_FAILURE(Click("scene"));
+
+        ClickItem(Require(FindRow("Scenes")));
+
+        EXPECT_NE(Find("newName"), nullptr) << "the list is open";
+        EXPECT_EQ(FindRow("Scenes"), nullptr) << "the menu closed";
     }
 
     TEST_F(MainToolbarAssetTest, TheMenuButtonIsMarkedWhileAReleaseIsOffered) {

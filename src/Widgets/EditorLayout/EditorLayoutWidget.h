@@ -181,6 +181,7 @@ namespace BECore {
         PanelAll _allPanels;
         PanelList _places;  // every panel, for GetPanelPlaces
         PanelSlotHandle _appWorkspacesSlot;
+        PanelSlotHandle _sceneSwitcherSlot;
         PhoneLayoutModel _phonePages;
         Vector<PoolString> _openPanels;  // scratch of SyncPhonePages
         EditorLayoutKind _wantedLayout = EditorLayoutKind::Desktop;

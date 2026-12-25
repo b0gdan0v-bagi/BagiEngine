@@ -7,6 +7,7 @@
   <elements>
     <element type="PanelRow" id="buttons">
       <elements>
+        <element type="PanelSlot" id="sceneSwitcher" name="sceneSwitcher"/>
         <element type="PanelButton" id="undo" icon="undo-2" enableWhen="play.canUndo" command="edit.undo" tooltip="Undo" tooltipBind="play.undoTooltip"/>
         <element type="PanelButton" id="save" icon="save" text="Saved" textBind="save.label" enableWhen="save.canSave" command="file.saveAll" tooltip="All saved" tooltipBind="save.tooltip"/>
         <element type="PanelSpacer" id="beforeSearch"/>

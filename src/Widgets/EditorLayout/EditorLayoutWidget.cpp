@@ -197,6 +197,7 @@ namespace BECore {
         const WorkspaceId firstStart = FirstStartWorkspace(FindConfiguredWorkspace(config, catalog));
         _dock.emplace(userDirectory, std::move(catalog), firstStart);
         _appWorkspacesSlot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
+        _sceneSwitcherSlot = PanelSlots::GetInstance().Register(MainToolbar::kSceneSwitcherSlot, [] { MainToolbar::DrawSceneSwitcher(); });
         _gameCommands.SetWorkspaces(_dock->GetCatalog().GetDeclared());
         // Before the first Update: an agent may list the commands between the two
         _gameCommands.Sync(ActiveAppTools());

@@ -29,6 +29,8 @@ namespace BECore {
         constexpr const char* kLiteralPercent = "%%";
         /// The popup of a dropdown, under the element's own id
         constexpr const char* kDropdownPopup = "##dropdown";
+        /// Where a wrapped text of a dropdown breaks, in font sizes; a narrower screen breaks it earlier
+        constexpr float kDropdownWrapInEm = 24.0f;
 
         /// How the text of a binding is parsed: the forms differ in what they accept
         CORE_ENUM(BindingForm, uint8_t, Field, Object)
@@ -1006,9 +1008,16 @@ namespace BECore {
         ElementTooltip(prepared);
     }
 
-    void PanelInterpreter::DrawLines(bool wrap, StringView shown) {
+    void PanelInterpreter::DrawLines(bool wrap, StringView shown) const {
         if (wrap) {
-            ImGui::PushTextWrapPos(0.0f);
+            // A popup takes its width from what it holds: a text that wraps at that width is a column of letters in the popup's first frame, which is then
+            // placed for that height, over its button
+            float wrapAt = 0.0f;
+            if (_inDropdown) {
+                const float room = ImGui::GetMainViewport()->WorkSize.x - 2.0f * ImGui::GetStyle().WindowPadding.x;
+                wrapAt = ImGui::GetCursorPosX() + eastl::min(kDropdownWrapInEm * ImGui::GetFontSize(), room);
+            }
+            ImGui::PushTextWrapPos(wrapAt);
         }
         TextOf(shown);
         if (wrap) {

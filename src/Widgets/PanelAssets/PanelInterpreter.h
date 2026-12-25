@@ -142,7 +142,7 @@ namespace BECore {
         void DrawSection(const PreparedElement& prepared);
         void DrawRow(const PreparedElement& prepared);
         void DrawTextLine(const PreparedElement& prepared);
-        static void DrawLines(bool wrap, StringView shown);
+        void DrawLines(bool wrap, StringView shown) const;
         void DrawButton(const PreparedElement& prepared);
         /// The button of an element with a `textBind`: the bound text, or @p literal when it does not read, after the glyph, under the element's id whatever it says
         [[nodiscard]] bool DrawBoundLabelButton(const PreparedElement& prepared, StringView literal, float widthPixels);

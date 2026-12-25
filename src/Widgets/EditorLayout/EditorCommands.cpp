@@ -292,6 +292,7 @@ namespace BECore {
                 {kSceneDialogsNewNodeFile, "New Node File Dialog: OK", std::nullopt, false},
                 {kSceneDialogsCancel, "Scene Dialogs: Cancel", std::nullopt, false},
                 InMenu({kViewScenes, "Scenes", std::nullopt, false}),
+                {kSceneListOpened, "Scene: List Opened", std::nullopt, false},
                 {kSceneNew, "Scene: New", std::nullopt, false},
                 {kSceneOpen, "Scene: Open", std::nullopt, false},
                 {kSceneOpenSave, "Scene: Save And Open", std::nullopt, false},

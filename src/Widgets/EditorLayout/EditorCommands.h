@@ -447,11 +447,13 @@ namespace BECore {
         /// The OK button of the "New Node File" dialog (the same file names it): SceneDialogsModel makes the file of the node the dialog was opened for and takes no argument
         BE_EDITOR_COMMAND(kSceneDialogsNewNodeFile, "sceneDialogs.newNodeFile", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDialogsCancel, "sceneDialogs.cancel", CATEGORY = Scene);
-        /// Shows and hides the Scenes panel: the `command` of config/panels/ScenesPanel.xml
+        /// Opens the list of the scene switcher (config/panels/ScenesPanel.xml); ScenesPanelModel owns it
         BE_EDITOR_COMMAND(kViewScenes, "view.scenes", CATEGORY = Scene);
-        /// The Scenes panel (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them and runs them only while its panel is open. new makes a scene named by
-        /// the argument, else by the panel's name field, and opens it; open takes the name of a loaded scene as the argument. The question that opens for a scene with
-        /// unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's `closeCommand`), which take no argument
+        /// The scene switcher (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them; the asset is a bar, so they run with the list closed. listOpened is the
+        /// list's `openCommand` (the rows are made again). new makes a scene named by the argument, else by the list's name field, and opens it; open takes the name of a
+        /// loaded scene as the argument. The question that opens for a scene with unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's
+        /// `closeCommand`), which take no argument
+        BE_EDITOR_COMMAND(kSceneListOpened, "scene.listOpened", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneNew, "scene.new", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneOpen, "scene.open", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneOpenSave, "scene.openSave", CATEGORY = Scene);

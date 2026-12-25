@@ -19,6 +19,9 @@
       asset="PhoneBarPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="ScenesPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="NewChatPanel" />
     <widget
       type="EditorLayoutWidget" />
@@ -119,9 +122,6 @@
     <widget
       type="AssetPanelWidget"
       asset="HistoryPanel" />
-    <widget
-      type="AssetPanelWidget"
-      asset="ScenesPanel" />
     <widget
       type="AssetPanelWidget"
       asset="PhysicsPanel" />

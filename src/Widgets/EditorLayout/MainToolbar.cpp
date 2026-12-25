@@ -17,6 +17,7 @@ namespace BECore {
         constexpr ImGuiWindowFlags kBarWindowFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings;
         constexpr StringView kBarAsset = "MainToolbarPanel";
         constexpr StringView kMenuAsset = "MainMenuPanel";
+        constexpr StringView kScenesAsset = "ScenesPanel";
         constexpr const char* kMenuButtonId = "mainMenu";
         constexpr const char* kMenuPopup = "##mainMenuPopup";
         constexpr float kUpdateDotRadiusInEm = 0.2f;
@@ -56,6 +57,10 @@ namespace BECore {
             PanelBarsRegistry::Draw(kMenuAsset);
             ImGui::EndPopup();
         }
+    }
+
+    void MainToolbar::DrawSceneSwitcher() {
+        PanelBarsRegistry::Draw(kScenesAsset);
     }
 
     void MainToolbar::DrawAppWorkspaces() {

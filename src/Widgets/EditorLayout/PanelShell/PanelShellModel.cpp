@@ -31,11 +31,21 @@ namespace BECore {
         constexpr StringView kLayoutSection = "[PanelShell][State]";
         constexpr StringView kLayoutStateKey = "State=";
 
-        /// The ids of panels the editor no longer has: what is stored of them is dropped, not kept as that of a panel another run may have
-        constexpr Array<StringView, 2> kRetiredPanels = {"ConfigEditor", "SpriteLibrary"};
+        constexpr StringView kMovedToFiles = "Config Editor and Sprite Library are now part of Files";
+        constexpr StringView kScenesMoved = "The Scenes panel is now the list of the scene button in the top bar";
 
-        bool IsRetired(StringView id) {
-            return eastl::find(kRetiredPanels.begin(), kRetiredPanels.end(), id) != kRetiredPanels.end();
+        /// A panel the editor no longer has and the sentence that says where what it did went
+        struct RetiredPanel {
+            StringView id;
+            StringView notice;
+        };
+
+        /// What is stored of these is dropped, not kept as that of a panel another run may have
+        constexpr Array<RetiredPanel, 3> kRetiredPanels = {{{"ConfigEditor", kMovedToFiles}, {"SpriteLibrary", kMovedToFiles}, {"Scenes", kScenesMoved}}};
+
+        const RetiredPanel* FindRetired(StringView id) {
+            const auto found = eastl::find_if(kRetiredPanels.begin(), kRetiredPanels.end(), [id](const RetiredPanel& panel) { return panel.id == id; });
+            return found != kRetiredPanels.end() ? found : nullptr;
         }
 
         /// The text of the state of the last section; nothing when there is none
@@ -148,7 +158,7 @@ namespace BECore {
             for (const JsonView item : front->Items()) {
                 if (item.IsString()) {
                     item.ReadText(text);
-                    if (!IsRetired(StringView(text))) {
+                    if (FindRetired(StringView(text)) == nullptr) {
                         Obtain(PoolString::Intern(StringView(text))).frontDue = true;
                     }
                 }
@@ -187,8 +197,10 @@ namespace BECore {
             } else {
                 for (const JsonMember member : panels->Members()) {
                     member.key.ReadText(text);
-                    if (IsRetired(StringView(text))) {
-                        _retiredDropped = true;
+                    if (const RetiredPanel* const retired = FindRetired(StringView(text))) {
+                        if (eastl::find(_retiredNotices.begin(), _retiredNotices.end(), retired->notice) == _retiredNotices.end()) {
+                            _retiredNotices.push_back(retired->notice);
+                        }
                         _changed = true;
                         continue;
                     }

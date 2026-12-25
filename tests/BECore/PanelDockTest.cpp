@@ -686,16 +686,16 @@ namespace BECore::Tests {
         ExpectNoAllocations([&] { Settle(); });
     }
 
-    TEST_F(PanelDockTest, AStoredStateOfARetiredPanelIsToldAsAToastOnce) {
+    TEST_F(PanelDockTest, AStoredStateOfARetiredPanelIsToldAsAToastOnceForEachPlaceItWentTo) {
         EndRun();
-        WriteFile(_directory / kPanelsFileName, R"({"panels": {"ConfigEditor": {"open": true}, "SpriteLibrary": {"open": true}}})");
+        WriteFile(_directory / kPanelsFileName, R"({"panels": {"ConfigEditor": {"open": true}, "SpriteLibrary": {"open": true}, "Scenes": {"open": true, "place": "Window"}}})");
         const ToastRecorder toasts;
         StartRun();
 
         Settle();
         Settle();
 
-        EXPECT_EQ(toasts.texts, (Vector<String>{"Config Editor and Sprite Library are now part of Files"}));
+        EXPECT_EQ(toasts.texts, (Vector<String>{"Config Editor and Sprite Library are now part of Files", "The Scenes panel is now the list of the scene button in the top bar"}));
     }
 
 }  // namespace BECore::Tests

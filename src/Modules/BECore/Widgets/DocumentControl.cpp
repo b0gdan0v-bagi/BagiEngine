@@ -581,7 +581,7 @@ namespace BECore {
         const bool isScene = DocumentIdName(EditorDocumentKind::Scene, id).has_value() && IsListedScene(documents, id);
         return RefuseMissing(
             documents, panels, [id](const EditorDocumentState& row) { return StringView(row.id) == id; },
-            isScene ? Format("no document '{}' is open: only the active scene is, and editor_command scene.open (after view.scenes) makes another one active", ShownClientText(id))
+            isScene ? Format("no document '{}' is open: only the active scene is, and editor_command scene.open makes another one active", ShownClientText(id))
                     : Format("no document '{}' is open: doc_open opens one, doc_list lists them", ShownClientText(id)));
     }
 

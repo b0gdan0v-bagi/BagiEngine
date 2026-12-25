@@ -339,24 +339,24 @@ namespace BECore::Tests {
         model.SetPanels(AsSpan(Panels()));
 
         EXPECT_FALSE(model.FindOpen("ConfigEditor"_intern).has_value());
-        EXPECT_TRUE(model.TakeRetiredDropped());
-        EXPECT_FALSE(model.TakeRetiredDropped());
+        EXPECT_TRUE(model.TakeRetiredNotice().has_value());
+        EXPECT_FALSE(model.TakeRetiredNotice().has_value());
         EXPECT_TRUE(model.IsChanged()) << "the file is to be written without it";
         ASSERT_TRUE(model.Save());
         EXPECT_EQ(ReadFile(File()).find("ConfigEditor"), String::npos);
 
         PanelShellModel again(_directory);
         ASSERT_TRUE(again.Load());
-        EXPECT_FALSE(again.TakeRetiredDropped());
+        EXPECT_FALSE(again.TakeRetiredNotice().has_value());
     }
 
     TEST_F(PanelShellModelTest, ALayoutThatNamesARetiredPanelIsTakenWithoutIt) {
         PanelShellModel model = MakeModel(_directory);
-        EXPECT_FALSE(model.TakeRetiredDropped());
+        EXPECT_FALSE(model.TakeRetiredNotice().has_value());
 
         ASSERT_TRUE(model.TakeLayoutState("[PanelShell][State]\nState={\"panels\":{\"ConfigEditor\":{\"open\":true}},\"front\":[\"ConfigEditor\"]}\n"));
 
-        EXPECT_TRUE(model.TakeRetiredDropped());
+        EXPECT_TRUE(model.TakeRetiredNotice().has_value());
         EXPECT_FALSE(model.FindOpen("ConfigEditor"_intern).has_value());
         const String saved = model.AppendLayoutState("");
         EXPECT_EQ(saved.find("ConfigEditor"), String::npos) << saved.c_str();
