@@ -1,0 +1,319 @@
+// The rows of the Scene Editor's hierarchy under a pointer: what a press lands on, the eye and the lock, and the clicks that change the selection.
+
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Input/ImGuiItemIndex.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Scene/SceneManager.h>
+#include <Common/ControlTestSupport.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/ImGuiTheme.h>
+#include <Widgets/SceneEditor/SceneEditorWidget.h>
+#include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Viewport/ViewportEvents.h>
+#include <imgui.h>
+#include <imgui_internal.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr const char* kHierarchyScenesXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Main"><nodes>
+    <node name="Board"><components><component type="TransformComponent"/></components></node>
+    <node name="Token"><components><component type="TransformComponent"/></components></node>
+    <node name="Stone"><components><component type="TransformComponent"/></components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
+        constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
+        constexpr float kFrameSeconds = 1.0f / 60.0f;
+        /// Outside the editor's window, so that no row is hovered
+        constexpr ImVec2 kParked{1200.0f, 880.0f};
+        /// How far inside a row's edge a press lands
+        constexpr float kEdgeInset = 0.5f;
+        constexpr StringView kEye = "##hide";
+        constexpr StringView kLock = "##lock";
+
+        class SceneEditorHierarchyTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                History().Clear();
+                CoreManager::GetPlaySession().BeginEditing();
+                CoreManager::GetRendererManager().SetRenderer(New<RecordingRenderer>());
+                XmlDeserializer scenes;
+                ASSERT_TRUE(scenes.LoadFromString(kHierarchyScenesXml));
+                _scenes = New<SceneManager>();
+                _scenes->Deserialize(scenes);
+                ASSERT_FALSE(scenes.HasErrors());
+                _scenes->Initialize();
+                _scenes->SetActiveScene("Main"_intern);
+                EngineEnvironment::UseSceneManager(_scenes);
+
+                ImGui::CreateContext();
+                ImGuiIO& io = ImGui::GetIO();
+                io.DisplaySize = kDisplaySize;
+                io.IniFilename = nullptr;
+                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+                io.ConfigMacOSXBehaviors = false;
+                io.Fonts->AddFontDefault();
+                io.AddMousePosEvent(kParked.x, kParked.y);
+                _index.Arm(*ImGui::GetCurrentContext());
+
+                _editor = New<SceneEditorWidget>();
+                _editor->SetControlService(_service);
+                XmlDeserializer widgetConfig;
+                ASSERT_TRUE(_editor->Initialize(widgetConfig));
+                Frames(3);
+                // Opens the root, so the rows of its children are there
+                Select("Token");
+            }
+
+            void TearDown() override {
+                _editor.Reset();
+                _index.Disarm();
+                ImGui::DestroyContext();
+                SetActiveImGuiSizeProfile(ImGuiSizeProfile::Pointer);
+                CoreManager::GetPlaySession().Reset();
+                EngineEnvironment::UseSceneManager({});
+                _scenes.Reset();
+                CoreManager::GetRendererManager().SetRenderer({});
+                History().Clear();
+            }
+
+            static SceneEditHistory& History() {
+                return CoreManager::GetSceneEditHistory();
+            }
+
+            void Frame() {
+                ImGui::GetIO().DeltaTime = kFrameSeconds;
+                ImGui::NewFrame();
+                ImGui::SetNextWindowPos({0.0f, 0.0f});
+                _editor->Update();
+                ImGui::Render();
+            }
+
+            void Frames(int count) {
+                for (int i = 0; i < count; ++i) {
+                    Frame();
+                }
+            }
+
+            [[nodiscard]] Scene& ActiveScene() {
+                return Require(_scenes->GetActiveScene());
+            }
+
+            [[nodiscard]] SceneNode& Node(StringView name) {
+                return Require(FindNodeBelow(ActiveScene().GetRootNode(), name));
+            }
+
+            void Select(StringView name) {
+                SelectSceneNodeRequestEvent::Emit(&ActiveScene(), &Node(name));
+                Frames(3);
+            }
+
+            [[nodiscard]] bool IsSelected(StringView name) {
+                const SceneSelectionRead read = _editor->ReadSelection();
+                const uint64_t id = Node(name).GetRuntimeId();
+                return eastl::any_of(read.nodes.begin(), read.nodes.end(), [id](const auto& node) { return node.id == id; });
+            }
+
+            [[nodiscard]] size_t SelectedCount() {
+                return _editor->ReadSelection().nodes.size();
+            }
+
+            /// The row of the node @p name in the hierarchy
+            [[nodiscard]] ImRect Row(StringView name) const {
+                const String suffix = " {}"_format(name);
+                for (const ImGuiItemRecord& item : _index.Items()) {
+                    const StringView label(item.label);
+                    const bool inTree = StringView(item.window).find("##hierarchy") != StringView::npos;
+                    if (inTree && label.size() > suffix.size() && label.substr(label.size() - suffix.size()) == StringView(suffix)) {
+                        return {item.minX, item.minY, item.maxX, item.maxY};
+                    }
+                }
+                ADD_FAILURE() << "no row " << String(name).c_str();
+                return {};
+            }
+
+            /// The toggle whose label holds @p id on the row of @p name; null when the row does not draw it
+            [[nodiscard]] const ImGuiItemRecord* Toggle(StringView name, StringView id) const {
+                const ImRect row = Row(name);
+                for (const ImGuiItemRecord& item : _index.Items()) {
+                    if (StringView(item.label).find(id) != StringView::npos && item.CenterY() > row.Min.y && item.CenterY() < row.Max.y) {
+                        return &item;
+                    }
+                }
+                return nullptr;
+            }
+
+            void MoveTo(ImVec2 at) {
+                ImGui::GetIO().AddMousePosEvent(at.x, at.y);
+                Frames(2);
+            }
+
+            void Button(ImGuiMouseButton button, bool down) {
+                ImGui::GetIO().AddMouseButtonEvent(button, down);
+                Frame();
+            }
+
+            void ClickAt(ImVec2 at, ImGuiMouseButton button = ImGuiMouseButton_Left) {
+                MoveTo(at);
+                Button(button, true);
+                Button(button, false);
+                Frames(2);
+            }
+
+            /// The pointer is on the row's name and reaches the toggle in the frame of the press, as a quick hand does
+            void FlickPress(StringView name, StringView id) {
+                const ImRect row = Row(name);
+                MoveTo(NamePoint(row));
+                const ImGuiItemRecord* const toggle = Toggle(name, id);
+                ASSERT_NE(toggle, nullptr);
+                ImGui::GetIO().AddMousePosEvent(toggle->CenterX(), toggle->CenterY());
+                Button(ImGuiMouseButton_Left, true);
+                Button(ImGuiMouseButton_Left, false);
+                Frames(2);
+            }
+
+            void RestAndPress(StringView name, StringView id) {
+                MoveTo(NamePoint(Row(name)));
+                const ImGuiItemRecord* const toggle = Toggle(name, id);
+                ASSERT_NE(toggle, nullptr);
+                ClickAt({toggle->CenterX(), toggle->CenterY()});
+            }
+
+            [[nodiscard]] static ImVec2 NamePoint(const ImRect& row) {
+                return {row.Min.x + row.GetWidth() * 0.4f, row.GetCenter().y};
+            }
+
+            ControlService _service;
+            ImGuiItemIndex _index;
+            IntrusivePtr<SceneManager> _scenes;
+            IntrusivePtr<SceneEditorWidget> _editor;
+        };
+
+    }  // namespace
+
+    TEST_F(SceneEditorHierarchyTest, APressAnywhereInTheHeightOfARowSelectsIt) {
+        const ImRect board = Row("Board");
+        const ImRect token = Row("Token");
+        EXPECT_FLOAT_EQ(board.Max.y, token.Min.y) << "rows touch";
+        EXPECT_FLOAT_EQ(board.GetHeight(), ImGui::GetFrameHeight());
+
+        ClickAt({NamePoint(board).x, board.Min.y + kEdgeInset});
+        EXPECT_TRUE(IsSelected("Board"));
+
+        Select("Stone");
+        ClickAt({NamePoint(board).x, board.Max.y - kEdgeInset});
+        EXPECT_TRUE(IsSelected("Board"));
+        EXPECT_EQ(SelectedCount(), 1u);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, ARowKeepsItsBottomForItselfWhereAFingerHasExtraPadding) {
+        SetActiveImGuiSizeProfile(ImGuiSizeProfile::Touch);
+        ApplyImGuiTheme(ImGui::GetStyle(), 1.0f, ImGuiSizeProfile::Touch);
+        Frames(3);
+        const ImRect board = Row("Board");
+        ClickAt({NamePoint(board).x, board.Max.y - kEdgeInset});
+        EXPECT_TRUE(IsSelected("Board"));
+    }
+
+    TEST_F(SceneEditorHierarchyTest, APressOnAToggleSetsItsFlagAndKeepsTheSelection) {
+        RestAndPress("Board", kEye);
+        EXPECT_TRUE(Node("Board").HasEditorFlag(EditorFlags::Hidden));
+        EXPECT_TRUE(IsSelected("Token"));
+        EXPECT_EQ(SelectedCount(), 1u);
+
+        RestAndPress("Stone", kLock);
+        EXPECT_TRUE(Node("Stone").HasEditorFlag(EditorFlags::Locked));
+        EXPECT_TRUE(IsSelected("Token"));
+        EXPECT_EQ(SelectedCount(), 1u);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, APressThatReachesAToggleFromTheNameChoosesNoRow) {
+        FlickPress("Board", kEye);
+        EXPECT_TRUE(Node("Board").HasEditorFlag(EditorFlags::Hidden));
+        EXPECT_TRUE(IsSelected("Token"));
+        EXPECT_EQ(SelectedCount(), 1u);
+
+        FlickPress("Stone", kLock);
+        EXPECT_TRUE(Node("Stone").HasEditorFlag(EditorFlags::Locked));
+        EXPECT_TRUE(IsSelected("Token"));
+        EXPECT_EQ(SelectedCount(), 1u);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, ARowShowsItsTogglesUnderThePointerAndAFlagAlwaysShows) {
+        MoveTo(kParked);
+        EXPECT_EQ(Toggle("Board", kEye), nullptr);
+        EXPECT_EQ(Toggle("Token", kEye), nullptr) << "a selected row is no hovered one";
+
+        MoveTo(NamePoint(Row("Board")));
+        EXPECT_NE(Toggle("Board", kEye), nullptr);
+        EXPECT_NE(Toggle("Board", kLock), nullptr);
+        EXPECT_EQ(Toggle("Stone", kEye), nullptr);
+
+        Node("Stone").SetEditorFlags(EditorFlags::Hidden);
+        MoveTo(kParked);
+        EXPECT_NE(Toggle("Stone", kEye), nullptr);
+        EXPECT_EQ(Toggle("Stone", kLock), nullptr);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, ASelectedRowShowsItsTogglesWhereThereIsNoHover) {
+        SetActiveImGuiSizeProfile(ImGuiSizeProfile::Touch);
+        Frames(2);
+        MoveTo(kParked);
+        EXPECT_NE(Toggle("Token", kEye), nullptr);
+        EXPECT_NE(Toggle("Token", kLock), nullptr);
+        EXPECT_EQ(Toggle("Board", kEye), nullptr);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, ShiftClickAddsToTheSelection) {
+        ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+        ClickAt(NamePoint(Row("Board")));
+        ClickAt(NamePoint(Row("Token")));
+        ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+        Frames(2);
+
+        EXPECT_TRUE(IsSelected("Token")) << "a Shift+click on a selected node leaves it";
+        EXPECT_TRUE(IsSelected("Board"));
+        EXPECT_EQ(SelectedCount(), 2u);
+    }
+
+    TEST_F(SceneEditorHierarchyTest, TheMenusDeleteTakesTheSelectionFromASelectedRowAndOtherwiseTheRowAlone) {
+        const auto menuDelete = [this](StringView row) {
+            ClickAt(NamePoint(Row(row)), ImGuiMouseButton_Right);
+            const ImGuiItemRecord* item = nullptr;
+            for (const ImGuiItemRecord& record : _index.Items()) {
+                if (StringView(record.label).find(" Delete") != StringView::npos) {
+                    item = &record;
+                }
+            }
+            ASSERT_NE(item, nullptr);
+            ClickAt({item->CenterX(), item->CenterY()});
+        };
+
+        menuDelete("Stone");
+        EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Stone"), nullptr);
+        EXPECT_NE(FindNodeBelow(ActiveScene().GetRootNode(), "Token"), nullptr) << "the selection stays";
+
+        ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+        ClickAt(NamePoint(Row("Board")));
+        ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+        menuDelete("Token");
+        EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Token"), nullptr);
+        EXPECT_EQ(FindNodeBelow(ActiveScene().GetRootNode(), "Board"), nullptr);
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 2u);
+    }
+
+}  // namespace BECore::Tests

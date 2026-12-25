@@ -11,6 +11,7 @@
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
+#include <Widgets/Viewport/ViewportGizmos.h>
 #include <imgui.h>
 
 namespace BECore {
@@ -36,19 +37,78 @@ namespace BECore {
             node.SetEditorFlags(node.HasEditorFlag(flag) ? (flags & ~flag) : (flags | flag));
         }
 
+        /// What submits a row's items while it lives: rows touch, and a finger's extra padding does not hand the bottom of a row to the one below
+        class ScopedRowPitch {
+        public:
+            ScopedRowPitch() : _extraPadding(ImGui::GetStyle().TouchExtraPadding.y) {
+                ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0.0f);
+                ImGui::GetStyle().TouchExtraPadding.y = 0.0f;
+            }
+
+            ~ScopedRowPitch() {
+                ImGui::GetStyle().TouchExtraPadding.y = _extraPadding;
+                ImGui::PopStyleVar();
+            }
+
+            ScopedRowPitch(const ScopedRowPitch&) = delete;
+            ScopedRowPitch& operator=(const ScopedRowPitch&) = delete;
+
+        private:
+            float _extraPadding;
+        };
+
+        /// Where the eye and the lock of a row stand, and which of them it draws
+        struct RowToggles {
+            ImVec2 eye;
+            ImVec2 lock;
+            bool showsEye = false;
+            bool showsLock = false;
+
+            [[nodiscard]] bool IsUnderPointer() const {
+                const ImVec2 size(ImGui::GetFrameHeight(), ImGui::GetFrameHeight());
+                const auto holds = [size](ImVec2 min) { return ImGui::IsMouseHoveringRect(min, ImVec2(min.x + size.x, min.y + size.y)); };
+                return ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ((showsEye && holds(eye)) || (showsLock && holds(lock)));
+            }
+        };
+
+        /**
+         * @brief The toggles of the row about to be drawn at the cursor: both while it is pointed at, else those of the flags the node has
+         *
+         * A finger points at nothing before it presses, so for it, and in the Touch size profile, a selected row counts as pointed at
+         */
+        RowToggles PlaceToggles(const SceneNode& node, bool selected) {
+            const ImVec2 min = ImGui::GetCursorScreenPos();
+            const ImVec2 max(min.x + ImGui::GetContentRegionAvail().x, min.y + ImGui::GetFrameHeight());
+            const bool finger = ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen;
+            const bool hovered = !finger && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(min, max);
+            const bool reached = hovered || (selected && (finger || GetActiveImGuiSizeProfile() == ImGuiSizeProfile::Touch));
+
+            RowToggles toggles;
+            toggles.eye = ImVec2(max.x - ToggleStripWidth(), min.y);
+            toggles.lock = ImVec2(max.x - ImGui::GetFrameHeight(), min.y);
+            toggles.showsEye = reached || node.HasEditorFlag(EditorFlags::Hidden);
+            toggles.showsLock = reached || IsLocked(node);
+            return toggles;
+        }
+
         // The eye and the lock of a row, drawn over its right edge. They change editor state only: the scene is not dirty, nothing is saved
-        void DrawToggles(SceneNode& node, const void* rowId, float rowRight, float rowTop) {
-            ImGui::SetCursorScreenPos(ImVec2(rowRight - ToggleStripWidth(), rowTop));
+        void DrawToggles(SceneNode& node, const void* rowId, const RowToggles& toggles) {
+            const ScopedRowPitch pitch;
             ImGui::PushID(rowId);
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-            const bool hidden = node.HasEditorFlag(EditorFlags::Hidden);
-            if (IconButton(hidden ? ICON_LC_EYE_OFF : ICON_LC_EYE, hidden ? "Show in the editor" : "Hide in the editor", "##hide")) {
-                ToggleFlag(node, EditorFlags::Hidden);
+            if (toggles.showsEye) {
+                ImGui::SetCursorScreenPos(toggles.eye);
+                const bool hidden = node.HasEditorFlag(EditorFlags::Hidden);
+                if (IconButton(hidden ? ICON_LC_EYE_OFF : ICON_LC_EYE, hidden ? "Show in the editor" : "Hide in the editor", "##hide")) {
+                    ToggleFlag(node, EditorFlags::Hidden);
+                }
             }
-            ImGui::SameLine();
-            const bool locked = IsLocked(node);
-            if (IconButton(locked ? ICON_LC_LOCK : ICON_LC_LOCK_OPEN, locked ? "Unlock in the editor" : "Lock in the editor", "##lock")) {
-                ToggleFlag(node, EditorFlags::Locked);
+            if (toggles.showsLock) {
+                ImGui::SetCursorScreenPos(toggles.lock);
+                const bool locked = IsLocked(node);
+                if (IconButton(locked ? ICON_LC_LOCK : ICON_LC_LOCK_OPEN, locked ? "Unlock in the editor" : "Lock in the editor", "##lock")) {
+                    ToggleFlag(node, EditorFlags::Locked);
+                }
             }
             ImGui::PopStyleColor();
             ImGui::PopID();
@@ -59,6 +119,7 @@ namespace BECore {
         }
 
         void DrawRenameField(HierarchyState& state, SceneNode& node) {
+            const ScopedRowPitch pitch;
             ImGui::SameLine();
             ImGui::SetNextItemWidth(-(ToggleStripWidth() + ImGui::GetStyle().ItemSpacing.x));
             if (state.renameFocus) {
@@ -104,7 +165,7 @@ namespace BECore {
             }
         }
 
-        void DrawContextMenu(HierarchyState& state, SceneNode& node) {
+        void DrawContextMenu(HierarchyState& state, SceneNode& node, bool selected) {
             if (!ImGui::BeginPopupContextItem()) {
                 return;
             }
@@ -126,7 +187,12 @@ namespace BECore {
                 state.pending = {HierarchyModel::OperationKind::Duplicate, &node, nullptr, 0};
             }
             if (ImGui::MenuItem(ICON_LC_TRASH_2 " Delete", "Del", false, !isRoot && !locked)) {
-                state.pending = {HierarchyModel::OperationKind::Delete, &node, nullptr, 0};
+                // The chord beside the item takes the whole selection, so on a selected row the item does too
+                if (selected) {
+                    state.deleteRequested = true;
+                } else {
+                    state.pending = {HierarchyModel::OperationKind::Delete, &node, nullptr, 0};
+                }
             }
             DrawNewNodeFileItem(state, node);
             ImGui::EndPopup();
@@ -198,8 +264,9 @@ namespace BECore {
             SceneNode* const node = source.EditableNode(row);
             const size_t childCount = source.GetChildCount(row);
 
+            // FramePadding: a row is a frame high, as high as the toggles over it, so the whole pitch clicks
             ImGuiTreeNodeFlags flags =
-                ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap | TouchTreeNodeFlags();
+                ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_FramePadding;
             if (childCount == 0) {
                 flags |= ImGuiTreeNodeFlags_Leaf;
             }
@@ -224,9 +291,19 @@ namespace BECore {
             const void* const id = source.GetId(row);
             const char* const icon = source.GetIcon(row);
             bool isOpen = false;
+            RowToggles toggles;
+            bool overToggle = false;
             {
                 const ScopedSelectedRowHover hover(selected);
+                const ScopedRowPitch pitch;
+                if (node != nullptr) {
+                    toggles = PlaceToggles(*node, selected);
+                    overToggle = toggles.IsUnderPointer();
+                }
+                // Disabled under a toggle, so the press is the button's alone: ImGui lets a row hovered the frame before take it, AllowOverlap or not
+                ImGui::PushItemFlag(ImGuiItemFlags_Disabled, overToggle);
                 isOpen = renaming ? ImGui::TreeNodeEx(id, flags, "%s", icon) : ImGui::TreeNodeEx(id, flags, "%s %s", icon, source.GetName(row));
+                ImGui::PopItemFlag();
             }
             if (dimmed) {
                 ImGui::PopStyleColor();
@@ -248,19 +325,18 @@ namespace BECore {
                 ImGui::SetScrollHereY();
                 state.scrollTo = nullptr;
             }
-            const float rowRight = ImGui::GetItemRectMax().x;
-            const float rowTop = ImGui::GetItemRectMin().y;
-            if (IsTreeRowChosen()) {
-                source.Click(row, ImGui::GetIO().KeyCtrl ? kSelectionModifierCtrl : 0);
+            if (!overToggle && IsTreeRowChosen()) {
+                const ImGuiIO& io = ImGui::GetIO();
+                source.Click(row, (io.KeyCtrl ? kSelectionModifierCtrl : 0) | (io.KeyShift ? kSelectionModifierShift : 0));
             }
             if (node != nullptr) {
                 if (renaming) {
                     DrawRenameField(state, *node);
                 } else {
                     HandleDragDrop(state, *node, filterOn);
-                    DrawContextMenu(state, *node);
+                    DrawContextMenu(state, *node, selected);
                 }
-                DrawToggles(*node, id, rowRight, rowTop);
+                DrawToggles(*node, id, toggles);
             }
 
             if (isOpen) {
@@ -324,8 +400,8 @@ namespace BECore {
             }
             if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
                 HierarchyPanel::BeginRename(state, *state.selected);
-            } else if ((ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) && !IsLocked(*state.selected)) {
-                state.pending = {HierarchyModel::OperationKind::Delete, state.selected, nullptr, 0};
+            } else if (DeleteKeyPressed()) {
+                state.deleteRequested = true;
             } else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_D)) {
                 state.pending = {HierarchyModel::OperationKind::Duplicate, state.selected, nullptr, 0};
             }
@@ -380,6 +456,8 @@ namespace BECore {
                 EmptyState(ICON_LC_SEARCH, "No node matches the filter");
             } else {
                 DrawRow(source, state, root, filterOn, false);
+                // The rows touch; what follows the tree keeps its distance
+                ImGui::Spacing();
             }
             state.revealNode = nullptr;
             state.openNodes.clear();
@@ -403,6 +481,7 @@ namespace BECore {
         dragNode = nullptr;
         clickedNode = nullptr;
         clickModifiers = 0;
+        deleteRequested = false;
         addNodeRequested = false;
         addNodeParent = nullptr;
         newNodeFileNode = nullptr;

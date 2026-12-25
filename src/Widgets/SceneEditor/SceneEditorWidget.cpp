@@ -1205,6 +1205,10 @@ namespace BECore {
             ResetUISelection();
             _hierarchy.nodeRemoved = false;
         }
+        if (_hierarchy.deleteRequested) {
+            _hierarchy.deleteRequested = false;
+            DeleteSelection(scene);
+        }
         if (_hierarchy.addNodeRequested) {
             _hierarchy.addNodeRequested = false;
             SceneNode* const parent = _hierarchy.addNodeParent;
