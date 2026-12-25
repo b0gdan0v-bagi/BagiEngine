@@ -239,6 +239,10 @@ namespace BECore {
         _builder->Draw(*renderer);
     }
 
+    void SkeletonComponent::CollectAssets(Vector<PoolString>& assets) const {
+        assets.push_back(_skeleton);
+    }
+
     bool SkeletonComponent::Bind() {
         if (_player) {
             // Code may change the list of layers past OnPropertyWritten(), and a player only gains tracks

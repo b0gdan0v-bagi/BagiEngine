@@ -3,11 +3,13 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneReferences.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <BECore/Time/FrameDemand.h>
@@ -25,6 +27,11 @@ namespace BECore {
         // Of the unload margin: how far the focus moves before the pieces are selected again, so a piece is selected at most that much late
         constexpr double kReselectShare = 0.25;
 
+        constexpr double kBytesPerMB = 1024.0 * 1024.0;
+
+        // Far above any machine, and what the bytes of it still fit into
+        constexpr double kMostBudgetMB = 1.0e9;
+
         bool IsSamePiece(const WorldPiece& left, const WorldPiece& right) {
             return left.node == right.node && left.place == right.place && left.radius == right.radius;
         }
@@ -35,19 +42,25 @@ namespace BECore {
             }
         }
 
-        /// What a node read from the file of @p piece becomes before it goes into @p scene
-        void PreparePieceNode(SceneNode& node, const Scene& scene, const WorldPiece& piece, size_t index) {
+        /// What a node read from the file of piece @p index is before its place is set
+        void PreparePieceNode(SceneNode& node, size_t index) {
             node.SetName(PoolString::Intern(Format("{} {}", node.GetName().ToStringView(), index)));
             node.SetGenerated(true);
-            const Vec3 position = scene.ToScene(piece.place);
-            if (TransformComponent* const transform = node.FindTransform()) {
-                transform->SetPosition(position);
-                return;
+            if (node.FindTransform() == nullptr) {
+                IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
+                transform->Initialize();
+                node.AppendLoadedComponent(eastl::move(transform));
             }
-            IntrusivePtr<TransformComponent> transform = New<TransformComponent>();
-            transform->Initialize();
-            transform->SetPosition(position);
-            node.AppendLoadedComponent(eastl::move(transform));
+        }
+
+        /// What the components of @p node and of the nodes below it load as they attach
+        void CollectComponentAssets(const SceneNode& node, Vector<PoolString>& assets) {
+            for (const auto& component : node.GetComponents()) {
+                component->CollectAssets(assets);
+            }
+            for (const auto& child : node.GetChildren()) {
+                CollectComponentAssets(*child, assets);
+            }
         }
 
     }  // namespace
@@ -59,6 +72,11 @@ namespace BECore {
 
     void WorldStreamingComponent::OnDetached() {
         DropAll();
+        // Nothing updates a removed component, so what its pieces hold is let go at once
+        for (Leaving& leaving : _leaving) {
+            Release(leaving.group);
+        }
+        _leaving.clear();
     }
 
     void WorldStreamingComponent::OnUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
@@ -114,8 +132,9 @@ namespace BECore {
     }
 
     int32_t WorldStreamingComponent::GetPendingCount() const {
-        return static_cast<int32_t>(eastl::count_if(
-            _runs.begin(), _runs.end(), [](const PieceRun& run) { return run.state == WorldPieceState::Waiting || run.state == WorldPieceState::Reading || run.state == WorldPieceState::Removing; }));
+        const auto pending = eastl::count_if(_runs.begin(), _runs.end(),
+                                             [](const PieceRun& run) { return run.state != WorldPieceState::Absent && run.state != WorldPieceState::Shown && run.state != WorldPieceState::Failed; });
+        return static_cast<int32_t>(pending + static_cast<ptrdiff_t>(_leaving.size()));
     }
 
     bool WorldStreamingComponent::IsSettled() const {
@@ -133,7 +152,22 @@ namespace BECore {
             if (_reselect || (*focus - _selectedFocus).LengthSquared() > threshold * threshold) {
                 Select(*focus);
             }
-            Advance(*focus, now);
+            bool weighed = Advance(now);
+            // What a piece takes is known once its assets are there, so the budget is asked again before it is shown
+            while (weighed && _budgetMB > 0.0f) {
+                Select(*focus);
+                // Without holes: what the budget lets in instead is not left to a later update
+                weighed = now && Advance(now);
+            }
+            // By index, asked anew after Show(): what a piece runs as it attaches may clear the pieces
+            for (size_t i = 0; i < _selection.wanted.size(); ++i) {
+                if (const size_t piece = _selection.wanted[i].piece; _runs[piece].state == WorldPieceState::Ready) {
+                    Show(piece);
+                }
+            }
+            for (const StreamingWanted& wanted : _selection.wanted) {
+                WarnWhenLate(wanted.piece, *focus);
+            }
             if (GetPendingCount() > 0) {
                 CoreManager::GetFrameDemand().Need(AnimationFrameClass::FiniteEffect);
             }
@@ -161,8 +195,16 @@ namespace BECore {
                 run.node.Reset();
                 run.state = WorldPieceState::Absent;
                 _reselect = true;
+                Release(run.group);
             }
         }
+        for (Leaving& leaving : _leaving) {
+            if (leaving.node->TryGetScene() == nullptr) {
+                leaving.node.Reset();
+                Release(leaving.group);
+            }
+        }
+        eastl::erase_if(_leaving, [](const Leaving& leaving) { return !leaving.node; });
     }
 
     Optional<Vec3d> WorldStreamingComponent::FindFocus() const {
@@ -180,9 +222,13 @@ namespace BECore {
         const StreamingDistances distances{.loadDistance = _loadDistance, .unloadMargin = _unloadMargin, .pathAhead = _pathAhead, .pathBehind = _pathBehind};
         const auto isHeld = [this](size_t piece) {
             const WorldPieceState state = _runs[piece].state;
-            return state == WorldPieceState::Waiting || state == WorldPieceState::Reading || state == WorldPieceState::Shown;
+            return state != WorldPieceState::Absent && state != WorldPieceState::Removing && state != WorldPieceState::Failed;
         };
         _plan.Select(_pieces, focus, distances, isHeld, _selection);
+        // A negative value and one that is no number are no limit
+        const auto budget = _budgetMB > 0.0f ? static_cast<uint64_t>(eastl::min(static_cast<double>(_budgetMB), kMostBudgetMB) * kBytesPerMB) : uint64_t{0};
+        const auto assetsOf = [this](size_t piece) { return Span<const uint32_t>(_runs[piece].assets.data(), _runs[piece].assets.size()); };
+        _plan.Admit(_selection, budget, _unloadMargin, Span<const uint64_t>(_assetBytes.data(), _assetBytes.size()), assetsOf);
 
         for (const size_t piece : _selection.dropped) {
             Drop(_runs[piece]);
@@ -196,14 +242,13 @@ namespace BECore {
         _reselect = false;
     }
 
-    void WorldStreamingComponent::Advance(const Vec3d& focus, bool now) {
+    bool WorldStreamingComponent::Advance(bool now) {
         auto reads = static_cast<size_t>(eastl::count_if(_runs.begin(), _runs.end(), [](const PieceRun& run) { return run.state == WorldPieceState::Reading; }));
         const FileSystem& files = CoreManager::GetFileSystem();
 
-        // By index, asked anew after Show(): what a piece runs as it attaches may clear the pieces
-        for (size_t i = 0; i < _selection.wanted.size(); ++i) {
-            const size_t piece = _selection.wanted[i].piece;
-            PieceRun& run = _runs[piece];
+        bool weighed = false;
+        for (const StreamingWanted& wanted : _selection.wanted) {
+            PieceRun& run = _runs[wanted.piece];
             if (run.state == WorldPieceState::Waiting && (now || reads < kMaxReads)) {
                 run.read = now ? NodeFileRead::ReadNow(files, run.source.node.ToStringView()) : NodeFileRead::Start(files, run.source.node.ToStringView());
                 run.state = WorldPieceState::Reading;
@@ -213,26 +258,113 @@ namespace BECore {
             }
             if (run.state == WorldPieceState::Reading && run.read->IsDone()) {
                 --reads;
-                Show(piece);
+                Build(wanted.piece);
             }
-            if (piece < _runs.size()) {
-                WarnWhenLate(piece, focus);
+            if (run.state == WorldPieceState::Preparing && LoadAssets(run, now)) {
+                run.state = WorldPieceState::Ready;
+                weighed = true;
             }
         }
+        return weighed;
     }
 
-    void WorldStreamingComponent::Show(size_t piece) {
-        const IntrusivePtr<NodeFileRead> read = eastl::move(_runs[piece].read);
-        IntrusivePtr<SceneNode> node = read->MakeNode(Format("World piece {} of '{}'", piece, GetNode().GetName().ToStringView()));
+    void WorldStreamingComponent::Build(size_t piece) {
         PieceRun& run = _runs[piece];
+        const IntrusivePtr<NodeFileRead> read = eastl::move(run.read);
+        IntrusivePtr<SceneNode> node = read->MakeNode(Format("World piece {} of '{}'", piece, GetNode().GetName().ToStringView()));
         if (!node) {
             run.state = WorldPieceState::Failed;
             return;
         }
-        PreparePieceNode(*node, GetScene(), run.source, piece);
-        run.node = node;
+        PreparePieceNode(*node, piece);
+        _named.clear();
+        CollectComponentAssets(*node, _named);
+        CollectHardAssets(*node, _named);
+        run.paths.clear();
+        AppendNamed(run);
+        run.node = eastl::move(node);
+        run.state = WorldPieceState::Preparing;
+        if (!run.paths.empty()) {
+            run.group = TakeGroup();
+            CoreManager::GetResourceManager().GetGroup(run.group).Add(Span<const PoolString>(run.paths.data(), run.paths.size()));
+        }
+    }
+
+    bool WorldStreamingComponent::LoadAssets(PieceRun& run, bool now) {
+        if (run.group.Empty()) {
+            run.assets.clear();
+            return true;
+        }
+        if (now) {
+            LoadAssetsNow(run);
+            return true;
+        }
+        AssetGroup& group = CoreManager::GetResourceManager().GetGroup(run.group);
+        // One round, and one more for every level of what a loaded resource names (the textures of a material)
+        while (group.IsDone()) {
+            const size_t asked = run.paths.size();
+            _named.clear();
+            group.ForEachLoaded([this](PoolString /*path*/, const IResource& resource) { resource.CollectAssets(_named); });
+            AppendNamed(run);
+            if (run.paths.size() == asked) {
+                run.assets.clear();
+                group.ForEachLoaded([this, &run](PoolString path, const IResource& resource) { Weigh(run, path, resource); });
+                return true;
+            }
+            group.Add(Span<const PoolString>(run.paths.data() + asked, run.paths.size() - asked));
+        }
+        return false;
+    }
+
+    void WorldStreamingComponent::LoadAssetsNow(PieceRun& run) {
+        ResourceManager& resources = CoreManager::GetResourceManager();
+        // What is on the way is not waited for: the group lets go of it and takes what the blocking load has cached
+        resources.ReleaseGroup(run.group);
+        AssetGroup& group = resources.GetGroup(run.group);
+        run.assets.clear();
+        // By index: the list grows with what the loaded resources name
+        for (size_t i = 0; i < run.paths.size(); ++i) {
+            const PoolString path = run.paths[i];
+            const ResourceHandle<IResource> resource = resources.Load<IResource>(path.ToStringView());
+            if (resource && resource->GetState() == ResourceState::Loaded) {
+                group.Add(path.ToStringView());
+                Weigh(run, path, *resource.Get());
+                _named.clear();
+                resource->CollectAssets(_named);
+                AppendNamed(run);
+            }
+        }
+    }
+
+    void WorldStreamingComponent::AppendNamed(PieceRun& run) const {
+        for (const PoolString path : _named) {
+            if (!path.Empty() && eastl::find(run.paths.begin(), run.paths.end(), path) == run.paths.end()) {
+                run.paths.push_back(path);
+            }
+        }
+    }
+
+    void WorldStreamingComponent::Weigh(PieceRun& run, PoolString path, const IResource& resource) {
+        uint32_t& entry = _assetNumbers[path];
+        if (entry == 0) {
+            _assetBytes.push_back(0);
+            entry = static_cast<uint32_t>(_assetBytes.size());
+        }
+        _assetBytes[entry - 1] = resource.GetMemoryUsage();
+        run.assets.push_back(entry - 1);
+    }
+
+    void WorldStreamingComponent::Show(size_t piece) {
+        PieceRun& run = _runs[piece];
+        const IntrusivePtr<SceneNode> node = run.node;
+        // Placed now, since the origin of the scene may have moved since the node was built
+        node->FindTransform()->SetPosition(GetScene().ToScene(run.source.place));
         run.state = WorldPieceState::Shown;
-        GetScene().InsertNode(eastl::move(node), &GetNode());
+        GetScene().InsertNode(node, &GetNode());
+        // A node that attaches is not yet one the scene can take out, so a piece that was dropped by what ran in it is taken out now
+        if (piece >= _runs.size() || _runs[piece].node != node) {
+            RemoveFromScene(*node);
+        }
     }
 
     void WorldStreamingComponent::WarnWhenLate(size_t piece, const Vec3d& focus) {
@@ -256,18 +388,40 @@ namespace BECore {
             return;
         }
         run.read.Reset();
+        run.node.Reset();
+        Release(run.group);
         run.state = WorldPieceState::Absent;
     }
 
     void WorldStreamingComponent::DropAll() {
-        for (const PieceRun& run : _runs) {
-            if (run.state == WorldPieceState::Shown) {
+        for (PieceRun& run : _runs) {
+            if (run.state == WorldPieceState::Shown || run.state == WorldPieceState::Removing) {
                 RemoveFromScene(*run.node);
+                _leaving.push_back({eastl::move(run.node), run.group});
+            } else {
+                Release(run.group);
             }
         }
         _runs.clear();
         _selection.wanted.clear();
         _selection.dropped.clear();
+    }
+
+    PoolString WorldStreamingComponent::TakeGroup() {
+        if (_freeGroups.empty()) {
+            return PoolString::Intern(Format("world {} piece group {}", GetNode().GetRuntimeId(), _groupCount++));
+        }
+        const PoolString group = _freeGroups.back();
+        _freeGroups.pop_back();
+        return group;
+    }
+
+    void WorldStreamingComponent::Release(PoolString& group) {
+        if (!group.Empty()) {
+            CoreManager::GetResourceManager().ReleaseGroup(group);
+            _freeGroups.push_back(group);
+            group = {};
+        }
     }
 
     void WorldStreamingComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
@@ -288,15 +442,16 @@ namespace BECore {
             }
         }
 
-        const auto checkDistance = [&problems](StringView field, float distance) {
+        const auto checkNotNegative = [&problems](StringView field, float distance) {
             if (distance < 0.0f) {
                 problems.Add(ContentSeverity::Error, field, Format("{} is negative", field));
             }
         };
-        checkDistance("loadDistance", _loadDistance);
-        checkDistance("unloadMargin", _unloadMargin);
-        checkDistance("pathAhead", _pathAhead);
-        checkDistance("pathBehind", _pathBehind);
+        checkNotNegative("loadDistance", _loadDistance);
+        checkNotNegative("unloadMargin", _unloadMargin);
+        checkNotNegative("pathAhead", _pathAhead);
+        checkNotNegative("pathBehind", _pathBehind);
+        checkNotNegative("budgetMB", _budgetMB);
 
         for (const SceneNode* above = &node; above != nullptr; above = above->GetParent()) {
             if (above->FindTransform() != nullptr) {

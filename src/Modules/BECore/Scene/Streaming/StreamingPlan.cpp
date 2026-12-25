@@ -110,4 +110,58 @@ namespace BECore {
         });
     }
 
+    void StreamingPlan::Admit(StreamingSelection& selection, uint64_t budget, float margin, Span<const uint64_t> assetBytes, FunctionRef<Span<const uint32_t>(size_t)> assetsOf) {
+        if (budget == 0) {
+            return;
+        }
+        Vector<StreamingWanted>& wanted = selection.wanted;
+        _order.clear();
+        _order.reserve(wanted.size());
+        for (size_t i = 0; i < wanted.size(); ++i) {
+            _order.push_back(i);
+        }
+        eastl::sort(_order.begin(), _order.end(), [&wanted, margin](size_t left, size_t right) {
+            const double leftBonus = wanted[left].held ? margin : 0.0f;
+            const double rightBonus = wanted[right].held ? margin : 0.0f;
+            const double leftReach = std::max(wanted[left].distance - leftBonus, 0.0);
+            const double rightReach = std::max(wanted[right].distance - rightBonus, 0.0);
+            if (leftReach != rightReach) {
+                return leftReach < rightReach;
+            }
+            const double leftFocus = wanted[left].focusDistance - leftBonus;
+            const double rightFocus = wanted[right].focusDistance - rightBonus;
+            return leftFocus != rightFocus ? leftFocus < rightFocus : wanted[left].piece < wanted[right].piece;
+        });
+
+        _fits.assign(wanted.size(), 0);
+        _counted.assign(assetBytes.size(), 0);
+        uint64_t total = 0;
+        for (const size_t i : _order) {
+            const Span<const uint32_t> assets = assetsOf(wanted[i].piece);
+            uint64_t more = 0;
+            for (const uint32_t asset : assets) {
+                more += _counted[asset] != 0 ? 0 : assetBytes[asset];
+            }
+            if (wanted[i].focusDistance > 0.0 && total + more > budget) {
+                continue;
+            }
+            total += more;
+            for (const uint32_t asset : assets) {
+                _counted[asset] = 1;
+            }
+            _fits[i] = 1;
+        }
+
+        size_t kept = 0;
+        for (size_t i = 0; i < wanted.size(); ++i) {
+            if (_fits[i] != 0) {
+                wanted[kept++] = wanted[i];
+            } else if (wanted[i].held) {
+                selection.dropped.push_back(wanted[i].piece);
+            }
+        }
+        wanted.resize(kept);
+        eastl::sort(selection.dropped.begin(), selection.dropped.end());
+    }
+
 }  // namespace BECore

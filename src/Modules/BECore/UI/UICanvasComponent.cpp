@@ -87,6 +87,10 @@ namespace BECore {
         _input.Unregister();
     }
 
+    void UICanvasComponent::CollectAssets(Vector<PoolString>& assets) const {
+        assets.push_back(_source);
+    }
+
     void UICanvasComponent::AdoptDocument() {
         const auto document = CoreManager::GetResourceManager().Load<UIDocument>(_source.ToStringView());
         if (!document || document->GetState() != ResourceState::Loaded) {

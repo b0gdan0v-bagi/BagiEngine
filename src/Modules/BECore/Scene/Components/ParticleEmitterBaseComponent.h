@@ -41,6 +41,7 @@ namespace BECore {
         BE_REFLECT_FIELD PoolString _burstAction;   ///< an `InputEvents::ActionEvent` of this name bursts the effect's `burstCount` at the node; empty is none
 
         void OnAttached() override;
+        void CollectAssets(Vector<PoolString>& assets) const override;
 
         /// Restart the schedule (a one-shot effect fires at the next update); the live particles stay and finish
         void Play();

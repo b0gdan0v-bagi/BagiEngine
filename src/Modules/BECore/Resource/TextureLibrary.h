@@ -100,6 +100,9 @@ namespace BECore {
         /** @return The entry, or nullptr; valid until the library changes. */
         [[nodiscard]] const SpriteEntry* GetSprite(PoolString name) const;
 
+        /// The file a picture that a sprite id or a path names is read from: the sprite's when the library has the id, else @p texturePath
+        [[nodiscard]] PoolString FindTexturePath(PoolString spriteId, PoolString texturePath) const;
+
         [[nodiscard]] const Vector<SpriteEntry>& GetAll() const {
             return _entries;
         }

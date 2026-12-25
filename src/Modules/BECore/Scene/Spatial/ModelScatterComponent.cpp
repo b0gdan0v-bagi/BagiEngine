@@ -26,6 +26,12 @@ namespace BECore {
         }
     }
 
+    void ModelScatterComponent::CollectAssets(Vector<PoolString>& assets) const {
+        for (const ScatterModel& entry : _models) {
+            assets.push_back(entry.model);
+        }
+    }
+
     void ModelScatterComponent::OnPropertyWritten(StringView /*field*/) {
         // By what the fields hold and not by the name: the inspector gives none, and a change of the density alone must place nothing again
         if (!(MakeInputs() == _inputs)) {

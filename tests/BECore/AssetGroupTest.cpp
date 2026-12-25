@@ -103,6 +103,30 @@ namespace BECore::Tests {
         EXPECT_EQ(_renderer->waitIdleCalls, 1u);
     }
 
+    TEST_F(AssetGroupTest, WhatTheReleasedResourcesHoldOfEachOtherIsFreedWithThem) {
+        AssetGroup& group = _manager.GetGroup("level"_intern);
+        group.Add("group/a.jobprobe");
+        group.Add("group/b.jobprobe");
+        group.Add("group/c.jobprobe");
+        ASSERT_TRUE(Drain());
+        Vector<PoolString> order;
+        group.ForEachLoaded([&order](PoolString path, const IResource&) { order.push_back(path); });
+        ASSERT_EQ(order.size(), 3u);
+        // Each holds the one the release comes to before it, so no single pass in that order frees them
+        for (size_t i = 1; i < order.size(); ++i) {
+            const ResourceHandle<ProbeResource> holder = _manager.Load<ProbeResource>(order[i].ToStringView());
+            ASSERT_TRUE(holder);
+            holder->holds = _manager.Load<ProbeResource>(order[i - 1].ToStringView()).GetPtr();
+        }
+
+        _manager.ReleaseGroup("level"_intern);
+        _manager.Update();
+
+        for (const PoolString path : order) {
+            EXPECT_FALSE(Cached(path.ToStringView())) << path.CStr();
+        }
+    }
+
     TEST_F(AssetGroupTest, WhatAnotherGroupOrAHandleHoldsStays) {
         AssetGroup& level = _manager.GetGroup("level"_intern);
         level.Add("group/shared.jobprobe");

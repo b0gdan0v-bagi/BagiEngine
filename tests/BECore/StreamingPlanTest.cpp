@@ -154,4 +154,61 @@ namespace BECore::Tests {
         EXPECT_EQ(world.At({40009.999, 0.0, -30000.0}), (Vector<size_t>{0}));
     }
 
+    TEST(StreamingPlanTest, ABudgetAdmitsTheNearestAndCountsASharedAssetOnce) {
+        PlannedWorld world;
+        world.distances.loadDistance = 100.0f;
+        world.distances.unloadMargin = 10.0f;
+        world.Add({0.0, 0.0, 0.0}, 2.0f);
+        world.Add({20.0, 0.0, 0.0});
+        world.Add({30.0, 0.0, 0.0});
+        world.Add({40.0, 0.0, 0.0});
+        const Array<uint64_t, 3> bytes{60, 30, 50};  // asset 0 is shared by the first two pieces
+        const Array<uint32_t, 1> shared{0};
+        const Array<uint32_t, 2> withOwn{0, 1};
+        const Array<uint32_t, 1> big{2};
+        const auto assetsOf = [&](size_t piece) -> Span<const uint32_t> {
+            if (piece == 1) {
+                return {withOwn.data(), withOwn.size()};
+            }
+            return piece == 2 ? Span<const uint32_t>(big.data(), big.size()) : Span<const uint32_t>(shared.data(), shared.size());
+        };
+        const auto admit = [&](const Vec3d& focus, uint64_t budget) {
+            world.At(focus);
+            world.plan.Admit(world.selection, budget, world.distances.unloadMargin, {bytes.data(), bytes.size()}, assetsOf);
+            Vector<size_t> answer;
+            for (const StreamingWanted& wanted : world.selection.wanted) {
+                answer.push_back(wanted.piece);
+            }
+            return answer;
+        };
+
+        EXPECT_EQ(admit({}, 0), (Vector<size_t>{0, 1, 2, 3})) << "no budget leaves all";
+        world.held.assign(world.held.size(), false);
+
+        // 60 and 30 more; the third does not fit, the fourth costs nothing more
+        EXPECT_EQ(admit({}, 90), (Vector<size_t>{0, 1, 3}));
+        EXPECT_EQ(admit({}, 1), (Vector<size_t>{0})) << "the piece the focus is in stays whatever it takes";
+        EXPECT_EQ(world.selection.dropped, (Vector<size_t>{1, 2, 3}));
+    }
+
+    TEST(StreamingPlanTest, AHeldPieceIsNotPushedOutByOneThatIsBarelyNearer) {
+        PlannedWorld world;
+        world.distances.loadDistance = 100.0f;
+        world.distances.unloadMargin = 10.0f;
+        world.Add({-20.0, 0.0, 0.0});
+        world.Add({20.0, 0.0, 0.0});
+        const Array<uint64_t, 2> bytes{10, 10};
+        const Array<uint32_t, 2> assets{0, 1};
+        const auto assetsOf = [&](size_t piece) { return Span<const uint32_t>(assets.data() + piece, 1); };
+        world.held[0] = true;
+        const auto admitted = [&](double focus) {
+            world.plan.Select(world.pieces, {focus, 0.0, 0.0}, world.distances, [&world](size_t piece) { return static_cast<bool>(world.held[piece]); }, world.selection);
+            world.plan.Admit(world.selection, 10, world.distances.unloadMargin, {bytes.data(), bytes.size()}, assetsOf);
+            return world.selection.wanted.size() == 1 ? world.selection.wanted.front().piece : world.pieces.size();
+        };
+
+        EXPECT_EQ(admitted(4.0), 0u) << "the other is 8 nearer, within the margin";
+        EXPECT_EQ(admitted(6.0), 1u) << "12 nearer is beyond it";
+    }
+
 }  // namespace BECore::Tests

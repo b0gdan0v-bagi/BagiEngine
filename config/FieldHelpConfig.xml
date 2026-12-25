@@ -273,6 +273,7 @@
     <item component="WindComponent" field="strength" text="How hard the wind blows: at 1 the top of a plant leans by its bend as a share of its height. 0 is no wind." />
     <item component="WindComponent" field="swayFrequency" text="Swings a second of each plant on its own, each with a phase of its own." />
     <item component="WindComponent" field="yawDegrees" text="Where the wind blows, in degrees about the up axis: 0 toward +X, positive turns toward -Z. In the editor the wind stands until Play." />
+    <item component="WorldStreamingComponent" field="budgetMB" text="How much memory the assets of the loaded pieces may take, a shared one counted once; the farthest pieces are left out. The piece the focus stands in is always loaded. 0: no limit." />
     <item component="WorldStreamingComponent" field="focus" text="The node the pieces are loaded around. Empty: the first shown 3D camera." />
     <item component="WorldStreamingComponent" field="loadDistance" text="A piece whose edge is this near the focus, or the stretch of the path around it, is loaded; world units." />
     <item component="WorldStreamingComponent" field="path" text="Places the focus moves along, such as a corridor: the pieces near the stretch ahead of it are loaded early. Fewer than two points: no path." />

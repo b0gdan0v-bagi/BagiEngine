@@ -12,10 +12,19 @@ A `WorldPiece` is a node file (the reference of `<node ref>`), the place it stan
 
 - **The focus** is the node of `focus`, else the first shown 3D camera. With neither, what is loaded stays.
 - **A shown piece** is a generated child of the component's node, named `<name in the file> <index>`, so no save writes it. Its position is `Scene::ToScene(place)` at the moment of the insert; the turn and the scale of the file stay. The component's node and the nodes above it therefore have no transform (`content_validate` says so).
-- **A piece goes** `Waiting` (wanted, nothing started: where a step before the read belongs) → `Reading` (a few at a time) → `Shown`. Dropped, a read is abandoned and a shown node leaves by `RemoveNodeLater` (`Removing` until it is out). A removed component drops everything.
+- **A piece goes** `Waiting` (wanted, nothing started: where a step before the read belongs) → `Reading` (a few at a time) → `Preparing` (the node is made and in no scene, its assets are on the way) → `Ready` → `Shown`. Dropped before `Shown`, it is abandoned; a shown node leaves by `RemoveNodeLater` (`Removing` until it is out). A removed component drops everything.
 - **Holes:** a broken piece is one error and is not tried again while its entry lasts. A piece that the focus stands in and that is not shown is one warning.
-- **No hole allowed:** `LoadNow()` shows every wanted piece before it returns. On the control service's manual clock every update does, since a replay must not depend on how fast the machine reads.
+- **No hole allowed:** `LoadNow()` shows every wanted piece before it returns, its assets loaded on the main thread. On the control service's manual clock every update does, since a replay must not depend on how fast the machine reads.
 - **The list:** one that only grew keeps what is loaded, so an app may extend a corridor as it goes; any other change drops all and starts over.
+
+## Assets
+
+A piece goes into the scene only when what it loads at the attach is cached, so the insert reads no file.
+
+- **What a piece loads** is what each component of its node names in `IComponent::CollectAssets()` and what its `AssetRef` fields name (`CollectHardAssets`); then, round by round, what the loaded resources name in `IResource::CollectAssets()` (the textures of a material, the sprites of a skeleton). A load that no `CollectAssets()` names holds the main thread. An asset that fails does not stop the piece: its component tries it again as it attaches.
+- **Release:** each piece holds its assets in an asset group of its own, released once its node has left the tree, so what no other piece and no handle holds leaves the cache. A removed component releases at once, so pieces still in the tree then keep their assets cached until an eviction.
+- **Budget** (`budgetMB`): the pieces are admitted nearest first while the union of their assets fits (`StreamingPlan::Admit`); a held piece counts as `unloadMargin` nearer, and the piece the focus is inside is admitted whatever it takes. A piece weighs nothing until its assets were there once, and is then asked about before it is shown: the first approach loads more than the budget, and what it left out is not loaded again.
+- **Not counted or not ahead:** what the renderer makes of a model, the pictures of a UI screen, and what a component loads other than through `ResourceManager` (a scatter's density map).
 
 ## Selection
 

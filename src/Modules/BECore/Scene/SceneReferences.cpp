@@ -313,6 +313,28 @@ namespace BECore {
             bool _hasIds = false;
         };
 
+        class HardAssetVisitor final : public NodeReferenceVisitor {
+        public:
+            explicit HardAssetVisitor(Vector<PoolString>& assets) : _assets(assets) {}
+
+            void Walk(SceneNode& node) {
+                VisitNode(node);
+                for (const auto& child : node.GetChildren()) {
+                    Walk(*child);
+                }
+            }
+
+            bool VisitReference(StringView /*name*/, const ReferenceInfo& info, PoolString& text) override {
+                if (info.target == ReferenceTarget::Asset && !info.soft && !info.dormant && !text.Empty()) {
+                    _assets.push_back(text);
+                }
+                return false;
+            }
+
+        private:
+            Vector<PoolString>& _assets;
+        };
+
         /// A node of an original whose copy has another id in the scope the two share
         struct IdRename {
             const SceneNode* original = nullptr;
@@ -600,6 +622,10 @@ namespace BECore {
         if (visitor.HasIds()) {
             AddDuplicateIds(subtree, problems);
         }
+    }
+
+    void CollectHardAssets(SceneNode& subtree, Vector<PoolString>& assets) {
+        HardAssetVisitor(assets).Walk(subtree);
     }
 
     Optional<PoolString> InternCopiedText(StringView text) {
