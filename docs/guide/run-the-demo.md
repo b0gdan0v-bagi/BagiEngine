@@ -49,7 +49,7 @@ The three parts you need now:
 
 - **Hierarchy** (on the left, in the Scene Editor): the tree of the scene. `Root` is the top of it, and under it are the groups of the demo: `Background`, `Text`, `Sprites` and so on.
 - **Viewport** (middle): the scene as the app draws it. An editor starts with the app stopped, so the shapes stand still and there are no sparks. **Play** in the toolbar runs the app there, and **Stop** brings the scene back as it was.
-- **Inspector** (next to the hierarchy): the fields of the picked node.
+- **Inspector** (under the hierarchy): the fields of the picked node. Drag the border between the two to change their heights.
 
 ## 3. Pick a node and change a field
 

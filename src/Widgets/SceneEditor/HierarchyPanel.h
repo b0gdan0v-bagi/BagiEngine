@@ -48,7 +48,7 @@ namespace BECore {
 
     namespace HierarchyPanel {
 
-        /// The width of the column the Scene Editor draws the panel in, local and remote, in the font size
+        /// The width of the column a window draws the panel in beside its own content, in the font size
         inline constexpr float kColumnWidthInEm = 21.4f;
 
         /**

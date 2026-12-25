@@ -19,8 +19,8 @@ label) is a constant here, the one place to fix when the editor renames it. What
   tab name a panel by its short label (`tab_label`), and `places` of `editor_panels` says where each stands and whether it is pinned (`panel_row`).
 - **A panel's header has a button** for each place it is not at and, while it is not pinned, a pin (`press_header`). A docked panel's buttons are items of
   the dock space's window, not of the panel's, so they are found by where they stand; `shown_place` reads the place off the screen.
-- **A panel is as wide as the dock gave it.** The left column starts too narrow for the Scene Editor's inspector, which is then clipped and has no
-  items; `widen_left_dock` drags the splitter, as a person would.
+- **A panel is as wide as the dock gave it.** `widen_left_dock` drags the splitter between the left column and the viewport, as a person would, for a
+  value too long for the column. What is scrolled out of the Scene Editor's hierarchy or of the inspector under it is not `visible`.
 
 A move that cannot do what was asked raises `SessionError` (kept in `session_errors` by the session) naming what the editor showed instead.
 """
@@ -364,7 +364,7 @@ def shown_place(session: Any, title: str) -> str | None:
 
 
 def widen_left_dock(session: Any) -> None:
-    """Drags the splitter between the left column and the viewport to the right, until the Scene Editor shows its inspector next to its hierarchy.
+    """Drags the splitter between the left column and the viewport to the right, so that the Scene Editor is wider than it starts.
 
     A press needs the pointer over the splitter in an earlier frame and a drag moves a step per frame, so each stage is its own call. The splitter is
     found by the Scene Editor's window, which therefore has to be open: how wide the column starts depends on the window's size."""
@@ -419,7 +419,7 @@ def select_node(session: Any, name: str) -> None:
         if filtered:
             _clear_hierarchy_filter(session)
     if not find_items(session, CHILD_WINDOWS, INSPECTOR_CHILD, label_contains=NAME_FIELD):
-        raise SessionError(f"the inspector shows no node after the click on '{name}': widen the dock (`widen_left_dock`) or the node is not selectable")
+        raise SessionError(f"the inspector shows no node after the click on '{name}': the node is not selectable, or the column is too narrow (`widen_left_dock`)")
 
 
 def rows_matching(session: Any, text: str) -> list[str]:

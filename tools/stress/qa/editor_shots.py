@@ -9,8 +9,8 @@ temporary one, removed at the end.
 
 A scene is a panel, not the whole frame: a whole 1920x1080 editor at the tool's long side of about 640 is unreadable, and a one-pixel change of a panel hides
 in it. The picture is a crop of a full-resolution screenshot to the rect `imgui_find` gives the panel's window, shrunk to `PANEL_MAX_SIDE`; `editor-frame` is the
-whole window above the status bar at `FRAME_MAX_SIDE`, for the layout. The state is the one of the edit charter (`editor_charter.py`): the scene `entities` being edited, the left
-dock widened, the Scene Editor open, the node `Run` selected, `TransformComponent` open. `editor-viewport` is taken last, in a Play (only a running game makes its sprites), after
+whole window above the status bar at `FRAME_MAX_SIDE`, for the layout. The state is the one of the edit charter (`editor_charter.py`): the scene `entities` being edited, the
+Scene Editor open at the width it starts with, the node `Run` selected, `TransformComponent` open. `editor-viewport` is taken last, in a Play (only a running game makes its sprites), after
 a `reset` to the scene `sprites` at a small count.
 
 What is kept out of the pictures, so that two runs of one build are the same pixels (the diff's tolerance is 0): the status bar (it draws the control port,
@@ -18,7 +18,7 @@ which is a free one each run, the frame rate and the GPU numbers), the pointer i
 hover colour, no tooltip), the editor's own folder is a temporary one and a headless run reads no `imgui.ini` (no layout of an earlier run),
 the clock is the manual one (no caret blink, no fade), and no panel that draws a clock or a counter (the Profiler, the Console, the App panel) is a scene.
 
-The editor's layout is built for one window size, `LAYOUT_WINDOW`: the dock constants of `bagi_qa_editor` are its output pixels. Any other `--window` is refused.
+The editor's layout is built for one window size, `LAYOUT_WINDOW`, and pictures of two sizes cannot be compared. Any other `--window` is refused.
 The command never clicks Save, and the editor runs with a content overlay (`QaSession`'s default), so the checkout is not written; a write of it is a finding.
 
 Exit code: 0 done, 1 a move that failed or a window that is not there (the text is on stdout, the scene has no picture), 2 a bad option, an unknown scene, a
@@ -195,7 +195,6 @@ def play(session: QaSession, names: Sequence[str], folder: Path) -> None:
     """Puts the editor in the state of the edit charter, takes the scenes in the order of `SCENES` and writes each picture as soon as it is cut."""
     if any(name in names for name in EDITOR_STATE_SCENES):
         editor.open_panel(session, editor.SCENE_EDITOR)
-        editor.widen_left_dock(session)
         editor.select_node(session, SELECTED_NODE)
         editor.open_component(session, OPENED_COMPONENT)
         park_pointer(session)

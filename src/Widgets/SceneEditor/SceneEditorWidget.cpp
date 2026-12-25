@@ -52,6 +52,7 @@
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorDocuments.h>
+#include <Widgets/SceneEditor/SceneEditorSplit.h>
 #include <Widgets/SceneEditor/UIEditEvents.h>
 #include <Widgets/SceneEditor/UIRectInspector.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
@@ -1147,7 +1148,7 @@ namespace BECore {
             DeleteSelection(*scene);
         }
 
-        ImGui::BeginChild("##hierarchy", ImVec2(ImGui::GetFontSize() * HierarchyPanel::kColumnWidthInEm, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        SceneEditorSplit::BeginHierarchy();
 
         HierarchyPanel::Draw(*scene, _hierarchy, _selection, History());
 
@@ -1161,8 +1162,7 @@ namespace BECore {
         AnnounceSelection(scene);
         AnnounceUIElement(scene);
 
-        ImGui::SameLine();
-        ImGui::BeginChild("##inspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        SceneEditorSplit::BeginInspector();
 
         DrawSelectionPath(*scene);
         if (_hierarchy.selected != nullptr && _uiSelectionNode != _hierarchy.selected) {
