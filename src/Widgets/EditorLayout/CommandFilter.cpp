@@ -1,6 +1,7 @@
 #include "CommandFilter.h"
 
 #include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/sort.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 
@@ -17,24 +18,6 @@ namespace BECore {
 
         char ToLowerAscii(char c) {
             return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-        }
-
-        bool IsWordChar(char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-        }
-
-        // The first character of the text, of a word after a separator, or an upper case letter after a lower case one
-        // ("commandPalette" has two words)
-        bool IsWordStart(StringView text, size_t index) {
-            if (index == 0) {
-                return true;
-            }
-            const char previous = text[index - 1];
-            const char current = text[index];
-            if (!IsWordChar(previous)) {
-                return true;
-            }
-            return previous >= 'a' && previous <= 'z' && current >= 'A' && current <= 'Z';
         }
 
         // Best score of matching @p query (lower case, no spaces) as a subsequence of @p text, or kNoMatch. Tries every
@@ -103,6 +86,18 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool IsWordStart(StringView text, size_t index) {
+        if (index == 0) {
+            return true;
+        }
+        const char previous = text[index - 1];
+        const char current = text[index];
+        if (!AsciiText::IsAlpha(previous) && !AsciiText::IsDigit(previous)) {
+            return true;
+        }
+        return previous >= 'a' && previous <= 'z' && current >= 'A' && current <= 'Z';
+    }
 
     void FilterCommandsInto(StringView query, Span<const EditorCommand> commands, Vector<const EditorCommand*>& out) {
         out.clear();

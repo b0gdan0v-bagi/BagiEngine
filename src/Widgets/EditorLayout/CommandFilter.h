@@ -5,6 +5,10 @@
 
 namespace BECore {
 
+    /// Whether a word of @p text starts at @p index, which is inside it: the first character, the one after a separator, or an upper case letter after a lower case
+    /// one ("commandPalette" has two words). Only an ASCII letter or digit is part of a word
+    [[nodiscard]] bool IsWordStart(StringView text, size_t index);
+
     /**
      * @brief The commands the palette lists for @p query, best match first.
      *
