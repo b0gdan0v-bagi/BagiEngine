@@ -7,7 +7,7 @@ MENU_NAMES = {"Scene": ["Viewport"], "Assets": [], "App": ["App Panel"], "Agents
 MENU_SPACING = 100.0  # the x of the menu with the index n is n * MENU_SPACING, in the bar and in its popup
 APP_TITLED_WINDOW = "App###AppPanel/fake/board"  # the App panel's window is titled like its menu
 PALETTE_LIST = "##Popup_c0f026a4/##list_9F383DB3"
-CONFIG_LIST = "Config Editor###ConfigEditor/##list_1A2B3C4D"
+PANEL_LIST = "Sprite Library###SpriteLibrary/##list_1A2B3C4D"
 
 
 def item(label, window, x=0.0):
@@ -15,7 +15,7 @@ def item(label, window, x=0.0):
 
 
 class FakeSession:
-    """A menu, open after a click on its title until Escape, over the rows of the Config Editor and of the palette and an item of a panel whose window is called like the App menu."""
+    """A menu, open after a click on its title until Escape, over the rows of another panel and of the palette and an item of a panel whose window is called like the App menu."""
 
     def __init__(self, palette_commands=()):
         self.menu_open = None
@@ -27,7 +27,7 @@ class FakeSession:
             x = list(MENU_NAMES).index(self.menu_open) * MENU_SPACING
             items += [item(f"{name}###id{index}", f"{self.menu_open}###Menu_00", x) for index, name in enumerate(MENU_NAMES[self.menu_open])]
         items.append(item("Filter", APP_TITLED_WINDOW))
-        items.append(item("ApplicationConfig##select", CONFIG_LIST))
+        items.append(item("ApplicationConfig##select", PANEL_LIST))
         items += [item(command, PALETTE_LIST) for command in self.palette_commands]
         found = [match for match in items if (window is None or match["window"].split("##")[0] == window) and (label is None or match["label"] == label)]
         return {"matches": found}

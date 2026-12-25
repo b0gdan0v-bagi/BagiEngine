@@ -7,11 +7,14 @@
 #include <BECore/Logger/ConsoleSink.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Generated/ConfigEditorTestModel.gen.hpp>
+#include <Widgets/AssetInspector/ConfigAssetInspector.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
@@ -25,6 +28,10 @@ namespace BECore::Tests {
     namespace {
 
         constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
+        constexpr ImVec2 kInspectorSize{600.0f, 880.0f};
+        constexpr const char* kInspectorWindow = "inspector";
+        /// What an `imgui.ini` of a build with the Config Editor panel holds: a docked window of the same id
+        constexpr const char* kDockedPanelSettings = "[Window][Config Editor###ConfigEditor]\nPos=100,100\nSize=400,300\nDockId=0x00000001,0\n";
         constexpr float kFrameSeconds = 1.0f / 60.0f;
         constexpr int kSettleFrames = 3;
         constexpr int kPauseFrames = 30;  // longer than ImGui's double click time
@@ -34,9 +41,9 @@ namespace BECore::Tests {
         constexpr StringView kShippedModel = "model=\"ConfigEditorPanelModel\"";
         constexpr StringView kTestModel = "model=\"ConfigEditorTestModel\"";
         const PoolString kAlpha = "AlphaConfig"_intern;
-        const PoolString kBeta = "BetaConfig"_intern;
+        const PoolString kLogger = "LoggerConfig"_intern;
+        const PoolString kOwnAsset = "ConfigEditorPanel"_intern;
         constexpr StringView kAlphaText = "<AlphaConfig value=\"one\"/>\n";
-        constexpr StringView kBetaText = "<BetaConfig value=\"other\"/>\n";
         /// A config with a registered reflected type, so it is drawn as objects
         constexpr StringView kTypedText = "<root>\n    <sinks>\n        <sink type=\"ConsoleSink\" priority=\"1\"/>\n    </sinks>\n</root>\n";
 
@@ -51,7 +58,8 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The shipped `ConfigEditorPanel.xml` hosted by a real `AssetPanelWidget` in an ImGui context with no backend, on a config folder of its own,
-    /// found and driven the way a control client does it: by the labels of `ImGuiItemIndex`, with the mouse and the keyboard of ImGui
+    /// beside the view of one config asset, both driven the way a control client does it: by the labels of `ImGuiItemIndex`, with the mouse and
+    /// the keyboard of ImGui
     class ConfigEditorAssetTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -67,7 +75,6 @@ namespace BECore::Tests {
             asset.replace(at, kShippedModel.size(), kTestModel.data(), kTestModel.size());
             WriteFile(_dir / "ConfigEditorPanel.xml", asset);
             WriteFile(_dir / "AlphaConfig.xml", kAlphaText);
-            WriteFile(_dir / "BetaConfig.xml", kBetaText);
             WriteFile(_dir / "LoggerConfig.xml", kTypedText);
             ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _dir));
             _manager.Initialize();
@@ -78,6 +85,8 @@ namespace BECore::Tests {
             io.DisplaySize = kDisplaySize;
             io.IniFilename = nullptr;
             io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+            ImGui::LoadIniSettingsFromMemory(kDockedPanelSettings);
             _fonts = LoadImGuiFonts(io, _buffers);
             SetActiveImGuiFonts(_fonts);
             ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
@@ -93,6 +102,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            _inspector.reset();
             _widget.Reset();
             _index.Disarm();
             ImGui::DestroyContext();
@@ -105,6 +115,14 @@ namespace BECore::Tests {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
             _widget->Update();
+            if (_inspector) {
+                ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+                ImGui::SetNextWindowSize(kInspectorSize);
+                if (ImGui::Begin(kInspectorWindow)) {
+                    _inspector->Draw();
+                }
+                ImGui::End();
+            }
             ImGui::Render();
         }
 
@@ -190,10 +208,32 @@ namespace BECore::Tests {
             ClickAt(ImVec2(kDisplaySize.x - 1.0f, kDisplaySize.y - 1.0f));
         }
 
+        /// Draws the view of the file of @p config from now on, as a window of its asset does
+        void Show(PoolString config) {
+            const PoolString file = PoolString::Intern(Format("config/{}.xml", config.ToStringView()));
+            _inspector = MakeUnique<ConfigAssetInspector>(AssetInspectorContext{file, AssetKind::Config, _fileSystem, CoreManager::GetContentDocuments()});
+            Settle();
+        }
+
+        void Run(PoolString command, StringView argument = {}) {
+            EditorCommandEvent::Emit(command, String(argument.data(), argument.size()));
+            Settle();
+        }
+
         /// The staged text of @p key, empty when nothing is staged for it
-        static String Staged(StringView key) {
-            const String* value = Model().GetStagedChanges().Get(key);
+        static String Staged(PoolString config, StringView key) {
+            ConfigDocumentSession* const session = Model().GetStore().Find(config);
+            const String* value = session != nullptr ? session->GetStagedChanges().Get(key) : nullptr;
             return value != nullptr ? *value : String();
+        }
+
+        size_t Steps() const {
+            return _inspector->GetHistory().GetStepCount();
+        }
+
+        EditResult Undo() {
+            const size_t position = _inspector->GetHistory().GetPosition();
+            return position > 0 ? _inspector->JumpTo(position - 1) : EditResult::NothingToDo;
         }
 
         /// The row of `editor_state` the Config Editor reports for @p config, or null with no such row
@@ -246,9 +286,9 @@ namespace BECore::Tests {
 
         /// The one sink of the open document
         static ConsoleSink& Sink() {
-            ReflectedConfigDocument* document = Model().GetDocument();
-            EXPECT_NE(document, nullptr);
-            return *static_cast<ConsoleSink*>(document->GetLists().front().elements.front().object.Get());
+            ConfigDocumentSession* const session = Model().GetStore().Find(kLogger);
+            ReflectedConfigDocument* const document = session != nullptr ? session->GetDocument() : nullptr;
+            return Require(document != nullptr ? static_cast<ConsoleSink*>(document->GetLists().front().elements.front().object.Get()) : nullptr);
         }
 
         static bool IsDirty(StringView config) {
@@ -263,31 +303,65 @@ namespace BECore::Tests {
         ImGuiFonts _fonts;
         ImGuiItemIndex _index;
         IntrusivePtr<AssetPanelWidget> _widget;
+        UniquePtr<ConfigAssetInspector> _inspector;
     };
 
-    TEST_F(ConfigEditorAssetTest, TheWindowIsTheNamedOneAndWithNoSelectionHoldsTheListOnly) {
-        EXPECT_NE(ImGui::FindWindowByName("Config Editor###ConfigEditor"), nullptr);
-        EXPECT_NE(Find("AlphaConfig##"), nullptr);
-        EXPECT_NE(Find("BetaConfig##"), nullptr);
-        EXPECT_EQ(Find("Save"), nullptr);
-        EXPECT_EQ(Find("Reload"), nullptr);
-        EXPECT_EQ(Find("##value"), nullptr);
-        EXPECT_FALSE(Document("AlphaConfig").has_value());
+    TEST_F(ConfigEditorAssetTest, TheAssetIsNoPanelAndAStoredDockOfThePanelDoesNotTakeItsHost) {
+        const ImGuiWindow* const host = ImGui::FindWindowByName("###ConfigEditor");
+        ASSERT_NE(host, nullptr);
+        EXPECT_EQ(host->DockId, 0u);
+        EXPECT_EQ(host->DockNode, nullptr);
+        for (const EditorPanelRegistry::Entry& entry : EditorPanelRegistry::GetInstance().GetEntries()) {
+            EXPECT_NE(entry.id.ToStringView(), "ConfigEditor");
+        }
     }
 
-    TEST_F(ConfigEditorAssetTest, AClickOnARowSelectsItAndShowsTheButtonsAndTheTree) {
-        ASSERT_NO_FATAL_FAILURE(Click("AlphaConfig##"));
+    TEST_F(ConfigEditorAssetTest, TheCommandsReachTheModelWithNothingShown) {
+        Run(EditorCommandIds::kConfigEditorSelect, "AlphaConfig");
+        Model().StageText(ConfigTextAddress{{}, "value", 0}, "two");
+        ASSERT_TRUE(IsDirty("AlphaConfig"));
 
-        EXPECT_NE(Find("Save"), nullptr);
-        EXPECT_NE(Find("Reload"), nullptr);
-        EXPECT_NE(Find("##value"), nullptr);
-        const Optional<EditorDocumentState> row = Document("AlphaConfig");
-        ASSERT_TRUE(row.has_value());
-        EXPECT_FALSE(row->dirty);
+        Run(EditorCommandIds::kConfigSave);
+
+        EXPECT_TRUE(Contains(ReadFile(_dir / "AlphaConfig.xml"), "\"two\""));
+        EXPECT_FALSE(IsDirty("AlphaConfig"));
+    }
+
+    TEST_F(ConfigEditorAssetTest, ReloadWithStagedEditsAsksInAPopupAndDiscardReadsTheFileAgain) {
+        Run(EditorCommandIds::kConfigEditorSelect, "AlphaConfig");
+        Model().StageText(ConfigTextAddress{{}, "value", 0}, "two");
+
+        Run(EditorCommandIds::kConfigEditorReload);
+
+        EXPECT_NE(Find("Discard & Reload"), nullptr) << "the popup is open";
+        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
+        EXPECT_EQ(Find("Discard & Reload"), nullptr) << "the popup is closed";
+        EXPECT_TRUE(IsDirty("AlphaConfig"));
+
+        WriteFile(_dir / "AlphaConfig.xml", "<AlphaConfig value=\"changed\"/>\n");
+        Run(EditorCommandIds::kConfigEditorReload);
+        ASSERT_NO_FATAL_FAILURE(Click("Discard & Reload"));
+
+        EXPECT_FALSE(IsDirty("AlphaConfig"));
+        EXPECT_STREQ(_manager.GetConfig(kAlpha).GetPugiNode().attribute("value").as_string(), "changed");
+    }
+
+    TEST_F(ConfigEditorAssetTest, SavingTheModelsOwnAssetUnderItKeepsTheModelAndItsSelection) {
+        const ConfigEditorTestModel* const running = &Model();
+        Run(EditorCommandIds::kConfigEditorSelect, "ConfigEditorPanel");
+        Model().StageText(ConfigTextAddress{{}, "title", 0}, "Renamed dialogs");
+        ASSERT_TRUE(IsDirty("ConfigEditorPanel"));
+
+        Run(EditorCommandIds::kConfigSave);
+
+        EXPECT_TRUE(Contains(ReadFile(_dir / "ConfigEditorPanel.xml"), "Renamed dialogs"));
+        EXPECT_EQ(&Model(), running) << "the model that runs was dropped by the reload of its own asset";
+        EXPECT_EQ(Model().GetStore().GetSelectedName(), kOwnAsset);
+        EXPECT_FALSE(IsDirty("ConfigEditorPanel"));
     }
 
     TEST_F(ConfigEditorAssetTest, AnEditInTheTreeIsStagedAndSaveWritesTheFile) {
-        ASSERT_NO_FATAL_FAILURE(Click("AlphaConfig##"));
+        Show(kAlpha);
 
         ASSERT_NO_FATAL_FAILURE(EditInput(Find("##value"), "x"));
 
@@ -300,64 +374,8 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsDirty("AlphaConfig"));
     }
 
-    TEST_F(ConfigEditorAssetTest, SwitchingWithStagedEditsAsksFirstAndCancelKeepsTheSelection) {
-        ASSERT_NO_FATAL_FAILURE(Click("AlphaConfig##"));
-        ASSERT_NO_FATAL_FAILURE(EditInput(Find("##value"), "x"));
-
-        ASSERT_NO_FATAL_FAILURE(Click("BetaConfig##"));
-
-        EXPECT_NE(Find("Discard & Switch"), nullptr) << "the popup is open";
-        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
-        EXPECT_EQ(Find("Discard & Switch"), nullptr) << "the popup is closed";
-        EXPECT_TRUE(IsDirty("AlphaConfig"));
-        EXPECT_FALSE(Document("BetaConfig").has_value());
-
-        ASSERT_NO_FATAL_FAILURE(Click("BetaConfig##"));
-        ASSERT_NO_FATAL_FAILURE(Click("Discard & Switch"));
-
-        EXPECT_EQ(Find("Discard & Switch"), nullptr);
-        EXPECT_FALSE(Document("AlphaConfig").has_value());
-        ASSERT_TRUE(Document("BetaConfig").has_value());
-        EXPECT_FALSE(IsDirty("BetaConfig"));
-        EXPECT_FALSE(Contains(ReadFile(_dir / "AlphaConfig.xml"), "onex"));
-    }
-
-    TEST_F(ConfigEditorAssetTest, ReloadWithStagedEditsAsksFirstAndDiscardReadsTheFileAgain) {
-        ASSERT_NO_FATAL_FAILURE(Click("AlphaConfig##"));
-        ASSERT_NO_FATAL_FAILURE(EditInput(Find("##value"), "x"));
-
-        ASSERT_NO_FATAL_FAILURE(Click("Reload"));
-
-        EXPECT_NE(Find("Discard & Reload"), nullptr) << "the popup is open";
-        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
-        EXPECT_TRUE(IsDirty("AlphaConfig"));
-
-        WriteFile(_dir / "AlphaConfig.xml", "<AlphaConfig value=\"changed\"/>\n");
-        ASSERT_NO_FATAL_FAILURE(Click("Reload"));
-        ASSERT_NO_FATAL_FAILURE(Click("Discard & Reload"));
-
-        EXPECT_FALSE(IsDirty("AlphaConfig"));
-        EXPECT_STREQ(_manager.GetConfig(kAlpha).GetPugiNode().attribute("value").as_string(), "changed");
-    }
-
-    TEST_F(ConfigEditorAssetTest, SavingThePanelsOwnFileUnderThePanelKeepsThePanelAndItsSelection) {
-        ASSERT_NO_FATAL_FAILURE(Click("ConfigEditorPanel##"));
-        // The root's attributes come in the order of the file: id, title, ...
-        ASSERT_NO_FATAL_FAILURE(EditInput(FindNth("##value", 1), "x"));
-        ASSERT_TRUE(IsDirty("ConfigEditorPanel"));
-
-        ASSERT_NO_FATAL_FAILURE(Click("Save"));
-
-        EXPECT_TRUE(Contains(ReadFile(_dir / "ConfigEditorPanel.xml"), "Config Editorx"));
-        EXPECT_NE(ImGui::FindWindowByName("###ConfigEditor"), nullptr);
-        const Optional<EditorDocumentState> row = Document("ConfigEditorPanel");
-        ASSERT_TRUE(row.has_value()) << "the model that runs was dropped by the reload of its own asset";
-        EXPECT_FALSE(row->dirty);
-        EXPECT_NE(Find("Save"), nullptr);
-    }
-
     TEST_F(ConfigEditorAssetTest, AConfigOfARegisteredTypeIsDrawnAsItsObjects) {
-        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
+        Show(kLogger);
 
         EXPECT_NE(Find("sinks[0]: ConsoleSink"), nullptr);
         EXPECT_NE(Find("colorEnabled##"), nullptr);
@@ -366,7 +384,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ConfigEditorAssetTest, AFieldAndTheEnabledBoxOfAnObjectAreEditedAndSaved) {
-        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
+        Show(kLogger);
 
         ASSERT_NO_FATAL_FAILURE(Click("colorEnabled##"));
 
@@ -387,26 +405,26 @@ namespace BECore::Tests {
     }
 
     TEST_F(ConfigEditorAssetTest, ADragOfANumberIsOneStepAndAnotherDragIsASecond) {
-        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
+        Show(kLogger);
 
         ASSERT_NO_FATAL_FAILURE(DragRight(FindNumber("priority")));
         const int first = Sink().GetPriority();
         ASSERT_GT(first, 1);
-        ASSERT_EQ(Model().GetHistory().GetStepCount(), 1u);
+        ASSERT_EQ(Steps(), 1u);
 
         ASSERT_NO_FATAL_FAILURE(DragRight(FindNumber("priority")));
         ASSERT_GT(Sink().GetPriority(), first);
-        ASSERT_EQ(Model().GetHistory().GetStepCount(), 2u);
+        ASSERT_EQ(Steps(), 2u);
 
-        EXPECT_EQ(Model().Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(Sink().GetPriority(), first);
-        EXPECT_EQ(Model().Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(Sink().GetPriority(), 1);
         EXPECT_FALSE(IsDirty("LoggerConfig"));
     }
 
     TEST_F(ConfigEditorAssetTest, ATypedNumberIsOneStep) {
-        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
+        Show(kLogger);
         const ImGuiItemRecord* number = FindNumber("priority");
         ASSERT_NE(number, nullptr);
         const ImVec2 point(number->CenterX(), number->CenterY());
@@ -429,17 +447,17 @@ namespace BECore::Tests {
         Settle();
 
         ASSERT_EQ(Sink().GetPriority(), 42);
-        ASSERT_EQ(Model().GetHistory().GetStepCount(), 1u);
-        EXPECT_EQ(Model().Undo(), EditResult::Applied);
+        ASSERT_EQ(Steps(), 1u);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(Sink().GetPriority(), 1);
     }
 
     TEST_F(ConfigEditorAssetTest, AnUndoneTextValueShowsInItsField) {
-        ASSERT_NO_FATAL_FAILURE(Click("AlphaConfig##"));
+        Show(kAlpha);
         ASSERT_NO_FATAL_FAILURE(EditInput(Find("##value"), "x"));
-        ASSERT_EQ(Model().GetHistory().GetStepCount(), 1u);
+        ASSERT_EQ(Steps(), 1u);
 
-        EXPECT_EQ(Model().Undo(), EditResult::Applied);
+        EXPECT_EQ(Undo(), EditResult::Applied);
         Settle();
         Pause();
         EXPECT_FALSE(IsDirty("AlphaConfig"));
@@ -452,21 +470,21 @@ namespace BECore::Tests {
 
     TEST_F(ConfigEditorAssetTest, AValueLongerThanAnyFixedBufferIsStagedWhole) {
         const String added(1000, 'a');
-        ASSERT_NO_FATAL_FAILURE(Click("AlphaConfig##"));
+        Show(kAlpha);
 
         ASSERT_NO_FATAL_FAILURE(EditInput(Find("##value"), added.c_str()));
-        EXPECT_EQ(Staged("AlphaConfig@value"), "one" + added);
+        EXPECT_EQ(Staged(kAlpha, "AlphaConfig@value"), "one" + added);
 
         // The field now starts from the long value
         Pause();
         ASSERT_NO_FATAL_FAILURE(EditInput(Find("##value"), "z"));
-        EXPECT_EQ(Staged("AlphaConfig@value"), "one" + added + "z");
+        EXPECT_EQ(Staged(kAlpha, "AlphaConfig@value"), "one" + added + "z");
     }
 
     TEST_F(ConfigEditorAssetTest, TextLeftWithoutEnterIsStagedNowhereAndLeavesTheField) {
         WriteFile(_dir / "AlphaConfig.xml", "<AlphaConfig first=\"a\" second=\"b\"/>\n");
         _manager.ReloadConfig(kAlpha);
-        ASSERT_NO_FATAL_FAILURE(Click("AlphaConfig##"));
+        Show(kAlpha);
 
         ASSERT_NO_FATAL_FAILURE(TypeInto(FindNth("##value", 1), "typed"));
         ASSERT_NO_FATAL_FAILURE(ClickOutside());
@@ -474,7 +492,7 @@ namespace BECore::Tests {
         // What is typed now goes after what the field shows
         Pause();
         ASSERT_NO_FATAL_FAILURE(EditInput(FindNth("##value", 1), "x"));
-        EXPECT_EQ(Staged("AlphaConfig@second"), "bx");
+        EXPECT_EQ(Staged(kAlpha, "AlphaConfig@second"), "bx");
 
         // From one field straight into the other, drawn above and then below it: each shows its own value
         Pause();
@@ -483,33 +501,13 @@ namespace BECore::Tests {
         Pause();
         ASSERT_NO_FATAL_FAILURE(TypeInto(FindNth("##value", 0), "typed"));
         ASSERT_NO_FATAL_FAILURE(EditInput(FindNth("##value", 1), "z"));
-        EXPECT_EQ(Staged("AlphaConfig@first"), "ay");
-        EXPECT_EQ(Staged("AlphaConfig@second"), "bxz");
-        EXPECT_EQ(Model().GetHistory().GetStepCount(), 3u);
-    }
-
-    TEST_F(ConfigEditorAssetTest, AClickInTheWindowTakesTheUndoTargetAndTheCommandTakesTheEditBack) {
-        EditorUndoRegistry& registry = EditorUndoRegistry::GetInstance();
-        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
-        ASSERT_NO_FATAL_FAILURE(Click("colorEnabled##"));
-        ASSERT_TRUE(IsDirty("LoggerConfig"));
-        // The focus leaves the window and the scene is the target, as after work in the Scene Editor
-        ASSERT_NO_FATAL_FAILURE(ClickAt(ImVec2(kDisplaySize.x - 1.0f, kDisplaySize.y - 1.0f)));
-        registry.FocusScene();
-        EditorCommandEvent::Emit(EditorCommandIds::kEditUndo);
-        Settle();
-        ASSERT_TRUE(IsDirty("LoggerConfig"));
-
-        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
-        EXPECT_TRUE(registry.IsTarget(Model()));
-        EditorCommandEvent::Emit(EditorCommandIds::kEditUndo);
-        Settle();
-
-        EXPECT_FALSE(IsDirty("LoggerConfig"));
+        EXPECT_EQ(Staged(kAlpha, "AlphaConfig@first"), "ay");
+        EXPECT_EQ(Staged(kAlpha, "AlphaConfig@second"), "bxz");
+        EXPECT_EQ(Steps(), 3u);
     }
 
     TEST_F(ConfigEditorAssetTest, TheTypeComboMakesTheElementAnotherTypeAndReloadDiscardsIt) {
-        ASSERT_NO_FATAL_FAILURE(Click("LoggerConfig##"));
+        Show(kLogger);
 
         ASSERT_NO_FATAL_FAILURE(ClickNextTo("sinks[0]: ConsoleSink"));
         ASSERT_NO_FATAL_FAILURE(Click("OutputSink"));

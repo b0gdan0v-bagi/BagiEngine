@@ -18,7 +18,7 @@ namespace BECore {
               File,    ///< the project and the program: new, open, quit, the browser's edit layer
               Edit,    ///< undo, redo and the History panel
               Scene,   ///< the scene and what edits it: the Scene Editor, the Viewport, the Particle Editor
-              Assets,  ///< content files: the Asset Browser, the Config Editor, the Sprite Library, the file editors, Generate Art
+              Assets,  ///< content files: Files, the configs, the Sprite Library, the file editors, Generate Art
               App,     ///< running an app and looking inside it: Play, the App panel, Physics, Attach
               Agents,  ///< the chat windows, the Todo panel, MCP and Activity
               Build,   ///< exporting the app
@@ -263,6 +263,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kArtGenListen, "artgen.listen", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
         BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
+        /// Shows Files with its chip Configs; `AssetBrowserPanelModel` takes it also while the panel is closed. No default chord, in no menu
         BE_EDITOR_COMMAND(kViewConfigEditor, "view.configEditor", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kViewFileChanges, "view.fileChanges", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kViewSpriteLibrary, "view.spriteLibrary", CATEGORY = Assets);
@@ -394,14 +395,12 @@ namespace BECore {
         BE_EDITOR_COMMAND(kAppPanelPerform, "appPanel.perform", CATEGORY = App);
         BE_EDITOR_COMMAND(kAppPanelCall, "appPanel.call", CATEGORY = App);
         BE_EDITOR_COMMAND(kAppPanelCopyState, "appPanel.copyState", CATEGORY = App);
-        /// The Config Editor's buttons and popups (config/panels/ConfigEditorPanel.xml names them). ConfigEditorPanelModel owns them and runs them only while its
-        /// panel is open; select takes the name of a loaded config as the argument and does nothing for any other text, the rest take none
+        /// The commands of the configs, which `ConfigEditorPanelModel` runs whatever is open (its host is a dialog host, config/panels/ConfigEditorPanel.xml); select
+        /// takes the name of a loaded config as the argument, shows its file in Files and does nothing for any other text, the rest take none
         BE_EDITOR_COMMAND(kConfigEditorSelect, "configEditor.select", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReload, "configEditor.reload", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadDiscard, "configEditor.reloadDiscard", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kConfigEditorReloadCancel, "configEditor.reloadCancel", CATEGORY = Assets);
-        BE_EDITOR_COMMAND(kConfigEditorSwitchDiscard, "configEditor.switchDiscard", CATEGORY = Assets);
-        BE_EDITOR_COMMAND(kConfigEditorSwitchCancel, "configEditor.switchCancel", CATEGORY = Assets);
         /// The Sprite Library's buttons and fields (config/panels/SpriteLibraryPanel.xml names them). SpriteLibraryPanelModel owns them and runs them only while its
         /// panel is open; none takes an argument. rename is the name field's `commitCommand`, dropAccept and dropCancel the buttons of the "Add sprite" dialog,
         /// sliceFindIslands and sliceAdd the buttons of the Slice sheet section, atlasName the group field's `commitCommand`, pack and unpack the buttons of the

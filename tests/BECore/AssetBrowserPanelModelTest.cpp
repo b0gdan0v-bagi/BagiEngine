@@ -832,6 +832,17 @@ namespace BECore::Tests {
         EXPECT_EQ(_model.GetSelectedFile(), "assets/board.png"_intern);
     }
 
+    TEST_F(AssetBrowserPanelModelTest, TheConfigsCommandOpensAClosedPanelWithItsChip) {
+        FilesPanelProbe panel;
+        const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kAssetBrowser, panel);
+        _model.Initialize();
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewConfigEditor);
+
+        EXPECT_TRUE(panel.open);
+        EXPECT_EQ(View().typeFilter, AssetTypeFilter::Config);
+    }
+
     TEST_F(AssetBrowserPanelModelTest, ARevealRequestOfAKindSetsTheChipAndOneOfAnUnlistedPathSaysSo) {
         Open();
         View().search = "rook";

@@ -83,7 +83,7 @@ def test_the_sequence_opens_the_panels_then_warms_up_then_measures_in_chunks(mov
     result = editor_frames.measure(StubSession(moves), args_of())
     assert [entry[0] for entry in moves][:11] == ["play", "reset", "step", "open_panel", "widen_left_dock", "select_node", "open_component", "open_panel", "open_panel", "imgui_input", "step"]
     assert moves[:2] == [("play", None), ("reset", {"scene": "sprites", "count": 500})]
-    assert [entry[1] for entry in moves if entry[0] == "open_panel"] == ["Scene Editor", "Viewport", "Config Editor"]
+    assert [entry[1] for entry in moves if entry[0] == "open_panel"] == ["Scene Editor", "Viewport", "Sprite Library"]
     assert ("select_node", "Run") in moves and ("open_component", "TransformComponent") in moves
     assert moves[9][1] == [{"type": "move", "x": -10.0, "y": -10.0}]
     steps = [entry[1] for entry in moves if entry[0] == "step"]
@@ -92,12 +92,12 @@ def test_the_sequence_opens_the_panels_then_warms_up_then_measures_in_chunks(mov
     assert stats == [240, 60]  # none for the warm-up, exactly the chunk each
     assert moves.index(("frame_stats", {"frames": 240})) > moves.index(("step", 120))
     assert result["frames"] == 300 and result["warmup"] == 120 and result["scene"] == "sprites" and result["count"] == 500
-    assert result["allocTracking"] is True and result["panels"] == ["Scene Editor", "Viewport", "Config Editor"] and result["workMsP50"] == 1.0
+    assert result["allocTracking"] is True and result["panels"] == ["Scene Editor", "Viewport", "Sprite Library"] and result["workMsP50"] == 1.0
 
 
 def test_a_panel_that_is_not_drawn_at_the_end_is_an_error(moves, monkeypatch):
-    monkeypatch.setattr(editor_frames.editor, "panel_open", lambda session, title: title != "Config Editor")
-    with pytest.raises(SessionError, match="Config Editor"):
+    monkeypatch.setattr(editor_frames.editor, "panel_open", lambda session, title: title != "Sprite Library")
+    with pytest.raises(SessionError, match="Sprite Library"):
         editor_frames.measure(StubSession(moves), args_of())
 
 

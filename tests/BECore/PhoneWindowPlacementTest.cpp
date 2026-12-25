@@ -173,6 +173,13 @@ namespace BECore::Tests {
             Settle();
         }
 
+        /// Opens a second panel beside the Scene Editor, as a person does: it docks under the viewport
+        void OpenFiles() {
+            Settle();
+            Panel(EditorPanelIds::kAssetBrowser).open = true;
+            Settle();
+        }
+
         [[nodiscard]] PageWindow& Panel(PoolString id) {
             return *static_cast<PageWindow*>(EditorPanelRegistry::GetInstance().Find(id));
         }
@@ -240,7 +247,7 @@ namespace BECore::Tests {
         EXPECT_EQ(viewport->Size.y, kDisplaySize.y - kBarHeight);
         EXPECT_TRUE(viewport->Flags & ImGuiWindowFlags_NoTitleBar);
         EXPECT_FALSE(IsDrawn(kSceneEditor)) << "not the current page";
-        EXPECT_FALSE(IsDrawn(kConfigEditor));
+        EXPECT_FALSE(IsDrawn(kAssetBrowser));
         EXPECT_TRUE(Panel(kSceneEditor).open) << "a page that is not drawn stays open";
     }
 
@@ -283,21 +290,21 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhoneWindowPlacementTest, BackToDesktopTheWindowsAreDockedAgainByTheLayoutThatWasStored) {
-        Settle();
-        MoveWindowToNodeOf(kConfigEditor, kViewport);
-        ASSERT_EQ(NodeOf(kConfigEditor), NodeOf(kViewport));
+        OpenFiles();
+        MoveWindowToNodeOf(kAssetBrowser, kViewport);
+        ASSERT_EQ(NodeOf(kAssetBrowser), NodeOf(kViewport));
         ASSERT_NE(NodeOf(kViewport), NodeOf(kSceneEditor));
 
         ChooseLayout(EditorLayoutKind::Phone);
-        _page = kConfigEditor;
+        _page = kAssetBrowser;
         Settle();
-        EXPECT_EQ(NodeOf(kConfigEditor), nullptr);
+        EXPECT_EQ(NodeOf(kAssetBrowser), nullptr);
         _page = kSceneEditor;
         Settle();
         ChooseLayout(EditorLayoutKind::Desktop);
 
         EXPECT_NE(NodeOf(kViewport), nullptr);
-        EXPECT_EQ(NodeOf(kConfigEditor), NodeOf(kViewport)) << "the user's arrangement came back, not the ready one";
+        EXPECT_EQ(NodeOf(kAssetBrowser), NodeOf(kViewport)) << "the user's arrangement came back, not the ready one";
         EXPECT_NE(NodeOf(kViewport), NodeOf(kSceneEditor));
         EXPECT_TRUE(IsDrawn(kSceneEditor));
         EXPECT_TRUE(IsDrawn(kViewport));
@@ -305,18 +312,18 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhoneWindowPlacementTest, PanelsOpenedOrClosedInPhoneAreNotCarriedBackToDesktop) {
-        Settle();
+        OpenFiles();
         ASSERT_FALSE(Panel(kConsole).open);
-        ASSERT_TRUE(Panel(kConfigEditor).open);
+        ASSERT_TRUE(Panel(kAssetBrowser).open);
 
         ChooseLayout(EditorLayoutKind::Phone);
         Panel(kConsole).open = true;
-        Panel(kConfigEditor).open = false;
+        Panel(kAssetBrowser).open = false;
         Settle();
         ChooseLayout(EditorLayoutKind::Desktop);
 
         EXPECT_FALSE(Panel(kConsole).open);
-        EXPECT_TRUE(Panel(kConfigEditor).open);
+        EXPECT_TRUE(Panel(kAssetBrowser).open);
     }
 
     TEST_F(PhoneWindowPlacementTest, PhoneStoresNothingOfTheScreenSoTheDesktopLayoutStaysInTheFileAndInImGui) {
@@ -371,8 +378,10 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhoneWindowPlacementTest, ImGuiWritesNoImguiIniWhilePhoneLastsAndTheDesktopTreeIsInItAgainAfterwards) {
-        Settle();
-        MoveWindowToNodeOf(kConfigEditor, kViewport);
+        OpenFiles();
+        MoveWindowToNodeOf(kAssetBrowser, kViewport);
+        // ImGui writes no file for a change of the selected tab alone, which follows the move
+        ImGui::MarkIniSettingsDirty();
         Settle();
         const String desktop = ReadFile(_ini);
         const size_t tree = desktop.find("[Docking][Data]");

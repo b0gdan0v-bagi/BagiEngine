@@ -5,6 +5,7 @@
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/PanelShell/PanelCatalog.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui_internal.h>
@@ -200,6 +201,11 @@ namespace BECore {
     }
 
     void PanelDock::ApplyPending() {
+        if (_model.TakeRetiredDropped()) {
+            constexpr StringView kMoved = "Config Editor is now part of Files";
+            LOG_INFO("Editor: {}; what was stored of its panel is dropped", kMoved);
+            EditorToastEvent::Emit(ToastLevel::Info, kMoved);
+        }
         if (_paged) {
             return;
         }

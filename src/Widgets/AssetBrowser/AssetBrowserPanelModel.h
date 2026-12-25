@@ -24,6 +24,7 @@ namespace BECore {
     class TextureLibrary;
     struct AssetFileTarget;
     struct AssetRevealRequestEvent;
+    struct EditorCommandEvent;
     struct EditorPreferencesChangedEvent;
 
     /// A line of a dialog's list of what uses an asset
@@ -132,7 +133,7 @@ namespace BECore {
      *
      * The files chosen last (by a click or a reveal) are told with `RecentFilesChangedEvent` and come back with `EditorPreferencesChangedEvent`.
      *
-     * Another module shows a file here by `AssetRevealRequestEvent`, which the model answers also while the panel is closed.
+     * Another module shows a file here by `AssetRevealRequestEvent`, which the model answers also while the panel is closed, as it does `view.configEditor`.
      *
      * `assetBrowser.make` opens the popup of a new picture or sound; `confirm` makes it and reveals the file, a refusal stays in the popup.
      */
@@ -315,6 +316,8 @@ namespace BECore {
         void RunReveal(StringView path);
         void RunFilter(StringView name);
         void OnRevealRequest(const AssetRevealRequestEvent& event);
+        /// The commands that show this panel while it is closed
+        void OnEditorCommand(const EditorCommandEvent& event);
         /// Opens the panel, brings it in front of a tab that covers it and makes it the page of a paged layout; never closes it
         void ShowPanel();
         void ClearMessage();

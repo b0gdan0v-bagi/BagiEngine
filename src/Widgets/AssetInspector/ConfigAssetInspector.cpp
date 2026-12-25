@@ -17,7 +17,7 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kNoPanel = "Read only: this editor has no Config Editor panel, which keeps the edits of the configs";
+        constexpr StringView kNoPanel = "Read only: this editor has no ConfigEditorPanel widget, which keeps the edits of the configs";
         constexpr StringView kSpriteLibrary = "Read only: the sprites are edited in the Sprite Library panel";
         constexpr StringView kNotLoaded = "Read only: this file is not the loaded config of its name (another file of that name wins, or it was made after the start)";
 

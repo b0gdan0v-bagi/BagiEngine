@@ -70,6 +70,11 @@ namespace BECore {
         /// text holds none or it does not parse, and then nothing changes
         bool TakeLayoutState(StringView layoutText);
 
+        /// True at the first ask after what was stored of a retired panel was dropped, and never again
+        [[nodiscard]] bool TakeRetiredDropped() {
+            return _retiredDropped && !std::exchange(_retiredTold, true);
+        }
+
         /// Something a Save would keep moved since the last one
         [[nodiscard]] bool IsChanged() const {
             return _changed;
@@ -219,6 +224,8 @@ namespace BECore {
         bool _chatShown = true;
         bool _startDue = true;
         bool _railDue = false;
+        bool _retiredDropped = false;
+        bool _retiredTold = false;
         bool _changed = false;
         bool _unreadable = false;
         bool _copyDue = true;  // no Save has changed the file yet, so what is there is what this instance found

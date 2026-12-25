@@ -55,6 +55,7 @@ namespace BECore {
         _slots.Register();
         Subscribe<EditorPreferencesChangedEvent, &AssetBrowserPanelModel::OnPreferencesChanged>(this);
         Subscribe<AssetRevealRequestEvent, &AssetBrowserPanelModel::OnRevealRequest>(this);
+        Subscribe<EditorCommandEvent, &AssetBrowserPanelModel::OnEditorCommand>(this);
     }
 
     void AssetBrowserPanelModel::WatchMount(PoolString mount) {
@@ -232,6 +233,12 @@ namespace BECore {
             _view.typeFilter = *filter;
         } else if (!name.empty()) {
             ShowMessage(Format("'{}' is no kind of file", name));
+        }
+    }
+
+    void AssetBrowserPanelModel::OnEditorCommand(const EditorCommandEvent& event) {
+        if (event.commandId == EditorCommandIds::kViewConfigEditor) {
+            OnRevealRequest(AssetRevealRequestEvent(AssetTypeFilter::Config));
         }
     }
 

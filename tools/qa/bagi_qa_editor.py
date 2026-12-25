@@ -52,7 +52,7 @@ NAME_FIELD = "##node_name"
 LAYER_FIELD = "##node_layer"
 PALETTE_QUERY_FIELD = "##query"
 PALETTE_LIST_CHILD = "##list"
-PALETTE_POPUP = "##Popup"  # starts the palette's window name; a panel may have a child called `##list` too (the Config Editor)
+PALETTE_POPUP = "##Popup"  # starts the palette's window name; a panel may have a child called `##list` too
 PALETTE_CHORD = ("P", ("ctrl",))  # `view.commandPalette`, rebindable
 APP_PANEL_CHORD = ("G", ("ctrl", "shift"))  # `view.app`, rebindable
 PALETTE_ESCAPES = 2  # the first Escape leaves the focused query field, the second closes the popup
@@ -108,7 +108,6 @@ class Panel:
 PANELS = (
     Panel("Scene", "Viewport", "Viewport"),
     Panel("Scene", "Scene Editor", SCENE_EDITOR),
-    Panel("Assets", "Config Editor", "Config Editor"),
     Panel("Assets", "File Changes", "File changes"),
     Panel("Assets", "Sprite Library", "Sprite Library"),
     Panel("Assets", "Files", "Files"),
@@ -531,7 +530,7 @@ def dirty(session: Any) -> bool:
 
 
 def any_dirty(session: Any) -> bool:
-    """Whether any editor panel has unsaved changes (also pending node-file edits, the Config Editor and the Sprite Library)."""
+    """Whether any editor panel has unsaved changes (also pending node-file edits, configs and the Sprite Library)."""
     return bool(session.editor_state()["anyDirty"])
 
 

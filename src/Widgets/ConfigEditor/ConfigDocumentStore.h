@@ -19,7 +19,7 @@ namespace BECore {
     /**
      * @brief The sessions of the configs being edited, at most one per config, so every editor of a config shares its edits and steps
      *
-     * A session lives while it is the selected one (the panel shows it), while it is held, while a window shows it, or while it has unsaved edits; the
+     * A session lives while it is the selected one, while it is held, while a window shows it, or while it has unsaved edits; the
      * selection leaving a clean one that nobody else wants drops it. The edits hold node handles into a config's DOM, so the store listens to
      * `ConfigChangedEvent` and drops the edits of the changed config's session, selected or not; a session's own Save and Reload keep theirs. A pointer
      * to a session is good until the next `Select`, `Unshow`, change of a config or `UseConfigManager`; a held or shown session lives as long as the
@@ -92,7 +92,7 @@ namespace BECore {
         bool DropForChange(PoolString name);
 
         /**
-         * @brief From now on `config.save` is @p claimant's while it is the undo target: it saves its own config, and the panel leaves the command alone
+         * @brief From now on `config.save` is @p claimant's while it is the undo target: it saves its own config, and the config editor's model leaves the command alone
          *
          * One claimant at a time, the last one. It takes the claim back before it dies.
          */

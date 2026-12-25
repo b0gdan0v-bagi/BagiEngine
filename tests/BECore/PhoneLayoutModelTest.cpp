@@ -84,14 +84,14 @@ namespace BECore::Tests {
 
     TEST(PhoneLayoutModelTest, APanelThatWasOpenedBecomesThePageButTheFirstCallOnlyLearnsTheSet) {
         PhoneLayoutModel model;
-        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kConfigEditor}));
+        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kAssetBrowser}));
         EXPECT_EQ(model.GetCurrent(), kViewport) << "panels open at the start are no opening";
 
-        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kConfigEditor, kConsole}));
+        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kAssetBrowser, kConsole}));
         EXPECT_EQ(model.GetCurrent(), kConsole);
 
         EXPECT_TRUE(model.Open(kSceneEditor));
-        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kConfigEditor, kConsole}));
+        model.SetOpenPanels(Ids({kViewport, kSceneEditor, kAssetBrowser, kConsole}));
         EXPECT_EQ(model.GetCurrent(), kSceneEditor) << "nothing was opened";
     }
 

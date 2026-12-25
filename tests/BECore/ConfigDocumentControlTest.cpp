@@ -39,7 +39,7 @@ namespace BECore::Tests {
         constexpr StringView kOpenAudio = R"({"path":"config/AudioConfig.xml"})";
         constexpr StringView kPutMusic = R"({"document":"config:AudioConfig","path":"music","value":{"volume":0.5,"muted":true}})";
 
-        // A config no cooker claims, whose hand-written reader takes `<list><row/></list>`: in the program's registry, which the panel's model asks
+        // A config no cooker claims, whose hand-written reader takes `<list><row/></list>`: in the program's registry, which the model asks
         const EditableConfig<ProbeDocumentRows> kRowsDocument{{.stem = "DocRows", .listElements = {{"list", "row"}}}};
         constexpr StringView kCheckedText = "<DocChecked limit=\"3\" floor=\"1\"/>\n";
         constexpr StringView kSetLimit = R"({"document":"config:DocChecked","path":"limit","value":11})";
@@ -56,7 +56,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// A real panel model over a content root in a temporary folder, with a ControlService and document registries of the test's own
+    /// The config editor's model over a content root in a temporary folder, with a ControlService and document registries of the test's own
     class ConfigDocumentControlTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -97,7 +97,6 @@ namespace BECore::Tests {
             _model = New<ConfigEditorPanelModel>();
             _model->Initialize();
             _model->UseConfigManager(&_manager);
-            _model->Update();
             if (withShapes) {
                 // Ahead of the Config Editor's source, as CoreManager registers it
                 _shapeSource = MakeUnique<XmlShapeDocumentSource>(_fileSystem);
@@ -134,6 +133,22 @@ namespace BECore::Tests {
                 }
             }
             return ids;
+        }
+
+        /// The steps of the selected config, as every editor of it sees them
+        const CommandHistory* History() const {
+            const ConfigDocumentSession* const session = _model->GetStore().GetSelected();
+            return session != nullptr ? &session->GetHistory() : nullptr;
+        }
+
+        size_t Position() const {
+            return History() != nullptr ? History()->GetPosition() : 0;
+        }
+
+        /// What `edit.undo` does in an editor of the selected config
+        EditResult Undo() {
+            ConfigDocumentSession* const session = _model->GetStore().GetSelected();
+            return session != nullptr ? session->Undo([](StringView) {}) : EditResult::NothingToDo;
         }
 
         Path LoggerFile() const {
@@ -185,7 +200,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage().c_str();
         EXPECT_EQ(StringOf(opened.Result(), "id"), "config:DocShaped");
         EXPECT_EQ(Get(R"({"document":"config:DocShaped","path":"value"})"), "\"one\"");
-        // The Config Editor's own source does not take it: the panel's model holds no session of it
+        // The Config Editor's own source does not take it: the model holds no session of it
         EXPECT_EQ(_model->GetDocumentSource().Find("config:DocShaped"), nullptr);
     }
 
@@ -433,77 +448,69 @@ namespace BECore::Tests {
         EXPECT_NE(ReadFile(LoggerFile()).find("minLevel=\"Warning\""), String::npos);
     }
 
-    TEST_F(ConfigDocumentControlTest, UnderAContentOverlayTheCheckoutKeepsItsBytesAndThePanelNamesTheCopy) {
+    TEST_F(ConfigDocumentControlTest, UnderAContentOverlayTheCheckoutKeepsItsBytesAndTheSaveNamesTheCopy) {
         ASSERT_NO_FATAL_FAILURE(Start(/*withOverlay=*/true));
         const String before = ReadFile(LoggerFile());
         _model->SelectConfig(kLoggerConfig);
-        _model->Update();
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
 
-        // Both between two frames, so the unsaved flag the panel saw last is the one it sees next
         ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
         const ControlReply saved = Call("doc_save", kSaveLogger);
-        _model->Update();
 
         const Path copy = _overlay / "config" / "LoggerConfig.xml";
         ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
         EXPECT_EQ(Path(StringOf(saved.Result(), "file")), copy);
         EXPECT_EQ(ReadFile(LoggerFile()), before);
         EXPECT_NE(ReadFile(copy).find("minLevel=\"Warning\""), String::npos);
-        EXPECT_NE(StringView(_model->GetView().filePathText).find(copy.View()), StringView::npos) << _model->GetView().filePathText.c_str();
     }
 
-    TEST_F(ConfigDocumentControlTest, ThePanelShowsAClientsWriteAndTakesItBack) {
+    TEST_F(ConfigDocumentControlTest, AClientsWriteIsAnUnsavedEditThatAnEditorTakesBack) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
         ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
 
         _model->SelectConfig(kLoggerConfig);
-        _model->Update();
 
-        EXPECT_TRUE(_model->GetView().hasStaged);
-        ASSERT_EQ(_model->Undo(), EditResult::Applied);
+        EXPECT_TRUE(_model->HasUnsavedEdits());
+        ASSERT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
-        EXPECT_FALSE(_model->GetView().hasStaged);
+        EXPECT_FALSE(_model->HasUnsavedEdits());
 
         ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
-        _model->Update();
-        EXPECT_TRUE(_model->GetView().hasStaged);
+        EXPECT_TRUE(_model->HasUnsavedEdits());
     }
 
-    TEST_F(ConfigDocumentControlTest, TheDocumentMovesTheOneHistoryThePanelUses) {
+    TEST_F(ConfigDocumentControlTest, TheDocumentMovesTheOneHistoryTheEditorsUse) {
         ASSERT_NO_FATAL_FAILURE(Start());
         _model->SelectConfig(kLoggerConfig);
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
         ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
-        _model->Update();
         ContentDocument* const document = _documents.Find("config:LoggerConfig");
         ASSERT_NE(document, nullptr);
         const auto history = document->GetHistory();
         ASSERT_TRUE(history.has_value());
-        EXPECT_EQ(*history, &_model->GetHistory()) << "one history per config";
+        EXPECT_EQ(*history, History()) << "one history per config";
         EXPECT_EQ((*history)->GetPosition(), 1u);
 
         EXPECT_EQ(document->JumpTo(0).value(), EditResult::Applied);
 
         EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
-        EXPECT_EQ(_model->GetHistory().GetPosition(), 0u);
+        EXPECT_EQ(Position(), 0u);
         EXPECT_TRUE(DirtyRows().empty());
-        _model->Update();
-        EXPECT_FALSE(_model->GetView().hasStaged) << "the panel's view is made again after a step of a client";
+        EXPECT_FALSE(_model->HasUnsavedEdits());
 
         EXPECT_EQ(document->JumpTo(1).value(), EditResult::Applied);
         EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
         EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
         EXPECT_EQ(document->JumpTo(1).value(), EditResult::NothingToDo);
 
-        // The panel's own undo takes back the step a client's JumpTo made again
-        ASSERT_EQ(_model->Undo(), EditResult::Applied);
+        // An editor's undo takes back the step a client's JumpTo made again
+        ASSERT_EQ(Undo(), EditResult::Applied);
         EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
         EXPECT_EQ((*history)->GetPosition(), 0u);
     }
 
-    TEST_F(ConfigDocumentControlTest, AnOpenDocumentKeepsItsEditsWhateverThePanelShows) {
+    TEST_F(ConfigDocumentControlTest, AnOpenDocumentKeepsItsEditsWhateverIsSelected) {
         ASSERT_NO_FATAL_FAILURE(Start());
         _model->SelectConfig(kLoggerConfig);
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
@@ -511,7 +518,7 @@ namespace BECore::Tests {
 
         _model->SelectConfig(kTextConfig);
 
-        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"})) << "the panel shows another config";
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"})) << "another config is selected";
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
         EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
     }
@@ -580,7 +587,6 @@ namespace BECore::Tests {
         _model->SelectConfig(kLoggerConfig);
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
         ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
-        _model->Update();
         ASSERT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
 
         const ControlReply listed = Call("history", kSaveLogger);
@@ -593,23 +599,22 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(1));
         EXPECT_EQ(BoolOf(undone.Result(), "dirty"), Optional<bool>(false));
         EXPECT_EQ(Get(kGetLevel), "\"Debug\"");
-        EXPECT_EQ(_model->GetHistory().GetPosition(), 0u);
+        EXPECT_EQ(Position(), 0u);
         EXPECT_TRUE(DirtyRows().empty());
         const ControlReply redone = Call("redo", kSaveLogger);
         EXPECT_EQ(IntOf(redone.Result(), "applied"), Optional<int64_t>(1));
         EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
-        EXPECT_EQ(_model->GetHistory().GetPosition(), 1u);
+        EXPECT_EQ(Position(), 1u);
         EXPECT_EQ(DirtyRows(), (Vector<String>{"config:LoggerConfig"}));
     }
 
-    TEST_F(ConfigDocumentControlTest, ThePanelsUndoTakesBackAClientsStepAndAClientsRedoMakesItAgain) {
+    TEST_F(ConfigDocumentControlTest, AnEditorsUndoTakesBackAClientsStepAndAClientsRedoMakesItAgain) {
         ASSERT_NO_FATAL_FAILURE(Start());
         _model->SelectConfig(kLoggerConfig);
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
         ASSERT_TRUE(Call("doc_set", kSetLevel).IsOk());
-        _model->Update();
 
-        ASSERT_EQ(_model->Undo(), EditResult::Applied);
+        ASSERT_EQ(Undo(), EditResult::Applied);
         const ControlReply listed = Call("history", kSaveLogger);
         EXPECT_EQ(IntOf(listed.Result(), "position"), Optional<int64_t>(0));
         EXPECT_EQ(IntOf(listed.Result(), "count"), Optional<int64_t>(1));

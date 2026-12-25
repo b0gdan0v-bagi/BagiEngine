@@ -20,9 +20,9 @@ namespace BECore {
     CORE_ENUM(ConfigAssetRole, uint8_t, Main, Section)
 
     /**
-     * @brief The window of a config asset: the objects or the XML tree of the session the Config Editor's store keeps, with Save, Reload and undo
+     * @brief The window of a config asset: the objects or the XML tree of the session the config editor's store keeps, with Save, Reload and undo
      *
-     * It owns no edit: the session is the store's, found through `ConfigDocumentStoreRegistry` in each call, so the window, the panel and `doc_*` share
+     * It owns no edit: the session is the store's, found through `ConfigDocumentStoreRegistry` in each call, so the window, the detail of Files and `doc_*` share
      * one document, and a window that closes drops nothing. The rules: `Widgets/AssetInspector/CLAUDE.md`, "The config window".
      */
     class ConfigAssetInspector final : public IAssetInspector, public IUndoTarget {
@@ -47,7 +47,7 @@ namespace BECore {
         /// Gives back the undo target, the `config.save` claim and the session; a later `Draw` takes a session again
         void Release();
 
-        /// Nothing is read here: a config follows its file by the config manager's hot reload, as in the Config Editor, and a notice must drop no edit
+        /// Nothing is read here: a config follows its file by the config manager's hot reload, and a notice must drop no edit
         void OnFileChanged() override {}
         [[nodiscard]] bool HasUnsavedEdits() const override;
         void OnFocusGained() override;

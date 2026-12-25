@@ -45,10 +45,9 @@ namespace BECore {
 
     Span<const WorkspacePanel> GetWorkspacePanels() {
         using namespace EditorPanelIds;
-        static const Array<WorkspacePanel, 19> panels = {{
+        static const Array<WorkspacePanel, 18> panels = {{
             {kViewport, "Viewport"},
             {kSceneEditor, "Scene Editor"},
-            {kConfigEditor, "Config Editor###ConfigEditor"},
             {kSpriteLibrary, "Sprite Library###SpriteLibrary"},
             {kAssetBrowser, "Files###AssetBrowser"},
             {kConsole, kConsoleWindow},
@@ -72,18 +71,16 @@ namespace BECore {
     const ReadyWorkspace& GetReadyWorkspace(EditorWorkspace workspace) {
         using namespace EditorPanelIds;
         using Slot = WorkspaceSlot;
-        static const Array<WorkspaceDock, 4> scene = {{
+        static const Array<WorkspaceDock, 3> scene = {{
             {kSceneEditor, Slot::Left},
-            {kConfigEditor, Slot::LeftBottom},
             {kViewport, Slot::Center},
             {kSpriteLibrary, Slot::Right},
         }};
-        static const Array<WorkspaceDock, 5> ui = {{
+        static const Array<WorkspaceDock, 4> ui = {{
             {kSceneEditor, Slot::Left},
             {kViewport, Slot::Center},
             {kAssetBrowser, Slot::CenterBottom},
             {kSpriteLibrary, Slot::Right},
-            {kConfigEditor, Slot::RightBottom},
         }};
         static const Array<WorkspaceDock, 4> animation = {{
             {kSceneEditor, Slot::Left},
@@ -106,7 +103,7 @@ namespace BECore {
         }};
         static const Array<ReadyWorkspace, EnumUtils<EditorWorkspace>::Count()> ready = {{
             {kDockSideWidth, kDockLeftWidth, kDockBottomHeight, 0.0f, 0.0f, {scene.data(), scene.size()}},
-            {kDockSideWidth, kDockLeftWidth, 0.0f, kDockBottomHeight, kDockRightBottomHeight, {ui.data(), ui.size()}},
+            {kDockSideWidth, kDockLeftWidth, 0.0f, kDockBottomHeight, 0.0f, {ui.data(), ui.size()}},
             {kDockSideWidth, kDockLeftWidth, 0.0f, kDockBottomHeight, 0.0f, {animation.data(), animation.size()}},
             {kWideSideWidth, kLeftWidthBesideWide, 0.0f, kDockBottomHeight, 0.0f, {profiling.data(), profiling.size()}},
             {0.0f, kAgentsLeftWidth, 0.0f, 0.0f, 0.0f, {agents.data(), agents.size()}},
