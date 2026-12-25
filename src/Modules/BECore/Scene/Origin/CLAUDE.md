@@ -29,9 +29,13 @@ A shift moves nothing on screen. What is fixed against places counts the origin,
 
 The renderer has no effect that keeps a history and the engine no positional sound: what adds one overrides `SceneSystem::OnOriginShift()` and moves what it keeps.
 
+## The 3D physics world
+
+A built `PhysicsWorld3D` moves its bodies with their nodes without waking one, so velocities, sleep, contacts with their warm start and joints go on, and nothing begins or ends. It notes before the move which nodes say what it last took from them, so only a write that was pending then is taken as one. A body refused as too far is made once the shift brings it in reach. Jolt starts the sleep timer of an awake body anew.
+
 ## What is not moved
 
-- A node laid out on the screen (a 2D box or a 2D camera, `IComponent::KeepsPlaceOnOriginShift()`) with nothing spatial on it or below it. A focus on such a node shifts nothing.
+- A node laid out on the screen (a 2D box or a 2D camera, `IComponent::KeepsPlaceOnOriginShift()`) with nothing spatial on it or below it (a rigid body and a collider of a 3D scene are spatial). A focus on such a node shifts nothing.
 - A 2D physics world does not follow: it logs an error, and its bodies pull their nodes back.
 - A node with no transform of its own or above stands at the zero of scene positions, so what is spatial on it changes its place at every shift: give it a transform.
 

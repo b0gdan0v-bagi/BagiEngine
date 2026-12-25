@@ -131,6 +131,10 @@ namespace BECore {
         }
     }
 
+    bool ColliderComponent::IsSpatial() const {
+        return FindWorldKind(TryGetScene()) == PhysicsWorldKind::ThreeD;
+    }
+
     void ColliderComponent::OnAttached() {
         if (Scene* const scene = GetNode().TryGetScene()) {
             _world = &scene->GetOrMakeSystem<PhysicsWorld2D>();

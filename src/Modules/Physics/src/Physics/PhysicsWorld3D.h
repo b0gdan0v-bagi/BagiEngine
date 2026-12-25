@@ -40,6 +40,10 @@ namespace BECore {
         /// The wireframes of `PhysicsDebugDraw`, while it is on, over a scene that this world simulates
         void DrawOverlay(IRenderer& renderer) override;
 
+        /// The bodies of a built world move with their nodes, asleep or awake, and what it keeps of contacts with them (`Scene/Origin/CLAUDE.md`)
+        void BeforeOriginShift(const OriginShift& shift) override;
+        void OnOriginShift(const OriginShift& shift) override;
+
         /// Every collider, for a pick of the scene, when the scene is simulated in 3D
         void VisitPickShapes(FunctionRef<void(const IComponent&)> visit) override;
         /// The shape of a collider where its node is now (`Jolt/Query/CLAUDE.md`, "Pick")

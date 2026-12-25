@@ -24,6 +24,10 @@ namespace BECore {
 
     }  // namespace
 
+    bool RigidBodyComponent::IsSpatial() const {
+        return FindWorldKind(TryGetScene()) == PhysicsWorldKind::ThreeD;
+    }
+
     void RigidBodyComponent::OnAttached() {
         if (Scene* const scene = GetNode().TryGetScene()) {
             _world = &scene->GetOrMakeSystem<PhysicsWorld2D>();
