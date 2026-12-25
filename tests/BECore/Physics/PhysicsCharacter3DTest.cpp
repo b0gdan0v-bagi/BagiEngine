@@ -81,6 +81,11 @@ namespace BECore::Tests {
 
         class PhysicsCharacter3DTest : public PhysicsModelScene3DTest {
         protected:
+            void TearDown() override {
+                PhysicsModelScene3DTest::TearDown();
+                CoreManager::GetRendererManager().SetRenderer({});
+            }
+
             void LoadOnFloor(StringView nodes) {
                 ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, ContactFloor3D(), nodes)));
             }
@@ -666,7 +671,6 @@ namespace BECore::Tests {
         Hero().SetEnabled(false);
         EXPECT_TRUE(outline().empty());
         EXPECT_NE(ScenePick::PickAt(Main(), top.x, top.y).node, &Node("Hero"));
-        CoreManager::GetRendererManager().SetRenderer({});
     }
 
 }  // namespace BECore::Tests
