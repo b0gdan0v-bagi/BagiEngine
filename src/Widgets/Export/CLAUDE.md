@@ -7,6 +7,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 | `ExportLaunch.{h,cpp}` | the argument lists, the path of the running program, `IExportProcess` / `IExportLauncher` and their SDL implementation |
 | `ExportLog.{h,cpp}` | the output as classified lines, read from the log file; no ImGui |
 | `ExportScenes.{h,cpp}` | the scene names of the app's content; no ImGui |
+| `ExportProject.{h,cpp}` | what makes a project folder into an app: the name, the bundle id, the refusals, the files a package takes (`tools/export/CLAUDE.md`, "A project's app"); no ImGui |
 | `ExportJobKind.{h,cpp}` | the job kind `export`: an agent's view of the run (below) |
 | `ExportPanelModel.{h,cpp}` | the model of the Export window and its reflected view; no ImGui |
 | `ExportSlots.{h,cpp}` | the slot `exportOutput`, the output list: the one part that draws with ImGui |
@@ -55,4 +56,4 @@ The script is found among the content roots and run by the Python of `BECore/Uti
 
 ## Tests
 
-`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportPanelModelTest` (the states, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the export.
+`ExportLaunchTest` (arguments, the program's path, a stand-in Python script for the streams, the cancel, the destroy and the kill), `ExportLogTest` (classification, partial lines, the bound, the result lines), `ExportScenesTest` (which file gives the scenes), `ExportProjectTest` (a project folder: the names shared with the script and the refusals), `ExportPanelModelTest` (the states, the scene choice and the check over the fakes of `tests/BECore/ExportFakes.h`), `ExportAssetTest` (the shipped asset over those fakes). No test starts the export.

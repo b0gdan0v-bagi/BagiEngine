@@ -32,6 +32,8 @@ WHITE_SPACE = " \t\n\v\f\r"
 MAX_NAME_LENGTH = 64
 # The per-user folders of the player, the editor and the shader cache; the last is the editor's bundle and zip name
 RESERVED_NAMES = ("player", "editor", "shader-cache", "bagiengine")
+# macOS would take an app with one of these ids for the editor or the player itself
+TAKEN_BUNDLE_IDS = (package_app.BUNDLE_ID, package_app.play_bundle_id(PLAYER_TARGET))
 FNV_OFFSET = 0x811C9DC5
 FNV_PRIME = 0x01000193
 TEMP_PREFIX = "bagi-export-project-"
@@ -55,6 +57,9 @@ def program_name(name: str) -> str:
         raise PackageError(f"the project's name {name!r} leaves no file name: give it letters or digits in {package_app.PROJECT_MANIFEST}")
     if result.lower() in RESERVED_NAMES:
         raise PackageError(f"an app cannot be named {result!r}, which the engine's own programs use: rename the project in {package_app.PROJECT_MANIFEST}")
+    if bundle_id(result) in TAKEN_BUNDLE_IDS:
+        raise PackageError(f"an app cannot be named {result!r}: its bundle id {bundle_id(result)} is that of one of the engine's programs; "
+                           f"rename the project in {package_app.PROJECT_MANIFEST}")
     return result
 
 

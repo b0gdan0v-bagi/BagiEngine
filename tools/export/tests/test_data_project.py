@@ -1,6 +1,7 @@
 """A project folder of data made into an app: how it is named, what is refused, what of the folder ships, and that the folder is only
 read. The player and the system's tools are stood in for, so these run on any host."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -50,29 +51,18 @@ def make(built: MacGame, project: Path, out: Path, tools: FakeTools, **extra) ->
                                 build_number=lambda _root: 7, **extra)
 
 
-@pytest.mark.parametrize("manifest_name, expected", [
-    ("Sample", "Sample"),
-    ('  A/B\\C:D*E?F"G<H>I|J\x01\x7f ', "ABCDEFGHIJ"),
-    ("Rain \t\n Barrel / 2", "Rain Barrel 2"),
-    (". .Dots and spaces. .", "Dots and spaces"),
-    ("x" * 63 + " and more", "x" * 63),
-    ("Эхо: колокола", "Эхо колокола"),
-])
-def test_the_program_name_is_the_projects_name_as_a_file_name(manifest_name, expected):
-    assert data_project.program_name(manifest_name) == expected
+# Shared with tests/BECore/ExportProjectTest.cpp: the editor's own exporter must name a project as this script does
+NAME_CASES = json.loads((Path(__file__).parent / "name_cases.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("manifest_name", ["", "///", " .. ", "Player", "PLAYER", "Editor", "shader-cache", "bagiEngine", "Bagi*Engine"])
-def test_a_name_that_leaves_no_file_name_or_takes_the_engines_is_refused(manifest_name):
-    with pytest.raises(PackageError):
-        data_project.program_name(manifest_name)
-
-
-def test_names_outside_ascii_keep_their_bundle_ids_apart():
-    assert data_project.bundle_id("My Game") == "dev.bagiengine.mygame"
-    # FNV-1a 32 of the UTF-8 bytes: an exporter in another language must give the same id
-    assert data_project.bundle_id("é") == "dev.bagiengine.game1e9de8c1"
-    assert data_project.bundle_id("Игра") != data_project.bundle_id("Мост")
+@pytest.mark.parametrize("case", NAME_CASES, ids=lambda case: ascii(case["name"]))
+def test_the_program_name_and_the_bundle_id_of_a_projects_name(case):
+    if case.get("refused"):
+        with pytest.raises(PackageError):
+            data_project.program_name(case["name"])
+        return
+    assert data_project.program_name(case["name"]) == case["program"]
+    assert data_project.bundle_id(case["program"]) == case["bundleId"]
 
 
 @pytest.mark.parametrize("break_it, reason", [
