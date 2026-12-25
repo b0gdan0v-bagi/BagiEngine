@@ -4,12 +4,16 @@
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 
 namespace BECore {
 
     class IComponent;
+    class SceneEditCapture;
+    class SceneEditHistory;
 
     /// The integer member @p key from @p smallest to @p largest, @p fallback when the member is absent
     [[nodiscard]] std::expected<size_t, ControlError> ReadParamCount(JsonView params, StringView key, size_t fallback, size_t smallest, size_t largest);
@@ -51,5 +55,26 @@ namespace BECore {
      * RequireMayDisable(). The caller tells the component of the write (OnPropertyWritten).
      */
     [[nodiscard]] std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value, bool authoring);
+
+    /// Writes the layer of @p node of @p scene: a step of @p history, or with null, for what a save leaves out, no step and no unsaved mark
+    void WriteNodeLayer(Scene& scene, SceneNode& node, int32_t layer, SceneEditHistory* history);
+
+    /// One write of a control call into a component
+    struct ComponentWrite {
+        Scene& scene;
+        SceneNode& node;
+        IComponent& component;
+        StringView path;                      ///< what is written; it starts with the name of the field
+        SceneEditHistory* history = nullptr;  ///< null for what a save leaves out: no step and no unsaved mark
+    };
+
+    /**
+     * @brief Runs @p write as one edit of the component of @p edit: a step of its history, the component told of the field, the node touched for @p service
+     *
+     * @p read reads what the write changes, so that a change the history cannot capture still marks the scene unsaved. A failed @p write is answered
+     * as it is and records no step.
+     */
+    [[nodiscard]] std::expected<void, ControlError> WriteAsEdit(const ComponentWrite& edit, ControlService& service, FunctionRef<std::expected<PropertyValue, PropertyError>()> read,
+                                                                FunctionRef<std::expected<void, ControlError>(SceneEditCapture&)> write);
 
 }  // namespace BECore
