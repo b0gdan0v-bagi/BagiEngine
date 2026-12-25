@@ -141,6 +141,13 @@ namespace BECore::Tests {
         EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Culled 9  Culled from the shadow map 0"));
     }
 
+    TEST(FrameStatsTextTest, TheGroupedInstancesHaveALineOnlyWhenThereAreSome) {
+        FrameStats frame = SampleFrame();
+        EXPECT_FALSE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Grouped"));
+        frame.draws.groupedInstances = 7;
+        EXPECT_TRUE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Grouped instances 7"));
+    }
+
     TEST(FrameStatsTextTest, TheLocalLightsHaveALineOnlyWhenThereAreSome) {
         FrameStats frame = SampleFrame();
         EXPECT_FALSE(AnyLineContains(FormatOverlayLines(frame, AllocTotals{}, true), "Local lights"));

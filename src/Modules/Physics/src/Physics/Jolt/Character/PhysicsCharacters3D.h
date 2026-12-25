@@ -38,6 +38,7 @@ namespace BECore {
         PhysicsCharacterRefusal refused = PhysicsCharacterRefusal::None;  // why there is no character, and that was logged
         bool stale = true;                                                // fields written since they were checked
         bool noRoom = false;                                              // that the world had no body for it, and that was logged
+        bool current = false;                                             // scratch of an origin shift, as PhysicsBodyRecord3D's
     };
 
     /// What a world finds of a node that holds a CharacterControllerComponent, from the components alone

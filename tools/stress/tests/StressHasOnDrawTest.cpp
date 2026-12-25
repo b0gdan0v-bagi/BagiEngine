@@ -8,6 +8,7 @@
 #include <Stress/Components/StressShapeComponent.h>
 #include <Stress/Components/StressSpritesComponent.h>
 #include <Stress/Components/StressUiComponent.h>
+#include <Stress/Components/StressVegetationComponent.h>
 #include <gtest/gtest.h>
 
 #ifdef STRESS_WITH_RMLUI
@@ -30,6 +31,7 @@ namespace BECore::Stress::Tests {
         EXPECT_FALSE(StressPhysicsComponent().HasOnDraw());
         EXPECT_FALSE(StressUiComponent().HasOnDraw());
         EXPECT_FALSE(StressRunComponent().HasOnDraw());
+        EXPECT_FALSE(StressVegetationComponent().HasOnDraw());
 #ifdef STRESS_WITH_RMLUI
         EXPECT_FALSE(StressRmlUiComponent().HasOnDraw());
 #endif

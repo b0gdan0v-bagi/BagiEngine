@@ -17,8 +17,6 @@ namespace BECore {
             size_t length = 0;
         };
 
-        constexpr StringView kEmptyDocument = "{}";
-
         constexpr uint32_t kMaxCodePoint = 0x10FFFF;
         constexpr uint32_t kSurrogateFirst = 0xD800;
         constexpr uint32_t kSurrogateLast = 0xDFFF;
@@ -191,7 +189,7 @@ namespace BECore {
 
         /// The text of a document member of a message: an empty one is the empty object
         [[nodiscard]] StringView DocumentText(const String& text) {
-            return text.empty() ? kEmptyDocument : StringView(text.data(), text.size());
+            return text.empty() ? kEmptyRoomDocument : StringView(text.data(), text.size());
         }
 
         /// A document as compact text: what a message keeps of the game's `options` and `action` (blanks of the client's text are dropped)
@@ -220,7 +218,7 @@ namespace BECore {
                 }
                 message.options = CompactText(*options);
             } else {
-                message.options = kEmptyDocument;
+                message.options = kEmptyRoomDocument;
             }
             if (const Optional<JsonView> isPublic = FindParam(root, "public")) {
                 if (!isPublic->IsBool()) {
@@ -337,7 +335,7 @@ namespace BECore {
 
         /// `options` of `lobby` and of a `rooms` listing: absent unless there are members
         [[nodiscard]] Optional<JsonPayload> PublicOptions(const String& options) {
-            if (!options.empty() && options != kEmptyDocument) {
+            if (!options.empty() && options != kEmptyRoomDocument) {
                 return JsonPayload::Text(StringView(options.data(), options.size()));
             }
             return std::nullopt;

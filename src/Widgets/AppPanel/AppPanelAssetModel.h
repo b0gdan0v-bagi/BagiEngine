@@ -53,7 +53,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool isControllable = false;
         BE_REFLECT_FIELD bool notControllable = false;
         BE_REFLECT_FIELD bool showMethods = false;
-        BE_REFLECT_FIELD bool hasResult = false;
         BE_REFLECT_FIELD bool resultOk = false;
         BE_REFLECT_FIELD bool resultError = false;
         BE_REFLECT_FIELD bool noActionsLegal = false;

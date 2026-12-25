@@ -17,9 +17,7 @@ namespace BECore {
         String licence;
 
         /// A CC-BY licence asks that the author is named; CC0 asks nothing
-        [[nodiscard]] bool NeedsRow() const {
-            return licence != "CC0-1.0";
-        }
+        [[nodiscard]] bool NeedsRow() const;
     };
 
     /// The attribution of the provenance member @p value: an error for one that is no object, lacks a field, names a licence that is not taken

@@ -44,6 +44,18 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(view.height, kDefaultHeight);
     }
 
+    // A state belongs to a UI element, so a view that waited for one would never be picked
+    TEST(SceneViewSelectorTest, AVariantThatDependsOnAStateIsALoadError) {
+        XmlDeserializer deserializer;
+        ASSERT_TRUE(deserializer.LoadFromString(R"(<Scene><viewVariants><view name="Hinted" when="state:hinted" width="720" height="1280"/></viewVariants></Scene>)"));
+        Vector<SceneViewVariant> loaded;
+
+        ASSERT_TRUE(Ser::DataAccessor<Vector<SceneViewVariant>>::Load(deserializer, loaded, "viewVariants"));
+
+        EXPECT_EQ(deserializer.GetErrors().size(), 1u);
+        EXPECT_TRUE(loaded.empty());
+    }
+
     TEST(SceneViewSelectorTest, TheFirstVariantThatHoldsWins) {
         const auto variants = PortraitAndWide();
 

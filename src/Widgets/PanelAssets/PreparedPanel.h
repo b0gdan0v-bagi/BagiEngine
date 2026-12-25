@@ -6,7 +6,8 @@
 #include <BECore/Widgets/PanelAssets/PanelColumn.h>
 #include <BECore/Widgets/PanelAssets/PanelCondition.h>
 #include <BECore/Widgets/PanelAssets/PanelElement.h>
-#include <Widgets/EditorLayout/LayoutStore.h>
+#include <Widgets/PanelAssets/MenuOpenTracker.h>
+#include <imgui.h>
 
 namespace BECore {
 
@@ -76,9 +77,12 @@ namespace BECore {
         /// A menu with a `category`: the indices into `GetEditorCommands()` of the `inMenu` rows of that category the host offers, in table order. Resolved at `Prepare` like
         /// `offered`, since an availability check may allocate and the frame must not
         Vector<uint32_t> categoryRows;
-        /// A popup's `open` as the last frame read it: the walk is const over the tree and this is the one thing it remembers, so the modal opens on the rising edge
+        /// A popup's `open` as the last frame read it: remembered across the const walk so the modal opens on the rising edge
         /// of `open` and a modal closed by Esc while `open` still reads true does not reopen. A new `Prepare` forgets it
         mutable bool popupWasWanted = false;
+        /// A popup's ImGui id from the last walk that reached it, 0 once a frame without one has closed it, and whether this frame's walk reached it
+        mutable ImGuiID popupId = 0;
+        mutable bool popupReached = false;
         /// A menu or a dropdown's popup is drawn only while it is open (and not at all while a parent is closed), so the first open frame after a gap is the opening:
         /// `openCommand` runs then. A new `Prepare` forgets it
         mutable MenuOpenTracker menuOpened;

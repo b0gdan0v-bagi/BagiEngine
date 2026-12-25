@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Utils/AsciiText.h>
 
 namespace BECore {
 
@@ -92,7 +93,7 @@ namespace BECore {
                     continue;
                 }
                 const String label = GetParamString(row, "label").value_or(String());
-                if (!ContainsLowered(*id, word) && !ContainsLowered(label, word)) {
+                if (!AsciiText::ContainsIgnoreCase(*id, word) && !AsciiText::ContainsIgnoreCase(label, word)) {
                     continue;
                 }
                 Note(rows, *id, wordIndex, [&] {
@@ -129,23 +130,11 @@ namespace BECore {
     }  // namespace
 
     char AsciiLower(char c) {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        return AsciiText::ToLower(c);
     }
 
     bool ContainsLowered(StringView haystack, StringView word) {
-        if (word.size() > haystack.size()) {
-            return false;
-        }
-        for (size_t start = 0; start + word.size() <= haystack.size(); ++start) {
-            size_t length = 0;
-            while (length < word.size() && AsciiLower(haystack[start + length]) == word[length]) {
-                ++length;
-            }
-            if (length == word.size()) {
-                return true;
-            }
-        }
-        return false;
+        return AsciiText::ContainsIgnoreCase(haystack, word);
     }
 
     String MakeHowtoLiveRequest(const Vector<String>& words) {

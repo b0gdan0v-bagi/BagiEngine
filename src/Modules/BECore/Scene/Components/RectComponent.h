@@ -38,6 +38,10 @@ namespace BECore {
             return false;
         }
 
+        bool KeepsPlaceOnOriginShift() const override {
+            return true;
+        }
+
         [[nodiscard]] Vec2 GetSize() const {
             return {_width, _height};
         }

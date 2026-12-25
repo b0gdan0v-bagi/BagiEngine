@@ -2,7 +2,7 @@
 
 The one code that includes a header of the vendored Luau (`src/Modules/Luau`). It turns Luau values into `ScriptValue` and back over `IScriptHost` and holds no reflection rule: handles, writes, calls, codes and lifetimes are those of `BECore/Scripting/CLAUDE.md`. Public headers only declare `lua_State`. `be_link_engine` links it whole into every executable.
 
-`LuauVm` owns one state over a borrowed host: `Run(chunk, source)`, `CallGlobal(name)`, `SetGlobal(name, handle)` (how C++ gives a script an object it attached) and the script classes below. A script reaches `bagi`, `input` and the frozen standard library ("The sandbox") within the budgets of "Limits". `print` writes to the engine log, not to stdout. A compile or run error is a value; no script text may make the VM panic or assert. Main thread.
+`LuauVm` owns one state over a borrowed host: `Run(chunk, source)`, `CallGlobal(name)`, `SetGlobal(name, handle)` (how C++ gives a script an object it attached) and the script classes below. A script reaches `bagi`, `input` and the frozen standard library ("The sandbox") within the budgets of "Limits". `print` and `warn` write to the engine log, not to stdout. A compile or run error is a value; no script text may make the VM panic or assert. Main thread.
 
 ## Limits
 
@@ -28,7 +28,7 @@ The library is Luau's own, which has no file, network or process access and no w
 - **Frozen:** the globals, each library table and the string metatable. The globals a chunk writes go to a table that reads the frozen one, **shared by all the chunks of the VM** (scripts of a scene are not isolated from each other); `_G` is the frozen table, so `_G.name = v` is an error. The sandbox freezes only the library tables that are globals, so the binding makes the tables inside `bagi` read-only itself. The environment is not a `safeenv`: a chunk would keep the value a global had when it loaded.
 - **`setfenv` refuses level 0:** it would replace the globals that every chunk loaded later takes, other scripts and hot reloads too.
 - **Work with no safepoint is refused or cut**, since neither budget sees it (`LuauSandbox.cpp`): a search whose text length times needle or pattern length is over `kMaxSearchWork` (`string.find`, `match`, `gmatch`, `gsub`, `split`), a `table.sort` without comparator over long strings, and a library function given to `table.sort`, `foreach` or `foreachi`. Other library work is linear in what the memory cap lets a script hold. A library function set as a metamethod that native code calls is not covered.
-- **`print`** writes so many lines a frame (one warning then, the rest dropped) and cuts each at what a log line takes.
+- **`print` and `warn`** write so many lines a frame between them (one warning then, the rest dropped) and cut each at what a log line takes.
 - A script file over `kMaxScriptSourceBytes` is not read (`ReadScriptSource`).
 
 ## Script classes
@@ -50,8 +50,9 @@ Every method of `LuauVm` may be called while a script runs (a handler run by a m
 
 ## The component
 
-`<component type="ScriptComponent" script="assets/scripts/x.luau"/>` runs a script file on its node; `script` is a virtual path. `values` holds what was written into the fields the script declares. Three members are read only and never saved: `error` (the last error of the instance), `warning` (unused values and bad declarations) and `declared` (hidden), all in `scene_get` (`src/LuauHost/CLAUDE.md`, "Declared fields").
+`<component type="ScriptComponent" script="assets/scripts/x.luau"/>` runs a script file on its node; `script` is a virtual path. `values` holds what was written into the fields the script declares. Three members are read only and never saved: `error` (the last error of the instance), `warning` (unused values, bad declarations, unset and broken links) and `declared` (hidden), all in `scene_get` (`src/LuauHost/CLAUDE.md`, "Declared fields").
 
+- A node holds any number of them, the same file twice too: each has its own instance, `values`, `error`, `enabled` and run, and they start and run their hooks in their order on the node.
 - One `ScriptSystem` per scene owns the VM, the `ScriptHost` over the roots of the control API and the loaded classes. A class is shared by the components of a path and dropped with the last one, so the file is read again when a new one starts (a Stop and a new Play).
 - **Nothing runs at attach:** the first update of a playing scene, or an earlier `node:call`, loads the file and calls `start`, so editing runs no script. Then `fixedUpdate(dt)` and `update(dt)`, which a disabled component and an inactive scene do not get. Which of the two there are is asked once, after `start`.
 - `stop` is called when a started instance leaves: its component is detached (the death of the scene too) or `script` is written. It runs inside `OnDetached`, so it **must not edit the tree**. Quitting the application destroys no scene, so no `stop` runs then.
@@ -69,7 +70,7 @@ self:find("Board/Door", "AudioSourceComponent")    -- of another node of the sce
 
 Scripts talk to each other by `self:emit` and `self:listen` and by `node:call`: `src/LuauHost/CLAUDE.md`, "Script events" and "A method of the script on a node".
 
-Nodes (`self:node`, `spawn`, `remove`) and UI elements by name (`self:element`): `src/LuauHost/CLAUDE.md`, as are the app's sound levels, UI theme and Back (`bagi.audio`, `bagi.theme`, `bagi.takeBack`).
+Nodes (`self:node`, `spawn`, `remove`) and UI elements by name (`self:element`): `src/LuauHost/CLAUDE.md`, as are the app's sound levels, UI theme, 3D quality and Back (`bagi.audio`, `bagi.theme`, `bagi.quality`, `bagi.takeBack`).
 
 Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `app` root stays as registered.
 
@@ -90,7 +91,7 @@ A running script takes the new text of its file, or keeps the old code: `src/Lua
 - A text that does not compile is written too: the client mends the file it sees.
 - `script_write` with `old` changes one place of a file, so that a fix of a line does not send the whole text again. A place that is not unique is refused, not guessed.
 - `script_state` (`ScriptState.h`) reads and writes `self` of a running instance. It works outside a protected call (`LuauVm::Access`), so it uses raw accesses alone: none raises or runs a metamethod or a function of the script.
-- `script_log` is what `log_since` does not keep: every line this module logged, `print` included. A line is chosen by the folder of its log site, so what another module says about a script is not there. Without `mark` it is cut as `log_since` is, since the whole history is too large for a model; a mark asks for its whole span, which `script_run` counts on.
+- `script_log` is what `log_since` does not keep: every line this module logged, `print` and `warn` included. A line is chosen by the folder of its log site, so what another module says about a script is not there. Without `mark` it is cut as `log_since` is, since the whole history is too large for a model; a mark asks for its whole span, which `script_run` counts on.
 
 ## Events
 

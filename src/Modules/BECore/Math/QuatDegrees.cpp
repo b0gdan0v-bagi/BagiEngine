@@ -31,12 +31,20 @@ namespace BECore {
         return {0.0f, 0.0f, half.sine, half.cosine};
     }
 
-    Optional<Quat> QuatFromFiniteZDegrees(double degrees) {
+    Optional<float> FiniteDegrees(double degrees) {
         // Written so that a NaN is refused too
         if (!(std::abs(degrees) <= static_cast<double>(std::numeric_limits<float>::max()))) {
             return std::nullopt;
         }
-        return QuatFromZDegrees(static_cast<float>(degrees));
+        return static_cast<float>(degrees);
+    }
+
+    Optional<Quat> QuatFromFiniteZDegrees(double degrees) {
+        const Optional<float> finite = FiniteDegrees(degrees);
+        if (!finite) {
+            return std::nullopt;
+        }
+        return QuatFromZDegrees(*finite);
     }
 
     Quat QuatFromEulerDegrees(const Vec3& degrees) {

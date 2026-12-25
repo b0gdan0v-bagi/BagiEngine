@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Utils/AsciiText.h>
 #include <Widgets/Todo/TodoStoreJson.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <Widgets/Todo/TodoText.h>
@@ -12,39 +13,11 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kHttps = "https://";
-        constexpr StringView kHttp = "http://";
         constexpr StringView kNotUnderstood = "the answer of the store is not understood";
         constexpr char kVisibleFirst = '!';
         constexpr char kVisibleLast = '~';
-        constexpr size_t kMaxPortDigits = 5;
-        constexpr int kMaxPort = 65535;
         constexpr char kReplacementForControl = ' ';
         constexpr int kHttpOk = 200;
-
-        bool StartsWithNoCase(StringView text, StringView lowerPrefix) {
-            if (text.size() < lowerPrefix.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < lowerPrefix.size(); ++i) {
-                if (LowerTodoAscii(text[i]) != lowerPrefix[i]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        bool EqualsNoCase(StringView left, StringView right) {
-            if (left.size() != right.size()) {
-                return false;
-            }
-            for (size_t i = 0; i < left.size(); ++i) {
-                if (LowerTodoAscii(left[i]) != LowerTodoAscii(right[i])) {
-                    return false;
-                }
-            }
-            return true;
-        }
 
         /// A code is read by a person: printable ASCII with no blank, so nothing is hidden in it and a copy is the same text
         bool IsPlainCode(StringView code) {
@@ -75,64 +48,13 @@ namespace BECore {
             return trimmed.empty() ? String(kTodoSignInUnknownName) : String(trimmed);
         }
 
-        bool IsHostText(StringView host) {
-            if (host.empty()) {
-                return false;
-            }
-            return std::all_of(host.begin(), host.end(), [](char symbol) {
-                const char lower = LowerTodoAscii(symbol);
-                return (lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9') || lower == '-' || lower == '.' || lower == '_';
-            });
-        }
-
-        bool IsPortText(StringView port) {
-            if (port.empty() || port.size() > kMaxPortDigits) {
-                return false;
-            }
-            int value = 0;
-            for (const char symbol : port) {
-                if (symbol < '0' || symbol > '9') {
-                    return false;
-                }
-                value = value * 10 + (symbol - '0');
-            }
-            return value >= 1 && value <= kMaxPort;
-        }
-
-        /// The scheme and the authority (`host[:port]`) of an address that has them in the shape the checks above allow
-        struct Origin {
-            StringView scheme;
-            StringView authority;
-            StringView host;
-        };
-
-        /// @p text split into scheme and authority, for a text that has a plain `https://` or `http://` scheme and an authority of a host and an
-        /// optional port, with no user name, no bracket and no backslash (a browser reads `\` as `/`)
-        Optional<Origin> SplitOrigin(StringView text) {
-            Origin origin;
-            StringView rest;
-            if (StartsWithNoCase(text, kHttps)) {
-                origin.scheme = kHttps;
-            } else if (StartsWithNoCase(text, kHttp)) {
-                origin.scheme = kHttp;
-            } else {
-                return std::nullopt;
-            }
-            rest = text.substr(origin.scheme.size());
-            origin.authority = rest.substr(0, std::min(rest.size(), rest.find_first_of("/?#")));
-            if (origin.authority.empty() || origin.authority.find_first_of("@\\[") != StringView::npos) {
-                return std::nullopt;
-            }
-            const size_t colon = origin.authority.find(':');
-            origin.host = origin.authority.substr(0, colon);
-            if (!IsHostText(origin.host) || (colon != StringView::npos && !IsPortText(origin.authority.substr(colon + 1)))) {
+        /// SplitTodoOrigin() without the IPv6 literal, which the sign-in page takes from neither side
+        Optional<TodoOrigin> SplitNamedOrigin(StringView text) {
+            Optional<TodoOrigin> origin = SplitTodoOrigin(text);
+            if (origin && origin->host.starts_with('[')) {
                 return std::nullopt;
             }
             return origin;
-        }
-
-        bool IsThisMachine(StringView host) {
-            return EqualsNoCase(host, "localhost") || host == "127.0.0.1";
         }
 
     }  // namespace
@@ -235,15 +157,15 @@ namespace BECore {
         if (!std::all_of(page.begin(), page.end(), [](char symbol) { return symbol >= kVisibleFirst && symbol <= kVisibleLast; })) {
             return TodoLoginPageTrust::Hidden;
         }
-        const Optional<Origin> origin = SplitOrigin(page);
+        const Optional<TodoOrigin> origin = SplitNamedOrigin(page);
         if (!origin) {
             return TodoLoginPageTrust::Hidden;
         }
-        if (origin->scheme == kHttp && !IsThisMachine(origin->host)) {
+        if (origin->scheme == kTodoHttp && !IsTodoThisMachine(origin->host)) {
             return TodoLoginPageTrust::Hidden;
         }
-        const Optional<Origin> store = SplitOrigin(address);
-        const bool own = store && store->authority.size() == address.size() - store->scheme.size() && EqualsNoCase(store->scheme, origin->scheme) && EqualsNoCase(store->authority, origin->authority);
+        const Optional<TodoOrigin> store = SplitNamedOrigin(address);
+        const bool own = store && store->tail.empty() && store->scheme == origin->scheme && AsciiText::EqualsIgnoreCase(store->authority, origin->authority);
         return own ? TodoLoginPageTrust::Open : TodoLoginPageTrust::Shown;
     }
 

@@ -491,8 +491,8 @@ def check_settings(client: BagiControlClient, project: Path) -> None:
 
 
 def check_game(client: BagiControlClient, project: Path) -> None:
-    """The game of several scripts of the topic `scripts` on a new project: one script on two nodes with their own values, a script of the rule that
-    hears them and asks them, and the label it finds by name."""
+    """The game of several scripts of the topic `scripts` on a new project: one script on two nodes with their own values, and a script of the rule that
+    hears what each says it is and finds the label through a node it was given."""
     before = checkout_files()
     # The scripts first: a node's own values are checked against what the file declares
     for recipe, path in GAME_SCRIPTS.items():
@@ -509,7 +509,7 @@ def check_game(client: BagiControlClient, project: Path) -> None:
         client.call("ui_click", {"name": button})
         client.call("step", {"frames": 2})
     total = shown(client, "Total")["text"]
-    check(total == "Total 7: gold 2, gem 1", f"two presses of the gold mine and one of the gem mine show {total!r}")
+    check(total == "Total 7: Gem 1", f"two presses of the gold mine and one of the gem mine show {total!r}")
     for node in ("Score", "Gold", "Gem"):
         error = node_value(client, node, "ScriptComponent", "error")
         check(error == "", f"the script of {node} failed: {error}")

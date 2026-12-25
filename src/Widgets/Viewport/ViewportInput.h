@@ -7,6 +7,7 @@
 
 namespace BECore {
 
+    class InputMap;
     class UIInput;
 
     /// What a press in the editor viewport is for: Play hands it to the game as the window would, Edit keeps it for the editor
@@ -103,14 +104,22 @@ namespace BECore {
         /// A frame: motion while the pointer is over the image or a game press is held, the presses and the releases of the buttons, the wheel
         void Forward(const ViewportPointerFrame& frame, ViewportInputMode mode, bool oneOffModifier, UIInput& uiInput, const EditClickSink& editClickSink);
 
-        /// Forgets every held press (the game was paused, the widget dies): no release follows
+        /// Lets go of every held press (the game no longer gets the mouse): a game press is released at a point off the output, so the holder of
+        /// its capture, the app and `InputMap` hear of it and nothing is clicked
+        void Release(UIInput& uiInput);
+
+        /// Forgets every held press for a Stop, which releases `InputMap` itself and replaces what holds a capture: no event follows
         void Reset();
+
+        /// Forgets every held press for a widget that dies, which runs no handler of the scene: `InputMap` alone is told its buttons are up
+        void Abandon(InputMap& inputMap);
 
         /// A press that began in the game and is not released yet
         [[nodiscard]] bool IsGameHeld() const;
 
     private:
         ViewportPressTarget _held[kViewportButtonCount] = {};
+        uint32_t _which[kViewportButtonCount] = {};  // of a game press: the `which` its capture and its held button are kept under
     };
 
 }  // namespace BECore

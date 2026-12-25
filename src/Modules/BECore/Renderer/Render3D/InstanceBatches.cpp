@@ -1,6 +1,7 @@
 #include "InstanceBatches.h"
 
 #include <BECore/Renderer/Material/MaterialResource.h>
+#include <BECore/Renderer/Render3D/LodFade.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -32,12 +33,41 @@ namespace BECore {
             return 0;
         }
 
+        /// The modes as one number, only to bring equal ones together
+        uint32_t PackedWraps(const SurfaceWraps& wraps) {
+            uint32_t packed = 0;
+            for (const TextureWrapping& wrapping : {wraps.baseColor, wraps.normal, wraps.metallicRoughness, wraps.occlusion, wraps.emissive}) {
+                packed = static_cast<uint32_t>((packed * kTextureWrapCount + static_cast<size_t>(wrapping.u)) * kTextureWrapCount + static_cast<size_t>(wrapping.v));
+            }
+            return packed;
+        }
+
         bool BindSame(const InstanceBatch& a, const InstanceBatch& b) {
-            return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material;
+            return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material &&
+                   a.cutout == b.cutout && a.fades == b.fades && a.wraps == b.wraps;
+        }
+
+        /// MeshInstance::fade in [-1, 1], 0 for what is no number
+        float FadeOf(const MeshInstance& instance) {
+            return std::isfinite(instance.fade) ? std::clamp(instance.fade, -1.0f, 1.0f) : 0.0f;
+        }
+
+        /// The renderer's shaders drop the pixels; a material's own shader does not
+        bool CanFade(const Material& material) {
+            return material.asset == nullptr || material.asset->GetShader().Empty();
+        }
+
+        bool Fades(const MeshInstance& instance) {
+            return FadeOf(instance) != 0.0f && CanFade(instance.material);
         }
 
         InstanceBatch ShadowDrawOf(const InstanceBatch& lit) {
-            return InstanceBatch{.mesh = lit.mesh, .doubleSided = lit.doubleSided, .skinned = lit.skinned};
+            return InstanceBatch{.mesh = lit.mesh,
+                                 .texture = lit.cutout ? lit.texture : nullptr,
+                                 .doubleSided = lit.doubleSided,
+                                 .skinned = lit.skinned,
+                                 .cutout = lit.cutout,
+                                 .wraps = {.baseColor = lit.cutout ? lit.wraps.baseColor : TextureWrapping{}}};
         }
 
         /// Adds @p count instances from @p first to the last draw of @p draws when that binds what @p draw does, or starts one with them. Runs of
@@ -54,23 +84,83 @@ namespace BECore {
 
     }  // namespace
 
-    InstanceBatches::Key InstanceBatches::KeyOf(const MeshInstance& instance) {
-        const Material& material = instance.material;
-        const bool cutout = material.alphaCutoff > 0.0f;
-        const bool skinned = instance.mesh != nullptr && instance.mesh->JointCount() != 0;
+    uint8_t InstanceBatches::PassesOf(const MeshInstance& instance, bool shadowed) {
+        const float fade = FadeOf(instance);
+        if (fade == 0.0f) {
+            return kDrawnInBoth;
+        }
+        const bool hasLargerShare = fade > 0.0f ? fade >= 0.5f : -fade < 0.5f;
+        if (hasLargerShare) {
+            return kDrawnInBoth;
+        }
+        if (!CanFade(instance.material)) {
+            return 0;
+        }
+        // Without a shadow map its bit is unread, and keeping it lets both passes share one run of the data
+        return shadowed ? kDrawnInPicture : kDrawnInBoth;
+    }
+
+    InstanceBatches::Key InstanceBatches::KeyOf(Mesh* mesh, const Material& material, bool fades) {
+        const bool alphaTested = material.alphaCutoff > 0.0f;
+        const bool skinned = mesh != nullptr && mesh->JointCount() != 0;
         const MaterialResource* const own = material.asset != nullptr && material.asset->HasOwnPipeline() ? material.asset : nullptr;
         const bool keepsListOrder = own != nullptr && own->KeepsListOrder();
-        return Key{.mesh = instance.mesh,
+        const bool ownShader = !CanFade(material);
+        return Key{.mesh = mesh,
                    .texture = material.texture.Get(),
                    .normalMap = material.normalMap.Get(),
                    .metallicRoughnessMap = material.metallicRoughnessMap.Get(),
                    .occlusionMap = material.occlusionMap.Get(),
                    .emissiveMap = material.emissiveMap.Get(),
-                   .surface = skinned || cutout || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap || material.doubleSided,
+                   .surface = fades || skinned || alphaTested || material.translucency > 0.0f || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap ||
+                              material.doubleSided,
                    .doubleSided = material.doubleSided,
-                   .opaque = !keepsListOrder && (cutout || material.tint.a == kOpaqueAlpha),
+                   .opaque = !keepsListOrder && (alphaTested || material.tint.a == kOpaqueAlpha),
                    .skinned = skinned,
-                   .material = own};
+                   .material = own,
+                   .cutout = alphaTested && !skinned && !ownShader,
+                   .fades = fades,
+                   .wraps = material.wraps};
+    }
+
+    InstanceBatch InstanceBatches::DrawOf(const Key& key) {
+        return InstanceBatch{.mesh = key.mesh,
+                             .texture = key.texture,
+                             .normalMap = key.normalMap,
+                             .surface = key.surface,
+                             .doubleSided = key.doubleSided,
+                             .skinned = key.skinned,
+                             .material = key.material,
+                             .metallicRoughnessMap = key.metallicRoughnessMap,
+                             .occlusionMap = key.occlusionMap,
+                             .emissiveMap = key.emissiveMap,
+                             .cutout = key.cutout,
+                             .fades = key.fades,
+                             .wraps = key.wraps};
+    }
+
+    InstanceBatch InstanceBatches::BindingOf(Mesh& mesh, const Material& material) {
+        return DrawOf(KeyOf(&mesh, material, false));
+    }
+
+    InstanceData InstanceBatches::MakeData(const MeshInstance& instance) {
+        return DataOf(instance, ColorToLinear(instance.material.tint), 0, {});
+    }
+
+    void InstanceBatches::Bend(InstanceData& data, float bend, const Vec3& root, float phase) {
+        if (!(bend > 0.0f) || !std::isfinite(bend)) {
+            return;
+        }
+        data.pbr.w = bend;
+        data.lights = Vec4(root, phase);
+        data.params.w = 0.0f;
+    }
+
+    void InstanceBatches::Fade(InstanceData& data, const Vec3& root, float size) {
+        // `lights.w` stays: Bend() has the turn of the sway there
+        data.lights = Vec4(root, data.lights.w);
+        data.params.x = size > 0.0f && std::isfinite(size) ? size : 1.0f;
+        data.params.w = 0.0f;
     }
 
     bool InstanceBatches::HasSameKeys(Span<const MeshInstance> instances) const {
@@ -78,7 +168,7 @@ namespace BECore {
             return false;
         }
         for (size_t i = 0; i < instances.size(); ++i) {
-            if (_keys[i] != KeyOf(instances[i])) {
+            if (_keys[i] != KeyOf(instances[i].mesh, instances[i].material, Fades(instances[i]))) {
                 return false;
             }
         }
@@ -90,7 +180,7 @@ namespace BECore {
         _gathered.clear();
         _skinnedCount = 0;
         for (uint32_t i = 0; i < instances.size(); ++i) {
-            const Key key = KeyOf(instances[i]);
+            const Key key = KeyOf(instances[i].mesh, instances[i].material, Fades(instances[i]));
             _keys.push_back(key);
             _skinnedCount += key.skinned ? 1 : 0;
             if (key.mesh != nullptr && key.opaque) {
@@ -106,14 +196,23 @@ namespace BECore {
             if (a.key.doubleSided != b.key.doubleSided) {
                 return b.key.doubleSided;
             }
+            if (a.key.cutout != b.key.cutout) {
+                return b.key.cutout;
+            }
             if (a.key.texture != b.key.texture) {
                 return AddressOf(a.key.texture) < AddressOf(b.key.texture);
             }
             if (const int byMaps = CompareMaps(MapsOf(a.key), MapsOf(b.key)); byMaps != 0) {
                 return byMaps < 0;
             }
+            if (a.key.wraps != b.key.wraps) {
+                return PackedWraps(a.key.wraps) < PackedWraps(b.key.wraps);
+            }
             if (a.key.surface != b.key.surface) {
                 return b.key.surface;
+            }
+            if (a.key.fades != b.key.fades) {
+                return b.key.fades;
             }
             if (a.key.material != b.key.material) {
                 return AddressOf(a.key.material) < AddressOf(b.key.material);
@@ -127,6 +226,9 @@ namespace BECore {
             }
             if (a.sideFirst != b.sideFirst) {
                 return a.sideFirst < b.sideFirst;
+            }
+            if (a.key.cutout != b.key.cutout) {
+                return b.key.cutout;
             }
             if (a.groupFirst != b.groupFirst) {
                 return a.groupFirst < b.groupFirst;
@@ -150,17 +252,7 @@ namespace BECore {
     void InstanceBatches::MakeRuns() {
         _runs.clear();
         for (uint32_t position = 0; position < _order.size(); ++position) {
-            const Key& key = _keys[_order[position]];
-            const InstanceBatch draw{.mesh = key.mesh,
-                                     .texture = key.texture,
-                                     .normalMap = key.normalMap,
-                                     .surface = key.surface,
-                                     .doubleSided = key.doubleSided,
-                                     .skinned = key.skinned,
-                                     .material = key.material,
-                                     .metallicRoughnessMap = key.metallicRoughnessMap,
-                                     .occlusionMap = key.occlusionMap,
-                                     .emissiveMap = key.emissiveMap};
+            const InstanceBatch draw = DrawOf(_keys[_order[position]]);
             if (!_runs.empty() && BindSame(_runs.back().draw, draw)) {
                 _runs.back().end = position + 1;
                 continue;
@@ -238,15 +330,21 @@ namespace BECore {
         }
     }
 
-    void InstanceBatches::AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights) {
+    InstanceData InstanceBatches::DataOf(const MeshInstance& instance, const Vec4& linearTint, uint32_t firstJoint, const ObjectLights& lights) {
         const Material& material = instance.material;
         const Rect& uv = material.uvRect;
         // A scale of 0 over the white texture, which stands in for a missing normal map, leaves the surface as it is
         const Vec4 params{static_cast<float>(firstJoint), material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), static_cast<float>(lights.count)};
-        const Color& tint = material.tint;
+        const Vec4 pbr{material.metallic, material.roughness, material.occlusionStrength, Fades(instance) ? EncodeInstanceFade(FadeOf(instance)) : 0.0f};
+        // A NaN fails the comparison and lets nothing through
+        const float translucency = material.translucency > 0.0f ? eastl::min(material.translucency, 1.0f) : 0.0f;
+        return InstanceData{instance.model, linearTint, Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices, pbr, Vec4{material.emissive, translucency}};
+    }
+
+    void InstanceBatches::AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights) {
+        const Color& tint = instance.material.tint;
         const Vec4 linearTint{_srgbToLinear[tint.r], _srgbToLinear[tint.g], _srgbToLinear[tint.b], static_cast<float>(tint.a) / Details::kByteMax};
-        const Vec4 pbr{material.metallic, material.roughness, material.occlusionStrength, 0.0f};
-        _data.push_back(InstanceData{instance.model, linearTint, Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices, pbr, Vec4{material.emissive, 0.0f}});
+        _data.push_back(DataOf(instance, linearTint, firstJoint, lights));
     }
 
     template <bool kFiltered>

@@ -198,6 +198,33 @@ The text field is the one exception: it writes its bound variable itself, at eve
 
 In HTML the same field is `<input data-bind="demoName" placeholder="Your name" maxlength="16">`. A click gives it the keyboard; `Enter`, `Escape` or a click outside gives it back. With `data-action` (`action` in XML), `Enter` sends that name, and the app reads the variable.
 
+## States of your own
+
+A button knows when it is hovered or pressed. A card does not know that the game wants to hint at it, so you give it a **named state**: a word of your app that is on or off for one element. In HTML, `data-state` declares it:
+
+<!-- source: tests/BECore/UIWebStatesTest.cpp -->
+```html
+<div id="first" class="card" data-state="hinted:puzzle.hinted;warning">
+  <span id="title" class="title">One</span>
+</div>
+```
+
+A rule with the state's name as a class then says how the element looks while the state is on:
+
+<!-- source: tests/BECore/UIWebStatesTest.cpp -->
+```css
+.card.hinted .title { color: #ff0000 }
+.hinted { border: 2px solid #00ff00 }
+.hinted.warning { border-color: #ffff00 }
+@media (orientation: portrait) { .hinted { width: 200px } }
+```
+
+Two ways turn a state on. `hinted` is bound to the variable `puzzle.hinted`, so it is on while your app has that variable at `true`, with `UIVars::Set` as for any control. `warning` has no variable: code turns it on with `SetState` on the element (also from a script), or by name with `UICanvasComponent::SetElementStateByName`.
+
+A state reaches inside its element, as the rule `.card.hinted .title` does, and leaves the next card alone. A state can change what a `@media` block can: what is shown, the place, the size, the colours, the border, the shadows and the opacity. The rest is left out and the engine says so. A colour eases when the element has a `transition`.
+
+The screen is checked with each state on, so a state that pushes a button off the screen is a finding. In XML the same thing is `<variant when="state:hinted">` and a `UIStatesComponent`.
+
 ## Words
 
 Every text on the screen is a `{#key}`. The table of words is a file of the app:

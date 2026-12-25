@@ -423,6 +423,17 @@ namespace BECore::Tests {
         EXPECT_EQ(_dock->FindPlacedPanelOpen("NumberPanel"_intern), Optional<bool>(true));
     }
 
+    TEST_F(AppDocumentPanelsTest, AnEnginesWorkspaceWithNothingStoredForThePanelShowsWhatAnAppsWorkspaceClosed) {
+        StartPlacing(WorkspaceId("Lab"_intern));
+        ASSERT_NO_FATAL_FAILURE(Open());
+        SwitchTo(WorkspaceId("Bench"_intern));
+        EXPECT_FALSE(Panel().IsOpen());
+
+        SwitchTo(EditorWorkspace::Scene);
+
+        EXPECT_TRUE(Panel().IsOpen()) << "Scene took the flag of Bench";
+    }
+
     TEST_F(AppDocumentPanelsTest, ADocumentsPanelNoWorkspaceNamesOpensWithItsDocumentAsBefore) {
         _document->panels[0] = "NumberPalette";
         StartPlacing(WorkspaceId("Lab"_intern));

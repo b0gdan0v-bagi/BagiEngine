@@ -23,8 +23,8 @@ namespace BECore {
      * pushed. The VM is built with `LUA_USE_LONGJMP`, so `lua_error` jumps over destructors: only the shell, which holds nothing,
      * raises.
      *
-     * The table `bagi.vars` is over `CoreManager::GetUIVars()`, `bagi.audio` over `CoreManager::GetAudio()` and `bagi.theme` over
-     * `CoreManager::GetUIThemes()`, `bagi.charts` over `CoreManager::GetUIChartData()`.
+     * The table `bagi.vars` is over `CoreManager::GetUIVars()`, `bagi.audio` over `CoreManager::GetAudio()`, `bagi.theme` over
+     * `CoreManager::GetUIThemes()`, `bagi.quality` over `CoreManager::GetRenderQuality()`, `bagi.charts` over `CoreManager::GetUIChartData()`.
      *
      * The table `bagi.turn` makes quaternions from degrees and reaches nothing of the engine.
      */
@@ -102,9 +102,9 @@ namespace BECore {
         /// `input:axis(name)`
         int InputAxis(lua_State* state);
 
-        /// `self:component(type)`: the number of the instance is the upvalue
+        /// `self:component(type, script)`: the number of the instance is the upvalue
         int Component(lua_State* state);
-        /// `self:find(path, type)`
+        /// `self:find(path, type, script)`
         int Find(lua_State* state);
         /// `self:on(event, handler)` and `self:on(object, event, handler)`
         int On(lua_State* state);
@@ -113,7 +113,7 @@ namespace BECore {
         /// `self:emit(name, ...)`
         int Emit(lua_State* state);
         /// Pushes what the instance host answers, `nil` for none
-        int PushComponent(lua_State* state, Optional<StringView> path, StringView type);
+        int PushComponent(lua_State* state, Optional<StringView> path, StringView type, Optional<StringView> script);
 
         /// `bagi.vars.get(name, default)`
         int VarsGet(lua_State* state);
@@ -131,6 +131,10 @@ namespace BECore {
         int ThemeGet(lua_State* state);
         /// `bagi.theme.set(name)`
         int ThemeSet(lua_State* state);
+        /// `bagi.quality.get()`
+        int QualityGet(lua_State* state);
+        /// `bagi.quality.set(name)`
+        int QualitySet(lua_State* state);
         /// `bagi.takeBack()`
         int TakeBack(lua_State* state);
         /// `bagi.turn.of(numberOrVector)`
@@ -163,12 +167,16 @@ namespace BECore {
         int PushNewNode(lua_State* state, const std::expected<uint64_t, ScriptError>& made);
         int NodeIndex(lua_State* state);
         int NodeNewIndex(lua_State* state);
-        /// `node:component(type)`
+        /// `node:component(type, script)`
         int NodeComponent(lua_State* state);
         /// `node:node(path)`
         int NodeChild(lua_State* state);
         /// `node:call(method, ...)`
         int NodeCall(lua_State* state);
+        /// `node:callScript(script, method, ...)`
+        int NodeCallScript(lua_State* state);
+        /// What the two share; the values from the slot @p firstSent on are the arguments of the method
+        int CallOnNode(lua_State* state, uint64_t node, Optional<StringView> script, StringView method, int firstSent);
         /// `node:parent()`
         int NodeParent(lua_State* state);
         /// `node:children()`

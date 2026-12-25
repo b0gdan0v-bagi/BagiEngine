@@ -74,9 +74,9 @@ For a client of the manual clock, game time and the frame number stand still bet
 - A request that changes the state (`perform_action`, `reset`) applies at once, but the scene reacts (logic, render, the `state_changed` push) in the next frame: send a `step` after it.
 - Tasks, animations and fixed updates also move only with steps; `dt` 0 makes frames in which nothing moves.
 
-## Script errors in the answers
+## Script errors and warnings in the answers
 
-A method described with `movesApp` (the app may have run by its answer) answers with `scriptErrors` and `moreScriptErrors` when its client has not yet been told of an error: `ControlScriptErrors.h`. So a client needs no `log_since` after each step. The module that runs scripts names its log category (`SetScriptErrorCategory`), since BECore names no module. A refused call and a read carry none and take none; a call nested in a `batch` leaves them to the batch's answer.
+A method described with `movesApp` (the app may have run by its answer) answers with `scriptErrors` / `moreScriptErrors` and `scriptWarnings` / `moreScriptWarnings` (a script's `warn`, the module's own warnings) when its client has not yet been told of such a line: `ControlScriptErrors.h`. So a client needs no `log_since` after each step. Only an error stops a call that waits for frames (`input_play`). The module that runs scripts names its log category (`SetScriptErrorCategory`), since BECore names no module. A refused call and a read carry none and take none; a call nested in a `batch` leaves them to the batch's answer.
 
 ## Starting the API
 
@@ -109,6 +109,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Widgets/DocumentControl` | `doc_list`, `doc_open`, `doc_get`, `doc_set`, `doc_snapshot`, `doc_save`; `control-document-api.md` |
 | `Widgets/ContentValidateControl` | `content_validate`; `control-validate-api.md` |
 | `Audio/AudioControl` | `audio_state`, `audio_set`; `Audio/CLAUDE.md` |
+| `Renderer/Render3D/RenderQualityControl` | `render_quality_state`, `render_quality_set`; `RenderQualityControl.h` |
 | `Bindings/BindingsControl` | `bindings_state`; `Bindings/CLAUDE.md` |
 | `Resource/AssetControl` | `asset_stats`; `Resource/CLAUDE.md` |
 | `Physics/Physics*Control` | `physics_debug_draw`, `physics_pause`, `physics_step`; `Physics/CLAUDE.md` |

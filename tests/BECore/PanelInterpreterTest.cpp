@@ -230,6 +230,54 @@ namespace BECore::Tests {
   </elements>
 </PanelAsset>)";
 
+        /// Popups the walk stops reaching, `probe.hidden` or `probe.flag` taking their parent away: a hidden row, a section and a tab that is not selected
+        constexpr const char* kPopupInRow = R"(
+<PanelAsset id="InRow" title="InRow">
+  <elements>
+    <element type="PanelButton" id="outside" text="Outside" command="probe.outside"/>
+    <element type="PanelRow" id="line" visible="!probe.hidden">
+      <elements>
+        <element type="PanelPopup" id="dialog" title="Sure?" open="probe.dialog">
+          <elements><element type="PanelButton" id="yes" text="Yes" command="probe.yes"/></elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kPopupInSection = R"(
+<PanelAsset id="InSection" title="InSection">
+  <elements>
+    <element type="PanelButton" id="outside" text="Outside" command="probe.outside"/>
+    <element type="PanelSection" id="folder" title="Folder" defaultOpen="true">
+      <elements>
+        <element type="PanelPopup" id="dialog" title="Sure?" open="probe.dialog">
+          <elements><element type="PanelButton" id="yes" text="Yes" command="probe.yes"/></elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kPopupInTab = R"(
+<PanelAsset id="InTab" title="InTab">
+  <elements>
+    <element type="PanelButton" id="outside" text="Outside" command="probe.outside"/>
+    <element type="PanelTabs" id="bar">
+      <elements>
+        <element type="PanelTab" id="first" title="First" selectRequestBind="probe.hidden">
+          <elements>
+            <element type="PanelPopup" id="dialog" title="Sure?" open="probe.dialog">
+              <elements><element type="PanelButton" id="yes" text="Yes" command="probe.yes"/></elements>
+            </element>
+          </elements>
+        </element>
+        <element type="PanelTab" id="second" title="Second" selectRequestBind="probe.flag"><elements/></element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
         constexpr const char* kEnumList = R"(
 <PanelAsset id="EnumList" title="EnumList">
   <elements>
@@ -1430,6 +1478,39 @@ namespace BECore::Tests {
             probe.dialog = false;
             Settle();
         }
+    }
+
+    TEST_F(PanelInterpreterTest, APopupTheWalkNoLongerReachesClosesAndOpensAgainWhenItIsReached) {
+        const auto check = [this](const char* asset, const auto& leave, const auto& comeBack) {
+            SCOPED_TRACE(asset);
+            probe.dialog = false;
+            probe.hidden = false;
+            probe.flag = false;
+            Load(asset);
+            const ImVec2 outside = Locate(Chain(HostId(), {"outside", "Outside"}));
+            probe.dialog = true;
+            Settle();
+            ASSERT_TRUE(AnyPopupOpen());
+
+            leave();
+            // A requested tab is selected from the frame after the one that answers the request
+            Settle();
+            EXPECT_FALSE(AnyPopupOpen()) << "the popup stays in ImGui's stack";
+            ClickAt(outside);
+            EXPECT_EQ(lastCommand, "probe.outside");
+            lastCommand.clear();
+
+            comeBack();
+            Settle();
+            EXPECT_TRUE(AnyPopupOpen());
+            probe.dialog = false;
+            Settle();
+        };
+        const auto setFolderOpen = [](bool open) { ImGui::FindWindowByName(kHostName)->StateStorage.SetInt(Chain(HostId(), {"folder", "Folder###folder"}), open ? 1 : 0); };
+
+        check(kPopupInRow, [this] { probe.hidden = true; }, [this] { probe.hidden = false; });
+        check(kPopupInSection, [&] { setFolderOpen(false); }, [&] { setFolderOpen(true); });
+        check(kPopupInTab, [this] { probe.flag = true; }, [this] { probe.hidden = true; });
     }
 
     TEST_F(PanelInterpreterTest, APopupWhoseConditionCannotBeReadStaysClosed) {

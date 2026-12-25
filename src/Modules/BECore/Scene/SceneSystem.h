@@ -7,6 +7,7 @@ namespace BECore {
 
     class IComponent;
     class IRenderer;
+    struct OriginShift;
     struct Ray3;
 
     /// A 3D shape that a system has for a component, as a pick meets it
@@ -36,6 +37,21 @@ namespace BECore {
          * It only reads state: it must not change the tree or make a system.
          */
         virtual void DrawOverlay(IRenderer& /*renderer*/) {}
+
+        /**
+         * @brief The scene's origin is about to move by `shift` (`Scene/Origin/CLAUDE.md`): the nodes are still where they were
+         *
+         * For a system that compares what it last took from a node, which has to tell a write it has not taken yet from the move of the shift.
+         */
+        virtual void BeforeOriginShift(const OriginShift& /*shift*/) {}
+
+        /**
+         * @brief The scene's origin moved: every scene position lost `shift.offset`, and the transforms and components moved already
+         *
+         * Every system overrides it, with an empty body when it keeps no scene positions, and does not call this one, which logs an error: a system
+         * nobody taught about shifts would be off by the offset without a word. It is not pure, so that a system of an app still compiles.
+         */
+        virtual void OnOriginShift(const OriginShift& shift);
 
         /// Gives @p visit every component the system may have a 3D shape of, so that a pick finds those that draw nothing. It must not change the tree
         virtual void VisitPickShapes(FunctionRef<void(const IComponent&)> /*visit*/) {}

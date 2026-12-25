@@ -112,7 +112,7 @@ namespace BECore {
             BringItemToStart(index, animated);
         }
 
-        /// Whether a pointer or the wheel can move it and its motion goes on: it is shown, enabled and not locked by a transition
+        /// Whether a pointer or the wheel can move it: it is shown, enabled and not locked by a transition. While it is not, a drag and the inertia end
         [[nodiscard]] bool TakesScroll() const {
             return !rect.IsEmpty() && !inputLocked && !IsDisabled();
         }

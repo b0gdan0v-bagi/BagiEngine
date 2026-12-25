@@ -24,7 +24,6 @@ namespace BECore::Tests {
         constexpr size_t kCountAt = 0;
         constexpr size_t kBytesAt = sizeof(uint32_t);
         constexpr size_t kReservedAt = 3 * sizeof(uint32_t);
-        constexpr size_t kChecksumAt = 4 * sizeof(uint32_t);
         constexpr uint64_t kWrongHash = 0x1234;
 
         /// A stream whose pool section holds `texts` in this order, one PoolString entry each
@@ -50,7 +49,7 @@ namespace BECore::Tests {
             }
             /// The checksum a writer would have put after a test changed an entry
             void FixChecksum() {
-                BF::Store<uint64_t>(bytes.data() + HeadOffset() + kChecksumAt, BF::PoolSectionChecksum(bytes.data() + EntriesOffset(), SectionBytes()));
+                BF::Store<uint64_t>(bytes.data() + HeadOffset() + BF::PoolSectionChecksumOffset, BF::PoolSectionChecksum(bytes.data() + EntriesOffset(), SectionBytes()));
             }
             void PokeHead(size_t at, uint32_t value) {
                 BF::Store<uint32_t>(bytes.data() + HeadOffset() + at, value);

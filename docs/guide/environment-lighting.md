@@ -93,6 +93,23 @@ build/macos-debug/bin/BagiTextureCook tools/demo
 
 For a real sky, take a picture from a free library. Poly Haven publishes high dynamic range skies under CC0, which asks nothing in return; a 1k or 2k `.hdr` is plenty for the light and a 4k for a sky that fills the screen. An app that commits one adds a row for it to `THIRD_PARTY_NOTICES.md` where the licence asks for it.
 
+## Graphics for a weaker device
+
+A 3D scene asks for its shadows, bloom and the rest. A quality level (`low`, `medium` or `high`) says how much of that is drawn. A level only takes away, and it does not change your scene files. The engine's levels are data:
+
+<!-- source: config/RenderQualityConfig.xml -->
+```xml
+<root desktop="High" android="Medium" ios="Medium" web="Medium">
+  <low shadowCascades="1" shadowDistance="25" shadowResolution="512" bloom="false" fxaa="false" vignette="false" instanceDensity="0.5" renderScale="0.6" anisotropy="1" />
+  <medium shadowCascades="2" shadowDistance="60" shadowResolution="1024" bloomLevels="4" renderScale="0.8" anisotropy="4" />
+  <high />
+</root>
+```
+
+The attributes of `root` are the level each platform starts with. `high` has no limits, so a desktop draws what the scene asks for. A lower level also draws the 3D picture smaller (`renderScale`, a share of the width and height) and scales it up over the screen. It looks softer, while the 2D scene and the interface stay sharp. `anisotropy` limits the filtering that keeps a surface sharp at a low angle: a camera asks for it with its field of the same name, and 1 is off. To set your own starting levels or limits, put a `RenderQualityConfig.xml` in the `config` folder of your app. It replaces the engine's file whole, so copy all of it, and it is read at start.
+
+To switch while the app runs, a script calls `bagi.quality.set("low")`, and `bagi.quality.get()` reads the level. The engine does not remember the choice between launches: keep it in `bagi.store` and set it again in `start`.
+
 ## When it does not look right
 
 - **The sky is black or the clear colour.** The scene has no mesh or model in it, or `showSky` is off, or `skyIntensity` is 0, or the log says the environment is not used: it names the problem once.

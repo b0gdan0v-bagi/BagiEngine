@@ -38,7 +38,7 @@ namespace BECore::Fuzz {
         public:
             explicit ProbeInstances(IScriptHost& host) : _host(host) {}
 
-            std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t /*instance*/, Optional<StringView> /*path*/, StringView type) override {
+            std::expected<Optional<ScriptHandle>, ScriptError> FindComponent(uint32_t /*instance*/, Optional<StringView> /*path*/, StringView type, Optional<StringView> /*script*/) override {
                 const auto root = _host.Root(type == "TransformComponent" ? StringView("math") : type);
                 return root ? Optional<ScriptHandle>(*root) : Optional<ScriptHandle>();
             }

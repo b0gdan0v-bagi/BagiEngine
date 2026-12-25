@@ -90,6 +90,12 @@ namespace BECore {
     /// Allocates nothing on POSIX; on Windows SDL's UTF-16 conversion of the path allocates.
     [[nodiscard]] Optional<FileInfo> GetFileInfo(StringView path);
 
+    /// Whether there is a folder at @p path, a link to one included; false also for what cannot be read
+    [[nodiscard]] bool IsDirectory(StringView path);
+
+    /// Whether the folder @p path has no entry, hidden ones included; the error of a folder that cannot be listed, as of WalkDirectory
+    [[nodiscard]] std::expected<bool, String> IsEmptyDirectory(StringView path);
+
     /// Whether @p path is itself a symbolic link (on Windows also a reparse point such as a junction), which GetFileInfo cannot tell: it follows links.
     /// False for a path that is missing.
     [[nodiscard]] bool IsSymbolicLink(StringView path);
@@ -223,6 +229,13 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, Span<const uint8_t> bytes, WriteDurability durability = WriteDurability::Synced);
     [[nodiscard]] std::expected<void, String> WriteFileAtomically(StringView path, StringView text, WriteDurability durability = WriteDurability::Synced);
+
+    /**
+     * @brief WriteFileAtomically for a file a person may reach through a symbolic link: the link stays and the file it names is replaced
+     *
+     * A rename over a link would put a plain file in its place. A link that leads nowhere is an error, and nothing is written.
+     */
+    [[nodiscard]] std::expected<void, String> WriteFileAtomicallyThroughLink(StringView path, StringView text);
 
     /**
      * Writes @p path so that only the user who runs the program can read it, for a secret such as a token: the folder above is made, the bytes

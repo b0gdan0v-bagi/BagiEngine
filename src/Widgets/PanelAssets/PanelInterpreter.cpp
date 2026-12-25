@@ -31,14 +31,22 @@ namespace BECore {
         constexpr const char* kDropdownPopup = "##dropdown";
 
         /// How the text of a binding is parsed: the forms differ in what they accept
-        enum class BindingForm : uint8_t { Field, Object };
+        CORE_ENUM(BindingForm, uint8_t, Field, Object)
 
         PreparedBinding PrepareBinding(StringView text, BindingForm form) {
             PreparedBinding prepared;
             if (text.empty()) {
                 return prepared;
             }
-            auto parsed = form == BindingForm::Object ? ParseObjectBinding(text) : ParseBinding(text);
+            decltype(ParseBinding(text)) parsed;
+            switch (form) {
+                case BindingForm::Field:
+                    parsed = ParseBinding(text);
+                    break;
+                case BindingForm::Object:
+                    parsed = ParseObjectBinding(text);
+                    break;
+            }
             if (parsed.has_value()) {
                 prepared.state = PreparedBindingState::Ok;
                 prepared.binding = std::move(*parsed);
@@ -292,6 +300,7 @@ namespace BECore {
     void PanelInterpreter::Prepare(IntrusivePtr<PanelAsset> asset) {
         _asset = std::move(asset);
         _elements.clear();
+        _popups.clear();
         if (_asset) {
             PrepareElements(_asset->elements, _elements);
         }
@@ -362,6 +371,7 @@ namespace BECore {
                     break;
                 case PreparedKind::Popup:
                     prepared.open = PrepareCondition(element->Cast<PanelPopup>()->open);
+                    _popups.push_back(&prepared);
                     PrepareElements(element->elements, prepared.children);
                     break;
                 case PreparedKind::Progress: {
@@ -461,6 +471,7 @@ namespace BECore {
         _result = &result;
         _slots = slots != nullptr ? slots : (PanelSlots::IsInstanceCreated() ? &PanelSlots::GetInstance() : nullptr);
         DrawElements(_elements);
+        CloseUnreachedPopups();
         _outsideWrites.clear();
         _sources = nullptr;
         _result = nullptr;
@@ -476,8 +487,7 @@ namespace BECore {
 
     void PanelInterpreter::DrawElements(const Vector<PreparedElement>& elements) {
         for (const PreparedElement& prepared : elements) {
-            // A hidden popup is walked too: only its own walk takes it off ImGui's stack
-            if (prepared.kind == PreparedKind::Popup || IsVisible(prepared)) {
+            if (IsVisible(prepared)) {
                 DrawElement(prepared);
             }
         }
@@ -620,17 +630,7 @@ namespace BECore {
 
     void PanelInterpreter::DrawSection(const PreparedElement& prepared) {
         const PanelSection& section = *prepared.element->Cast<PanelSection>();
-        // The title may change with the file, the id after `###` does not
-        _label.clear();
-        if (prepared.glyph != nullptr) {
-            _label.append(prepared.glyph);
-            if (!section.title.empty()) {
-                _label.append(kGlyphGap);
-            }
-        }
-        _label.append(section.title);
-        _label.append(kStableIdSuffix);
-        _label.append(section.id);
+        BuildStableLabel(prepared.glyph, section.title, section.id);
         const ImGuiTreeNodeFlags flags = section.defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
         const bool tree = section.look == PanelSectionLook::Tree;
         // An open tree node has pushed its id and indents until `TreePop`; a header does neither
@@ -660,10 +660,6 @@ namespace BECore {
         bool first = true;
         for (const PreparedElement& child : prepared.children) {
             if (!IsVisible(child)) {
-                // As in `DrawElements`, and it takes no place in the line
-                if (child.kind == PreparedKind::Popup) {
-                    DrawElement(child);
-                }
                 continue;
             }
             if (!first) {
@@ -692,10 +688,12 @@ namespace BECore {
 
     void PanelInterpreter::DrawPopup(const PreparedElement& prepared) {
         const PanelPopup& popup = *prepared.element->Cast<PanelPopup>();
-        const bool wanted = IsVisible(prepared) && prepared.open.state != PreparedBindingState::Empty && ReadCondition(prepared.open, false);
+        const bool wanted = prepared.open.state != PreparedBindingState::Empty && ReadCondition(prepared.open, false);
         _label.assign(popup.title.c_str(), popup.title.size());
         _label.append(kIdSuffix);
         _label.append(popup.id);
+        prepared.popupId = ImGui::GetID(_label.c_str());
+        prepared.popupReached = true;
         const bool rising = wanted && !prepared.popupWasWanted;
         prepared.popupWasWanted = wanted;
         if (rising && !ImGui::IsPopupOpen(_label.c_str())) {
@@ -720,6 +718,27 @@ namespace BECore {
         DrawElements(prepared.children);
         ImGui::EndDisabled();
         ImGui::EndPopup();
+    }
+
+    void PanelInterpreter::CloseUnreachedPopups() {
+        const ImGuiContext& context = *ImGui::GetCurrentContext();
+        for (const PreparedElement* popup : _popups) {
+            if (popup->popupReached) {
+                popup->popupReached = false;
+                continue;
+            }
+            if (popup->popupId == 0) {
+                continue;
+            }
+            for (int level = 0; level < context.OpenPopupStack.Size; ++level) {
+                if (context.OpenPopupStack[level].PopupId == popup->popupId) {
+                    ImGui::ClosePopupToLevel(level, true);
+                    break;
+                }
+            }
+            popup->popupId = 0;
+            popup->popupWasWanted = false;
+        }
     }
 
     void PanelInterpreter::DrawDropdown(const PreparedElement& prepared) {
@@ -800,16 +819,7 @@ namespace BECore {
 
     void PanelInterpreter::DrawTab(const PreparedElement& prepared) {
         const PanelTab& tab = *prepared.element->Cast<PanelTab>();
-        _label.clear();
-        if (prepared.glyph != nullptr) {
-            _label.append(prepared.glyph);
-            if (!tab.title.empty()) {
-                _label.append(kGlyphGap);
-            }
-        }
-        _label.append(tab.title);
-        _label.append(kStableIdSuffix);
-        _label.append(tab.id);
+        BuildStableLabel(prepared.glyph, tab.title, tab.id);
         // Read before BeginTabItem and cleared after it, so the frame that sees the request is the frame that selects
         bool requested = false;
         if (prepared.selectRequest.state == PreparedBindingState::Ok && _reader.ReadBool(*_sources, prepared.selectRequest.binding, requested) != PanelReadStatus::Ok) {
@@ -839,9 +849,7 @@ namespace BECore {
         if (!menu.category.empty() && prepared.children.empty() && prepared.categoryRows.empty()) {
             return;
         }
-        _label.assign(menu.title.c_str(), menu.title.size());
-        _label.append(kStableIdSuffix);
-        _label.append(menu.id);
+        BuildStableLabel(nullptr, menu.title, menu.id);
         if (!ImGui::BeginMenu(_label.c_str(), ReadCondition(prepared.enableWhen))) {
             return;
         }
@@ -862,9 +870,7 @@ namespace BECore {
         for (const uint32_t index : prepared.categoryRows) {
             const EditorCommand& command = commands[index];
             const ScopedId rowId(static_cast<int>(index));
-            _label.assign(command.title.data(), command.title.size());
-            _label.append(kStableIdSuffix);
-            _label.append(menu.id);
+            BuildStableLabel(nullptr, command.title, menu.id);
             if (ImGui::MenuItem(_label.c_str(), ChordOf(command.id.ToStringView()))) {
                 NoteClick(command.id.ToStringView(), StringView{});
             }
@@ -877,14 +883,7 @@ namespace BECore {
             return;
         }
         const PanelMenuItem& item = *prepared.element->Cast<PanelMenuItem>();
-        _label.clear();
-        if (prepared.glyph != nullptr) {
-            _label.append(prepared.glyph);
-            _label.append(kGlyphGap);
-        }
-        _label.append(item.text.c_str(), item.text.size());
-        _label.append(kStableIdSuffix);
-        _label.append(item.id);
+        BuildStableLabel(prepared.glyph, item.text, item.id);
         const bool clicked = ImGui::MenuItem(_label.c_str(), ChordOf(item.command), false, ReadCondition(prepared.enableWhen));
         ElementTooltip(prepared);
         if (clicked && !item.command.empty()) {
@@ -911,19 +910,25 @@ namespace BECore {
             if (!readable) {
                 text = kUnreadable;
             }
-            _label.clear();
-            if (prepared.glyph != nullptr) {
-                _label.append(prepared.glyph);
-                _label.append(kGlyphGap);
-            }
-            _label.append(text.data(), text.size());
-            _label.append(kStableIdSuffix);
-            _label.append(items.id);
+            BuildStableLabel(prepared.glyph, text, items.id);
             // A row whose text cannot be read would run the command on nothing
             if (ImGui::MenuItem(_label.c_str(), chord, false, readable) && !items.command.empty()) {
                 NoteClick(items.command, text);
             }
         }
+    }
+
+    void PanelInterpreter::BuildStableLabel(const char* glyph, StringView text, StringView id) {
+        _label.clear();
+        if (glyph != nullptr) {
+            _label.append(glyph);
+            if (!text.empty()) {
+                _label.append(kGlyphGap);
+            }
+        }
+        _label.append(text.data(), text.size());
+        _label.append(kStableIdSuffix);
+        _label.append(id.data(), id.size());
     }
 
     const char* PanelInterpreter::ChordOf(StringView command) {

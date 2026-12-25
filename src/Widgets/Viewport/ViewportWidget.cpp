@@ -5,6 +5,7 @@
 #include <BECore/Edit/PlayEvents.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputMap.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -146,7 +147,8 @@ namespace BECore {
         CoreManager::GetUIEnvironment().SetPixelDensityOverride(std::nullopt);
         TextInput().SetOutputPlacement(std::nullopt);
         // A drag in progress gives the nodes their start values back, so the scene is not left half moved
-        DropLocalInput();
+        _pointer.Abandon(CoreManager::GetInputMap());
+        DropEditorInput();
         SceneManager* const sceneManager = CoreManager::FindSceneManager();
         if (Scene* const scene = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr; scene != nullptr && _boardPreviews) {
             SyncBoardPreviews(*scene, false);
@@ -251,12 +253,16 @@ namespace BECore {
     }
 
     void ViewportWidget::DropLocalInput() {
+        DropEditorInput();
+        _pointer.Release(CoreManager::GetUIInput());
+    }
+
+    void ViewportWidget::DropEditorInput() {
         SceneManager* const sceneManager = CoreManager::FindSceneManager();
         Scene* const scene = sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr;
         AbortEditDrags(scene);
         _cameraInput.Cancel();
         _touchCamera.Reset();
-        _pointer.Reset();
         _documentMode.Cancel();
         _frameRequested = false;
     }
@@ -269,7 +275,11 @@ namespace BECore {
     }
 
     void ViewportWidget::OnScenesWillRestore() {
-        DropLocalInput();
+        // Only a Stop ends the game a held press belongs to: any other replacement leaves it running, and the press is followed to its release
+        if (CoreManager::GetPlaySession().IsStopping()) {
+            _pointer.Reset();
+        }
+        DropEditorInput();
         _selectedScene = nullptr;
         _selectedNodes.clear();
         _liveSelection.clear();
@@ -866,10 +876,10 @@ namespace BECore {
     void ViewportWidget::ForwardMouse(const ViewportFrame& frame, ViewportInputMode inputMode, bool oneOffModifier, bool hovered, bool pressTaken, bool touchOwnsClick, bool touchTap) {
         const ImGuiIO& io = ImGui::GetIO();
 
-        // A game that is paused or not running gets no mouse: nothing is sent or kept, and a press that began before is forgotten, so the
-        // first event afterwards is not a stray button-up. An edit click is the editor's, so it still goes through
+        // A game that is paused or not running gets no mouse: a press that began before is released off the image, so nothing is clicked and
+        // nothing stays held. An edit click is the editor's, so it still goes through
         if (CoreManager::GetPlaySession().DropsGameInput()) {
-            _pointer.Reset();
+            _pointer.Release(CoreManager::GetUIInput());
             if (ResolveTarget(inputMode, oneOffModifier) == ViewportInputTarget::Game) {
                 return;
             }

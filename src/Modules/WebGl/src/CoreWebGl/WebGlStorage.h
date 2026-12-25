@@ -3,6 +3,7 @@
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Renderer/TextureSampling.h>
 #include <cstdint>
 
 namespace BECore {
@@ -21,6 +22,14 @@ namespace BECore {
     /// Whether the context of now draws into a GL_RGBA16F texture and samples it with a linear filter: the extension EXT_color_buffer_float, which a page
     /// has to turn on and a context of OpenGL ES 3.0 may lack
     [[nodiscard]] bool EnableWebGlFloatTargets();
+
+    /// The highest anisotropy level the context of now samples a texture at, up to kMaxTextureAnisotropy; 1 without the extension
+    /// EXT_texture_filter_anisotropic, which a page has to turn on
+    [[nodiscard]] uint32_t EnableWebGlAnisotropy();
+
+    /// A sampler object that reads a texture as @p sampling says, trilinearly; 0 when the context makes none. A level above 1 is one
+    /// EnableWebGlAnisotropy() allows
+    [[nodiscard]] uint32_t CreateWebGlSampler(const TextureSampling& sampling);
 
     /// A framebuffer whose colour is level 0 of @p texture, left bound; 0 when GL takes none
     [[nodiscard]] uint32_t CreateWebGlFramebuffer(uint32_t texture);

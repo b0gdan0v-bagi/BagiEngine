@@ -60,7 +60,7 @@ An app starts in Play mode by shipping its own `config/ApplicationConfig.xml` wi
 | 3b | Music | `AudioManager::Update(dt)` | In every kind of frame, a Held one too |
 | 4 | Render | `WidgetManager::UpdateAll`, `DrawScreenAll`, `DrawAll` | `Scene::Draw()` in layer order (`Scene/CLAUDE.md`), ImGui in the editor, then the present |
 
-**While the scenes are edited** (`PlaySession::IsEditing()`) stages 2 to 3 are `TaskManager::Update` alone, in a Held frame too, for the editor's loads: no game time passes, no tween moves, no scene updates.
+**While the scenes are edited** (`PlaySession::IsEditing()`) stages 2 to 3 are `TaskManager::Update` alone, in a Held frame too, for the editor's loads: the game clock of the delayed tasks stands, no tween moves, no scene updates. `Time` still ticks and `GetTotalTime()` grows, so what must stand in the editor asks `IsEditing()`.
 
 Logic reads input and writes state; render only reads state. Do not draw from `SceneUpdateEvent` handlers and do not change app state from `OnDraw()`.
 

@@ -498,9 +498,9 @@ namespace BECore::Tests {
             const PrefabApplyResult row = Apply(PrefabApplyRequest::OfItem(ItemOf(twin, "ClickableComponent removed")));
 
             EXPECT_EQ(all.applied, 0u);
-            EXPECT_TRUE(Mentions(all.skipped, "second component of one type"));
+            EXPECT_TRUE(Mentions(all.skipped, "a second one that the node file holds"));
             EXPECT_EQ(row.applied, 0u);
-            EXPECT_TRUE(Mentions(row.skipped, "second component of one type"));
+            EXPECT_TRUE(Mentions(row.skipped, "a second one that the node file holds"));
             EXPECT_EQ(Text("Twin"), before);
         }
 

@@ -164,15 +164,6 @@ namespace BECore {
             return method.result->kind == TypeKind::Void || IsScriptType(*method.result);
         }
 
-        /// The subobject of the type a property was resolved in
-        Optional<TypedRef> BaseOf(TypedRef object, const CompiledPath& compiled, const TypeRegistry& registry) {
-            const TypedRef base = object.type->Hash() == compiled.root->Hash() ? object : object.Base(*compiled.root, registry);
-            if (!base) {
-                return std::nullopt;
-            }
-            return base;
-        }
-
         std::unexpected<ScriptError> RefuseType(const TypedRef& object, const CompiledPath& compiled, StringView path) {
             return Refuse(ScriptStatus::type_mismatch, Format("path '{}': the object is a '{}', the property was resolved for '{}'", ShownName(path), object.type->Name(), compiled.root->Name()));
         }
@@ -418,14 +409,14 @@ namespace BECore {
 
     std::expected<ScriptValue, ScriptError> ScriptHost::GetValue(ScriptHandle handle, const Target& target, const CachedProperty& property) {
         const CompiledPath& compiled = property.compiled;
-        const Optional<TypedRef> base = BaseOf(target.object, compiled, _registry);
+        const TypedRef base = CompiledBaseOf(compiled, target.object, _registry);
         if (!base) {
             return RefuseType(target.object, compiled, property.path);
         }
 
         if (compiled.IsFixed()) {
             const TypeDesc& type = *compiled.type;
-            const char* address = static_cast<const char*>(base->ConstAddress()) + compiled.offset;
+            const char* address = static_cast<const char*>(base.ConstAddress()) + compiled.offset;
             if (IsUIColor(type)) {
                 return ReadColor(*reinterpret_cast<const UIColor*>(address));
             }
@@ -459,18 +450,18 @@ namespace BECore {
                     break;
             }
         }
-        return FromRead(*base, property.path, ReadCompiled(compiled, *base, _registry));
+        return FromRead(base, property.path, ReadCompiled(compiled, base, _registry));
     }
 
     std::expected<void, ScriptError> ScriptHost::SetValue(const Target& target, const CachedProperty& property, const ScriptValue& value) {
         const CompiledPath& compiled = property.compiled;
-        const Optional<TypedRef> base = BaseOf(target.object, compiled, _registry);
+        const TypedRef base = CompiledBaseOf(compiled, target.object, _registry);
         if (!base) {
             return RefuseType(target.object, compiled, property.path);
         }
 
         // Before any way of writing: what a write continues with sees only the attributes under the object it is given
-        if (base->isConst) {
+        if (base.isConst) {
             return RefusePath(ScriptStatus::read_only, property.path, "the object is const");
         }
         if (target.hidden || compiled.hidden) {
@@ -481,7 +472,7 @@ namespace BECore {
         }
 
         if (compiled.IsFixed() && IsUIColor(*compiled.type)) {
-            UIColor& color = *reinterpret_cast<UIColor*>(static_cast<char*>(base->object) + compiled.offset);
+            UIColor& color = *reinterpret_cast<UIColor*>(static_cast<char*>(base.object) + compiled.offset);
             auto written = WriteColor(target.allowInterning, property.path, color, value);
             if (written) {
                 NotifyWritten(target, property.path);
@@ -489,7 +480,7 @@ namespace BECore {
             return written;
         }
         if (std::holds_alternative<ScriptColor>(value)) {
-            return WriteColorAt(target, *base, property.path, value);
+            return WriteColorAt(target, base, property.path, value);
         }
 
         if (compiled.IsFixed() && MathTypeOf(*compiled.type) == MathType::Quat) {
@@ -506,12 +497,12 @@ namespace BECore {
         if (math) {
             const Optional<MathType> field = compiled.IsFixed() ? MathTypeOf(*compiled.type) : std::nullopt;
             if (!field) {
-                return RefuseMath(*base, property.path);
+                return RefuseMath(base, property.path);
             }
             if (*field != *math) {
                 return RefusePath(ScriptStatus::type_mismatch, property.path, "the field is a math value of another type");
             }
-            char* address = static_cast<char*>(base->object) + compiled.offset;
+            char* address = static_cast<char*>(base.object) + compiled.offset;
             Optional<LeafRefusal> refusal;
             VisitMathValue(value, [&](const auto& given) {
                 ComponentCheck check(compiled.leaf);
@@ -532,9 +523,9 @@ namespace BECore {
         if (!converted) {
             return RefuseValue(property.path);
         }
-        if (auto written = WriteCompiled(compiled, *base, *converted, SetOptions{target.allowInterning, &_internBudget}, _registry); !written) {
+        if (auto written = WriteCompiled(compiled, base, *converted, SetOptions{target.allowInterning, &_internBudget}, _registry); !written) {
             if (written.error().code == PropertyErrorCode::not_a_value) {
-                return WriteColorAt(target, *base, property.path, value);
+                return WriteColorAt(target, base, property.path, value);
             }
             return RefuseWrite(std::move(written.error()), _internBudget);
         }

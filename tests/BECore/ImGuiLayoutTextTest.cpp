@@ -81,7 +81,6 @@ DockId=0x00000004,0
             /// What ImGuiWidget does with the text of imgui.ini, then frames that draw the dock space and the two windows of the editor
             ImGuiID ConfigEditorDockId(const String& ini) {
                 ImGui::LoadIniSettingsFromMemory(ini.c_str(), ini.size());
-                ImGui::GetCurrentContext()->SettingsLoaded = true;
                 for (int frame = 0; frame < kSettleFrames; ++frame) {
                     ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
                     ImGui::NewFrame();

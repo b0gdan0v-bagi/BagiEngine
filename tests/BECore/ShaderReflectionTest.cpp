@@ -21,10 +21,17 @@ namespace BECore::Tests {
                     ShaderIds::lit3DInstanced,
                     ShaderIds::lit3DShadowedInstanced,
                     ShaderIds::shadowDepth3DInstanced,
+                    ShaderIds::shadowDepth3DCutoutInstanced,
+                    ShaderIds::shadowDepth3DWindInstanced,
                     ShaderIds::lit3DSurfaceInstanced,
                     ShaderIds::lit3DSurfaceShadowedInstanced,
+                    ShaderIds::lit3DSurfaceFadeInstanced,
+                    ShaderIds::lit3DSurfaceShadowedFadeInstanced,
+                    ShaderIds::shadowDepth3DFadeInstanced,
                     ShaderIds::lit3DSkinned,
                     ShaderIds::lit3DSkinnedShadowed,
+                    ShaderIds::lit3DSkinnedFade,
+                    ShaderIds::lit3DSkinnedShadowedFade,
                     ShaderIds::shadowDepth3DSkinned,
                     ShaderIds::sky,
                     ShaderIds::particle3D,
@@ -38,7 +45,8 @@ namespace BECore::Tests {
                     ShaderIds::colorGradeVignette,
                     ShaderIds::colorGradeLutVignette,
                     ShaderIds::sceneDepthView,
-                    ShaderIds::sceneNormalView};
+                    ShaderIds::sceneNormalView,
+                    ShaderIds::upscale};
         }
 
         void ExpectSameInterface(const ShaderInterface& expected, const ShaderInterface& actual, const char* name) {

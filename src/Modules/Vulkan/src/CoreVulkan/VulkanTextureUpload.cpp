@@ -14,9 +14,6 @@ namespace BECore {
 
     namespace {
 
-        // A side of 32 bits halves at most this many times, level 0 included
-        constexpr size_t kMaxMipLevels = 32;
-
         void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, uint32_t levels, VkImageLayout oldLayout, VkImageLayout newLayout) {
             VkImageMemoryBarrier barrier{};
             barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -57,10 +54,10 @@ namespace BECore {
         uint32_t width = 0;  // of level 0, in texels
         uint32_t height = 0;
         uint32_t count = 0;
-        Span<const std::byte> first;                   // the start of the buffer
-        Span<const std::byte> rest;                    // what follows it
-        Array<VkDeviceSize, kMaxMipLevels> offsets{};  // where each level starts
-        VkDeviceSize bytes = 0;                        // of all levels
+        Span<const std::byte> first;                          // the start of the buffer
+        Span<const std::byte> rest;                           // what follows it
+        Array<VkDeviceSize, MipChain::kMaxLevels> offsets{};  // where each level starts
+        VkDeviceSize bytes = 0;                               // of all levels
     };
 
     IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const uint8_t* rgba, const MipChain& chain, TexelContent content) {
@@ -227,7 +224,7 @@ namespace BECore {
             TransitionImageLayout(cmd, image, levels, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
             // A row length of 0 packs by the extent, in blocks for a block format, whose level may be smaller than a block
-            Array<VkBufferImageCopy, kMaxMipLevels> copyRegions{};
+            Array<VkBufferImageCopy, MipChain::kMaxLevels> copyRegions{};
             for (uint32_t level = 0; level < levels; ++level) {
                 VkBufferImageCopy& region = copyRegions[level];
                 region.bufferOffset = data.offsets[level];

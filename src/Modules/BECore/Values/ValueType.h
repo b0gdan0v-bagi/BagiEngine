@@ -40,12 +40,6 @@ namespace BECore {
             }
         }
 
-        /// A `Value` is itself an opaque, trivially copyable type, and a value of a value is no value
-        template <typename T>
-        concept IsValueWrapper = requires {
-            typename T::ValueMarker;
-        };
-
         template <typename T>
         concept HasValueKind = IsValueKind(DescribeType<T>()) || std::is_same_v<T, PoolString>;
 
@@ -55,10 +49,11 @@ namespace BECore {
      * @brief The types a `Value<T>` can hold: reflected, trivially copyable, copied bit by bit out of a context object
      *
      * A number, a bool, an enum, a `PoolString` and a small object or an opaque type. A `String`, a list, a map, an optional and a pointer are
-     * not (they own memory or point elsewhere, so a slot of them is not a plain read).
+     * not (they own memory or point elsewhere, so a slot of them is not a plain read). A `Value` is itself trivially copyable, and a value
+     * of a value is no value.
      */
     template <typename T>
-    concept ValueType = Describable<T> && std::is_trivially_copyable_v<T> && !Detail::IsValueWrapper<T> && Detail::HasValueKind<T>;
+    concept ValueType = Describable<T> && std::is_trivially_copyable_v<T> && !Detail::IsValueField<T> && Detail::HasValueKind<T>;
 
     static_assert(ValueType<bool> && ValueType<int32_t> && ValueType<uint32_t> && ValueType<int64_t> && ValueType<float> && ValueType<double>);
     static_assert(ValueType<PoolString>);

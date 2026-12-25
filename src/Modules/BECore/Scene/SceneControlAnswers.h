@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec3d.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TextView.h>
@@ -36,6 +37,8 @@ namespace BECore {
 
         /// Depth first, a parent before its children
         BE_REFLECT_FIELD ArenaVector<SceneTreeNodeAnswer> nodes;
+        /// Scene::GetOrigin(), for a scene whose origin was shifted
+        BE_REFLECT_FIELD Optional<Vec3d> origin;
         BE_REFLECT_FIELD TextView scene;
         /// True when nodes are left out: the limit was reached, or a node is past the limits of a path
         BE_REFLECT_FIELD bool truncated = false;

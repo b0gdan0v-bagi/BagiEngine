@@ -51,6 +51,10 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Migrate/Steps/S0006Tran
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Math/QuatDegrees.cpp"
     PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>"
 )
+# A seed places the same field on every platform
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Scene/Spatial/ScatterPlacement.cpp"
+    PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>"
+)
 
 # Группировка файлов в IDE
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "Core" FILES ${CORE_MODULE_SOURCES})

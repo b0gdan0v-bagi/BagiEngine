@@ -269,8 +269,8 @@ namespace BECore {
                 return false;
             }
             UICanvasComponent& canvas = *_session.GetCanvas();
-            const float unitsPerOutputPixel = canvas.GetLayout().GetResolved().scale;
-            const float threshold = unitsPerOutputPixel > 0.0f ? kSnapThresholdScreen / (frame.scale * unitsPerOutputPixel) : 0.0f;
+            const float outputPixelsPerUnit = canvas.GetLayout().GetResolved().scale;
+            const float threshold = outputPixelsPerUnit > 0.0f ? kSnapThresholdScreen / (frame.scale * outputPixelsPerUnit) : 0.0f;
             if (_latch.Follow({io.MousePos.x, io.MousePos.y})) {
                 _session.Update({pointer, io.KeyShift, !io.KeyCtrl, threshold});
             }

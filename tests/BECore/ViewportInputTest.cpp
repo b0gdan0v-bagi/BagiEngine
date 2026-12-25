@@ -331,6 +331,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(_recorder.ups.empty());
     }
 
+    TEST_F(ViewportInputTest, AReleasedGamePressClicksNothingAndLeavesNothingHeld) {
+        Send(Press(kBoxX, kBoxY), ViewportInputMode::Play);
+        _pointer.Release(CoreManager::GetUIInput());
+        Send(Release(kBoxX, kBoxY), ViewportInputMode::Play);
+        EXPECT_EQ(_recorder.actions, 0);
+
+        Send(Press(kGroundX, kGroundY), ViewportInputMode::Play);
+        _pointer.Release(CoreManager::GetUIInput());
+        EXPECT_FALSE(_pointer.IsGameHeld());
+        ASSERT_EQ(_recorder.ups.size(), 1u);
+        EXPECT_LT(_recorder.ups[0].x, 0.0f);
+    }
+
     TEST_F(ViewportInputTest, ANotHoveredImageGetsNoPressAndNoWheel) {
         ViewportPointerFrame frame = Press(kGroundX, kGroundY);
         frame.hovered = false;

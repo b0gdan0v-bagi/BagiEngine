@@ -93,7 +93,7 @@ ctest --preset macos-debug -j1                                   # one at a time
 
 - A case runs on **every** SDL GPU driver the machine offers (macOS: `metal` and `vulkan`; elsewhere `vulkan`) through `ForEachSdlGpuBackend()` (`SdlGpuTestSupport.h`), and the output names each (`ctest -V`).
 - **Skip rule:** a driver that answers `SdlGpuError::NoDriver` is passed over, and only a machine where none offers a device skips, with `kNoSdlGpuDeviceMessage`; nothing else may print it, and every case needs a device.
-- The devices are in SDL's debug mode: Metal's validation layer ends the process on a bad call, SDL's own checks are asserts (`SDL_ASSERT=abort` in the entry and set by the support for a run by hand), and the entry fails on a `Validation Error` line of the Vulkan driver's layer.
+- The devices are in SDL's debug mode: Metal's validation layer ends the process on a bad call, SDL's own checks are asserts (`SDL_ASSERT=abort` in the entry and set by the support for a run by hand), and the entry fails on a `Validation Error` line of the Vulkan driver's layer. The allocation case (`SdlGpuFrameAllocTest`, `macos-profile` only) alone runs without it, in a process of its own.
 
 `BagiWebGlTests` (`tests/WebGl/`, over `WebGlModule`) is gtest compiled by Emscripten into a page, so it needs the SDK and a browser and **no ctest preset runs it**: run it after a change of that module, of `config/shaders/`, of `IGpuDevice` or of the shared cases. From the engine root, with a Python that has Playwright (`tools/web/tests/CLAUDE.md`):
 

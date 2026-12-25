@@ -36,10 +36,10 @@ namespace BECore {
                 desc = shadowed ? Renderer3D::MakeInstancedShadowedLitPipelineDesc() : Renderer3D::MakeInstancedLitPipelineDesc();
             }
             // A surface shader may declare the block without the local lights, or without the camera behind them, or without the environment
-            // and the fog behind that; the pipeline then binds only that front part
+            // and the fog behind that, or without the cascades or the wind behind those; the pipeline then binds only that front part
             const uint32_t withoutLights = static_cast<uint32_t>(shadowed ? sizeof(ShadowedFrameConstants) : sizeof(FrameConstants));
             if (declaredFrameSize == withoutLights || declaredFrameSize == kLitFrameBytesWithoutCamera || declaredFrameSize == kLitFrameBytesWithoutEnvironment ||
-                declaredFrameSize == kLitFrameBytesWithoutCascades) {
+                declaredFrameSize == kLitFrameBytesWithoutCascades || declaredFrameSize == kLitFrameBytesWithoutWind) {
                 desc.frameConstantsSize = declaredFrameSize;
             }
             return desc;
@@ -52,7 +52,7 @@ namespace BECore {
         /// Whether the shader reads the shadow map as one map: it would then take the tiles of the cascades' atlas for one
         bool ReadsOneShadowMap(const ShaderReflection& reflection) {
             const PoolString shadowMap = ShadowTextureNames::shadowMap;
-            return reflection.frameConstantsSize != sizeof(LitFrameConstants) &&
+            return reflection.frameConstantsSize < kLitFrameBytesWithoutWind &&
                    std::ranges::any_of(reflection.textureNames, [shadowMap](const String& name) { return name == shadowMap.ToStringView(); });
         }
 

@@ -420,6 +420,7 @@ namespace BECore {
 
     void PanelShellModel::ApplyPreset(const WorkspaceCatalog& catalog, WorkspaceId preset) {
         const WorkspaceState ready = catalog.MakeReadyState(preset);
+        ReopenDocumentPanels(catalog, preset);
         for (const auto& [panel, open] : ready.open) {
             // The viewport is the middle of the editor, no panel beside it
             if (!open && panel != EditorPanelIds::kViewport) {
@@ -454,6 +455,21 @@ namespace BECore {
         _startDue = false;
         _changed = true;
         RebuildRail();
+    }
+
+    void PanelShellModel::ReopenDocumentPanels(const WorkspaceCatalog& catalog, WorkspaceId preset) {
+        const WorkspaceId left(_preset);
+        if (_preset.Empty() || !catalog.IsDeclared(left) || catalog.IsDeclared(preset)) {
+            return;
+        }
+        // The engine's workspaces list no document panel, so one the app's workspace closed would stay closed with nobody having closed it
+        for (const auto& [panel, open] : catalog.MakeReadyState(left).open) {
+            if (!open && catalog.IsDocumentPanel(panel)) {
+                Record& record = Obtain(panel);
+                StoreOpen(record, true);
+                record.follows = false;
+            }
+        }
     }
 
     void PanelShellModel::ResetToStart(const WorkspaceCatalog& catalog) {

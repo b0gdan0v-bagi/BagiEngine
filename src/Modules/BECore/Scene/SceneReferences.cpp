@@ -223,10 +223,12 @@ namespace BECore {
                 // A plain node has no reference of its own
                 if (node.GetTypeMeta() != SceneNode::GetStaticTypeMeta()) {
                     _component = {};
+                    _owner = nullptr;
                     node.AcceptPropertyVisitor(*this);
                 }
                 for (const auto& component : node.GetComponents()) {
                     _component = component->GetTypeMeta().typeName;
+                    _owner = component.Get();
                     component->AcceptPropertyVisitor(*this);
                 }
             }
@@ -240,7 +242,8 @@ namespace BECore {
                 path.append(name.data(), name.size());
             }
 
-            StringView _component;           // empty while the fields of the node are visited
+            StringView _component;  // empty while the fields of the node are visited
+            const IComponent* _owner = nullptr;
             SmallVector<size_t, 8> _places;  // the length of _place before each open compound
             FixedString<kPlaceCapacity> _place;
         };
@@ -296,6 +299,7 @@ namespace BECore {
                 ReferenceProblem problem{_node};
                 AppendSceneNodePath(problem.nodePath, *_node);
                 problem.component = _component;
+                problem.owner = _owner;
                 problem.field.assign(_place.data(), _place.size());
                 Append(problem.field, name);
                 problem.text = text;

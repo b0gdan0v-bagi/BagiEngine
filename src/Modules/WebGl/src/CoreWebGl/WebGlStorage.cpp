@@ -34,6 +34,18 @@ namespace BECore {
             return nullptr;
         }
 
+        GLint ToGlWrap(TextureWrap wrap) {
+            switch (wrap) {
+                case TextureWrap::Clamp:
+                    return GL_CLAMP_TO_EDGE;
+                case TextureWrap::Repeat:
+                    return GL_REPEAT;
+                case TextureWrap::Mirror:
+                    return GL_MIRRORED_REPEAT;
+            }
+            return GL_CLAMP_TO_EDGE;
+        }
+
 #ifndef __EMSCRIPTEN__
         bool HasGlExtension(StringView name) {
             GLint count = 0;
@@ -77,6 +89,36 @@ namespace BECore {
 #else
         return HasGlExtension("GL_EXT_color_buffer_float");
 #endif
+    }
+
+    uint32_t EnableWebGlAnisotropy() {
+#ifdef __EMSCRIPTEN__
+        const bool enabled = emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "EXT_texture_filter_anisotropic");
+#else
+        const bool enabled = HasGlExtension("GL_EXT_texture_filter_anisotropic");
+#endif
+        GLfloat limit = 1.0f;
+        if (enabled) {
+            glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &limit);
+        }
+        return ClampAnisotropy(static_cast<uint32_t>(limit), kMaxTextureAnisotropy);
+    }
+
+    uint32_t CreateWebGlSampler(const TextureSampling& sampling) {
+        GLuint sampler = 0;
+        glGenSamplers(1, &sampler);
+        if (sampler == 0) {
+            return 0;
+        }
+        glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glSamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glSamplerParameteri(sampler, GL_TEXTURE_WRAP_S, ToGlWrap(sampling.wrap.u));
+        glSamplerParameteri(sampler, GL_TEXTURE_WRAP_T, ToGlWrap(sampling.wrap.v));
+        // The parameter of an extension that may be off
+        if (sampling.anisotropy > 1) {
+            glSamplerParameterf(sampler, GL_TEXTURE_MAX_ANISOTROPY_EXT, static_cast<GLfloat>(sampling.anisotropy));
+        }
+        return sampler;
     }
 
     uint32_t CreateWebGlTexture(uint32_t internalFormat, uint32_t width, uint32_t height, uint32_t levels) {

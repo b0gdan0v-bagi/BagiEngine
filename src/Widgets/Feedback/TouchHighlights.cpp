@@ -13,7 +13,7 @@ namespace BECore {
             TSlot* oldest = nullptr;
             for (size_t i = 0; i < count; ++i) {
                 TSlot& slot = slots[i];
-                if (slot.Is(touch.nodeId, touch.component, touch.field)) {
+                if (slot.Is(touch.nodeId, touch.component, touch.field, touch.index)) {
                     slot.sequence = touch.sequence;
                     return slot;
                 }
@@ -26,6 +26,7 @@ namespace BECore {
             slot.nodeId = touch.nodeId;
             slot.component = touch.component;
             slot.field = touch.field;
+            slot.index = touch.index;
             return slot;
         }
 
@@ -83,17 +84,17 @@ namespace BECore {
         return StrongestAlpha([nodeId](const Flash& flash) { return flash.nodeId == nodeId; });
     }
 
-    float TouchHighlights::ComponentAlpha(uint64_t nodeId, StringView component) const {
-        return StrongestAlpha([nodeId, component](const Flash& flash) { return flash.nodeId == nodeId && StringView(flash.component) == component; });
+    float TouchHighlights::ComponentAlpha(uint64_t nodeId, StringView component, uint32_t index) const {
+        return StrongestAlpha([nodeId, component, index](const Flash& flash) { return flash.IsOf(nodeId, component, index); });
     }
 
-    float TouchHighlights::FieldAlpha(uint64_t nodeId, StringView component, StringView field) const {
-        return StrongestAlpha([nodeId, component, field](const Flash& flash) { return flash.Is(nodeId, component, field); });
+    float TouchHighlights::FieldAlpha(uint64_t nodeId, StringView component, StringView field, uint32_t index) const {
+        return StrongestAlpha([nodeId, component, field, index](const Flash& flash) { return flash.Is(nodeId, component, field, index); });
     }
 
-    const ControlClient* TouchHighlights::FindMark(uint64_t nodeId, StringView component, StringView field) const {
+    const ControlClient* TouchHighlights::FindMark(uint64_t nodeId, StringView component, StringView field, uint32_t index) const {
         for (size_t i = 0; i < _markCount; ++i) {
-            if (_marks[i].Is(nodeId, component, field)) {
+            if (_marks[i].Is(nodeId, component, field, index)) {
                 return _marks[i].client.Get();
             }
         }
@@ -109,25 +110,35 @@ namespace BECore {
         return false;
     }
 
-    void TouchHighlights::ForEachMark(uint64_t nodeId, StringView component, FunctionRef<void(StringView field, const ControlClient& client)> visit) const {
+    void TouchHighlights::ForEachMark(uint64_t nodeId, StringView component, FunctionRef<void(StringView field, const ControlClient& client)> visit, uint32_t index) const {
         for (size_t i = 0; i < _markCount; ++i) {
             const Mark& mark = _marks[i];
-            if (mark.nodeId == nodeId && StringView(mark.component) == component) {
+            if (mark.IsOf(nodeId, component, index)) {
                 visit(mark.field, *mark.client);
             }
         }
     }
 
-    void TouchHighlights::Dismiss(uint64_t nodeId, StringView component, StringView field) {
+    void TouchHighlights::Dismiss(uint64_t nodeId, StringView component, StringView field, uint32_t index) {
         for (size_t i = 0; i < _markCount; ++i) {
-            if (_marks[i].Is(nodeId, component, field)) {
+            if (_marks[i].Is(nodeId, component, field, index)) {
                 RemoveMark(i);
                 return;
             }
         }
     }
 
-    void TouchHighlights::DismissComponent(uint64_t nodeId, StringView component) {
+    void TouchHighlights::DismissComponent(uint64_t nodeId, StringView component, uint32_t index) {
+        for (size_t i = 0; i < _markCount;) {
+            if (_marks[i].IsOf(nodeId, component, index)) {
+                RemoveMark(i);
+            } else {
+                ++i;
+            }
+        }
+    }
+
+    void TouchHighlights::DismissType(uint64_t nodeId, StringView component) {
         for (size_t i = 0; i < _markCount;) {
             if (_marks[i].nodeId == nodeId && StringView(_marks[i].component) == component) {
                 RemoveMark(i);

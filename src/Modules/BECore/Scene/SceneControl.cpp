@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/LeafConvert.h>
 #include <BECore/Reflection/PropertyAccess.h>
@@ -81,6 +82,9 @@ namespace BECore {
             }
             SceneTreeAnswer answer;
             answer.scene = TextView((*scene)->GetName().ToStringView());
+            if (const Vec3d& origin = (*scene)->GetOrigin(); origin != Vec3d{}) {
+                answer.origin = origin;
+            }
             if (const Vec2 view = (*scene)->GetDefaultViewSize(); view.x > 0.0f && view.y > 0.0f) {
                 SceneViewSizeAnswer& size = answer.view.emplace();
                 size.width = view.x;
@@ -280,9 +284,18 @@ namespace BECore {
                 }
                 plan->leaves.front().value = PropertyValue(std::in_place_type<String>, std::move(*text));
             }
-            // The leaves of a plan hold what it parsed, so only the first write can be refused: a refusal leaves the whole value as it was
-            for (const SceneSetPlan::Leaf& leaf : plan->leaves) {
+            // A refusal leaves the whole value as it was. The leaves hold what the plan parsed, but a `range` can still refuse a later member of a vector,
+            // so those written before it are put back
+            Array<std::expected<PropertyValue, PropertyError>, SceneSetPlan::kMaxLeaves> replaced;
+            for (size_t i = 0; i < plan->leaves.size(); ++i) {
+                const SceneSetPlan::Leaf& leaf = plan->leaves[i];
+                replaced[i] = GetProperty(TypedRef::Of(component), StringView(leaf.path));
                 if (const auto written = WriteComponentField(component, leaf.path, leaf.value, authoring); !written) {
+                    for (size_t back = 0; back < i; ++back) {
+                        if (replaced[back]) {
+                            static_cast<void>(WriteComponentField(component, plan->leaves[back].path, *replaced[back], authoring));
+                        }
+                    }
                     call.Fail(MakePropertyControlError(written.error()));
                     return;
                 }
@@ -306,7 +319,7 @@ namespace BECore {
                 call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
                 return;
             }
-            ReportNodeTouched(service, *target->node.node, type, field);
+            ReportNodeTouched(service, *target->node.node, type, field, ComponentOrdinalOf(*target->node.node, component));
             if (!authored) {
                 SceneEvents::SceneNodeEditedEvent::Emit(target->scene, target->node.node);
             }
@@ -345,12 +358,12 @@ namespace BECore {
                                                "a text the program knows"}}});
     }
 
-    void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component, StringView field) {
-        service.ReportTouch(node.GetRuntimeId(), component, field);
+    void ReportNodeTouched(ControlService& service, const SceneNode& node, StringView component, StringView field, uint32_t index) {
+        service.ReportTouch(node.GetRuntimeId(), component, field, index);
     }
 
-    void ReportNodeTouched(const SceneNode& node, StringView component, StringView field) {
-        ReportNodeTouched(CoreManager::GetControlService(), node, component, field);
+    void ReportNodeTouched(const SceneNode& node, StringView component, StringView field, uint32_t index) {
+        ReportNodeTouched(CoreManager::GetControlService(), node, component, field, index);
     }
 
 }  // namespace BECore

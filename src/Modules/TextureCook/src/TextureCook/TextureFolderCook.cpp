@@ -8,6 +8,7 @@
 #include <CoreSDL/CookedTexture.h>
 #include <CoreSDL/ImageFile.h>
 #include <EASTL/sort.h>
+#include <TextureCook/CookedPlace.h>
 #include <TextureCook/EnvironmentCook.h>
 #include <TextureCook/TextureEncoder.h>
 
@@ -27,11 +28,6 @@ namespace BECore {
             return IsImageFileExtension(AsciiText::ToLowerString(PathExtension(name)));
         }
 
-        bool IsFolder(StringView path) {
-            const auto info = GetFileInfo(path);
-            return info && info->kind == FileKind::Directory;
-        }
-
         /// The library of the highest root that has one; none leaves it empty
         std::expected<void, String> LoadLibrary(const Vector<String>& roots, TextureLibrary& library) {
             for (size_t i = roots.size(); i > 0; --i) {
@@ -49,46 +45,16 @@ namespace BECore {
             return {};
         }
 
-        /// What stands where the cooked file of a picture goes
-        struct CookedPlace {
-            String path;
-            Vector<uint8_t> bytes;
-            bool taken = false;  ///< something is there
-            bool own = false;    ///< it is a file of the cook
-
-            explicit CookedPlace(String cookedPath) : path(std::move(cookedPath)) {
-                if (!GetFileInfo(path)) {
-                    return;
-                }
-                taken = true;
-                if (auto read = ReadFileBytes(path)) {
-                    bytes = std::move(*read);
-                    own = HasCookedSourceKey({bytes.data(), bytes.size()});
-                }
-            }
-        };
-
-        void RemoveOwn(const CookedPlace& place, StringView reason, Report report) {
-            if (!place.own) {
-                return;
-            }
-            if (const auto removed = RemoveFile(place.path); !removed) {
-                report({TextureCookAction::Failed, place.path, removed.error()});
-                return;
-            }
-            report({TextureCookAction::Removed, place.path, reason});
-        }
-
         /// A picture that stays as it is: says why, and a cooked file of an earlier run goes
         void KeepRgba8(StringView picture, const CookedPlace& place, StringView reason, Report report) {
             report({TextureCookAction::KeptRgba8, picture, reason});
-            RemoveOwn(place, reason, report);
+            RemoveOwnCooked(place, reason, report);
         }
 
         void CookPicture(const String& picture, PoolString libraryPath, const TextureLibrary& library, bool force, Report report) {
             const auto fail = [&](StringView reason) { report({TextureCookAction::Failed, picture, reason}); };
 
-            CookedPlace place(CookedTexturePath(picture));
+            const CookedPlace place(CookedTexturePath(picture), &HasCookedSourceKey);
             if (!library.CompressFor(libraryPath)) {
                 KeepRgba8(picture, place, "a sprite of the file says compress=\"false\"", report);
                 return;
@@ -140,7 +106,7 @@ namespace BECore {
 
         std::expected<void, String> CookRoot(const String& root, const TextureLibrary& library, bool force, Report report) {
             const Path assets = Path(root) / kAssetsFolder;
-            if (!IsFolder(assets)) {
+            if (!IsDirectory(assets)) {
                 return {};
             }
             Vector<String> names;
@@ -171,7 +137,7 @@ namespace BECore {
                 }
                 const StringView pictureName = view.substr(0, view.size() - kCookedExtension.size());
                 if (IsPictureName(pictureName) && !eastl::binary_search(names.begin(), names.end(), String(pictureName.data(), pictureName.size()))) {
-                    RemoveOwn(CookedPlace(String((assets / name).View())), "its picture is gone", report);
+                    RemoveOwnCooked(CookedPlace(String((assets / name).View()), &HasCookedSourceKey), "its picture is gone", report);
                 }
             }
 
@@ -183,7 +149,7 @@ namespace BECore {
 
     std::expected<void, String> CookTextureFolders(const TextureCookRequest& request, Report report) {
         for (const String& root : request.roots) {
-            if (!IsFolder(root)) {
+            if (!IsDirectory(root)) {
                 return std::unexpected(Format("'{}' is no folder", root));
             }
         }

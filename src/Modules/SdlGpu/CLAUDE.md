@@ -19,7 +19,7 @@ The start turns the `IRenderer` batcher on. `SubmitBatch()` is the only 2D draw:
 
 - **Release:** SDL defers every `SDL_ReleaseGPU*` until the GPU is done with the object, so there is no retire queue, and nothing is cycled. A resource (textures included) keeps its SDL handle in a `SdlGpuOwnedHandles` member; the `SdlGpuObjects` of the backend releases those of the live resources at `Destroy()`, from then on they read null. `IsOwnedBy()` is how a resource of another backend, or of an earlier start, is refused before SDL sees it.
 - **Uploads** go through a command buffer of their own, submitted at once (`UploadToSdlGpu()`), so what is made in the middle of a frame, or of a pass, is filled before the frame's buffer runs.
-- **Textures** are `R8G8B8A8_UNORM_SRGB` (`R8G8B8A8_UNORM` for a data texture) with the levels of `MipChain`, sampled trilinear and clamped to the edge, as on Vulkan.
+- **Textures** are `R8G8B8A8_UNORM_SRGB` (`R8G8B8A8_UNORM` for a data texture) with the levels of `MipChain`, sampled trilinear, as on Vulkan, and as the binding's sampling says.
 - **Half-float textures:** `CreateHdrTexture()` makes an `R16G16B16A16_FLOAT` texture of the levels as given (`SdlGpuTexture`, the same sampler), refusing, logged, where `SDL_GPUTextureSupportsFormat()` says no, since SDL asserts.
 - **Block textures:** `GetSampledBlockFormat()` is ASTC 4x4, else BC7 (SDL has no ETC2), as `SDL_GPUTextureSupportsFormat` says; SDL 3.2.0's Vulkan driver enables no compression feature, and needs none for a format it reports. The loader hands it to the load job, and a cooked file is uploaded as blocks. Their transfer rows are given as 0: SDL's Vulkan driver takes no row shorter than a block.
 - **Files:** `SdlGpuTextureLoader` serves image files while this backend is the active renderer. A file it cannot make a texture of gives a failed one without an SDL texture, which `IsOwnedBy()` refuses, so nothing draws or counts it.
@@ -31,12 +31,13 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 
 - Passes are recorded into the frame's command buffer; without one (no `BeginFrame()`) they are skipped silently. A load of a back buffer nothing wrote this frame clears to the frame colour, and one of a depth texture nothing wrote clears too.
 - A depth-only pass opens no colour target, has the size of its depth texture and counts no colour image as written, so a frame of such passes alone is still cleared to the frame colour at `Present()`.
+- **Sampling:** the device keeps a sampler per sampling, made at its first use. SDL tells no anisotropy limit and needs none asked: its Vulkan driver takes only a device that has the feature, so the limit is `kMaxTextureAnisotropy` on both drivers.
 - A depth texture is sampled in the fragment slots of the textures, through a sampler of the device that is nearest and compares nothing. SDL orders the writes of a pass before the samples of a later one by itself.
 - **SDL keeps what the contract does not:** pushed uniforms survive a pipeline change, so the device itself knows which blocks are set. A block goes to the vertex and the fragment uniform slot of its `ConstantsSlot` number. Textures are bound at the draw, since a pipeline change loses them on Metal.
 - **Frame geometry** (`SdlGpuFrameGeometry`): SDL records no copy inside a render pass, so the copies of a frame go into one command buffer of their own, which `Present()` submits before the frame's, in one copy pass: a pass per set is a blit encoder per 2D batch on Metal. The first set of a frame cycles the vertex, index and transfer buffers and the later ones are written beside it without cycling, since SDL would keep a whole buffer for each cycled set. A full buffer is replaced by one that holds the whole frame.
 - **Instance blocks** go the same way, into a stream of their own. A set is bound as soon as it is copied, a block at any later time of its frame, so an outgrown instance buffer is released only at the next `BeginFrame()`.
 - **Storage blocks:** SDL binds a storage buffer from its start, so each block of a frame is a buffer of its own, filled in the same copy pass, kept for the later frames and cycled. It is bound at the draw, and **again after a pipeline change**: SDL's Metal driver puts it behind the uniform slots of the bound pipeline and does not rebind it by itself, so the second block of another pipeline takes its place.
-- **The vendored SDL (3.2.0) and instancing:** its Metal driver binds the wrong buffer in an `SDL_BindGPUVertexBuffers()` call that starts past slot 0, so the instances are bound at the draw, in one call with the vertices, and the device holds the caller's vertex buffer while it is bound. It takes `instance_step_rate` as the divisor, so the pipeline says 1; a later SDL reserves the field and asks for 0.
+- **The vendored SDL (3.2.0) and instancing:** its Metal driver binds the wrong buffer in an `SDL_BindGPUVertexBuffers()` call that starts past slot 0, so the instances are bound at the draw, in one call with the vertices, and the device holds the caller's vertex and instance buffers while they are bound. It takes `instance_step_rate` as the divisor, so the pipeline says 1; a later SDL reserves the field and asks for 0.
 - Y of SDL's viewport needs no flip. A viewport or scissor with no pixel left drops the draws.
 
 ## Targets
@@ -61,11 +62,19 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 ## Life
 
 - `InitializeOffscreen(width, height, driver)` (`SdlGpuDriver`: `Metal`, `Vulkan`) tells `SdlGpuError::NoDriver`, a fact about the machine (the video system cannot start, or SDL offers no device of that driver), from `Failed`. A failed start leaves nothing behind.
-- The offscreen device is always in SDL's **debug mode**, a window's only without `NDEBUG`.
+- The offscreen device is in SDL's **debug mode** unless `InitializeOffscreen()` is told otherwise, a window's only without `NDEBUG`.
 - `Destroy()` releases every SDL object the backend made, cancels an open frame, answers a pending capture with an error and gives back its reference on the video subsystem; the backend can start again.
 - **Frames:** `BeginFrame()` waits for the fence of the frame slot (`kMaxFramesInFlight`) and takes a command buffer; `Present()` submits it with a fence. `EndFrame()` submits nothing. A frame that nothing wrote into the back buffer is cleared at `Present()`.
 - **Capture:** the copy of the back buffer, or of the target of `RequestTargetCapture()`, goes into the same command buffer, into a download buffer made for it (a target may be larger than the back buffer); `Present()` waits for its fence and calls back (a stall). A target nothing has written is an error, and the ImGui shutdown answers a pending capture of a target with one.
 - **Colour:** the back buffer is `R8G8B8A8_UNORM_SRGB` (red first, so the read-back needs no swizzle), and the clear colour is handed to SDL linear.
+
+## Allocations
+
+A steady frame reads 0 allocations (`FrameStats::allocCount`). What Metal, or a Vulkan driver over it, allocates with `operator new` below a call is under `MemTag::Driver`, held around these calls alone: the acquire of a command buffer, the upload of the frame geometry, the begin of a render pass, the blit into the swapchain and the submits. A new SDL call that allocates below gets the tag there.
+
+- **SDL's own `SDL_malloc`** is counted with the call it runs in: under `FrameStats::allocCount` in a call without the tag (map of a transfer buffer, binds, uniform pushes, draws), under `MemTag::Driver` (`driverAllocCount`) inside a tagged one. SDL 3.2.0 grows its pools (tracking arrays, descriptor caches, cycled buffers) when the GPU falls behind, not at every frame, so a rise of `driverAllocCount` may be those. A tag hides such a block, so before tagging a call see that SDL does not allocate in it at every frame.
+- **Counting by test** needs a device without debug mode, in a process where none was made in it: the validation layers allocate inside calls that otherwise do not (`tests/SdlGpu/SdlGpuFrameAllocTest.cpp`).
+- Measured on macOS only; the ImGui frame of the editor is not.
 
 ## Window
 

@@ -27,6 +27,8 @@ namespace BECore {
     /**
      * @brief Runs a Luau script on its node while the scene plays (`LuauHost/CLAUDE.md`, "The component")
      *
+     * A node holds any number of them, each with its own instance, values and error, the same file twice too.
+     *
      * The script is loaded and started at the first update, never at attach, so editing runs none. An error stops the instance until
      * the script, its file or the component changes. A changed file replaces the instance at the next update.
      *
@@ -44,7 +46,7 @@ namespace BECore {
         BE_REFLECT_FIELD ScriptFieldValues _values;
         /// Every declared field with what it holds, so that a client reads what it can set
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly, hidden) ScriptFieldList _declared{&_values, this};
-        /// Stored values that are not used, what is wrong with the declarations and the links that name no node; no member while there is none
+        /// Stored values that are not used, what is wrong with the declarations and the links that are not set or name no node; no member while there is none
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) ScriptFieldWarnings _warning{&_values, this};
         /// The last error of this instance, empty when well; never saved
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) String _error;
@@ -66,6 +68,14 @@ namespace BECore {
             return true;
         }
 
+        [[nodiscard]] bool AllowsSeveral() const override {
+            return true;
+        }
+
+        [[nodiscard]] StringView GetInstanceLabel() const override {
+            return _script;
+        }
+
         /// The instance that runs, or that an error stopped; null before the first start and after a start that made none
         [[nodiscard]] ScriptInstance* GetInstance() const {
             return _instance.Get();
@@ -81,12 +91,13 @@ namespace BECore {
         void Hear(ScriptInstance& instance, const LuauRef& function, const ScriptMessage& message);
 
         /**
-         * @brief `node:call` of the script of this node: started first when nothing runs, a disabled one too
+         * @brief `node:call` as this script answers it: started first when nothing runs, a disabled one too
          *
          * Calls its function @p method with @p arguments of the running thread and leaves what it returns on top of it, giving the count.
-         * An error of the method is the caller's and does not stop the script.
+         * An error of the method is the caller's and does not stop the script. Empty when the script has no such function, with no message made: a node
+         * asks its next script then, in a steady frame too.
          */
-        [[nodiscard]] std::expected<int, ScriptError> CallFromScript(StringView method, LuauArguments arguments);
+        [[nodiscard]] std::expected<Optional<int>, ScriptError> CallFromScript(StringView method, LuauArguments arguments);
 
     private:
         struct AppliedField {
@@ -169,5 +180,8 @@ namespace BECore {
         /// While an instance is being made: script code runs then, and a call that comes back here must not make a second one
         bool _starting = false;
     };
+
+    /// @p component when it is a ScriptComponent, else null
+    [[nodiscard]] ScriptComponent* AsScript(IComponent& component);
 
 }  // namespace BECore

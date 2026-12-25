@@ -22,11 +22,11 @@ namespace BECore::Stress::Tests {
 
         /// The scenes `get_state` lists, in the order of the enum; `rmlui` only in a build with the RmlUi host
 #ifdef STRESS_WITH_RMLUI
-        constexpr size_t kSceneCount = 9;
-        constexpr StringView kSceneListText = R"(["sprites","entities","ui","cube","physics","cubes","crowd","physics3d","rmlui"])";
+        constexpr size_t kSceneCount = 10;
+        constexpr StringView kSceneListText = R"(["sprites","entities","ui","cube","physics","cubes","crowd","physics3d","vegetation","rmlui"])";
 #else
-        constexpr size_t kSceneCount = 8;
-        constexpr StringView kSceneListText = R"(["sprites","entities","ui","cube","physics","cubes","crowd","physics3d"])";
+        constexpr size_t kSceneCount = 9;
+        constexpr StringView kSceneListText = R"(["sprites","entities","ui","cube","physics","cubes","crowd","physics3d","vegetation"])";
 #endif
 
         String ErrorCodeOf(const ControlError& error) {
@@ -132,8 +132,9 @@ namespace BECore::Stress::Tests {
         EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 4), SetScene("cubes")));
         EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 5), SetScene("crowd")));
         EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 6), SetScene("physics3d")));
+        EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 7), SetScene("vegetation")));
 #ifdef STRESS_WITH_RMLUI
-        EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 7), SetScene("rmlui")));
+        EXPECT_TRUE(IsAction(ItemAt(actions.Root(), 8), SetScene("rmlui")));
 #endif
         EXPECT_TRUE(IsAction(ItemAt(actions.Root(), otherScenes), SetCount("50")));
         EXPECT_TRUE(IsAction(ItemAt(actions.Root(), otherScenes + 1), SetCount("200")));
@@ -377,7 +378,7 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(
             WrittenActions(control),
             Format(
-                R"([{{"scene":"entities","type":"set_scene"}},{{"scene":"ui","type":"set_scene"}},{{"scene":"cube","type":"set_scene"}},{{"scene":"physics","type":"set_scene"}},{{"scene":"cubes","type":"set_scene"}},{{"scene":"crowd","type":"set_scene"}},{{"scene":"physics3d","type":"set_scene"}},{})"
+                R"([{{"scene":"entities","type":"set_scene"}},{{"scene":"ui","type":"set_scene"}},{{"scene":"cube","type":"set_scene"}},{{"scene":"physics","type":"set_scene"}},{{"scene":"cubes","type":"set_scene"}},{{"scene":"crowd","type":"set_scene"}},{{"scene":"physics3d","type":"set_scene"}},{{"scene":"vegetation","type":"set_scene"}},{})"
                 R"({{"count":50,"type":"set_count"}},{{"count":200,"type":"set_count"}},{{"language":"ru","type":"set_language"}}])",
                 rmlUiAction));
     }

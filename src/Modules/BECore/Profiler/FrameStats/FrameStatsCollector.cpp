@@ -132,6 +132,7 @@ namespace BECore {
         BE_PROFILE_COUNTER("Texture switches", draws.textureSwitches);
         BE_PROFILE_COUNTER("Culled instances", draws.culledInstances);
         BE_PROFILE_COUNTER("Culled shadow instances", draws.culledShadowInstances);
+        BE_PROFILE_COUNTER("Grouped instances", draws.groupedInstances);
         BE_PROFILE_COUNTER("Local lights", draws.localLights);
         BE_PROFILE_COUNTER("Dropped lights", draws.droppedLights);
         BE_PROFILE_COUNTER("Light limited instances", draws.lightLimitedInstances);

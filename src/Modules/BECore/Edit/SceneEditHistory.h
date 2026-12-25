@@ -77,11 +77,16 @@ namespace BECore {
         /// Scene::MoveNode, with its arguments
         bool MoveNode(Scene& scene, SceneNode& node, SceneNode* newParent, size_t index = Scene::kAppend);
 
-        /// SceneNode::AddComponent: a component of the same type is replaced, and comes back with the undo
+        /// SceneNode::AddComponent: a component of the same type is replaced, and comes back with the undo, unless the type allows several
         bool AddComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component);
-        /// SceneNode::InsertComponent: a component that is initialized already, at @p index among those of @p node; it replaces none, so a held type is refused
+        /// SceneNode::InsertComponent: a component that is initialized already, at @p index among those of @p node; it replaces none, so a second of a type that
+        /// allows one is refused
         bool InsertComponent(Scene& scene, SceneNode& node, IntrusivePtr<IComponent> component, size_t index);
+        /// Of the first component of the type
         bool RemoveComponent(Scene& scene, SceneNode& node, StringView typeName);
+        bool RemoveComponent(Scene& scene, SceneNode& node, IComponent& component);
+        /// SceneNode::MoveComponent, with its arguments
+        bool MoveComponent(Scene& scene, SceneNode& node, IComponent& component, size_t index);
 
         /**
          * @brief BECore::InsertListElement on a component attached in @p scene, as a step: the element goes in, and the component hears OnPropertyWritten()
@@ -264,6 +269,8 @@ namespace BECore {
         void Record(String label, UniquePtr<IEditCommand> command, StringView mergeTarget = {}, Vector<EditKey> keys = {});
         /// Puts @p keys into the edit journal, and those that were new into @p step as a command, so that undo and redo follow
         void JournalInto(EditStep& step, Vector<EditKey> keys);
+        /// EditJournal::Renumber() of the components of @p type on @p node as part of @p step. A paused journal too: its keys have to name what is there
+        void RenumberInto(EditStep& step, uint64_t node, StringView type, FunctionRef<Optional<uint32_t>(uint32_t)> renumber);
         /// Every step goes through here: into the open group, or onto the history
         void PushStep(EditStep step);
         /// Ends the group whatever its nesting, as EndGroup() ends the outermost one

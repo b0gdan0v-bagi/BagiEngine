@@ -103,7 +103,7 @@ namespace BECore {
                 // What was taken back is put forward again, as far as it goes: a file must not be left half-way
                 for (size_t back = 0; back <= i; ++back) {
                     if (opened[back]->JumpTo(record._files[back].after).has_value()) {
-                        (void)opened[back]->Save();
+                        static_cast<void>(opened[back]->Save());
                     }
                 }
                 result.error = Format("{}: it could not be taken back: {}", record._files[i].ref.ToStringView(), why);

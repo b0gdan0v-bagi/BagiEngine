@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/UI/UIStrings.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <Widgets/AssetBrowser/AssetCatalog.h>
 
@@ -55,7 +56,7 @@ namespace BECore {
             if (!content.file.IsUnder(files.GetRootPath() / content.mount.ToStringView()) && (overlay.Empty() || !content.file.IsUnder(overlay))) {
                 return false;
             }
-            if (eastl::any_of(kScreenSuffixes.begin(), kScreenSuffixes.end(), [&content](StringView suffix) { return EndsWithIgnoreAsciiCase(content.virtualPath, suffix); })) {
+            if (eastl::any_of(kScreenSuffixes.begin(), kScreenSuffixes.end(), [&content](StringView suffix) { return AsciiText::EndsWithIgnoreCase(content.virtualPath, suffix); })) {
                 return true;
             }
             return StringView{root.name()} == kNodeFileRootName;
@@ -133,14 +134,7 @@ namespace BECore {
                 }
             }
             const Path written = files.WriteTarget(content.file);
-            Path target = written;
-            // The rename that ends an atomic write would put a plain file in the place of a link
-            if (IsSymbolicLink(target.View())) {
-                if (auto linked = CanonicalPath(target.View())) {
-                    target = Path(eastl::move(*linked));
-                }
-            }
-            const std::expected<void, String> saved = WriteFileAtomically(target.View(), text);
+            const std::expected<void, String> saved = WriteFileAtomicallyThroughLink(written.View(), text);
             if (!saved) {
                 return saved.error();
             }

@@ -223,6 +223,7 @@ namespace BECore::Tests {
         Bindings().Use(Linked(R"(<bindings>
             <binding on="ActionEvent" when="event.action == 'Show'" call="ui.SetCanvasVisible" args="'Menu', true"/>
             <binding on="ActionEvent" when="event.action == 'Show'" call="ui.SetElementVisible" args="'Hint', true"/>
+            <binding on="ActionEvent" when="event.action == 'Show'" call="ui.SetElementState" args="'Hint', 'hinted', true"/>
             <binding on="ActionEvent" when="event.action == 'Show'" call="ui.SetVar" args="'word', 'shown'"/>
             <binding on="ActionEvent" when="event.action == 'Show'" call="ui.SetVarBool" args="'flag', true"/>
             <binding on="ActionEvent" when="event.action == 'Show'" call="ui.Act" args="'Shown', 'twice'"/>
@@ -236,6 +237,7 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(MenuShown());
         EXPECT_TRUE(HintShown());
+        EXPECT_TRUE(Require(Component<UICanvasComponent>("Menu").GetRoot().FindByName("Hint"_intern)).IsStateOn("hinted"_intern));
         EXPECT_EQ(CoreManager::GetUIVars().Get("word"_intern), "shown");
         EXPECT_EQ(CoreManager::GetUIVars().Get("flag"_intern), "true");
         EXPECT_EQ(Spy().Notes(), "twice");

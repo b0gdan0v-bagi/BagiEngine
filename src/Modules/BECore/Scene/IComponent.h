@@ -16,6 +16,7 @@ namespace BECore {
     class IDeserializer;
     class ISerializer;
     class JsonWriter;
+    struct OriginShift;
     class RunStateNotes;
     class Scene;
     class SceneNode;
@@ -29,6 +30,9 @@ namespace BECore {
     class IComponent : public RefCounted, public SubscriptionHolder {
         BE_CLASS(IComponent, FACTORY_BASE)
     public:
+        /// The name `_enabled` is saved, loaded and written by name under
+        static constexpr StringView kEnabledFieldName = "enabled";
+
         IComponent() = default;
         ~IComponent() override = default;
 
@@ -109,7 +113,7 @@ namespace BECore {
         /**
          * @brief Writes for a state dump what this component holds at run time outside its reflected fields (`Dump/CLAUDE.md`, "Run state"); nothing by default
          *
-         * Asked of an attached component. What it holds and cannot write it names in @p notes. The attribute `type` of the object written is the dump's.
+         * Asked of an attached component. What it holds and cannot write it names in @p notes. The attributes `type` and `index` of the object written are the dump's.
          */
         virtual void SaveRunState(ISerializer& /*serializer*/, RunStateNotes& /*notes*/) {}
 
@@ -175,6 +179,22 @@ namespace BECore {
         }
 
         /**
+         * @brief True when the node of the component is laid out on the screen, so its position is no place in the world: an origin shift leaves it,
+         * unless something on the node or below it IsSpatial()
+         */
+        [[nodiscard]] virtual bool KeepsPlaceOnOriginShift() const {
+            return false;
+        }
+
+        /**
+         * @brief The scene's origin moved: every scene position lost `shift.offset` (`Scene/Origin/CLAUDE.md`)
+         *
+         * The transforms moved already, so only what the component keeps in scene positions itself moves here. Called for every component of the
+         * tree, disabled ones too. The handler does not edit the tree.
+         */
+        virtual void OnOriginShift(const OriginShift& /*shift*/) {}
+
+        /**
          * @brief The node and the scene of an attached component. Both assert where the matching TryGet is null.
          *
          * A component is detached before it is attached, after SceneNode::RemoveComponent (also the replacement inside AddComponent) and once its node
@@ -198,6 +218,20 @@ namespace BECore {
 
         /// The one write of the flag at run time: calls OnEnabledChanged() when it changes. Works on a detached component too
         void SetEnabled(bool enabled);
+
+        /**
+         * @brief Whether a node may hold more than one component of this class
+         *
+         * Those of one node that say true update in their order on the node (SceneNode::GetComponents()). Of any other class a node keeps one.
+         */
+        virtual bool AllowsSeveral() const {
+            return false;
+        }
+
+        /// What tells a component from the others of its class on its node, for a person: the file of a script. Empty for none
+        virtual StringView GetInstanceLabel() const {
+            return {};
+        }
 
         /// False for a component with nothing to switch off: an editor offers no way to disable it
         virtual bool CanBeDisabled() const {

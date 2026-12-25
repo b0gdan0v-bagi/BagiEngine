@@ -57,15 +57,8 @@ namespace BECore {
         for (const auto& component : node.GetComponents()) {
             described.components.push_back(String(component->GetTypeMeta().typeName));
         }
-        size_t depth = 0;
-        for (const SceneNode* at = &node; at->GetParent() != nullptr; at = at->GetParent()) {
-            ++depth;
-        }
-        if (depth > 0 && depth <= SceneNodePathLimits::kMaxSegments) {
-            AppendSceneNodePath(described.path, node);
-            if (described.path.size() > SceneNodePathLimits::kMaxPathBytes) {
-                described.path.clear();
-            }
+        if (Optional<String> path = TryGetSceneNodePath(node)) {
+            described.path = std::move(*path);
         }
         return described;
     }

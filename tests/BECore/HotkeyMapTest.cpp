@@ -274,8 +274,9 @@ namespace BECore::Tests {
         EXPECT_NE(map.Revision(), revision);
         revision = map.Revision();
 
-        // A map that replaces another one (a load) never repeats a revision the old one went through
-        EXPECT_NE(HotkeyMap().Revision(), revision);
+        // A map that another one is assigned to (a load) never repeats a revision it went through
+        map = HotkeyMap();
+        EXPECT_GT(map.Revision(), revision);
     }
 
 }  // namespace BECore::Tests

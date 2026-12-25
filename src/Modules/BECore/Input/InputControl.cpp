@@ -40,7 +40,7 @@ namespace BECore {
 
         Optional<float> ReadCoordinate(JsonView params, StringView key) {
             const auto number = GetParamNumber(params, key);
-            if (!number || !std::isfinite(*number) || std::fabs(*number) > kMaxClickCoordinate) {
+            if (!number || std::fabs(*number) > kMaxClickCoordinate) {
                 return {};
             }
             return static_cast<float>(*number);

@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Edit/ComponentEditState.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Math/Angles.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
@@ -82,7 +83,7 @@ namespace BECore {
 
         /// The full angle of a cone in degrees from the half angle of a file in radians
         float ConeDegrees(float halfAngle) {
-            return eastl::clamp(2.0f * halfAngle / Camera3DComponent::kRadiansPerDegree, kMinConeDegrees, kMaxConeDegrees);
+            return eastl::clamp(2.0f * halfAngle / kDegreesToRadians, kMinConeDegrees, kMaxConeDegrees);
         }
 
         void FillLocalLight(LocalLightComponent& component, const LayoutLight& light) {

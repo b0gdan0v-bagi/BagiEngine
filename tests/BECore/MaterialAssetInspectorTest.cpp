@@ -365,7 +365,7 @@ namespace BECore::Tests {
         MaterialInspectorView view;
         EXPECT_TRUE(view.Sync(*document));
         EXPECT_FALSE(view.Sync(*document)) << "nothing moved";
-        EXPECT_EQ(Parameters(view), (Vector<String>{"+tint", "normalScale", "alphaCutoff", "metallicFactor", "roughnessFactor", "emissiveFactor", "occlusionStrength"}));
+        EXPECT_EQ(Parameters(view), (Vector<String>{"+tint", "normalScale", "alphaCutoff", "metallicFactor", "roughnessFactor", "emissiveFactor", "occlusionStrength", "translucency"}));
         EXPECT_EQ(Textures(view), (Vector<String>{"baseColor", "normalMap", "metallicRoughnessMap", "occlusionMap", "emissiveMap"}));
         EXPECT_EQ(view.GetShaderNames(), (Vector<ShaderId>{PoolString::Intern(StringView(kShader))}));
         EXPECT_TRUE(view.GetShaderError().empty());
@@ -636,6 +636,28 @@ namespace BECore::Tests {
         EXPECT_EQ(Asset().textures.front().texturePath.ToStringView(), "assets/probe.png");
         EXPECT_TRUE(Asset().textures.front().spriteId.Empty()) << "a sprite wins over a path";
         EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 1u);
+    }
+
+    TEST_F(MaterialAssetInspectorTest, AWrapIsPickedOnATextureOfAPathAndOutlivesAPickOfAnother) {
+        Write(R"(<Material shader="InspectorWater"><textures>
+          <item name="baseColor" texturePath="assets/old.png"/>
+          <item name="foam" spriteId="Foam"/>
+        </textures></Material>)");
+        WriteFile(_dir / "assets" / "probe.png", "not read by the test");
+        SetAssetPickerFileSystem(&_fileSystem);
+        Open(kWaterPath);
+        EXPECT_EQ(_index.FindById(ImHashStr("Wrap U", 0, RowId("foam_wrap"))), nullptr) << "a sprite reads no wrap";
+
+        PickAt(ImHashStr("Wrap V", 0, RowId("baseColor_wrap")), "Repeat");
+        ClickAnywhere("baseColor_texture");
+        ClickAnywhere("##assets/probe.png");
+
+        ASSERT_EQ(Asset().textures.size(), 2u);
+        const MaterialTexture& base = Asset().textures.front();
+        EXPECT_EQ(base.texturePath.ToStringView(), "assets/probe.png");
+        EXPECT_EQ(base.wrapU, TextureWrap::Clamp);
+        EXPECT_EQ(base.wrapV, TextureWrap::Repeat);
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 2u);
     }
 
     TEST_F(MaterialAssetInspectorTest, ASteadyFrameAllocatesNothing) {

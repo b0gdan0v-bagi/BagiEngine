@@ -18,7 +18,6 @@ namespace BECore {
         constexpr StringView kBadAddress = "The store's address is not one the editor opens a page for";
         constexpr StringView kNodePrefix = "node ";
         constexpr StringView kAssetPrefix = "asset ";
-        constexpr StringView kStatusDeferred = "deferred";
 
         String Join(const Vector<String>& list) {
             String text;
@@ -51,7 +50,7 @@ namespace BECore {
                 row.status += " inbox";
                 row.style = PanelTextStyle::Warning;
             } else {
-                row.style = entry.status == kStatusDeferred ? PanelTextStyle::Disabled : PanelTextStyle::Normal;
+                row.style = entry.status == kTodoEntryStatusDeferred ? PanelTextStyle::Disabled : PanelTextStyle::Normal;
             }
             row.selected = entry.id == selectedId;
         }
@@ -130,6 +129,18 @@ namespace BECore {
             }
         }
         return nullptr;
+    }
+
+    const TodoEntry* TodoEntriesModel::FindSelected() {
+        const Vector<TodoEntry>& entries = TodoSession::GetInstance().GetEntries();
+        if (_selectedIndex < entries.size() && entries[_selectedIndex].id == _selectedId) {
+            return &entries[_selectedIndex];
+        }
+        const TodoEntry* entry = FindEntry(_selectedId);
+        if (entry != nullptr) {
+            _selectedIndex = static_cast<size_t>(entry - entries.data());
+        }
+        return entry;
     }
 
     bool TodoEntriesModel::TakeFilterChanges() {
@@ -253,7 +264,7 @@ namespace BECore {
 
     void TodoEntriesModel::RebuildCard() {
         const TodoSession& session = TodoSession::GetInstance();
-        const TodoEntry* entry = FindEntry(_selectedId);
+        const TodoEntry* entry = FindSelected();
         _historyDirty = true;
         if (entry == nullptr) {
             if (!_selectedId.empty()) {
@@ -325,7 +336,7 @@ namespace BECore {
     // version of the entry is.
     void TodoEntriesModel::AskForHistory() {
         TodoSession& session = TodoSession::GetInstance();
-        const TodoEntry* entry = FindEntry(_selectedId);
+        const TodoEntry* entry = FindSelected();
         if (entry == nullptr) {
             return;
         }
@@ -376,7 +387,7 @@ namespace BECore {
     }
 
     void TodoEntriesModel::OpenDashboard() {
-        const TodoEntry* entry = FindEntry(_selectedId);
+        const TodoEntry* entry = FindSelected();
         const String url = MakeTodoDashboardUrl(TodoSession::GetInstance().GetStoreAddress(), entry != nullptr ? StringView(entry->area) : StringView());
         _view.notice = url.empty() ? String(kBadAddress) : (_opener != nullptr ? _opener : &OpenTodoUrl)(url);
     }

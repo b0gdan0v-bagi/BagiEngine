@@ -27,8 +27,11 @@ namespace BECore {
     namespace {
 
         constexpr const char* kLitSurface = "(lit surface)";
-        /// The texture of a sprite shader that the engine binds to what is drawn (Sprite2D.slangh), so a material picks nothing for it
-        constexpr StringView kDrawnTexture = "sprite";
+        struct Ids {
+            /// The texture of a sprite shader that the engine binds to what is drawn (Sprite2D.slangh), so a material picks nothing for it
+            static constexpr auto drawnTexture = "sprite"_intern;
+        };
+
         constexpr float kValueRange = 1.0f;  // of a slider of a per-sprite value; a typed one may leave it
         constexpr float kDragSpeed = 0.01f;
         constexpr size_t kIdSize = 128;
@@ -281,9 +284,13 @@ namespace BECore {
         const bool isSprite = _preview->IsSpriteMaterial();
         for (const MaterialEdits::TextureRow& row : _view.GetTextures()) {
             // A file that sets the drawn texture all the same keeps its row, for the button that takes it out
-            const bool isTheEngines = isSprite && !row.set && row.item.name.ToStringView() == kDrawnTexture;
+            const bool isTheEngines = isSprite && !row.set && row.item.name == Ids::drawnTexture;
             if (!row.unknown && !isTheEngines) {
                 DrawTexture(row);
+                // Where nothing reads the wraps there is nothing to pick
+                if (!isSprite && row.item.spriteId.Empty() && !row.item.texturePath.Empty()) {
+                    DrawWraps(row.item);
+                }
             }
         }
     }
@@ -321,6 +328,20 @@ namespace BECore {
             MaterialAsset asset = TakeAsset();
             MaterialEdits::PutItem(asset, item);
             Write(std::move(asset), Format("textures.{}", name.ToStringView()));
+        }
+    }
+
+    void MaterialAssetInspector::DrawWraps(const MaterialTexture& item) {
+        ImGui::PushID(RowId(item.name, "wrap").text);
+        DrawWrap("Wrap U", item.name, "wrapU", item.wrapU);
+        DrawWrap("Wrap V", item.name, "wrapV", item.wrapV);
+        ImGui::PopID();
+    }
+
+    void MaterialAssetInspector::DrawWrap(const char* label, PoolString texture, StringView field, TextureWrap value) {
+        // Not DrawEnum(), whose path every frame would have to build
+        if (const Optional<TextureWrap> picked = DrawEnumCombo(label, value)) {
+            Pick(Format("textures.{}.{}", texture.ToStringView(), field), PropertyValue(String(EnumUtils<TextureWrap>::ToPoolString(*picked).ToStringView())));
         }
     }
 

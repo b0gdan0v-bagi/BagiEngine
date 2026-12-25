@@ -58,24 +58,6 @@ namespace BECore {
             return true;
         }
 
-        void Fail(CookReport& report, size_t layer, StringView path, String message) {
-            CookRow& row = report.rows.emplace_back();
-            row.layer = layer;
-            row.path = String(path);
-            row.outcome = CookOutcome::Failed;
-            row.messages.push_back(eastl::move(message));
-        }
-
-        void FailRoot(CookReport& report, size_t layer, const ContentRoot& root, StringView path, String message) {
-            Fail(report, layer, path, eastl::move(message));
-            report.rows.back().mount = String(root.mount);
-        }
-
-        bool IsDirectory(const Path& path) {
-            const Optional<FileInfo> info = GetFileInfo(path);
-            return info.has_value() && info->kind == FileKind::Directory;
-        }
-
         bool IsBinaryOrXml(const Path& path) {
             const StringView extension = PathExtension(path.View());
             return extension == kXmlExtension || extension == kBinaryExtension;
@@ -330,7 +312,7 @@ namespace BECore {
             String listError;
             const Vector<ContentRootFile> files = ListContentRootFiles(root, folder, listError);
             if (!listError.empty()) {
-                FailRoot(report, layerIndex, root, root.folder, eastl::move(listError));
+                report.FailRoot(layerIndex, root, root.folder, eastl::move(listError));
                 return;
             }
             const Path outFolder = CookedContentRootFolder(outDir, layerIndex, root);
@@ -372,7 +354,7 @@ namespace BECore {
             String listError;
             const Vector<Path> files = ListContentFiles(layer, listError);
             if (!listError.empty()) {
-                Fail(report, layerIndex, "", eastl::move(listError));
+                report.Fail(layerIndex, "", eastl::move(listError));
                 return;
             }
             const HashMap<String, StemFiles> stems = ScanStems(files);
@@ -426,7 +408,7 @@ namespace BECore {
                         // One row for the layer: every descriptor of it would say the same
                         if (!noShaderTools) {
                             noShaderTools = true;
-                            Fail(report, layerIndex, "", Format("the layer has shaders to compile and cannot: {}", missing));
+                            report.Fail(layerIndex, "", Format("the layer has shaders to compile and cannot: {}", missing));
                         }
                         continue;
                     }
@@ -539,6 +521,19 @@ namespace BECore {
         return cookedDir / Format("{}{}", kLayerFolderPrefix, layer) / root.mount / root.folder;
     }
 
+    void CookReport::Fail(size_t layer, StringView path, String message) {
+        CookRow& row = rows.emplace_back();
+        row.layer = layer;
+        row.path = String(path);
+        row.outcome = CookOutcome::Failed;
+        row.messages.push_back(eastl::move(message));
+    }
+
+    void CookReport::FailRoot(size_t layer, const ContentRoot& root, StringView path, String message) {
+        Fail(layer, path, eastl::move(message));
+        rows.back().mount = String(root.mount);
+    }
+
     bool CookReport::Ok() const {
         return Count(CookOutcome::Failed) == 0;
     }
@@ -579,7 +574,7 @@ namespace BECore {
         CookReport report;
         const Vector<Path> layers = fs.GetMountLayers(MountPoints::config);
         if (layers.empty()) {
-            Fail(report, 0, "", "the file system has no 'config' layer");
+            report.Fail(0, "", "the file system has no 'config' layer");
             return report;
         }
 
@@ -596,16 +591,16 @@ namespace BECore {
         }
         for (const Path& layer : guarded) {
             if (IsInside(outDir, layer)) {
-                Fail(report, 0, "", Format("the output folder '{}' is inside the content folder '{}': it would be scanned as content", outDir.View(), layer.View()));
+                report.Fail(0, "", Format("the output folder '{}' is inside the content folder '{}': it would be scanned as content", outDir.View(), layer.View()));
                 return report;
             }
             if (IsInside(layer, outDir)) {
-                Fail(report, 0, "", Format("the content folder '{}' is inside the output folder '{}': the cook removes what it finds there", layer.View(), outDir.View()));
+                report.Fail(0, "", Format("the content folder '{}' is inside the output folder '{}': the cook removes what it finds there", layer.View(), outDir.View()));
                 return report;
             }
         }
         if (String error = PrepareOutput(outDir); !error.empty()) {
-            Fail(report, 0, "", eastl::move(error));
+            report.Fail(0, "", eastl::move(error));
             return report;
         }
 
@@ -616,7 +611,7 @@ namespace BECore {
         for (const ContentRoot& root : roots.All()) {
             const Vector<Path> rootLayers = fs.GetMountLayers(PoolString::Intern(root.mount));
             if (rootLayers.empty()) {
-                FailRoot(report, 0, root, "", Format("the file system has no '{}' layer for the content root '{}'", root.mount, root.name));
+                report.FailRoot(0, root, "", Format("the file system has no '{}' layer for the content root '{}'", root.mount, root.name));
             }
             for (size_t layerIndex = 0; layerIndex < rootLayers.size(); ++layerIndex) {
                 CookRootLayer(root, layerIndex, rootLayers[layerIndex], outDir, report);

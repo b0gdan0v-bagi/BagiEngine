@@ -272,6 +272,22 @@ namespace BECore::Tests {
     }
 
 #ifndef _WIN32
+    TEST_F(FileReadWriteTest, AWriteThroughALinkKeepsTheLinkAndRefusesOneThatLeadsNowhere) {
+        const String target = _folder.Write("target.txt", "old");
+        const String link = _folder.PathOf("link.txt");
+        CreateSymlink(Path(link), Path(target));
+
+        ASSERT_TRUE(WriteFileAtomicallyThroughLink(link, "new").has_value());
+
+        EXPECT_TRUE(IsSymbolicLink(link));
+        EXPECT_EQ(BECore::ReadTextFile(target).value_or(String{"<error>"}), "new");
+
+        ASSERT_TRUE(RemoveFile(target).has_value());
+        EXPECT_FALSE(WriteFileAtomicallyThroughLink(link, "lost").has_value());
+        EXPECT_TRUE(IsSymbolicLink(link));
+        EXPECT_FALSE(Exists(target));
+    }
+
     // The temp name leads into a pipe, which takes the bytes and cannot be synced: only a write that syncs before its rename fails here
     TEST_F(FileReadWriteTest, AtomicWriteSyncsTheTempFileBeforeTheRename) {
         ScopedPipe pipe;

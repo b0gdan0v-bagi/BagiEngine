@@ -120,8 +120,9 @@ namespace BECore {
         bool _allFindings = false;                           // the findings overlay was on at the last Draw()
         Optional<HoverElement> _hoverElement;
         Optional<HoverFinding> _hoverFinding;
-        Optional<HoverFinding> _listHover;  // the row of the findings window under the pointer, outlined by the next Draw()
-        Vector<UIVariantSource> _sources;   // the scratch of the element tooltip
+        Optional<HoverFinding> _listHover;      // the row of the findings window under the pointer, outlined by the next Draw()
+        Vector<UIVariantSource> _sources;       // the scratch of the element tooltip
+        Vector<IntrusivePtr<UIElement>> _path;  // the same: the hovered element and its ancestors
         String _sourceText;
         String _findingText;
     };

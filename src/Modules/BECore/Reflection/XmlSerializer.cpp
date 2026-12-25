@@ -13,31 +13,6 @@ namespace BECore {
             return Format("{}", value);
         }
 
-        // The lookups of pugixml's child(name) and attribute(name) over a view, so no name is copied to get a NUL
-        pugi::xml_node FindChild(pugi::xml_node parent, StringView name) {
-            if (name.empty()) {
-                return pugi::xml_node();
-            }
-            for (pugi::xml_node child = parent.first_child(); child; child = child.next_sibling()) {
-                if (StringView(child.name()) == name) {
-                    return child;
-                }
-            }
-            return pugi::xml_node();
-        }
-
-        pugi::xml_attribute FindAttribute(pugi::xml_node node, StringView name) {
-            if (name.empty()) {
-                return pugi::xml_attribute();
-            }
-            for (pugi::xml_attribute attribute = node.first_attribute(); attribute; attribute = attribute.next_attribute()) {
-                if (StringView(attribute.name()) == name) {
-                    return attribute;
-                }
-            }
-            return pugi::xml_attribute();
-        }
-
         pugi::xml_node AppendElement(pugi::xml_node parent, StringView name) {
             pugi::xml_node element = parent.append_child(pugi::node_element);
             element.set_name(name.data(), name.size());
@@ -95,7 +70,7 @@ namespace BECore {
 
         pugi::xml_node parent = _nodeStack.back();
 
-        pugi::xml_node child = FindChild(parent, name);
+        pugi::xml_node child = FindXmlChild(parent, name);
         if (!child) {
             child = AppendElement(parent, name);
         }
@@ -109,7 +84,7 @@ namespace BECore {
 
         pugi::xml_node node = _nodeStack.back();
 
-        pugi::xml_attribute attr = FindAttribute(node, name);
+        pugi::xml_attribute attr = FindXmlAttribute(node, name);
         if (!attr) {
             attr = node.append_attribute("");
             attr.set_name(name.data(), name.size());

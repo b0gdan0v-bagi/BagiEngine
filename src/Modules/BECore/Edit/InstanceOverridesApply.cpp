@@ -14,6 +14,7 @@
 #include <BECore/Scene/NodeFileWrites.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/SceneReferences.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -33,6 +34,14 @@ namespace BECore {
         constexpr const char* kNodeIsGone = "the node is no longer in the scene";
         constexpr const char* kNotInScene = "the thing is no longer in the scene";
         constexpr const char* kHoldsComponent = "the node file holds a component of that class: it was moved, so apply its removal first, or revert one of the two";
+        constexpr const char* kGuessedPair = "the node differs from the node file in more than one of these scripts, so which of the file's is which cannot be told: undo the change of the one "
+                                             "that stays, apply the removal, then make the change again";
+        constexpr const char* kGuessedChild = "the children of this name that stay differ from the node file, so which of the file's is which cannot be told: change the node file itself";
+        constexpr const char* kUntoldRemoval = "the node lacks more of these than were removed here, so which one was removed cannot be told: remove it in the node file";
+        constexpr const char* kLacked = "the scene file already lacks one of these, so which of the file's this one is cannot be told: change it in the node file";
+        constexpr const char* kTakenByAnother = "another instance of the node file removes or moves this script in the same apply, so the change of this one is not written";
+        constexpr const char* kMoveNotAdded = "the move is not written, since the script cannot be added at its new place";
+        constexpr const char* kMoveNotRemoved = "the move is not written, since the script cannot be taken from its old place";
         constexpr const char* kHoldsChild = "the node file holds a child of that name: it was moved, so apply its removal first, or revert one of the two";
         constexpr const char* kHoldsElement = "the node file holds an element of that name: it was moved, so apply its removal first, or revert one of the two";
         constexpr const char* kNoCanvas = "the node file has no such canvas";
@@ -45,6 +54,16 @@ namespace BECore {
         IComponent* FindComponentOf(const SceneNode& node, StringView type, uint32_t ordinal) {
             for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
                 if (component->GetTypeMeta().typeName == type && ordinal-- == 0) {
+                    return component.Get();
+                }
+            }
+            return nullptr;
+        }
+
+        /// The component of @p node, a node of the node file, that stands where the file holds the one of a class that allows several; null when there is none
+        IComponent* FindByIdentity(const SceneNode& node, StringView type, PoolString identity, uint32_t ordinal) {
+            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+                if (component->GetTypeMeta().typeName == type && SeveralIdentityOf(*component) == identity && ordinal-- == 0) {
                     return component.Get();
                 }
             }
@@ -168,7 +187,6 @@ namespace BECore {
          */
         std::expected<Vector<ReferenceProblem>, String> WriteResolved(NodeFileDocument& document, bool removes, FunctionRef<std::expected<void, ControlError>()> write) {
             Vector<ReferenceProblem> before = removes ? Vector<ReferenceProblem>() : DanglingIn(document);
-            const size_t position = document.PeekHistory().GetPosition();
             if (const std::expected<void, ControlError> written = write(); !written) {
                 return std::unexpected(String(written.error().message));
             }
@@ -187,7 +205,8 @@ namespace BECore {
                 }
             }
             if (!added.empty()) {
-                if (const auto back = document.JumpTo(position); !back) {
+                // One step back from where the write left the history: a full history drops its oldest step, which moves every position
+                if (const auto back = document.JumpTo(document.PeekHistory().GetPosition() - 1); !back) {
                     return std::unexpected(String(back.error().message));
                 }
             }
@@ -268,6 +287,13 @@ namespace BECore {
             uint64_t base = 0;  // the runtime id of that base
             String path;        // of its node in that file, from the file's node
             bool done = false;
+            // ComponentAdded of a class that allows several: its identity, and its number among the namesakes in the file where it went in
+            Optional<PoolString> addedIdentity = {};
+            uint32_t addedNth = 0;
+            // A move of which both halves are in the call: the target of the other one
+            Optional<size_t> otherHalf = {};
+            String leftOut = {};  // why no further round takes it: its move could not be written whole
+            String failure = {};  // why the last round could not splice it
         };
 
         /// What one SetMany writes: a node, or one component of it, of one node file
@@ -286,16 +312,33 @@ namespace BECore {
             PoolString text;  // of the reference
         };
 
+        /// Fills `_all` with the list of @p asked. The list of a node below its base compares neither it nor a node above it with their namesakes, so the guesses
+        /// are those of the list of the base
+        void ListItems(SceneNode& asked) {
+            const Span<const InstanceOverride> own = _owner.Of(asked);
+            _all.assign(own.begin(), own.end());
+            SceneNode* const base = _owner.FindBase(asked);
+            if (base == nullptr || base == &asked) {
+                return;
+            }
+            const Span<const InstanceOverride> above = _owner.Of(*base);  // ends `own`
+            for (InstanceOverride& item : _all) {
+                const auto same = eastl::find_if(above.begin(), above.end(), [&item](const InstanceOverride& other) { return other.SameTarget(item); });
+                if (same != above.end()) {
+                    item._guessed = same->_guessed;
+                }
+            }
+        }
+
         /// Fills `_targets` with what the scope asks for and that can be written; the rest is `skipped`
         bool Take(const PrefabApplyRequest& request, SceneNode& asked) {
             const InstanceOverride& anchor = request._target;
-            const Span<const InstanceOverride> items = _owner.Of(asked);
-            _all.assign(items.begin(), items.end());
+            ListItems(asked);
             Vector<InstanceOverride> scope;
             switch (request._scope) {
                 case PrefabApplyScope::Item: {
-                    const auto found = eastl::find_if(items.begin(), items.end(), [&anchor](const InstanceOverride& other) { return other.SameTarget(anchor); });
-                    if (found == items.end()) {
+                    const auto found = eastl::find_if(_all.begin(), _all.end(), [&anchor](const InstanceOverride& other) { return other.SameTarget(anchor); });
+                    if (found == _all.end()) {
                         _result.error = kItemIsGone;
                         return false;
                     }
@@ -303,14 +346,14 @@ namespace BECore {
                     break;
                 }
                 case PrefabApplyScope::Component:
-                    for (const InstanceOverride& item : items) {
-                        if (item.node == anchor.node && item.componentType == anchor.componentType && item.componentOrdinal == anchor.componentOrdinal) {
+                    for (const InstanceOverride& item : _all) {
+                        if (item.IsOfComponent(anchor.node, anchor.componentType, anchor.componentOrdinal)) {
                             scope.push_back(item);
                         }
                     }
                     break;
                 case PrefabApplyScope::Node:
-                    scope.assign(items.begin(), items.end());
+                    scope.assign(_all.begin(), _all.end());
                     break;
             }
             for (InstanceOverride& item : scope) {
@@ -324,7 +367,27 @@ namespace BECore {
                 }
                 Add(eastl::move(item));
             }
+            PairMoves();
             return true;
+        }
+
+        /// Tells the two targets of each move of each other: the removal of a script that knows where it went, and the addition of it there
+        void PairMoves() {
+            for (size_t i = 0; i < _targets.size(); ++i) {
+                const InstanceOverride& removal = _targets[i].item;
+                if (removal.kind != InstanceOverrideKind::ComponentRemoved || !removal._movedTo) {
+                    continue;
+                }
+                const auto isItsAddition = [&removal](const Target& target) {
+                    return target.item.kind == InstanceOverrideKind::ComponentAdded && target.item.node == removal.node && target.item.componentType == removal.componentType &&
+                           target.item.componentOrdinal == *removal._movedTo;
+                };
+                const auto found = eastl::find_if(_targets.begin(), _targets.end(), isItsAddition);
+                if (found != _targets.end()) {
+                    _targets[i].otherHalf = static_cast<size_t>(found - _targets.begin());
+                    found->otherHalf = i;
+                }
+            }
         }
 
         /// Why @p item is left out, or null
@@ -335,10 +398,35 @@ namespace BECore {
             if (const char* const refusal = item.ApplyRefusal()) {
                 return refusal;
             }
+            // Where a person removed or moved one of a guessed group, nothing of it is written
+            for (const InstanceOverride::Guess& guess : item._guessed) {
+                if (_journal.CountRemovals(guess.record) > 0) {
+                    return guess.record.kind == EditKeyKind::ChildRemoved ? kGuessedChild : kGuessedPair;
+                }
+            }
+            if (item.IsRecordedRemoval() && IsUntoldRemoval(item)) {
+                return kUntoldRemoval;
+            }
             if (!InstanceOverrides::IsEdited(item, _journal)) {
                 return kByCode;
             }
+            // Where nothing of it was removed here, the pairs are guessed all the same once the scene lacks one: only an addition overwrites nothing of the file.
+            // What is added below a guessed child goes into one of the file's too
+            for (const InstanceOverride::Guess& guess : item._guessed) {
+                if (guess.lacks && (guess.record.kind == EditKeyKind::ChildRemoved || item.kind != InstanceOverrideKind::ComponentAdded)) {
+                    return kLacked;
+                }
+            }
             return nullptr;
+        }
+
+        /// Whether the journal holds removals of the identity or name of @p item, but fewer than the node lacks of it: records say how many went, never which
+        bool IsUntoldRemoval(const InstanceOverride& item) const {
+            const auto ofItsGroup = [&item](const InstanceOverride& other) {
+                return other.kind == item.kind && other.node == item.node && other.componentType == item.componentType && other._identity == item._identity && other.name == item.name;
+            };
+            const auto records = static_cast<ptrdiff_t>(_journal.CountRemovals(item.MakeEditKey()));
+            return records > 0 && records < eastl::count_if(_all.begin(), _all.end(), ofItsGroup);
         }
 
         /// Finds the node file and the node in it for @p item, and adds the target and its group
@@ -402,12 +490,13 @@ namespace BECore {
             authored.reset();
             size_t applied = 0;
             Vector<uint64_t> appliedFrom;
-            for (const Target& target : _targets) {
-                if (target.done) {
+            // The last first: a record leaves only while the journal holds more of its identity than the item's place among them
+            for (auto target = _targets.rbegin(); target != _targets.rend(); ++target) {
+                if (target->done) {
                     ++applied;
-                    ForgetEdit(target.item);
-                    if (eastl::find(appliedFrom.begin(), appliedFrom.end(), target.base) == appliedFrom.end()) {
-                        appliedFrom.push_back(target.base);
+                    ForgetEdit(target->item);
+                    if (eastl::find(appliedFrom.begin(), appliedFrom.end(), target->base) == appliedFrom.end()) {
+                        appliedFrom.push_back(target->base);
                     }
                 }
             }
@@ -459,7 +548,13 @@ namespace BECore {
             const bool heldEdits = document.HasUnsavedEdits();
             const size_t position = document.PeekHistory().GetPosition();
             String text = document.GetFileText();
-            bool changed = WriteStructure(document, ref);
+            const std::expected<bool, String> spliced = WriteStructure(document, ref);
+            if (!spliced) {
+                Fail(ref, Format("a move written by half could not be taken back: {}", spliced.error()));
+                DropDone(ref);
+                return;
+            }
+            bool changed = *spliced;
             for (const Group& group : _groups) {
                 if (group.ref == ref) {
                     changed = WriteGroup(document, group) || changed;
@@ -473,9 +568,7 @@ namespace BECore {
                 // The document is shared: what this call wrote must not wait there for a save that nobody asked for
                 const bool back = document.JumpTo(position).has_value();
                 Fail(ref, Format("it could not be saved: {}{}", saved.error().message, back ? "; what was written is taken back" : "; what was written could not be taken back"));
-                for (Target& target : _targets) {
-                    target.done = target.done && target.ref != ref;
-                }
+                DropDone(ref);
                 return;
             }
             _result.files.push_back(String(ref.ToStringView()));
@@ -488,21 +581,105 @@ namespace BECore {
             }
         }
 
-        /// Splices the structural items of @p ref into the document, one step each: the removals first, from the last, so that a place or a number of a namesake still holds when its turn
-        /// comes, and a moved thing is removed before it is added; the rest in the order of the list, so that a place is asked of a form that holds what came before. True when one was written
-        bool WriteStructure(NodeFileDocument& document, PoolString ref) {
+        /// Nothing of @p ref went into a file that keeps it
+        void DropDone(PoolString ref) {
+            for (Target& target : _targets) {
+                target.done = target.done && target.ref != ref;
+            }
+        }
+
+        /**
+         * @brief Splices the structural items of @p ref into the document and reports those left out. A move is written whole or not at all: when one of its
+         * halves does not go in, every step is taken back, the move is left out and the rest is settled and written again, so each round leaves out one move more
+         *
+         * @return Whether the document was written to; or why what a round wrote could not be taken back
+         */
+        std::expected<bool, String> WriteStructure(NodeFileDocument& document, PoolString ref) {
+            const size_t removed = _removed.size();
+            const size_t added = _added.size();
+            for (;;) {
+                const Vector<bool> taken = TakenByAnother();
+                const size_t steps = SpliceStructure(document, StructureOrder(ref, taken));
+                if (!LeaveOutHalfMoves(ref)) {
+                    for (size_t i = 0; i < _targets.size(); ++i) {
+                        const Target& target = _targets[i];
+                        if (target.ref != ref) {
+                            continue;
+                        }
+                        if (!target.leftOut.empty()) {
+                            Skip(target.item, target.leftOut);
+                        } else if (taken[i]) {
+                            Skip(target.item, kTakenByAnother);
+                        } else if (!target.failure.empty()) {
+                            Skip(target.item, target.failure);
+                        }
+                    }
+                    return steps > 0;
+                }
+                if (steps > 0) {
+                    // By count: a full history drops its oldest step, which moves every position
+                    if (const auto back = document.JumpTo(document.PeekHistory().GetPosition() - steps); !back) {
+                        return std::unexpected(String(back.error().message));
+                    }
+                }
+                _removed.resize(removed);
+                _added.resize(added);
+                for (Target& target : _targets) {
+                    if (target.ref == ref) {
+                        target.done = false;
+                        target.failure.clear();
+                    }
+                }
+            }
+        }
+
+        /// The structural targets of @p ref that are to be spliced, but for those in @p taken and those left out: the removals first, from the last, so that a place or a number of a
+        /// namesake of one instance still holds when its turn comes, and a moved thing is removed before it is added; the rest in the order of the list, so that a place is asked of
+        /// a form that holds what came before
+        Vector<size_t> StructureOrder(PoolString ref, const Vector<bool>& taken) const {
+            const auto takesPart = [this, ref, &taken](size_t i) { return _targets[i].ref == ref && !IsFieldKind(_targets[i].item.kind) && !taken[i] && _targets[i].leftOut.empty(); };
             Vector<size_t> order;
             for (size_t i = _targets.size(); i-- > 0;) {
-                if (_targets[i].ref == ref && IsRemoval(_targets[i].item.kind)) {
+                if (takesPart(i) && IsRemoval(_targets[i].item.kind)) {
                     order.push_back(i);
                 }
             }
             for (size_t i = 0; i < _targets.size(); ++i) {
-                if (_targets[i].ref == ref && !IsFieldKind(_targets[i].item.kind) && !IsRemoval(_targets[i].item.kind)) {
+                if (takesPart(i) && !IsRemoval(_targets[i].item.kind)) {
                     order.push_back(i);
                 }
             }
-            bool changed = false;
+            return order;
+        }
+
+        /// The targets another instance shuts out. A file holds one of a script that instances move or remove alike: the first move of it is written, and neither
+        /// a later move nor a removal that is no move. Removals alone are not settled here: each of them counts as applied
+        Vector<bool> TakenByAnother() const {
+            Vector<bool> taken(_targets.size(), false);
+            for (size_t i = 0; i < _targets.size(); ++i) {
+                const Target& move = _targets[i];
+                if (taken[i] || !move.otherHalf || move.item.kind != InstanceOverrideKind::ComponentRemoved || !move.leftOut.empty()) {
+                    continue;
+                }
+                for (size_t j = 0; j < _targets.size(); ++j) {
+                    const Target& other = _targets[j];
+                    const bool alike = j != i && other.item.kind == InstanceOverrideKind::ComponentRemoved && other.leftOut.empty() && IsOfOneFileNode(move, other) &&
+                                       move.item._identity == other.item._identity && move.item._identityOrdinal == other.item._identityOrdinal;
+                    if (!alike) {
+                        continue;
+                    }
+                    taken[j] = true;
+                    if (other.otherHalf) {
+                        taken[*other.otherHalf] = true;
+                    }
+                }
+            }
+            return taken;
+        }
+
+        /// Splices the targets of @p order into the document, one step each, and marks each done or failed. The number of steps the history got
+        size_t SpliceStructure(NodeFileDocument& document, Vector<size_t>&& order) {
+            size_t steps = 0;
             // An item may name what a later one brings in: those taken back for that are tried again, for as long as one more goes in
             Vector<Unresolved> waiting;
             for (bool progressed = true; progressed && !order.empty();) {
@@ -513,14 +690,21 @@ namespace BECore {
                     const InstanceOverride& item = target.item;
                     SceneNode* const node = FindNodeByRuntimeId(_scene.GetRootNode(), item.node);
                     if (node == nullptr) {
-                        Skip(item, kNodeIsGone);
+                        target.failure = kNodeIsGone;
                         continue;
                     }
-                    const auto splice = [this, &item, node](NodeFormEdit& edit) { return Splice(item, *node, edit); };
+                    const bool removesByIdentity = item.kind == InstanceOverrideKind::ComponentRemoved && item._identity;
+                    // Another instance took it out in this call: the file holds what this one wants too
+                    if (removesByIdentity && !OrdinalAfterRemovals(target)) {
+                        target.done = true;
+                        continue;
+                    }
+                    const auto splice = [this, &target, node](NodeFormEdit& edit) { return Splice(target, *node, edit); };
                     const auto change = [&] { return document.ChangeForm(AddressOf(target.path, {}, 0), splice, Format("Apply {}", item.label)); };
+                    const uint64_t revision = document.GetRevision();
                     const auto written = WriteResolved(document, IsRemoval(item.kind), change);
                     if (!written) {
-                        Skip(item, written.error());
+                        target.failure = written.error();
                         continue;
                     }
                     if (!written->empty()) {
@@ -528,8 +712,14 @@ namespace BECore {
                         continue;
                     }
                     target.done = true;
+                    if (removesByIdentity) {
+                        _removed.push_back(at);
+                    }
+                    if (target.addedIdentity) {
+                        _added.push_back(at);
+                    }
                     progressed = true;
-                    changed = true;
+                    steps += document.GetRevision() != revision ? 1u : 0u;
                 }
                 order.clear();
                 for (const Unresolved& left : waiting) {
@@ -537,26 +727,60 @@ namespace BECore {
                 }
             }
             for (const Unresolved& left : waiting) {
-                Skip(_targets[left.target].item, NamesNothing(left.text));
+                _targets[left.target].failure = NamesNothing(left.text);
             }
-            return changed;
+            return steps;
         }
 
-        /// Makes the change of @p item, a thing of the live @p node, to the node of the node file that @p edit holds
-        StructureEdit Splice(const InstanceOverride& item, SceneNode& node, NodeFormEdit& edit) {
+        /// Leaves out of the next rounds the moves of @p ref of which one half went in without the other; false when there is none
+        bool LeaveOutHalfMoves(PoolString ref) {
+            bool left = false;
+            for (Target& removal : _targets) {
+                if (removal.ref != ref || removal.item.kind != InstanceOverrideKind::ComponentRemoved || !removal.otherHalf) {
+                    continue;
+                }
+                Target& addition = _targets[*removal.otherHalf];
+                if (removal.done == addition.done) {
+                    continue;
+                }
+                removal.leftOut = Format("{}: {}", removal.done ? kMoveNotAdded : kMoveNotRemoved, removal.done ? addition.failure : removal.failure);
+                addition.leftOut = removal.leftOut;
+                left = true;
+            }
+            return left;
+        }
+
+        /// Makes the change of the item of @p target, a thing of the live @p node, to the node of the node file that @p edit holds
+        StructureEdit Splice(Target& target, SceneNode& node, NodeFormEdit& edit) {
+            const InstanceOverride& item = target.item;
             switch (item.kind) {
                 case InstanceOverrideKind::ComponentAdded: {
                     IComponent* const live = FindComponentOf(node, item.componentType, item.componentOrdinal);
                     if (live == nullptr) {
                         return Refused(kNotInScene);
                     }
-                    return FindComponentElement(edit.node, item.componentType, 0) ? Refused(kHoldsComponent) : InsertComponent(edit.node, *live, PlaceAfterPartner(edit.node, node, *live));
+                    const size_t others = target.otherHalf ? CountAddedByOthers(target, SeveralIdentityOf(*live)) : 0;
+                    if (IsHeld(edit.node, node, *live, others)) {
+                        return Refused(kHoldsComponent);
+                    }
+                    const size_t place = PlaceAfterPartner(edit.node, node, *live);
+                    if (live->AllowsSeveral()) {
+                        target.addedIdentity = SeveralIdentityOf(*live);
+                        target.addedNth = static_cast<uint32_t>(CountIdentityAhead(edit.node, item.componentType, target.addedIdentity->ToStringView(), place));
+                    }
+                    return InsertComponent(edit.node, *live, place);
                 }
-                case InstanceOverrideKind::ComponentRemoved:
-                    return RemoveComponent(edit.node, item.componentType);
+                case InstanceOverrideKind::ComponentRemoved: {
+                    if (!item._identity) {
+                        return RemoveComponent(edit.node, item.componentType, item.componentOrdinal);
+                    }
+                    const Optional<uint32_t> nth = OrdinalAfterRemovals(target);
+                    const Optional<size_t> held = nth ? FindIdentityOrdinal(edit.node, item.componentType, item._identity->ToStringView(), *nth) : Optional<size_t>();
+                    return held ? RemoveComponent(edit.node, item.componentType, *held) : Refused(kNotInFile);
+                }
                 case InstanceOverrideKind::WholeComponent: {
                     IComponent* const live = FindComponentOf(node, item.componentType, item.componentOrdinal);
-                    return live != nullptr ? ReplaceComponent(edit.node, *live) : Refused(kNotInScene);
+                    return live != nullptr ? ReplaceComponent(edit.node, *live, item.componentOrdinal) : Refused(kNotInScene);
                 }
                 case InstanceOverrideKind::ChildAdded: {
                     SceneNode* const child = FindNodeByRuntimeId(_scene.GetRootNode(), item.child);
@@ -573,6 +797,28 @@ namespace BECore {
                 default:
                     return SpliceCanvas(item, node, edit);
             }
+        }
+
+        /// Whether the node file holds @p live, added to @p node, already: a component of its class, or of a class that allows several as many of its identity
+        /// as the node does, not counting @p others of them. Those are what other instances added in this call: they do not stand for the one a move took out
+        static bool IsHeld(pugi::xml_node file, const SceneNode& node, const IComponent& live, size_t others) {
+            const StringView type = live.GetTypeMeta().typeName;
+            if (!live.AllowsSeveral()) {
+                return static_cast<bool>(FindComponentElement(file, type, 0));
+            }
+            const PoolString identity = SeveralIdentityOf(live);
+            const auto isSame = [&](const IntrusivePtr<IComponent>& other) { return other->GetTypeMeta().typeName == type && SeveralIdentityOf(*other) == identity; };
+            const size_t count = static_cast<size_t>(eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), isSame));
+            return FindIdentityOrdinal(file, type, identity.ToStringView(), count - 1 + others).has_value();
+        }
+
+        /// The components of @p identity that this call added, for other nodes of the scenes, to the file node of @p target
+        size_t CountAddedByOthers(const Target& target, PoolString identity) const {
+            const auto isOfAnother = [this, &target, identity](size_t at) {
+                const Target& added = _targets[at];
+                return added.item.node != target.item.node && IsOfOneFileNode(added, target) && added.addedIdentity == identity;
+            };
+            return static_cast<size_t>(eastl::count_if(_added.begin(), _added.end(), isOfAnother));
         }
 
         /// The lists of a canvas: its elements and the UI components of an element
@@ -621,8 +867,8 @@ namespace BECore {
                         return;
                     }
                 }
-                if (_journal.Forget(key)) {
-                    _forgotten.push_back(key);
+                if (const Optional<EditKey> left = _journal.ForgetRecord(key)) {
+                    _forgotten.push_back(*left);
                 }
             };
             forget(item.MakeEditKey());
@@ -646,15 +892,26 @@ namespace BECore {
                 return false;
             }
             std::expected<Vector<ContentWrite>, String> writes;
+            uint32_t fileOrdinal = 0;
             if (group.componentType.empty()) {
                 writes = NodeFileWrites::CollectNodeWrites(**fileNode, *liveNode);
             } else {
                 IComponent* const live = FindComponentOf(*liveNode, group.componentType, group.ordinal);
-                IComponent* const file = FindComponentOf(**fileNode, group.componentType, group.ordinal);
+                const Target& lead = _targets[group.targets.front()];
+                IComponent* file = nullptr;
+                if (!lead.item._identity) {
+                    file = FindComponentOf(**fileNode, group.componentType, group.ordinal);
+                } else if (const Optional<uint32_t> nth = OrdinalAfterRemovals(lead)) {
+                    file = FindByIdentity(**fileNode, group.componentType, *lead.item._identity, OrdinalAfterAdditions(lead, *nth));
+                } else {
+                    SkipGroup(group, kTakenByAnother);
+                    return false;
+                }
                 if (live == nullptr || file == nullptr) {
                     SkipGroup(group, Format("the {} is not in {}", group.componentType, live == nullptr ? "the scene" : "the node file"));
                     return false;
                 }
+                fileOrdinal = ComponentOrdinalOf(**fileNode, *file);
                 writes = CollectComponent(group, *file, *live);
             }
             if (!writes) {
@@ -662,7 +919,7 @@ namespace BECore {
                 return false;
             }
             if (!writes->empty()) {
-                const ContentAddress address = AddressOf(group.path, group.componentType, group.ordinal);
+                const ContentAddress address = AddressOf(group.path, group.componentType, fileOrdinal);
                 const auto set = [&] { return document.SetMany(address, Span<const ContentWrite>(writes->data(), writes->size())); };
                 const auto written = WriteResolved(document, false, set);
                 if (!written) {
@@ -677,6 +934,40 @@ namespace BECore {
                 _targets[at].done = true;
             }
             return !writes->empty();
+        }
+
+        /// Whether the two are about one class on one node of one node file, whichever instances they come from
+        static bool IsOfOneFileNode(const Target& first, const Target& second) {
+            return first.ref == second.ref && first.path == second.path && first.item.componentType == second.item.componentType;
+        }
+
+        /// The number of the component that the item of @p target names among those of its identity, once the removals written so far are out of the file; none when one
+        /// of them took that component
+        Optional<uint32_t> OrdinalAfterRemovals(const Target& target) const {
+            const uint32_t before = target.item._identityOrdinal;
+            uint32_t ahead = 0;
+            for (const size_t at : _removed) {
+                const Target& removed = _targets[at];
+                if (IsOfOneFileNode(removed, target) && removed.item._identity == target.item._identity) {
+                    if (removed.item._identityOrdinal == before) {
+                        return {};
+                    }
+                    ahead += removed.item._identityOrdinal < before ? 1u : 0u;
+                }
+            }
+            return before - ahead;
+        }
+
+        /// @p counted, what OrdinalAfterRemovals() gave for @p target, moved past the namesakes that were added
+        uint32_t OrdinalAfterAdditions(const Target& target, uint32_t counted) const {
+            // In the order they went in: each number holds for the file of that moment
+            for (const size_t at : _added) {
+                const Target& added = _targets[at];
+                if (IsOfOneFileNode(added, target) && added.addedIdentity == target.item._identity && added.addedNth <= counted) {
+                    ++counted;
+                }
+            }
+            return counted;
         }
 
         /// Skips the fields of @p group that hold one of @p unresolved and writes the rest; the whole group when none can be told (a field of a canvas element)
@@ -769,6 +1060,8 @@ namespace BECore {
         NodeFileSync& _sync;
         PrefabApplyResult _result;
         Vector<Target> _targets;
+        Vector<size_t> _removed;  // the targets whose removal took a component of a class that allows several out of its file
+        Vector<size_t> _added;    // the targets of the added components of such a class, in the order they went into their files
         Vector<Group> _groups;
         Vector<InstanceOverride> _all;  // everything the asked node and below overrode, applied or not
         Vector<EditKey> _forgotten;     // the keys this call took out of the journal

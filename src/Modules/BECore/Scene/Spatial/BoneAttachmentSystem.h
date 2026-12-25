@@ -24,6 +24,9 @@ namespace BECore {
     public:
         explicit BoneAttachmentSystem(Scene& scene);
 
+        /// Keeps no positions: the next Follow() reads the moved joints
+        void OnOriginShift(const OriginShift& /*shift*/) override {}
+
         void Add(BoneAttachmentComponent& component, PassKey<BoneAttachmentComponent>);
         void Remove(BoneAttachmentComponent& component, PassKey<BoneAttachmentComponent>);
 

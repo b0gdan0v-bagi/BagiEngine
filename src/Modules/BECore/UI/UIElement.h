@@ -6,8 +6,10 @@
 #include <BECore/UI/UIColor.h>
 #include <BECore/UI/UIComponent.h>
 #include <BECore/UI/UIElementStyle.h>
+#include <BECore/UI/UIPaintOverride.h>
 #include <BECore/UI/UIStateBlend.h>
 #include <BECore/UI/UIStateLook.h>
+#include <BECore/Utils/FunctionRef.h>
 
 namespace BECore {
 
@@ -40,6 +42,8 @@ namespace BECore {
      * in the units of the canvas, in canvas coordinates (not relative to the parent). Public fields, like the scene components: after changing
      * one, call UICanvasComponent::Invalidate().
      *
+     * `activePaint` is what the matching variants override of the colours, the box and the opacity: whoever draws takes it over the authored field, which a variant never writes.
+     *
      * **In a file.** An element is `<element type="UIPanel" name="Hud" ...>` and its authored state is reflected: `name`, `layout`, the style as flat
      * attributes (UIElementStyle), `color`, the box as flat attributes too (UIBoxStyle: rounded corners, border, gradient, shadow, glow, highlight), `blocksInput`, `interactive`, `ignoreSafeArea` and
      * a `<children>` array of elements. The type names come from AbstractFactory<UIElement>, so a control is one more derived class. `active` and `rect` are results and are not saved.
@@ -49,6 +53,8 @@ namespace BECore {
      * children follow. `OnClick`, `OnPress`, `OnDrag` and `CheckContent` of this class forward to the components (a subclass that overrides them keeps its own and does not),
      * the pointer hooks `OnPointerOver` / `OnPointerOut` reach the components of every element, and a component that takes clicks makes the element `IsInteractive()`: use that, not the field
      * `interactive`, to ask whether it takes clicks.
+     *
+     * **Named states** are words of the app (`hinted`), no part of the visual state below: a variant with `state:<name>` holds while one is on for the element or an ancestor (`SetState`, UIVariants).
      *
      * **State.** `hovered` and `pressed` are set by the canvas, `selected` and `groupDisabled` by whoever owns a choice; `GetVisualState()` is what they add up to and `UIStateLook` (the pure
      * rules) turns it into a look. The element's own box takes that look (the fills `hoverColor`, `pressedColor`, `disabledColor`, `selectedColor`, or the derived shifts) only when a
@@ -75,6 +81,7 @@ namespace BECore {
         BE_REFLECT_FIELD UILayoutKind layout = UILayoutKind::Anchor;
         BE_REFLECT_FIELD UIElementStyle style;
         UIElementStyle active;
+        UIPaintOverride activePaint;                ///< what the matching variants override of the look; empty: the authored one
         BE_REFLECT_FIELD UIColor color;             ///< the fill the canvas draws for this element; a transparent color draws nothing
         BE_REFLECT_FIELD UIBoxStyle box;            ///< the shape of the fill and its paint around it; the default is the plain rect of `color`
         BE_REFLECT_FIELD bool blocksInput = false;  ///< a hit test finds it: a click on it does not reach what is below
@@ -186,9 +193,32 @@ namespace BECore {
             _themeVersion = 0;
         }
 
+        /// A variant of the canvas repaints this element, whether or not it holds now: `UIVariants::Apply` says so and it is not taken back. Its box, its opacity and what else reads
+        /// `activePaint` then ease like a state look, from the first draw on, so a change eases in both directions
+        void MarkRepaintable() {
+            _repaintable = true;
+        }
+
+        [[nodiscard]] bool IsRepaintable() const {
+            return _repaintable;
+        }
+
+        /// The opacity to draw the subtree with, `activePaint` over `opacity`, eased when the element is repaintable. Call it once per draw
+        [[nodiscard]] float ShownOpacity();
+
         /// The element shows something else from now on (a list gave it another index): forgets what belonged to what it showed before (the pointer, the state blend, an open popup, the scroll
         /// offset of a view, what the components keep) and moves `recycleStamp`. This element alone, not its children
         void Recycle();
+
+        /// Turns the named state @p state of this element on or off. Runtime: not saved, `Recycle` turns it off. A canvas notices at its next layout, with no `Invalidate()`; a change asks for a
+        /// frame. An empty name is ignored. It does not turn off a state that a variable holds on (`UIStatesComponent`)
+        BE_FUNCTION void SetState(PoolString state, bool on);
+
+        /// Whether @p state is on for this element itself, turned on by `SetState` or by a variable its `UIStatesComponent` binds; what its ancestors have is not looked at
+        [[nodiscard]] bool IsStateOn(PoolString state) const;
+
+        /// Calls @p visit with each state that is on for this element itself (IsStateOn); one that code and a variable both hold comes twice
+        void ForEachStateOn(FunctionRef<void(PoolString)> visit) const;
 
         /// This element is in a list's item: writes the fields that hold an item token, its own and its components', from those of @p from, the element of the list's template it copies. This
         /// element alone, not its children. A control with such a field overrides it and calls the base
@@ -244,6 +274,9 @@ namespace BECore {
 
         /// The first element named @p searched, this one included, depth first; null when there is none
         [[nodiscard]] UIElement* FindByName(PoolString searched);
+
+        /// The element whose `children` hold @p searched: this one or one below it; null when @p searched is not below this element. The authored tree, not `GetShownChildren`
+        [[nodiscard]] const UIElement* FindParentOf(const UIElement& searched) const;
 
         /// Whether @p searched is this element or lies below it, on the screen (`GetShownChildren`)
         [[nodiscard]] bool HasInSubtree(const UIElement& searched) const;
@@ -333,6 +366,9 @@ namespace BECore {
         /// A ring of @p width units inside the rect, following the corners of the box: the frame of the field that is typed into
         void DrawFrame(IRenderer& renderer, const Color& color, float width);
 
+        /// The box, the fill and the gradient end with what `activePaint` overrides, outside any visual state
+        [[nodiscard]] UIStateLook::Look GetBaseLook() const;
+
         /// The box, the fill and the gradient end for the state the element is in now (pure: reads the state and changes nothing)
         [[nodiscard]] UIStateLook::Look GetStateLook() const;
 
@@ -397,7 +433,10 @@ namespace BECore {
         UIStateLook::State _inheritedState;
         float _inheritedDuration = 0.0f;        ///< runtime: the owner's `GetStateDuration()`, passed down with it
         UIBlend<UIStateLook::Look> _lookBlend;  ///< runtime: the box as it is shown while a state change eases; not saved, not copied with the element
+        UIBlend<double> _opacityBlend;          ///< runtime: the same for the opacity of a repaintable element
+        bool _repaintable = false;              ///< runtime: `MarkRepaintable`
         uint64_t _themeVersion = 0;             ///< UIThemes::GetVersion() at the last resolve; 0: never (the table starts at 1)
+        Vector<PoolString> _states;             ///< runtime: the named states code turned on
     };
 
 }  // namespace BECore

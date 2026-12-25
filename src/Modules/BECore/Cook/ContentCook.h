@@ -32,6 +32,12 @@ namespace BECore {
     struct CookReport {
         Vector<CookRow> rows;
 
+        /// Adds a failed row of the `config` mount
+        void Fail(size_t layer, StringView path, String message);
+
+        /// Adds a failed row of the mount of @p root
+        void FailRoot(size_t layer, const ContentRoot& root, StringView path, String message);
+
         /// True when no row failed: a green cook is a readable one
         [[nodiscard]] bool Ok() const;
 
@@ -61,9 +67,11 @@ namespace BECore {
         bool bothForms = false;  ///< The layer holds both the source and the cooked form of this document: the cook and the loader refuse both
     };
 
-    /// The files of @p folder (the root's folder inside one layer) in the order of `ListContentFiles`, classified by @p root; the files of a hidden folder are left out (no content). The reason goes
-    /// to
-    /// @p error when the folder cannot be listed
+    /**
+     * @brief The files of @p folder (the root's folder inside one layer) in the order of `ListContentFiles`, classified by @p root
+     *
+     * The files of a hidden folder are left out: they are no content. The reason goes to @p error when the folder cannot be listed.
+     */
     Vector<ContentRootFile> ListContentRootFiles(const ContentRoot& root, const Path& folder, String& error);
 
     /// `<cookedDir>/layer<layer>/<mount>/<folder>`: where the cook writes the documents of @p root that the layer @p layer of its mount holds

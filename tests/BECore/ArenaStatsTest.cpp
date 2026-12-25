@@ -34,7 +34,7 @@ namespace BECore::Tests {
                 if (!slot.IsValid()) {
                     break;
                 }
-                slots.push_back(slot);
+                slots.push_back(std::move(slot));
             }
             return slots;
         }

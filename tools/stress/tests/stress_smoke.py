@@ -1,11 +1,11 @@
 """Control smoke test of BagiStress (the ctest entry BagiStressControlSmoke, `be_add_app_control_tests`).
 
-Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, physics 100, physics3d 100, cubes 9, crowd 9), `--headless --control --manual-clock`, and drives
+Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, physics 100, physics3d 100, cubes 9, crowd 9, vegetation 500), `--headless --control --manual-clock`, and drives
 it over the control API: the state, `set_count` shown in the next frame (`frame_stats` draw calls and the `Stress objects` counter),
 the bad values, screenshots that are not flat, `set_language` rewording the `ui` scene, `set_scene`, `ui_tree`, the scene methods on the `sprites` scene and the `set_window` step of smoke.py
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
-`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one error and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one error without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `physics3d` scenarios do the same over the 3D world; the scene draws nothing without `meshes`, so they expect no 3D error and take no picture. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
+`wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one error and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one error without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `vegetation` scenario checks one error without 3D and, on a GPU window, that the plants are drawn and sway with the game clock. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `physics3d` scenarios do the same over the 3D world; the scene draws nothing without `meshes`, so they expect no 3D error and take no picture. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
 `get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Play mode's of the same game; after `play` a `scene_save` is `save_failed`, the App menu opens the App panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `AppSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first a fresh editor shows no panel but the Viewport, and the Scene Editor opens left of it and the Config Editor under it (a stale `imgui.ini` leaves a panel floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
 Unlike smoke.py's `run_smoke` this script drives the process through `AppProcess`, because the check of the game's log needs the log's
@@ -68,6 +68,10 @@ CROWD_COUNT = 9
 CROWD_DRAW_CALLS = 4  # the crowd and the floor, each into the shadow map and into the picture
 CROWD_FLAGS = ["--stress-scene=crowd", f"--stress-count={CROWD_COUNT}"]
 CROWD_NO_3D = "Scene 'StressCrowd': cannot draw in 3D"
+VEGETATION_COUNT = 500
+VEGETATION_FLAGS = ["--stress-scene=vegetation", f"--stress-count={VEGETATION_COUNT}"]
+VEGETATION_NO_3D = "Scene 'StressVegetation': cannot draw in 3D"
+VEGETATION_SWAY_STEPS = 30  # frames of the game clock after which the wind has visibly moved the plants
 RMLUI_COUNTER_PREFIX = "Stress rmlui "
 RMLUI_STEPS = 30  # RmlUi scrolls a wheel step smoothly over the frames of the game clock that follow
 # Inside the scroller of the panel (tools/stress/assets/ui/stress_rmlui.rcss: 360 x 240 dp, 40 dp from the right and bottom of the 1920 x 1080 reference, which is the headless output)
@@ -103,6 +107,7 @@ ENGINE_CONFIG_BINDINGS = {
     "PlayWidgetsConfig": Binding("WidgetList"),
     "SDLWindowConfig": Binding("SDLWindowConfig", "window"),
     "AudioConfig": Binding("AudioSettings"),
+    "RenderQualityConfig": Binding("RenderQualitySettings"),
 }
 ENGINE_CONFIG_BY_HAND = {"ParticlePresets", "TextConfig", "UIConfig"}  # read by hand: no reflected type named like the file, so no XSD
 EDITOR_WIDGETS_CONFIG = "WidgetsConfig"  # the widgets of the Editor run mode
@@ -314,6 +319,25 @@ def scenario_gpu_crowd(client: BagiControlClient) -> None:
     first = check_not_flat(client, "the crowd")
     client.call("step", {"frames": CUBE_TURN_STEPS // 2})
     check(check_not_flat(client, "the moved crowd").rows != first.rows, f"the picture of the crowd did not change in {CUBE_TURN_STEPS // 2} frames")
+
+
+def scenario_vegetation(client: BagiControlClient) -> None:
+    """The field without 3D: one error, however many frames run, and nothing drawn."""
+    check_state(client, "vegetation", VEGETATION_COUNT)
+    client.call("step", {"frames": STEADY_FRAMES})
+    check(last_frame(client)["drawCalls"] == 0, "the vegetation scene drew something without 3D")
+    errors = [line["message"] for line in client.call("log_since", {"mark": 0, "level": "error"})["lines"]]
+    check(len(errors) == 1 and VEGETATION_NO_3D in errors[0], f"expected the one error '{VEGETATION_NO_3D}', the log has {errors}")
+
+
+def scenario_gpu_vegetation(client: BagiControlClient) -> None:
+    """The plants are drawn as instances and sway in the wind with the game clock."""
+    check_state(client, "vegetation", VEGETATION_COUNT)
+    frame = settle(client)
+    check(frame["drawCalls"] > 0 and frame["primitives"] > VEGETATION_COUNT, f"{VEGETATION_COUNT} plants made {frame['drawCalls']} draw calls of {frame['primitives']} primitives")
+    first = check_not_flat(client, "the vegetation")
+    client.call("step", {"frames": VEGETATION_SWAY_STEPS})
+    check(check_not_flat(client, "the swayed vegetation").rows != first.rows, f"the picture of the vegetation did not change in {VEGETATION_SWAY_STEPS} frames")
 
 
 def share_of_color(image: object, color: tuple[int, ...], tolerance: int) -> float:
@@ -542,6 +566,15 @@ def check_methods(client: BagiControlClient) -> None:
     expect_error("invalid_params", lambda: client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": [1]}), "arguments that are not an object")
 
 
+def check_render_quality(client: BagiControlClient) -> None:
+    default = client.call("render_quality_state")["default"]
+    for level in ("low", "medium", "high"):
+        answer = client.call("render_quality_set", {"level": level})
+        state = client.call("render_quality_state")
+        check(answer == state and state["level"] == level, f"render_quality_set {level} answered {answer}, then the state is {state}")
+    client.call("render_quality_set", {"level": default})
+
+
 def check_schema(client: BagiControlClient) -> dict:
     schema = client.call("schema")
     check(schema["version"] == 1, f"schema version {schema['version']}")
@@ -596,6 +629,7 @@ def scenario_reflection(client: BagiControlClient) -> None:
     check_stress_game_description(client)
     check_properties(client)
     check_methods(client)
+    check_render_quality(client)
     schema = check_schema(client)
     check_script_stubs(schema)
     check_config_files(schema)
@@ -872,18 +906,20 @@ GPU_SCENARIOS: list[tuple[str, str, list[str], Callable[..., None]]] = [
     ("vulkan cube", "vulkan", CUBE_FLAGS, scenario_gpu_cube),
     ("vulkan cubes", "vulkan", CUBES_FLAGS, scenario_gpu_cubes),
     ("vulkan crowd", "vulkan", CROWD_FLAGS, scenario_gpu_crowd),
+    ("vulkan vegetation", "vulkan", VEGETATION_FLAGS, scenario_gpu_vegetation),
     ("vulkan editor", "vulkan", GPU_EDITOR_FLAGS, scenario_gpu_editor),
     ("sdl-gpu-api batched", "sdl-gpu-api", GPU_SPRITES_FLAGS, GPU_BATCHED),
     ("sdl-gpu-api unbatched", "sdl-gpu-api", GPU_UNBATCHED_FLAGS, GPU_UNBATCHED),
     ("sdl-gpu-api cube", "sdl-gpu-api", CUBE_FLAGS, scenario_gpu_cube),
     ("sdl-gpu-api cubes", "sdl-gpu-api", CUBES_FLAGS, scenario_gpu_cubes),
     ("sdl-gpu-api crowd", "sdl-gpu-api", CROWD_FLAGS, scenario_gpu_crowd),
+    ("sdl-gpu-api vegetation", "sdl-gpu-api", VEGETATION_FLAGS, scenario_gpu_vegetation),
     ("sdl-gpu-api editor", "sdl-gpu-api", GPU_EDITOR_FLAGS, scenario_gpu_editor),
 ]
 
 
 # The headless scenarios whose game logs an error by design
-NO_3D_ERRORS = {scenario_cube: (CUBE_NO_3D,), scenario_cubes: (CUBES_NO_3D,), scenario_crowd: (CROWD_NO_3D,)}
+NO_3D_ERRORS = {scenario_cube: (CUBE_NO_3D,), scenario_cubes: (CUBES_NO_3D,), scenario_crowd: (CROWD_NO_3D,), scenario_vegetation: (VEGETATION_NO_3D,)}
 
 
 class BackendUnavailable(Exception):
@@ -901,6 +937,7 @@ SCENARIOS: list[tuple[str, list[str], Callable[..., None]]] = [  # `editor` take
     ("physics3d settled", [*PHYSICS3D_FLAGS, "--stress-physics-mode=settled"], scenario_physics3d_settled),
     ("cubes", CUBES_FLAGS, scenario_cubes),
     ("crowd", CROWD_FLAGS, scenario_crowd),
+    ("vegetation", VEGETATION_FLAGS, scenario_vegetation),
     ("scenes", ["--stress-scene=sprites", f"--stress-count={SPRITES_COUNT}"], scenario_scenes),
     ("reflection", ["--stress-scene=sprites", f"--stress-count={REFLECTION_COUNT}"], scenario_reflection),
     ("rmlui", ["--stress-scene=sprites", f"--stress-count={RMLUI_COUNT}"], scenario_rmlui),

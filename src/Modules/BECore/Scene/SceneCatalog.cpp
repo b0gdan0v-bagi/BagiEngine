@@ -7,6 +7,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -67,7 +68,7 @@ namespace BECore {
             return PoolString();
         }
         if (!IsValidNodeRef(ref)) {
-            return std::unexpected(Format("'{}' is not a node file reference: segments of letters, digits, '_' and '-' separated by '/', such as nodes/Hud", ref));
+            return std::unexpected(NotANodeRefText(ref));
         }
         pugi::xml_document reference;
         reference.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(String(ref).c_str());

@@ -2,17 +2,9 @@
 
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/UI/UIThemes.h>
-#include <BECore/UI/UITransition.h>
+#include <BECore/UI/UITransitionDraw.h>
 
 namespace BECore {
-
-    namespace {
-
-        Vec2 CentreOf(const Rect& rect) {
-            return {rect.x + rect.w * 0.5f, rect.y + rect.h * 0.5f};
-        }
-
-    }  // namespace
 
     void UIDrawList::Rebuild(UIElement& root) {
         _entries.clear();
@@ -80,22 +72,6 @@ namespace BECore {
             const Entry& entry = _entries[index];
             UIElement& element = *entry.element;
 
-            const float factor = IRenderer::ClampOpacity(element.opacity);
-            const bool transitioning = entry.transition && entry.transition->run.IsTransitioning(now);
-            if (factor != 1.0f || transitioning) {
-                Scope& scope = _scopes.emplace_back();
-                scope.end = entry.subtreeEnd;
-                scope.opacity = renderer.GetOpacity();
-                renderer.SetOpacity(scope.opacity * factor);
-                if (transitioning) {
-                    const UITransition::Evaluated evaluated = UITransition::Evaluate(entry.transition->MakeSpec(), entry.transition->run.Progress(now));
-                    scope.view = renderer.GetViewTransform();
-                    scope.viewChanged = true;
-                    renderer.SetViewTransform(UITransition::Compose(scope.view, CentreOf(element.rect), evaluated));
-                    renderer.SetOpacity(renderer.GetOpacity() * IRenderer::ClampOpacity(evaluated.opacity));
-                }
-            }
-
             if (element.IsThemeStale(themeVersion)) {
                 element.ResolveTheme(themes);
             }
@@ -108,6 +84,23 @@ namespace BECore {
             if (readsAccent) {
                 element.ResolveAccentTheme(themes);
             }
+
+            // After the owner is known: the opacity eases by its duration
+            const float factor = element.ShownOpacity();
+            const bool transitioning = entry.transition && entry.transition->run.IsTransitioning(now);
+            if (factor != 1.0f || transitioning) {
+                Scope& scope = _scopes.emplace_back();
+                scope.end = entry.subtreeEnd;
+                scope.opacity = renderer.GetOpacity();
+                renderer.SetOpacity(scope.opacity * factor);
+                if (transitioning) {
+                    const UITransition::Evaluated evaluated = UITransition::Evaluate(entry.transition->MakeSpec(), entry.transition->run.Progress(now));
+                    scope.view = renderer.GetViewTransform();
+                    scope.viewChanged = true;
+                    ApplyTransition(renderer, evaluated, CentreOf(element.rect));
+                }
+            }
+
             if (entry.ownSlot >= 0) {
                 _owners[static_cast<size_t>(entry.ownSlot)] = {element.GetVisualState(), element.GetStateDuration()};
             }

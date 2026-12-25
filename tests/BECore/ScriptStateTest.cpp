@@ -241,6 +241,37 @@ end)"));
         EXPECT_EQ(Call(R"({"node":"Actor"})").ErrorCode(), "no_active_app");
     }
 
+    TEST_F(ScriptStateTest, ANodeWithSeveralScriptsNamesOneByItsPlaceOrItsFile) {
+        WriteScript("walk.luau", "S.speed = 1");
+        WriteScript("health.luau", "S.points = 3");
+        const auto more = [this](const char* script) { return Format(R"(<component type="ScriptComponent" script="{}"/>)", VirtualPath(script)); };
+        Load(ScriptNode("Actor", "walk.luau", Format("{}{}", more("health.luau"), more("walk.luau"))));
+        const ControlReply early = Call(R"({"node":"Actor","index":1})");
+        EXPECT_EQ(early.ErrorCode(), "script_not_started");
+        EXPECT_NE(early.ErrorMessage().find("health.luau"), String::npos) << early.ErrorMessage();
+        Frame();
+
+        const ControlReply unnamed = Call(R"({"node":"Actor"})");
+        EXPECT_EQ(unnamed.ErrorCode(), "invalid_params");
+        EXPECT_NE(unnamed.ErrorMessage().find(Format("{}, {}, {}", VirtualPath("walk.luau"), VirtualPath("health.luau"), VirtualPath("walk.luau"))), String::npos) << unnamed.ErrorMessage();
+
+        const String health = Format(R"({{"node":"Actor","script":"{}"}})", VirtualPath("health.luau"));
+        EXPECT_EQ(RawOf(Call(health).Result(), "state"), R"({"points":3})");
+        EXPECT_EQ(RawOf(Call(R"({"node":"Actor","index":1})").Result(), "state"), R"({"points":3})");
+
+        // The same file twice: two states, and the file alone means the first
+        ASSERT_TRUE(Call(R"({"node":"Actor","index":2,"member":"speed","value":9})").IsOk());
+        const String walk = Format(R"({{"node":"Actor","script":"{}","member":"speed"}})", VirtualPath("walk.luau"));
+        EXPECT_EQ(RawOf(Call(walk).Result(), "value"), "1");
+        EXPECT_EQ(RawOf(Call(R"({"node":"Actor","index":2,"member":"speed"})").Result(), "value"), "9");
+
+        EXPECT_EQ(Call(R"({"node":"Actor","index":3})").ErrorCode(), "component_not_found");
+        EXPECT_EQ(Call(R"({"node":"Actor","script":"nowhere.luau"})").ErrorCode(), "component_not_found");
+        EXPECT_EQ(Call(Format(R"({{"node":"Actor","index":0,"script":"{}"}})", VirtualPath("walk.luau"))).ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call(R"({"node":"Actor","index":-1})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call(R"({"node":"Actor","script":1})").ErrorCode(), "invalid_params");
+    }
+
     TEST_F(ScriptStateTest, AWriteIsJournaledAndAReadIsNot) {
         ASSERT_NO_FATAL_FAILURE(Start(""));
         const IntrusivePtr<ControlClient> client = _service.OpenLocalClient("agent");

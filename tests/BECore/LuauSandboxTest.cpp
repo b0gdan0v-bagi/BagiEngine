@@ -24,8 +24,8 @@ namespace BECore::Tests {
             local expected = {
                 _G = "", _VERSION = "", assert = "", error = "", gcinfo = "", getfenv = "", getmetatable = "", ipairs = "", newproxy = "",
                 next = "", pairs = "", pcall = "", print = "", rawequal = "", rawget = "", rawlen = "", rawset = "", select = "", setfenv = "",
-                setmetatable = "", tonumber = "", tostring = "", type = "", typeof = "", unpack = "", xpcall = "",
-                bagi = "audio charts get root set store takeBack theme turn vars",
+                setmetatable = "", tonumber = "", tostring = "", type = "", typeof = "", unpack = "", warn = "", xpcall = "",
+                bagi = "audio charts get quality root set store takeBack theme turn vars",
                 input = "axis down",
                 bit32 = "arshift band bnot bor btest bxor byteswap countlz countrz extract lrotate lshift replace rrotate rshift",
                 buffer = "copy create fill fromstring len readbits readf32 readf64 readi16 readi32 readi8 readstring readu16 readu32 readu8 tostring writebits writef32 writef64 writei16 writei32 writei8 writestring writeu16 writeu32 writeu8",
@@ -100,6 +100,7 @@ namespace BECore::Tests {
             refused(function() bagi.vars.mine = 1 end)
             refused(function() bagi.audio.setVolume = nil end)
             refused(function() bagi.theme.set = nil end)
+            refused(function() bagi.quality.set = nil end)
             refused(function() bagi.turn.of = nil end)
             refused(function() bagi.charts.add = nil end)
             refused(function() bagi.charts.cell = nil end)
@@ -212,6 +213,18 @@ namespace BECore::Tests {
         ASSERT_EQ(lines.size(), 1u);
         EXPECT_EQ(lines[0].size(), kMaxPrintLineBytes - 1);
         EXPECT_EQ(lines[0].find("tail"), String::npos);
+    }
+
+    TEST_F(LuauSandboxTest, WarnWritesAWarningLineAndSharesTheLinesOfPrint) {
+        FrameArena::Advance();
+        LogRecorder log;
+        Run("warn('no', 'door', 2) for i = 1, 500 do warn('flood') end print('late')");
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"no\tdoor\t2"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"flood"}), kMaxPrintLinesPerFrame - 1);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"dropped"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Info, {"late"}), 0u);
     }
 
     TEST_F(LuauScriptFileTest, AScriptFileOverTheSizeCapIsNotRead) {

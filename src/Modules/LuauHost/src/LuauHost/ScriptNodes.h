@@ -32,8 +32,8 @@ namespace BECore {
         /// The node @p node names while it is in its scene and not being removed, else null; asked only of an id this host gave
         [[nodiscard]] virtual SceneNode* ResolveNode(uint64_t node) = 0;
 
-        /// The object value of the component @p type of @p node; empty for none
-        [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type) = 0;
+        /// The object value of the component @p type of @p node, the first of the type; @p script names a ScriptComponent by its file instead. Empty for none
+        [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> ComponentOf(SceneNode& node, StringView type, Optional<StringView> script) = 0;
 
         /// `self:element` and `node:element`: the object value of the first UI element @p name of the canvas of @p node; empty for no canvas and for no such element
         [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> ElementOf(SceneNode& node, StringView name) = 0;
@@ -41,8 +41,12 @@ namespace BECore {
         /// `element:component`: the object value of the component @p type of the element behind @p element, a value ElementOf() gave; empty for none
         [[nodiscard]] virtual std::expected<Optional<ScriptHandle>, ScriptError> ElementComponent(ScriptHandle element, StringView type) = 0;
 
-        /// `node:call`: calls @p method of the script of the node with @p arguments of the running thread, on top of which what it returns is left; the count of that
-        [[nodiscard]] virtual std::expected<int, ScriptError> CallScript(uint64_t node, StringView method, LuauArguments arguments) = 0;
+        /**
+         * @brief `node:call` and `node:callScript`: calls @p method of a script of the node with @p arguments of the running thread
+         *
+         * That of the file @p script, else the first in node order that has the function. What it returns is left on top of the thread; the count of that.
+         */
+        [[nodiscard]] virtual std::expected<int, ScriptError> CallScript(uint64_t node, Optional<StringView> script, StringView method, LuauArguments arguments) = 0;
 
         /// `node:remove()`: takes the node out of its scene at the next safe point of Scene::Update(); nothing for a node that is gone already
         [[nodiscard]] virtual std::expected<void, ScriptError> RemoveNode(uint64_t node) = 0;

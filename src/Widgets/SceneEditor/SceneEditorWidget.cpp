@@ -8,6 +8,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -1305,7 +1306,9 @@ namespace BECore {
         }
         const auto& components = selected->GetComponents();
         _edits.InspectCards(*selected, components.size());
-        PoolString componentToRemove;
+        // What a card asked to remove or to move, held while the list it is in changes
+        IntrusivePtr<IComponent> asked;
+        Optional<size_t> moveTo;
         for (size_t i = 0; i < components.size(); ++i) {
             const auto& component = components[i];
             const auto& typeMeta = component->GetTypeMeta();
@@ -1321,7 +1324,7 @@ namespace BECore {
                     changed = true;
                     highlights.Dismiss(nodeId, typeMeta.typeName, kCanvasElementsField);
                 }
-                const ComponentTouches touches{highlights, nodeId, typeMeta.typeName};
+                const ComponentTouches touches{highlights, nodeId, typeMeta.typeName, ComponentOrdinalOf(*selected, *component)};
                 ComponentBaseline* baseline = &_componentDefaults;
                 if (prefab != nullptr && prefab->IsOfPrefab(*component)) {
                     baseline = prefab;
@@ -1338,14 +1341,23 @@ namespace BECore {
             if (answer.applyToPrefab) {
                 prefab->RequestApplyComponent(*component);
             }
-            if (answer.remove) {
-                componentToRemove = PoolString::Intern(typeMeta.typeName);
+            if (answer.remove || answer.moveTo) {
+                asked = component;
+                moveTo = answer.moveTo;
                 break;
             }
         }
 
-        if (!componentToRemove.Empty()) {
-            History().RemoveComponent(*_lastScene, *selected, componentToRemove.ToStringView());
+        if (asked) {
+            // The marks name a component by its place among its class, which now is another one's
+            if (asked->AllowsSeveral()) {
+                highlights.DismissType(nodeId, asked->GetTypeMeta().typeName);
+            }
+            if (moveTo) {
+                History().MoveComponent(*_lastScene, *selected, *asked, *moveTo);
+            } else {
+                History().RemoveComponent(*_lastScene, *selected, *asked);
+            }
             _edits.Release();
         } else if (prefab != nullptr && prefab->HasRequest()) {
             // After the cards, which read the fields and hold what a revert may remove

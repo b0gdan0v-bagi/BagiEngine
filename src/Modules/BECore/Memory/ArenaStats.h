@@ -2,6 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <cstdint>
+#include <utility>
 
 namespace BECore {
 
@@ -35,6 +36,21 @@ namespace BECore {
     class ArenaStatsSlot {
     public:
         constexpr ArenaStatsSlot() = default;
+
+        // One handle per claim: a copy would be a second writer of the slot, and could write or release it after another arena took it
+        ArenaStatsSlot(const ArenaStatsSlot&) = delete;
+        ArenaStatsSlot& operator=(const ArenaStatsSlot&) = delete;
+
+        constexpr ArenaStatsSlot(ArenaStatsSlot&& other) noexcept : _index(std::exchange(other._index, kNone)) {}
+
+        /// Releases the slot held before
+        ArenaStatsSlot& operator=(ArenaStatsSlot&& other) noexcept {
+            if (this != &other) {
+                Release();
+                _index = std::exchange(other._index, kNone);
+            }
+            return *this;
+        }
 
         /// Claims a free slot for an arena called @p name (a string literal: the registry keeps the pointer); "none" when the table is full
         [[nodiscard]] static ArenaStatsSlot Claim(const char* name);

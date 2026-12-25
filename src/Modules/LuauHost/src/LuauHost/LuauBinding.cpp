@@ -103,14 +103,16 @@ namespace BECore {
             return std::nullopt;
         }
 
-        /// The optional name in the slot; false when there is something else there
-        bool ReadNewName(lua_State* state, int index, Optional<StringView>& name) {
+        /// The optional text in the slot; false when there is something else there
+        bool ReadOptionalText(lua_State* state, int index, Optional<StringView>& text) {
             if (lua_isnoneornil(state, index)) {
                 return true;
             }
-            name = ToText(state, index);
-            return name.has_value();
+            text = ToText(state, index);
+            return text.has_value();
         }
+
+        constexpr StringView kScriptFileNotText = "the script of a component is named by the path of its file";
 
         int PushStaleNode(lua_State* state, int raise) {
             return PushError(state, raise, ScriptStatus::stale_handle, "the node has been removed; only `exists` may be asked of it");
@@ -210,6 +212,14 @@ namespace BECore {
         lua_setfield(state, -2, "set");
         lua_setreadonly(state, -1, true);
         lua_setfield(state, -2, "theme");
+
+        lua_createtable(state, 0, 2);
+        lua_pushcfunction(state, &Shell<&LuauBinding::QualityGet>, "bagi.quality.get");
+        lua_setfield(state, -2, "get");
+        lua_pushcfunction(state, &Shell<&LuauBinding::QualitySet>, "bagi.quality.set");
+        lua_setfield(state, -2, "set");
+        lua_setreadonly(state, -1, true);
+        lua_setfield(state, -2, "quality");
 
         lua_pushcfunction(state, &Shell<&LuauBinding::TakeBack>, "bagi.takeBack");
         lua_setfield(state, -2, "takeBack");
@@ -345,7 +355,11 @@ namespace BECore {
         if (!lua_istable(state, 1) || !type) {
             return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:component takes the name of a component type");
         }
-        return PushComponent(state, std::nullopt, *type);
+        Optional<StringView> script;
+        if (!ReadOptionalText(state, 3, script)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, kScriptFileNotText);
+        }
+        return PushComponent(state, std::nullopt, *type, script);
     }
 
     int LuauBinding::Find(lua_State* state) {
@@ -354,7 +368,11 @@ namespace BECore {
         if (!lua_istable(state, 1) || !path || !type) {
             return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:find takes the path of a node and the name of a component type");
         }
-        return PushComponent(state, path, *type);
+        Optional<StringView> script;
+        if (!ReadOptionalText(state, 4, script)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, kScriptFileNotText);
+        }
+        return PushComponent(state, path, *type, script);
     }
 
     int LuauBinding::On(lua_State* state) {
@@ -373,9 +391,9 @@ namespace BECore {
         return 0;
     }
 
-    int LuauBinding::PushComponent(lua_State* state, Optional<StringView> path, StringView type) {
+    int LuauBinding::PushComponent(lua_State* state, Optional<StringView> path, StringView type, Optional<StringView> script) {
         const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
-        const auto found = _instances->FindComponent(instance, path, type);
+        const auto found = _instances->FindComponent(instance, path, type, script);
         if (!found) {
             return PushError(state, kRaise, found.error().code, found.error().message);
         }
@@ -814,7 +832,7 @@ namespace BECore {
         _nodeMetatable = lua_ref(state, -1);
         lua_pop(state, 1);
 
-        lua_createtable(state, 0, 9);
+        lua_createtable(state, 0, 10);
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeParent>, "node.parent");
         lua_setfield(state, -2, "parent");
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeChildren>, "node.children");
@@ -825,6 +843,8 @@ namespace BECore {
         lua_setfield(state, -2, "element");
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeCall>, "node.call");
         lua_setfield(state, -2, "call");
+        lua_pushcfunction(state, &Shell<&LuauBinding::NodeCallScript>, "node.callScript");
+        lua_setfield(state, -2, "callScript");
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeComponent>, "node.component");
         lua_setfield(state, -2, "component");
         lua_pushcfunction(state, &Shell<&LuauBinding::NodeChild>, "node.node");
@@ -914,7 +934,7 @@ namespace BECore {
         const Optional<StringView> file = ToText(state, 2);
         const Optional<ScriptNodeRef> parent = ToNodeRef(state, 3);
         Optional<StringView> name;
-        if (!lua_istable(state, 1) || !file || !parent || !ReadNewName(state, 4, name)) {
+        if (!lua_istable(state, 1) || !file || !parent || !ReadOptionalText(state, 4, name)) {
             return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:spawn takes a node file, a parent (a node or its path) and an optional name");
         }
         const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
@@ -925,7 +945,7 @@ namespace BECore {
         const Optional<ScriptNodeRef> source = ToNodeRef(state, 2);
         const Optional<ScriptNodeRef> parent = ToNodeRef(state, 3);
         Optional<StringView> name;
-        if (!lua_istable(state, 1) || !source || !parent || !ReadNewName(state, 4, name)) {
+        if (!lua_istable(state, 1) || !source || !parent || !ReadOptionalText(state, 4, name)) {
             return PushError(state, kRaise, ScriptStatus::bad_arguments, "self:clone takes a node or its path, a parent (a node or its path) and an optional name");
         }
         const auto instance = static_cast<uint32_t>(lua_tonumber(state, lua_upvalueindex(1)));
@@ -943,9 +963,9 @@ namespace BECore {
         lua_pushvalue(state, 2);
         lua_rawget(state, -2);
         const bool method = lua_isfunction(state, -1);
-        // Removing has one meaning and `exists` never errs, so both answer for a node that is gone; `call` refuses it itself, with a message that names
-        // the method and the scripts
-        if (node == nullptr && !(method && (key == StringView("exists") || key == StringView("remove") || key == StringView("call")))) {
+        // Removing has one meaning and `exists` never errs, so both answer for a node that is gone; the calls refuse it themselves, with a message that
+        // names the method and the scripts
+        if (node == nullptr && !(method && (key == StringView("exists") || key == StringView("remove") || key == StringView("call") || key == StringView("callScript")))) {
             return PushStaleNode(state, kRaise);
         }
         if (method) {
@@ -1009,12 +1029,16 @@ namespace BECore {
         if (id == nullptr || !type) {
             return PushError(state, kRaise, ScriptStatus::bad_arguments, "node:component takes the name of a component type");
         }
+        Optional<StringView> script;
+        if (!ReadOptionalText(state, 3, script)) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments, kScriptFileNotText);
+        }
         ILuauNodeHost& nodes = *_instances->GetNodeHost();
         SceneNode* const node = nodes.ResolveNode(*id);
         if (node == nullptr) {
             return PushStaleNode(state, kRaise);
         }
-        const auto found = nodes.ComponentOf(*node, *type);
+        const auto found = nodes.ComponentOf(*node, *type, script);
         if (!found) {
             return PushError(state, kRaise, found.error().code, found.error().message);
         }

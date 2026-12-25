@@ -23,6 +23,9 @@ namespace BECore {
     public:
         explicit SkeletonSpriteSystem(Scene& scene);
 
+        /// Keeps textures and sprite sets, no positions
+        void OnOriginShift(const OriginShift& /*shift*/) override {}
+
         /// The set of @p resource, made and bound at the first call and counted; a component gives it back with `Release()`
         [[nodiscard]] SkeletonSpriteSet& Acquire(const IntrusivePtr<SkeletonResource>& resource);
 

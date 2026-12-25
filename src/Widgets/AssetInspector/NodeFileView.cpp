@@ -72,28 +72,11 @@ namespace BECore {
         if (!_edited) {
             return;
         }
-        _path.clear();
-        const bool below = node != nullptr && node != _edited.Get() && node->IsDescendantOf(*_edited);
-        if (below) {
-            AppendSceneNodePath(_path, *node);
+        _selectedPath.clear();
+        if (node != nullptr && node != _edited.Get() && node->IsDescendantOf(*_edited)) {
+            AppendSceneNodePath(_selectedPath, *node);
         }
-        _selectedPath = _path;
         FindSelection();
-    }
-
-    SceneNode* NodeFileView::FindReference(const SceneNode& node) {
-        if (!_edited || !_reference) {
-            return nullptr;
-        }
-        if (&node == _edited.Get()) {
-            return _reference.Get();
-        }
-        if (!node.IsDescendantOf(*_edited)) {
-            return nullptr;
-        }
-        _path.clear();
-        AppendSceneNodePath(_path, node);
-        return FindByPath(*_reference, _path, _segment);
     }
 
     bool NodeFileView::IsInstance(const SceneNode& node) {

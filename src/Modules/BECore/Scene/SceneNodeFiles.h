@@ -75,6 +75,9 @@ namespace BECore {
     /// Attribute of `<component>` that names its type (in the node file and in the override)
     inline constexpr StringView kComponentTypeAttribute = "type";
 
+    /// The field that tells apart the components of a type that allows several (IComponent::AllowsSeveral()), in a file and in a JSON entry
+    inline constexpr StringView kSeveralIdentityAttribute = "script";
+
     /// The attributes of an item of a list in a field that say what the rest of it is read into: its class, and the alternative of a variant
     inline constexpr Array<StringView, 2> kValueItemIdentity{kComponentTypeAttribute, "index"};
 
@@ -153,6 +156,13 @@ namespace BECore {
      * No empty segment, no `.` or `..`, no leading `/`, no `\`, no extension (the dot is not in the alphabet).
      */
     bool IsValidNodeRef(StringView ref);
+
+    /**
+     * @brief The reference of the node file at the virtual path @p path (`config/nodes/X.xml` gives `nodes/X`)
+     *
+     * Empty for a path that is no `.xml` (ASCII case ignored) under kNodeFilesMountPoint. A view into @p path, not checked by IsValidNodeRef.
+     */
+    [[nodiscard]] StringView NodeRefOfPath(StringView path);
 
     /**
      * @brief Merges the overrides of a node reference into the `<node>` of its file

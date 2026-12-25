@@ -29,24 +29,6 @@ namespace BECore {
         constexpr StringView kEndOfText = "<end of text>";
         constexpr StringView kEllipsis = "...";
 
-        void Fail(CookReport& report, size_t layer, StringView path, String message) {
-            CookRow& row = report.rows.emplace_back();
-            row.layer = layer;
-            row.path = String(path);
-            row.outcome = CookOutcome::Failed;
-            row.messages.push_back(eastl::move(message));
-        }
-
-        void FailRoot(CookReport& report, size_t layer, const ContentRoot& root, StringView path, String message) {
-            Fail(report, layer, path, eastl::move(message));
-            report.rows.back().mount = String(root.mount);
-        }
-
-        bool IsDirectory(const Path& path) {
-            const Optional<FileInfo> info = GetFileInfo(path);
-            return info.has_value() && info->kind == FileKind::Directory;
-        }
-
         Vector<StringView> SplitLines(StringView text) {
             Vector<StringView> lines;
             size_t begin = 0;
@@ -155,7 +137,7 @@ namespace BECore {
                 const Vector<Path> sourceFiles = ListContentFiles(_sourceLayer, error);
                 const Vector<Path> cookedFiles = error.empty() ? ListContentFiles(_cookedLayer, error) : Vector<Path>{};
                 if (!error.empty()) {
-                    Fail(_report, _layerIndex, "", eastl::move(error));
+                    _report.Fail(_layerIndex, "", eastl::move(error));
                     return;
                 }
                 HashMap<String, bool> cookedMatched;
@@ -218,7 +200,7 @@ namespace BECore {
                 }
                 for (const Path& file : cookedFiles) {
                     if (!cookedMatched[String(file.View())]) {
-                        Fail(_report, _layerIndex, file.View(), "the cooked layer has this file but the source layer has nothing it is made from: the cook did not write it");
+                        _report.Fail(_layerIndex, file.View(), "the cooked layer has this file but the source layer has nothing it is made from: the cook did not write it");
                     }
                 }
             }
@@ -432,14 +414,14 @@ namespace BECore {
                 return;
             }
             if (!cookedThere) {
-                FailRoot(report, layerIndex, root, root.folder, Format("the cooked folder '{}' does not exist: run the cook first", cookedFolder.View()));
+                report.FailRoot(layerIndex, root, root.folder, Format("the cooked folder '{}' does not exist: run the cook first", cookedFolder.View()));
                 return;
             }
             String error;
             const Vector<ContentRootFile> sourceFiles = sourceThere ? ListContentRootFiles(root, folder, error) : Vector<ContentRootFile>{};
             const Vector<Path> cookedFiles = error.empty() ? ListContentFiles(cookedFolder, error) : Vector<Path>{};
             if (!error.empty()) {
-                FailRoot(report, layerIndex, root, root.folder, eastl::move(error));
+                report.FailRoot(layerIndex, root, root.folder, eastl::move(error));
                 return;
             }
             HashMap<String, bool> cookedMatched;
@@ -493,7 +475,7 @@ namespace BECore {
             }
             for (const Path& file : cookedFiles) {
                 if (!cookedMatched[String(file.View())]) {
-                    FailRoot(report, layerIndex, root, rowPath(file), "the cooked layer has this file but the source layer has nothing it is made from: the cook did not write it");
+                    report.FailRoot(layerIndex, root, rowPath(file), "the cooked layer has this file but the source layer has nothing it is made from: the cook did not write it");
                 }
             }
         }
@@ -522,31 +504,31 @@ namespace BECore {
         CookReport report;
         const Vector<Path> layers = sourceFs.GetMountLayers(MountPoints::config);
         if (layers.empty()) {
-            Fail(report, 0, "", "the file system has no 'config' layer");
+            report.Fail(0, "", "the file system has no 'config' layer");
             return report;
         }
         for (size_t layerIndex = 0; layerIndex < layers.size(); ++layerIndex) {
             const Path cookedLayer = CookedLayerFolder(cookedDir, layerIndex);
             if (!IsDirectory(cookedLayer)) {
-                Fail(report, layerIndex, "", Format("the cooked layer '{}' does not exist: run the cook first", cookedLayer.View()));
+                report.Fail(layerIndex, "", Format("the cooked layer '{}' does not exist: run the cook first", cookedLayer.View()));
                 continue;
             }
             LayerVerifier(sourceFs, layerIndex, layers[layerIndex], cookedLayer, registry, report).Run();
         }
         if (const Path extra = CookedLayerFolder(cookedDir, layers.size()); IsDirectory(extra)) {
-            Fail(report, layers.size(), "", Format("'{}' is a cooked layer that has no source layer: the cook was made of other content", extra.View()));
+            report.Fail(layers.size(), "", Format("'{}' is a cooked layer that has no source layer: the cook was made of other content", extra.View()));
         }
         for (const ContentRoot& root : roots.All()) {
             const Vector<Path> rootLayers = sourceFs.GetMountLayers(PoolString::Intern(root.mount));
             if (rootLayers.empty()) {
-                FailRoot(report, 0, root, "", Format("the file system has no '{}' layer for the content root '{}'", root.mount, root.name));
+                report.FailRoot(0, root, "", Format("the file system has no '{}' layer for the content root '{}'", root.mount, root.name));
                 continue;
             }
             for (size_t layerIndex = 0; layerIndex < rootLayers.size(); ++layerIndex) {
                 VerifyRootLayer(root, layerIndex, rootLayers[layerIndex], cookedDir, report);
             }
             if (const Path extra = CookedContentRootFolder(cookedDir, rootLayers.size(), root); IsDirectory(extra)) {
-                FailRoot(report, rootLayers.size(), root, "", Format("'{}' is a cooked layer that has no source layer: the cook was made of other content", extra.View()));
+                report.FailRoot(rootLayers.size(), root, "", Format("'{}' is a cooked layer that has no source layer: the cook was made of other content", extra.View()));
             }
         }
         return report;

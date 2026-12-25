@@ -30,16 +30,6 @@ namespace BECore {
             return changed;
         }
 
-        /// The colour of a shadow or glow spec from its token (a spec holds a plain Color); no token, no change
-        void ResolveSpecColor(UIThemes& themes, PoolString token, Color& color) {
-            if (token.Empty()) {
-                return;
-            }
-            UIColor reference = UIColor::FromToken(token);
-            themes.Resolve(reference);
-            color = reference;
-        }
-
         /// An edit of the colour in the inspector leaves the token, as for a UIColor (UIColor::VisitProperties)
         bool VisitShadow(IPropertyVisitor& v, StringView key, UIShadowSpec& shadow, PoolString& token) {
             bool changed = false;
@@ -107,8 +97,17 @@ namespace BECore {
         themes.Resolve(borderColor);
         themes.Resolve(gradientColor);
         themes.Resolve(highlight);
-        ResolveSpecColor(themes, shadowColorToken, shadow.color);
-        ResolveSpecColor(themes, glowColorToken, glow.color);
+        ResolveShadowColor(themes, shadowColorToken, shadow.color);
+        ResolveShadowColor(themes, glowColorToken, glow.color);
+    }
+
+    void UIBoxStyle::ResolveShadowColor(UIThemes& themes, PoolString token, Color& color) {
+        if (token.Empty()) {
+            return;
+        }
+        UIColor reference = UIColor::FromToken(token);
+        themes.Resolve(reference);
+        color = reference;
     }
 
     bool UIBoxStyle::VisitProperties(IPropertyVisitor& v) {

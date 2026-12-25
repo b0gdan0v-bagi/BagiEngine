@@ -9,15 +9,6 @@
 
 namespace BECore {
 
-    namespace {
-
-        /// The index a button passes as text; none for anything that is not a plain number
-        Optional<size_t> ParseIndex(StringView text) {
-            return StringUtils::ParseNumber<size_t>(text);
-        }
-
-    }  // namespace
-
     IApp* AppChoice::Get() const {
         return _fixed ? _app : AppManager::GetInstance().GetActive();
     }
@@ -64,7 +55,7 @@ namespace BECore {
             _model.Reset();
         } else if (copyState) {
             ImGui::SetClipboardText(_model.GetStateText().c_str());
-        } else if (const Optional<size_t> index = ParseIndex(argument)) {
+        } else if (const Optional<size_t> index = StringUtils::ParseNumber<size_t>(argument)) {
             if (perform) {
                 _model.Perform(*index);
             } else if (*index < _view.methods.size()) {
@@ -86,9 +77,9 @@ namespace BECore {
         _view.isControllable = controllable;
         _view.notControllable = app != nullptr && !controllable;
         _view.showMethods = !methods.empty();
-        _view.hasResult = !_model.GetLastResult().empty();
-        _view.resultOk = _view.hasResult && !_model.IsLastResultError();
-        _view.resultError = _view.hasResult && _model.IsLastResultError();
+        const bool hasResult = !_model.GetLastResult().empty();
+        _view.resultOk = hasResult && !_model.IsLastResultError();
+        _view.resultError = hasResult && _model.IsLastResultError();
         _view.noActionsLegal = controllable && actions.empty();
         _view.noActionMatches = controllable && !actions.empty() && visible.empty();
         _view.showActionsList = !visible.empty();

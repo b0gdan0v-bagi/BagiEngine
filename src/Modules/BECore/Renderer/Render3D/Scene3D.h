@@ -5,10 +5,12 @@
 #include <BECore/Renderer/Render3D/Billboard.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
+#include <BECore/Renderer/Render3D/InstanceSet.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/PostSettings.h>
+#include <BECore/Renderer/Render3D/Wind3D.h>
 #include <BECore/Types/Types.h>
 
 namespace BECore {
@@ -24,6 +26,11 @@ namespace BECore {
         /// A box in the space of `model` that holds the mesh in every pose it is drawn in, which WorldBounds() takes instead of asking the mesh:
         /// a skinned mesh's own box is one per joint, placed by `joints` at every call. None: the mesh's own
         Optional<Aabb> bounds{};
+        /// The share of the pixels it keeps, by a screen pattern, in [-1, 1] (beyond is the end): 0 solid; t above 0 coming in, keeps the
+        /// pixels below t; -t going out, keeps those at or above t, so two instances with t and -t share every pixel between them. Not finite
+        /// is 0. The shadow map takes only the side with the larger share (t >= 0.5 the incoming one, else the outgoing); a material with a
+        /// shader of its own cannot fade and is drawn by that side alone, whole
+        float fade = 0.0f;
     };
 
     /// The box of @p instance in the space of its `model`, in its pose: the one it names, else its mesh's; none without a mesh, or when neither
@@ -51,7 +58,7 @@ namespace BECore {
     };
 
     /**
-     * @brief Everything one 3D pass draws: a camera, the lights, the instances and the billboards.
+     * @brief Everything one 3D pass draws: a camera, the lights, the instances, the instance sets and the billboards.
      *
      * The list order is not the draw order: instances with an opaque tint or an alpha cutoff are drawn first, gathered by mesh and what their
      * material binds (InstanceBatches), then those with a tint alpha below 255 and no cutoff in list order. So an instance whose texels are
@@ -65,6 +72,8 @@ namespace BECore {
      * the translucent ones keep their list order among themselves, and a billboard is drawn before the first of them that is nearer to the camera
      * than it (by the centre of its box along the view), else after the last one. So smoke behind glass shows through it and smoke in front
      * covers it.
+     *
+     * The instance sets are drawn group by group before the instances of the list, in the order of `instanceSets`.
      */
     struct Scene3D {
         Camera3D camera;
@@ -76,12 +85,21 @@ namespace BECore {
         Optional<Environment3D> environment;
         /// The fog the instanced lit shaders fade into; the default draws none
         Fog3D fog;
+        /// Bends the instances that carry a bend (InstanceBatches::Bend()); the default is still
+        Wind3D wind;
         /// Point and spot lights; the renderer chooses which of them the picture and each instance take (LocalLightSelection)
         Vector<LocalLight> localLights;
         Vector<MeshInstance> instances;
+        Vector<InstanceSet> instanceSets;
         Vector<BillboardGroup> billboardGroups;
         /// What follows the 3D pass; the default draws the pass straight into the output
         PostSettings post;
+        /// The share of the output's width and height that the 3D picture is drawn at before it is stretched over the output: above 0 and below
+        /// 1; any other value is the whole size. A scaled picture replaces what the output held before the pass, as a tonemap does
+        float renderScale = 1.0f;
+        /// The most samples along the squeezed axis that the textures of meshes are read with (TextureSampling::anisotropy): 1 is off. The
+        /// renderer lowers it to what the device can
+        uint32_t anisotropy = 1;
     };
 
 }  // namespace BECore

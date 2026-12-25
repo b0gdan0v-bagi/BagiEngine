@@ -50,4 +50,12 @@ namespace BECore {
      */
     [[nodiscard]] pugi::xml_parse_result LoadXmlKeepingOuterText(pugi::xml_document& document, const void* data, size_t size, pugi::xml_encoding encoding, unsigned flags = pugi::parse_default);
 
+    /**
+     * @brief LoadXmlKeepingOuterText over a block the document takes over and parses in place, so the text is not copied
+     *
+     * @p data is of pugixml's allocation function and has a NUL at data[size]; it is the document's from the call on, also when the
+     * parse fails. The parse writes into it: what a caller wants of the text is read before.
+     */
+    [[nodiscard]] pugi::xml_parse_result LoadXmlKeepingOuterTextInPlace(pugi::xml_document& document, char* data, size_t size, pugi::xml_encoding encoding, unsigned flags = pugi::parse_default);
+
 }  // namespace BECore

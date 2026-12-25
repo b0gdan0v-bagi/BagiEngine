@@ -11,7 +11,7 @@ two caps and the sides) carry three colours, so a turn of it can be seen. The sc
 The terrain is a one-sided heightfield over x and z from -HALF_EXTENT to HALF_EXTENT metres: low hills, and a ramp that climbs along -Z to a flat
 shelf. Every triangle faces up (Jolt ignores a mesh triangle seen from behind), so the static mesh collider catches what falls on it. It carries its
 picture, drawn from height(): grass on the plain, bare earth from the ramp up, a pale band at the ramp's two edges; the texture coordinates cover the
-whole field once (the engine's textures clamp, they never tile), the PNG is embedded in the .glb.
+whole field once and its sampler clamps, so no line of the opposite edge shows at a border; the PNG is embedded in the .glb.
 
 The ball is a UV sphere and the pill a capsule along Y (two hemispheres joined by a cylinder), both about the origin with smooth normals and texture
 coordinates. These are the pictures of the scene's sphere and capsule colliders (the engine has no capsule shape to draw), whose sizes
@@ -35,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 
 FLOAT, UNSIGNED_SHORT = 5126, 5123
 ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER = 34962, 34963
+CLAMP_TO_EDGE = 33071
 
 CRYSTAL_SIDES = 6
 CRYSTAL_RADIUS = 0.3
@@ -91,7 +92,8 @@ EDGE_BAND = 0.18
 class Primitive(NamedTuple):
     """One mesh primitive with its own material; `uvs` (one (u, v) per vertex, (0, 0) at the top left of a texture) and a PNG `image` that the
     material shows as its base colour (times `colour`) are written only when given. `emissive` (r, g, b, 0 to 1) is the colour the surface gives off, also
-    written only when given; `metallic` and `roughness` are the material's factors."""
+    written only when given; `metallic` and `roughness` are the material's factors. A `clamped` image does not repeat past its edges, which a glTF
+    texture does unless its sampler says otherwise."""
 
     positions: list
     normals: list
@@ -102,6 +104,7 @@ class Primitive(NamedTuple):
     metallic: float = 0.0
     roughness: float = 0.6
     emissive: tuple | None = None
+    clamped: bool = False
 
 
 def png(width: int, height: int, pixel) -> bytes:
@@ -157,7 +160,7 @@ ACCESSOR_WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}
 def glb(primitives: list, name: str) -> bytes:
     """One mesh on one node, one primitive per material."""
     binary = bytearray()
-    views, accessors, materials, meshes, textures, images = [], [], [], [], [], []
+    views, accessors, materials, meshes, textures, images, samplers = [], [], [], [], [], [], []
 
     def accessor(kind: str, component: int, rows: list, target: int, bounds: bool) -> int:
         width = ACCESSOR_WIDTH[kind]
@@ -193,7 +196,11 @@ def glb(primitives: list, name: str) -> bytes:
             views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(primitive.image)})
             binary.extend(primitive.image)
             images.append({"bufferView": len(views) - 1, "mimeType": "image/png"})
-            textures.append({"source": len(images) - 1})
+            texture = {"source": len(images) - 1}
+            if primitive.clamped:
+                texture["sampler"] = len(samplers)
+                samplers.append({"wrapS": CLAMP_TO_EDGE, "wrapT": CLAMP_TO_EDGE})
+            textures.append(texture)
             pbr["baseColorTexture"] = {"index": len(textures) - 1}
         material = {"pbrMetallicRoughness": pbr}
         if primitive.emissive is not None:
@@ -212,6 +219,8 @@ def glb(primitives: list, name: str) -> bytes:
     }
     if images:
         document["images"], document["textures"] = images, textures
+    if samplers:
+        document["samplers"] = samplers
     text = json.dumps(document, separators=(",", ":")).encode("ascii")
     chunks = [(0x4E4F534A, text + b" " * (-len(text) % 4)), (0x004E4942, bytes(binary) + bytes(-len(binary) % 4))]
     body = b"".join(struct.pack("<II", len(data), kind) + data for kind, data in chunks)
@@ -394,7 +403,7 @@ def terrain() -> bytes:
             c = d + 1
             # Corners a (x0, z0), b (x1, z0), c (x1, z1), d (x0, z1): the triangles a d c and a c b face up
             indices += [a, d, c, a, c, b]
-    return glb([Primitive(positions, normals, indices, WHITE, uvs, terrain_texture())], "terrain")
+    return glb([Primitive(positions, normals, indices, WHITE, uvs, terrain_texture(), clamped=True)], "terrain")
 
 
 def crate_texture() -> bytes:

@@ -147,7 +147,9 @@ namespace BECore {
         /// The rule of `GetPopupGeometry` over a span and a caller's storage, so the layout pass can place the options without a heap list; @p optionRects has one slot per option
         [[nodiscard]] static PopupPlacement PlacePopup(const Rect& header, Span<const OptionSize> options, const Rect& bounds, Span<Rect> optionRects);
 
-        bool _open = false;  // runtime UI state, not reflected
+        bool _open = false;          // runtime UI state, not reflected
+        UIBlend<Color> _arrowBlend;  ///< runtime: the arrow of a repaintable dropdown as it is shown while a change eases
+        uint32_t _arrowStamp = 0;    ///< the `recycleStamp` the blend is of
     };
 
 }  // namespace BECore

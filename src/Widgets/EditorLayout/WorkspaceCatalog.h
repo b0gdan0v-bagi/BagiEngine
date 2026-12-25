@@ -144,6 +144,9 @@ namespace BECore {
             return GetIds().subspan(_ids.size() - _declared.size());
         }
 
+        /// Whether @p id is one the app declares, not one of the engine's
+        [[nodiscard]] bool IsDeclared(WorkspaceId id) const;
+
         /// The place of @p id in GetIds(); nothing for a workspace the catalog lacks
         [[nodiscard]] Optional<size_t> FindIndex(WorkspaceId id) const;
 

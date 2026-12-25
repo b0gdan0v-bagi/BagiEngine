@@ -83,11 +83,12 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 A `TransformComponent` holds a position, a rotation (`Quat`) and a scale against the nearest ancestor node that has one. In a file position and scale are flat attributes, the rotation is the child `<rotation x y z w/>`. Accessors are local; scene values: `NodeBox.h`, `GetWorldPlacement()`. Origin, pivot, caching and invalidation: `TransformComponent.h`; a write of the fields by reflection needs `OnPropertyWritten()`.
 
+- **Far from zero** a scene can move its origin (`Origin/CLAUDE.md`).
 - **Seen in 2D** as the XY projection of the world matrix: an upright rect, a turn and mirror flags. An uneven scale above a turn shears, which only `GetWorld2D()` says. A scale of zero leaves no area: quad, sprite, text and node shapes show and hit nothing.
 
 ## Object model
 
-The components are the truth: reflection, the XML and the inspector build on `SceneNode` + `IComponent`. Each subsystem keeps a dense list derived from them and rebuilt only when its key moved (`SceneUpdateList`, `SceneDrawList`, the particle pools).
+The components are the truth: reflection, the XML and the inspector build on `SceneNode` + `IComponent`. A node keeps one component of a class, but any number of a class whose `IComponent::AllowsSeveral()` is true (`ScriptComponent`); ask that, never the name. Each subsystem keeps a dense list derived from them and rebuilt only when its key moved (`SceneUpdateList`, `SceneDrawList`, the particle pools).
 
 It is **not** a pure ECS: most fields have no setter hooks, so a stored copy would be refreshed every frame. A write by name (`scene_set`/`doc_set`, list edit, undo) calls `IComponent::OnPropertyWritten(field)`; the inspector's generic editor calls it, with no name, only where `WantsInspectorWrites()` is true.
 
@@ -133,6 +134,6 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 
 ## Gotchas
 
-- **Update events are lists, input events are global.** `SubscribeInScene` of `SceneUpdateEvent`, `SceneFixedUpdateEvent` or `SceneSimulationEvent` registers in a list of the scene (`SceneUpdateList.h`) that `Scene::Update()` runs when the scene was active at its start. Last registered first. A handler may add and remove nodes and components: an added one runs from the next pass. A fixed step is the fixed pass, then the simulation pass. `MouseButtonDownEvent` and `ActionEvent` are global: `SubscribeInScene` filters them by `IsActive()`, plain `Subscribe` makes an inactive scene react.
+- **Update events are lists, input events are global.** `SubscribeInScene` of `SceneUpdateEvent`, `SceneFixedUpdateEvent` or `SceneSimulationEvent` registers in a list of the scene (`SceneUpdateList.h`) that `Scene::Update()` runs when the scene was active at its start. Last registered first, so the components of a node that allow several register anew, the last of the node first, when one joins or moves (inside a pass: after it) and run in node order. A handler may add and remove nodes and components: an added one runs from the next pass. A fixed step is the fixed pass, then the simulation pass. `MouseButtonDownEvent` and `ActionEvent` are global: `SubscribeInScene` filters them by `IsActive()`, plain `Subscribe` makes an inactive scene react.
 - A component that reads a model owned by its `IApp` does nothing unless `AppManager::GetActive()` is that app.
 - Do not keep `SceneNode*` / `IComponent*` across scene edits; hold `IntrusivePtr` or look up again.

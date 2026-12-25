@@ -3,13 +3,11 @@
 #include <BECore/Control/JsonWriter.h>
 #include <Widgets/ArtGen/ArtGenPanelModel.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
+#include <Widgets/ArtGen/ArtGenSessionControl.h>
 
 namespace BECore {
 
     namespace {
-
-        /// The state a queued setup that was cancelled gets from the session: `failed` with this error
-        constexpr StringView kSessionCancelledText = "cancelled";
 
         void WriteVariants(JsonWriter& writer, const ArtGenRun& run) {
             writer.Key("variants");
@@ -134,7 +132,7 @@ namespace BECore {
                 reading.state = ControlJobState::Succeeded;
                 break;
             case ArtGenSetupState::Failed:
-                reading.state = setup.cancelRequested || StringView(setup.error) == kSessionCancelledText ? ControlJobState::Cancelled : ControlJobState::Failed;
+                reading.state = setup.cancelRequested || StringView(setup.error) == ArtGenControl::kSetupCancelledText ? ControlJobState::Cancelled : ControlJobState::Failed;
                 reading.error = setup.error;
                 break;
         }

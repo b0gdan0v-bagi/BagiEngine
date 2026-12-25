@@ -71,6 +71,9 @@ namespace BECore::Stress {
     public:
         explicit StressSceneSystem(Scene& /*scene*/) {}
 
+        /// Keeps no positions, only who registered the context
+        void OnOriginShift(const OriginShift& /*shift*/) override {}
+
         /// False, and nothing changed, while another context is registered
         bool Register(StressStateComponent& owner, StressContext& context);
         void Unregister(const StressContext& context);

@@ -14,6 +14,7 @@ local Patrol = {
         tint = { type = "color", default = "#ff8800" },
         range = { type = "number", default = 100, min = 0, max = 500, tooltip = "pixels" },
         door = { type = "node" },                             -- a link to a node; "nodes" is a list of them
+        hint = { type = "node", optional = true },            -- a link that may stay unset
         mode = { type = "choice", options = { "walk", "fly" } },
     },
 }
@@ -21,6 +22,7 @@ return Patrol                                          -- or `return { fields = 
 ```
 
 - **A link has no default**, being set on each node; what keeps and breaks it is in `BECore/Scripting/CLAUDE.md`, "Script fields". A choice takes a `default` among its `options`, else the first.
+- **A link that is not set or names no node** is reported, the unset one unless the field is `optional`. In Play, giving such a field to the instance (at the start, or when its value moves) is one `LOG_ERROR` per link, so it is in `scriptErrors`; the instance runs on and `error` stays empty.
 - **Literals only**: a computed value or a class not written out as a table is not followed. What is not understood is a problem with its line and the others stay; a `fields` of another shape declares nothing.
 - **Taken names**: a field is a member of `self`, so the hooks, `fields`, `unused`, the methods of an instance, and `emit`, `listen` and `element` are refused.
 - **One schema per virtual path** (`Get`), alive while somebody holds it and watching its file meanwhile; `Refresh` reads it where nothing watches. A file that does not parse or is gone leaves the fields it had.
@@ -28,8 +30,8 @@ return Patrol                                          -- or `return { fields = 
 `ScriptComponent` takes the schema of `script` when it is loaded or attached and on a write by name, so `values.<name>` reads and writes while a scene is edited (`scene_get`, `scene_set`, `scene_put`, the inspector):
 
 - **`values`** holds what was written, saved as `<values><item name type value/></values>` and left out when empty; the history and a node file's override take it whole.
-- **`declared`** lists every field with what it holds (`{name, type, value, set}`, a choice with its `options`), for a client that asks what it can set. **`warning`** is a text: each declaration problem, each unused value with why and each link that names no node. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
-- **`content_validate`** reports the same as warnings, from the text the file holds at the call.
+- **`declared`** lists every field with what it holds (`{name, type, value, set}`, a choice with its `options`), for a client that asks what it can set. **`warning`** is a text: each declaration problem, each unused value with why and each link that is not set or names no node. Both are made at each read (`IsWriteOnlyValue`), so no save, history or patch holds them.
+- **`content_validate`** reports the same from the text the file holds at the call, as warnings (a broken link as the error of its check of references).
 - **`script_write` and `script_reload`** answer the unused values of the loaded scenes per script (`ScriptControl.h`), so that who renames a field hears it at once.
 
 **While a script runs** each declared field is a member of `self` with its effective value, set before `start`, so a `restore` may put its own over it. A `node` field is a node value ("Node values of a script"), `nil` when empty or naming no node (a class member of that name then shows); `nodes` is a list of them from 1 without those that name no node. A link is looked up when its text is set, not each frame: a target removed later is a value whose `exists()` is false.
@@ -59,11 +61,14 @@ function Coin:update(dt) self:emit("scored", 5) end
 
 ```lua
 local points, left = self:node("Gold"):call("take", 1)   -- all the results
+self:node("Gold"):callScript("assets/scripts/coin.luau", "take", 1)
 ```
 
-- `node:call` calls a function of the instance of the node's `ScriptComponent`, inherited and built-in ones too. It runs as the target: what it listens to and `self:component` are the target's.
+- `node:call` calls a function of the first script of the node, in node order, that has it, inherited and built-in ones too; `node:callScript` names the script by its file, the first of two. It runs as the target: what it listens to and `self:component` are the target's.
 - A target not started yet is started first (chunk, fields, `start`), so a node just spawned answers; a disabled one answers too. A pending reload is not taken: the call reaches the instance that is there.
-- Each refusal names the method and both sides: `not_found` (no `ScriptComponent` or `script`), `unknown_method`, `not_callable` (the target failed, in a start this call made too; a start asked from a `stop` hook; a target whose class chunk is running), `stale_handle` (the node is removed) and `script_error` (the method raised: the target goes on, and the message has its `path:line: message` with no stack, a long one cut in the middle).
+- With several scripts `node:call` asks them in turn, so those before the one that answers start too. A failed one is passed over, and no other is started after a start tripped a limit, which is sticky. An error of the method ends the call: no later script is tried.
+- Each refusal names the method and both sides: `not_found` (no `ScriptComponent` or `script`, no script of that file), `unknown_method`, `not_callable` (the target failed, in a start this call made too; a start asked from a `stop` hook; a target whose class chunk is running), `stale_handle` (the node is removed) and `script_error` (the method raised: the target goes on, and the message has its `path:line: message` with no stack, a long one cut in the middle).
+- With several and none to answer it is `not_callable` when one of them failed, else `unknown_method`.
 - A call that comes back into a script inside its own `start` reaches it half started. Calls without end run out of stack.
 
 ## UI elements by name
@@ -116,6 +121,7 @@ local c = self:clone("Board/Template", door)   -- a copy of a node of the scene 
 ```
 
 - **`x`, `y`, `z` of a `TransformComponent` are local** to the nearest node above with one; `worldPosition` composes them, `nil` for a node with none.
+- **Which script:** `component("ScriptComponent")` of `self` is the caller's own, of a node value and of `self:find` the node's first. A last argument names one by its file (`self:find(path, type, script)`), `bad_arguments` with another type.
 - **A node value is not an object value.** It is its own userdata that names the node by `SceneNode::GetRuntimeId()`, so no reflected field of `SceneNode` shows: a write by reflection would pass its setters by. `bagi.get`, `bagi.set` and `self:on` given one are `bad_arguments`.
 - **One value per node** while a script holds it (a weak cache), so `==` and table keys work.
 - **A removed node** (by anyone) or one being removed: every member but `exists` and `remove` (which then does nothing) is `stale_handle`, its component objects too, and `self:find`, `self:node` and `self:component` answer `nil` for it.
@@ -128,7 +134,7 @@ local c = self:clone("Board/Template", door)   -- a copy of a node of the scene 
 
 ## The app calls
 
-`bagi.audio`, `bagi.theme` and `bagi.takeBack` reach services of the app that are no control root (`LuauAppCalls.cpp`):
+`bagi.audio`, `bagi.theme`, `bagi.quality` and `bagi.takeBack` reach services of the app that are no control root (`LuauAppCalls.cpp`):
 
 ```lua
 bagi.audio.volume("music")                 -- the slider position 0 to 1 of "master", "sfx", "music" or "ui"
@@ -136,15 +142,16 @@ bagi.audio.setVolume("music", 0.5)         -- clamped to 0 to 1
 bagi.audio.muted("sfx")                    -- also setMuted("sfx", true); a muted level keeps its position
 bagi.theme.get()                           -- the current UI theme, "" in an app with no themes
 bagi.theme.set("dark")                     -- a theme of config/UIThemes.xml
+bagi.quality.set("low")                    -- also get(): "low", "medium" or "high" (RenderQualityConfig)
 self:on("BackEvent", function(self)        -- a Back no field, window or C++ handler took
     if self.page == "settings" then bagi.takeBack() end   -- take it, else the app may quit
 end)
 ```
 
 - A level means what it does in `audio_set`, but a finite number past 0 to 1 is clamped: a step up must not fail at the end of the slider.
-- An unknown level or theme is `not_found`, so a typo is not silent; a wrong kind or a number that is not finite is `bad_arguments`. No name is interned.
+- An unknown level, theme or quality is `not_found`, so a typo is not silent; a wrong kind or a number that is not finite is `bad_arguments`. No name is interned.
 - `takeBack` is true for the first call of a delivery of `BackEvent` and false outside one; the order of Back is in `mobile/CLAUDE.md`.
-- Nothing is saved by a call: a script keeps the player's choice in `bagi.store`. A level or a theme set while the editor plays stays after Stop, as after `audio_set`.
+- Nothing is saved by a call: a script keeps the player's choice in `bagi.store`. A sound level or a theme set while the editor plays stays after Stop, as after `audio_set`; the quality is put back.
 
 ## Turns
 

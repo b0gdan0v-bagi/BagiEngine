@@ -3,6 +3,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
@@ -152,6 +153,8 @@ namespace BECore {
         void CreateAndOpen(PoolString name);
         /// The template of the field: empty for none, or why it cannot be used (the line `templateError`, a toast)
         [[nodiscard]] std::expected<PoolString, String> CheckTemplate();
+        /// Reads the node files of the file system the model was given, else the program's images of them
+        [[nodiscard]] NodeFileLoader MakeNodeFileLoader() const;
         void Fail(StringView text);
         void RebuildRows();
         [[nodiscard]] bool RowsAreStale() const;

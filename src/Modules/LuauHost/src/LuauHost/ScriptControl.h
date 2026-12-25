@@ -20,7 +20,7 @@ namespace BECore {
      *   With `old`, `text` replaces that piece of an existing file: `invalid_params` when there is no file or `old` is not in it exactly once (the
      *   message says how often).
      * - `script_reload {path?}` to `{scripts: [{path, swapped, error?, warnings?}]}`: reads the scripts of every scene again. A script here is a file some
-     *   ScriptComponent has started, or failed to start, or that a ScriptComponent of a loaded scene names while none has run yet (not played):
+     *   ScriptComponent has started, or failed to start, or that any ScriptComponent of a node of a loaded scene names while none has run yet (not played):
      *   its row has the syntax or read error `content_validate` gives and `swapped` false. With `path` only that one, else `unknown_script`.
      *   `swapped` says the call replaced the code, which the components take up at their next update; `error` why the file cannot be used.
      *   `warnings` has a line with the scene, the node and the field for every value a ScriptComponent of the script stores in a loaded scene and
@@ -35,7 +35,7 @@ namespace BECore {
      *   is the mark of the next call, `dropped` how many lines since the mark are no longer kept. Without `mark` it holds the newest
      *   ControlLog::kMaxLogSinceLines lines at most, and `truncated` is true when older kept ones were left out; with one, `0` too, the whole span.
      *
-     * It also names this module's log category to the service, so that a script error stands in the answer of the call that moved the app
+     * It also names this module's log category to the service, so that a script error or warning stands in the answer of the call that moved the app
      * (BECore/Control/ControlScriptErrors.h).
      *
      * `script_state`, what a running script keeps in its `self`, is ScriptState.h's; the overload over the engine's file system registers it too.

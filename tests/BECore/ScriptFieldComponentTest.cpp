@@ -208,6 +208,43 @@ namespace BECore::Tests {
             EXPECT_TRUE(Has(after, R"("name":"offset","set":true,"type":"vector","value":"3,16,0")")) << after.c_str();
         }
 
+        TEST_F(ScriptFieldComponentTest, TheDeclaredListHasTheLimitsAndAVectorIsSetByTheTextItShows) {
+            WriteScript("patrol.luau", R"lua(
+    speed = { type = "number", default = 80, min = 0, max = 500, tooltip = "units per second" },
+    door = { type = "node", optional = true },
+    offset = vector.create(0, 16, 0),
+)lua");
+            ASSERT_NO_FATAL_FAILURE(Start(NodeXml("A")));
+
+            const String declared = RawOf(MemberOf(Fields("A").Result(), "fields"), "declared");
+            EXPECT_TRUE(Has(declared, R"({"max":500.0,"min":0.0,"name":"speed","set":false,"tooltip":"units per second","type":"number","value":"80"})")) << declared.c_str();
+            EXPECT_TRUE(Has(declared, R"({"name":"door","optional":true,"set":false,"type":"node","value":""})")) << declared.c_str();
+            EXPECT_TRUE(Has(declared, R"({"name":"offset","set":false,"type":"vector","value":"0,16,0"})")) << declared.c_str();
+
+            const ControlReply written = Set("A", "values.offset", R"("1,2,3")");
+
+            ASSERT_TRUE(written.IsOk()) << written.ErrorMessage().c_str();
+            EXPECT_EQ(RawOf(written.Result(), "value"), R"("1,2,3")");
+            EXPECT_EQ(Get("A", "values.offset.y"), "2.0");
+            EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+            EXPECT_EQ(Set("A", "values.offset", R"("up")").ErrorCode(), "type_mismatch");
+        }
+
+        TEST_F(ScriptFieldComponentTest, ValuesThatAreNoListOfTextsAreRefusedWithTheFormOfOne) {
+            ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="A"/>)"));
+            const auto add = [&](StringView values) {
+                return Call("scene_add_node", Format(R"({{"name":"B","components":[{{"type":"ScriptComponent","script":"{}","values":{}}}]}})", VirtualPath("patrol.luau"), values));
+            };
+
+            const ControlReply object = add(R"({"speed":80})");
+            const ControlReply number = add(R"([{"name":"speed","value":80}])");
+
+            EXPECT_EQ(object.ErrorCode(), "bad_snapshot");
+            EXPECT_TRUE(Has(object.ErrorMessage(), R"(a list of values, such as [{"name": "speed", "value": "80"}])")) << object.ErrorMessage().c_str();
+            EXPECT_EQ(number.ErrorCode(), "bad_snapshot");
+            EXPECT_TRUE(Has(number.ErrorMessage(), "every value is written as a text")) << number.ErrorMessage().c_str();
+        }
+
         TEST_F(ScriptFieldComponentTest, AComponentGivenItsScriptAtRunTimeTakesValues) {
             ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="A"/>)"));
             ASSERT_TRUE(Call("scene_add_component", R"({"node":"A","type":"ScriptComponent"})").IsOk());
@@ -391,6 +428,23 @@ namespace BECore::Tests {
             EXPECT_EQ(BriefsOf(answer), expected);
             EXPECT_TRUE(MessageOf(answer, "Warning Component A|ScriptComponent|script").find("line 1") != String::npos);
             EXPECT_TRUE(MessageOf(answer, "Warning Component A|ScriptComponent|values").find("'gone'") != String::npos);
+        }
+
+        TEST_F(ScriptFieldComponentValidateTest, AFindingOfOneOfSeveralScriptsSaysWhichItIsOf) {
+            WriteFile(_scripts / "walk.luau", FieldScript(R"lua(speed = 1,)lua"));
+            WriteFile(_scripts / "door.luau", FieldScript(R"lua(door = { type = "node" },)lua"));
+            ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="A"><components><component type="ScriptComponent" script="sfvalidate/walk.luau"/>
+  <component type="ScriptComponent" script="sfvalidate/door.luau">
+  <values><item name="door" type="node" value="nobody"/><item name="gone" type="number" value="1"/></values>
+</component></components></node>)"));
+
+            const ContentValidateAnswer answer = Validate();
+
+            const String unused = MessageOf(answer, "Warning Component A|ScriptComponent|values");
+            EXPECT_TRUE(StringView(unused).starts_with("ScriptComponent at index 1, 'sfvalidate/door.luau': ")) << unused.c_str();
+            const auto link = eastl::find_if(answer.findings.begin(), answer.findings.end(), [](const ContentFinding& finding) { return finding.kind == ContentFindingKind::Reference; });
+            ASSERT_NE(link, answer.findings.end());
+            EXPECT_TRUE(StringView(link->message).starts_with("ScriptComponent at index 1, 'sfvalidate/door.luau': ")) << link->message.c_str();
         }
 
     }  // namespace

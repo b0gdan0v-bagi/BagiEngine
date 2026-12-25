@@ -61,7 +61,7 @@ Plain C++ over `ParticleEffect`: `Update(effect, area, dt)`, `Burst(effect, cent
 
 ### In 3D
 
-`Update(effect, emitter, dt)` and `Burst(effect, emitter, count, tint)` take the emitter's world matrix; `BuildBillboards` (`PrepareBillboards` and `BuildBillboardRange`, split like the quads) writes one `Billboard` per particle (`Renderer/Render3D/Billboard.h`). Schedule, pool, seed, curves and flipbook are those of 2D, and no stream of 2D moved for it.
+`Update(effect, emitter, dt)` and `Burst(effect, emitter, count, tint)` take the emitter's world matrix; `BuildBillboards` (`PrepareBillboards` and `BuildBillboardRange`, split like the quads) writes one `Billboard` per particle (`Renderer/Render3D/Billboard.h`). Schedule, pool, seed, curves and flipbook are those of 2D, and no stream of 2D moved for it. `Shift()` moves the births of the live ones when the scene's origin moves (`Scene/Origin/CLAUDE.md`).
 
 - **Aim:** the cone's axis is the emitter's +Y, `spread` its full angle (360 is the whole sphere), uniform over the cap; `direction` is not read. Turning the node aims it, and its scale changes no speed.
 - **Shape:** `Point` is the node's place; `Circle` a disc of `shapeRadius` world units across the axis, scale or not; `Rect` the unit square of the node's local XZ, sized by its scale.

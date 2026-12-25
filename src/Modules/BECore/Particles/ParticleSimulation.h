@@ -88,6 +88,9 @@ namespace BECore {
         /// Stop, remove every live particle and reset the dropped count. Emitter time goes on
         void Clear();
 
+        /// Every live particle loses @p offset: the zero of the space they were born in moved by it
+        void Shift(const Vec3& offset);
+
         /// True from `Play` until a one-shot effect has fired, or for as long as a looping one plays
         [[nodiscard]] bool IsEmitting() const {
             return _emitting;

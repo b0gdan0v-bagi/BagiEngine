@@ -137,13 +137,7 @@ namespace BECore::Tests {
                     const UIBoxStyle& style = element->box;
                     Vector<GeometryVertex> vertices;
                     Vector<int> indices;
-                    UIBoxMesh::AppendShadow(vertices, indices, element->rect, style.cornerRadius, style.shadow, scale, GeometryDetail::Reduced);
-                    UIBoxMesh::AppendShadow(vertices, indices, element->rect, style.cornerRadius, style.glow, scale, GeometryDetail::Reduced);
-                    UIBoxMesh::AppendFill(vertices, indices, element->rect, style.cornerRadius, element->color, style.MakeGradient(style.gradientColor), scale);
-                    if (style.borderWidth > 0.0f) {
-                        UIBoxMesh::AppendBorder(vertices, indices, element->rect, style.cornerRadius, style.borderWidth, style.borderColor, scale);
-                    }
-                    UIBoxMesh::AppendHighlight(vertices, indices, element->rect, style.cornerRadius, style.highlight, scale);
+                    UIBoxMesh::AppendBox(vertices, indices, element->rect, style.MakePaint(element->color, style.gradientColor), scale, GeometryDetail::Reduced);
                     renderer->DrawGeometry(nullptr, vertices, indices, 0.0f, 0.0f);
                 }
                 renderer->SetViewTransform({});

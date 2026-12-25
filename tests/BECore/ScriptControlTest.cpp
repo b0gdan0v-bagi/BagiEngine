@@ -434,11 +434,34 @@ namespace BECore::Tests {
         EXPECT_EQ(RawOf(restored.Result(), "warnings"), "");
     }
 
+    TEST_F(ScriptControlTest, AReloadSeesEveryScriptOfANode) {
+        WriteScript("walk.luau", "");
+        WriteScript("broken.luau", "function S:start() end end");
+        WriteScript("jump.luau", "");
+        const auto more = [this](const char* script) { return Format(R"(<component type="ScriptComponent" script="{}"/>)", VirtualPath(script)); };
+        Load(ScriptNode("Actor", "walk.luau", Format("{}{}", more("broken.luau"), more("jump.luau"))));
+        EngineEnvironment::UseSceneManager(_manager);
+        for (const IntrusivePtr<IComponent>& component : Node("Actor").GetComponents()) {
+            if (ScriptComponent* const script = AsScript(*component); script != nullptr && script->_script == "assets/jump.luau") {
+                script->_values.SetEntries({{.name = "height", .type = "number", .value = "2"}});
+            }
+        }
+
+        const ControlReply reply = Call("script_reload");
+
+        ASSERT_TRUE(reply.IsOk()) << String(reply.Text()).c_str();
+        const Vector<JsonView> rows = ReloadRows(reply);
+        ASSERT_EQ(rows.size(), 3u) << String(reply.Text()).c_str();
+        EXPECT_FALSE(StringOf(rows[0], "error").empty());
+        EXPECT_EQ(StringOf(rows[1], "path"), "assets/jump.luau");
+        EXPECT_TRUE(Has(RawOf(rows[1], "warnings"), "node 'Actor': value '2' (number) of field 'height'")) << RawOf(rows[1], "warnings").c_str();
+    }
+
     TEST_F(ScriptControlTest, TheLogHoldsThePrintsAndTheErrorsOfScriptsAfterAMark) {
         LOG_INFO("before the mark");
         const Optional<int64_t> mark = IntOf(Call("script_log").Result(), "next");
         ASSERT_TRUE(mark);
-        WriteScript("say.luau", "function S:start() print('said') end function S:update() error('boom') end");
+        WriteScript("say.luau", "function S:start() print('said') warn('careful') end function S:update() error('boom') end");
         Load(ScriptNode("Actor", "say.luau"));
         Frame();
         LOG_INFO("a line of another module");
@@ -447,10 +470,11 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
         const Vector<String> lines = LinesOf(reply);
-        ASSERT_EQ(lines.size(), 2u) << String(reply.Text()).c_str();
+        ASSERT_EQ(lines.size(), 3u) << String(reply.Text()).c_str();
         EXPECT_EQ(lines[0], "info said");
-        EXPECT_TRUE(StringView(lines[1]).starts_with("error ") && Has(lines[1], "assets/say.luau:2: boom")) << lines[1].c_str();
-        EXPECT_EQ(IntOf(reply.Result(), "next"), Optional<int64_t>(*mark + 2));
+        EXPECT_EQ(lines[1], "warning careful");
+        EXPECT_TRUE(StringView(lines[2]).starts_with("error ") && Has(lines[2], "assets/say.luau:2: boom")) << lines[2].c_str();
+        EXPECT_EQ(IntOf(reply.Result(), "next"), Optional<int64_t>(*mark + 3));
         EXPECT_EQ(IntOf(reply.Result(), "dropped"), Optional<int64_t>(0));
     }
 

@@ -82,7 +82,7 @@ namespace BECore {
         BE_REFLECT_FIELD String byHandText;
         BE_REFLECT_FIELD String bridgeError;
         BE_REFLECT_FIELD bool hasBridgeError = false;
-        /// Why the generator is not ready, as the service said
+        /// Why the form's provider is not ready, as the service said
         BE_REFLECT_FIELD String reason;
         BE_REFLECT_FIELD bool hasReason = false;
         /// The form's provider is installed and run on the service's machine: setup, Start and Stop are of use

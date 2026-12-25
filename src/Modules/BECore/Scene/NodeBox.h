@@ -113,6 +113,9 @@ namespace BECore {
         Affine2D _boxToScene;
     };
 
+    /// The transform the position of @p node is measured from: that of the nearest node above that has one, or null
+    [[nodiscard]] const TransformComponent* FindTransformAbove(const SceneNode& node);
+
     /// The box of @p node, `nullopt` for a node without a TransformComponent (a RectComponent alone places nothing)
     [[nodiscard]] Optional<NodeBox> FindNodeBox(const SceneNode& node);
 

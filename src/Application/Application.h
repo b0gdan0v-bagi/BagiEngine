@@ -1,8 +1,8 @@
 #pragma once
 
+#include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Application/EditorRelaunch.h>
 #include <BECore/Control/ControlIdleExit.h>
-#include <BECore/Math/Color.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
@@ -132,10 +132,10 @@ namespace BECore {
         bool _finished = false;     // the shutdown has run (Finish(), or a failed Initialize()): it must run once
         int _exitCode = 0;
         bool _controlServerAllowed = true;
-        bool _headless = false;               // a headless window gets no keys: the switch chord is ignored
-        bool _skipSteppedPictures = false;    // headless without `--draw-steps`: nobody sees a stepped frame unless a capture asks for it
-        ControlIdleExit _idleExit;            // `--idle-exit`, with the default of an unseen run
-        Color _clearColor{20, 20, 100, 255};  // ApplicationConfig::_clearColor: what IRenderer::BeginFrame() opens each frame with
+        bool _headless = false;                  // a headless window gets no keys: the switch chord is ignored
+        bool _skipSteppedPictures = false;       // headless without `--draw-steps`: nobody sees a stepped frame unless a capture asks for it
+        ControlIdleExit _idleExit;               // `--idle-exit`, with the default of an unseen run
+        Color _clearColor = kDefaultClearColor;  // what IRenderer::BeginFrame() opens each frame with
         // The key of the title last applied: the selected app's name and the editor mode
         PoolString _titleApp;
         bool _titleEditor = false;

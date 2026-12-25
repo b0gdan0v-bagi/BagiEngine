@@ -41,6 +41,8 @@ ROWS = [
     ("scene_add_component", {"node": "Cell", "component": "SpriteRendererComponent"}, "scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent"}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}),
+    ("scene_move_component", {"node": "Cell", "component": "ScriptComponent", "to": 0}, "scene_move_component", {"node": "Cell", "component": "ScriptComponent", "to": 0}),
+    ("scene_move_component", {"node": "Cell", "component": "ScriptComponent", "index": 1, "to": 0}, "scene_move_component", {"node": "Cell", "component": "ScriptComponent", "index": 1, "to": 0}),
     ("scene_list_insert", {"node": "Hud", "component": "CanvasComponent", "path": "elements"}, "scene_list_insert", {"node": "Hud", "component": "CanvasComponent", "path": "elements"}),
     (
         "scene_list_insert",
@@ -170,6 +172,9 @@ ROWS = [
     ("script_state", {"node": 7, "member": "turns[1]", "value": 0}, "script_state", {"node": 7, "member": "turns[1]", "value": 0}),
     ("script_state", {"node": "Board", "member": "a", "value": False}, "script_state", {"node": "Board", "member": "a", "value": False}),
     ("script_state", {"node": "Board", "member": "a", "remove": True}, "script_state", {"node": "Board", "member": "a", "remove": True}),
+    # one of several scripts of a node, by its place or its file; place 0 is sent
+    ("script_state", {"node": "Board", "index": 0}, "script_state", {"node": "Board", "index": 0}),
+    ("script_state", {"node": "Board", "script": "assets/scripts/door.luau"}, "script_state", {"node": "Board", "script": "assets/scripts/door.luau"}),
 ]
 
 # (tool, arguments, the code the game refuses with); the refusal reaches the model as the text of the error

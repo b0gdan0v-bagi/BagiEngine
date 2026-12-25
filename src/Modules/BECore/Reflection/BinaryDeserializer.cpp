@@ -505,16 +505,13 @@ namespace BECore {
         size_t offset = _pool.entriesOffset;
         for (uint32_t i = 0; i < _pool.count; ++i) {
             _poolOffsets.push_back(static_cast<uint32_t>(offset));
-            const size_t size = BinaryFormat::Load<uint32_t>(_data + offset + offsetof(Details::PoolStringEntry, size));
-            offset += Details::PoolEntryBytes(size);
+            offset = BinaryFormat::PoolEntryAt(_data, offset).next;
         }
     }
 
     StringView BinaryDeserializer::PoolEntryText(size_t index) {
         EnsurePoolOffsets();
-        const size_t offset = _poolOffsets[index];
-        const size_t size = BinaryFormat::Load<uint32_t>(_data + offset + offsetof(Details::PoolStringEntry, size));
-        return StringView(reinterpret_cast<const char*>(_data + offset + offsetof(Details::PoolStringEntry, data)), size);
+        return BinaryFormat::PoolEntryAt(_data, _poolOffsets[index]).text;
     }
 
     void BinaryDeserializer::InternTableStrings() {

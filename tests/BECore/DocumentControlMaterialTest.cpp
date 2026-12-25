@@ -227,6 +227,27 @@ namespace BECore::Tests {
         EXPECT_NE(String(insert.ErrorMessage()).find("no list"), String::npos) << insert.ErrorMessage().c_str();
     }
 
+    TEST_F(DocumentControlMaterialTest, AClientSetsPutsAndReadsTheWrapsOfATexture) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        constexpr StringView kWrapU = R"({"document":"material:assets/materials/water.material.xml","path":"textures.baseColor.wrapU"})";
+
+        const ControlReply put =
+            Call("doc_put", R"({"document":"material:assets/materials/water.material.xml","path":"textures.baseColor","value":{"texturePath":"assets/road.png","wrapV":"Repeat"}})");
+        ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+        EXPECT_EQ(Value("doc_get", kWrapU), R"("Clamp")");
+
+        const ControlReply set = Call("doc_set", R"({"document":"material:assets/materials/water.material.xml","path":"textures.baseColor.wrapU","value":"Mirror"})");
+
+        ASSERT_TRUE(set.IsOk()) << set.ErrorMessage().c_str();
+        EXPECT_EQ(Value("doc_get", kWrapU), R"("Mirror")");
+        const ControlReply whole = Call("doc_snapshot", kDocument);
+        EXPECT_EQ(StringOf(MemberOf(MemberOf(MemberOf(whole.Result(), "value"), "textures"), "baseColor"), "wrapV"), "Repeat");
+        const ControlReply refused = Call("doc_set", R"({"document":"material:assets/materials/water.material.xml","path":"textures.baseColor.wrapU","value":"Tile"})");
+        EXPECT_EQ(refused.ErrorCode(), "out_of_range");
+        EXPECT_NE(refused.ErrorMessage().find("Clamp, Repeat, Mirror"), String::npos) << refused.ErrorMessage().c_str();
+    }
+
     TEST_F(DocumentControlMaterialTest, UndoRedoAndHistoryFollowTheWritesOfAClient) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());

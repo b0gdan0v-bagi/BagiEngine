@@ -12,6 +12,8 @@
 #include <BECore/UI/UITextEdit.h>
 #include <BECore/UI/UITextPainter.h>
 #include <BECore/UI/UIValueText.h>
+#include <BECore/UI/UIVariantCondition.h>
+#include <BECore/UI/UIWebStates.h>
 #include <BECore/UI/UIWebText.h>
 #include <BECore/Utils/AsciiText.h>
 #include <EASTL/hash_set.h>
@@ -54,12 +56,13 @@ namespace BECore {
         constexpr ComponentKey kCounterKeys[] = {{"counterBind", "bind"}, {"counterDuration", "duration"}};
         constexpr ComponentKey kWindowButtonKeys[] = {{"windowOpen", "open"}, {"windowClose", "close"}};  // `data-open` and `data-close`; either one makes the component
         constexpr const char* kWindowButtonAttributes[] = {"data-open", "data-close"};
+        constexpr ComponentKey kStatesKeys[] = {{"statesBind", "bind"}};  // of `data-state`, the states a variable turns on
         // What a header cell and the row template of a table become. The column component is made by its marker, with no field of its own too; the clicker of a row by its action
         constexpr StringView kColumnKey = "column";
         constexpr ComponentKey kColumnFields[] = {{"columnSortKey", "sortKey"}, {"columnResizable", "resizable"}};
         constexpr ComponentKey kRowClickerKeys[] = {{"rowAction", "action"}, {"rowValue", "value"}, {"rowDisabled", "disabled"}};
         constexpr StringView kColumnSizeKeys[] = {"width", "flex", "minWidth", "maxWidth"};  // of the header cell, and of no cell of a row
-        constexpr StringView kIconKeys[] = {"icon", "iconTint"};
+        constexpr StringView kIconKeys[] = {"icon", "iconTint", "tint"};                     // `tint` is the one the icon child ends with, which only a variant writes by that name
         constexpr StringView kStackKeys[] = {"layout", "direction", "spacing", "padding", "crossAlign", "wrapChildren"};
         // What a button or a toggle does with its text and a `UITextComponent` does not
         struct ButtonTextDefault {
@@ -128,7 +131,7 @@ namespace BECore {
                 return true;
             }
             return IsKeyOf(kTransitionKeys, key) || std::any_of(std::begin(kBadgeKeys), std::end(kBadgeKeys), matches) || std::any_of(std::begin(kCounterKeys), std::end(kCounterKeys), matches) ||
-                   std::any_of(std::begin(kWindowButtonKeys), std::end(kWindowButtonKeys), matches);
+                   std::any_of(std::begin(kWindowButtonKeys), std::end(kWindowButtonKeys), matches) || std::any_of(std::begin(kStatesKeys), std::end(kStatesKeys), matches);
         }
 
         // The kinds of element the compile writes
@@ -1351,8 +1354,34 @@ namespace BECore {
             StringView name;
             StringView defaultValue;
         };
-        constexpr OverridableKey kOverridableKeys[] = {{"visible", "true"}, {"anchor", "TopLeft"},     {"x", "0"},       {"y", "0"}, {"width", "0"},
-                                                       {"height", "0"},     {"direction", "Vertical"}, {"fontSize", "0"}};
+        constexpr StringView kNoColor = "0,0,0,0";
+        constexpr StringView kWhiteText = "255,255,255,255";  // the default `textColor` and `tint`
+        constexpr StringView kNoShadow = "0,0,0,0,#00000000";
+        constexpr OverridableKey kOverridableKeys[] = {{"visible", "true"},
+                                                       {"anchor", "TopLeft"},
+                                                       {"x", "0"},
+                                                       {"y", "0"},
+                                                       {"width", "0"},
+                                                       {"height", "0"},
+                                                       {"direction", "Vertical"},
+                                                       {"fontSize", "0"},
+                                                       {"color", kNoColor},
+                                                       {"hoverColor", kNoColor},
+                                                       {"pressedColor", kNoColor},
+                                                       {"disabledColor", kNoColor},
+                                                       {"selectedColor", kNoColor},
+                                                       {"gradientColor", kNoColor},
+                                                       {"borderColor", kNoColor},
+                                                       {"borderWidth", "0"},
+                                                       {"highlight", kNoColor},
+                                                       {"shadow", kNoShadow},
+                                                       {"glow", kNoShadow},
+                                                       {"opacity", "1"},
+                                                       {"textColor", kWhiteText},
+                                                       {"tint", kWhiteText}};
+        constexpr StringView kPseudoColorKeys[] = {"hoverColor", "pressedColor", "disabledColor", "selectedColor"};  // what the `:hover`... rules become
+        constexpr StringView kBackgroundPrefix = "background";                                                       // the properties that give a fill
+        constexpr StringView kVariantCan = "a variant can change only visibility, anchor, offset, size, direction, font size, colors, the border, shadows and opacity";
 
         const OverridableKey* FindOverridable(StringView key) {
             for (const OverridableKey& candidate : kOverridableKeys) {
@@ -1406,6 +1435,7 @@ namespace BECore {
             String Run() {
                 CollectStyles();
                 CheckDeclarations();
+                _states = UIWebStates::Read(_document, _sheet, _report);
 
                 const auto base = Cascade(-1, CascadeState::None);
                 BuildTree(UIHtmlDocument::kRootIndex, -1, base);
@@ -1413,9 +1443,9 @@ namespace BECore {
                 for (size_t i = 0; i < _nodes.size(); ++i) {
                     _baseAttrs.push_back(BuildAttrs(static_cast<int>(i), base, &_report));
                 }
+                ApplyStates(-1, nullptr, _baseAttrs);
 
-                Vector<VariantOutput> variants = BuildVariants();
-                ApplyStates();
+                const Vector<VariantOutput> variants = BuildVariants(base);
                 for (size_t i = 0; i < _nodes.size(); ++i) {
                     if (_nodes[i].kind != WebKind::Scroll && _nodes[i].kind != WebKind::List) {
                         _baseAttrs[i].Remove("scrollAxis");
@@ -1431,8 +1461,17 @@ namespace BECore {
             };
 
             struct VariantOutput {
-                UIVariantCondition when;
+                int media = -1;                         ///< index into the media blocks of the sheet, -1 none
+                const UIWebStateSet* states = nullptr;  ///< null: none
                 Vector<Override> overrides;
+            };
+
+            /// What one variant is compared under
+            struct VariantInput {
+                int media = -1;
+                const UIWebStateSet* states = nullptr;
+                const Vector<DeclarationList>& baseStyles;
+                const Vector<DeclarationList>& styles;
             };
 
             // ---- reading the style sheets ----
@@ -1545,7 +1584,12 @@ namespace BECore {
                         return false;
                     }
                 }
-                return std::all_of(compound.classes.begin(), compound.classes.end(), [&](const String& className) { return element.HasClass(className); });
+                return std::all_of(compound.classes.begin(), compound.classes.end(), [&](const String& className) { return element.HasClass(className) || IsOnClass(node, className); });
+            }
+
+            /// Whether @p className is a state the cascade running now has on, which counts as a class of the elements that declare it
+            [[nodiscard]] bool IsOnClass(int node, const String& className) const {
+                return _onStates != nullptr && eastl::find(_onStates->begin(), _onStates->end(), className) != _onStates->end() && _states.IsDeclared(node, className);
             }
 
             /// Which (part of the selector, level above the element) pairs were tried and did not match. A selector is `a b c` and an ancestor chain is a path, so the same pair is
@@ -1624,8 +1668,10 @@ namespace BECore {
                 }
             };
 
-            /// The declarations in effect for every HTML node when the rules of @p media apply (-1: only those outside `@media`) and every button is in @p state
-            [[nodiscard]] Vector<DeclarationList> Cascade(int media, CascadeState state) {
+            /// The declarations in effect for every HTML node when the rules of @p media apply (-1: only those outside `@media`), every button is in @p state and the states of @p on
+            /// are on for the elements that declare them
+            [[nodiscard]] Vector<DeclarationList> Cascade(int media, CascadeState state, const UIWebStateSet* on = nullptr) {
+                _onStates = on != nullptr ? &on->names : nullptr;
                 Vector<DeclarationList> styles(_document.nodes.size());
                 for (size_t i = 1; i < _document.nodes.size(); ++i) {
                     const UIHtmlNode& node = _document.nodes[i];
@@ -2100,7 +2146,7 @@ namespace BECore {
 
             /// A badge or a counter written on what becomes no element would be lost in silence
             void ReportUnreadComponent(const UIHtmlNode& html) {
-                for (const char* attribute : {"data-badge", "data-counter", kWindowButtonAttributes[0], kWindowButtonAttributes[1]}) {
+                for (const char* attribute : {"data-badge", "data-counter", "data-state", kWindowButtonAttributes[0], kWindowButtonAttributes[1]}) {
                     if (html.HasAttribute(attribute)) {
                         _report.AddOnce(kHtmlSource, html.line,
                                         Format("{} on a <{}> that makes no element of its own (<html>, <body>, or inside a text or a control) is left out", attribute, html.tag.c_str()));
@@ -2574,7 +2620,32 @@ namespace BECore {
                 if (node.kind == WebKind::Toggle) {
                     AddDerivedSwitchColors(attrs, r, report);
                 }
+                AddStatesBinding(attrs, node.html);
+                if (node.kind == WebKind::Button && attrs.Find("icon") != nullptr) {
+                    // The tint of the icon is `-be-icon-color`, else the colour of the text
+                    if (const String* tint = attrs.Find("iconTint") != nullptr ? attrs.Find("iconTint") : attrs.Find("textColor")) {
+                        attrs.Set("tint", String(*tint));
+                    }
+                }
                 return attrs;
+            }
+
+            void AddStatesBinding(Attrs& attrs, int html) const {
+                String bind;
+                for (const UIWebDeclaredState& state : _states.declared[html]) {
+                    if (state.variable.empty()) {
+                        continue;
+                    }
+                    if (!bind.empty()) {
+                        bind += ';';
+                    }
+                    bind += state.name;
+                    bind += ':';
+                    bind += state.variable;
+                }
+                if (!bind.empty()) {
+                    attrs.Set("statesBind", std::move(bind));
+                }
             }
 
             /// `opacity` and `transition`: the opacity and the state duration of the element, and the fields of the `UITransitionComponent` the writers make of the transition keys
@@ -3304,66 +3375,238 @@ namespace BECore {
 
             // ---- variants and states ----
 
-            [[nodiscard]] Vector<VariantOutput> BuildVariants() {
-                Vector<VariantOutput> variants;
+            /// The variants in the order they apply: the media blocks, then the sets of states, then each set within each media block. Each holds only what differs from what the ones
+            /// before it give under its condition
+            [[nodiscard]] Vector<VariantOutput> BuildVariants(const Vector<DeclarationList>& base) {
+                Vector<int> medias;
                 for (size_t m = 0; m < _sheet.medias.size(); ++m) {
-                    const UICssMedia& media = _sheet.medias[m];
-                    const bool used = std::any_of(_sheet.rules.begin(), _sheet.rules.end(), [&](const UICssRule& rule) { return rule.media == static_cast<int>(m); });
-                    if (!used) {
-                        continue;
+                    const bool used = std::any_of(_sheet.rules.begin(), _sheet.rules.end(), [m](const UICssRule& rule) { return rule.media == static_cast<int>(m); });
+                    if (used && !_sheet.medias[m].alternatives.empty()) {
+                        medias.push_back(static_cast<int>(m));
                     }
-                    const auto styles = Cascade(static_cast<int>(m), CascadeState::None);
-                    Vector<Override> overrides;
-                    for (size_t i = 0; i < _nodes.size(); ++i) {
-                        Override entry = DiffForVariant(static_cast<int>(i), BuildAttrs(static_cast<int>(i), styles, nullptr), media);
-                        if (!entry.values.empty()) {
-                            overrides.push_back(std::move(entry));
-                        }
+                }
+                _stateDurations.resize(_nodes.size());
+                Vector<VariantOutput> variants;
+                for (const int media : medias) {
+                    AddVariant(variants, base, media, nullptr);
+                }
+                for (const UIWebStateSet& states : _states.sets) {
+                    AddVariant(variants, base, -1, &states);
+                }
+                for (const UIWebStateSet& states : _states.sets) {
+                    for (const int media : medias) {
+                        AddVariant(variants, base, media, &states);
                     }
-                    if (overrides.empty()) {
-                        continue;
-                    }
-                    for (const UIVariantCondition& alternative : media.alternatives) {
-                        variants.push_back({alternative, overrides});
-                        ++_report.variants;
+                }
+                for (size_t i = 0; i < _nodes.size(); ++i) {
+                    if (!_stateDurations[i].empty()) {
+                        _baseAttrs[i].Set("stateDuration", std::move(_stateDurations[i]));
                     }
                 }
                 return variants;
             }
 
-            [[nodiscard]] Override DiffForVariant(int index, const Attrs& changed, const UICssMedia& media) {
-                const Attrs& base = _baseAttrs[index];
+            /// Whether what holds under @p earlier holds wherever @p states are on
+            [[nodiscard]] static bool IsPartOf(const UIWebStateSet* earlier, const UIWebStateSet* states) {
+                return earlier == nullptr || (states != nullptr && eastl::includes(states->names.begin(), states->names.end(), earlier->names.begin(), earlier->names.end()));
+            }
+
+            void AddVariant(Vector<VariantOutput>& variants, const Vector<DeclarationList>& base, int media, const UIWebStateSet* states) {
+                if (CascadeSpent()) {
+                    return;
+                }
+                const auto styles = Cascade(media, CascadeState::None, states);
+                Vector<Attrs> actual;
+                actual.reserve(_nodes.size());
+                for (size_t i = 0; i < _nodes.size(); ++i) {
+                    actual.push_back(BuildAttrs(static_cast<int>(i), styles, nullptr));
+                }
+                const bool repaints = ChangesFill(media, states);
+                if (repaints) {
+                    ApplyStates(media, states, actual);
+                }
+                // A cascade cut short would read as styles that were taken away
+                if (CascadeSpent()) {
+                    return;
+                }
+
+                Vector<Attrs> before = _baseAttrs;
+                for (const VariantOutput& earlier : variants) {
+                    if ((earlier.media != -1 && earlier.media != media) || !IsPartOf(earlier.states, states)) {
+                        continue;
+                    }
+                    for (const Override& entry : earlier.overrides) {
+                        for (const auto& [key, value] : entry.values) {
+                            before[entry.node].Set(key, String(value));
+                        }
+                    }
+                }
+
+                if (!repaints) {
+                    // The fills of the pseudo-classes are as they were: no cascade is spent on finding that out
+                    for (size_t i = 0; i < _nodes.size(); ++i) {
+                        for (const StringView key : kPseudoColorKeys) {
+                            if (const String* color = before[i].Find(key)) {
+                                actual[i].Set(key, String(*color));
+                            }
+                        }
+                    }
+                }
+
+                VariantOutput variant{media, states, {}};
+                const VariantInput input{media, states, base, styles};
+                for (size_t i = 0; i < _nodes.size(); ++i) {
+                    Override entry = DiffForVariant(static_cast<int>(i), before[i], std::move(actual[i]), input);
+                    if (!entry.values.empty()) {
+                        variant.overrides.push_back(std::move(entry));
+                    }
+                }
+                if (variant.overrides.empty()) {
+                    return;
+                }
+                _report.variants += media == -1 ? 1 : _sheet.medias[media].alternatives.size();
+                variants.push_back(std::move(variant));
+            }
+
+            /// Whether a rule that the media block or the states bring in can change a fill, so the fills of the pseudo-classes have to be found again
+            [[nodiscard]] bool ChangesFill(int media, const UIWebStateSet* states) const {
+                return std::any_of(_sheet.rules.begin(), _sheet.rules.end(), [&](const UICssRule& rule) {
+                    const bool ofMedia = media != -1 && rule.media == media;
+                    if (!ofMedia && (states == nullptr || rule.media != -1 || !Names(rule, *states))) {
+                        return false;
+                    }
+                    return std::any_of(rule.selectors.begin(), rule.selectors.end(), [](const UICssSelector& selector) { return selector.compounds.back().pseudo != UICssPseudo::None; }) ||
+                           std::any_of(rule.declarations.begin(), rule.declarations.end(),
+                                       [](const UICssDeclaration& declaration) { return StringView(declaration.property).substr(0, kBackgroundPrefix.size()) == kBackgroundPrefix; });
+                });
+            }
+
+            /// Whether a selector of @p rule asks for one of @p states
+            [[nodiscard]] static bool Names(const UICssRule& rule, const UIWebStateSet& states) {
+                return std::any_of(rule.selectors.begin(), rule.selectors.end(), [&states](const UICssSelector& selector) {
+                    return std::any_of(selector.compounds.begin(), selector.compounds.end(), [&states](const UICssCompound& compound) {
+                        return std::any_of(compound.classes.begin(), compound.classes.end(),
+                                           [&states](const String& className) { return eastl::find(states.names.begin(), states.names.end(), className) != states.names.end(); });
+                    });
+                });
+            }
+
+            /// Spells out in @p after what an absent attribute cannot say in a variant: a gradient made flat and a state color taken away are the fill itself
+            static void CompleteForVariant(const Attrs& before, Attrs& after) {
+                const String* color = after.Find("color");
+                const String fill = color != nullptr ? *color : String(kNoColor);
+                if (const String* direction = before.Find("gradientDirection"); direction != nullptr && after.Find("gradientDirection") == nullptr) {
+                    after.Set("gradientDirection", String(*direction));
+                    after.Set("gradientColor", String(fill));
+                } else if (direction == nullptr && after.Find("gradientDirection") != nullptr) {
+                    after.Remove("gradientColor");  // the direction is reported, and without one there is no gradient
+                }
+                for (const StringView key : kPseudoColorKeys) {
+                    if (before.Find(key) != nullptr && after.Find(key) == nullptr) {
+                        after.Set(key, String(fill));
+                    }
+                }
+            }
+
+            [[nodiscard]] Override DiffForVariant(int index, const Attrs& before, Attrs after, const VariantInput& input) {
+                CompleteForVariant(before, after);
                 Override entry;
                 entry.node = index;
                 auto consider = [&](StringView key) {
-                    const OverridableKey* overridable = FindOverridable(key);
-                    const String* before = base.Find(key);
-                    const String* after = changed.Find(key);
-                    const StringView beforeText = before ? StringView(*before) : (overridable ? overridable->defaultValue : StringView());
-                    const StringView afterText = after ? StringView(*after) : (overridable ? overridable->defaultValue : StringView());
-                    if (beforeText == afterText) {
+                    if (key == "iconTint") {
+                        return;  // `tint` says it
+                    }
+                    // The text of a chart is its component's, which no variant reaches
+                    const OverridableKey* overridable = key == "textColor" && _nodes[index].kind == WebKind::Chart ? nullptr : FindOverridable(key);
+                    const String* was = before.Find(key);
+                    const String* is = after.Find(key);
+                    const StringView wasText = was ? StringView(*was) : (overridable ? overridable->defaultValue : StringView());
+                    const StringView isText = is ? StringView(*is) : (overridable ? overridable->defaultValue : StringView());
+                    if (wasText == isText) {
                         return;
                     }
-                    if (overridable == nullptr) {
-                        _report.AddOnce(_sheet.sources[media.sourceId], media.line,
-                                        Format("@media changes '{}': a variant can change only visibility, anchor, offset, size, direction and font size", String(key).c_str()));
-                        return;
+                    if (overridable != nullptr) {
+                        entry.values.emplace_back(String(key), String(isText));
+                    } else if (!IsAccountedFor(index, key, after, input) && IsFirstChange(index, key, isText, input)) {
+                        ReportFixed(key, input);
                     }
-                    entry.values.emplace_back(String(key), String(afterText));
                 };
-                for (const auto& [key, value] : base.Entries()) {
+                for (const auto& [key, value] : before.Entries()) {
                     consider(key);
                 }
-                for (const auto& [key, value] : changed.Entries()) {
-                    if (base.Find(key) == nullptr) {
+                for (const auto& [key, value] : after.Entries()) {
+                    if (before.Find(key) == nullptr) {
                         consider(key);
+                    }
+                }
+                const bool fades = std::any_of(entry.values.begin(), entry.values.end(), [](const Pair<String, String>& value) { return value.first == "opacity"; });
+                if (fades && input.states != nullptr && input.media == -1 && _baseAttrs[index].Find("stateDuration") == nullptr && _stateDurations[index].empty()) {
+                    const Resolved style = Resolve(input.styles[_nodes[index].html]);
+                    if (style.transition && style.transition->fade.value_or(0.0f) > 0.0f) {
+                        _stateDurations[index] = Number(*style.transition->fade);
                     }
                 }
                 return entry;
             }
 
-            /// `:hover`, `:active`, `:disabled` and `:checked` of a button become its hoverColor, pressedColor, disabledColor and selectedColor; of an input the first three
-            void ApplyStates() {
+            /// What no variant writes stays as the base has it, so a change that one media block or set of states brought shows again wherever they meet: only the first is reported
+            [[nodiscard]] bool IsFirstChange(int index, StringView key, StringView value, const VariantInput& input) {
+                const String change = Format("{} {} {}", index, String(key).c_str(), String(value).c_str());
+                if (input.states == nullptr) {
+                    _changedByMedia.insert(change);
+                    return true;
+                }
+                const bool seen = input.media != -1 && _changedByMedia.find(change) != _changedByMedia.end();
+                return _changedByStates.insert(change).second && !seen;
+            }
+
+            /// Whether a change of an attribute no variant writes is one the author did not ask for or one that is used otherwise, so there is nothing to report
+            [[nodiscard]] bool IsAccountedFor(int index, StringView key, const Attrs& after, const VariantInput& input) {
+                const Attrs& base = _baseAttrs[index];
+                // A fill makes a plate take clicks by itself; only `pointer-events` asks for that
+                if (key == "blocksInput") {
+                    const int html = _nodes[index].html;
+                    return Resolve(input.baseStyles[html]).pointerEvents == Resolve(input.styles[html]).pointerEvents;
+                }
+                if (input.states == nullptr) {
+                    return false;
+                }
+                // The time a state eases by is the element's one, taken from the state rule when the element has none
+                if (key == "stateDuration" && base.Find(key) == nullptr) {
+                    const String* time = after.Find(key);
+                    if (time == nullptr || input.media != -1) {
+                        return true;
+                    }
+                    if (_stateDurations[index].empty()) {
+                        _stateDurations[index] = *time;
+                    }
+                    return _stateDurations[index] == *time;
+                }
+                // A state rule that fades may say how long: the time is used, and no show or hide comes with it
+                const String* wasOpacity = base.Find("opacity");
+                const String* isOpacity = after.Find("opacity");
+                const bool fades = (wasOpacity != nullptr ? *wasOpacity : String("1")) != (isOpacity != nullptr ? *isOpacity : String("1"));
+                return fades && base.Find("duration") == nullptr && IsKeyOf(kTransitionKeys, key);
+            }
+
+            void ReportFixed(StringView key, const VariantInput& input) {
+                if (input.states == nullptr) {
+                    const UICssMedia& media = _sheet.medias[input.media];
+                    _report.AddOnce(_sheet.sources[media.sourceId], media.line, Format("@media changes '{}': {}", String(key).c_str(), kVariantCan));
+                    return;
+                }
+                String names;
+                for (const String& name : input.states->names) {
+                    names += names.empty() ? "" : ".";
+                    names += name;
+                }
+                const UICssDeclaration& first = input.states->rule->declarations.front();
+                _report.AddOnce(SourceOf(first), first.line, Format("a rule of the state '{}' changes '{}': {}", UIText::Excerpt(names).c_str(), String(key).c_str(), kVariantCan));
+            }
+
+            /// `:hover`, `:active`, `:disabled` and `:checked` of a button become its hoverColor, pressedColor, disabledColor and selectedColor; of an input the first three.
+            /// Writes them into @p attrs, the attributes under the same @p media and @p states
+            void ApplyStates(int media, const UIWebStateSet* states, Vector<Attrs>& attrs) {
                 static const Pair<CascadeState, const char*> kStates[] = {
                     {CascadeState::Hover, "hoverColor"}, {CascadeState::Active, "pressedColor"}, {CascadeState::Disabled, "disabledColor"}, {CascadeState::Checked, "selectedColor"}};
                 for (const auto& [state, colorKey] : kStates) {
@@ -3374,20 +3617,20 @@ namespace BECore {
                     if (!used) {
                         continue;
                     }
-                    const auto styles = Cascade(-1, state);
+                    const auto styles = Cascade(media, state, states);
                     for (size_t i = 0; i < _nodes.size(); ++i) {
                         const Attrs stateAttrs = BuildAttrs(static_cast<int>(i), styles, nullptr);
-                        Attrs& base = _baseAttrs[i];
+                        Attrs& plain = attrs[i];
                         for (const auto& [key, value] : stateAttrs.Entries()) {
-                            const String* before = base.Find(key);
-                            if (before != nullptr && *before == value) {
-                                continue;
+                            const String* before = plain.Find(key);
+                            if (key == "tint" || (before != nullptr && *before == value)) {
+                                continue;  // `tint` follows `iconTint` and `textColor`, which are reported
                             }
                             const WebKind kind = _nodes[i].kind;
                             // The pressable parts of a table show their states as a button does: `:checked` is the sorted column and the chosen row
                             const bool buttonLike = kind == WebKind::Button || IsPressablePart(static_cast<int>(i)) || (kind == WebKind::Input && state != CascadeState::Checked);
                             if (buttonLike && key == "color") {
-                                base.Set(colorKey, value);
+                                plain.Set(colorKey, String(value));
                             } else if (buttonLike && key == "gradientColor") {
                                 _report.AddOnce(kCssSource, 0, "the far end of a state gradient is derived from its start color, as the states of a <button> are: it is left out");
                             } else if (kind == WebKind::Toggle || kind == WebKind::Slider || kind == WebKind::Progress) {
@@ -3483,6 +3726,7 @@ namespace BECore {
                 AddWindowButtonComponent(element, attrs);
                 AddColumnComponent(element, attrs);
                 AddDataComponent(element, attrs, "UIInputClicker", kRowClickerKeys);
+                AddDataComponent(element, attrs, "UIStatesComponent", kStatesKeys);
             }
 
             static void AddColumnComponent(pugi::xml_node element, const Attrs& attrs) {
@@ -3602,8 +3846,7 @@ namespace BECore {
                     return;
                 }
 
-                // The tint of the icon is `-be-icon-color`, else the colour of the text
-                const String* tint = attrs.Find("iconTint") != nullptr ? attrs.Find("iconTint") : attrs.Find("textColor");
+                const String* tint = attrs.Find("tint");
                 pugi::xml_node children = element.append_child("children");
                 pugi::xml_node icon = AppendPartChild(children, node, kIconSuffix);
                 if (iconLeft) {
@@ -3862,6 +4105,47 @@ namespace BECore {
                 }
             }
 
+            static void AppendSet(pugi::xml_node overrides, const String& element, const Vector<Pair<String, String>>& values) {
+                if (values.empty()) {
+                    return;
+                }
+                pugi::xml_node set = overrides.append_child("set");
+                set.append_attribute("element") = element.c_str();
+                for (const auto& [key, value] : values) {
+                    set.append_attribute(key.c_str()) = value.c_str();
+                }
+            }
+
+            /// @p when is the condition of the media block, to which the states of @p variant are added
+            void WriteVariant(pugi::xml_node variants, UIVariantCondition when, const VariantOutput& variant) const {
+                if (variant.states != nullptr) {
+                    for (const String& name : variant.states->names) {
+                        when.states.push_back(PoolString::Intern(StringView(name)));
+                    }
+                }
+                pugi::xml_node node = variants.append_child("variant");
+                const String text = when.ToText();
+                if (!text.empty()) {
+                    node.append_attribute("when") = text.c_str();
+                }
+                pugi::xml_node overrides = node.append_child("overrides");
+                for (const Override& entry : variant.overrides) {
+                    const String& element = _nodes[entry.node].name;
+                    // The text of an icon-left button and of a toggle is the caption's, and the tint of a button is its icon's
+                    const bool captionHolds = IsIconLeft(entry.node) || _nodes[entry.node].kind == WebKind::Toggle;
+                    Vector<Pair<String, String>> own;
+                    Vector<Pair<String, String>> caption;
+                    Vector<Pair<String, String>> icon;
+                    for (const auto& value : entry.values) {
+                        const bool ofCaption = captionHolds && (value.first == "fontSize" || value.first == "textColor");
+                        (ofCaption ? caption : value.first == "tint" ? icon : own).push_back(value);
+                    }
+                    AppendSet(overrides, element, own);
+                    AppendSet(overrides, Format("{}{}", element.c_str(), String(kCaptionSuffix).c_str()), caption);
+                    AppendSet(overrides, Format("{}{}", element.c_str(), String(kIconSuffix).c_str()), icon);
+                }
+            }
+
             [[nodiscard]] String Write(const Vector<VariantOutput>& variants) {
                 // An element a variant names needs a name to be found by
                 for (const VariantOutput& variant : variants) {
@@ -3883,32 +4167,12 @@ namespace BECore {
                 if (!variants.empty()) {
                     pugi::xml_node variantsNode = ui.append_child("variants");
                     for (const VariantOutput& variant : variants) {
-                        pugi::xml_node variantNode = variantsNode.append_child("variant");
-                        const String when = variant.when.ToText();
-                        if (!when.empty()) {
-                            variantNode.append_attribute("when") = when.c_str();
+                        if (variant.media == -1) {
+                            WriteVariant(variantsNode, UIVariantCondition{}, variant);
+                            continue;
                         }
-                        pugi::xml_node overrides = variantNode.append_child("overrides");
-                        for (const Override& entry : variant.overrides) {
-                            pugi::xml_node set = overrides.append_child("set");
-                            set.append_attribute("element") = _nodes[entry.node].name.c_str();
-                            // The font size of an icon-left button and of a toggle is the caption's
-                            const bool captionHolds = IsIconLeft(entry.node) || _nodes[entry.node].kind == WebKind::Toggle;
-                            pugi::xml_node captionSet;
-                            for (const auto& [key, value] : entry.values) {
-                                if (captionHolds && key == "fontSize") {
-                                    if (!captionSet) {
-                                        captionSet = overrides.append_child("set");
-                                        captionSet.append_attribute("element") = Format("{}{}", _nodes[entry.node].name.c_str(), String(kCaptionSuffix).c_str()).c_str();
-                                    }
-                                    captionSet.append_attribute(key.c_str()) = value.c_str();
-                                } else {
-                                    set.append_attribute(key.c_str()) = value.c_str();
-                                }
-                            }
-                            if (captionSet && set.attributes_begin() != set.attributes_end() && ++set.attributes_begin() == set.attributes_end()) {
-                                overrides.remove_child(set);
-                            }
+                        for (const UIVariantCondition& alternative : _sheet.medias[variant.media].alternatives) {
+                            WriteVariant(variantsNode, alternative, variant);
                         }
                     }
                 }
@@ -3927,6 +4191,11 @@ namespace BECore {
             Vector<Attrs> _baseAttrs;
             HashSet<String> _usedNames;
             HashMap<String, int> _nextNameSuffix;  ///< per tag, where UniqueName goes on counting
+            UIWebStates _states;
+            const Vector<String>* _onStates = nullptr;  ///< the states of the cascade running now
+            Vector<String> _stateDurations;             ///< by node, the `stateDuration` the state rules give an element that had none
+            HashSet<String> _changedByMedia;            ///< the changes no variant can write that were reported, `node key value`
+            HashSet<String> _changedByStates;
             size_t _cascadeWork = 0;
         };
 

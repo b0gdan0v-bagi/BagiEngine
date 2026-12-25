@@ -67,6 +67,7 @@ namespace BECore {
             writer.Member("frameMs", stats.frameMs);
             writer.Member("geometryUploadBytes", stats.draws.geometryUploadBytes);
             writer.Member("gpuMs", stats.gpuMs);
+            writer.Member("groupedInstances", stats.draws.groupedInstances);
             writer.Member("lightLimitedInstances", stats.draws.lightLimitedInstances);
             writer.Member("liveBytes", stats.liveBytes);
             writer.Member("localLights", stats.draws.localLights);

@@ -51,11 +51,12 @@ A request may carry a `ControlClient` (`Control/ControlClient.h`, ref-counted): 
 
 ## The touch record (`service.Touches()`)
 
-`ControlTouches` (`Control/ControlTouches.h`) keeps who touched which node, for the editor: the last `kCapacity` reports of `{sequence, nodeId, component, field, client}`, read like the journal (oldest first, `GetNextSequence()`, `GetVersion()`). Main thread only.
+`ControlTouches` (`Control/ControlTouches.h`) keeps who touched which node, for the editor: the last `kCapacity` reports of `{sequence, nodeId, component, index, field, client}`, read like the journal (oldest first, `GetNextSequence()`, `GetVersion()`). Main thread only.
 
 - A node is named by `SceneNode::GetRuntimeId()`, never by a pointer: the record keeps no node alive and the pool reuses a dead node's address. A reader finds the node with `FindNodeByRuntimeId`.
 - `ControlService::ReportTouch(nodeId, component, field)` records for the call whose handler or `done` runs now; inside `RunNested` that is the nested call. It also puts the first node of a call into that call's journal entry, so report before the answer.
 - Nothing is recorded outside a call or for a call with no client: a panel's own button that shares code with a method leaves no trace.
 - A change applied after its call (an app that queues it for a later frame) keeps `GetCurrentClient()` in an `IntrusivePtr` and calls `ReportTouch(client, nodeId, ...)`, which writes no journal entry.
 - An app calls `ReportNodeTouched(node, component, field)` (`Scene/SceneControl.h`) from a method that changes or acts on a node; nothing is reported for it by itself.
+- `index` is which of the node's components of that type, from 0 (the `index` of `scene_set`): a report of one script of several passes it, else 0.
 - `component` and `field` may be client data: cut like the journal's `text`, never interned, never a format string.

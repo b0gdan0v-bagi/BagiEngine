@@ -3,6 +3,7 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
+#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIListView.h>
 #include <BECore/UI/UITable.h>
 #include <BECore/UI/UITreeLayout.h>
@@ -132,6 +133,7 @@ namespace BECore {
 
         void ClearResults(UIElement& element) {
             element.active = {};
+            element.activePaint = {};
             element.rect = {};
             element.inputLocked = false;
             for (const auto& child : element.GetShownChildren()) {
@@ -249,6 +251,8 @@ namespace BECore {
         _scrollViews.clear();
         _pages.clear();
         _windowLayers.clear();
+        _variantStates.clear();
+        _statesOn.clear();
         _context = {};
         _resolved = {};
         _hasContext = false;
@@ -266,6 +270,43 @@ namespace BECore {
         }
         _pagesVarsVersion = version;
         return std::any_of(_pages.begin(), _pages.end(), [](const PagesChoice& choice) { return choice.pages->FindNamedPage() != choice.named; });
+    }
+
+    bool UICanvasLayout::HaveStatesMoved() {
+        if (_variantStates.empty()) {
+            return false;
+        }
+        const uint64_t revision = CoreManager::GetUIEnvironment().GetStateRevision();
+        const uint64_t varsVersion = CoreManager::GetUIVars().GetVersion();
+        if (revision == _stateRevision && varsVersion == _statesVarsVersion) {
+            return false;
+        }
+        _stateRevision = revision;
+        _statesVarsVersion = varsVersion;
+        _statesScratch.clear();
+        UIVariants::CollectStatesOn(*root, _variantStates, _statesScratch);
+        return _statesScratch != _statesOn;
+    }
+
+    void UICanvasLayout::FollowStates() {
+        _variantStates.clear();
+        for (const UIVariant& variant : variants) {
+            if (!variant.when.Matches(_resolved.bounds)) {
+                continue;
+            }
+            for (const PoolString state : variant.when.states) {
+                if (eastl::find(_variantStates.begin(), _variantStates.end(), state) == _variantStates.end()) {
+                    _variantStates.push_back(state);
+                }
+            }
+        }
+        _statesOn.clear();
+        if (_variantStates.empty()) {
+            return;
+        }
+        _stateRevision = CoreManager::GetUIEnvironment().GetStateRevision();
+        _statesVarsVersion = CoreManager::GetUIVars().GetVersion();
+        UIVariants::CollectStatesOn(*root, _variantStates, _statesOn);
     }
 
     bool UICanvasLayout::HaveWindowsMoved() const {
@@ -317,7 +358,8 @@ namespace BECore {
         return revision;
     }
 
-    void UICanvasLayout::FollowVariants(UIElement& element) {
+    void UICanvasLayout::FollowVariants(UIElement& element, const UIStateLineage* parent) {
+        const UIStateLineage lineage{element, parent};
         if (UIPages* pages = element.AsPages()) {
             _pages.push_back({IntrusivePtr<UIPages>(pages), pages->HideOtherPages()});
         }
@@ -326,20 +368,20 @@ namespace BECore {
             _windowLayers.push_back(IntrusivePtr<UIWindowLayer>(layer));
         }
         if (UIListView* list = element.AsListView()) {
-            list->MarkTemplateStale();
+            list->FollowVariants(variants, _resolved.bounds, lineage);
         }
         if (UITable* table = element.AsTable()) {
             table->SyncParts();  // before the walk below, and the later ones, read its shown children
         }
         for (const auto& child : element.GetShownChildren()) {
-            FollowVariants(*child);
+            FollowVariants(*child, &lineage);
         }
     }
 
     bool UICanvasLayout::Update(const UILayoutContext& context) {
         BE_PROFILE_SCOPE("UICanvasLayout::Update");
         BE_MEM_TAG(UI);
-        if (HavePagesMoved() || HaveWindowsMoved() || (_valid && PollViews())) {
+        if (HavePagesMoved() || HaveWindowsMoved() || HaveStatesMoved() || (_valid && PollViews())) {
             _valid = false;
         }
         if (_valid && _hasContext && context == _context && params == _params && regions == _regions) {
@@ -356,11 +398,12 @@ namespace BECore {
         bool variantsChosen = false;
         if (!_valid || !_variantsChosen || _resolved.bounds != _variantBounds) {
             UIVariants::Apply(*root, variants, _resolved.bounds);
+            FollowStates();
             _pages.clear();
             _windowLayers.clear();
             _windowsVersion = CoreManager::GetUIWindows().GetVersion();
             _windowsEditing = CoreManager::GetPlaySession().IsEditing();
-            FollowVariants(*root);
+            FollowVariants(*root, nullptr);
             if (!_pages.empty()) {
                 _pagesVarsVersion = CoreManager::GetUIVars().GetVersion();
             }
@@ -502,6 +545,35 @@ namespace BECore {
 
     Vector<UILayoutIssue> UICanvasLayout::Validate(const UILayoutValidatorOptions& options) const {
         return UILayoutValidator::Validate(*root, _resolved, options, _regions);
+    }
+
+    Vector<UILayoutIssue> UICanvasLayout::ValidateStates(const UILayoutValidatorOptions& options) {
+        Vector<UILayoutIssue> issues = Validate(options);
+        if (!_hasContext || _variantStates.empty()) {
+            return issues;
+        }
+        const Vector<PoolString> states = _variantStates;  // the layouts of the probe list them anew
+        const UILayoutContext context = _context;
+        Vector<Probe::SavedTransition> saved;
+        Probe probe(*this, saved);
+        for (const PoolString state : states) {
+            if (root->IsStateOn(state)) {
+                continue;
+            }
+            // On for the canvas is on for every element, the items of the lists too
+            root->SetState(state, true);
+            probe.Lay(context);
+            for (UILayoutIssue& found : Validate(options)) {
+                const bool known =
+                    std::any_of(issues.begin(), issues.end(), [&found](const UILayoutIssue& issue) { return issue.kind == found.kind && issue.source == found.source && issue.other == found.other; });
+                if (!known) {
+                    found.state = state;
+                    issues.push_back(found);
+                }
+            }
+            root->SetState(state, false);  // before the probe gives the live layout back
+        }
+        return issues;
     }
 
 }  // namespace BECore

@@ -498,7 +498,7 @@ namespace BECore {
         ImGui::SameLine();
         ImGui::TextDisabled("%s", set.preset.c_str());
         if (set.reference) {
-            // The file name is the label, the mode and weight the tooltip: a set is judged by what it was made from
+            // The file name, mode and weight are the label, the path the tooltip: a set is judged by what it was made from
             char summary[kLabelSize];
             FormatArtGenReferenceSummary(*set.reference, ArtGenTakesReferenceWeight(session.FindProvider(session.ProviderOfSet(set))), summary, sizeof(summary));
             ImGui::SameLine();

@@ -6,7 +6,6 @@
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 // clang-format on
-#include <EASTL/algorithm.h>
 #include <Physics/Jolt/ColliderTag3D.h>
 
 namespace BECore {
@@ -42,9 +41,8 @@ namespace BECore {
         if (first == nullptr || second == nullptr) {
             return JPH::ValidateResult::AcceptContact;
         }
-        // Each must be in the other's mask, as in 2D; one shape of a body may be blocked by what another of the same body is not
-        const bool meet = (first->category & second->mask) != 0 && (second->category & first->mask) != 0;
-        return meet ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::RejectContact;
+        // Per shape: one shape of a body may be blocked by what another of the same body is not
+        return Meets(*first, *second) ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::RejectContact;
     }
 
     void PhysicsContactListener3D::OnContactAdded(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold, JPH::ContactSettings& /*settings*/) {
@@ -85,7 +83,7 @@ namespace BECore {
         // The velocities are those of before the contact is solved; body 2 lies on the side the normal points to
         noted.approachSpeed = (body1.GetPointVelocity(noted.point) - body2.GetPointVelocity(noted.point)).Dot(noted.normal);
         // A pair that touches already and does not hit is no news, which keeps a pile at rest from filling the buffer
-        const bool touching = IsTouching(noted.key);
+        const bool touching = FindPhysicsTouch3D(*_touching, noted.key) != _touching->end();
         const bool news = kind != PhysicsRawContactKind::Persisted || !touching || (noted.approachSpeed > 0.0f && noted.approachSpeed >= _hitSpeed);
         // Apart from the news, so that the contact arrays are made of the same records whether places are kept or not
         const bool place = _keepPlaces && touching;
@@ -99,12 +97,6 @@ namespace BECore {
         if (place) {
             _places.push_back(noted);
         }
-    }
-
-    bool PhysicsContactListener3D::IsTouching(const PhysicsPairKey3D& key) const {
-        const Vector<PhysicsTouch3D>& touching = *_touching;
-        const auto found = eastl::lower_bound(touching.begin(), touching.end(), key, [](const PhysicsTouch3D& touch, const PhysicsPairKey3D& wanted) { return touch.key < wanted; });
-        return found != touching.end() && found->key == key;
     }
 
 }  // namespace BECore

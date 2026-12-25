@@ -15,7 +15,10 @@ namespace BECore {
     /// A turn about Z, clockwise on a 2D screen for positive @p degrees: the quaternion that `TransformComponent::SetRotationDegrees` makes
     [[nodiscard]] Quat QuatFromZDegrees(float degrees);
 
-    /// `QuatFromZDegrees` of a number from outside: none when it is not finite or past what a float holds
+    /// Degrees from outside as a float: none when the number is not finite or past what a float holds
+    [[nodiscard]] Optional<float> FiniteDegrees(double degrees);
+
+    /// `QuatFromZDegrees` of `FiniteDegrees`
     [[nodiscard]] Optional<Quat> QuatFromFiniteZDegrees(double degrees);
 
     /// Three angles in degrees as `Quat::FromEuler` applies them (x pitch, y yaw, z roll)

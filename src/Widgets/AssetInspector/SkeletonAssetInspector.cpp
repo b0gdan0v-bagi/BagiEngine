@@ -25,14 +25,6 @@ namespace BECore {
         /// The picture keeps this much height in a window whose rest leaves it less
         constexpr float kPictureHeightEm = 18.0f;
         constexpr float kHalf = 0.5f;
-        /// A name of a file may be of any length; this much of it is in a label
-        constexpr size_t kNameInLabel = 96;
-        constexpr size_t kLabelCapacity = kNameInLabel + 32;
-
-        /// @p name cut to what a label holds
-        int NameLength(StringView name) {
-            return static_cast<int>(eastl::min(name.size(), kNameInLabel));
-        }
 
     }  // namespace
 
@@ -99,8 +91,8 @@ namespace BECore {
             for (uint32_t i = 0; i < data.clips.size(); ++i) {
                 const SkeletonClip& clip = data.clips[i];
                 const StringView name = clip.name.ToStringView();
-                char label[kLabelCapacity];
-                snprintf(label, sizeof(label), "%.*s (%.2f s)###clip", NameLength(name), name.data(), clip.duration);
+                char label[kAssetLabelCapacity];
+                snprintf(label, sizeof(label), "%.*s (%.2f s)###clip", AssetNameLength(name), name.data(), clip.duration);
                 // Two clips may share a name
                 ImGui::PushID(static_cast<int>(i));
                 if (ImGui::Selectable(label, selected == i)) {
@@ -137,8 +129,8 @@ namespace BECore {
         if (BeginAssetList("##skins", kSkinsHeightLines)) {
             for (uint32_t i = 0; i < data.skins.size(); ++i) {
                 const StringView name = data.skins[i].name.ToStringView();
-                char label[kLabelCapacity];
-                snprintf(label, sizeof(label), "%.*s###skin", NameLength(name), name.data());
+                char label[kAssetLabelCapacity];
+                snprintf(label, sizeof(label), "%.*s###skin", AssetNameLength(name), name.data());
                 bool on = _preview.IsSkinOn(i);
                 // The default skin is the fallback of every other
                 ImGui::BeginDisabled(i == 0);
@@ -163,7 +155,7 @@ namespace BECore {
                 const SkeletonPreview::PassedEvent& event = _preview.GetPassed(i);
                 const StringView name = event.name.ToStringView();
                 const StringView clip = event.clip.ToStringView();
-                ImGui::Text("%.*s  (%.*s)", NameLength(name), name.data(), NameLength(clip), clip.data());
+                ImGui::Text("%.*s  (%.*s)", AssetNameLength(name), name.data(), AssetNameLength(clip), clip.data());
             }
         }
         ImGui::EndChild();

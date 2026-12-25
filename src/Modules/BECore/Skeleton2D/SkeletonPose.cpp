@@ -1,13 +1,11 @@
 #include "SkeletonPose.h"
 
+#include <BECore/Math/Angles.h>
 #include <cmath>
-#include <numbers>
 
 namespace BECore {
 
     namespace {
-
-        constexpr float kDegreesToRadians = std::numbers::pi_v<float> / 180.0f;
 
         /// Below this a parent axis has no direction to keep or to remove: its length squared
         constexpr float kMinAxisLengthSquared = 1e-12f;

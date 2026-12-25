@@ -13,7 +13,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kConfigFolder = "config/";
-        constexpr StringView kXmlExtension = ".xml";
         constexpr StringView kBinaryExtension = ".bin";
         constexpr StringView kNodesFolder = "nodes/";
 
@@ -61,11 +60,15 @@ namespace BECore {
         return {};
     }
 
+    String NotANodeRefText(StringView ref) {
+        return Format("'{}' is not a node file reference: segments of letters, digits, '_' and '-' separated by '/', such as nodes/Hud", ref);
+    }
+
     std::expected<PoolString, String> ValidateNewNodeFileRef(const FileSystem& fileSystem, StringView ref) {
         if (!IsValidNodeRef(ref)) {
-            return std::unexpected(Format("'{}' is not a node file reference: segments of letters, digits, '_' and '-' separated by '/', such as nodes/Hud", ref));
+            return std::unexpected(NotANodeRefText(ref));
         }
-        for (const StringView extension : {kXmlExtension, kBinaryExtension}) {
+        for (const StringView extension : {kNodeFileExtension, kBinaryExtension}) {
             if (fileSystem.Exists(FileVirtualPath(ref, extension))) {
                 return std::unexpected(Format("the node file '{}' exists already: pick another name", ref));
             }
@@ -106,7 +109,7 @@ namespace BECore {
     }
 
     std::expected<Path, String> WriteNodeFile(const FileSystem& fileSystem, PoolString ref, const pugi::xml_document& document) {
-        const String virtualPath = FileVirtualPath(ref.ToStringView(), kXmlExtension);
+        const String virtualPath = FileVirtualPath(ref.ToStringView(), kNodeFileExtension);
         if (fileSystem.Exists(virtualPath)) {
             return std::unexpected(Format("the node file '{}' exists already", ref.ToStringView()));
         }

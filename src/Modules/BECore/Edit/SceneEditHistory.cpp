@@ -9,6 +9,7 @@
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/SceneReferences.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <EASTL/algorithm.h>
@@ -99,13 +100,35 @@ namespace BECore {
             }
         }
 
-        /// Adds to @p keys those of the fields @p edit changed in @p component
-        void KeysOfEdit(Vector<EditKey>& keys, IComponent& component, const ComponentEdit& edit) {
+        uint32_t CountOfClass(const SceneNode& node, StringView type) {
+            return static_cast<uint32_t>(
+                eastl::count_if(node.GetComponents().begin(), node.GetComponents().end(), [type](const IntrusivePtr<IComponent>& component) { return component->GetTypeMeta().typeName == type; }));
+        }
+
+        /// The record of the removal of a component of a class that allows several, the one of @p identity; @p pending as EditJournal::RemovalOrdinal() takes it
+        EditKey RemovalKey(const EditJournal& journal, const Vector<EditKey>& pending, uint64_t node, StringView type, PoolString identity) {
+            return EditKey::OfComponentRemoved(node, type, identity, journal.RemovalOrdinal(node, type, identity, pending));
+        }
+
+        /// The identity in @p text, the saved form of the field that holds it
+        PoolString IdentityInText(StringView text) {
+            pugi::xml_document saved;
+            saved.load_buffer(text.data(), text.size());
+            return PoolString::Intern(saved.document_element().attribute(kSeveralIdentityAttribute.data()).value());
+        }
+
+        /// Adds to @p keys those of the fields @p edit changed in @p component, as @p journal stands
+        void KeysOfEdit(Vector<EditKey>& keys, const EditJournal& journal, IComponent& component, const ComponentEdit& edit) {
             const SceneNode& node = component.GetNode();
             const StringView type = component.GetTypeMeta().typeName;
             const uint32_t ordinal = ComponentOrdinalOf(node, component);
             UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
             for (const EditedField& field : edit.fields) {
+                // Another identity is another component to the node file: the old one left, this one came
+                if (component.AllowsSeveral() && !field.element && field.part.empty() && StringView(field.field->name) == kSeveralIdentityAttribute) {
+                    keys.push_back(RemovalKey(journal, keys, node.GetRuntimeId(), type, IdentityInText({field.before.data(), field.before.size()})));
+                    keys.push_back(EditKey::OfComponent(node.GetRuntimeId(), type, ordinal));
+                }
                 EditKey key{node.GetRuntimeId(), type, ordinal, {}, field.part, field.field->name};
                 if (field.element) {
                     if (canvas == nullptr) {
@@ -165,10 +188,20 @@ namespace BECore {
         }
     }
 
+    void SceneEditHistory::RenumberInto(EditStep& step, uint64_t node, StringView type, FunctionRef<Optional<uint32_t>(uint32_t)> renumber) {
+        Vector<EditKey> taken;
+        Vector<EditKey> added;
+        _journal.Renumber(node, type, renumber, taken, added);
+        if (!taken.empty() || !added.empty()) {
+            step.commands.push_back(MakeUnique<EditJournalCommand>(eastl::move(added), Vector<EditKey>{}, eastl::move(taken)));
+        }
+    }
+
     void SceneEditHistory::ForgetEdit(const EditKey& key) {
-        if (_journal.Forget(key) && _group) {
+        const Optional<EditKey> left = _journal.ForgetRecord(key);
+        if (left && _group) {
             // Outside a group the step would hold no edit, which the history does not keep
-            _group->commands.push_back(MakeUnique<EditJournalCommand>(Vector<EditKey>{}, Vector<EditKey>{key}));
+            _group->commands.push_back(MakeUnique<EditJournalCommand>(Vector<EditKey>{}, Vector<EditKey>{*left}));
         }
     }
 
@@ -292,7 +325,7 @@ namespace BECore {
         SceneEvents::SceneNodeRemovingEvent::Emit(&scene, &node);
         String label = "Delete {}"_format(node.GetName().CStr());
         // The node is gone after the removal: its parent and its name are asked first
-        EditKey removed = EditKey::OfChildRemoved(node.GetParent()->GetRuntimeId(), node.GetName());
+        EditKey removed = _journal.NextChildRemoval(node.GetParent()->GetRuntimeId(), node.GetName());
         UniquePtr<SceneNodePresenceCommand> removal = MakeUnique<SceneNodePresenceCommand>(node, false);
         SceneEditEffect effect;
         if (!removal->Apply(scene, EditSide::After, effect)) {
@@ -330,7 +363,7 @@ namespace BECore {
         // Removed from the old parent by name, added to the new one by id
         const NodePlace after = PlaceOf(node);
         Record("Move {}"_format(node.GetName().CStr()), MakeUnique<SceneNodeMoveCommand>(node.GetRuntimeId(), before, after), {},
-               {EditKey::OfChildRemoved(before.parent, node.GetName()), EditKey::OfChildAdded(after.parent, node.GetRuntimeId())});
+               {_journal.NextChildRemoval(before.parent, node.GetName()), EditKey::OfChildAdded(after.parent, node.GetRuntimeId())});
         return true;
     }
 
@@ -341,7 +374,7 @@ namespace BECore {
         }
         const StringView type = component->GetTypeMeta().typeName;
         EditStep step{"Add {} to {}"_format(type, node.GetName().CStr()), {}, {}};
-        if (const IntrusivePtr<IComponent> replaced = node.GetComponent(type)) {
+        if (const IntrusivePtr<IComponent> replaced = component->AllowsSeveral() ? IntrusivePtr<IComponent>{} : node.GetComponent(type)) {
             UniquePtr<SceneComponentPresenceCommand> removal = MakeUnique<SceneComponentPresenceCommand>(*replaced, false);
             SceneEditEffect effect;
             if (!removal->Apply(scene, EditSide::After, effect)) {
@@ -351,7 +384,7 @@ namespace BECore {
         }
         node.AddComponent(component);
         step.commands.push_back(MakeUnique<SceneComponentPresenceCommand>(*component, true));
-        JournalInto(step, {EditKey::OfComponent(node.GetRuntimeId(), type)});
+        JournalInto(step, {EditKey::OfComponent(node.GetRuntimeId(), type, ComponentOrdinalOf(node, *component))});
         PushStep(eastl::move(step));
         return true;
     }
@@ -362,23 +395,96 @@ namespace BECore {
         if (!IsInScene(scene, node) || !node.InsertComponent(eastl::move(component), index)) {
             return false;
         }
-        Record("Add {} to {}"_format(inserted->GetTypeMeta().typeName, node.GetName().CStr()), MakeUnique<SceneComponentPresenceCommand>(*inserted, true), {},
-               {EditKey::OfComponent(node.GetRuntimeId(), inserted->GetTypeMeta().typeName)});
+        const StringView type = inserted->GetTypeMeta().typeName;
+        const uint32_t ordinal = ComponentOrdinalOf(node, *inserted);
+        EditStep step{"Add {} to {}"_format(type, node.GetName().CStr()), {}, {}};
+        step.commands.push_back(MakeUnique<SceneComponentPresenceCommand>(*inserted, true));
+        // Only when it displaced one: keys past the last belong to what left from there, and stay as they are
+        if (ordinal + 1 < CountOfClass(node, type)) {
+            RenumberInto(step, node.GetRuntimeId(), type, [ordinal](uint32_t at) -> Optional<uint32_t> { return at < ordinal ? at : at + 1; });
+        }
+        JournalInto(step, {EditKey::OfComponent(node.GetRuntimeId(), type, ordinal)});
+        PushStep(eastl::move(step));
         return true;
     }
 
     bool SceneEditHistory::RemoveComponent(Scene& scene, SceneNode& node, StringView typeName) {
         Bind(scene);
         const IntrusivePtr<IComponent> component = node.GetComponent(typeName);
-        if (!IsInScene(scene, node) || !component) {
+        return component && RemoveComponent(scene, node, *component);
+    }
+
+    bool SceneEditHistory::RemoveComponent(Scene& scene, SceneNode& node, IComponent& component) {
+        Bind(scene);
+        if (!IsInScene(scene, node) || component.TryGetNode() != &node) {
             return false;
         }
-        UniquePtr<SceneComponentPresenceCommand> removal = MakeUnique<SceneComponentPresenceCommand>(*component, false);
+        // The component is gone after the removal: what the journal needs of it is asked first
+        const StringView type = component.GetTypeMeta().typeName;
+        const Optional<PoolString> identity = component.AllowsSeveral() ? Optional<PoolString>(SeveralIdentityOf(component)) : Optional<PoolString>();
+        const uint32_t ordinal = ComponentOrdinalOf(node, component);
+        UniquePtr<SceneComponentPresenceCommand> removal = MakeUnique<SceneComponentPresenceCommand>(component, false);
         SceneEditEffect effect;
         if (!removal->Apply(scene, EditSide::After, effect)) {
             return false;
         }
-        Record("Remove {} from {}"_format(typeName, node.GetName().CStr()), eastl::move(removal), {}, {EditKey::OfComponent(node.GetRuntimeId(), component->GetTypeMeta().typeName)});
+        EditStep step{"Remove {} from {}"_format(type, node.GetName().CStr()), {}, {}};
+        step.commands.push_back(eastl::move(removal));
+        // Those behind it move up, and the one that takes its place takes its keys' place too
+        if (ordinal < CountOfClass(node, type)) {
+            RenumberInto(step, node.GetRuntimeId(), type, [ordinal](uint32_t at) -> Optional<uint32_t> {
+                if (at == ordinal) {
+                    return {};
+                }
+                return at < ordinal ? at : at - 1;
+            });
+        }
+        JournalInto(step, {identity ? RemovalKey(_journal, {}, node.GetRuntimeId(), type, *identity) : EditKey::OfComponent(node.GetRuntimeId(), type, ordinal)});
+        PushStep(eastl::move(step));
+        return true;
+    }
+
+    bool SceneEditHistory::MoveComponent(Scene& scene, SceneNode& node, IComponent& component, size_t index) {
+        Bind(scene);
+        if (!IsInScene(scene, node) || component.TryGetNode() != &node) {
+            return false;
+        }
+        const size_t before = ComponentIndexOf(node, component);
+        const uint32_t from = ComponentOrdinalOf(node, component);
+        if (!node.MoveComponent(component, index) || ComponentIndexOf(node, component) == before) {
+            return false;
+        }
+        const StringView type = component.GetTypeMeta().typeName;
+        const uint32_t to = ComponentOrdinalOf(node, component);
+        EditStep step{"Move {} of {}"_format(type, node.GetName().CStr()), {}, {}};
+        step.commands.push_back(MakeUnique<SceneComponentMoveCommand>(component, before));
+        if (from != to) {
+            RenumberInto(step, node.GetRuntimeId(), type, [from, to](uint32_t at) -> Optional<uint32_t> {
+                if (at == from) {
+                    return to;
+                }
+                // Those between the two places close the gap
+                if (from < to) {
+                    return at > from && at <= to ? at - 1 : at;
+                }
+                return at >= to && at < from ? at + 1 : at;
+            });
+            // Which of those that changed places a comparison with the node file takes for moved is its own choice: each of them counts as removed and added
+            Vector<EditKey> keys;
+            uint32_t at = 0;
+            for (const IntrusivePtr<IComponent>& other : node.GetComponents()) {
+                if (other->GetTypeMeta().typeName != type) {
+                    continue;
+                }
+                if (at >= eastl::min(from, to) && at <= eastl::max(from, to)) {
+                    keys.push_back(RemovalKey(_journal, keys, node.GetRuntimeId(), type, SeveralIdentityOf(*other)));
+                    keys.push_back(EditKey::OfComponent(node.GetRuntimeId(), type, at));
+                }
+                ++at;
+            }
+            JournalInto(step, eastl::move(keys));
+        }
+        PushStep(eastl::move(step));
         return true;
     }
 
@@ -539,7 +645,7 @@ namespace BECore {
                 MarkChangedOutside();
             }
             if (!edit.fields.empty()) {
-                KeysOfEdit(keys, component, edit);
+                KeysOfEdit(keys, _journal, component, edit);
                 step.commands.push_back(MakeUnique<ComponentEditCommand>(AddressOf(component), eastl::move(edit)));
             }
         }

@@ -107,4 +107,16 @@ namespace BECore::Tests {
         EXPECT_EQ(Utf8::CountCodePoints(StringView("a\x80z", 3)), 3u);
     }
 
+    TEST(Utf8Test, CutToBytesNeverEndsInsideACharacter) {
+        const StringView text = "a€z";  // one byte, three bytes, one byte
+
+        EXPECT_EQ(Utf8::CutToBytes(text, 0), "");
+        EXPECT_EQ(Utf8::CutToBytes(text, 1), "a");
+        EXPECT_EQ(Utf8::CutToBytes(text, 2), "a");
+        EXPECT_EQ(Utf8::CutToBytes(text, 3), "a");
+        EXPECT_EQ(Utf8::CutToBytes(text, 4), "a€");
+        EXPECT_EQ(Utf8::CutToBytes(text, text.size()), text);
+        EXPECT_EQ(Utf8::CutToBytes(text, text.size() + 1), text);
+    }
+
 }  // namespace BECore::Tests

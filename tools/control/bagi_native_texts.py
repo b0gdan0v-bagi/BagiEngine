@@ -61,7 +61,7 @@ TEXTS: dict[str, Text] = {
         {"path": "x, color.r; none: every saved field"},
     ),
     "scene_set": Text(
-        "Writes a field, unsaved; rotation takes degrees or 'x,y,z'.",
+        "Writes a field, unsaved; vector 'x,y,z'; rotation degrees too.",
         {"path": "x, color, elements[0].width"},
         next="Several fields or a whole element: edit scene_snapshot's JSON and give it to scene_put.",
     ),
@@ -75,7 +75,7 @@ TEXTS: dict[str, Text] = {
     "scene_move_node": Text("Moves a node below another.", {"parent": "null is the scene root", "index": CHILD_INDEX}),
     "scene_rename_node": Text("Renames a node; its path changes."),
     "scene_duplicate_node": Text(
-        "Copies a node and all below; answers the copy.",
+        "Copies a subtree as '<name> (copy)'; `node` is its path.",
         {"step": "{x,y}", "columns": "a grid, with rowStep"},
         next="scene_set or scene_rename_node changes the copy.",
     ),
@@ -84,7 +84,8 @@ TEXTS: dict[str, Text] = {
         {"component": "from list_types"},
         next="scene_set writes its fields, scene_get reads them.",
     ),
-    "scene_remove_component": Text("Removes a node's component by type."),
+    "scene_remove_component": Text("Removes a node's component."),
+    "scene_move_component": Text("Reorders a node's scripts, which run in order.", {"to": "new place, from 0"}),
     "scene_list_insert": Text(
         "Adds a default element, or `value`, to a component's list.",
         {"path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several", "value": "as scene_snapshot shows one"},
@@ -214,7 +215,10 @@ TEXTS: dict[str, Text] = {
     "status": Text("Clock, playState, runMode, window and log counts."),
     "frame_stats": Text("Cost of the last frames: times, draws, allocations.", {"frames": "1 to 240"}),
     "script_profile": Text("Where scripts spend time, while enabled."),
-    "script_state": Text("Reads or sets a running script's self.", {"member": "a path: score, dir.x, turns[1]"}),
+    "script_state": Text(
+        "Reads or sets a running script's self.",
+        {"member": "a path: score, dir.x, turns[1]", "script": "its file; with several, this or index"},
+    ),
     "screenshot": Text("Picture of the editor window.", {"max_size": "longer side, default 1024"}),
     "audio_state": Text("Recent sounds, music and levels of the app."),
     "audio_set": Text("Sets a volume or mute.", {"bus": "master, sfx, music or ui", "volume": "0 to 1"}),
@@ -235,7 +239,10 @@ TEXTS: dict[str, Text] = {
     "key_down": Text("Holds a key of the app until key_up.", {"key": "Space, Left, A"}),
     "key_up": Text("Releases a key."),
     "input_action": Text("Presses or holds an action, or sets an axis, by name.", {"state": "press (default), down, up", "value": "axis: -1 to 1"}),
-    "input_play": Text("Plays keys and actions over frames in one call.", {"steps": "{key|name, value?, hold?, wait?, times?}"}),
+    "input_play": Text(
+        "Plays keys, actions, frames; no clicks. Held key: key_down before, key_up after.",
+        {"steps": "{key|name, value?, hold?, wait?, times?}"},
+    ),
     "input_state": Text("The mapped actions and axes, held or not."),
     "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(

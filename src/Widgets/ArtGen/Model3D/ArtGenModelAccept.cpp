@@ -118,7 +118,7 @@ namespace BECore {
 
         ArtGenModelWritten written;
         written.modelPath = ArtGenGameFile(name, kKindModel);
-        written.modelFile = assetsDir / kArtGenAssetsFolder / Format("{}.glb", name);
+        written.modelFile = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, kArtGenModelExtension);
         written.provenanceFile = ProvenanceFileOf(written.modelFile);
         written.counts = CountModel(*model);
 

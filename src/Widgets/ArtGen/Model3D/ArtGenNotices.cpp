@@ -16,12 +16,13 @@ namespace BECore {
         struct Licence {
             StringView id;
             StringView cell;
+            bool needsRow;
         };
 
         constexpr Licence kLicences[] = {
-            {"CC0-1.0", "CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/"},
-            {"CC-BY-3.0", "CC BY 3.0, https://creativecommons.org/licenses/by/3.0/"},
-            {"CC-BY-4.0", "CC BY 4.0, https://creativecommons.org/licenses/by/4.0/"},
+            {"CC0-1.0", "CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/", false},
+            {"CC-BY-3.0", "CC BY 3.0, https://creativecommons.org/licenses/by/3.0/", true},
+            {"CC-BY-4.0", "CC BY 4.0, https://creativecommons.org/licenses/by/4.0/", true},
         };
 
         const Licence* FindLicence(StringView id) {
@@ -31,6 +32,18 @@ namespace BECore {
                 }
             }
             return nullptr;
+        }
+
+        /// The ids of the table as a sentence lists them: "a, b and c"
+        String TakenLicences() {
+            String list;
+            for (size_t i = 0; i < std::size(kLicences); ++i) {
+                if (i > 0) {
+                    list.append(i + 1 == std::size(kLicences) ? " and " : ", ");
+                }
+                list.append(kLicences[i].id.data(), kLicences[i].id.size());
+            }
+            return list;
         }
 
         String RowOf(StringView path, const ArtGenAttribution& attribution) {
@@ -87,6 +100,11 @@ namespace BECore {
 
     }  // namespace
 
+    bool ArtGenAttribution::NeedsRow() const {
+        const Licence* const found = FindLicence(StringView(licence));
+        return found == nullptr || found->needsRow;
+    }
+
     std::expected<ArtGenAttribution, String> ReadArtGenAttribution(JsonView value) {
         if (!value.IsObject()) {
             return std::unexpected(String("'attribution' is not an object"));
@@ -107,7 +125,7 @@ namespace BECore {
             field.into = *text;
         }
         if (FindLicence(StringView(attribution.licence)) == nullptr) {
-            return std::unexpected(Format("the licence '{}' is not taken: CC0-1.0, CC-BY-3.0 and CC-BY-4.0 are", attribution.licence));
+            return std::unexpected(Format("the licence '{}' is not taken: {} are", attribution.licence, TakenLicences()));
         }
         return attribution;
     }

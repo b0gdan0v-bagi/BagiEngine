@@ -65,6 +65,7 @@ The 3D load: `count` cubes over a floor, instances of one mesh, in three instanc
 
 - **The cubes shrink as the count grows** while camera, light and shadow radius stay, so every cube is always in the picture and the count changes the instances, not what is looked at. `--stress-world=W` is the exception, the culling load: field and floor are `W` times wider under the same camera and light box.
 - `--stress-no-shadow` leaves the shadow map out; `--stress-no-culling` (the crowd's too; key `culling`) draws what is out of view.
+- **The quality level** limits this scene as it does a component's (`rendering-module.md`, "Quality levels"): the scene is its own, so the component calls `ApplyRenderQuality()` and builds again when the level changes.
 - **Post chain** (`--stress-post=<steps>`, key `post`; the crowd's too): a comma list of `tonemap`, `bloom`, `fxaa`, `lut`, `vignette` or `all` puts those steps on the 3D camera with fixed settings (`StressPost.h`), and any step turns the tonemap on. `depth` or `normals`, one at a time and not part of `all`, shows that view of the lit pass's depth in the picture's place. The line of a fixed run says `post` and `outputWidth` / `outputHeight` (a step costs per pixel). Cost: `tools/perf/stress_post.py`, `rendering-module.md` "What the steps cost".
 - **Two stages of a run:** the model matrices are `updateMs`, the recording of the passes `drawMs`. A steady update allocates nothing.
 - **No 3D** (as `cube`): one `LOG_ERROR` per renderer and nothing drawn.
@@ -78,6 +79,16 @@ The animated load, made of what an app would use, so a run pays the update and t
 - **Two stages of a run:** `updateMs` is the animators (clips, blends, joint matrices); `drawMs` the instances, the joint block and the two passes.
 - The joint matrices of all characters share one block of limited size (`Renderer/Gpu/GpuValidation.cpp`): above it the crowd is not drawn and the renderer says so.
 - **No 3D:** the one `LOG_ERROR` of the engine's 3D system, and nothing drawn; the animators still run.
+
+## The `vegetation` scene
+
+The load of the engine's scattered models and its wind, made of real `ModelScatterComponent`s as an app's field is. `VegetationField` derives plant `i` from its index alone, and the field's size is fixed: the count changes how close the plants stand, never how far they reach.
+
+- **The camera stands over one edge** of the field, so every count has meshes close by, flat pictures further out, the fade of grass and flowers and the trees beyond it in one picture. A small count may have no tree.
+- **A run counts draws of what is in view:** the groups of a field are culled, so `primitives` is below what the count alone would give. `--stress-no-culling`, `--stress-no-shadow` and `--stress-post` act as in `cubes`.
+- **The wind** is the scene file's `WindComponent` and moves in the shaders: the picture changes with the game clock while a steady frame does nothing in the component.
+- **The models** (`assets/models/vegetation_*.glb`, written by `assets/make_vegetation_models.py`) are copied into BagiDemo.
+- **No 3D:** the engine's one `LOG_ERROR`, and nothing drawn.
 
 ## In a browser's page
 

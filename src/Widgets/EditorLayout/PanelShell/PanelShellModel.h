@@ -182,6 +182,8 @@ namespace BECore {
         void StoreOpen(Record& record, bool open);
         /// Closes every other panel open on the left; @p onScreen: the orders of this Note close it, else the next Note does
         void TakeLeft(size_t keeper, bool onScreen);
+        /// On the way from a workspace of the app to one of the engine's: opens the documents' panels that the app's one closed
+        void ReopenDocumentPanels(const WorkspaceCatalog& catalog, WorkspaceId preset);
         void SetSize(float& size, float share);
         void RebuildRail();
 

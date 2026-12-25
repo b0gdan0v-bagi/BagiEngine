@@ -21,8 +21,7 @@ namespace BECore {
      */
     class SDLMipTextures {
     public:
-        /// Room for the chain of any side a uint32_t holds, in place, so a draw reaches a level without the heap
-        static constexpr uint32_t kMaxLevels = 32;
+        [[deprecated("use MipChain::kMaxLevels")]] static constexpr uint32_t kMaxLevels = MipChain::kMaxLevels;
 
         SDLMipTextures() = default;
         ~SDLMipTextures();
@@ -64,9 +63,10 @@ namespace BECore {
             Color tint{kOpaqueChannel, kOpaqueChannel, kOpaqueChannel, kOpaqueChannel};
         };
 
-        Array<SDL_Texture*, kMaxLevels> _handles{};
+        // In place, so a draw reaches a level without the heap
+        Array<SDL_Texture*, MipChain::kMaxLevels> _handles{};
         uint32_t _count = 0;
-        mutable Array<AppliedState, kMaxLevels> _applied{};  // a new texture is blended by alpha and not modulated
+        mutable Array<AppliedState, MipChain::kMaxLevels> _applied{};  // a new texture is blended by alpha and not modulated
     };
 
     class SDLTexture : public ITexture {

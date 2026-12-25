@@ -416,6 +416,29 @@ namespace BECore {
         _bound.instanceBuffer = range.buffer;
         _bound.instanceOffset = range.offset + uint64_t{firstInstance} * instances.stride;
         _bound.instanceBytes = uint64_t{instances.count - firstInstance} * instances.stride;
+        _bound.heldInstances = {};
+    }
+
+    void WebGpuDevice::SetInstanceBuffer(IGpuBuffer& buffer, uint32_t stride, uint32_t firstInstance) {
+        if (!RequirePass("SetInstanceBuffer")) {
+            return;
+        }
+        auto* webGpuBuffer = dynamic_cast<WebGpuBuffer*>(&buffer);
+        if (webGpuBuffer == nullptr || !webGpuBuffer->IsOwnedBy(_id)) {
+            Report(WebGpuFault::Buffer, "SetInstanceBuffer got no vertex buffer of this device");
+            return;
+        }
+        if (const GpuValidation valid = ValidateInstanceBuffer(buffer.GetDesc(), stride, firstInstance); !valid) {
+            Report(WebGpuFault::Buffer, valid.error());
+            return;
+        }
+        const uint32_t count = buffer.GetDesc().size / stride;
+        _bound.instances = {count, stride};
+        _bound.firstInstance = firstInstance;
+        _bound.instanceBuffer = webGpuBuffer->GetHandle();
+        _bound.instanceOffset = uint64_t{firstInstance} * stride;
+        _bound.instanceBytes = uint64_t{count - firstInstance} * stride;
+        _bound.heldInstances = IntrusivePtr<WebGpuBuffer>(webGpuBuffer);
     }
 
     void WebGpuDevice::SetFrameStorage(const GpuFrameStorage& storage) {
@@ -448,9 +471,10 @@ namespace BECore {
         _bound.textures[slot] = {};
         _bound.depthTextures[slot] = {};
         _bound.targetTextures[slot] = {};
+        _bound.samplings[slot] = {};
     }
 
-    void WebGpuDevice::SetTexture(uint32_t slot, ITexture& texture) {
+    void WebGpuDevice::SetTexture(uint32_t slot, ITexture& texture, const TextureSampling& sampling) {
         if (!RequirePass("SetTexture") || !CheckSlot(slot)) {
             return;
         }
@@ -461,6 +485,7 @@ namespace BECore {
         }
         ClearSlot(slot);
         _bound.textures[slot] = IntrusivePtr<WebGpuTexture>(webGpuTexture);
+        _bound.samplings[slot] = {sampling.wrap, ClampAnisotropy(sampling.anisotropy, GetMaxAnisotropy())};
     }
 
     void WebGpuDevice::SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) {
@@ -571,6 +596,7 @@ namespace BECore {
         const PipelineDesc& desc = _bound.pipeline->GetDesc();
         WebGpuBindings::Textures textures;
         textures.count = _bound.pipeline->GetTextureSlotCount();
+        textures.samplings = _bound.samplings;
         for (uint32_t slot = 0; slot < textures.count; ++slot) {
             if (const WebGpuDepthTexture* depth = _bound.depthTextures[slot].Get()) {
                 textures.serials[slot] = depth->GetImageSerial();

@@ -21,6 +21,10 @@ namespace BECore {
      */
     [[nodiscard]] bool JsonEquals(JsonView a, JsonView b);
 
+    /// The decoded text of the string @p text (a value or a member's key): a view of the document, or of @p scratch, which is written only when the
+    /// string holds an escape
+    [[nodiscard]] StringView DecodedJsonText(JsonView text, String& scratch);
+
     /**
      * @brief Writes @p value through @p writer as one value, in the order of its document.
      *

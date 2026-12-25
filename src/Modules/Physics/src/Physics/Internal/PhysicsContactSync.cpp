@@ -69,6 +69,22 @@ namespace BECore {
             Add(state, PhysicsContactKind::BeginTouch, event.shapeIdA, event.shapeIdB, point, normal);
         }
 
+        /// Keeps the shapes, @p count at most, that @p fill writes and counts
+        template <typename TFill>
+        void KeepFilledShapes(PhysicsWorld2DState& state, int32_t count, const TFill& fill) {
+            state.shapeScratch.resize(static_cast<size_t>(count));
+            const int32_t filled = fill(state.shapeScratch.data(), count);
+            for (int32_t i = 0; i < filled; ++i) {
+                KeepPhysicsShape(state, state.shapeScratch[i]);
+            }
+        }
+
+        void ClearContactArrays(PhysicsWorld2DState& state) {
+            for (Vector<PhysicsContact>& contacts : state.contacts) {
+                contacts.clear();
+            }
+        }
+
     }  // namespace
 
     void KeepPhysicsShape(PhysicsWorld2DState& state, b2ShapeId shape) {
@@ -76,25 +92,15 @@ namespace BECore {
     }
 
     void KeepPhysicsChain(PhysicsWorld2DState& state, b2ChainId chain) {
-        state.shapeScratch.resize(static_cast<size_t>(b2Chain_GetSegmentCount(chain)));
-        const int32_t count = b2Chain_GetSegments(chain, state.shapeScratch.data(), static_cast<int32_t>(state.shapeScratch.size()));
-        for (int32_t i = 0; i < count; ++i) {
-            KeepPhysicsShape(state, state.shapeScratch[i]);
-        }
+        KeepFilledShapes(state, b2Chain_GetSegmentCount(chain), [chain](b2ShapeId* shapes, int32_t capacity) { return b2Chain_GetSegments(chain, shapes, capacity); });
     }
 
     void KeepPhysicsBodyShapes(PhysicsWorld2DState& state, b2BodyId body) {
-        state.shapeScratch.resize(static_cast<size_t>(b2Body_GetShapeCount(body)));
-        const int32_t count = b2Body_GetShapes(body, state.shapeScratch.data(), static_cast<int32_t>(state.shapeScratch.size()));
-        for (int32_t i = 0; i < count; ++i) {
-            KeepPhysicsShape(state, state.shapeScratch[i]);
-        }
+        KeepFilledShapes(state, b2Body_GetShapeCount(body), [body](b2ShapeId* shapes, int32_t capacity) { return b2Body_GetShapes(body, shapes, capacity); });
     }
 
     void ReadPhysicsContacts(PhysicsWorld2DState& state) {
-        for (Vector<PhysicsContact>& contacts : state.contacts) {
-            contacts.clear();
-        }
+        ClearContactArrays(state);
         eastl::sort(state.lostShapes.begin(), state.lostShapes.end(), [](const PhysicsLostShape& left, const PhysicsLostShape& right) { return left.id < right.id; });
         const float units = state.unitsPerMeter;
 
@@ -122,9 +128,7 @@ namespace BECore {
     }
 
     void ClearPhysicsContacts(PhysicsWorld2DState& state) {
-        for (Vector<PhysicsContact>& contacts : state.contacts) {
-            contacts.clear();
-        }
+        ClearContactArrays(state);
         state.lostShapes.clear();
     }
 

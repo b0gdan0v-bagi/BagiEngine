@@ -6,7 +6,6 @@
 #include <BECore/Values/Effects/ScriptParser.h>
 #include <BECore/Values/Programs/Components.h>
 #include <BECore/Values/Programs/ExprChecker.h>
-#include <BECore/Values/Programs/ExprFunctions.h>
 #include <BECore/Values/Programs/ExprParser.h>
 #include <BECore/Values/Programs/ProgramCompiler.h>
 
@@ -307,8 +306,8 @@ namespace BECore {
                         return Refuse(statement.targetColumn, Format("{}: parameter {} has a type a formula cannot have", label, i + 1));
                     }
                     const ScriptRange range = _ast.arguments[statement.firstArgument + i];
-                    const auto value =
-                        Formula(FormulaText::Slice(_script, range, statement.column), *descriptor, EffectOperand::FieldBytesOf(ExprType::Of(parameter)), Format("{} argument {}", label, i + 1));
+                    const ArenaString argumentLabel = ArenaFormat("{} argument {}", label, i + 1);
+                    const auto value = Formula(FormulaText::Slice(_script, range, statement.column), *descriptor, EffectOperand::FieldBytesOf(ExprType::Of(parameter)), argumentLabel);
                     if (!value.has_value()) {
                         return std::unexpected(value.error());
                     }
@@ -420,6 +419,8 @@ namespace BECore {
         if (const Status built = build.Run(); !built.has_value()) {
             return std::unexpected(built.error());
         }
+        // A statement makes two steps at most (an `if` with an `else`), so `Finish` never refuses the step count of a script that parsed
+        static_assert(2 * ScriptLimits::kMaxStatements <= kMaxEffectSteps);
         auto program = build.Builder().Finish(String(text));
         if (!program.has_value()) {
             return std::unexpected(program.error());

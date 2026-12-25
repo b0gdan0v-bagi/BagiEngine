@@ -36,8 +36,7 @@ namespace BECore {
                 if (tag == nullptr || tag->collider == nullptr) {
                     return;
                 }
-                // Each must be in the other's mask, as for solid shapes
-                if ((_sensor.category & tag->mask) != 0 && (tag->category & _sensor.mask) != 0) {
+                if (Meets(_sensor, *tag)) {
                     const uint32_t sub = result.mSubShapeID2.GetValue();
                     _hits.push_back({result.mBodyID2.GetIndexAndSequenceNumber(), tag->perCollider ? kFirstPartsShape + tag->serial : sub, sub, tag->collider});
                 }

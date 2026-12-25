@@ -29,10 +29,6 @@ namespace BECore {
         /// The time of a looping clip has no end and a seek walks every turn up to it, so a run state holds no more than a day
         constexpr float kMaxKeptSeconds = 86400.0f;
 
-        bool IsValidWeight(float weight) {
-            return std::isfinite(weight) && weight >= 0.0f && weight <= 1.0f;
-        }
-
         String Joined(const Vector<String>& messages) {
             String text;
             for (const String& message : messages) {
@@ -163,8 +159,8 @@ namespace BECore {
         for (size_t index = 0; valid && index < count && deserializer.BeginArrayElement(); ++index) {
             KeptLayer layer;
             valid = deserializer.ReadAttribute(kLayerName, layer.name) && deserializer.ReadAttribute(kLayerWeight, layer.weight) && deserializer.ReadAttribute(kLayerTime, layer.time) &&
-                    deserializer.ReadAttribute(kLayerPrimary, layer.primary) && IsValidWeight(layer.weight) && layer.time >= 0.0f && layer.time <= kMaxKeptSeconds && !(hasPrimary && layer.primary) &&
-                    eastl::none_of(_keptLayers.begin(), _keptLayers.end(), [&layer](const KeptLayer& kept) { return kept.name == layer.name; });
+                    deserializer.ReadAttribute(kLayerPrimary, layer.primary) && ClipMixer::IsValidWeight(layer.weight) && layer.time >= 0.0f && layer.time <= kMaxKeptSeconds &&
+                    !(hasPrimary && layer.primary) && eastl::none_of(_keptLayers.begin(), _keptLayers.end(), [&layer](const KeptLayer& kept) { return kept.name == layer.name; });
             hasPrimary = hasPrimary || layer.primary;
             _keptLayers.push_back(layer);
             deserializer.EndArrayElement();
@@ -240,7 +236,7 @@ namespace BECore {
         if (TryGetNode() == nullptr) {
             return {};
         }
-        if (!IsValidWeight(weight)) {
+        if (!ClipMixer::IsValidWeight(weight)) {
             LOG_ERROR("AnimationPlayerComponent of node '{}': the weight {} of the layer '{}' is not in 0..1", GetNode().GetName().ToStringView(), weight, name.ToStringView());
             return {};
         }

@@ -59,4 +59,7 @@ namespace BECore {
     /// the first of equal names; anything that is not an object has no input
     [[nodiscard]] Vector<ArtGenWorkflowInput> ReadArtGenWorkflowInputs(JsonView inputs);
 
+    /// The input of that name; null when there is none
+    [[nodiscard]] const ArtGenWorkflowInput* FindArtGenWorkflowInput(const Vector<ArtGenWorkflowInput>& inputs, StringView name);
+
 }  // namespace BECore

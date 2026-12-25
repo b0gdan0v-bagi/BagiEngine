@@ -15,8 +15,10 @@ namespace BECore {
         /// The accessibility scale of the UI: it multiplies the scale of every Screen canvas
         float userScale = 1.0f;
 
+        static constexpr float kDefaultMinTouchSize = 32.0f;
+
         /// The smallest side of an interactive element in window units (what the user sees, whatever the canvas scale): the layout validator flags a smaller one
-        float minTouchSize = 32.0f;
+        float minTouchSize = kDefaultMinTouchSize;
 
         /// How often, in seconds of game time, a document that comes from a file looks at its files and loads itself again when one changed (the RmlUi host); 0 turns it off
         float hotReloadInterval = 0.5f;

@@ -16,7 +16,7 @@ namespace BECore {
 
         constexpr StringView kPicturesFolderName = "Bagi Captures";
         constexpr StringView kEditorFolderName = "captures";
-        constexpr uint32_t kSecondOfAName = 2;  // the first file of a second carries no number
+        constexpr uint32_t kFirstClashNumber = 2;  // after the first file of a second, which carries no number
         constexpr size_t kBytesPerPixel = 4;
         constexpr size_t kAlphaOffset = 3;
         constexpr uint8_t kOpaque = 255;
@@ -110,7 +110,7 @@ namespace BECore {
     Path FreeViewportCapturePath(const Path& directory, const SDL_DateTime& time) {
         const String stem = "viewport-{:04}{:02}{:02}-{:02}{:02}{:02}"_format(time.year, time.month, time.day, time.hour, time.minute, time.second);
         Path file = directory / "{}.png"_format(stem);
-        for (uint32_t number = kSecondOfAName; GetFileInfo(file); ++number) {
+        for (uint32_t number = kFirstClashNumber; GetFileInfo(file); ++number) {
             file = directory / "{}-{}.png"_format(stem, number);
         }
         return file;

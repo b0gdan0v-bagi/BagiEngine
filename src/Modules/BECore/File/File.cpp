@@ -699,6 +699,23 @@ namespace BECore {
         return result;
     }
 
+    bool IsDirectory(StringView path) {
+        const Optional<FileInfo> info = GetFileInfo(path);
+        return info.has_value() && info->kind == FileKind::Directory;
+    }
+
+    std::expected<bool, String> IsEmptyDirectory(StringView path) {
+        bool empty = true;
+        const auto walked = WalkDirectory(path, WalkMode::Folder, [&empty](StringView, FileKind) {
+            empty = false;
+            return false;
+        });
+        if (!walked) {
+            return std::unexpected(walked.error());
+        }
+        return empty;
+    }
+
     std::expected<void, String> CreateDirectories(StringView path) {
         const CPath cPath{path};
         if (!SDL_CreateDirectory(cPath.Get())) {
@@ -958,6 +975,17 @@ namespace BECore {
 
     std::expected<void, String> WriteFileAtomically(StringView path, StringView text, WriteDurability durability) {
         return WriteAtomically(path, text.data(), text.size(), durability);
+    }
+
+    std::expected<void, String> WriteFileAtomicallyThroughLink(StringView path, StringView text) {
+        if (!IsSymbolicLink(path)) {
+            return WriteFileAtomically(path, text);
+        }
+        const auto target = CanonicalPath(path);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        return WriteFileAtomically(*target, text);
     }
 
     std::expected<void, String> WritePrivateFile(StringView path, StringView text) {

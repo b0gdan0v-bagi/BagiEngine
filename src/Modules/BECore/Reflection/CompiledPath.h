@@ -58,6 +58,9 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<CompiledPath, PropertyError> CompilePath(const TypeInfo& root, StringView path, const TypeRegistry& registry = TypeRegistry::GetInstance());
 
+    /// The subobject of the type @p path was compiled against in @p object (the object itself when it is of that very type); empty when there is no object or it is not of that type
+    [[nodiscard]] TypedRef CompiledBaseOf(const CompiledPath& path, TypedRef object, const TypeRegistry& registry = TypeRegistry::GetInstance());
+
     /**
      * @brief Reads the value of a compiled path from @p object as `GetProperty` would
      *

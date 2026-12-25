@@ -220,7 +220,7 @@ namespace BECore::Tests {
             if (!slot.IsValid()) {
                 break;
             }
-            fillers.push_back(slot);
+            fillers.push_back(std::move(slot));
         }
         {
             LinearArena arena("LinearUncounted", kSmallChunk);

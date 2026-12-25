@@ -3,6 +3,7 @@
 #include <BECore/Application/RunMode.h>
 #include <BECore/Audio/AudioSettings.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Save/ScriptStore.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -133,6 +134,7 @@ namespace BECore {
         Optional<SceneStateSnapshot> _snapshot;  // holds a value from a Play() until its Stop() is done
         Optional<PlayState> _requested;
         Optional<AudioSettings> _levelsAtTestPlay;                  // of a Play on the test values, until its Stop()
+        Optional<QualityLevel> _qualityAtPlay;                      // of a Play, until its Stop()
         ScriptStoreSide _requestedSaves = ScriptStoreSide::Person;  // of a requested Play
         PlayState _state = PlayState::Play;
         bool _shownByEditor = false;

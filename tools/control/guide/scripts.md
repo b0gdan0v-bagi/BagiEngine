@@ -9,7 +9,7 @@ function Spin:update(dt) end
 return Spin
 ```
 
-The component `ScriptComponent` runs it on its node: its field `script` is the file's path, its field `error` (read only) the last error. A node holds one `ScriptComponent`, and behaviour lives with its node: give each thing that acts on its own a node and a script, and a rule of the whole game (the score, the turns, the end) a node of its own ("Scripts that talk"). Each component has its own instance, a table that reads the class: a write to `self` stays in the instance.
+The component `ScriptComponent` runs it on its node: its field `script` is the file's path, its field `error` (read only) the last error. A node holds as many `ScriptComponent`s as it needs, and behaviour lives with its node: give each thing that acts on its own a node, give each side of it (walking, health) a script of its own ("One object of several scripts"), and a rule of the whole game (the score, the turns, the end) a node of its own. Each component has its own instance, a table that reads the class: a write to `self` stays in the instance.
 
 ## When the engine calls what
 <!-- keywords: luau, script hooks, start, update, stop, save, restore -->
@@ -72,9 +72,10 @@ function Patrol:update(dt) self:component("TransformComponent").x += self.speed 
 return Patrol
 ```
 
-Put the script on two nodes and give one its own value, while editing or while it runs: `scene_set(node="Fast", component="ScriptComponent", path="values.speed", value=200)`. The other keeps the default. `scene_get` without `path` lists every field in `declared`.
+Put the script on two nodes and give one its own value, while editing or while it runs: `scene_set(node="Fast", component="ScriptComponent", path="values.speed", value=200)`. The other keeps the default. `scene_get` without `path` lists every field in `declared`. Of several scripts on a node, `index` (from 0, their order) picks one.
 
 - The table is read, not run: write literals in the table the script returns. A bad field is left out; the component's `warning` says why.
+- Give a number `min`, `max` and a `tooltip`: `declared` shows them to whoever fills the value. Measure a distance from the node's own place, not in scene coordinates ("Many objects of one kind").
 - A field takes the place of a method of the same name, and `self.speed = v` in the script is never saved.
 - A renamed, retyped or removed field keeps the stored value: `script_write` answers `warnings` with the node and the field. Set the value under the new name, then drop the old one: `scene_list_remove(node="Fast", component="ScriptComponent", path="values.unused", at=0)`.
 
@@ -86,6 +87,8 @@ A field can also name other nodes or be one of a few texts: `door = { type = "no
 - a node: `scene_set(node="Button", component="ScriptComponent", path="values.door", value="Level/Door")`. The value is the node's path or its id (an integer of `scene_tree`), `""` clears it. A rename of the target keeps the link.
 - a list: `scene_list_insert(node="Button", component="ScriptComponent", path="values.spots")` adds an empty element, `scene_set` with `path="values.spots[0]"` names its node, `scene_list_remove` takes it out.
 - a choice: `path="values.mode"`, `value="fly"`.
+
+A link that is unset or names no node is reported: by `content_validate`, the component's `warning`, and in Play an error line (`scriptErrors`) while the script goes on. One that may stay empty is `{ type = "node", optional = true }`.
 
 In the script `self.door` is a node value, `nil` while it is empty or nothing has the id; `self.spots` is a list of node values from 1, without the missing ones; `self.mode` is the text. All are set before `start`. A target removed later stays a value, whose `:exists()` is false.
 
@@ -104,6 +107,84 @@ end
 
 return Switch
 ```
+
+## A component that knows no names
+<!-- keywords: reusable component, no names, missing link, assert, event.other, listen -->
+
+A behaviour for any node: it asks its own node (`self:node()`, `self:component`), takes the others from its fields and from `event.node` / `event.other`, and tells what happened by `emit`. Say in `start` what is missing:
+
+```lua
+local Lever = { fields = { door = { type = "node" } } }
+
+function Lever:start()
+    assert(self.door, "Lever: set the field door")
+    self.place = assert(self:component("TransformComponent"), "Lever: add a TransformComponent")
+    self:on("ActionEvent", self.onAction)
+    self:on("TouchEvent", self.onTouch)
+end
+
+function Lever:onAction(event)
+    if event.node == self:node() then self:pull(event.node) end
+end
+
+function Lever:onTouch(event)
+    if event.node == self:node() and event.began then self:pull(event.other) end
+end
+
+function Lever:pull(by)
+    self.place.rotation = 45
+    self.door.visible = false
+    self:emit("pulled", self:node(), by)
+end
+
+return Lever
+```
+
+- A click (`RectComponent`, `ClickableComponent` with any `actionName`) or a touch (a collider with `reportContacts`) pulls it.
+- Who cares writes `self:listen("pulled", self.onPulled)` and gets the lever and what pulled it.
+- `assert` stops the instance with its text in `error` and `scriptErrors`. `self:node(path)`, `node:node(path)` and `self:component(type)` answer `nil` for what is not there.
+
+## Many objects of one kind
+<!-- keywords: copy an enemy, duplicate enemy, many enemies, patrol, count the dead -->
+
+One script for the kind, each node its own values, no node named in it: a copy works with no code.
+
+```lua
+local Enemy = {
+    way = 1,
+    fields = {
+        hp = { type = "number", default = 3, min = 1, max = 20, tooltip = "clicks it takes" },
+        reach = { type = "number", default = 40, min = 0, max = 400, tooltip = "walks this far from its start" },
+    },
+}
+
+function Enemy:start()
+    self.place = assert(self:component("TransformComponent"), "Enemy: add a TransformComponent")
+    self.home = self.place.x                 -- from its own place, so a copy anywhere behaves the same
+    self:on("ActionEvent", self.onAction)
+end
+
+function Enemy:update(dt)
+    self.place.x += self.way * 60 * dt
+    if math.abs(self.place.x - self.home) >= self.reach then
+        self.way = if self.place.x > self.home then -1 else 1
+    end
+end
+
+function Enemy:onAction(event)
+    if event.node ~= self:node() then return end
+    self.hp -= 1
+    if self.hp <= 0 then
+        self:emit("died")
+        self:node():remove()
+    end
+end
+
+return Enemy
+```
+
+- The node has a `RectComponent` and a `ClickableComponent` with any `actionName`. `scene_duplicate_node(node="Enemy", count=3, step={"x": 90, "y": 0})` makes three more; then give one its own `values.hp`.
+- The rule, on a node of its own, counts them by `self:listen("died", self.onDied)`, never by name.
 
 ## Spawn and remove nodes
 <!-- keywords: spawn, remove, node, bullet, enemy, self:spawn, self:node -->
@@ -217,13 +298,77 @@ Two ways for the scripts of a scene to reach each other:
 ```lua
 self:listen("scored", self.onScored)         -- in start; the handler gets self, then what was sent
 self:emit("scored", 5)                       -- to every listener of the name, its own too, at once
-local left = self:node("Chest"):call("take", 1)   -- a function of the script of that node
+local left = self:node("Chest"):call("take", 1)   -- a function of a script of that node
+self:node("Chest"):callScript("assets/scripts/lock.luau", "open")  -- of the script that runs that file
 ```
 
 - `emit` says that something happened: the sender knows no listener and gets no answer. Use it when who cares may change.
-- `node:call` asks one node you know to do or to tell something, and returns all its results. A target not started yet is started first; an error inside it reaches the caller as `script_error`.
-- Scripts start in no order to count on, and one not started yet hears nothing: listen in `start`, and do not emit from it.
+- `node:call` asks one node you know to do or to tell something (of several scripts, the first in node order that has the function), and returns all its results. A target not started yet is started first; an error inside it reaches the caller as `script_error`.
+- Scripts of different nodes start in no order to count on, and one not started yet hears nothing: listen in `start`, and do not emit from it.
 - What is sent is passed as it is, a table by reference.
+
+## One object of several scripts
+<!-- keywords: several scripts on one node, split a script, health, damage on touch, callScript -->
+
+Each `ScriptComponent` of a node has its own file, values, instance, `error` and `enabled`. They `start` and update in their order on the node (`scene_move_component` changes it). In one of them `self:component("ScriptComponent")` is itself, `self:node():call(name)` asks the first that has the function, `self:node():callScript(file, name)` the one that runs the file. A knight that walks, has health and is hurt by spikes:
+
+```lua
+local Walk = { fields = { speed = 150 } }   -- assets/scripts/walk.luau
+function Walk:start() self.body, self.way = self:component("RigidBodyComponent"), 1 end
+function Walk:fixedUpdate() self.body.linearVelocity = vector.create(self.way * self.speed, 0, 0) end
+function Walk:turn() self.way = -self.way end
+return Walk
+```
+
+```lua
+local Health = { fields = { max = 100 } }   -- assets/scripts/health.luau
+function Health:start() self.hp = self.max end
+function Health:take(amount)
+    self.hp -= amount
+    if self.hp <= 0 then self:node():remove() end
+end
+return Health
+```
+
+```lua
+local Hurt = { fields = { damage = 10 } }   -- assets/scripts/hurt.luau
+function Hurt:start() self:on("TouchEvent", self.onTouch) end
+function Hurt:onTouch(event)
+    if event.node == self:node() and event.began and event.other.name == "Spikes" then
+        self:node():callScript("assets/scripts/walk.luau", "turn")
+        self:node():call("take", self.damage)
+    end
+end
+return Hurt
+```
+
+## One object of several scripts: the node
+<!-- keywords: several ScriptComponent, scene_add_node components, values by index, script order -->
+
+After `script_write` of the three files of "One object of several scripts", in a project with no physics world yet:
+
+```python
+scene_add_node(name="World", components=[{"type": "PhysicsWorld2DComponent"}])
+scene_add_node(name="Knight", components=[
+    {"type": "TransformComponent", "x": 300, "y": 300}, {"type": "RectComponent", "width": 64, "height": 64},
+    {"type": "QuadRendererComponent"},
+    {"type": "RigidBodyComponent", "bodyType": "Dynamic", "gravityScale": 0, "fixedRotation": True},
+    {"type": "BoxColliderComponent", "reportContacts": True},
+    {"type": "ScriptComponent", "script": "assets/scripts/walk.luau"},
+    {"type": "ScriptComponent", "script": "assets/scripts/health.luau"},
+    {"type": "ScriptComponent", "script": "assets/scripts/hurt.luau"}])
+scene_set(node="Knight", component="ScriptComponent", index=1, path="values.max", value=30)
+for x in (100, 600):
+    scene_add_node(name="Spikes", components=[
+        {"type": "TransformComponent", "x": x, "y": 300}, {"type": "RectComponent", "width": 32, "height": 64},
+        {"type": "RigidBodyComponent", "bodyType": "Static"}, {"type": "BoxColliderComponent", "sensor": True}])
+play()
+step(frames=150)
+script_state(node="Knight", index=1)    # hp 20: hurt once, walking back
+stop()
+```
+
+`scene_add_component` puts one more script after those that are there, and `scene_remove_component` takes the one its `index` names.
 
 ## A UI element by name
 <!-- keywords: element, label, self:element, node:element, set a text, hud -->
@@ -253,12 +398,8 @@ end
 function Mine:onAction(event)
     if event.action == self.action then
         self.dug += 1
-        self:emit("mined", self.worth)
+        self:emit("mined", self.action, self.worth)   -- says what it is: no listener knows it by name
     end
-end
-
-function Mine:count()
-    return self.dug
 end
 
 return Mine
@@ -267,21 +408,22 @@ return Mine
 ## A game of several scripts: the score
 <!-- keywords: example game, score keeper, rule of the game, total on screen -->
 
-The rule of the whole game, on a node of its own. Write it with `script_write(path="assets/scripts/score.luau", text=...)`:
+The rule of the whole game, on a node of its own; its field `screen` names the node of the canvas. Write it with `script_write(path="assets/scripts/score.luau", text=...)`:
 
 ```lua
-local Score = { total = 0 }
+local Score = { total = 0, fields = { screen = { type = "node" } } }
 
 function Score:start()
-    self.label = self:node("Screen"):element("Total"):component("UITextComponent")
+    assert(self.screen, "Score: set the field screen")
+    self.label = self.screen:element("Total"):component("UITextComponent")
+    self.counts = {}
     self:listen("mined", self.onMined)
 end
 
-function Score:onMined(worth)
+function Score:onMined(kind, worth)
     self.total += worth
-    local gold = self:node("Gold"):call("count")
-    local gem = self:node("Gem"):call("count")
-    self.label.text = `Total {self.total}: gold {gold}, gem {gem}`
+    self.counts[kind] = (self.counts[kind] or 0) + 1
+    self.label.text = `Total {self.total}: {kind} {self.counts[kind]}`
 end
 
 return Score
@@ -299,6 +441,7 @@ scene_list_insert(node="Screen", component="UICanvasComponent", path="elements",
 scene_add_node(name="Score")
 scene_add_component(node="Score", component="ScriptComponent")
 scene_set(node="Score", component="ScriptComponent", path="script", value="assets/scripts/score.luau")
+scene_set(node="Score", component="ScriptComponent", path="values.screen", value="Screen")
 scene_add_node(name="Gold")
 scene_add_component(node="Gold", component="ScriptComponent")
 scene_set(node="Gold", component="ScriptComponent", path="script", value="assets/scripts/mine.luau")
@@ -440,7 +583,7 @@ return Ball
 - In 3D the same calls take `z` too, and y grows upwards.
 
 ## Sound, themes, Back
-<!-- keywords: bagi.audio, bagi.theme, BackEvent, back button, mute, sound volume, switch theme -->
+<!-- keywords: bagi.audio, bagi.theme, bagi.quality, graphics quality, BackEvent, back button, mute, sound volume -->
 
 ```lua
 bagi.audio.setVolume("music", 0.5)     -- "master", "sfx", "music" or "ui": the slider position, 0 to 1
@@ -448,10 +591,11 @@ local level = bagi.audio.volume("music")
 bagi.audio.setMuted("sfx", true)       -- the position stays; bagi.audio.muted("sfx") reads the mute
 bagi.theme.set("dark")                 -- a theme of UIThemes.xml ("A dark theme with tokens")
 local theme = bagi.theme.get()         -- "" in an app with no themes
+bagi.quality.set("low")                -- the 3D picture: "low", "medium" or "high"; bagi.quality.get() reads it
 ```
 
-- A level outside 0 to 1 is clamped. An unknown level or theme is `not_found`.
-- No call is kept between launches: put the person's choice into `bagi.store` and apply it in `start`. A level or a theme set while the editor plays stays after Stop.
+- A level outside 0 to 1 is clamped. An unknown level, theme or quality is `not_found`.
+- No call is kept between launches: put the person's choice into `bagi.store` and apply it in `start`. A sound level or a theme set while the editor plays stays after Stop, the quality is put back.
 - `BackEvent` is the Back of a phone that nothing before the scripts took: not a focused text field, not a window that closed. Subscribe with `self:on("BackEvent", ...)` and call `bagi.takeBack()` when the screen has something to leave: a Back that nobody takes quits the app. The first call of one Back answers true, a call outside a Back false. The Escape key of a desktop does not send it, so give the screen a button too; `ui_back` presses it.
 
 ## A dark theme with tokens
@@ -623,7 +767,7 @@ The block shows the form only: the roots and their fields differ from app to app
 ## Reading and setting the state
 <!-- keywords: script state, test a script, set a variable, rare state, script_state -->
 
-Keep what a node remembers in fields of `self`: `script_state(node="Board")` shows them while the app plays, and `script_state(node="Board", member="score", value=99)` sets one, so a rare case (the last level, a full board) is tested by setting it instead of playing up to it. A `local` of the chunk is one value for every instance and no tool reaches it.
+Keep what a node remembers in fields of `self`: `script_state(node="Board")` shows them while the app plays, and `script_state(node="Board", member="score", value=99)` sets one, so a rare case (the last level, a full board) is tested by setting it instead of playing up to it. Of several scripts on a node, `index` or `script` (the file) names one. A `local` of the chunk is one value for every instance and no tool reaches it.
 
 ## Errors
 <!-- keywords: script error, path:line, code, message, script log -->
@@ -631,8 +775,8 @@ Keep what a node remembers in fields of `self`: `script_state(node="Board")` sho
 - A text that does not compile reads `path:line: message`.
 - An error while running is one error line with path and line, is kept in the component's `error`, and stops that instance: no more calls until `script` is written, the file changes or the component is attached anew. Other scripts go on.
 - An engine refusal inside it reads `path:line: code: message`; `pcall` catches it.
-- `print` writes to the log, which `script_log` gives back.
-- The call that moves the game next (`step`, a click, a key) answers with `scriptErrors`: topic `tools`, "step".
+- `print` writes to the log, which `script_log` gives back; `warn` writes a warning there. `warn` what is odd, `assert` what the script cannot do without.
+- The call that moves the game next (`step`, a click, a key) answers with `scriptErrors` and `scriptWarnings`: topic `tools`, "step".
 
 ## Limits
 <!-- keywords: limits, script limit, memory, too long, read-only, _G -->
@@ -641,5 +785,5 @@ Keep what a node remembers in fields of `self`: `script_state(node="Board")` sho
 - A call that runs too long, and scripts that hold too much memory, end in the error `path:line: script limit: ...`, which `pcall` does not stop. It stops the instance as any error does; after a memory error its `self` is dropped too. Never wait in a loop: do a little each `update`.
 - The scripts of one frame share a budget. Once it is spent, the other `update`s and handlers of that frame are not called, and their events are lost.
 - Refused: a search (`string.find`, `match`, `gsub`, `split`, ...) of a long pattern in a long text, `table.sort` of long strings without a comparator, a library function given to `table.sort`.
-- `print` writes a limited number of lines a frame and cuts a long one.
+- `print` and `warn` write a limited number of lines a frame and cut a long one.
 - An instance holds a limited number of subscriptions, `self:on` and `self:listen` together, and the scripts may write a limited amount of new text into name fields (`PoolString`): past either the error is `limit_exceeded`.

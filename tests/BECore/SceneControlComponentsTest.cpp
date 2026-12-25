@@ -1,4 +1,5 @@
-// The control methods that give a node a component and take one away: `scene_add_component` and `scene_remove_component`.
+// The control methods that give a node a component, take one away and reorder those of a type: `scene_add_component`, `scene_remove_component` and
+// `scene_move_component`.
 
 #include <BECore/Control/ControlTouches.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -33,6 +34,12 @@ namespace BECore::Tests {
 <node name="Two"><components>
   <component type="TransformComponent" x="5"/>
   <component type="TransformComponent" x="6"/>
+</components></node>
+<node name="Actor"><components>
+  <component type="ScriptComponent" script="a.luau"/>
+  <component type="TransformComponent"/>
+  <component type="ScriptComponent" script="b.luau"/>
+  <component type="ScriptComponent" script="c.luau"/>
 </components></node>)";
 
         /// A component of another test of this executable that asserts a canvas beside it
@@ -92,6 +99,21 @@ namespace BECore::Tests {
                 EXPECT_EQ(RawOf(reply.View(), "result"), Format(R"({{"component":"{}","id":{},"node":"{}"}})", component, id, path));
             }
 
+            /// The answer `{component, id, index, node}` of a successful add or move
+            static void ExpectPlace(const ControlReply& reply, StringView component, uint64_t id, uint32_t index, StringView path) {
+                ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+                EXPECT_EQ(RawOf(reply.View(), "result"), Format(R"({{"component":"{}","id":{},"index":{},"node":"{}"}})", component, id, index, path));
+            }
+
+            /// The components of the node as objects
+            Vector<const IComponent*> Objects(StringView path) {
+                Vector<const IComponent*> objects;
+                for (const auto& component : Node(path).GetComponents()) {
+                    objects.push_back(component.Get());
+                }
+                return objects;
+            }
+
             ControlService _service;
             IntrusivePtr<SceneManager> _manager;
             Scene* _scene = nullptr;
@@ -107,7 +129,7 @@ namespace BECore::Tests {
         const uint64_t id = node.GetRuntimeId();
         const Vector<String> loaded = ComponentTexts(node);
 
-        ExpectComponent(Call("scene_add_component", R"({"node":"Thing","type":"TextComponent"})"), "TextComponent", id, "Thing");
+        ExpectPlace(Call("scene_add_component", R"({"node":"Thing","type":"TextComponent"})"), "TextComponent", id, 0, "Thing");
         const Vector<String> added = ComponentTexts(node);
         ASSERT_EQ(added.size(), 4u);
         EXPECT_TRUE(_history.IsDirty());
@@ -138,6 +160,15 @@ namespace BECore::Tests {
         EXPECT_EQ(_service.Touches().At(0).component, "TextComponent");
         EXPECT_EQ(_service.Touches().At(1).component, "QuadRendererComponent");
         EXPECT_TRUE(_service.Touches().At(1).field.empty());
+    }
+
+    TEST_F(SceneControlComponentsTest, TheTouchOfAScriptNamesWhichOneOfTheNodeItWas) {
+        ASSERT_TRUE(Call("scene_move_component", R"({"node":"Actor","component":"ScriptComponent","index":2,"to":1})").IsOk());
+        ASSERT_TRUE(Call("scene_set", R"({"node":"Actor","component":"ScriptComponent","index":2,"path":"script","value":"d.luau"})").IsOk());
+
+        ASSERT_EQ(_service.Touches().Size(), 2u);
+        EXPECT_EQ(_service.Touches().At(0).index, 1u);
+        EXPECT_EQ(_service.Touches().At(1).index, 2u);
     }
 
     TEST_F(SceneControlComponentsTest, ARefusedCallChangesNothingAndInternsNothing) {
@@ -173,6 +204,14 @@ namespace BECore::Tests {
             {"scene_remove_component", Format(R"({{"node":"Thing","component":"{}"}})", fresh), "component_not_found"},
             {"scene_remove_component", R"({"node":"Nowhere","component":"TransformComponent"})", "node_not_found"},
             {"scene_remove_component", R"({"node":"Thing/Spawned","component":"TransformComponent"})", "generated_node"},
+            {"scene_move_component", R"({"node":"Actor","component":"ScriptComponent"})", "invalid_params"},
+            {"scene_move_component", R"({"node":"Actor","component":"ScriptComponent","to":3})", "invalid_params"},
+            {"scene_move_component", R"({"node":"Actor","component":"ScriptComponent","to":-1})", "invalid_params"},
+            {"scene_move_component", R"({"node":"Actor","component":"ScriptComponent","index":3,"to":0})", "component_not_found"},
+            {"scene_move_component", R"({"node":"Two","component":"TransformComponent","index":1,"to":0})", "invalid_params"},
+            {"scene_move_component", R"({"node":"Two","component":"TransformComponent","to":1})", "invalid_params"},
+            {"scene_move_component", R"({"node":"Thing/Spawned","component":"TransformComponent","to":0})", "generated_node"},
+            {"scene_move_component", R"({"node":"Nowhere","component":"TransformComponent","to":0})", "node_not_found"},
         };
         for (const Refusal& refusal : refusals) {
             EXPECT_EQ(Call(refusal.method, refusal.params).ErrorCode(), refusal.code) << String(refusal.method).c_str() << " " << refusal.params.c_str();
@@ -189,6 +228,49 @@ namespace BECore::Tests {
         EXPECT_EQ(_service.Touches().Size(), 0u);
         EXPECT_TRUE(events.scenes.empty());
         EXPECT_FALSE(PoolString::Find(StringView(fresh)).has_value());
+    }
+
+    TEST_F(SceneControlComponentsTest, AScriptIsAddedBesideTheOthersAndAnyOfThemIsRemoved) {
+        const uint64_t id = Node("Actor").GetRuntimeId();
+        const Vector<String> loaded = ComponentTexts(Node("Actor"));
+
+        ExpectPlace(Call("scene_add_component", R"({"node":"Actor","type":"ScriptComponent"})"), "ScriptComponent", id, 3, "Actor");
+        ASSERT_EQ(ComponentTexts(Node("Actor")).size(), 5u);
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+
+        ExpectComponent(Call("scene_remove_component", R"({"node":"Actor","component":"ScriptComponent","index":1})"), "ScriptComponent", id, "Actor");
+        EXPECT_EQ(ComponentTexts(Node("Actor")), (Vector<String>{loaded[0], loaded[1], loaded[3]}));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(ComponentTexts(Node("Actor")), loaded);
+    }
+
+    TEST_F(SceneControlComponentsTest, AMoveIsOneStepThatGivesAComponentItsPlaceAmongThoseOfItsType) {
+        const StructureEvents events;
+        const uint64_t id = Node("Actor").GetRuntimeId();
+        const Vector<const IComponent*> loaded = Objects("Actor");
+
+        ExpectPlace(Call("scene_move_component", R"({"node":"Actor","component":"ScriptComponent","to":2})"), "ScriptComponent", id, 2, "Actor");
+        // The transform between the scripts is no part of the count
+        EXPECT_EQ(Objects("Actor"), (Vector<const IComponent*>{loaded[1], loaded[2], loaded[3], loaded[0]}));
+        EXPECT_EQ(events.scenes.size(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Objects("Actor"), loaded);
+
+        ExpectPlace(Call("scene_move_component", R"({"node":"Actor","component":"ScriptComponent","index":2,"to":0})"), "ScriptComponent", id, 0, "Actor");
+        EXPECT_EQ(Objects("Actor"), (Vector<const IComponent*>{loaded[3], loaded[0], loaded[1], loaded[2]}));
+    }
+
+    TEST_F(SceneControlComponentsTest, AMoveToTheSamePlaceRecordsNoStepButIsATouch) {
+        const StructureEvents events;
+        const uint64_t id = Node("Actor").GetRuntimeId();
+
+        ExpectPlace(Call("scene_move_component", R"({"node":"Actor","component":"ScriptComponent","index":1,"to":1})"), "ScriptComponent", id, 1, "Actor");
+        ExpectPlace(Call("scene_move_component", R"({"node":"Thing","component":"TransformComponent","to":0})"), "TransformComponent", Node("Thing").GetRuntimeId(), 0, "Thing");
+
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(events.scenes.empty());
+        EXPECT_EQ(_service.Touches().Size(), 2u);
     }
 
     TEST_F(SceneControlComponentsTest, EveryCreatableTypeGoesOnABareNodeAndComesOffAgain) {

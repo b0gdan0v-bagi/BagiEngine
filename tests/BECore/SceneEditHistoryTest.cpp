@@ -10,6 +10,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/SceneEditHistoryTest.h>
 #include <BECore/SceneEventsTest.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -19,6 +20,7 @@
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <Generated/SceneEditHistoryTest.gen.hpp>
+#include <LuauHost/ScriptComponent.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -106,6 +108,28 @@ namespace BECore::Tests {
             _history.BeginEdit(*_scene, _capture, components);
             edit();
             return _history.CommitEdit(*_scene, _capture, "Edit", mergeTarget);
+        }
+
+        /// A script of the file @p name with a stored value of its own, as a load makes one
+        static IntrusivePtr<IComponent> MakeScript(const char* name) {
+            pugi::xml_document document;
+            const String text = Format(R"(<component type="ScriptComponent" script="assets/{0}.luau"><values><item name="tag" type="string" value="{0}"/></values></component>)", name);
+            EXPECT_TRUE(document.load_string(text.c_str()));
+            return DeserializeComponent(document.document_element(), "test");
+        }
+
+        /// The script at @p at among the components of the node, which after an undo is a new object
+        ScriptComponent& Script(const char* node, size_t at) {
+            return static_cast<ScriptComponent&>(Require(At(Node(node).GetComponents(), at)));
+        }
+
+        /// The files of the scripts of the node `C`, in order
+        String ScriptsOfC() {
+            String names;
+            for (size_t i = 0; i < Node("C").GetComponents().size(); ++i) {
+                names += Script("C", i)._script.substr(StringView("assets/").size(), 1);
+            }
+            return names;
         }
 
         UICanvasComponent& Canvas() {
@@ -1007,6 +1031,95 @@ namespace BECore::Tests {
 
         const IntrusivePtr<IComponent> loose = New<UICanvasComponent>();
         expectRefused(_history.InsertListElement(*_scene, *loose, "elements", {}, "UIElement"), PropertyErrorCode::not_found);
+    }
+
+    TEST_F(SceneEditHistoryTest, EachOfTheScriptsOfANodeIsAddedRemovedAndMovedInOneStep) {
+        const auto check = [this](const char* what, const char* scripts, auto&& edit) {
+            SCOPED_TRACE(what);
+            const String before = Written();
+            const size_t steps = _history.GetSteps().GetStepCount();
+            edit();
+            const String after = Written();
+            EXPECT_EQ(ScriptsOfC(), scripts);
+            ASSERT_EQ(_history.GetSteps().GetStepCount(), steps + 1);
+            for (int32_t round = 0; round < 2; ++round) {
+                ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+                EXPECT_EQ(Written(), before);
+                ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+                EXPECT_EQ(Written(), after);
+            }
+        };
+        const String start = Written();
+
+        check("add a", "a", [&] { ASSERT_TRUE(_history.AddComponent(*_scene, Node("C"), MakeScript("a"))); });
+        check("add b", "ab", [&] { ASSERT_TRUE(_history.AddComponent(*_scene, Node("C"), MakeScript("b"))); });
+        check("insert c", "cab", [&] { ASSERT_TRUE(_history.InsertComponent(*_scene, Node("C"), MakeScript("c"), 0)); });
+        check("edit two", "dae", [&] {
+            IComponent* const two[] = {&Script("C", 0), &Script("C", 2)};
+            _history.BeginEdit(*_scene, _capture, two);
+            Script("C", 0)._script = "assets/d.luau";
+            Script("C", 2)._script = "assets/e.luau";
+            ASSERT_TRUE(_history.CommitEdit(*_scene, _capture, "Edit"));
+        });
+        check("remove the middle one", "de", [&] { ASSERT_TRUE(_history.RemoveComponent(*_scene, Node("C"), Script("C", 1))); });
+        check("move the last to the front", "ed", [&] { ASSERT_TRUE(_history.MoveComponent(*_scene, Node("C"), Script("C", 1), 0)); });
+        check("in a group", "gfe", [&] {
+            _history.BeginGroup(*_scene, "Group");
+            EXPECT_TRUE(_history.AddComponent(*_scene, Node("C"), MakeScript("f")));
+            EXPECT_TRUE(EditComponent(Script("C", 1), [&] { Script("C", 1)._script = "assets/g.luau"; }));
+            EXPECT_TRUE(_history.MoveComponent(*_scene, Node("C"), Script("C", 1), 0));
+            EXPECT_TRUE(EditComponent(Script("C", 2), [&] { Script("C", 2).SetEnabled(false); }));
+            EXPECT_TRUE(_history.RemoveComponent(*_scene, Node("C"), Script("C", 1)));
+            EXPECT_TRUE(_history.InsertComponent(*_scene, Node("C"), MakeScript("e"), Scene::kAppend));
+            EXPECT_TRUE(_history.EndGroup());
+        });
+        EXPECT_FALSE(_history.MoveComponent(*_scene, Node("C"), Script("C", 2), Scene::kAppend)) << "it is the last already";
+
+        const String end = Written();
+        ASSERT_EQ(_history.JumpTo(*_scene, 0), EditResult::Applied);
+        EXPECT_EQ(Written(), start);
+        ASSERT_EQ(_history.JumpTo(*_scene, _history.GetSteps().GetStepCount()), EditResult::Applied);
+        EXPECT_EQ(Written(), end);
+    }
+
+    TEST_F(SceneEditHistoryTest, TheJournalStillNamesAScriptWhenThoseBeforeItAreRemovedOrMoved) {
+        for (const char* name : {"a", "b", "c"}) {
+            ASSERT_TRUE(_history.AddComponent(*_scene, Node("C"), MakeScript(name)));
+        }
+        ASSERT_TRUE(EditComponent(Script("C", 2), [&] { Script("C", 2)._script = "assets/d.luau"; }));
+        const uint64_t node = Node("C").GetRuntimeId();
+        const EditJournal& journal = _history.GetJournal();
+        const auto edited = [&](uint32_t ordinal) { return journal.Has(EditKey{node, ScriptComponent::GetStaticTypeName(), ordinal, {}, {}, "script"}); };
+        const auto removed = [&](const char* name) {
+            const PoolString identity = PoolString::Intern(Format("assets/{}.luau", name));
+            return journal.Has(EditKey::OfComponentRemoved(node, ScriptComponent::GetStaticTypeName(), identity, 0));
+        };
+        const size_t keys = journal.Count();
+
+        ASSERT_TRUE(_history.RemoveComponent(*_scene, Node("C"), Script("C", 0)));
+        EXPECT_TRUE(edited(1) && !edited(2) && removed("a"));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(edited(2) && !edited(1) && !removed("a"));
+        EXPECT_EQ(journal.Count(), keys);
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(edited(1) && !edited(2) && removed("a"));
+
+        // The record of a removal names the script, whichever of two goes first
+        ASSERT_TRUE(_history.RemoveComponent(*_scene, Node("C"), Script("C", 0)));
+        EXPECT_TRUE(removed("a") && removed("b") && edited(0) && !edited(1));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+
+        ASSERT_TRUE(_history.MoveComponent(*_scene, Node("C"), Script("C", 2), 0));
+        EXPECT_TRUE(edited(0) && !edited(2));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(edited(2) && !edited(0));
+
+        ASSERT_TRUE(_history.InsertComponent(*_scene, Node("C"), MakeScript("e"), 0));
+        EXPECT_TRUE(edited(3) && !edited(2));
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_TRUE(edited(2) && !edited(3));
+        EXPECT_EQ(journal.Count(), keys);
     }
 
 }  // namespace BECore::Tests

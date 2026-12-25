@@ -6,6 +6,7 @@
 #include <BECore/UI/UICanvasScaler.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UIRegions.h>
+#include <BECore/UI/UISettings.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
 
@@ -30,11 +31,12 @@ namespace BECore {
         /// The element at fault, in the tree that was validated. Valid until that tree is edited: the name is not unique, so compare the pointer (never dereference a kept one) to tell which element
         /// it is.
         const UIElement* source = nullptr;
+        PoolString state;  ///< the named state that was forced on when this was found (`UICanvasLayout::ValidateStates`); empty: found with the canvas as it stands
     };
 
     struct UILayoutValidatorOptions {
         /// The smallest side of an interactive element in window units, as the user sees it (UISettings::minTouchSize)
-        float minTouchSize = 32.0f;
+        float minTouchSize = UISettings::kDefaultMinTouchSize;
         /// Output pixels per window unit, to turn the size of an element on screen into window units
         float pixelDensity = 1.0f;
         /// Names of children of the canvas root that must stay off the scene's view (a row of buttons that belongs on a bar), each with its whole subtree: the first element on

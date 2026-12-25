@@ -3,12 +3,14 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/ScriptSceneFixture.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/LogRecorder.h>
 #include <Common/TestFiles.h>
 #include <LuauHost/ScriptControl.h>
 #include <LuauHost/ScriptState.h>
@@ -142,6 +144,34 @@ function S:update() self:show() end)");
         Script("Button").OnPropertyWritten("values");
         Frame();
         EXPECT_EQ(TakeNotes(), "Button:nil [1=Button] 1 walk");
+    }
+
+    TEST_F(ScriptLinkRunTest, AnUnsetOrBrokenLinkIsOneErrorLineWhenItIsGivenAndTheScriptRunsOn) {
+        WriteLinkScript("run.luau", R"(
+function S:update() self:show() end)");
+        WriteFile(_dir / "optional.luau", R"(return { fields = { door = { type = "node", optional = true }, spots = { type = "nodes", optional = true } } })");
+        Load(Format("{}{}{}", LinkNode("Button", "run.luau", Spots({"s1", "", "gone"})), LinkNode("Free", "optional.luau", Door("lost")), kTargets));
+        LogRecorder log;
+
+        Frame();
+        LogEvent::Flush();
+
+        EXPECT_EQ(TakeNotes(), "Button:nil [1=Spot] 1 walk");
+        EXPECT_EQ(Script("Button")._error, "");
+        const String button = Format("Script '{}' of node 'Button': field ", VirtualPath("run.luau"));
+        EXPECT_EQ(log.Messages(LogLevel::Error, {"'Button'"}),
+                  (Vector<String>{button + "'door': the link is not set", button + "'spots[1]': the link is not set", button + "'spots[2]': no node has the id 'gone'"}));
+        EXPECT_EQ(log.Messages(LogLevel::Error, {"'Free'"}), Vector<String>{Format("Script '{}' of node 'Free': field 'door': no node has the id 'lost'", VirtualPath("optional.luau"))});
+
+        Frame();
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"field "}), 4u) << "a steady frame says nothing";
+
+        ASSERT_NO_FATAL_FAILURE(Write("Button", "values.door", String("away")));
+        Frame();
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"'door': no node has the id 'away'"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"field "}), 5u) << "only the value that moved is said again";
     }
 
     TEST_F(ScriptLinkRunTest, TheLinksOfACloneAndOfASpawnedNodeFilePointInsideEachCopy) {

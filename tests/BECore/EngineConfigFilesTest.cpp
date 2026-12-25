@@ -5,6 +5,7 @@
 #include <BECore/Config/FieldHelpConfig.h>
 #include <BECore/Input/InputActions.h>
 #include <BECore/Logger/LoggerManager.h>
+#include <BECore/Renderer/Render3D/RenderQuality.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Tests/TestList.h>
 #include <BECore/Widgets/WidgetList.h>
@@ -47,6 +48,7 @@ namespace BECore::Tests {
                 {"FieldHelpConfig", [](IDeserializer& d) { FieldHelpConfig{}.Deserialize(d); }},
                 {"InputActions", [](IDeserializer& d) { InputActions{}.Deserialize(d); }},
                 {"TestsConfig", [](IDeserializer& d) { New<Tests::TestList>()->Deserialize(d); }},
+                {"RenderQualityConfig", [](IDeserializer& d) { RenderQualitySettings{}.Deserialize(d); }},
                 {"SDLWindowConfig",
                  [](IDeserializer& d) {
                      if (d.BeginObject(kWindowElement)) {

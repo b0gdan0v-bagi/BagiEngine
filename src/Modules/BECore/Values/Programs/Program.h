@@ -1,6 +1,5 @@
 #pragma once
 
-#include <BECore/Memory/LinearArena.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
@@ -12,6 +11,7 @@
 
 namespace BECore {
 
+    class LinearArena;
     class NativePrograms;
     class ProgramPool;
 

@@ -51,8 +51,8 @@ namespace BECore {
         void OnRecycled(UIElement& owner) override;
         void BindItemTokens(const UIComponent& from, const UIListItemScope& scope) override;
 
-        /// The tint the picture is drawn with for @p state
-        [[nodiscard]] Color GetStateTint(const UIStateLook::State& state) const;
+        /// The tint the picture is drawn with for @p state, over @p repaint (`UIElement::activePaint`) when a variant sets it and `tint` otherwise
+        [[nodiscard]] Color GetStateTint(const UIStateLook::State& state, const Optional<UIColor>& repaint = {}) const;
 
     private:
         UISprite _sprite;

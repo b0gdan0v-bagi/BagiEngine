@@ -58,16 +58,12 @@ namespace BECore {
                 node, [](const SceneNode&) { return false; }, [&out](const SceneNode& owner, IntrusivePtr<UICanvasComponent> canvas) { out.push_back({owner.GetName(), std::move(canvas)}); });
         }
 
-        ArenaString ArenaText(StringView text) {
-            return ArenaString(text.data(), text.size());
-        }
-
         constexpr size_t kCornerCount = 4;
 
         UIShadowAnswer BuildShadow(const UIShadowSpec& shadow) {
             UIShadowAnswer answer;
             answer.blur = shadow.blur;
-            answer.color = ArenaText(UIText::FormatColor(shadow.color));
+            answer.color = ToArenaString(UIText::FormatColor(shadow.color));
             answer.offsetX = shadow.offsetX;
             answer.offsetY = shadow.offsetY;
             answer.spread = shadow.spread;
@@ -94,11 +90,11 @@ namespace BECore {
                 answer.borderWidth = box.borderWidth;
             }
             if (!ColorsEqual(box.borderColor, defaults.borderColor)) {
-                answer.borderColor = ArenaText(UIText::FormatColor(box.borderColor));
+                answer.borderColor = ToArenaString(UIText::FormatColor(box.borderColor));
             }
             if (box.gradientDirection != defaults.gradientDirection || !ColorsEqual(box.gradientColor, defaults.gradientColor)) {
                 UIBoxGradientAnswer gradient;
-                gradient.color = ArenaText(UIText::FormatColor(box.gradientColor));
+                gradient.color = ToArenaString(UIText::FormatColor(box.gradientColor));
                 gradient.direction = box.gradientDirection;
                 answer.gradient = std::move(gradient);
             }
@@ -109,7 +105,7 @@ namespace BECore {
                 answer.glow = BuildShadow(box.glow);
             }
             if (!ColorsEqual(box.highlight, defaults.highlight)) {
-                answer.highlight = ArenaText(UIText::FormatColor(box.highlight));
+                answer.highlight = ToArenaString(UIText::FormatColor(box.highlight));
             }
             return answer;
         }
@@ -149,7 +145,7 @@ namespace BECore {
             // The element the text stands on: what replaces the text (a dropdown's chosen caption, a counter) is asked from it
             const UIElement* captioned = hasClicker ? UIChoice::FindCaptionElement(element) : &element;
             if (const auto* caption = captioned != nullptr ? captioned->GetComponent<UITextComponent>() : nullptr) {
-                out.text = ArenaText(caption->GetDisplayText(*captioned));  // as shown
+                out.text = ToArenaString(caption->GetDisplayText(*captioned));  // as shown
             }
             if (const auto* clicker = element.GetComponent<UIInputClicker>()) {
                 out.action = clicker->action;
@@ -199,7 +195,7 @@ namespace BECore {
             for (size_t i = 0; i < count; ++i) {
                 UIChartSeriesAnswer series;
                 series.data = chart.series[i].data;
-                series.label = ArenaText(chart.GetSeriesName(i));
+                series.label = ToArenaString(chart.GetSeriesName(i));
                 const UIChartPoints points = data.Read(series.data);
                 series.count = static_cast<uint32_t>(points.size());
                 if (!points.empty()) {
@@ -262,7 +258,7 @@ namespace BECore {
         void FillTextField(const UIElement& element, const UITextFieldComponent& field, const UIElement* focused, UITreeElement& out) {
             const UITextEdit& edit = field.GetEdit();
             const StringView value = edit.GetText();
-            out.text = ArenaText(value);
+            out.text = ToArenaString(value);
             out.bind = field.bind;
             out.action = field.action;
             out.value.reset();
@@ -273,10 +269,10 @@ namespace BECore {
                 out.anchor = CodePointAt(value, edit.GetAnchor());
             }
             if (!edit.GetComposition().empty()) {
-                out.composition = ArenaText(edit.GetComposition());
+                out.composition = ToArenaString(edit.GetComposition());
             }
             if (!field.placeholder.empty()) {
-                out.placeholder = ArenaText(field.GetShownPlaceholder());
+                out.placeholder = ToArenaString(field.GetShownPlaceholder());
             }
             if (field.maxLength > 0) {
                 out.maxLength = field.maxLength;
@@ -409,6 +405,20 @@ namespace BECore {
             }
         }
 
+        void FillStates(const UIElement& element, UITreeElement& out) {
+            element.ForEachStateOn([&out](PoolString state) {
+                if (!out.states) {
+                    out.states.emplace();
+                }
+                if (eastl::find(out.states->begin(), out.states->end(), state) == out.states->end()) {
+                    out.states->push_back(state);
+                }
+            });
+            if (out.states) {
+                eastl::sort(out.states->begin(), out.states->end(), [](PoolString a, PoolString b) { return a.ToStringView() < b.ToStringView(); });
+            }
+        }
+
         /// Fills @p out from @p element and its subtree; @p depth is 1 for an element of the canvas, @p focused the element of the canvas that is typed into, @p cut the clip of the scroll
         /// views the element is in (UICanvasLayout::CutBelow)
         void BuildElement(UIElement& element, const UICanvasResolved* resolved, const UIElement* focused, const Optional<Rect>& cut, size_t depth, UITreeElement& out) {
@@ -435,6 +445,7 @@ namespace BECore {
                 out.region = element.active.rect.region;
             }
             out.box = BuildBox(element.box);
+            FillStates(element, out);
             FillComponents(element, out);
             FillBadgeAndCounter(element, out);
             if (const auto* button = element.GetComponent<UIWindowButtonComponent>()) {
@@ -545,6 +556,9 @@ namespace BECore {
             answer.kind = issue.kind;
             answer.other = issue.other;
             answer.rect = issue.rect;
+            if (!issue.state.Empty()) {
+                answer.state = issue.state;
+            }
             return answer;
         }
 
@@ -563,6 +577,8 @@ namespace BECore {
         }
 
         UICanvasAnswer BuildCanvas(const CanvasEntry& entry, const Scene& scene) {
+            // Before anything is described: the check of the states lays the canvas out again, which may rewrite the texts of list items that the answer views
+            const auto issues = entry.canvas->ValidateLayoutStates();
             const UICanvasComponent& canvas = *entry.canvas;
             const UICanvasLayout& layout = canvas.GetLayout();
             UICanvasAnswer answer;
@@ -600,7 +616,6 @@ namespace BECore {
                 BuildElement(*child, resolved, focused, cut, 1, answer.elements.back());
             }
 
-            const auto issues = canvas.ValidateLayout();
             answer.issues.reserve(issues.size());
             for (const UILayoutIssue& issue : issues) {
                 answer.issues.push_back(BuildIssue(issue));
@@ -1438,7 +1453,7 @@ namespace BECore {
             answer.element = target.element->name;
             answer.focused = holds();
             if (const auto* field = target.element->GetComponent<UITextFieldComponent>()) {
-                answer.text = ArenaText(field->GetValue());
+                answer.text = ToArenaString(field->GetValue());
             }
             call.ReplyObject(answer);
         }

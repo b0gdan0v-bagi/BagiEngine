@@ -2,6 +2,7 @@
 
 #include <BECore/Dump/StateDumpFile.h>
 #include <BECore/Edit/ReflectedEditState.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/StrictText.h>
@@ -24,11 +25,16 @@ namespace BECore {
         constexpr const char* kSceneName = "scene";
         constexpr const char* kNameAttribute = "name";
         constexpr const char* kActiveAttribute = "active";
+        /// "x,y,z" of a `<scene>`; absent is zero
+        constexpr const char* kOriginAttribute = "origin";
         /// The list of a `<node>` that holds what its components write outside their fields, apart from `<components>`, which stays the content form
         constexpr const char* kRunStateElementName = "runState";
+        /// Which of the components of its class on the node a run state is of, from 0; absent is 0
+        constexpr const char* kRunStateIndexAttribute = "index";
 
         constexpr StringView kScenesAttributes[] = {kActiveAttribute};
         constexpr StringView kSceneAttributes[] = {kNameAttribute};
+        constexpr StringView kShiftedSceneAttributes[] = {kNameAttribute, kOriginAttribute};
 
         // What a node holds and no element of a content file says. A reflected field has no '-' in its name, so none of these is taken for one
         constexpr const char* kGeneratedAttribute = "run-generated";
@@ -37,7 +43,6 @@ namespace BECore {
         constexpr const char* kEditorFlagsAttribute = "run-editorFlags";
         constexpr const char* kRunAttributes[] = {kGeneratedAttribute, kVisibleAttribute, kDrawKeyAttribute, kEditorFlagsAttribute};
 
-        constexpr StringView kEnabledField = "enabled";
         constexpr StringView kContext = "state dump";
 
         /// Everything a live node would be made of again
@@ -46,13 +51,14 @@ namespace BECore {
         /// A component of a written node: the reference keeps it whatever the code a later one runs takes out
         struct WrittenComponent {
             IntrusivePtr<IComponent> component;
-            pugi::xml_node node;  ///< its `<node>`
+            pugi::xml_node node;   ///< its `<node>`
+            uint32_t ordinal = 0;  ///< among those of its class as written: the `save` of one may take another out
         };
 
         /// Adds the run values of @p node and of those below it to @p element, the `<node>` written of it with kDumpOptions, and collects their components
         void AppendRunValues(pugi::xml_node element, const SceneNode& node, Vector<WrittenComponent>& written) {
             for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
-                written.push_back({component, element});
+                written.push_back({component, element, ComponentOrdinalOf(node, *component)});
             }
             if (node.IsGenerated()) {
                 element.append_attribute(kGeneratedAttribute).set_value(true);
@@ -75,7 +81,17 @@ namespace BECore {
             }
         }
 
-        void AddRunStateElement(pugi::xml_node node, StringView type, pugi::xml_node state) {
+        /// The component of the class @p type on @p node that has @p ordinal of that class ahead of it, or null
+        IntrusivePtr<IComponent> ComponentOfType(const SceneNode& node, StringView type, size_t ordinal) {
+            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
+                if (component->GetTypeMeta().typeName == type && ordinal-- == 0) {
+                    return component;
+                }
+            }
+            return {};
+        }
+
+        void AddRunStateElement(pugi::xml_node node, StringView type, uint32_t ordinal, pugi::xml_node state) {
             pugi::xml_node list = node.child(kRunStateElementName);
             if (!list) {
                 const pugi::xml_node children = node.child(kChildrenElementName.data());
@@ -83,6 +99,9 @@ namespace BECore {
             }
             pugi::xml_node componentEl = list.append_child(kComponentElementName.data());
             componentEl.append_attribute(kComponentTypeAttribute.data()).set_value(type.data());
+            if (ordinal != 0) {
+                componentEl.append_attribute(kRunStateIndexAttribute).set_value(ordinal);
+            }
             for (const pugi::xml_attribute attribute : state.attributes()) {
                 componentEl.append_copy(attribute);
             }
@@ -103,7 +122,7 @@ namespace BECore {
             component.SaveRunState(serializer, notes);
             const pugi::xml_node state = serializer.GetRootNode();
             if (state.first_attribute() || state.first_child()) {
-                AddRunStateElement(written.node, type, state);
+                AddRunStateElement(written.node, type, written.ordinal, state);
             }
 
             const SceneNode* const node = component.TryGetNode();
@@ -159,8 +178,9 @@ namespace BECore {
             return {};
         }
 
-        /// Each component of a known type and no type twice, so that a component of the dump and one of a live node are paired by type
+        /// Each component of a known type, and a second of one only where its class allows several
         std::expected<void, StateDumpError> CheckComponentTypes(pugi::xml_node components) {
+            AbstractFactory<IComponent>& factory = AbstractFactory<IComponent>::GetInstance();
             Vector<StringView> types;
             for (const pugi::xml_node component : components.children()) {
                 const StringView type = component.attribute(kComponentTypeAttribute.data()).value();
@@ -168,11 +188,15 @@ namespace BECore {
                 if (type == IComponent::GetStaticTypeName()) {
                     continue;
                 }
-                if (AbstractFactory<IComponent>::GetInstance().FindMeta(type) == nullptr) {
+                if (factory.FindMeta(type) == nullptr) {
                     return RefuseStateDump(Format("a node of the dump has a component of the unknown type '{}'", QuoteStateDumpText(type)));
                 }
                 if (eastl::find(types.begin(), types.end(), type) != types.end()) {
-                    return RefuseStateDump(Format("a node of the dump has two components of the type '{}'", QuoteStateDumpText(type)));
+                    // The answer is the class's, so a new object of it is asked
+                    const IntrusivePtr<IComponent> asked = factory.Create(type);
+                    if (!asked || !asked->AllowsSeveral()) {
+                        return RefuseStateDump(Format("a node of the dump has two components of the type '{}'", QuoteStateDumpText(type)));
+                    }
                 }
                 types.push_back(type);
             }
@@ -181,14 +205,19 @@ namespace BECore {
 
         /// Gives each component of @p node, detached, what the dump says of its run state: one that does not take it whole is a fault of the dump
         std::expected<void, StateDumpError> ReadRunStates(pugi::xml_node runState, const SceneNode& node, StringView name) {
-            Vector<StringView> types;
+            Vector<Pair<StringView, uint32_t>> read;
             for (const pugi::xml_node element : runState.children()) {
                 const StringView type = element.attribute(kComponentTypeAttribute.data()).value();
-                if (eastl::find(types.begin(), types.end(), type) != types.end()) {
-                    return RefuseStateDump(Format("the node '{}' of the dump has two run states of the type '{}'", name, QuoteStateDumpText(type)));
+                uint32_t ordinal = 0;
+                if (!ReadRunValue(element, kRunStateIndexAttribute, ordinal)) {
+                    return RefuseStateDump(Format("the node '{}' of the dump has a run state of '{}' whose index does not read", name, QuoteStateDumpText(type)));
                 }
-                types.push_back(type);
-                const IntrusivePtr<IComponent> component = node.GetComponent(type);
+                const Pair<StringView, uint32_t> which{type, ordinal};
+                if (eastl::find(read.begin(), read.end(), which) != read.end()) {
+                    return RefuseStateDump(Format("the node '{}' of the dump has two run states of one component of the type '{}'", name, QuoteStateDumpText(type)));
+                }
+                read.push_back(which);
+                const IntrusivePtr<IComponent> component = ComponentOfType(node, type, ordinal);
                 if (!component) {
                     return RefuseStateDump(Format("the node '{}' of the dump has a run state of the component '{}', which it does not have", name, QuoteStateDumpText(type)));
                 }
@@ -200,7 +229,9 @@ namespace BECore {
                 reader.SetDiagnostics(DiagnosticsMode::Error);
                 reader.SetAttributeChecks(false);
                 StringView asked;
-                const bool taken = reader.LoadFromXmlNode(XmlNode{alone.append_copy(element)}) && reader.ReadAttributeView(kComponentTypeAttribute, asked) && component->ReadRunState(reader);
+                // The attributes of the envelope are read here: the strict reader refuses one that nothing reads
+                const bool taken = reader.LoadFromXmlNode(XmlNode{alone.append_copy(element)}) && reader.ReadAttributeView(kComponentTypeAttribute, asked) &&
+                                   (!element.attribute(kRunStateIndexAttribute) || reader.ReadAttributeView(kRunStateIndexAttribute, asked)) && component->ReadRunState(reader);
                 reader.FinishLoad();
                 if (reader.HasErrors()) {
                     const DeserializeError& error = reader.GetErrors().front();
@@ -230,7 +261,7 @@ namespace BECore {
         /// The fields that are not taken by value: those of SceneNode have setters, and `enabled` has SetEnabled()
         bool HasSetter(const FieldRef& field) {
             const uint64_t owner = field.owner->Hash();
-            return owner == SceneNode::GetStaticTypeMeta().typeHash || (owner == IComponent::GetStaticTypeMeta().typeHash && field.field->name == kEnabledField);
+            return owner == SceneNode::GetStaticTypeMeta().typeHash || (owner == IComponent::GetStaticTypeMeta().typeHash && field.field->name == IComponent::kEnabledFieldName);
         }
 
         /// Loads into @p live each field that @p dumped, an object of the same type, saves otherwise, and answers their names
@@ -275,7 +306,7 @@ namespace BECore {
             }
             if (live.IsEnabled() != dumped.IsEnabled()) {
                 live.SetEnabled(dumped.IsEnabled());
-                live.OnPropertyWritten(kEnabledField);
+                live.OnPropertyWritten(IComponent::kEnabledFieldName);
             }
         }
 
@@ -300,6 +331,9 @@ namespace BECore {
             if (scene) {
                 pugi::xml_node sceneEl = scenesEl.append_child(kSceneName);
                 sceneEl.append_attribute(kNameAttribute).set_value(scene->GetName().CStr());
+                if (const Vec3d& origin = scene->GetOrigin(); origin != Vec3d{}) {
+                    sceneEl.append_attribute(kOriginAttribute).set_value(Format("{},{},{}", origin.x, origin.y, origin.z).c_str());
+                }
                 AppendNodeElement(sceneEl, scene->GetRootNode(), kDumpOptions);
                 AppendRunValues(sceneEl.first_child(), scene->GetRootNode(), written);
             }
@@ -381,7 +415,8 @@ namespace BECore {
             if (sceneEl.type() != pugi::node_element || StringView{sceneEl.name()} != kSceneName) {
                 return RefuseStateDump(Format("<{}> of the dump holds something but <{}> elements", kStateDumpScenesPart, kSceneName));
             }
-            if (const auto checked = CheckStateDumpAttributes(sceneEl, kSceneAttributes); !checked) {
+            const bool shifted = !sceneEl.attribute(kOriginAttribute).empty();
+            if (const auto checked = CheckStateDumpAttributes(sceneEl, shifted ? Span<const StringView>(kShiftedSceneAttributes) : Span<const StringView>(kSceneAttributes)); !checked) {
                 return std::unexpected(checked.error());
             }
             const StringView name = sceneEl.attribute(kNameAttribute).value();
@@ -393,11 +428,15 @@ namespace BECore {
             if (!names.insert(sceneName).second) {
                 return RefuseStateDump(Format("the dump has the scene '{}' twice", QuoteStateDumpText(name)));
             }
+            Vec3d origin;
+            if (shifted && !StrictText::ParseTriple(StringView{sceneEl.attribute(kOriginAttribute).value()}, origin.x, origin.y, origin.z)) {
+                return RefuseStateDump(Format("the origin of the scene '{}' of the dump is not three numbers", QuoteStateDumpText(name)));
+            }
             auto node = ReadNode(root);
             if (!node) {
                 return std::unexpected(node.error());
             }
-            dump._scenes.push_back({sceneName, eastl::move(*node)});
+            dump._scenes.push_back({sceneName, origin, eastl::move(*node)});
             if (name == active) {
                 dump._activeScene = sceneName;
             }
@@ -521,25 +560,33 @@ namespace BECore {
     }
 
     void SceneDump::Matching::MatchComponents(SceneNode& live, const Node& node) {
-        Vector<PoolString> extra;
+        // The n-th live component of a class stands for the n-th dumped one
+        Vector<IntrusivePtr<IComponent>> extra;
         for (const IntrusivePtr<IComponent>& component : live.GetComponents()) {
-            if (!node.fields->GetComponent(component->GetTypeMeta().typeName)) {
-                extra.push_back(PoolString::Intern(component->GetTypeMeta().typeName));
+            if (!ComponentOfType(*node.fields, component->GetTypeMeta().typeName, ComponentOrdinalOf(live, *component))) {
+                extra.push_back(component);
             }
         }
-        for (const PoolString type : extra) {
-            live.RemoveComponent(type);
+        for (const IntrusivePtr<IComponent>& component : extra) {
+            live.RemoveComponent(*component);
         }
 
+        // Each in its dumped place, so those of one class update in the dumped order; the first `index` of the node are done
         size_t index = 0;
+        Vector<StringView> before;
         for (const pugi::xml_node element : node.element.child(kComponentsElementName.data()).children()) {
             const StringView type = element.attribute(kComponentTypeAttribute.data()).value();
-            const IntrusivePtr<IComponent> component = live.GetComponent(type);
+            const auto ordinal = static_cast<size_t>(eastl::count(before.begin(), before.end(), type));
+            before.push_back(type);
+            const IntrusivePtr<IComponent> component = ComponentOfType(live, type, ordinal);
             if (!component) {
                 (void)live.InsertComponent(DeserializeComponent(element, kContext), index);
-            } else if (ComponentText(*component) != XmlFieldDiff::CompactText(element)) {
-                if (const IntrusivePtr<IComponent> dumped = node.fields->GetComponent(type)) {
-                    MatchComponent(*component, *dumped);
+            } else {
+                (void)live.MoveComponent(*component, index);
+                if (ComponentText(*component) != XmlFieldDiff::CompactText(element)) {
+                    if (const IntrusivePtr<IComponent> dumped = ComponentOfType(*node.fields, type, ordinal)) {
+                        MatchComponent(*component, *dumped);
+                    }
                 }
             }
             ++index;
@@ -547,16 +594,27 @@ namespace BECore {
     }
 
     bool SceneDump::Matching::ForEachRunState(SceneNode& live, const Node& node, FunctionRef<void(IComponent& live, const IComponent& dumped)> call) {
-        bool called = false;
+        // Paired ahead of the first call, which may take a component out and so shift the places of those of its class
+        Vector<Pair<IntrusivePtr<IComponent>, IntrusivePtr<IComponent>>> paired;
         for (const pugi::xml_node element : node.element.child(kRunStateElementName).children()) {
-            // An earlier one may have taken the node out
+            const StringView type = element.attribute(kComponentTypeAttribute.data()).value();
+            uint32_t ordinal = 0;
+            // Read() refused one that does not read
+            (void)ReadRunValue(element, kRunStateIndexAttribute, ordinal);
+            IntrusivePtr<IComponent> component = ComponentOfType(live, type, ordinal);
+            IntrusivePtr<IComponent> dumped = ComponentOfType(*node.fields, type, ordinal);
+            if (component && dumped) {
+                paired.push_back({eastl::move(component), eastl::move(dumped)});
+            }
+        }
+
+        bool called = false;
+        for (const auto& [component, dumped] : paired) {
+            // An earlier one may have taken the node out, or this component
             if (!IsThere(live)) {
                 break;
             }
-            const StringView type = element.attribute(kComponentTypeAttribute.data()).value();
-            const IntrusivePtr<IComponent> component = live.GetComponent(type);
-            const IntrusivePtr<IComponent> dumped = node.fields->GetComponent(type);
-            if (component && dumped) {
+            if (component->TryGetNode() == &live) {
                 call(*component, *dumped);
                 called = true;
             }
@@ -734,9 +792,10 @@ namespace BECore {
             targets.push_back(scene);
         }
         // Every old node goes before the first new one comes, so a component that is attached meets nothing of the state being left
-        for (Scene* const scene : targets) {
-            if (scene != nullptr) {
-                RemoveTopLevelNodes(*scene);
+        for (size_t i = 0; i < _scenes.size(); ++i) {
+            if (targets[i] != nullptr) {
+                RemoveTopLevelNodes(*targets[i]);
+                targets[i]->RestoreOrigin(_scenes[i].origin);
             }
         }
 

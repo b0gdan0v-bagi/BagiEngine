@@ -109,22 +109,22 @@ namespace BECore {
             }
         }
 
-    }  // namespace
+        void AddDashedLine(ImDrawList& drawList, const ImVec2& from, const ImVec2& to, ImU32 color) {
+            const float dx = to.x - from.x;
+            const float dy = to.y - from.y;
+            const float length = std::sqrt(dx * dx + dy * dy);
+            if (length <= 0.0f) {
+                return;
+            }
+            const float stepX = dx / length;
+            const float stepY = dy / length;
+            for (float at = 0.0f; at < length; at += kDashLength + kDashGap) {
+                const float end = std::min(at + kDashLength, length);
+                drawList.AddLine({from.x + stepX * at, from.y + stepY * at}, {from.x + stepX * end, from.y + stepY * end}, color);
+            }
+        }
 
-    static void AddDashedLine(ImDrawList& drawList, const ImVec2& from, const ImVec2& to, ImU32 color) {
-        const float dx = to.x - from.x;
-        const float dy = to.y - from.y;
-        const float length = std::sqrt(dx * dx + dy * dy);
-        if (length <= 0.0f) {
-            return;
-        }
-        const float stepX = dx / length;
-        const float stepY = dy / length;
-        for (float at = 0.0f; at < length; at += kDashLength + kDashGap) {
-            const float end = std::min(at + kDashLength, length);
-            drawList.AddLine({from.x + stepX * at, from.y + stepY * at}, {from.x + stepX * end, from.y + stepY * end}, color);
-        }
-    }
+    }  // namespace
 
     void AddDashedRect(ImDrawList& drawList, const ImVec2& min, const ImVec2& max, ImU32 color) {
         AddDashedLine(drawList, min, {max.x, min.y}, color);
@@ -424,7 +424,9 @@ namespace BECore {
         const CanvasState& state = _states[_hoverElement->canvas];
         const UICanvasLayout& layout = state.canvas->GetLayout();
         const UIElement& element = *_hoverElement->element;
-        UIVariants::Sources(layout.variants, layout.GetResolved().bounds, element.name, _sources);
+        _path.clear();
+        layout.root->FindPathTo(element, _path);  // a state variant holds by the element's states and its ancestors'
+        UIVariants::Sources(layout.variants, layout.GetResolved().bounds, element.name, _sources, _path);
         UIVariants::DescribeSources({_sources.data(), _sources.size()}, _sourceText);
         const StringView name = element.name.Empty() ? StringView(kUnnamed) : element.name.ToStringView();
         ImGui::SetTooltip("%.*s\nx %g  y %g  w %g  h %g\nstyle: %s", static_cast<int>(name.size()), name.data(), element.rect.x, element.rect.y, element.rect.w, element.rect.h, _sourceText.c_str());

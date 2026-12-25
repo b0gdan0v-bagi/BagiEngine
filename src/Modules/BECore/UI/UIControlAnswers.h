@@ -44,6 +44,8 @@ namespace BECore {
         BE_REFLECT_FIELD UILayoutIssueKind kind = UILayoutIssueKind::OutsideCanvas;
         BE_REFLECT_FIELD PoolString other;
         BE_REFLECT_FIELD Rect rect;
+        /// The named state the finding needs; absent for one the canvas has as it stands
+        BE_REFLECT_FIELD Optional<PoolString> state;
     };
 
     struct UIBoxGradientAnswer {
@@ -289,6 +291,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<bool> selected;
         BE_REFLECT_FIELD Optional<TextView> selectedValue;
         BE_REFLECT_FIELD Optional<double> sliderValue;
+        /// The named states that are on for this element itself, sorted by name
+        BE_REFLECT_FIELD Optional<ArenaVector<PoolString>> states;
         BE_REFLECT_FIELD Optional<double> step;
         /// Of a table alone
         BE_REFLECT_FIELD Optional<UITableAnswer> table;

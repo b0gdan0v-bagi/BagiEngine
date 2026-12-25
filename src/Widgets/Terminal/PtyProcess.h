@@ -74,6 +74,9 @@ namespace BECore {
          */
         size_t Drain(FunctionRef<void(StringView)> consume, size_t maxBytes);
 
+        /// What the input queue holds in memory, what the terminal has taken and is not yet dropped included (a test reads it to see the bound)
+        [[nodiscard]] size_t GetHeldInputBytes() const;
+
         /// What `Drain` would hand over now (a test reads it to see the back-pressure)
         [[nodiscard]] size_t GetBufferedOutputBytes() const;
 

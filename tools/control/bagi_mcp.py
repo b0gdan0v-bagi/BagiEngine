@@ -577,8 +577,8 @@ def scene_set(node: NodeRef, component: str, path: str, value: bool | int | floa
 
     node, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,
     component or list element is added or removed, and a node's name and layer cannot be written.
-    A rotation takes degrees: a number about Z or "x,y,z". A field that names a node (a NodeRef, a script's node field) takes the node's path or id,
-    "" clears it.
+    A vector of three (a script's vector field too) takes "x,y,z"; a rotation takes degrees: a number about Z or "x,y,z". A field that names a node (a
+    NodeRef, a script's node field) takes the node's path or id, "" clears it.
     A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode "Editor"); in the
     Play mode only a text the app already knows, or "". A refused text is the error interning.
     Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, type_mismatch,
@@ -667,7 +667,8 @@ def scene_duplicate_node(
 ) -> dict[str, Any]:
     """Copies a node with its components and everything below it, right after it, and answers {id, node} of the COPY.
 
-    The copy is called "<name> (copy)", "<name> (copy 2)" and so on; `name` gives every copy that name instead (the rules of scene_rename_node).
+    The copy is called "<name> (copy)", "<name> (copy 2)" and so on, and the answer's node is its path; `name` gives every copy that name instead (the
+    rules of scene_rename_node).
     count: that many copies (1 to 256), in order after the node; the answer adds copies: [{id, node}]. step {x, y, z?} is added to the place of the
     TransformComponent for each next copy. columns with step and rowStep fill a grid, the node itself in its first cell.
     One step of the scene edit history: undo removes the copies, redo brings them back with the same ids. The root cannot be copied.
@@ -679,9 +680,10 @@ def scene_duplicate_node(
 @server.tool()
 @reports_errors
 def scene_add_component(node: NodeRef, component: str) -> dict[str, Any]:
-    """Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, node}.
+    """Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, index, node}.
 
-    A node that holds the type already is component_exists. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.
+    A node that holds the type already is component_exists, unless the type allows several (ScriptComponent): the new one comes after those, `index` being
+    its place among them. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.
     """
     return session.call("scene_add_component", {"node": node, "type": component})
 
@@ -689,11 +691,23 @@ def scene_add_component(node: NodeRef, component: str) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def scene_remove_component(node: NodeRef, component: str, index: int | None = None) -> dict[str, Any]:
-    """Removes the first component of a type from a node. Answers {component, id, node}.
+    """Removes a component from a node: the one `index` names among those of its type (from 0; none: the first). Answers {component, id, node}.
 
-    An `index` that names a later one of the type is invalid_params. Errors: no_scene, node_not_found, component_not_found, generated_node, invalid_params.
+    Only a type that allows several (ScriptComponent) takes another index than 0 (invalid_params). Errors: no_scene, node_not_found, component_not_found,
+    generated_node, invalid_params.
     """
     return session.call("scene_remove_component", given(node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def scene_move_component(node: NodeRef, component: str, to: int, index: int | None = None) -> dict[str, Any]:
+    """Moves a component to the place `to` (from 0) among those of its type on a node; the scripts of a node run in this order. Answers {component, id, index, node}.
+
+    `index` names the one that moves (from 0; none: the first). Only a type that allows several (ScriptComponent) has a place but 0. One step of the scene
+    edit history; the place it holds already is no step. Errors: no_scene, node_not_found, component_not_found, generated_node, invalid_params.
+    """
+    return session.call("scene_move_component", given(node=node, component=component, to=to, index=index))
 
 
 @server.tool()
@@ -1124,18 +1138,22 @@ def script_profile(enable: bool | None = None, reset: bool | None = None, limit:
 
 @server.tool()
 @reports_errors
-def script_state(node: NodeRef, member: str | None = None, value: Any = None, remove: bool | None = None) -> dict[str, Any]:
+def script_state(
+    node: NodeRef, member: str | None = None, value: Any = None, remove: bool | None = None, index: int | None = None, script: str | None = None
+) -> dict[str, Any]:
     """Reads or sets what the running script of a node keeps in `self`, while the app plays: how to check a mechanic and to set up a rare case.
 
-    node: a path or id of a node with a ScriptComponent. No `member`: {id, node, script, error?, state, truncated?}, state being the values of `self` and
-    the class defaults it has not written, functions left out; a node is {"node": path}, a component {"object": type}, a vector {x, y, z}, a list an
-    array; depth, entries and text are bounded. member: a path as bagi.get takes it ("score", "dir.x", "turns[1]", counted from 1) reads {..., member,
-    value}. With value it is written into `self` of this instance only and the next frame runs with it; {x, y, z} over a vector stays a vector; a member
-    that holds a node, component or function is refused; `created` says that nothing was there before. remove=True takes the member out (a null value is
+    node: a path or id of a node with a ScriptComponent. A node with several takes `index` (from 0, their order on the node) or `script` (the file, the first
+    of two), not both; with neither it is invalid_params, the message listing the files in order.
+    No `member`: {id, node, script, error?, state, truncated?}, state being the values of `self` and the class defaults it has not written, functions left
+    out; a node is {"node": path}, a component {"object": type}, a vector {x, y, z}, a list an array; depth, entries and text are bounded. member: a path as
+    bagi.get takes it ("score", "dir.x", "turns[1]", counted from 1) reads {..., member, value}. With value it is written into `self` of this instance only
+    and the next frame runs with it; {x, y, z} over a vector stays a vector; a member that holds a node, component or function is refused; `created` says
+    that nothing was there before. remove=True takes the member out (a null value is
     not sent). A `local` of the script is out of reach. Errors: no_active_app while the scenes are edited, node_not_found, component_not_found,
     script_not_started (step a frame first), invalid_path, too_long, not_found, not_a_value, read_only, type_mismatch, out_of_range, invalid_params.
     """
-    return session.call("script_state", given(node=node, member=member, value=value, remove=remove))
+    return session.call("script_state", given(node=node, member=member, value=value, remove=remove, index=index, script=script))
 
 
 @server.tool()
@@ -1204,7 +1222,9 @@ def input_play(steps: list[dict[str, Any]], dt: float | None = None) -> dict[str
     input_action) or nothing, for hold frames (default 1), releases it, runs wait frames (default 1, 0 allowed), and does that times times (default 1); at most
     1800 frames in all, (hold + wait) * times summed. dt as in step. Every step is checked before anything is pressed. Answers after the last frame {done,
     played, frames, paused, the clock}; a script error or the end of the Play stops it with done false, stoppedAt (the index of the step) and scriptErrors.
-    Nothing it pressed stays held. Errors: invalid_params, and no_active_app while the scenes are edited.
+    scriptWarnings come in the answer too and stop nothing. Nothing it pressed stays held.
+    It clicks nothing: use ui_click or click_at between calls. To hold a key across it, call key_down before and key_up after; a step that plays that key
+    releases it. Errors: invalid_params, and no_active_app while the scenes are edited.
     """
     return session.call("input_play", given(steps=steps, dt=dt))
 
@@ -1308,8 +1328,9 @@ def frame_stats(frames: int = 1) -> dict[str, Any]:
     submissions, inside whichever stage flushed), gpuMs (the GPU time of the newest finished frame, some frames old; 0: no value, either
     a backend without GPU time or a frame its driver gave none for), drawCalls, triangles, textureSwitches (the engine's draws; ImGui's are the counters
     "ImGui draw calls" / "ImGui triangles"), culledInstances, culledShadowInstances (3D mesh instances culling left out of the picture and of the
-    shadow map), localLights, droppedLights, lightLimitedInstances (3D point and spot lights the picture got, those in view over its cap, and the
-    instances more lights reach than one takes), batchBreaks (batch submissions by reason), geometryUploadBytes, textureUploadBytes, allocCount, allocBytes (without the graphics
+    shadow map), groupedInstances (those of instance sets drawn into the picture; a set's culled groups count in the two above too), localLights,
+    droppedLights, lightLimitedInstances (3D point and spot lights the picture got, those in view over its cap, and the instances more lights reach
+    than one takes), batchBreaks (batch submissions by reason), geometryUploadBytes, textureUploadBytes, allocCount, allocBytes (without the graphics
     driver's, which are driverAllocCount and driverAllocBytes), liveBytes (0 unless the app was built with ENGINE_PROFILER_ALLOC,
     allocTracking says), arenaUsedBytes, arenaPeakBytes, arenaOverflows (the memory arenas, summed), poolLiveBlocks, poolPageBytes (the block
     pools, summed; a pool shared by threads lags by a few calls) and counters (named values set during the frame). arenas and pools list each arena (name, capacity, used, peak, overflows, chunks) and each block

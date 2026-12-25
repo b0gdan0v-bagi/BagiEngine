@@ -291,7 +291,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_EQ(Read(At("x", kTransform)), "10.0");  // the first read
 
-        const auto removeRect = [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "RectComponent"); };
+        const auto removeRect = [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "RectComponent", 0); };
         const size_t steps = _document->PeekHistory().GetStepCount();
         ASSERT_TRUE(_document->ChangeForm({}, removeRect, "Remove the rect"));
         EXPECT_EQ(_document->PeekHistory().GetStepCount(), steps + 1);
@@ -310,7 +310,7 @@ namespace BECore::Tests {
     TEST_F(NodeFileDocumentTest, AChangedFormBelowTheNodeIsFoundByItsPathAndANodeThatHoldsNothingAnyMoreLosesItsList) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        ASSERT_TRUE(_document->ChangeForm(At("", {}, "Lid"), [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "TransformComponent"); }, "Strip the lid"));
+        ASSERT_TRUE(_document->ChangeForm(At("", {}, "Lid"), [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "TransformComponent", 0); }, "Strip the lid"));
         EXPECT_TRUE(Save().empty());
         const String saved = ReadFile(File());
         EXPECT_EQ(saved.find("x=\"1\" y=\"2\""), String::npos) << saved.c_str();
@@ -359,7 +359,7 @@ namespace BECore::Tests {
         ASSERT_FALSE(missing);
 
         // A splice that says no
-        const auto refused = _document->ChangeForm({}, [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "RectComponent"); }, "Remove the rect");
+        const auto refused = _document->ChangeForm({}, [](NodeFormEdit& edit) { return RemoveComponent(edit.node, "RectComponent", 0); }, "Remove the rect");
         ASSERT_FALSE(refused);
         EXPECT_NE(refused.error().message.find("RectComponent"), String::npos);
 

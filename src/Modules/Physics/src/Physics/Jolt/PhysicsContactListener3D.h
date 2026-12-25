@@ -8,6 +8,7 @@
 #include <Jolt/Physics/Collision/Shape/SubShapeID.h>
 // clang-format on
 #include <BECore/Types/Types.h>
+#include <EASTL/algorithm.h>
 #include <Physics/PhysicsContacts.h>
 #include <cstdint>
 
@@ -47,6 +48,13 @@ namespace BECore {
         bool perCollider = false;
         bool ended = false;  // scratch of PhysicsContacts3D
     };
+
+    /// The touch of @p key in @p touching, a list sorted by key; its end when there is none
+    template <typename TTouches>
+    [[nodiscard]] auto FindPhysicsTouch3D(TTouches& touching, const PhysicsPairKey3D& key) {
+        const auto found = eastl::lower_bound(touching.begin(), touching.end(), key, [](const PhysicsTouch3D& touch, const PhysicsPairKey3D& wanted) { return touch.key < wanted; });
+        return found != touching.end() && found->key == key ? found : touching.end();
+    }
 
     CORE_ENUM(PhysicsRawContactKind, uint8_t, Added, Persisted, Removed)
 
@@ -106,7 +114,6 @@ namespace BECore {
 
     private:
         void Note(PhysicsRawContactKind kind, const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold);
-        bool IsTouching(const PhysicsPairKey3D& key) const;
 
         Mutex _mutex{BE_LOCK_SITE("Physics contacts 3D")};
         Vector<PhysicsRawContact3D> _noted;   // under _mutex

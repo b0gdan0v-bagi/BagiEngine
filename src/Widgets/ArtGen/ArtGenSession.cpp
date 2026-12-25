@@ -487,7 +487,7 @@ namespace BECore {
     void ArtGenSession::CancelSetup() {
         if (_setup.state == ArtGenSetupState::Queued) {
             _setup.state = ArtGenSetupState::Failed;
-            _setup.error = "cancelled";
+            _setup.error = ArtGenControl::kSetupCancelledText;
             ++_version;
         } else if (_setup.state == ArtGenSetupState::Running && !_setup.cancelRequested) {
             _setup.cancelRequested = true;

@@ -40,14 +40,11 @@ namespace BECore {
 
     int LuauBinding::TurnAbout(lua_State* state) {
         const float* axis = lua_tovector(state, 1);
-        const bool number = lua_type(state, 2) == LUA_TNUMBER;
-        const double degrees = number ? lua_tonumber(state, 2) : 0.0;
-        // Written so that a NaN is refused too
-        if (axis == nullptr || !number || !(std::abs(degrees) <= static_cast<double>(std::numeric_limits<float>::max())) || !std::isfinite(axis[0]) || !std::isfinite(axis[1]) ||
-            !std::isfinite(axis[2])) {
+        const Optional<float> degrees = lua_type(state, 2) == LUA_TNUMBER ? FiniteDegrees(lua_tonumber(state, 2)) : std::nullopt;
+        if (axis == nullptr || !degrees || !std::isfinite(axis[0]) || !std::isfinite(axis[1]) || !std::isfinite(axis[2])) {
             return PushError(state, kRaise, ScriptStatus::bad_arguments, "bagi.turn.about takes an axis (a finite vector) and finite degrees");
         }
-        return PushQuat(state, QuatFromAxisDegrees({axis[0], axis[1], axis[2]}, static_cast<float>(degrees)));
+        return PushQuat(state, QuatFromAxisDegrees({axis[0], axis[1], axis[2]}, *degrees));
     }
 
     int LuauBinding::TurnMul(lua_State* state) {

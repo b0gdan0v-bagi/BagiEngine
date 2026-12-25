@@ -16,6 +16,7 @@ namespace BECore {
         uint64_t sequence = 0;  ///< from 1, never reused
         uint64_t nodeId = 0;    ///< SceneNode::GetRuntimeId(); the node may be gone since
         String component;       ///< the component's type name; empty for the node as a whole
+        uint32_t index = 0;     ///< which of the node's components of that type, from 0 in their order when reported
         String field;           ///< the field of the component; empty for the component as a whole
         IntrusivePtr<ControlClient> client;
     };
@@ -52,7 +53,7 @@ namespace BECore {
             return _nextSequence;
         }
 
-        void Record(PassKey<ControlService>, ControlClient& client, uint64_t nodeId, StringView component, StringView field);
+        void Record(PassKey<ControlService>, ControlClient& client, uint64_t nodeId, StringView component, StringView field, uint32_t index);
 
     private:
         Vector<ControlTouch> _slots;

@@ -1,3 +1,4 @@
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
@@ -73,6 +74,8 @@ namespace BECore::Tests {
         }
 
         const Vector<GpuCommandKind> kPlainShape{GpuCommandKind::BeginPass, GpuCommandKind::DrawIndexed, GpuCommandKind::EndPass};
+        const Vector<GpuCommandKind> kScaledShape{GpuCommandKind::BeginPass, GpuCommandKind::DrawIndexed, GpuCommandKind::EndPass,
+                                                  GpuCommandKind::BeginPass, GpuCommandKind::DrawIndexed, GpuCommandKind::EndPass};
 
     }  // namespace
 
@@ -451,6 +454,178 @@ namespace BECore::Tests {
         EXPECT_TRUE(f.device->errors.empty());
         LogEvent::Flush();
         EXPECT_EQ(log.Count(LogLevel::Warning, {"PostChain", "view"}), 1u);
+    }
+
+    TEST(Renderer3DPostTest, AWholeRenderScaleRecordsThePlainPassAndMakesNoTarget) {
+        PostFixture f;
+        f.scene.renderScale = 1.0f;
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_EQ(f.Shape(), kPlainShape);
+        EXPECT_EQ(f.device->CommandsOf(GpuCommandKind::BeginPass)[0]->pass.colorLoadOp, PassLoadOp::Load);
+        EXPECT_EQ(f.device->pipelinesCreated, 1u);
+        EXPECT_EQ(f.renderer.colorTargetsMade, 0u);
+    }
+
+    TEST(Renderer3DPostTest, AScaledPictureIsTheLitPassIntoASmallerTargetAndOnePassOverTheOutput) {
+        PostFixture f;
+        f.scene.renderScale = 0.5f;
+        ASSERT_TRUE(f.Render(PassLoadOp::Load).has_value());
+
+        EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+        EXPECT_EQ(f.Shape(), kScaledShape);
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        const PassDesc& lit = passes[0]->pass;
+        const PassDesc& upscale = passes[1]->pass;
+        ASSERT_NE(lit.target, nullptr);
+        EXPECT_EQ(lit.target->GetColorFormat(), ColorFormat::Output);
+        EXPECT_EQ(lit.target->GetWidth(), kOutputWidth / 2);
+        EXPECT_EQ(lit.target->GetHeight(), kOutputHeight / 2);
+        // The target holds nothing of the output, so it is cleared with what the frame starts with
+        EXPECT_EQ(lit.colorLoadOp, PassLoadOp::Clear);
+        EXPECT_EQ(lit.clearColor.b, f.renderer.GetOutputClearColor().b);
+        ASSERT_TRUE(lit.depth.has_value());
+        EXPECT_EQ(lit.depth->texture->GetWidth(), kOutputWidth / 2);
+        EXPECT_EQ(lit.depth->texture->GetHeight(), kOutputHeight / 2);
+        EXPECT_EQ(upscale.target, nullptr);
+        EXPECT_FALSE(upscale.depth.has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        const RecordedDraw& last = f.device->draws[1];
+        EXPECT_EQ(last.pipeline->GetDesc().shader, ShaderIds::upscale);
+        EXPECT_EQ(last.targetTextures[0], lit.target);
+        EXPECT_EQ(last.viewport.w, static_cast<float>(kOutputWidth));
+        EXPECT_EQ(last.viewport.h, static_cast<float>(kOutputHeight));
+    }
+
+    TEST(Renderer3DPostTest, AScaledPictureHasEveryTargetOfThePostChainAtTheScaledSizeAndTheUpscaleLast) {
+        PostFixture f;
+        f.scene.renderScale = 0.5f;
+        f.scene.post = WithLdr(Tonemap::Aces, true, 0.0f);
+        f.scene.post.bloom.strength = 1.0f;
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), f.device->draws.size());
+        ASSERT_GT(passes.size(), 3u);
+        const IRenderTarget* const hdr = passes[0]->pass.target;
+        ASSERT_NE(hdr, nullptr);
+        EXPECT_EQ(hdr->GetWidth(), kOutputWidth / 2);
+        for (size_t i = 0; i + 1 < passes.size(); ++i) {
+            ASSERT_NE(passes[i]->pass.target, nullptr) << i;
+            EXPECT_LE(passes[i]->pass.target->GetWidth(), kOutputWidth / 2) << i;
+            EXPECT_LE(passes[i]->pass.target->GetHeight(), kOutputHeight / 2) << i;
+        }
+        const IRenderTarget* const finished = passes[passes.size() - 2]->pass.target;
+        EXPECT_EQ(finished->GetWidth(), kOutputWidth / 2);
+        EXPECT_EQ(finished->GetColorFormat(), ColorFormat::Output);
+        EXPECT_EQ(passes.back()->pass.target, nullptr);
+        EXPECT_EQ(f.device->draws.back().pipeline->GetDesc().shader, ShaderIds::upscale);
+        EXPECT_EQ(f.device->draws.back().targetTextures[0], finished);
+    }
+
+    TEST(Renderer3DPostTest, AScaledPictureKeepsTheAspectOfTheOutputWhereItsSidesRoundUnevenly) {
+        constexpr uint32_t kOddWidth = 321;
+        constexpr uint32_t kOddHeight = 201;
+        PostFixture f;
+        f.renderer.width = static_cast<float>(kOddWidth);
+        f.renderer.height = static_cast<float>(kOddHeight);
+        f.scene.renderScale = 0.5f;
+        ASSERT_TRUE(f.Render().has_value());
+
+        const IRenderTarget* const target = f.device->CommandsOf(GpuCommandKind::BeginPass)[0]->pass.target;
+        ASSERT_NE(target, nullptr);
+        EXPECT_EQ(target->GetWidth(), 161u);
+        EXPECT_EQ(target->GetHeight(), 101u);
+        const FrameConstants frame = f.device->draws[0].ConstantsAs<FrameConstants>(ConstantsSlot::Frame);
+        const Mat4 expected = Renderer3D::ViewProjection(f.scene.camera, static_cast<float>(kOddWidth) / static_cast<float>(kOddHeight));
+        EXPECT_EQ(std::memcmp(&frame.viewProjection, &expected, sizeof(Mat4)), 0);
+    }
+
+    TEST(Renderer3DPostTest, TheSkyOfAScaledPictureCoversTheScaledSize) {
+        PostFixture f;
+        constexpr uint32_t kEnvironmentWidth = 2;
+        constexpr uint32_t kEnvironmentHeight = 1;
+        const Vector<uint16_t> texels(size_t{kEnvironmentWidth} * kEnvironmentHeight * kHdrImageComponents, 0);
+        Environment3D environment;
+        environment.specular = f.renderer.CreateHdrTexture({kEnvironmentWidth, kEnvironmentHeight, 1, texels});
+        environment.levelCount = 1;
+        environment.showSky = true;
+        f.scene.environment = environment;
+        f.scene.renderScale = 0.5f;
+        ASSERT_TRUE(f.Render().has_value());
+
+        const RecordedDraw& sky = f.device->draws[0];
+        ASSERT_EQ(sky.pipeline->GetDesc().shader, ShaderIds::sky);
+        EXPECT_EQ(sky.viewport.w, static_cast<float>(kOutputWidth / 2));
+        EXPECT_EQ(sky.viewport.h, static_cast<float>(kOutputHeight / 2));
+    }
+
+    TEST(Renderer3DPostTest, TheUpscaleWritesTheTargetTheCallerNamedOverItsWholeSize) {
+        PostFixture f;
+        f.scene.renderScale = 0.5f;
+        const IntrusivePtr<IRenderTarget> own = f.renderer.CreateColorTarget(64, 32, ColorFormat::Output);
+        PassDesc base;
+        base.target = own.Get();
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, base).has_value());
+
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 2u);
+        EXPECT_EQ(passes[0]->pass.target->GetWidth(), 32u);
+        EXPECT_EQ(passes[0]->pass.target->GetHeight(), 16u);
+        EXPECT_EQ(passes[1]->pass.target, own.Get());
+        EXPECT_EQ(f.device->draws[1].viewport.w, 64.0f);
+        EXPECT_EQ(f.device->draws[1].viewport.h, 32.0f);
+    }
+
+    TEST(Renderer3DPostTest, ARenderScaleThatIsNoShareIsTheWholeSize) {
+        for (const float scale : {0.0f, -0.5f, 1.5f, std::numeric_limits<float>::quiet_NaN()}) {
+            PostFixture f;
+            f.scene.renderScale = scale;
+            ASSERT_TRUE(f.Render().has_value()) << scale;
+
+            EXPECT_EQ(f.Shape(), kPlainShape) << scale;
+            EXPECT_EQ(f.renderer.colorTargetsMade, 0u) << scale;
+        }
+    }
+
+    TEST(Renderer3DPostTest, BackToTheWholeSizeLetsTheSmallTargetGoAndRemakesNoPipeline) {
+        PostFixture f;
+        f.scene.renderScale = 0.5f;
+        ASSERT_TRUE(f.Render().has_value());
+        f.scene.renderScale = 1.0f;
+        ASSERT_TRUE(f.Render().has_value());
+        const uint32_t pipelines = f.device->pipelinesCreated;
+        f.device->commands.clear();
+        ASSERT_TRUE(f.Render().has_value());
+        EXPECT_EQ(f.Shape(), kPlainShape);
+
+        f.scene.renderScale = 0.5f;
+        ASSERT_TRUE(f.Render().has_value());
+        EXPECT_EQ(f.device->pipelinesCreated, pipelines);
+        EXPECT_EQ(f.renderer.colorTargetsMade, 2u);
+        ASSERT_TRUE(f.Render().has_value());
+        EXPECT_EQ(f.renderer.colorTargetsMade, 2u);
+    }
+
+    TEST(Renderer3DPostTest, AnUpscaleTargetTheRendererRefusesGivesTheWholeSizeAndOneWarning) {
+        PostFixture f;
+        f.renderer.colorTargetLimit = 0;
+        f.scene.renderScale = 0.5f;
+        LogRecorder log;
+
+        ASSERT_TRUE(f.Render().has_value());
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_EQ(f.Shape(), kScaledShape);  // two plain passes have the shape of one scaled frame
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        EXPECT_EQ(passes[0]->pass.target, nullptr);
+        EXPECT_EQ(passes[1]->pass.target, nullptr);
+        EXPECT_EQ(passes[0]->pass.depth->texture->GetWidth(), kOutputWidth);
+        EXPECT_TRUE(f.device->errors.empty());
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Renderer3D", "render scale"}), 1u);
     }
 
 }  // namespace BECore::Tests

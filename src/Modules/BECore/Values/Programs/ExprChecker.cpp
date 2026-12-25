@@ -226,6 +226,15 @@ namespace BECore {
             return text;
         }
 
+        String JoinNames(const Vector<String>& names) {
+            String text;
+            for (const String& name : names) {
+                text += text.empty() ? "" : ", ";
+                text += name;
+            }
+            return text;
+        }
+
         /// What a value of a registered type can be given to, as a message lists it: the operators it has and the operations that take it
         String DomainTypeHas(DomainTypeId id) {
             Vector<String> names;
@@ -242,15 +251,7 @@ namespace BECore {
                     }
                 }
             }
-            if (names.empty()) {
-                return "nothing";
-            }
-            String text;
-            for (const String& name : names) {
-                text += text.empty() ? "" : ", ";
-                text += name;
-            }
-            return text;
+            return names.empty() ? String("nothing") : JoinNames(names);
         }
 
         /// A type of a field or an expected type as a message names it
@@ -296,15 +297,6 @@ namespace BECore {
                 }
             }
             return names;
-        }
-
-        String JoinNames(const Vector<String>& names) {
-            String text;
-            for (const String& name : names) {
-                text += text.empty() ? "" : ", ";
-                text += name;
-            }
-            return text;
         }
 
         bool IsComparison(ProgramOperation operation) {

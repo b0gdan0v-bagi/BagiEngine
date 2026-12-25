@@ -201,6 +201,10 @@ namespace BECore {
         return _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
     }
 
+    NodeFileLoader SceneDialogsModel::MakeNodeFileLoader() const {
+        return _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+    }
+
     void SceneDialogsModel::CheckNodeFile(const Scene& scene) {
         if (_nodeFileChecked && _checkedNodeFileRef == _view.nodeFileRef) {
             return;
@@ -231,7 +235,7 @@ namespace BECore {
             _view.canMakeNodeFile = false;
             return;
         }
-        const NodeFileLoader loader = _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+        const NodeFileLoader loader = MakeNodeFileLoader();
         const std::expected<SceneNode*, String> instance = ReplaceNodeByNodeFile(CoreManager::GetSceneEditHistory(), *scene, *_node, *ref, NodeFileSystem(), loader);
         if (!instance) {
             _view.nodeFileError = instance.error();

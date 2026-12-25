@@ -1,5 +1,7 @@
 // The control methods that reach the nodes of a scene by path or id: `scene_tree`, `scene_get` and `scene_set`, over a scene loaded from a string.
 
+#include "SceneControlTest.h"
+
 #include <BECore/Audio/AudioSourceComponent.h>
 #include <BECore/AudioTestSupport.h>
 #include <BECore/ComponentEnabledTest.h>
@@ -30,6 +32,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TestText.h>
 #include <Events/SceneEvents.h>
+#include <Generated/SceneControlTest.gen.hpp>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -544,6 +547,32 @@ namespace BECore::Tests {
 
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
         EXPECT_FALSE(_history.IsDirty());
+    }
+
+    TEST_F(SceneControlSetTest, AVectorIsTakenWholeAsATextAndStillReadByItsMembers) {
+        Load(R"(<node name="Thing"><components>
+  <component type="BoxColliderComponent"><size x="8" y="4"/></component>
+  <component type="VectorProbeComponent"/>
+</components></node>)");
+
+        const ControlReply reply = Set("BoxColliderComponent", "size", R"("1.5, 2, -3")");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(reply.Result(), "value"), R"("1.5,2,-3")");
+        EXPECT_EQ(Read("BoxColliderComponent", "size"), R"({"x":1.5,"y":2.0,"z":-3.0})");
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        // Doubles keep what a float would round
+        EXPECT_EQ(RawOf(Set("VectorProbeComponent", "wide", R"("0.1,16777217,0")").Result(), "value"), R"("0.1,16777217,0")");
+        for (const StringView bad : {R"("1,2")", R"("1,2,3,4")", R"("1,up,3")", "5"}) {
+            const ControlReply refused = Set("BoxColliderComponent", "size", bad);
+
+            EXPECT_EQ(refused.ErrorCode(), "type_mismatch") << String(bad).c_str();
+            EXPECT_TRUE(Contains(refused.ErrorMessage(), "a text \"x,y,z\"; a member, such as size.x")) << refused.ErrorMessage().c_str();
+        }
+        // The range refuses the second member, after the first went in
+        EXPECT_EQ(Set("VectorProbeComponent", "bounded", R"("1,99,1")").ErrorCode(), "out_of_range");
+        EXPECT_EQ(Read("VectorProbeComponent", "bounded"), R"({"x":0.0,"y":0.0,"z":0.0})");
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 2u);
     }
 
     TEST_F(SceneControlSetTest, ARefusedWriteChangesNothingAndReportsNothing) {

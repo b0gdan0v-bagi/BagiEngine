@@ -78,7 +78,7 @@ def test_only_what_a_script_can_call_has_a_stub(stubs):
         assert f":{name}(" not in stubs
 
 
-@pytest.mark.parametrize("line", ["---@class ScriptSelf", "function ScriptSelf:component(type) end", "function ScriptSelf:find(path, type) end", "function ScriptSelf:on(event, handler) end"])
+@pytest.mark.parametrize("line", ["---@class ScriptSelf", "function ScriptSelf:component(type, script) end", "function ScriptSelf:find(path, type, script) end", "function ScriptSelf:on(event, handler) end"])
 def test_the_methods_of_a_script_instance_are_named(stubs, line):
     assert line in lines_of(stubs)
 
@@ -86,7 +86,7 @@ def test_the_methods_of_a_script_instance_are_named(stubs, line):
 def test_the_node_class_and_the_calls_that_give_one_are_declared(stubs):
     # The names a script calls (LuauBinding.cpp); the bytes are held to ScriptGuide.cpp's by the MCP smoke
     lines = lines_of(stubs)
-    for line in ("---@class ScriptNode", "function ScriptNode:component(type) end", "function ScriptNode:node(path) end", "function ScriptNode:exists() end", "function ScriptNode:remove() end"):
+    for line in ("---@class ScriptNode", "function ScriptNode:component(type, script) end", "function ScriptNode:node(path) end", "function ScriptNode:exists() end", "function ScriptNode:remove() end"):
         assert line in lines
     for line in ("function ScriptSelf:node(path) end", "function ScriptSelf:spawn(file, parent, name) end", "function ScriptSelf:clone(source, parent, name) end"):
         assert line in lines
@@ -95,7 +95,7 @@ def test_the_node_class_and_the_calls_that_give_one_are_declared(stubs):
 
 def test_the_calls_between_scripts_and_the_element_by_name_are_declared(stubs):
     lines = lines_of(stubs)
-    for line in ("function ScriptSelf:listen(name, handler) end", "function ScriptSelf:emit(name, ...) end", "function ScriptNode:call(method, ...) end",
+    for line in ("function ScriptSelf:listen(name, handler) end", "function ScriptSelf:emit(name, ...) end", "function ScriptNode:call(method, ...) end", "function ScriptNode:callScript(script, method, ...) end",
                  "function ScriptNode:element(name) end", "function ScriptSelf:element(name) end"):
         assert line in lines
     assert lines.index("local ScriptNode = {}") < lines.index("function ScriptNode:call(method, ...) end")
@@ -145,10 +145,12 @@ def test_the_app_library_is_declared_after_the_table_it_is_in(stubs):
     lines = lines_of(stubs)
     for line in ("function bagi.audio.volume(bus) end", "function bagi.audio.setVolume(bus, level) end", "function bagi.audio.muted(bus) end",
                  "function bagi.audio.setMuted(bus, muted) end", "function bagi.theme.get() end", "function bagi.theme.set(name) end",
+                 "function bagi.quality.get() end", "function bagi.quality.set(name) end",
                  "function bagi.takeBack() end"):
         assert line in lines
     assert lines.index("bagi = {}") < lines.index("bagi.audio = {}")
     assert lines.index("bagi = {}") < lines.index("bagi.theme = {}")
+    assert lines.index("bagi = {}") < lines.index("bagi.quality = {}")
 
 
 def test_the_turn_library_is_declared_after_the_table_it_is_in(stubs):

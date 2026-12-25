@@ -8,7 +8,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 `AssetCatalog` (no ImGui, no `CoreManager`, works over any `FileSystem`; `AssetCatalogTest`) holds what the last `Rebuild` found.
 
-- **What is listed.** The files of the mounts `assets` and `config`, every layer, a file of several layers once, whose extension is in the table `kAssetExtensions` (`AssetCatalog.cpp`; the listing and `AssetKindOfName`, which the file watch asks, both read it, so they agree). Anything else (`.ini`, `.bin`, licence texts, temp files) does not exist for the browser, and neither does a `*.artgen.json` sidecar. A new asset extension of the engine is a row of the table; one only an app knows is added by `AddAssetExtension` (a registered suffix of an asset inspector does that), listed as `Other` from the next `Rebuild` on.
+- **What is listed.** The files of the mounts `assets` and `config`, every layer, a file of several layers once, whose extension is in the table `kAssetExtensions` (`AssetCatalog.cpp`; the listing and `AssetKindOfName`, which the file watch asks, both read it, so they agree). Anything else (`.ini`, `.bin`, licence texts, temp files) does not exist for the browser, and neither does a sidecar (`IsAssetSidecar`): a `*.artgen.json` record of a generation or a `*.blendsource.json` record of where a model's `.blend` is. A new asset extension of the engine is a row of the table; one only an app knows is added by `AddAssetExtension` (a registered suffix of an asset inspector does that), listed as `Other` from the next `Rebuild` on.
 - **Kinds** (`AssetKind`, `BECore/Resource/AssetKind.h`). The name decides, `.ui.xml` and `.material.xml` before `.xml`. A `.xml` under `config` is told by the file in its top layer: `SceneConfig.xml` is `Scene`, a document element `<node>` is `Node`, anything else, an unreadable file included, is `Config`. A `.xml` under `assets` is `Other`.
 - **Files are read only in `Rebuild`** (the XML under `config`); every other call works on what it kept.
 - **Folders** are those that hold a listed file at some depth, so an empty folder is not shown; a parent comes before its children (`PathCompare` order). The empty path is the root above the mounts.
@@ -50,7 +50,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 
 `FindAssetReferences` (`AssetReferences.{h,cpp}`, no ImGui; `AssetReferencesTest`) answers with (file, line) pairs, from the saved files only. A missed use lets the editor break content silently, so every doubt counts as a use.
 
-- **Sources.** The `.xml`, `.html`, `.rml`, `.css`, `.rcss` and `.json` files of the mounts `assets` and `config`, each as its top layer has it, and the `.json` files below `<GetRootPath()>/artgen/` (presets and sets, which name pictures from the content root). The asset itself and `*.artgen.json` sidecars (records of a generation) are no users.
+- **Sources.** The `.xml`, `.html`, `.rml`, `.css`, `.rcss` and `.json` files of the mounts `assets` and `config`, each as its top layer has it, and the `.json` files below `<GetRootPath()>/artgen/` (presets and sets, which name pictures from the content root). The asset itself and sidecars are no users.
 - **A use** is the whole virtual path standing on its own (never a piece of a longer path), ASCII case ignored and `\` read as `/`, because macOS and Windows open either; XML references and JSON escapes are decoded; a comment of markup or of a style sheet is not read. A path with `./` or `..` steps counts, and in HTML, RML and style files also a link relative to the file's folder.
 - **A node file** is also used by its reference: `ref="nodes/X"`, and, when the reference has a folder, the text `nodes/X` anywhere (an app's component may hold one).
 - **Could not be checked** (`unchecked`, never "unused"): a file that cannot be read or holds a zero byte (UTF-16), a folder that cannot be listed, and a linked folder, which no listing of content enters.
@@ -90,7 +90,7 @@ The person's side is the toolbar's **New** (`assetBrowser.make`): a popup over `
 - **Which kinds.** `Texture`, `Font`, `Sound`, `UiDocument`, `Node`, `Model`, `Material` and `Other`. A config and a scene file stay: code reads them by name, which no reference check sees. A `.luau` of `assets/`, which the browser does not list, may go too (`asset_delete`).
 - **A new name** replaces the stem; the folder and the extension (`.ui.xml`, `.ui.html` and `.material.xml` whole, `AssetRenameStem`) stay. `A-Z a-z 0-9 _ -`, single inner dots too except for a node file, whose reference must stay valid. Refused: a name any layer has (ASCII case ignored, so content stays portable), one that differs from the old only by case, one that makes another kind of file, and a node name some layer holds cooked.
 - **The lower layer.** The answer says when the old path still leads somewhere (`lowerLayerShows`): the engine's file, or a node's cooked form. A cooked form in the root's own layer (`cookedFormStays`) is told apart for the panel's sentences: that layer is read first, so it answers even over an engine's file. Neither a delete nor a rename takes it.
-- A sidecar (`*.artgen.json`) stays where it is, and nothing rewrites the content that names the old path.
+- A sidecar stays where it is, and nothing rewrites the content that names the old path.
 
 ## Delete and rename in the panel
 

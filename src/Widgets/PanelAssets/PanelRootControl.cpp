@@ -434,7 +434,7 @@ namespace BECore {
                 const size_t total = surface.Choices(info, sources, kMaxPanelChoices, choices);
                 String list;
                 for (size_t i = 0; i < choices.size(); ++i) {
-                    list = Format("{}{}{}", list, i == 0 ? "" : ", ", choices[i]);
+                    AppendFormat(list, "{}{}", i == 0 ? "" : ", ", choices[i]);
                 }
                 return Format("'{}' takes one of: {}{}", info.bindText, list, total > choices.size() ? ", ..." : "");
             }

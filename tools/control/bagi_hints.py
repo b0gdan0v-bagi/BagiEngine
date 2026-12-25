@@ -70,7 +70,7 @@ HINTS: dict[str, str] = {
     "read_only": "This value is not written this way: change what it comes from, or the node file it belongs to (doc_open).",
     "hidden": "The field belongs to the engine and no tool writes it.",
     "interning": f"A new name is taken only while the program runs the editor: use a name the app already has, or start the editor with launch_app and editor=True ({LOCAL_ONLY}).",
-    "component_exists": "The node holds it already: write its fields with scene_set, or take it away first with scene_remove_component.",
+    "component_exists": "The node holds it already, and only a type such as ScriptComponent allows several: write its fields with scene_set, or take it away first with scene_remove_component.",
     "generated_node": "The program makes this node while it runs and never saves it: edit what makes it, or another node.",
     "bad_snapshot": "Each part of the message starts with a place in the snapshot: fix them all, keeping the JSON type every member has in scene_snapshot.",
     "snapshot_too_large": "Pass depth, or a node lower in the tree.",
@@ -88,7 +88,7 @@ HINTS: dict[str, str] = {
     "script_not_started": f"The script of that node has no instance yet: run a frame with the tool step ({PLAYING_ONLY}) and ask again, or fix the error the message names.",
     "unknown_root": f"The root `app` is the running app; schema lists the roots ({LOCAL_ONLY}).",
     "unknown_function": "describe_type(name, fields=[\"methods\"]) lists the methods of a type.",
-    "not_callable": "describe_type(name, fields=[\"methods\"]) lists the methods of a type and which can be called. From node:call the target's script cannot run: read the `error` of its ScriptComponent.",
+    "not_callable": "describe_type(name, fields=[\"methods\"]) lists the methods of a type and which can be called. From node:call the target's script cannot run: read the `error` of each of its ScriptComponents.",
     "const_object": "The object is read only, so only a method that changes nothing can be called on it.",
     "bad_arguments": "Match the parameters describe_type(name, fields=[\"methods\"]) lists: a tool passes them by name in an object, a script in order, calling the method with `:` on its object.",
     # A script alone

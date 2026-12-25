@@ -51,7 +51,7 @@ namespace BECore {
             {kConfigEditor, "Config Editor###ConfigEditor"},
             {kSpriteLibrary, "Sprite Library###SpriteLibrary"},
             {kAssetBrowser, "Asset Browser###AssetBrowser"},
-            {kConsole, "Console###Console"},
+            {kConsole, kConsoleWindow},
             {kProfiler, "Profiler###Profiler"},
             {kPoolStrings, "Pool Strings###PoolStrings"},
             {kGenerate, "Generate###Generate"},
@@ -206,8 +206,12 @@ namespace BECore {
         return ready;
     }
 
+    bool WorkspaceCatalog::IsDeclared(WorkspaceId id) const {
+        return FindIndex(id).value_or(0) >= EnumUtils<EditorWorkspace>::Count();
+    }
+
     WorkspaceState WorkspaceCatalog::MakeReadyState(WorkspaceId id) const {
-        const bool declared = FindIndex(id).value_or(0) >= EnumUtils<EditorWorkspace>::Count();
+        const bool declared = IsDeclared(id);
         WorkspaceState state;
         for (const WorkspacePanel& panel : GetWorkspacePanels()) {
             state.open[panel.id] = false;

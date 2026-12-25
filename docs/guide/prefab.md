@@ -85,7 +85,7 @@ From `docs/guide/examples/prefab/config/SceneConfig.xml`.
 `ref` is the file's name without `config/` and without `.xml`. Everything the instance writes is an **override**, and the rules are short:
 
 - `name` and `layer` on the instance replace the file's. The example gives each instance a `name` of its own, so the three can be told apart.
-- A `<component type="...">` is merged into the file's component of that type. An attribute you write replaces the file's value (or adds one the file did not have). Every attribute you leave out stays as the file has it: the three bars are 220 units wide, with a font of 32, because no instance says otherwise.
+- A `<component type="...">` is merged into the file's component of that type (the first of them, for the scripts below). An attribute you write replaces the file's value (or adds one the file did not have). Every attribute you leave out stays as the file has it: the three bars are 220 units wide, with a font of 32, because no instance says otherwise.
 - A part written as child elements, such as `<color .../>`, replaces the file's whole, not field by field. The third bar gives all four numbers of its colour for that reason. A list written this way replaces the whole list too.
 - To change one item of a list, to reach a field deep inside, or to add or remove a component or a child node, an instance writes a patch (below).
 - A node file may hold `<children>`: every instance gets them, each placed from the instance's corner, so what the instance writes into its `TransformComponent` moves, turns and stretches them with it. A child may be a `<node ref>` itself ([A prefab inside a prefab](#a-prefab-inside-a-prefab)).
@@ -119,6 +119,18 @@ A patch is an element that edits what the node file holds. There are three:
 - `patch-add` puts the one element it holds into a list. `after="..."` or `before="..."` names a neighbour; without them it goes to the end.
 
 `at-path` says where. `components[type=TextComponent]` is the item of the list `components` whose `type` is `TextComponent`. `children[Dot]` is the item of `children` whose `name` is `Dot`. A dot goes one level down. A patch written right inside `<node ref>` starts at the node.
+
+A node may hold several `ScriptComponent`s, and then the `type` does not tell them apart: name one by its file, `components[script=...]`, written as the node file writes it. So an instance of a node file that walks and has health can change the speed of the walk and take the health away:
+
+<!-- illustration: two patches inside a `<node ref>` whose node file holds two scripts; no file of the repository holds them -->
+```xml
+<patch-set at-path="components[script=assets/scripts/walk.luau]">
+  <values><item name="speed" type="number" value="200" /></values>
+</patch-set>
+<patch-remove at-path="components[script=assets/scripts/health.luau]" />
+```
+
+`components[type=ScriptComponent]`, like a `<component type="ScriptComponent">`, means the first of them.
 
 Give `BadgeOne` in your copy of `SceneConfig.xml` a child node of its own, a small yellow square. Write this inside its `<node ref>`, after `</components>`:
 

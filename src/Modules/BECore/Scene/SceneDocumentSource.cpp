@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneDocumentAccess.h>
 #include <BECore/Scene/SceneNode.h>
@@ -94,7 +95,7 @@ namespace BECore {
                     _history.MarkChangedOutside();  // a field the history cannot capture
                 }
             }
-            ReportNodeTouched(_service, *target->at.node.node, type, field);
+            ReportNodeTouched(_service, *target->at.node.node, type, field, ComponentOrdinalOf(*target->at.node.node, *component));
             return {};
         }
 

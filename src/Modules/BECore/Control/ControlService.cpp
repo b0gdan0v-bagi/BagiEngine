@@ -301,7 +301,7 @@ namespace BECore {
         return _currentCall != nullptr ? _currentCall->GetClient() : nullptr;
     }
 
-    void ControlService::ReportTouch(uint64_t nodeId, StringView component, StringView field) {
+    void ControlService::ReportTouch(uint64_t nodeId, StringView component, StringView field, uint32_t index) {
         ControlClient* client = GetCurrentClient();
         if (client == nullptr || nodeId == 0) {
             return;
@@ -309,12 +309,12 @@ namespace BECore {
         if (_currentCall->_touchedNode == 0) {
             _currentCall->_touchedNode = nodeId;
         }
-        ReportTouch(client, nodeId, component, field);
+        ReportTouch(client, nodeId, component, field, index);
     }
 
-    void ControlService::ReportTouch(ControlClient* client, uint64_t nodeId, StringView component, StringView field) {
+    void ControlService::ReportTouch(ControlClient* client, uint64_t nodeId, StringView component, StringView field, uint32_t index) {
         if (client != nullptr && nodeId != 0) {
-            _touches->Record(PassKey<ControlService>{}, *client, nodeId, component, field);
+            _touches->Record(PassKey<ControlService>{}, *client, nodeId, component, field, index);
         }
     }
 

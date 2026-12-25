@@ -82,9 +82,9 @@ namespace BECore::Tests::BinaryStreams {
             Vector<String> pool;
             size_t at = section.entriesOffset;
             for (uint32_t i = 0; i < section.count; ++i) {
-                const size_t size = BinaryFormat::Load<uint32_t>(bytes.data() + at + offsetof(Details::PoolStringEntry, size));
-                pool.emplace_back(reinterpret_cast<const char*>(bytes.data() + at + offsetof(Details::PoolStringEntry, data)), size);
-                at += Details::PoolEntryBytes(size);
+                const BinaryFormat::PoolEntryView entry = BinaryFormat::PoolEntryAt(bytes.data(), at);
+                pool.emplace_back(entry.text);
+                at = entry.next;
             }
             return Detail::ReadScope(bytes.data(), sectionEnd, bytes.size(), &table, &pool);
         }

@@ -35,7 +35,7 @@ namespace BECore {
         String name;
         String title;
         String source;
-        String kind;  // "image", "audio" or "model": its workflow's
+        String kind;  // "image", "audio" or "model": its workflow's, or without a workflow the one kind of its provider
         String error;
         String data;
         String provider = String(kArtGenDefaultProvider);  // what makes its files

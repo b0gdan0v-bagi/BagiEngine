@@ -21,7 +21,7 @@ namespace BECore {
 
         constexpr size_t kButtonIdSize = 32;
         constexpr const char* kRevertAllTooltip = "Revert every override of this node and below; the name of this node stays";
-        constexpr const char* kApplyAllTooltip = "Write the fields of this node and below that were edited here into the node file, so every instance follows. A value the code wrote is left out";
+        constexpr const char* kApplyAllTooltip = "Write what was edited here on this node and below into the node file, so every instance follows. What code wrote is left out";
         constexpr const char* kByCodeTooltip = "Written by code, not edited: only what was edited here is applied";
         constexpr const char* kNoUndoTooltip = "Nothing to take back: an apply to a prefab made in this editor can be taken back here";
         constexpr size_t kToastLines = 2;
@@ -63,14 +63,10 @@ namespace BECore {
             return joined;
         }
 
-        /// Whether @p item is about @p component: its node, its class and its place among those of the class
+        /// Whether @p item belongs to the card of @p component
         bool IsAbout(const InstanceOverride& item, const IComponent& component) {
             const SceneNode* const node = component.TryGetNode();
-            const StringView type = component.GetTypeMeta().typeName;
-            if (node == nullptr || item.node != node->GetRuntimeId() || item.componentType != type) {
-                return false;
-            }
-            return item.componentOrdinal == ComponentOrdinalOf(*node, component);
+            return node != nullptr && item.IsOfComponent(node->GetRuntimeId(), component.GetTypeMeta().typeName, ComponentOrdinalOf(*node, component));
         }
 
     }  // namespace
@@ -263,7 +259,7 @@ namespace BECore {
             const InstanceOverride& item = _items[*_requested];
             // The value is the person's choice now, as after an edit of the field
             if (item.kind == InstanceOverrideKind::ComponentField) {
-                TouchHighlights::GetInstance().Dismiss(item.node, item.componentType, item.field->name);
+                TouchHighlights::GetInstance().Dismiss(item.node, item.componentType, item.field->name, item.componentOrdinal);
             }
             _overrides.Revert(scene, item);
         } else if (_applyAllRequested || _applyRequested) {

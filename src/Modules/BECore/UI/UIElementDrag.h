@@ -83,7 +83,7 @@ namespace BECore {
          * @brief The box @p element lays out in, in canvas units: the region it names when the canvas published it, the whole canvas `bounds` for an `ignoreSafeArea` child of the root, else the
          *        rect of its parent. None when the canvas has no layout or the element is not in its tree.
          *
-         * The rule of UITreeLayout, and of UIPreviewOverlay::AnchorsOf. The region is the one of `active.rect`, which is what the layout reads.
+         * The rule of UITreeLayout; UIPreviewOverlay::AnchorsOf asks here too. The region is the one of `active.rect`, which is what the layout reads.
          */
         [[nodiscard]] static Optional<Rect> BoxOf(const UICanvasLayout& canvas, const UIElement& element);
 

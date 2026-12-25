@@ -56,8 +56,24 @@ namespace BECore {
             return PushError(state, kRaise, ScriptStatus::bad_arguments, "node:call takes the name of a function of the node's script, then its arguments: node:call(name, ...)");
         }
         constexpr int kFirstSent = 3;
-        const LuauArguments arguments{kFirstSent, lua_gettop(state) - kFirstSent + 1};
-        const auto returned = _instances->GetNodeHost()->CallScript(*id, *method, arguments);
+        return CallOnNode(state, *id, std::nullopt, *method, kFirstSent);
+    }
+
+    int LuauBinding::NodeCallScript(lua_State* state) {
+        const auto* id = static_cast<const uint64_t*>(lua_touserdatatagged(state, 1, kLuauNodeTag));
+        const Optional<StringView> script = ToText(state, 2);
+        const Optional<StringView> method = ToText(state, 3);
+        if (id == nullptr || !script || !method) {
+            return PushError(state, kRaise, ScriptStatus::bad_arguments,
+                             "node:callScript takes the path of a script of the node and the name of a function of it, then its arguments: node:callScript(script, name, ...)");
+        }
+        constexpr int kFirstSent = 4;
+        return CallOnNode(state, *id, script, *method, kFirstSent);
+    }
+
+    int LuauBinding::CallOnNode(lua_State* state, uint64_t node, Optional<StringView> script, StringView method, int firstSent) {
+        const LuauArguments arguments{firstSent, lua_gettop(state) - firstSent + 1};
+        const auto returned = _instances->GetNodeHost()->CallScript(node, script, method, arguments);
         if (!returned) {
             return PushError(state, kRaise, returned.error().code, returned.error().message);
         }

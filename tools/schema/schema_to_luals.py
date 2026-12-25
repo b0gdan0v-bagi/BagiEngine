@@ -68,18 +68,20 @@ SCRIPT_SELF = """---The methods of a script's instance: annotate the class of a 
 ---@class ScriptSelf
 local ScriptSelf = {}
 
----The component of that type of its own node, nil when there is none.
+---The component of that type of its own node, nil when there is none. "ScriptComponent" is its own, with `script` the one of that file.
 ---@generic T
 ---@param type `T`
+---@param script? string
 ---@return T|nil
-function ScriptSelf:component(type) end
+function ScriptSelf:component(type, script) end
 
----The component of another node of the scene, by its path from the scene's root.
+---The component of another node of the scene, by its path from the scene's root; with `script`, the ScriptComponent of that file.
 ---@generic T
 ---@param path string
 ---@param type `T`
+---@param script? string
 ---@return T|nil
-function ScriptSelf:find(path, type) end
+function ScriptSelf:find(path, type, script) end
 
 ---Calls the handler on each event while the instance lives: a global one by name, or an event member of an object.
 ---@overload fun(self: ScriptSelf, object: any, member: string, handler: fun(self: any, event: table))
@@ -96,11 +98,12 @@ NODE_LIBRARY = """---A node of the scene, from `self:node`, `self:spawn`, `self:
 ---@field visible boolean
 local ScriptNode = {}
 
----The component of that type of the node, nil when there is none.
+---The component of that type of the node, nil when there is none; with `script`, the ScriptComponent of that file.
 ---@generic T
 ---@param type `T`
+---@param script? string
 ---@return T|nil
-function ScriptNode:component(type) end
+function ScriptNode:component(type, script) end
 
 ---The node at the path below this one, this one for "", nil when there is none.
 ---@param path string
@@ -158,11 +161,18 @@ function ScriptSelf:listen(name, handler) end
 ---@param ... any
 function ScriptSelf:emit(name, ...) end
 
----Calls a function of the script of the node, which starts first if it has not, and gives all its results.
+---Calls a function of the first script of the node that has it, which starts first if it has not, and gives all its results.
 ---@param method string
 ---@param ... any
 ---@return any ...
 function ScriptNode:call(method, ...) end
+
+---The same of the script of the node that runs that file.
+---@param script string
+---@param method string
+---@param ... any
+---@return any ...
+function ScriptNode:callScript(script, method, ...) end
 
 ---The first UI element of that name of the canvas of the node, nil when there is none.
 ---@param name string
@@ -269,7 +279,7 @@ function bagi.store.set(name, value) end
 function bagi.store.clear() end
 """
 
-# `bagi.audio`, `bagi.theme` and `bagi.takeBack`: ScriptGuide.cpp writes the same annotations
+# `bagi.audio`, `bagi.theme`, `bagi.quality` and `bagi.takeBack`: ScriptGuide.cpp writes the same annotations
 APP_LIBRARY = """---@class audiolib
 bagi.audio = {}
 
@@ -301,6 +311,17 @@ function bagi.theme.get() end
 ---Switches the UI theme, one of config/UIThemes.xml.
 ---@param name string
 function bagi.theme.set(name) end
+
+---@class qualitylib
+bagi.quality = {}
+
+---The quality level of the 3D picture: "low", "medium" or "high".
+---@return string
+function bagi.quality.get() end
+
+---Sets how much of what a 3D scene asks for is drawn: "low", "medium" or "high".
+---@param name string
+function bagi.quality.set(name) end
 
 ---In a handler of BackEvent: takes the Back, so that nothing else answers it and the app does not quit. False outside one and when another took it first.
 ---@return boolean
