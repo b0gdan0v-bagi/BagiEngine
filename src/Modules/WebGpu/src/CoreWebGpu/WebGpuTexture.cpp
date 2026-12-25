@@ -88,12 +88,14 @@ namespace BECore {
 
         WebGpuImage image = CreateWebGpuImage(context.device, BlockFormat(blocks.format), blocks.width, blocks.height, blocks.levelCount, kTextureUsage);
         for (uint32_t level = 0; level < blocks.levelCount; ++level) {
-            const uint32_t columns = BlockImage::BlocksAlong(MipChain::LevelSide(blocks.width, level));
-            const uint32_t rows = BlockImage::BlocksAlong(MipChain::LevelSide(blocks.height, level));
+            const uint32_t width = MipChain::LevelSide(blocks.width, level);
+            const uint32_t height = MipChain::LevelSide(blocks.height, level);
+            const uint32_t columns = BlockImage::BlocksAlong(width);
+            const uint32_t rows = BlockImage::BlocksAlong(height);
             // A level smaller than a block is written as the whole block
             const WGPUExtent3D size{columns * BlockImage::kBlockSide, rows * BlockImage::kBlockSide, 1};
             WriteLevel(context.queue, image.texture.get(), level, blocks.GetLevel(level).data(), columns * static_cast<uint32_t>(BlockImage::kBlockBytes), rows, size);
-            renderer.CountTextureUpload(columns * BlockImage::kRgbaTexelsPerBlock, rows);
+            BlockImage::CountLevelUpload(renderer, width, height);
         }
         return New<WebGpuTexture>(path, blocks.width, blocks.height, blocks.levelCount, blocks.blocks.size(), context.resources, std::move(image));
     }

@@ -130,6 +130,28 @@ namespace BECore::Tests {
                    FreshText("script_var_budget"), ScriptHost::kMaxInternedBytes));
     }
 
+    TEST_F(LuauVarsTest, ANewVariablePastTheCountIsRefusedWhileTheOldOnesAreStillWritten) {
+        LuauLimits limits = _vm.GetLimits();
+        limits.variables = 2;
+        _vm.SetLimits(limits);
+        // What the app set counts too: the bound is on what the table holds
+        CoreManager::GetUIVars().Set("app"_intern, StringView("set"));
+
+        Run(Format(R"({}
+            bagi.vars.set("first", 1)
+            local second = "{}"
+            refused("limit_exceeded", function() bagi.vars.set(second, 1) end)
+            assert(bagi.vars.get(second) == nil)
+            bagi.vars.set("first", 2)
+            bagi.vars.set("app", 3)
+            bagi.vars.set("first", nil)
+            bagi.vars.set(second, 4)
+        )",
+                   kRefused, FreshText("script_var_count")));
+
+        EXPECT_EQ(CoreManager::GetUIVars().GetCount(), 2u);
+    }
+
     TEST_F(LuauVarsTest, AWarmReadAndWriteAllocateNothing) {
         ASSERT_TRUE(_vm.Run("warm", R"(
             local turn = false

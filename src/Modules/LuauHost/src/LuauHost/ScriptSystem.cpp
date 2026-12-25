@@ -304,7 +304,7 @@ namespace BECore {
             return host.Subscribe(*object, event, _events, std::move(deliver));
         }
         if (auto subscribed = _events.Subscribe(event, std::move(deliver), host.Registry()); !subscribed) {
-            return std::unexpected(ScriptError{EnumUtils<ScriptStatus>::FromString(EnumUtils<EventByNameStatus>::ToString(subscribed.error().status)), std::move(subscribed.error().message)});
+            return std::unexpected(ScriptError{ScriptStatusOf(subscribed.error().status), std::move(subscribed.error().message)});
         }
         return {};
     }
@@ -692,9 +692,9 @@ namespace BECore {
         return named;
     }
 
-    std::expected<void, ScriptError> ScriptRuntime::CheckRoom(size_t nodes) {
+    std::expected<void, ScriptError> ScriptRuntime::CheckRoom(Scene& scene, size_t nodes) {
         const size_t limit = _vm.GetLimits().spawnedNodes;
-        if (!_spawner.HasRoom(nodes, limit)) {
+        if (!_spawner.HasRoom(scene.GetRootNode(), nodes, limit)) {
             return std::unexpected(ScriptError{ScriptStatus::limit_exceeded, Format("at most {} spawned nodes are in a scene at once: remove some first, or reuse hidden ones", limit)});
         }
         return {};
@@ -716,7 +716,7 @@ namespace BECore {
         if (!node) {
             return std::unexpected(ScriptError{ScriptStatus::not_found, Format("cannot spawn '{}': {}", file, node.error())});
         }
-        if (auto room = CheckRoom(ScriptSpawner::CountNodes(**node)); !room) {
+        if (auto room = CheckRoom(**scene, ScriptSpawner::CountNodes(**node)); !room) {
             return std::unexpected(std::move(room.error()));
         }
         if (name) {
@@ -749,7 +749,7 @@ namespace BECore {
         if (!target) {
             return std::unexpected(target.error());
         }
-        if (auto room = CheckRoom(ScriptSpawner::CountCopied(**original)); !room) {
+        if (auto room = CheckRoom(**scene, ScriptSpawner::CountCopied(**original)); !room) {
             return std::unexpected(std::move(room.error()));
         }
         PoolString given;

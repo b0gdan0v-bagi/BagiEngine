@@ -44,7 +44,7 @@ The control API, state dumps and queries say scene positions; `scene_tree`, `sce
 
 ## What is not moved
 
-- A node laid out on the screen (a 2D box or a 2D camera, `IComponent::KeepsPlaceOnOriginShift()`) with nothing spatial on it or below it (a rigid body and a collider of a 3D scene are spatial). A focus on such a node shifts nothing.
+- A transform with something laid out on the screen on its node or below it (`IComponent::KeepsPlaceOnOriginShift()`: a 2D box, a 2D camera, a skeleton, a 2D particle emitter) and nothing spatial there (a rigid body, a collider and a rope of a 3D scene are spatial): a 2D group whose boxes are on the children stays too. A focus under such a transform shifts nothing.
 - A 2D physics world does not follow: it logs an error, and its bodies pull their nodes back.
 - A node with no transform of its own or above stands at the zero of scene positions, so what is spatial on it changes its place at every shift: give it a transform.
 

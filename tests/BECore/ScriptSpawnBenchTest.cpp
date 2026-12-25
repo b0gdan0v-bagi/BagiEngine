@@ -97,12 +97,16 @@ function S:start()
             for _ = 1, count do made[#made + 1] = self:spawn("nodes/BenchBullet", "") end
         elseif event.action == "Clone" then
             for _ = 1, count do made[#made + 1] = self:clone("Template", "") end
+        elseif event.action == "CloneId" then
+            for _ = 1, count do made[#made + 1] = self:clone("Marked", "") end
         else
             for _ = 1, count do table.remove(made):remove() end
         end
     end)
 end)");
-        Load(Format(R"({}<node name="Template"><components><component type="TransformComponent"/><component type="ScriptComponent" script="{}"/></components></node>)",
+        // `Marked` has an id, so each copy of it takes a free one
+        Load(Format(R"({0}<node name="Template"><components><component type="TransformComponent"/><component type="ScriptComponent" script="{1}"/></components></node>)"
+                    R"(<node name="Marked" refId="enemy"><components><component type="TransformComponent"/><component type="ScriptComponent" script="{1}"/></components></node>)",
                     ScriptNode("Actor", "bench.luau"), VirtualPath("still.luau")));
         Frame();
         ScriptRuntime& runtime = Require(Root().TryGetScene()).GetOrMakeSystem<ScriptSystem>().GetRuntime();
@@ -121,6 +125,8 @@ end)");
             Print("spawn", batch, spawn.ns, spawn.allocations.count, spawn.allocations.bytes);
             const Cost clone = Measure(nothing, [batch] { Ask("Clone", batch); }, takeBack);
             Print("clone", batch, clone.ns, clone.allocations.count, clone.allocations.bytes);
+            const Cost cloneId = Measure(nothing, [batch] { Ask("CloneId", batch); }, takeBack);
+            Print("cloneId", batch, cloneId.ns, cloneId.allocations.count, cloneId.allocations.bytes);
 
             const auto makeBatch = [this, batch] {
                 Ask("Spawn", batch);

@@ -76,7 +76,7 @@ namespace BECore {
             // Among the children for the check, so the paths it reports are those the nodes are about to have
             const auto at = parent._children.begin() + static_cast<ptrdiff_t>(eastl::min(index, parent._children.size()));
             const auto checked = parent._children.insert(at, node);
-            _ids.SubtreeChanged(*node);
+            _ids.Attached(*node);
             CheckReferences(*node);
             parent._children.erase(checked);
         }
@@ -87,7 +87,8 @@ namespace BECore {
         const size_t place = eastl::min(index, parent._children.size());
         parent._children.insert(parent._children.begin() + static_cast<ptrdiff_t>(place), node);
         _ids.Joined(*node);
-        _ids.SubtreeChanged(*node);
+        // With what the wiring gave the subtree
+        _ids.Attached(*node);
         // A write above it during the wiring did not find it among the children
         node->InvalidateWorlds();
     }
@@ -127,6 +128,10 @@ namespace BECore {
 
     SceneNode* Scene::FindNodeByReferenceId(const SceneNode& scope, StringView id) const {
         return _rootNode ? _ids.Find(*_rootNode, scope, id) : nullptr;
+    }
+
+    uint32_t* Scene::GetFirstFreeIdNumber(const SceneNode& scope, StringView base) {
+        return _rootNode ? &_ids.FirstFreeNumber(*_rootNode, scope, base) : nullptr;
     }
 
     void Scene::ForEachDuplicateReferenceId(FunctionRef<void(SceneNode& first, SceneNode& later, PoolString id)> report) const {

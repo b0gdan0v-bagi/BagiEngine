@@ -7,6 +7,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlNode.h>
+#include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Events/SceneEvents.h>
 #include <Generated/SceneNodeControl.gen.hpp>
@@ -39,13 +40,11 @@ namespace BECore {
                 return;
             }
             const int32_t newLayer = static_cast<int32_t>(*layer);
-            // Not a write of the reflected field: only SetLayer() tells the scene to order its draw list again, which the history's step does too
-            if (RequireAuthoredNode(*named).has_value()) {
-                SceneEditHistory& history = editHistory != nullptr ? *editHistory : CoreManager::GetSceneEditHistory();
-                history.SetNodeLayer(*scene, *named->node, newLayer);
-            } else {
-                // What a save leaves out is no edit of the scene: no step and no unsaved mark
-                named->node->SetLayer(newLayer);
+            // What a save leaves out is no edit of the scene
+            const bool authored = RequireAuthoredNode(*named).has_value();
+            SceneEditHistory* const history = !authored ? nullptr : editHistory != nullptr ? editHistory : &CoreManager::GetSceneEditHistory();
+            WriteNodeLayer(*scene, *named->node, newLayer, history);
+            if (!authored) {
                 SceneEvents::SceneNodeEditedEvent::Emit(scene, named->node);
             }
             ReportNodeTouched(service, *named->node);

@@ -9,6 +9,7 @@ The history of an editor's changes, in every build, with no ImGui and no window.
 - **A step is data.** A command names what it changes and never keeps a pointer to it. `Undo`, `Redo` and `JumpTo` take the function that applies one command; it must not call the history back.
 - **Push records a change already made.** A step that changes nothing leaves the redo tail alone; any other drops it.
 - **Merging** makes one step of a gesture: a step with the open top step's non-empty target joins it. The top step is open until `Seal`, an undo, a redo or a jump; the step at the saved point takes nothing; a joined step that ends where it began is removed.
+- **A step number** (`GetStepNumber`) is a position counted with the steps the cap dropped: a place kept across later steps.
 - **The saved point** is a position, so undo and redo come back to it. It is unreachable once its step was in a dropped tail, fell off the cap (`kMaxSteps`) or a step failed.
 - **A failed command** (what it names is gone) drops its whole step after the others have run (`StepDropped`). A jump goes on, and the document then matches no saved point until the next save.
 

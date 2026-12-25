@@ -131,7 +131,7 @@ namespace BECore {
     };
 
     /**
-     * @brief What it takes to take one ApplyToPrefab() back: the position of each node file document's history before the first write and after the last,
+     * @brief What it takes to take one ApplyToPrefab() back: the step number of each node file document's history before the first write and after the last,
      * a snapshot of each instance that was applied from, and the journal keys the apply forgot
      *
      * Good only while nothing else touched those documents and that scene; UndoApplyToPrefab() checks and says. Single use. The contract: `CLAUDE.md` of this
@@ -168,7 +168,7 @@ namespace BECore {
 
         struct File {
             PoolString ref;
-            size_t before = 0;  // the position of the document's history ahead of the first write
+            size_t before = 0;  // CommandHistory::GetStepNumber() of the document ahead of the first write
             size_t after = 0;   // and behind the last
             String text;        // the bytes of the file ahead of it: a save keeps what it can of the layout, a jump back would not
         };
@@ -191,7 +191,8 @@ namespace BECore {
         /// The references of the node files that were written
         Vector<String> files;
         Vector<String> skipped;
-        /// What a save had to say beside the write: unsaved edits of the document that went into the file, what the writer could not keep as it was
+        /// What a save had to say beside the write (unsaved edits of the document that went into the file, what the writer could not keep as it was) and
+        /// the instances that kept their values instead of following the files, with the reason
         Vector<String> notes;
         /// Why nothing was done for some or all files: not editable, would not load, not saved, a Play runs. Empty when none failed
         String error;

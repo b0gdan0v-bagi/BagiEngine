@@ -26,7 +26,7 @@ namespace BECore {
         constexpr StringView kLayerWeight = "weight";
         constexpr StringView kLayerTime = "time";
         constexpr StringView kLayerPrimary = "primary";
-        /// The time of a looping clip has no end and a seek walks every turn up to it, so a run state holds no more than a day
+        /// A load refuses a larger time, and a looping clip has no end, so a run state holds no more than a day
         constexpr float kMaxKeptSeconds = 86400.0f;
 
         String Joined(const Vector<String>& messages) {

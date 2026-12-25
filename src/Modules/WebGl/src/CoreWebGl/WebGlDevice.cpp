@@ -97,11 +97,6 @@ namespace BECore {
             }
         }
 
-        // Offsets into a bound buffer travel as pointers
-        const void* AsOffset(int64_t bytes) {
-            return reinterpret_cast<const void*>(static_cast<uintptr_t>(bytes));
-        }
-
         // Points the attributes into the buffer bound to GL_ARRAY_BUFFER, the first element at @p start; a divisor of 1 takes an element per
         // instance. A bit per location pointed
         uint32_t PointAttributes(const WebGlPipeline::Attributes& attributes, uint32_t stride, int64_t start, GLuint divisor) {
@@ -109,7 +104,7 @@ namespace BECore {
             for (uint32_t i = 0; i < attributes.count; ++i) {
                 const VertexAttribute& attribute = attributes.list[i];
                 const GlAttributeFormat format = ToGlAttributeFormat(attribute.format);
-                const void* offset = AsOffset(start + attribute.offset);
+                const void* offset = WebGlBufferOffset(start + attribute.offset);
                 if (format.integer) {
                     glVertexAttribIPointer(attribute.location, format.components, format.type, static_cast<GLsizei>(stride), offset);
                 } else {
@@ -767,7 +762,7 @@ namespace BECore {
         }
         BindForDraw(vertexStart);
         const GLenum indexType = _bound.indexType == IndexType::Uint16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
-        glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(indexCount), indexType, AsOffset(int64_t{_bound.indexOffset} + int64_t{firstIndex} * IndexTypeSize(_bound.indexType)),
+        glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(indexCount), indexType, WebGlBufferOffset(int64_t{_bound.indexOffset} + int64_t{firstIndex} * IndexTypeSize(_bound.indexType)),
                                 static_cast<GLsizei>(instanceCount));
         if (_pass == WebGlPassState::Recording) {
             const ITexture* texture = _bound.pipeline->GetTextureSlotCount() > 0 ? _bound.textures[0].Get() : nullptr;

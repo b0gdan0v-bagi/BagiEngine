@@ -723,6 +723,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(StringView{none[0]}.starts_with("models:"));
     }
 
+    TEST_F(ModelScatterComponentTest, AnEntryThatNamesNoModelAndHasAWeightIsAProblem) {
+        Field()._models.push_back(Field()._models[0]);
+        Field()._models.push_back(Field()._models[0]);
+        Field()._models[1].model = {};
+        Field()._models[2].model = {};
+        Field()._models[2].weight = 0.0f;
+
+        const Vector<String> problems = Problems();
+
+        ASSERT_EQ(problems.size(), 1u);
+        EXPECT_NE(problems[0].find("models[1]"), String::npos) << problems[0].c_str();
+    }
+
     TEST_F(ModelScatterComponentTest, APlantBendsAsOneFromItsRootByTheHeightOfTheWholeModel) {
         UsePlant();
         const IntrusivePtr<IGpuBuffer> still = Buffer();

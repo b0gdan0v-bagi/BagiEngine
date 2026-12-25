@@ -118,6 +118,18 @@ namespace BECore::Tests {
         ExpectVecNear(Conjugate(q).Rotate(q.Rotate(v)), v, 1e-4f);
     }
 
+    TEST(QuatTest, FromMatrixTakesTheTurnOutOfAScaledAndAMirroredMatrix) {
+        // Turns that reach each of the four branches by the largest component
+        for (const Quat& turn : {Quat::FromAxisAngle({1.0f, 2.0f, 3.0f}, 0.7f), Quat::FromAxisAngle(kAxisX, 3.0f), Quat::FromAxisAngle(kAxisY, 3.0f), Quat::FromAxisAngle(kAxisZ, 3.0f)}) {
+            for (const Vec3& scale : {Vec3{2.0f, 3.0f, 0.5f}, Vec3{2.0f, 3.0f, -0.5f}}) {
+                const Quat found = Quat::FromMatrix(turn.ToMat4() * Mat4::Scale(scale));
+
+                EXPECT_NEAR(std::abs(Dot(found, turn)), 1.0f, kTolerance) << scale.z;
+            }
+        }
+        EXPECT_EQ(Quat::FromMatrix(Mat4::Scale({0.0f, 1.0f, 1.0f})), Quat::Identity());
+    }
+
     TEST(QuatTest, NormalizedHasUnitLength) {
         const Quat q = Quat(1.0f, 2.0f, 3.0f, 4.0f).Normalized();
         EXPECT_NEAR(Dot(q, q), 1.0f, kTolerance);

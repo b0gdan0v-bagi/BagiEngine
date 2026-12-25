@@ -51,6 +51,42 @@ namespace BECore::Tests {
         });
     }
 
+    // The first set of a buffer is copied at once and the later ones together, so a batch that still waits has to reach its buffer also when that
+    // buffer is outgrown before the copy
+    TEST(SdlGpuFrameTest, EveryBatchOfAFrameIsDrawnWhenTheGeometryOutgrowsItsBuffersBetweenThem) {
+        ForEachSdlGpuBackend(kWidth, kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
+            // One batch of this many quads outgrows the first vertex buffer of a frame, and two the first index buffer
+            constexpr uint32_t kBigBatch = 8000;
+            constexpr uint32_t kSide = 16;
+            // The first frame grows the buffers; the next ones fill them as they are, in other colours
+            for (uint8_t frame = 0; frame < 3; ++frame) {
+                const auto shade = static_cast<uint8_t>(frame * 80);
+                struct Batch {
+                    uint32_t column;
+                    uint32_t row;
+                    uint32_t quads;
+                    Color colour;
+                };
+                const Array<Batch, 5> batches{{{0, 0, 1, {255, shade, 0, 255}},
+                                               {1, 0, 1, {0, 255, shade, 255}},
+                                               {2, 0, kBigBatch, {shade, 0, 255, 255}},
+                                               {3, 0, kBigBatch, {255, 255, shade, 255}},
+                                               {0, 1, 1, {shade, 255, 255, 255}}}};
+                const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+                    for (const Batch& batch : batches) {
+                        for (uint32_t quad = 0; quad < batch.quads; ++quad) {
+                            backend.DrawFilledRect(static_cast<float>(batch.column * kSide), static_cast<float>(batch.row * kSide), kSide, kSide, batch.colour);
+                        }
+                        backend.Flush();
+                    }
+                });
+                for (const Batch& batch : batches) {
+                    ExpectPixel(image, batch.column * kSide + kSide / 2, batch.row * kSide + kSide / 2, batch.colour);
+                }
+            }
+        });
+    }
+
     TEST(SdlGpuFrameTest, ACaptureWithoutAStartedBackendAnswersAnError) {
         ForEachSdlGpuBackend(kWidth, kHeight, [](SdlGpuRendererBackend& started, SdlGpuDriver) {
             const IntrusivePtr<SdlGpuRendererBackend> fresh = New<SdlGpuRendererBackend>();

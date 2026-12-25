@@ -474,6 +474,20 @@ namespace BECore::Tests {
         EXPECT_EQ(_log.size(), 3U);
     }
 
+    TEST_F(McpServerTest, TheEvictedClientsTallyIsDropped) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto oldest = server.IssueClient("agent");
+        Post(port, kPoke, oldest.token);
+        ASSERT_EQ(server.GetClientStats().size(), 1u);
+
+        for (size_t i = 0; i < McpServer::kMaxIssuedClients; ++i) {
+            static_cast<void>(server.IssueClient("agent"));
+        }
+
+        EXPECT_TRUE(server.GetClientStats().empty());
+    }
+
     TEST_F(McpServerTest, TheEvictedClientHasItsGroupCommitted) {
         McpServer server(_service, _table, Settings());
         const uint16_t port = Start(server);

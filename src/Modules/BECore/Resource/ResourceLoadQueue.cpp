@@ -1,5 +1,6 @@
 #include "ResourceLoadQueue.h"
 
+#include <BECore/File/Path.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/ProfilerClock.h>
 #include <BECore/Resource/IResourceLoader.h>
@@ -110,6 +111,19 @@ namespace BECore {
         if (const auto it = _pending.find(path); it != _pending.end()) {
             it->second->_stale = true;
         }
+    }
+
+    void ResourceLoadQueue::RereadBelow(StringView folder) {
+        for (const auto& [path, request] : _pending) {
+            if (PathIsUnder(path.ToStringView(), folder)) {
+                request->_stale = true;
+            }
+        }
+    }
+
+    bool ResourceLoadQueue::IsTexturePending(PoolString path) const {
+        const auto it = _pending.find(path);
+        return it != _pending.end() && it->second->_loader->MakesTextures();
     }
 
     void ResourceLoadQueue::Detach(PoolString path) {

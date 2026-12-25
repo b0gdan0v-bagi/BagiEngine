@@ -41,7 +41,8 @@ namespace BECore {
         constexpr const char* kVisibleAttribute = "run-visible";
         constexpr const char* kDrawKeyAttribute = "run-drawKey";
         constexpr const char* kEditorFlagsAttribute = "run-editorFlags";
-        constexpr const char* kRunAttributes[] = {kGeneratedAttribute, kVisibleAttribute, kDrawKeyAttribute, kEditorFlagsAttribute};
+        constexpr const char* kSpawnedAttribute = "run-spawned";
+        constexpr const char* kRunAttributes[] = {kGeneratedAttribute, kVisibleAttribute, kDrawKeyAttribute, kEditorFlagsAttribute, kSpawnedAttribute};
 
         constexpr StringView kContext = "state dump";
 
@@ -62,6 +63,9 @@ namespace BECore {
             }
             if (node.IsGenerated()) {
                 element.append_attribute(kGeneratedAttribute).set_value(true);
+            }
+            if (node.IsSpawned()) {
+                element.append_attribute(kSpawnedAttribute).set_value(true);
             }
             if (!node.IsVisible()) {
                 element.append_attribute(kVisibleAttribute).set_value(false);
@@ -150,11 +154,13 @@ namespace BECore {
             bool visible = true;
             int32_t drawKey = 0;
             uint8_t flags = 0;
-            if (!ReadRunValue(element, kGeneratedAttribute, generated) || !ReadRunValue(element, kVisibleAttribute, visible) || !ReadRunValue(element, kDrawKeyAttribute, drawKey) ||
-                !ReadRunValue(element, kEditorFlagsAttribute, flags) || flags > static_cast<uint8_t>(EditorFlags::Hidden | EditorFlags::Locked)) {
+            bool spawned = false;
+            if (!ReadRunValue(element, kSpawnedAttribute, spawned) || !ReadRunValue(element, kGeneratedAttribute, generated) || !ReadRunValue(element, kVisibleAttribute, visible) ||
+                !ReadRunValue(element, kDrawKeyAttribute, drawKey) || !ReadRunValue(element, kEditorFlagsAttribute, flags) || flags > static_cast<uint8_t>(EditorFlags::Hidden | EditorFlags::Locked)) {
                 return false;
             }
             node.SetGenerated(generated);
+            node.SetSpawned(spawned);
             node.SetVisible(visible);
             node.SetDrawKey(drawKey);
             node.SetEditorFlags(static_cast<EditorFlags>(flags));
@@ -287,6 +293,7 @@ namespace BECore {
             live.SetInstanceId(dumped.GetInstanceId());
             live.SetSourceRef(dumped.GetSourceRef());
             live.SetGenerated(dumped.IsGenerated());
+            live.SetSpawned(dumped.IsSpawned());
             live.SetVisible(dumped.IsVisible());
             live.SetDrawKey(dumped.GetDrawKey());
             live.SetEditorFlags(dumped.GetEditorFlags());
@@ -471,6 +478,7 @@ namespace BECore {
 
     void SceneDump::CopyRunValues(SceneNode& fresh, const Node& node) {
         fresh.SetGenerated(node.fields->IsGenerated());
+        fresh.SetSpawned(node.fields->IsSpawned());
         fresh.SetVisible(node.fields->IsVisible());
         fresh.SetDrawKey(node.fields->GetDrawKey());
         fresh.SetEditorFlags(node.fields->GetEditorFlags());
@@ -508,7 +516,7 @@ namespace BECore {
         /// After Run(): the dumped values again where a start changed them, the nodes the dump does not hold gone, the siblings in its order
         void Settle();
 
-        /// After Settle(): the run states, and the dumped values once more
+        /// After Settle(): the run states, then the dumped values once more and without what they spawned
         void ApplyRunStates();
 
     private:
@@ -541,6 +549,8 @@ namespace BECore {
         bool Partner(size_t at);
         /// Makes each dumped node that still has no live one under a node that stands; true when one was made
         bool InsertMissing();
+        /// Takes out the children of @p live that a script spawned and the dump does not hold
+        void RemoveSpawnedExtras(SceneNode& live);
         /// The places in `_matched`, each before those below it, the siblings as the dump has them
         [[nodiscard]] Vector<size_t> TreeOrder() const;
 
@@ -763,6 +773,16 @@ namespace BECore {
         }
     }
 
+    void SceneDump::Matching::RemoveSpawnedExtras(SceneNode& live) {
+        for (size_t i = live.GetChildren().size(); i-- > 0;) {
+            if (i < live.GetChildren().size() && live.GetChildren()[i]->IsSpawned() && _taken.find(live.GetChildren()[i].Get()) == _taken.end()) {
+                const IntrusivePtr<SceneNode> extra = live.GetChildren()[i];
+                LOG_WARNING("SceneDump: node '{}', spawned while the run states were applied, is removed: the nodes of the dump stand already", extra->GetName().CStr());
+                live.RemoveChild(extra.Get());
+            }
+        }
+    }
+
     void SceneDump::Matching::ApplyRunStates() {
         const Vector<size_t> order = TreeOrder();
         bool applied = false;
@@ -773,9 +793,13 @@ namespace BECore {
         // A component may write fields as it takes over its run state (the seek of a clip does), of any node: the dumped values are those of the moment
         if (applied) {
             for (const size_t at : order) {
-                if (_matched[at].live->TryGetScene() != nullptr) {
-                    MatchComponents(*_matched[at].live, *_matched[at].node);
+                SceneNode& live = *_matched[at].live;
+                if (live.TryGetScene() == nullptr) {
+                    continue;
                 }
+                RemoveSpawnedExtras(live);
+                MatchNodeValues(live, *_matched[at].node->fields);
+                MatchComponents(live, *_matched[at].node);
             }
         }
     }

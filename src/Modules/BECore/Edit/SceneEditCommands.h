@@ -171,6 +171,7 @@ namespace BECore {
 
     /// The authored element of @p canvas whose list the tree path @p path ends at; null for `elements` itself and for a position past a list
     [[nodiscard]] UIElement* FindCanvasListOwner(UICanvasComponent& canvas, const PropertyPath& path);
+    [[nodiscard]] const UIElement* FindCanvasListOwner(const UICanvasComponent& canvas, const PropertyPath& path);
 
     /// Tells @p canvas and the element concerned that the tree list at @p path has another number of elements
     void NotifyCanvasListChanged(UICanvasComponent& canvas, const PropertyPath& path);

@@ -83,6 +83,11 @@ namespace BECore {
             problems.Add(ContentSeverity::Error, "models", "no model is named: nothing is drawn");
             return;
         }
+        for (size_t i = 0; i < _models.size(); ++i) {
+            if (_models[i].model.Empty() && _models[i].weight > 0.0f) {
+                problems.Add(ContentSeverity::Warning, "models", Format("models[{}] names no model and has a weight above 0: the copies it gets are not drawn", i));
+            }
+        }
         if (_minScale > _maxScale) {
             problems.Add(ContentSeverity::Warning, "minScale", "minScale is above maxScale");
         }

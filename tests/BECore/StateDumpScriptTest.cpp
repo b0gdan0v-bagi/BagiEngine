@@ -231,6 +231,61 @@ function S:restore(state) self.count = state.count self:note('restored ' .. stat
         EXPECT_EQ(Dump(), a);
     }
 
+    TEST_F(StateDumpScriptTest, ARestoreFindsTheNodesThatWereSpawnedAndWhatItSpawnsIsTakenOut) {
+        WriteSpawners();
+        // Spawned by `update`, so that the load has to insert the node
+        WriteScript("finder.luau", R"(
+function S:update() if not self:node():node('Tip') then self:spawn("nodes/DumpTip", self:node(), "Tip") end end
+function S:save() return {} end
+function S:restore()
+    self:note(self:node():node('Tip') and 'found' or 'missing')
+    self:spawn("nodes/DumpTip", self:node(), "Extra")
+    -- The dump holds the node as it was, whatever `restore` writes
+    self:node().layer = 7
+end
+)");
+        Play(ScriptNode("Finder", "finder.luau"));
+        Frames(2);
+        const String a = Dump();
+        TakeNotes();
+
+        LoadDump(a);
+
+        EXPECT_EQ(TakeNotes(), "found");
+        EXPECT_EQ(Dump(), a);
+    }
+
+    TEST_F(StateDumpScriptTest, TheSpawnedNodesALoadInsertsCountAgainstTheLimit) {
+        WriteSpawners();
+        WriteScript("filler.luau", R"(
+function S:start() self.count = 0 end
+function S:update()
+    self.count += 1
+    if self.count <= 3 then
+        self:spawn("nodes/DumpTip", self:node())
+    elseif self.count == 4 then
+        local ok = pcall(self.spawn, self, "nodes/DumpTip", self:node())
+        self:note(ok and 'spawned' or 'refused')
+    end
+end
+function S:save() return { count = self.count } end
+function S:restore(state) self.count = state.count end
+)");
+        Play(ScriptNode("Filler", "filler.luau"));
+        Frames(3);
+        const String a = Dump();
+
+        LuauVm& vm = Require(_manager->GetSceneByName("Main"_intern)).GetOrMakeSystem<ScriptSystem>().GetRuntime().GetVm();
+        LuauLimits limits = vm.GetLimits();
+        limits.spawnedNodes = 3;
+        vm.SetLimits(limits);
+        LoadDump(a);
+        TakeNotes();
+        Frames(1);
+
+        EXPECT_EQ(TakeNotes(), "refused");
+    }
+
     TEST_F(StateDumpScriptTest, TheDeclaredFieldsOfANodeComeBackWithTheirValues) {
         WriteFile(_dir / "fields.luau", R"(local S = { fields = { speed = 5, wrong = { type = "unknown" } } }
 function S:note(text) self:find('Log', 'ScriptProbeComponent'):Note(text) end

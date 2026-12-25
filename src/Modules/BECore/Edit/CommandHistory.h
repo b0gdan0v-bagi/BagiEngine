@@ -77,8 +77,8 @@ namespace BECore {
     /**
      * @brief The steps of an edited document, for undo and redo, with the place where it was saved
      *
-     * A position is the number of steps that are applied: 0 is the document before the oldest step held, `GetStepCount()` the newest state. The contract:
-     * `CLAUDE.md` of this folder.
+     * A position is the number of steps that are applied: 0 is the document before the oldest step held, `GetStepCount()` the newest state. A full history
+     * drops its oldest step for a new one, so whoever keeps a place across steps keeps its `GetStepNumber()`. The contract: `CLAUDE.md` of this folder.
      */
     class CommandHistory {
     public:
@@ -115,6 +115,16 @@ namespace BECore {
 
         [[nodiscard]] size_t GetPosition() const {
             return _position;
+        }
+
+        /// The position counted with the steps the cap dropped since the last Clear(): it names the same state whatever fell off
+        [[nodiscard]] size_t GetStepNumber() const {
+            return _dropped + _position;
+        }
+
+        /// The position that has the number @p number; empty when the cap dropped it
+        [[nodiscard]] Optional<size_t> FindPositionOf(size_t number) const {
+            return number >= _dropped ? Optional<size_t>(number - _dropped) : Optional<size_t>();
         }
 
         /// The step @p index, the oldest being 0; the reference and its texts live until the history changes
@@ -159,6 +169,7 @@ namespace BECore {
 
         Vector<EditStep> _steps;  // oldest first
         size_t _position = 0;
+        size_t _dropped = 0;  // the steps the cap dropped
         /// Empty when no position the history can reach is the saved document
         Optional<size_t> _savedPosition = size_t{0};
         uint64_t _version = 0;

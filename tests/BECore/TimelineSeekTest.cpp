@@ -262,6 +262,33 @@ namespace BECore::Tests {
         EXPECT_EQ(Back(log).second, kTo * kHalf);
     }
 
+    TEST(TimelineSeekTest, ASeekFarIntoARunWalksAFewIterationsAndLandsWhereTheWalkOfAllWould) {
+        constexpr float kFarIterations = 1000.0f;
+        constexpr int kCallsOfAFewIterations = 16;
+        constexpr int kManyRepeats = 1'000'000;
+        for (const bool endless : {true, false}) {
+            int calls = 0;
+            float value = 0.0f;
+            Timeline timeline;
+            timeline.Append<float>(0.0f, kTo, Settings(kOne), [&calls, &value](const float& v) {
+                value = v;
+                ++calls;
+            });
+            timeline.Yoyo();
+            endless ? timeline.RepeatForever() : timeline.Repeat(kManyRepeats);
+
+            // An even number of iterations walks forward, an odd one back
+            for (const float iterations : {kFarIterations, kFarIterations + kOne}) {
+                calls = 0;
+                timeline.Seek(iterations + kQuarter);
+                EXPECT_EQ(value, iterations == kFarIterations ? kTo * kQuarter : kTo * kThreeQuarters) << endless << ' ' << iterations;
+                EXPECT_EQ(timeline.GetTime(), iterations + kQuarter);
+                EXPECT_LE(calls, kCallsOfAFewIterations);
+            }
+            EXPECT_FALSE(timeline.IsFinished());
+        }
+    }
+
     TEST(TimelineSeekTest, ASeekOfAFiniteHandleSetsTheValuesTheProgressAndTheNextAdvance) {
         TweenManager tweens;
         float value = -1.0f;

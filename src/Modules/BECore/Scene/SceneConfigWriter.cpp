@@ -84,8 +84,12 @@ namespace BECore {
             XmlSerializer s;
             scene.Serialize(s);
             const auto& srcRoot = s.GetRootNode();
-            // A default Scene serializes the attributes of an unedited one: an attribute that has the same value there loads as that value, so the file leaves it out
-            const IntrusivePtr<Scene> defaults = New<Scene>();
+            // A default scene of the class serializes the attributes of an unedited one: an attribute that has the same value there loads as that value, so the
+            // file leaves it out
+            IntrusivePtr<Scene> defaults = AbstractFactory<Scene>::GetInstance().Create(scene.GetTypeMeta().typeName);
+            if (!defaults) {
+                defaults = New<Scene>();
+            }
             XmlSerializer defaultSerializer;
             defaults->Serialize(defaultSerializer);
             const auto& defaultRoot = defaultSerializer.GetRootNode();

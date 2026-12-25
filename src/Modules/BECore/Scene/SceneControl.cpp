@@ -5,7 +5,6 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/SceneEditHistory.h>
-#include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/LeafConvert.h>
 #include <BECore/Reflection/PropertyAccess.h>
@@ -269,49 +268,37 @@ namespace BECore {
                 call.Fail(MakePropertyControlError(plan.error()));
                 return;
             }
-            const std::expected<PropertyValue, PropertyError> before = ReadSceneSet(component, *plan);
-            SceneEditCapture capture;
-            IComponent* const edited[] = {&component};
-            if (authored) {
-                history.BeginEdit(scene, capture, edited);
-            }
-            // After BeginEdit: an id the target takes is part of the step
-            if (plan->shape == SceneSetShape::Reference) {
-                auto text = MakeReferenceValue(*plan, scene, *target->node.node, authored ? &history : nullptr, capture);
-                if (!text) {
-                    call.Fail(text.error());
-                    return;
-                }
-                plan->leaves.front().value = PropertyValue(std::in_place_type<String>, std::move(*text));
-            }
-            // A refusal leaves the whole value as it was. The leaves hold what the plan parsed, but a `range` can still refuse a later member of a vector,
-            // so those written before it are put back
-            Array<std::expected<PropertyValue, PropertyError>, SceneSetPlan::kMaxLeaves> replaced;
-            for (size_t i = 0; i < plan->leaves.size(); ++i) {
-                const SceneSetPlan::Leaf& leaf = plan->leaves[i];
-                replaced[i] = GetProperty(TypedRef::Of(component), StringView(leaf.path));
-                if (const auto written = WriteComponentField(component, leaf.path, leaf.value, authoring); !written) {
-                    for (size_t back = 0; back < i; ++back) {
-                        if (replaced[back]) {
-                            static_cast<void>(WriteComponentField(component, plan->leaves[back].path, *replaced[back], authoring));
+            const auto written = WriteAsEdit(
+                {scene, *target->node.node, component, plan->path, authored ? &history : nullptr}, service, [&] { return ReadSceneSet(component, *plan); },
+                [&](SceneEditCapture& capture) -> std::expected<void, ControlError> {
+                    // Inside the edit: an id the target takes is part of the step
+                    if (plan->shape == SceneSetShape::Reference) {
+                        auto text = MakeReferenceValue(*plan, scene, *target->node.node, authored ? &history : nullptr, capture);
+                        if (!text) {
+                            return std::unexpected(std::move(text.error()));
+                        }
+                        plan->leaves.front().value = PropertyValue(std::in_place_type<String>, std::move(*text));
+                    }
+                    // A refusal leaves the whole value as it was. The leaves hold what the plan parsed, but a `range` can still refuse a later member of a
+                    // vector, so those written before it are put back
+                    Array<std::expected<PropertyValue, PropertyError>, SceneSetPlan::kMaxLeaves> replaced;
+                    for (size_t i = 0; i < plan->leaves.size(); ++i) {
+                        const SceneSetPlan::Leaf& leaf = plan->leaves[i];
+                        replaced[i] = GetProperty(TypedRef::Of(component), StringView(leaf.path));
+                        if (const auto leafWritten = WriteComponentField(component, leaf.path, leaf.value, authoring); !leafWritten) {
+                            for (size_t back = 0; back < i; ++back) {
+                                if (replaced[back]) {
+                                    static_cast<void>(WriteComponentField(component, plan->leaves[back].path, *replaced[back], authoring));
+                                }
+                            }
+                            return std::unexpected(MakePropertyControlError(leafWritten.error()));
                         }
                     }
-                    call.Fail(MakePropertyControlError(written.error()));
-                    return;
-                }
-            }
-            // A path starts with the name of a field of the component: what a write succeeded through
-            const StringView field = StringView(plan->path).substr(0, StringView(plan->path).find_first_of(".["));
-            component.OnPropertyWritten(field);
-            const StringView type = component.GetTypeMeta().typeName;
-            if (authored) {
-                // No merge target: one write is one step, and no gesture joins it
-                if (!history.CommitEdit(scene, capture, Format("Set {} of {}", field, type))) {
-                    const std::expected<PropertyValue, PropertyError> after = ReadSceneSet(component, *plan);
-                    if (!before || !after || *before != *after) {
-                        history.MarkChangedOutside();  // a field the history cannot capture
-                    }
-                }
+                    return {};
+                });
+            if (!written) {
+                call.Fail(written.error());
+                return;
             }
             // The answer is what the field holds now, which the component may have changed
             auto readBack = ReadSceneSet(component, *plan);
@@ -319,7 +306,6 @@ namespace BECore {
                 call.Fail(ControlErrors::kInternalError, Format("the value was written but cannot be read back: {}", readBack.error().message));
                 return;
             }
-            ReportNodeTouched(service, *target->node.node, type, field, ComponentOrdinalOf(*target->node.node, component));
             if (!authored) {
                 SceneEvents::SceneNodeEditedEvent::Emit(target->scene, target->node.node);
             }

@@ -1,5 +1,6 @@
 #include "DrawWriteLedger.h"
 
+#include <BECore/Edit/EditInternal.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
@@ -13,8 +14,6 @@
 namespace BECore {
 
     namespace {
-
-        constexpr StringView kNameField = "name";
 
         bool IsEditing() {
             return CoreManager::GetPlaySession().IsEditing();
@@ -31,26 +30,10 @@ namespace BECore {
             }
         }
 
-        /// The place of the component at @p index among those of its type on its node
-        uint32_t OrdinalOf(const SceneNode::ComponentList& components, size_t index) {
-            const StringView type = components[index]->GetTypeMeta().typeName;
-            return static_cast<uint32_t>(eastl::count_if(components.begin(), components.begin() + static_cast<ptrdiff_t>(index),
-                                                         [type](const IntrusivePtr<IComponent>& other) { return other->GetTypeMeta().typeName == type; }));
-        }
-
-        IComponent* FindByOrdinal(const SceneNode& node, StringView type, uint32_t ordinal) {
-            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
-                if (component->GetTypeMeta().typeName == type && ordinal-- == 0) {
-                    return component.Get();
-                }
-            }
-            return nullptr;
-        }
-
     }  // namespace
 
     Optional<DrawWriteLedger::Target> DrawWriteLedger::Resolve(SceneNode& node, Record& record) {
-        IComponent* const component = FindByOrdinal(node, record.componentType, record.componentOrdinal);
+        IComponent* const component = FindComponentByOrdinal(node, record.componentType, record.componentOrdinal);
         if (component == nullptr) {
             return {};
         }
@@ -186,11 +169,8 @@ namespace BECore {
 
     void DrawWriteLedger::RecordDrawn(IComponent& component, const ComponentEdit& edit) {
         SceneNode& node = component.GetNode();
-        const auto& components = node.GetComponents();
-        const auto at = eastl::find_if(components.begin(), components.end(), [&component](const IntrusivePtr<IComponent>& other) { return other.Get() == &component; });
-        ASSERT(at != components.end());
         const StringView type = component.GetTypeMeta().typeName;
-        const uint32_t ordinal = OrdinalOf(components, static_cast<size_t>(at - components.begin()));
+        const uint32_t ordinal = ComponentOrdinalOf(node, component);
         UICanvasComponent* const canvas = component.Cast<UICanvasComponent>();
         Vector<Record>& records = _records[node.GetRuntimeId()];
 
@@ -252,7 +232,7 @@ namespace BECore {
         }
         const StringView partType = part != nullptr ? part->GetTypeMeta().typeName : StringView{};
         for (const Record& record : found->second) {
-            if (record.field == &field && record.element.Get() == element && record.part == partType && FindByOrdinal(*node, record.componentType, record.componentOrdinal) == &component) {
+            if (record.field == &field && record.element.Get() == element && record.part == partType && FindComponentByOrdinal(*node, record.componentType, record.componentOrdinal) == &component) {
                 // In a view the object holds the authored value already
                 return record.view != 0 || record.Applies() ? &record.authored : nullptr;
             }
@@ -312,7 +292,7 @@ namespace BECore {
         }
         const size_t index = ComponentIndexOf(*node, component);
         const StringView type = component.GetTypeMeta().typeName;
-        const uint32_t ordinal = OrdinalOf(node->GetComponents(), index);
+        const uint32_t ordinal = ComponentOrdinalOf(*node, component);
         ComponentEdit edit;
         Vector<Record>& records = found->second;
         for (auto record = records.begin(); record != records.end();) {
@@ -385,7 +365,7 @@ namespace BECore {
             for (size_t index = 0; index < components.size(); ++index) {
                 IComponent& component = *components[index];
                 const StringView type = component.GetTypeMeta().typeName;
-                const uint32_t ordinal = OrdinalOf(components, index);
+                const uint32_t ordinal = ComponentOrdinalOf(node, component);
                 ComponentEdit edit;
                 for (Record& record : found->second) {
                     if (record.view != 0 || !record.Applies() || record.componentOrdinal != ordinal || record.componentType != type) {

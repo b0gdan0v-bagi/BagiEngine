@@ -366,6 +366,9 @@ namespace BECore {
                 AppendText(raw, false);
                 _line = endLine;
                 _current = saved;
+                if (_stopped) {
+                    return;
+                }
                 if (end == StringView::npos) {
                     Break(startLine, Format("<{}> is never closed", tag.c_str()));
                 } else if (!SkipTo('>')) {

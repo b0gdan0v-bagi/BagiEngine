@@ -169,6 +169,25 @@ end)"));
         EXPECT_EQ(Write("log.x", "1"), "not_a_value");
     }
 
+    TEST_F(ScriptStateTest, AFrozenDefaultOfTheClassIsNotWrittenThroughACopy) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(
+S.limits = table.freeze({ max = 1 })
+S.config = { inner = table.freeze({ value = 1 }) }
+function S:update()
+    self:note(tostring(rawget(self, "limits") == nil and rawget(self, "config") == nil))
+end)"));
+        TakeNotes();
+
+        EXPECT_EQ(Write("limits.max", "2"), "read_only");
+        EXPECT_EQ(Write("config.inner.value", "2"), "read_only");
+        EXPECT_EQ(Read("config.inner.value"), "1");
+
+        Frame();
+
+        // Refused before anything was copied into `self`; both instances run the script
+        EXPECT_EQ(TakeNotes(), "true true");
+    }
+
     TEST_F(ScriptStateTest, NoMetamethodOfTheScriptRunsAndALimitDoesNotStopAWrite) {
         ASSERT_NO_FATAL_FAILURE(Start(R"(
 function S:start()

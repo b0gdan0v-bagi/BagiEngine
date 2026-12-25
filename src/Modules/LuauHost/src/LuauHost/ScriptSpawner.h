@@ -39,11 +39,16 @@ namespace BECore {
         /// A generated node of the node file @p file that is in no scene yet, or why there is none; what is wrong below it is logged
         [[nodiscard]] std::expected<IntrusivePtr<SceneNode>, String> Read(StringView file, PoolString scene);
 
-        /// Whether @p nodes more may be spawned with at most @p limit of them in the scene (0 is off)
-        [[nodiscard]] bool HasRoom(size_t nodes, size_t limit);
+        /// Whether @p nodes more may be spawned with at most @p limit of them in the scene of @p root (0 is off)
+        [[nodiscard]] bool HasRoom(SceneNode& root, size_t nodes, size_t limit);
 
         /// Counts @p node, which was just put into the scene, and what is below it for as long as each is there
         void Count(SceneNode& node);
+
+        /// The next HasRoom() takes the spawned nodes of the scene from its tree: a load of a state dump brings ones nobody counted here
+        void MarkStale() {
+            _stale = true;
+        }
 
         /// Drops the files and the nodes: a held node keeps its components, and through them the VM
         void Clear();
@@ -54,7 +59,10 @@ namespace BECore {
 
         /// The loader of the expansion: the cached document of @p ref, read on the first ask
         bool Load(StringView ref, pugi::xml_document& out, String& error);
+        /// Marks @p node and what is below it as spawned and counts them
         void Keep(SceneNode& node);
+        void Recount(SceneNode& root);
+        void Adopt(SceneNode& node);
         void Prune();
         void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
         void OnScenesWillRestore();
@@ -64,6 +72,8 @@ namespace BECore {
         HashMap<String, UniquePtr<pugi::xml_document>> _files;
         Vector<IntrusivePtr<SceneNode>> _spawned;
         size_t _pruneAt = kMinPruneSize;
+        /// Also at first: a scene may hold spawned nodes before its runtime is made
+        bool _stale = true;
         uint64_t _frame = 0;
         uint32_t _calls = 0;
     };

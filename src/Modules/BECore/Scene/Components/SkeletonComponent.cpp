@@ -6,6 +6,7 @@
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/SkeletonSpriteSystem.h>
 #include <BECore/Scene/NodeBox.h>
+#include <BECore/Scene/RunStateNotes.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameDemand.h>
@@ -272,7 +273,10 @@ namespace BECore {
         return true;
     }
 
-    void SkeletonComponent::SaveRunState(ISerializer& serializer, RunStateNotes& /*notes*/) {
+    void SkeletonComponent::SaveRunState(ISerializer& serializer, RunStateNotes& notes) {
+        if (_player && _player->IsFading()) {
+            notes.CannotSave("the cross-fade of a skeleton track", "a load puts each track on its clip and fades no further");
+        }
         // Before the first update there is no player and the times of a load still wait
         size_t count = _player ? _player->GetTrackCount() : _keptTimes.size();
         if (count == 0 || !serializer.BeginArray(kTracksElement, kTrackElement, count)) {

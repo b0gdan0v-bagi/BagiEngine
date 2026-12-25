@@ -70,7 +70,7 @@ namespace BECore {
             const Span<const uint8_t> data = blocks.GetLevel(level);
             glCompressedTexSubImage2D(GL_TEXTURE_2D, static_cast<GLint>(level), 0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), format, static_cast<GLsizei>(data.size()),
                                       data.data());
-            renderer.CountTextureUpload(BlockImage::BlocksAlong(width) * BlockImage::kRgbaTexelsPerBlock, BlockImage::BlocksAlong(height));
+            BlockImage::CountLevelUpload(renderer, width, height);
         }
         glBindTexture(GL_TEXTURE_2D, 0);
         return uploaded;

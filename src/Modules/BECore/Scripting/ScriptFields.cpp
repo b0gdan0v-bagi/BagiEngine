@@ -185,6 +185,7 @@ namespace BECore {
         }
         _fields = eastl::move(fields);
         _problems = eastl::move(problems);
+        _unread = false;
         ++_revision;
     }
 
@@ -347,7 +348,9 @@ namespace BECore {
             const ScriptFieldEntry& entry = _entries[i];
             const ScriptFieldDecl* const field = _schema ? _schema->Find(StringView(entry.name)) : nullptr;
             String reason;
-            if (field == nullptr) {
+            if (_schema && _schema->IsUnread()) {
+                reason = "the declarations of the script could not be read";
+            } else if (field == nullptr) {
                 reason = "the script declares no such field";
             } else if (!entry.type.empty() && StringView(entry.type) != ScriptFieldTypeName(field->type)) {
                 reason = "the field is a {} now"_format(ScriptFieldTypeName(field->type));
@@ -424,7 +427,9 @@ namespace BECore {
     }
 
     ScriptFieldEntry& ScriptFieldValues::Claim(const ScriptFieldDecl& field, Optional<size_t> at) {
-        ScriptFieldEntry& entry = at ? _entries[*at] : _entries.push_back();
+        // The first entry that fits wins, and a kept one may fit again after a change of the script: a new one goes ahead of them
+        ScriptFieldEntry& entry =
+            at ? _entries[*at] : *_entries.insert(eastl::find_if(_entries.begin(), _entries.end(), [&field](const ScriptFieldEntry& other) { return other.name == field.name; }), ScriptFieldEntry{});
         const StringView type = ScriptFieldTypeName(field.type);
         entry.name = field.name;
         entry.type.assign(type.data(), type.size());

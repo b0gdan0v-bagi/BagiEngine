@@ -279,10 +279,21 @@ namespace BECore {
 
     void WakePhysicsPartners(PhysicsWorld3DState& state, const JPH::BodyID& body) {
         const uint32_t id = body.GetIndexAndSequenceNumber();
+        WakePhysicsPartners(state, Span<const uint32_t>(&id, 1));
+    }
+
+    void WakePhysicsPartners(PhysicsWorld3DState& state, Span<const uint32_t> sortedBodies) {
+        if (sortedBodies.empty()) {
+            return;
+        }
         JPH::BodyInterface& bodies = state.world.GetSystem().GetBodyInterface();
+        const auto among = [sortedBodies](uint32_t id) { return eastl::binary_search(sortedBodies.begin(), sortedBodies.end(), id); };
         for (const PhysicsTouch3D& touch : state.touching) {
-            if (touch.key.body1 == id || touch.key.body2 == id) {
-                bodies.ActivateBody(JPH::BodyID(touch.key.body1 == id ? touch.key.body2 : touch.key.body1));
+            if (among(touch.key.body1)) {
+                bodies.ActivateBody(JPH::BodyID(touch.key.body2));
+            }
+            if (among(touch.key.body2)) {
+                bodies.ActivateBody(JPH::BodyID(touch.key.body1));
             }
         }
     }

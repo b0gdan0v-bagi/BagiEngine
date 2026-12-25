@@ -14,15 +14,21 @@ namespace BECore {
 
     namespace {
 
-        bool HasSpatial(const SceneNode& node) {
-            return eastl::any_of(node.GetComponents().begin(), node.GetComponents().end(), [](const auto& component) { return component->IsSpatial(); }) ||
-                   eastl::any_of(node.GetChildren().begin(), node.GetChildren().end(), [](const auto& child) { return HasSpatial(*child); });
+        /// Whether something spatial is on @p node or below it; @p laidOut is set when the walk met something laid out on the screen
+        bool HasSpatial(const SceneNode& node, bool& laidOut) {
+            for (const auto& component : node.GetComponents()) {
+                if (component->IsSpatial()) {
+                    return true;
+                }
+                laidOut = laidOut || component->KeepsPlaceOnOriginShift();
+            }
+            return eastl::any_of(node.GetChildren().begin(), node.GetChildren().end(), [&laidOut](const auto& child) { return HasSpatial(*child, laidOut); });
         }
 
         /// Whether the numbers of @p node are screen layout: what is below it follows its transform, so something spatial there makes them a place again
         bool KeepsPlace(const SceneNode& node) {
-            const bool laidOut = eastl::any_of(node.GetComponents().begin(), node.GetComponents().end(), [](const auto& component) { return component->KeepsPlaceOnOriginShift(); });
-            return laidOut && !HasSpatial(node);
+            bool laidOut = false;
+            return !HasSpatial(node, laidOut) && laidOut;
         }
 
         /// Moves the transforms that have none above them; all the others follow

@@ -26,7 +26,7 @@ namespace BECore {
     /**
      * @brief The declarations of the script files, one schema per virtual path, shared by all that use the script
      *
-     * A schema lives while somebody holds it and watches its file meanwhile. A file that is gone or does not parse leaves it with the fields it had.
+     * A schema lives while somebody holds it and watches its file meanwhile. A file that is gone or does not parse leaves it with the fields it had, one that never parsed with none and marked unread.
      * Main thread only.
      */
     class ScriptDeclarations final : public Singleton<ScriptDeclarations> {

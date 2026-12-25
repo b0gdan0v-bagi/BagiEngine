@@ -164,6 +164,18 @@ namespace BECore::Tests {
         EXPECT_EQ(SceneX("Model"), 41.0f - offset) << "something spatial below the node";
     }
 
+    TEST_F(SceneOriginShiftTest, AGroupWithItsScreenLayoutBelowAndABoxlessPictureKeepTheirPlaces) {
+        constexpr StringView kRect = R"(<component type="RectComponent"/>)";
+        Load(Format("{}{}{}{}", Placed("Group", 10.0f, 0.0f, {}, Placed("Button", 1.0f, 0.0f, kRect)), Placed("Puppet", 20.0f, 0.0f, R"(<component type="SkeletonComponent"/>)"),
+                    Placed("Sparks", 30.0f, 0.0f, R"(<component type="ParticleEmitterComponent"/>)"), Focus(2000.0f)));
+        Frame();
+
+        ASSERT_NE(Main().GetOrigin().x, 0.0);
+        EXPECT_EQ(PositionOf("Group").x, 10.0f);
+        EXPECT_EQ(PositionOf("Puppet").x, 20.0f);
+        EXPECT_EQ(PositionOf("Sparks").x, 30.0f);
+    }
+
     TEST_F(SceneOriginShiftTest, AFocusThatKeepsItsPlaceMovesNothing) {
         Load(Format("{}{}", Placed("Mesh", 1.0f), Focus(5000.0f, 0.0f, 100.0f, R"(<component type="RectComponent"/>)")));
         Frame();

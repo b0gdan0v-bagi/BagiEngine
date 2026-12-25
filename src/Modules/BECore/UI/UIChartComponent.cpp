@@ -678,7 +678,7 @@ namespace BECore {
     }
 
     void UIChartComponent::BuildHeatmap(const Frame& frame, const UIChartGrid& shown) {
-        const UIChartHeatmap::Pixels pixels{frame.pixelsPerUnit, frame.phase};
+        const UIChartHeatmap::Pixels pixels{frame.pixelsPerUnit, frame.phase, frame.whole};
         _heatmap.Clear();
         if (_scale) {
             _heatmap.Build(shown, _mapping, pixels, *_scale);
@@ -827,6 +827,7 @@ namespace BECore {
         if (!heatmap.Empty()) {
             const ViewTransform& view = renderer.GetViewTransform();
             frame.phase = {Fraction(view.offsetX), Fraction(view.offsetY)};
+            frame.whole = {std::floor(view.offsetX), std::floor(view.offsetY)};
         }
         DropStaleView();
         const bool textsChanged = RefreshTexts();

@@ -20,7 +20,39 @@ namespace BECore {
             return !name.empty() && std::all_of(name.begin(), name.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' || c == '_'; });
         }
 
-        void ReadElement(const UIHtmlDocument& document, int index, UIWebStates& states, UIWebReport& report) {
+        /// The names declared above the element the walk is at, so that each is looked up once and not in the list of every ancestor: a document is content, and that is
+        /// nodes x names x depth x names otherwise
+        class DeclaredAbove {
+        public:
+            /// Keeps the names of the ancestors of an element with @p parent; elements come in document order, so those are a stack
+            void Enter(const UIWebStates& states, int parent) {
+                while (!_open.empty() && _open.back() != parent) {
+                    for (const UIWebDeclaredState& state : states.declared[_open.back()]) {
+                        --_counts[StringView(state.name)];
+                    }
+                    _open.pop_back();
+                }
+            }
+
+            /// Adds the names of element @p node for what is below it
+            void Push(const UIWebStates& states, int node) {
+                for (const UIWebDeclaredState& state : states.declared[node]) {
+                    ++_counts[StringView(state.name)];
+                }
+                _open.push_back(node);
+            }
+
+            [[nodiscard]] bool Contains(StringView name) const {
+                const auto found = _counts.find(name);
+                return found != _counts.end() && found->second > 0;
+            }
+
+        private:
+            Vector<int> _open;
+            HashMap<StringView, uint32_t> _counts;  ///< views of the names in `UIWebStates::declared`, which stay where they are once read
+        };
+
+        void ReadElement(const UIHtmlDocument& document, int index, const DeclaredAbove& above, UIWebStates& states, UIWebReport& report) {
             const UIHtmlNode& node = document.nodes[index];
             const String* attribute = node.FindAttribute(kStateAttribute);
             if (attribute == nullptr) {
@@ -50,12 +82,9 @@ namespace BECore {
                     report.AddOnce(kHtmlSource, node.line,
                                    Format("'{}' is both a class and a state of this element: the class is always on, so the state changes nothing by it", UIText::Excerpt(name).c_str()));
                 }
-                for (int ancestor = node.parent; ancestor != UIHtmlDocument::kRootIndex; ancestor = document.nodes[ancestor].parent) {
-                    if (states.IsDeclared(ancestor, name)) {
-                        report.AddOnce(kHtmlSource, node.line,
-                                       Format("the state '{}' is declared here and on an ancestor: a state of the ancestor is on for this element too", UIText::Excerpt(name).c_str()));
-                        break;
-                    }
+                if (above.Contains(name)) {
+                    report.AddOnce(kHtmlSource, node.line,
+                                   Format("the state '{}' is declared here and on an ancestor: a state of the ancestor is on for this element too", UIText::Excerpt(name).c_str()));
                 }
                 declared.push_back({String(name), String(variable)});
             }
@@ -136,10 +165,13 @@ namespace BECore {
         UIWebStates states;
         states.declared.resize(document.nodes.size());
         HashSet<String> declaredNames;
+        DeclaredAbove above;
         // A parent comes before its children, so the ancestors of a node are read when it is
         for (size_t i = 1; i < document.nodes.size(); ++i) {
             if (document.nodes[i].IsElement()) {
-                ReadElement(document, static_cast<int>(i), states, report);
+                above.Enter(states, document.nodes[i].parent);
+                ReadElement(document, static_cast<int>(i), above, states, report);
+                above.Push(states, static_cast<int>(i));
                 for (const UIWebDeclaredState& state : states.declared[i]) {
                     declaredNames.insert(state.name);
                 }

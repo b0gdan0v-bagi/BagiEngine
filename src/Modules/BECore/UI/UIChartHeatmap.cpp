@@ -39,8 +39,8 @@ namespace BECore {
             return min + (max - min) * cell / cells;
         }
 
-        /// How far, in output pixels, a rect reaches past its edges: SDL's software renderer cuts x, y, w and h down to whole pixels, and a whole one taken through canvas units and back can
-        /// end a float's error short of it
+        /// How far, in output pixels, a rect reaches past its edges: SDL's software renderer cuts x, y, w and h to whole pixels towards zero, and a whole one taken through canvas units and
+        /// back can end a float's error short of it
         constexpr float kPastEdge = 1.0f / 256.0f;
 
         /// The edge between output pixels that is nearest to @p at, in whole output pixels from the fraction canvas 0 is at
@@ -48,9 +48,14 @@ namespace BECore {
             return std::round(at * perUnit + phase);
         }
 
+        /// @p edge pushed away from the zero of the output, which is @p whole pixels before that of the edges
+        float PastEdge(float edge, float whole) {
+            return edge + (edge + whole < 0.0f ? -kPastEdge : kPastEdge);
+        }
+
         /// The rect in canvas units over the pixels between edges of Snap()
         Rect Between(float left, float top, float right, float bottom, const UIChartHeatmap::Pixels& pixels) {
-            return {(left + kPastEdge - pixels.phase.x) / pixels.perUnit, (top + kPastEdge - pixels.phase.y) / pixels.perUnit, (right - left + kPastEdge) / pixels.perUnit,
+            return {(PastEdge(left, pixels.whole.x) - pixels.phase.x) / pixels.perUnit, (PastEdge(top, pixels.whole.y) - pixels.phase.y) / pixels.perUnit, (right - left + kPastEdge) / pixels.perUnit,
                     (bottom - top + kPastEdge) / pixels.perUnit};
         }
 
@@ -58,7 +63,8 @@ namespace BECore {
         UIChartHeatmap::Pixels Usable(const UIChartHeatmap::Pixels& pixels) {
             const float perUnit = std::isfinite(pixels.perUnit) ? std::clamp(pixels.perUnit, UIBounds::kMinScale, UIBounds::kMaxScale) : 1.0f;
             const auto fraction = [](float at) { return std::isfinite(at) ? at - std::floor(at) : 0.0f; };
-            return {perUnit, {fraction(pixels.phase.x), fraction(pixels.phase.y)}};
+            const auto whole = [](float at) { return std::isfinite(at) ? std::floor(at) : 0.0f; };
+            return {perUnit, {fraction(pixels.phase.x), fraction(pixels.phase.y)}, {whole(pixels.whole.x), whole(pixels.whole.y)}};
         }
 
         void DrawRects(IRenderer& renderer, const Vector<UIChartHeatmap::Cell>& rects, const Color& low, const Color& high) {

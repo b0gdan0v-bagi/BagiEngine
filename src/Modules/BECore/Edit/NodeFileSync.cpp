@@ -89,12 +89,16 @@ namespace BECore {
         /**
          * @brief @p instance of @p scene made anew: its difference to the files of @p before, read with those of @p after
          *
-         * Empty when it stays as it is: the new files give it the data it has, or it cannot take them, which a warning explains
+         * Empty when it stays as it is: the new files give it the data it has, or it cannot take them, which a warning and a line of @p kept explain
          */
-        IntrusivePtr<SceneNode> MakeAnew(Scene& scene, const SceneNode& instance, NodeFileLoaderRef before, NodeFileLoaderRef after) {
+        IntrusivePtr<SceneNode> MakeAnew(Scene& scene, const SceneNode& instance, NodeFileLoaderRef before, NodeFileLoaderRef after, Vector<String>* kept) {
             const String what = Format("Node files: scene '{}': instance '{}' of '{}'", scene.GetName().CStr(), instance.GetName().CStr(), instance.GetSourceRef().CStr());
-            const auto keeps = [&what](StringView reason) {
-                LOG_WARNING("{} keeps its values: {}", what, reason);
+            const auto keeps = [&what, kept](StringView reason) {
+                String line = Format("{} keeps its values: {}", what, reason);
+                LOG_WARNING("{}", line);
+                if (kept != nullptr) {
+                    kept->push_back(eastl::move(line));
+                }
                 return IntrusivePtr<SceneNode>();
             };
 
@@ -150,7 +154,7 @@ namespace BECore {
             size_t index = 0;              // where `old` stood, the place of `fresh` when there is no such node
         };
 
-        void PlanScene(Scene& scene, NodeFileLoaderRef before, NodeFileLoaderRef after, const Changes& changes, Vector<Replacement>& out) {
+        void PlanScene(Scene& scene, NodeFileLoaderRef before, NodeFileLoaderRef after, const Changes& changes, Vector<Replacement>& out, Vector<String>* kept) {
             Vector<IntrusivePtr<SceneNode>> instances;
             CollectOuterInstances(scene.GetRootNode(), instances);
             eastl::erase_if(instances, [&](const IntrusivePtr<SceneNode>& instance) { return !IsConcerned(*instance, before, after, changes); });
@@ -160,7 +164,7 @@ namespace BECore {
             // The difference of an instance is what was authored, so what a draw wrote into it goes with the old objects
             const AuthoredView authored(scene);
             for (const IntrusivePtr<SceneNode>& instance : instances) {
-                if (IntrusivePtr<SceneNode> fresh = MakeAnew(scene, *instance, before, after)) {
+                if (IntrusivePtr<SceneNode> fresh = MakeAnew(scene, *instance, before, after, kept)) {
                     out.push_back({IntrusivePtr<Scene>(&scene), instance, eastl::move(fresh)});
                 }
             }
@@ -271,7 +275,7 @@ namespace BECore {
         }
     }
 
-    size_t NodeFileSync::Apply() {
+    size_t NodeFileSync::Apply(Vector<String>* kept) {
         Changes changes;
         _images.CollectChanges(changes);
         if (changes.empty()) {
@@ -295,7 +299,7 @@ namespace BECore {
         if (const SceneManager* const scenes = CoreManager::FindSceneManager()) {
             for (const IntrusivePtr<Scene>& scene : scenes->GetScenes()) {
                 if (scene) {
-                    PlanScene(*scene, before, after, changes, replacements);
+                    PlanScene(*scene, before, after, changes, replacements, kept);
                 }
             }
         }

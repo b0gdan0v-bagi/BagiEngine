@@ -27,6 +27,9 @@ namespace BECore {
     /// The place of @p component among the components of its class on @p node, which holds it: what the edit journal and the items of `InstanceOverrides` call the ordinal
     [[nodiscard]] uint32_t ComponentOrdinalOf(const SceneNode& node, const IComponent& component);
 
+    /// The component of the class @p type at @p ordinal among those of it on @p node, the way back from ComponentOrdinalOf(); null when there is none
+    [[nodiscard]] IComponent* FindComponentByOrdinal(const SceneNode& node, StringView type, uint32_t ordinal);
+
     /**
      * @brief What a removed node comes back from, with its subtree
      *

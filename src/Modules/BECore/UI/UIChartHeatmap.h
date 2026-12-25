@@ -25,10 +25,11 @@ namespace BECore {
     public:
         static constexpr uint32_t kLevels = 64;
 
-        /// Where the output pixels lie: how many there are in a canvas unit, and the fraction of a pixel canvas 0 is at
+        /// Where the output pixels lie: how many there are in a canvas unit, and the pixel canvas 0 is at, as its fraction and its whole part
         struct Pixels {
             float perUnit = 1.0f;
             Vec2 phase;
+            Vec2 whole;
 
             [[nodiscard]] bool operator==(const Pixels&) const = default;
         };

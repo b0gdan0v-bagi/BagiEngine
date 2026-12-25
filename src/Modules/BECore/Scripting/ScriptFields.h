@@ -84,10 +84,20 @@ namespace BECore {
         /// Replaces the declarations; fields past `kMaxScriptFields` are left out
         void Assign(Vector<ScriptFieldDecl> fields, Vector<ScriptFieldProblem> problems = {});
 
+        /// No read has given the declarations: what an owner stores is unused for that reason, not because the script lacks the field. Assign() ends it
+        void MarkUnread() {
+            _unread = true;
+        }
+
+        [[nodiscard]] bool IsUnread() const {
+            return _unread;
+        }
+
     private:
         Vector<ScriptFieldDecl> _fields;
         Vector<ScriptFieldProblem> _problems;
         uint32_t _revision = 0;
+        bool _unread = false;
     };
 
     /// A value somebody wrote, as text: `80`, `true`, any string, `x,y,z`, `#RRGGBB[AA]`, a reference text, an option; a node list in `items`
@@ -180,7 +190,7 @@ namespace BECore {
         bool VisitDeclared(IPropertyVisitor& v, const ScriptFieldDecl& field);
         bool VisitNodeList(IPropertyVisitor& v, const ScriptFieldDecl& field, Optional<size_t> at, bool readOnly);
         bool VisitUnused(IPropertyVisitor& v);
-        /// The entry at @p at, the one that fits the field; with none, a new one for it
+        /// The entry at @p at, the one that fits the field; with none, a new one for it, ahead of the entries of the field that do not fit
         ScriptFieldEntry& Claim(const ScriptFieldDecl& field, Optional<size_t> at);
         /// Puts @p value into the entry Claim() gives
         void Store(const ScriptFieldDecl& field, Optional<size_t> at, const ScriptFieldValue& value);

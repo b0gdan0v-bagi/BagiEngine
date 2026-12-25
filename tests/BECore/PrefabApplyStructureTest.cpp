@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/CommandHistory.h>
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
@@ -305,6 +306,22 @@ namespace BECore::Tests {
                 return opened ? static_cast<NodeFileDocument*>(*opened) : nullptr;
             }
 
+            /// Fills the history of @p document to its cap with writes that leave it as it was
+            static void FillHistory(NodeFileDocument& document) {
+                for (size_t i = 0; i < CommandHistory::kMaxSteps; ++i) {
+                    const auto toggle = [i](NodeFormEdit& edit) -> StructureEdit {
+                        edit.node.remove_attribute("layer");
+                        if (i % 2 == 0) {
+                            edit.node.append_attribute("layer").set_value(1);
+                        }
+                        return {};
+                    };
+                    ASSERT_TRUE(document.ChangeForm({}, toggle, "Fill").has_value());
+                }
+                ASSERT_EQ(document.PeekHistory().GetPosition(), CommandHistory::kMaxSteps);
+                ASSERT_FALSE(document.HasUnsavedEdits());
+            }
+
             static bool Mentions(const Vector<String>& lines, StringView text) {
                 for (const String& line : lines) {
                     if (Has(line, text)) {
@@ -438,7 +455,9 @@ namespace BECore::Tests {
             const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
 
             EXPECT_EQ(result.applied, 1u) << DescribeResult(result).c_str();
-            EXPECT_EQ(result.notes.size(), 0u) << "the file is patched, not rewritten";
+            // A rewrite of the file would add a note of its own
+            ASSERT_EQ(result.notes.size(), 1u) << "the file is patched, not rewritten";
+            EXPECT_TRUE(Has(result.notes.front(), "instance 'Mine' of 'nodes/Badge' keeps its values: ")) << result.notes.front().c_str();
             const String text = Text("Badge");
             EXPECT_FALSE(Has(text, "QuadRendererComponent"));
             EXPECT_FALSE(Has(text, "the tint")) << "the comment above it goes with it";
@@ -928,6 +947,36 @@ namespace BECore::Tests {
             EXPECT_TRUE(Has(undone.error, "changed since")) << undone.error.c_str();
             EXPECT_EQ(Fingerprint(), fingerprint);
             EXPECT_FALSE(applied.undo.Empty()) << "the record stays for the caller to drop";
+        }
+
+        TEST_F(PrefabApplyStructureTest, AnApplyIntoAFullHistoryIsTakenBackAndALaterWriteRefusesThat) {
+            NodeFileDocument* const document = DocumentOf("Badge");
+            ASSERT_NE(document, nullptr);
+            ASSERT_NO_FATAL_FAILURE(FillHistory(*document));
+            const String before = Text("Badge");
+            SceneNode& one = Node("One");
+            ASSERT_TRUE(CoreManager::GetSceneEditHistory().AddComponent(*_scene, one, New<ClickableComponent>()));
+            EditX(one, kNewX);
+            PrefabApplyResult applied = Apply(PrefabApplyRequest::OfNode(one));
+            ASSERT_EQ(applied.applied, 2u) << DescribeResult(applied).c_str();
+            ASSERT_NE(Text("Badge"), before);
+
+            // The position of a full history does not move with a write
+            const auto setLayer = [](NodeFormEdit& edit) -> StructureEdit {
+                edit.node.append_attribute("layer").set_value(1);
+                return {};
+            };
+            ASSERT_TRUE(document->ChangeForm({}, setLayer, "Layer").has_value());
+            const PrefabUndoResult refused = Undo(applied);
+            EXPECT_TRUE(Has(refused.error, "changed since")) << refused.error.c_str();
+            ASSERT_FALSE(applied.undo.Empty());
+            ASSERT_TRUE(document->Undo().has_value());
+
+            const PrefabUndoResult undone = Undo(applied);
+
+            EXPECT_TRUE(undone.error.empty()) << undone.error.c_str();
+            EXPECT_EQ(Text("Badge"), before);
+            EXPECT_EQ(XOf(Node("Two")), 10.0f);
         }
 
         TEST_F(PrefabApplyStructureTest, NothingAppliedLeavesNoRecordAndAnUndoOfNoneSaysSo) {

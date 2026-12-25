@@ -18,6 +18,9 @@ namespace BECore {
         ~VulkanTextureLoader() override = default;
 
         bool CanLoad(StringView extension) const override;
+        [[nodiscard]] bool MakesTextures() const override {
+            return true;
+        }
         Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override;
         IntrusivePtr<IResource> LoadSync(PoolString path) override;
         UniquePtr<IResourceLoadJob> MakeLoadJob(PoolString path) override;

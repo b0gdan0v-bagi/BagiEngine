@@ -3,7 +3,9 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Memory/ScratchArena.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/Overrides/NodeOverridePatch.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Utils/AsciiText.h>
@@ -155,12 +157,14 @@ namespace BECore {
                 return false;
             }
             // load_file(const char*) is the ANSI code page on Windows, which a UTF-8 path is not
-            const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(file);
-            if (!bytes) {
-                error = Format("the node file does not parse: {}", bytes.error());
+            const ScratchScope scratch;
+            const auto read = ReadFileBytesScratch(file, scratch.GetArena(), ReaderLimits::kMaxScratchXmlBytes);
+            if (!read) {
+                error = Format("the node file does not parse: {}", read.error());
                 return false;
             }
-            const pugi::xml_parse_result parsed = out.load_buffer(bytes->data(), bytes->size(), pugi::parse_default, pugi::encoding_auto);
+            const Span<const uint8_t> bytes = read->Bytes();
+            const pugi::xml_parse_result parsed = out.load_buffer(bytes.data(), bytes.size(), pugi::parse_default, pugi::encoding_auto);
             if (!parsed) {
                 error = Format("the node file does not parse: {}", parsed.description());
                 return false;
@@ -613,16 +617,20 @@ namespace BECore {
             return result;
         }
         // load_file(const char*) is the ANSI code page on Windows, which a UTF-8 path is not
-        const std::expected<Vector<uint8_t>, String> bytes = ReadFileBytes(sceneConfigFile);
-        if (!bytes) {
-            result.errors.push_back(Format("scene file '{}' cannot be read: {}", sceneConfigFile.View(), bytes.error()));
-            return result;
-        }
-        const pugi::xml_parse_result parsed = out.load_buffer(bytes->data(), bytes->size(), pugi::parse_default, pugi::encoding_auto);
-        if (!parsed) {
-            out.reset();
-            result.errors.push_back(Format("scene file '{}' does not parse: {}", sceneConfigFile.View(), parsed.description()));
-            return result;
+        {
+            const ScratchScope scratch;
+            const auto read = ReadFileBytesScratch(sceneConfigFile, scratch.GetArena(), ReaderLimits::kMaxScratchXmlBytes);
+            if (!read) {
+                result.errors.push_back(Format("scene file '{}' cannot be read: {}", sceneConfigFile.View(), read.error()));
+                return result;
+            }
+            const Span<const uint8_t> bytes = read->Bytes();
+            const pugi::xml_parse_result parsed = out.load_buffer(bytes.data(), bytes.size(), pugi::parse_default, pugi::encoding_auto);
+            if (!parsed) {
+                out.reset();
+                result.errors.push_back(Format("scene file '{}' does not parse: {}", sceneConfigFile.View(), parsed.description()));
+                return result;
+            }
         }
         return ExpandNodeReferences(out.document_element(), MakeDirectoryNodeLoader(sceneConfigFile.Parent()));
     }

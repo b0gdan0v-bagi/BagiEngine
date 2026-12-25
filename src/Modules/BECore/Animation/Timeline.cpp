@@ -144,9 +144,20 @@ namespace BECore {
         Run(_clock + static_cast<double>(NonNegative(dt)), false, _shouldStop);
     }
 
+    void Timeline::SkipIterations(double& local, int period) {
+        // Whole periods only, so what is left runs in the direction it would have; `fmod` gives that rest with no rounding
+        const double span = static_cast<double>(_end) * period;
+        const double asked = std::floor(local / span);
+        const double periods = _endless ? asked : std::min(asked, static_cast<double>((_repeat - 1 - _iteration) / period));
+        local = periods < asked ? local - periods * span : std::fmod(local, span);
+        // Only a time no run reaches is past what `_iteration` holds
+        _iteration = static_cast<int>(std::min(_iteration + periods * period, static_cast<double>(std::numeric_limits<int>::max() - period)));
+    }
+
     void Timeline::Run(double local, bool finishing, const MoveOnlyFunction<bool()>& stop) {
         const double length = static_cast<double>(_end);
         const uint32_t epoch = _epoch;
+        const int period = _yoyo ? 2 : 1;
         while (true) {
             if (!_endless && _iteration + 1 >= _repeat) {
                 const bool reachesEnd = finishing || local >= length;
@@ -169,6 +180,10 @@ namespace BECore {
             RestartClips();
             ++_iteration;
             local -= length;
+            // A seek fires no callback and every later period writes what the first one wrote, so a seek far into a run does not walk them all
+            if (_silent && _iteration == period && local > length * kMaxSeekWalk && (_endless || _repeat - 1 - _iteration > kMaxSeekWalk)) {
+                SkipIterations(local, period);
+            }
         }
     }
 

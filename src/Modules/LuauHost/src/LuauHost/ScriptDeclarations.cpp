@@ -427,7 +427,13 @@ namespace BECore {
         void Read() {
             auto source = ReadScriptSource(StringView(_path));
             // A file that is gone keeps the declarations; who names it says that it is missing
-            if (!source || (_source && *_source == *source)) {
+            if (!source) {
+                if (!_parsed) {
+                    MarkUnread();
+                }
+                return;
+            }
+            if (_source && *_source == *source) {
                 return;
             }
             _source = std::move(*source);
@@ -435,13 +441,19 @@ namespace BECore {
             if (!declared.parsed) {
                 declared.fields = GetFields();
             }
+            _parsed = _parsed || declared.parsed;
             Assign(std::move(declared.fields), std::move(declared.problems));
+            if (!_parsed) {
+                MarkUnread();
+            }
         }
 
     private:
         String _path;
         /// The text the declarations were read from; empty until a read got one
         Optional<String> _source;
+        /// Whether a read ever gave declarations: a later failure keeps them
+        bool _parsed = false;
         /// Last, so ended first: its callback reads into the members above
         FileWatchHandle _watch;
     };

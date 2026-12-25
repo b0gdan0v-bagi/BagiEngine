@@ -111,24 +111,35 @@ namespace BECore {
         if (wgpuBufferReadMappedRange(slot.read.get(), 0, times.data(), slot.queryCount * sizeof(uint64_t)) != WGPUStatus_Success) {
             return std::nullopt;
         }
+        return SpanOf({times.data(), slot.queryCount}, _floor);
+    }
+
+    Optional<double> WebGpuFrameTimer::SpanOf(Span<const uint64_t> times, uint64_t& floor) {
         // A query its pass did not write (Metal may give an empty pass no timestamp) holds a zero or what an older frame left in it
-        const auto isWritten = [floor = _floor](uint64_t time) { return time != 0 && time >= floor; };
         uint64_t begin = std::numeric_limits<uint64_t>::max();
         uint64_t end = 0;
-        for (uint32_t query = 0; query < slot.queryCount; query += 2) {
-            if (isWritten(times[query])) {
-                begin = std::min(begin, times[query]);
+        bool olderSeen = false;
+        for (size_t query = 0; query < times.size(); ++query) {
+            const uint64_t time = times[query];
+            if (time == 0) {
+                continue;
             }
-            if (isWritten(times[query + 1])) {
-                end = std::max(end, times[query + 1]);
+            if (time < floor) {
+                olderSeen = true;
+            } else if (query % 2 == 0) {  // a pass's begin, its end is the next query
+                begin = std::min(begin, time);
+            } else {
+                end = std::max(end, time);
             }
         }
         if (end <= begin) {
-            // The GPU's clock may start again, and then every later time is below the floor
-            _floor = 0;
+            // The GPU's clock may start again, and then every later time is below the floor. A frame with no query written says nothing of that
+            if (olderSeen) {
+                floor = 0;
+            }
             return std::nullopt;
         }
-        _floor = begin;
+        floor = begin;
         return static_cast<double>(end - begin) / kNanosecondsPerMillisecond;
     }
 

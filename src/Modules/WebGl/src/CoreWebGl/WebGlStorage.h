@@ -37,6 +37,11 @@ namespace BECore {
     /// Fills the colour of @p framebuffer, left bound, with @p linearColor. The scissor test is off after it: a clear would obey it
     void ClearWebGlColor(uint32_t framebuffer, const Vec4& linearColor);
 
+    /// An offset into a bound buffer as GL takes it: a pointer
+    [[nodiscard]] inline const void* WebGlBufferOffset(int64_t bytes) {
+        return reinterpret_cast<const void*>(static_cast<uintptr_t>(bytes));
+    }
+
     /// The GL target a buffer of @p usage is bound to
     [[nodiscard]] uint32_t WebGlBufferTarget(BufferUsage usage);
 

@@ -29,6 +29,9 @@ namespace BECore {
     /// Wakes what is in touch with @p body, for one that is moved by setting its place or taken out: Jolt wakes nothing left behind, which would float
     void WakePhysicsPartners(PhysicsWorld3DState& state, const JPH::BodyID& body);
 
+    /// The same for many bodies in one pass over the pairs; @p sortedBodies are their ids with the sequence numbers, ascending
+    void WakePhysicsPartners(PhysicsWorld3DState& state, Span<const uint32_t> sortedBodies);
+
     /// The same for the pairs `state.jointFilter` keeps apart now: Jolt says nothing of one that sleeps
     void KeepExcludedPhysicsPairs(PhysicsWorld3DState& state);
 

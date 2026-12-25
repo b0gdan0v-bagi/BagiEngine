@@ -76,7 +76,7 @@ namespace BECore {
          */
         PoolString Select(PoolString node, UITreeChoice how);
 
-        /// Marks the shown rows `selected` as the data is now; the draw does it
+        /// Marks the shown rows `selected` as the data is now and `groupDisabled` while the tree is disabled; the draw does it
         void SyncState();
 
         /**

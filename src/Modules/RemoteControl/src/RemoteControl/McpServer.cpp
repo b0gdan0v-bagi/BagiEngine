@@ -170,6 +170,7 @@ namespace BECore {
         const LockGuard lock(_groupsMutex);
         if (_issued.size() >= kMaxIssuedClients) {
             CommitGroup(_issued.front().group);
+            _journal.ForgetClient(_issued.front().name);
             _issued.erase(_issued.begin());
         }
         IssuedEntry entry = MakeIssuedEntry(Format("{}-{}", prefix, ++_lastIssued), MakeToken());
