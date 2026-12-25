@@ -42,7 +42,6 @@ namespace BECore::Tests {
         constexpr StringView kAsset = "MainToolbarPanel";
         constexpr StringView kMenuAsset = "MainMenuPanel";
         constexpr StringView kScenesAsset = "ScenesPanel";
-        /// The label of the Speed dropdown button: a text button with an element id keeps the `##` suffix
         // Play and Stop carry no element id in their label: an icon and the word
         constexpr StringView kPlayWord = " Play";
         constexpr StringView kStopWord = " Stop";
