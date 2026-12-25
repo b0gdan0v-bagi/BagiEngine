@@ -68,7 +68,8 @@ namespace BECore {
      * reads true. A popup with no `closeCommand` ignores Esc. Android's Back (`EditorBack.h`) does the same as Esc.
      *
      * **A dropdown** (`PanelDropdown`) is a button that opens a non-modal popup (`##dropdown` under the element's id) under it; ImGui closes it on a click outside or Esc, so
-     * no model state says it is open. The popup is a window of its own, so the ids of its controls start from that window's id.
+     * no model state says it is open (`openRequestBind` asks for the opening once, as a tab's `selectRequestBind` asks for the selection). The popup is a window of its own, so the ids of its controls
+     * start from that window's id.
      *
      * **A tab bar** (`PanelTabs`) is `BeginTabBar` labelled `##<id>`; each `PanelTab` is a `BeginTabItem` labelled `<title>###<id>` whose children are drawn only while it is the
      * selected one. ImGui pushes the tab's own id inside it, so a control in a tab has the bar's, the tab's and then its own ids in its chain. A tab outside a bar draws `?`, and a
@@ -84,9 +85,10 @@ namespace BECore {
      * item per row of its list under `PushID(row)`, the row's text being the label and the argument. A row of a category has a check mark while the provider of `SetChordText` says its panel is open.
      * A click is noted like a button's.
      *
-     * **A row with `align` `Center`** centres its children as one group on the free width, by the width they took the frame before (a `mutable` float of the prepared row): the first frame draws at
-     * the start and a changed width is followed one frame later. **A button** with a `fill` is painted with the palette's accent or muted accent while its `fillWhen` reads true (hover and active as
-     * the accent's); `repeat` is `ImGuiItemFlags_ButtonRepeat`, so a held button notes a click on every repeat frame; an `icon` with no `text` is the square `IconButton` labelled `<icon>##<id>`.
+     * **A row with `align` `Center`** centres its children as one group on the free width, and the spacers of a row share it, both by the width the other children took the frame before (a `mutable`
+     * float of the prepared row): the first frame draws at the start and a changed width is followed one frame later. A button or a dropdown with `textBind` is `<icon> <text>###<id>`. **A button**
+     * with a `fill` is painted with the palette's accent or muted accent while its `fillWhen` reads true (hover and active as the accent's); `repeat` is `ImGuiItemFlags_ButtonRepeat`, so a held
+     * button notes a click on every repeat frame; an `icon` with no `text` is the square `IconButton` labelled `<icon>##<id>`.
      *
      * **A radio** (`PanelRadio`) is `<icon> <text>###<id>`, selected while `bind == value` reads true (a condition of one term, prepared once); a click writes `value`, a word as its index
      * among the enum's names (looked up once), and writes nothing when the enum lacks the name. **A section** is `<icon> <title>###<id>`; with `openBind` the header's open state is written to
@@ -140,8 +142,10 @@ namespace BECore {
         void DrawSection(const PreparedElement& prepared);
         void DrawRow(const PreparedElement& prepared);
         void DrawTextLine(const PreparedElement& prepared);
-        static void DrawLines(bool wrap, StringView shown);
+        void DrawLines(bool wrap, StringView shown) const;
         void DrawButton(const PreparedElement& prepared);
+        /// The button of an element with a `textBind`: the bound text, or @p literal when it does not read, after the glyph, under the element's id whatever it says
+        [[nodiscard]] bool DrawBoundLabelButton(const PreparedElement& prepared, StringView literal, float widthPixels);
         void DrawInput(const PreparedElement& prepared);
         void DrawCheckbox(const PreparedElement& prepared);
         void DrawRadio(const PreparedElement& prepared);

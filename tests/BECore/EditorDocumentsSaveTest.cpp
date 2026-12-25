@@ -42,6 +42,14 @@ namespace BECore::Tests {
             }
         };
 
+        Vector<String> IdsOf(const Vector<EditorDocumentState>& rows) {
+            Vector<String> ids;
+            for (const EditorDocumentState& row : rows) {
+                ids.push_back(row.id);
+            }
+            return ids;
+        }
+
         Vector<String> DirtyIds(const EditorDocuments& documents) {
             Vector<String> ids;
             for (EditorDocumentState& state : documents.Collect()) {
@@ -165,6 +173,51 @@ namespace BECore::Tests {
         EXPECT_TRUE(DirtyIds(CoreManager::GetEditorDocuments()).empty());
         EXPECT_NE(ReadFile(folder / "PanelConfig.xml").find("value=\"two\""), String::npos);
         RemoveDirectory(folder);
+    }
+
+    TEST(EditorDocumentsSave, TheListingSaysWhatSaveAllWouldWriteWhatIsBlockedAndWhatIsHeld) {
+        EditorDocuments documents;
+        const EditorDocumentsHandle reporting = documents.Add([](Vector<EditorDocumentState>& out) { out.push_back(MakeDocumentRow(EditorDocumentKind::Library, "NoSaver", true)); });
+        FakeSource first;
+        first.AddRow(EditorDocumentKind::Config, "Own", true, "config/Own.xml");
+        first.AddRow(EditorDocumentKind::Config, "Clean", false, "config/Clean.xml");
+        first.AddRow(EditorDocumentKind::Config, "Twice", true, "config/Twice.xml");
+        first.AddRow(EditorDocumentKind::NodeFile, "nodes/Hud", true, "config/nodes/Hud.xml");
+        first.AddRow(EditorDocumentKind::Material, "Stopped", true, "assets/Stopped.material.xml");
+        first.rows.back().blocked = true;
+        FakeSource second;
+        second.AddRow(EditorDocumentKind::UIDocument, "other", true, "config/Twice.xml");
+        second.AddRow(EditorDocumentKind::NodeFile, "nodes/Hud", true, "config/nodes/Hud.xml");
+        const EditorDocumentsHandle firstHandle = first.RegisterIn(documents);
+        const EditorDocumentsHandle secondHandle = second.RegisterIn(documents);
+
+        const EditorUnsavedDocuments unsaved = documents.CollectUnsaved();
+
+        EXPECT_EQ(IdsOf(unsaved.saveable), (Vector<String>{"config:Own", "nodeFile:nodes/Hud"})) << "a node file held twice is one file";
+        EXPECT_EQ(IdsOf(unsaved.blocked), (Vector<String>{"material:Stopped"}));
+        EXPECT_EQ(IdsOf(unsaved.held), (Vector<String>{"config:Twice", "library:NoSaver"}));
+
+        documents.SaveAll();
+
+        EXPECT_EQ(first.saved, (Vector<String>{"config:Own", "nodeFile:nodes/Hud"})) << "a blocked row is not asked for";
+        EXPECT_EQ(second.saved, (Vector<String>{"nodeFile:nodes/Hud"}));
+    }
+
+    TEST(EditorDocumentsSave, TheNodeFilesOfASceneThatIsHeldAreHeldWithIt) {
+        EditorDocuments documents;
+        FakeSource sceneEditor;
+        sceneEditor.AddRow(EditorDocumentKind::Scene, "Main", true, "config/SceneConfig.xml");
+        sceneEditor.AddRow(EditorDocumentKind::NodeFile, "nodes/Hud", true, "config/nodes/Hud.xml");
+        FakeSource configEditor;
+        configEditor.AddRow(EditorDocumentKind::Config, "SceneConfig", true, "config/SceneConfig.xml");
+        const EditorDocumentsHandle sceneHandle = sceneEditor.RegisterIn(documents);
+        const EditorDocumentsHandle configHandle = configEditor.RegisterIn(documents);
+
+        const EditorUnsavedDocuments unsaved = documents.CollectUnsaved();
+        documents.SaveAll();
+
+        EXPECT_TRUE(unsaved.saveable.empty());
+        EXPECT_TRUE(sceneEditor.saved.empty());
     }
 
 }  // namespace BECore::Tests

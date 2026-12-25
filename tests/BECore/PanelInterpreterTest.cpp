@@ -375,6 +375,36 @@ namespace BECore::Tests {
   </elements>
 </PanelAsset>)";
 
+        /// A dropdown and a button whose labels are `probe.title`; the dropdown opens at the request of `probe.dialog` and is hidden by `probe.hidden`
+        constexpr const char* kBoundLabels = R"(
+<PanelAsset id="Bound" title="Bound">
+  <elements>
+    <element type="PanelRow" id="bar">
+      <elements>
+        <element type="PanelDropdown" id="pick" text="Nothing" textBind="probe.title" openRequestBind="probe.dialog" visible="!probe.hidden">
+          <elements><element type="PanelButton" id="inside" text="Inside" command="probe.inside"/></elements>
+        </element>
+        <element type="PanelButton" id="act" icon="check" textBind="probe.title" command="probe.act"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kSpacedRow = R"(
+<PanelAsset id="Spaced" title="Spaced">
+  <elements>
+    <element type="PanelRow" id="bar">
+      <elements>
+        <element type="PanelButton" id="left" textBind="probe.title" text="Left" command="probe.left"/>
+        <element type="PanelSpacer" id="before"/>
+        <element type="PanelButton" id="middle" text="Middle" command="probe.middle"/>
+        <element type="PanelSpacer" id="after" visible="!probe.hidden"/>
+        <element type="PanelButton" id="right" text="Right" command="probe.right"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
         constexpr const char* kFilledButton = R"(
 <PanelAsset id="Filled" title="Filled">
   <elements>
@@ -2408,6 +2438,94 @@ namespace BECore::Tests {
         probe.hidden = true;
         Settle();
         EXPECT_NEAR(ContentRight() - ButtonWidth("Aaaa") * 0.5f, middle, 1.0f);
+    }
+
+    TEST_F(PanelInterpreterTest, ABoundLabelReplacesTheTextAndTheItemKeepsItsIdAndItsOpenPopup) {
+        probe.title = "Alpha";
+        Load(kBoundLabels);
+        const ImGuiID pick = Chain(HostId(), {"bar", "pick", "###pick"});
+        const ImGuiID act = Chain(HostId(), {"bar", "act", "###act"});
+
+        ClickAt(Locate(pick));
+        Settle();
+        ASSERT_NE(DropdownPopup("bar", "pick"), nullptr);
+
+        probe.title = "A much longer name than before";
+        Settle();
+        EXPECT_NE(DropdownPopup("bar", "pick"), nullptr) << "a changed label closed the popup";
+        EXPECT_NE(StringView(Require(RecordOf(pick)).label.c_str()).find(probe.title), StringView::npos);
+
+        ClickAt(ImVec2(kHostSize.x - 1.0f, kHostSize.y - 1.0f));
+        Settle();
+        ClickAt(Locate(act));
+        EXPECT_EQ(lastCommand, "probe.act");
+    }
+
+    TEST_F(PanelInterpreterTest, ABoundLabelThatCannotBeReadShowsTheTextOfTheFile) {
+        Load(R"(<PanelAsset id="Bound" title="Bound"><elements><element type="PanelButton" id="act" text="Plain" textBind="gone.name" command="probe.act"/></elements></PanelAsset>)");
+        EXPECT_NE(StringView(Require(RecordOf(Chain(HostId(), {"act", "###act"}))).label.c_str()).find("Plain"), StringView::npos);
+    }
+
+    TEST_F(PanelInterpreterTest, AnOpenRequestOpensTheDropdownOnceWhenItIsDrawnAndClearsTheRequest) {
+        probe.hidden = true;
+        Load(kBoundLabels);
+        probe.dialog = true;
+        Settle();
+        EXPECT_TRUE(probe.dialog) << "a dropdown that is not drawn takes no request";
+        EXPECT_FALSE(AnyPopupOpen());
+
+        probe.hidden = false;
+        Settle();
+        EXPECT_FALSE(probe.dialog);
+        ASSERT_NE(DropdownPopup("bar", "pick"), nullptr);
+
+        ClickAt(ImVec2(kHostSize.x - 1.0f, kHostSize.y - 1.0f));
+        Settle();
+        EXPECT_FALSE(AnyPopupOpen()) << "the request opened it again";
+    }
+
+    TEST_F(PanelInterpreterTest, TheSpacersOfARowShareTheWidthTheOtherChildrenLeaveFree) {
+        Load(kSpacedRow);
+        Settle();
+        const auto record = [this](const char* id, const char* label) { return Require(RecordOf(Chain(HostId(), {"bar", id, label}))); };
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const ImGuiWindow* host = ImGui::FindWindowByName(kHostName);
+        const float right = host->Pos.x + host->Size.x - ImGui::GetStyle().WindowPadding.x;
+
+        const ImGuiItemRecord left = record("left", "###left");
+        ImGuiItemRecord middle = record("middle", "Middle");
+        ImGuiItemRecord last = record("right", "Right");
+        EXPECT_NEAR(last.maxX, right, 2.0f);
+        EXPECT_NEAR(middle.minX - left.maxX, last.minX - middle.maxX, 2.0f) << "the two spacers are not equal";
+
+        // A hidden spacer takes nothing: the one left pushes the two buttons after it to the edge
+        probe.hidden = true;
+        Settle();
+        middle = record("middle", "Middle");
+        last = record("right", "Right");
+        EXPECT_NEAR(last.maxX, right, 2.0f);
+        EXPECT_NEAR(last.minX - middle.maxX, spacing, 1.0f);
+
+        // No room left: the spacers are empty and add only their spacing
+        probe.title = String(200, 'w');
+        Settle();
+        const ImGuiItemRecord wide = record("left", "###left");
+        EXPECT_NEAR(record("middle", "Middle").minX - wide.maxX, spacing * 2.0f, 1.0f);
+    }
+
+    TEST_F(PanelInterpreterTest, ASteadyFrameOfSpacersAndBoundLabelsAllocatesNothing) {
+        probe.title = "A label longer than what a small string holds inline";
+        for (const char* asset : {kSpacedRow, kBoundLabels}) {
+            Load(asset);
+            for (int i = 0; i < kWarmUpFrames; ++i) {
+                Frame();
+            }
+            ExpectNoAllocations([&] {
+                for (int i = 0; i < kSteadyFrames; ++i) {
+                    Frame();
+                }
+            });
+        }
     }
 
     TEST_F(PanelInterpreterTest, AFillPaintsTheButtonWithThePalettesColourOnlyWhileFillWhenReadsTrue) {

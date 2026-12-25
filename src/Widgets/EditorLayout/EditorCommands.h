@@ -13,7 +13,7 @@
 
 namespace BECore {
 
-    /// The folder of a command and of a panel: the menu bar has one menu per category and the palette shows it beside the title
+    /// The folder of a command and of a panel: the main menu has one menu per category and the palette shows it beside the title
     CORE_ENUM(EditorCommandCategory, uint8_t,
               File,    ///< the project and the program: new, open, quit, the browser's edit layer
               Edit,    ///< undo, redo and the History panel
@@ -80,6 +80,9 @@ namespace BECore {
     /// the generator gathers the category from the marker, so a constant declared any other way has none (check_editor_commands.py)
     namespace EditorCommandIds {
         BE_EDITOR_COMMAND(kFileQuit, "file.quit", CATEGORY = File);
+        /// Saves every unsaved document `EditorDocuments::SaveAll` can; EditorLayoutWidget runs it and says in a toast what stayed unsaved. `scene.save` saves the
+        /// scene alone
+        BE_EDITOR_COMMAND(kFileSaveAll, "file.saveAll", CATEGORY = File);
         /// Starts the editor again, with the same project; EditorLayoutWidget runs it and the application does it (ApplicationEvents::EndEditorRequestEvent).
         /// No desktop menu has it: the palette and an agent do. A host that starts no program does not offer it (EditorHost.h)
         BE_EDITOR_COMMAND(kFileRestart, "file.restart", CATEGORY = File);
@@ -444,11 +447,13 @@ namespace BECore {
         /// The OK button of the "New Node File" dialog (the same file names it): SceneDialogsModel makes the file of the node the dialog was opened for and takes no argument
         BE_EDITOR_COMMAND(kSceneDialogsNewNodeFile, "sceneDialogs.newNodeFile", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDialogsCancel, "sceneDialogs.cancel", CATEGORY = Scene);
-        /// Shows and hides the Scenes panel: the `command` of config/panels/ScenesPanel.xml
+        /// Opens the list of the scene switcher (config/panels/ScenesPanel.xml); ScenesPanelModel owns it
         BE_EDITOR_COMMAND(kViewScenes, "view.scenes", CATEGORY = Scene);
-        /// The Scenes panel (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them and runs them only while its panel is open. new makes a scene named by
-        /// the argument, else by the panel's name field, and opens it; open takes the name of a loaded scene as the argument. The question that opens for a scene with
-        /// unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's `closeCommand`), which take no argument
+        /// The scene switcher (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them; the asset is a bar, so they run with the list closed. listOpened is the
+        /// list's `openCommand` (the rows are made again). new makes a scene named by the argument, else by the list's name field, and opens it; open takes the name of a
+        /// loaded scene as the argument. The question that opens for a scene with unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's
+        /// `closeCommand`), which take no argument
+        BE_EDITOR_COMMAND(kSceneListOpened, "scene.listOpened", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneNew, "scene.new", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneOpen, "scene.open", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneOpenSave, "scene.openSave", CATEGORY = Scene);
@@ -457,7 +462,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSceneDelete, "scene.delete", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDeleteConfirm, "scene.deleteConfirm", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDeleteCancel, "scene.deleteCancel", CATEGORY = Scene);
-        /// The Layouts and Delete Layout menus of the menu bar (config/panels/MainMenuPanel.xml names them). MainMenuModel owns them. menuOpened is the menus' `openCommand`
+        /// The Layouts and Delete Layout menus of the main menu (config/panels/MainMenuPanel.xml names them). MainMenuModel owns them. menuOpened is the menus' `openCommand`
         /// (the folder is read again); load and delete take the name of a saved layout as the argument and do nothing for an empty or unknown one
         BE_EDITOR_COMMAND(kLayoutsMenuOpened, "layouts.menuOpened", CATEGORY = View);
         BE_EDITOR_COMMAND(kLayoutsLoad, "layouts.load", CATEGORY = View);

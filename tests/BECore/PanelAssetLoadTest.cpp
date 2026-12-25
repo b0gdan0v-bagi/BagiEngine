@@ -762,6 +762,22 @@ namespace BECore::Tests {
         EXPECT_TRUE(siblings.issues.empty()) << Joined(siblings.issues);
     }
 
+    TEST(PanelAssetLoadTest, TheLabelAndOpenRequestBindingsAreRead) {
+        const PanelLoadResult good = LoadPanelAsset(StringView(Wrap(R"(<element type="PanelButton" id="b" command="c.d" textBind="s.label"/>
+            <element type="PanelDropdown" id="d" text="D" textBind="s.name" openRequestBind="s.open"/>)")));
+        EXPECT_TRUE(good.issues.empty()) << Joined(good.issues);
+        ExpectSingleIssue(R"(<element type="PanelButton" id="b" command="c.d" textBind="label"/>)", "b", "textBind: expected 'source.path'");
+        ExpectSingleIssue(R"(<element type="PanelDropdown" id="d" text="D" textBind="name"/>)", "d", "textBind: expected 'source.path'");
+        ExpectSingleIssue(R"(<element type="PanelDropdown" id="d" text="D" openRequestBind="!s.open"/>)", "d", "'!' is allowed in a condition only");
+    }
+
+    TEST(PanelAssetLoadTest, ASpacerBelongsDirectlyInARow) {
+        const PanelLoadResult good = LoadPanelAsset(StringView(Wrap(R"(<element type="PanelRow" id="r"><elements><element type="PanelSpacer" id="s"/></elements></element>)")));
+        EXPECT_TRUE(good.issues.empty()) << Joined(good.issues);
+        ExpectSingleIssue(R"(<element type="PanelSpacer" id="s"/>)", "s", "a spacer belongs directly in a row");
+        ExpectSingleIssue(R"(<element type="PanelSection" id="c" title="C"><elements><element type="PanelSpacer" id="s"/></elements></element>)", "s", "a spacer belongs directly in a row");
+    }
+
     TEST(PanelAssetLoadTest, DropdownsAreCounted) {
         String dropdowns;
         for (size_t i = 0; i < PanelAssetLimits::kMaxDropdowns; ++i) {

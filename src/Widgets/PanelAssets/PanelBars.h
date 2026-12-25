@@ -50,9 +50,10 @@ namespace BECore {
     /**
      * @brief The bars of the editor by the name of their asset, found by the C++ windows that draw them
      *
-     * A menu bar and a toolbar sit inside a window that C++ begins, so the asset cannot own a window for them: the widget of the asset registers itself here
-     * and the window calls `Draw("<asset name>")` where the bar belongs (`BeginMenuBar` around it for menus). A name nobody registered draws nothing, so a game
-     * whose `WidgetsConfig.xml` lacks the asset has an empty bar. Main thread only, so it takes no lock; names are held as text and never interned.
+     * Menus and a toolbar sit inside a window or a popup that C++ begins, so the asset cannot own a window for them: the widget of the asset registers itself
+     * here and `Draw("<asset name>")` is called where the bar belongs (a child, a popup, a menu bar or a slot of another bar). A name nobody registered draws
+     * nothing, so a game whose `WidgetsConfig.xml` lacks the asset has an empty bar. Main thread only, so it takes no lock; names are held as text and never
+     * interned.
      */
     class PanelBarsRegistry : public Singleton<PanelBarsRegistry> {
     public:

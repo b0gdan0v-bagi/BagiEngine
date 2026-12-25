@@ -284,7 +284,13 @@ namespace BECore {
 
     void SceneEditorWidget::AppendDocuments(Vector<EditorDocumentState>& out) {
         if (Scene* const scene = FindActiveScene()) {
+            const size_t first = out.size();
             AppendSceneDocuments(out, Configs(), *scene, History().IsDirty(), _uiFileSession);
+            // What SaveActiveScene() refuses
+            const bool blocked = FindRemote() != nullptr || CoreManager::GetPlaySession().IsSaveBlocked();
+            for (size_t i = first; i < out.size(); ++i) {
+                out[i].blocked = blocked;
+            }
         }
     }
 
@@ -1080,7 +1086,7 @@ namespace BECore {
         }
         _edits.SealFinishedGesture();
         RemoteSession* const remote = FindRemote();
-        // Also while the window is closed: a switch of the active scene (the Scenes panel) leaves the selection in a scene that is no longer shown, and the other panels follow it
+        // Also while the window is closed: a switch of the active scene (the scene switcher) leaves the selection in a scene that is no longer shown, and the other panels follow it
         Scene* const active = FindActiveScene();
         if (remote == nullptr && _lastScene != nullptr && active != _lastScene) {
             AdoptScene(active);

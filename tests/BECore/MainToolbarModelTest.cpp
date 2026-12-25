@@ -1,5 +1,9 @@
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/EditorLayoutHostProbe.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/UndoTargetProbe.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/MainToolbarModel.h>
@@ -23,6 +27,7 @@ namespace BECore::Tests {
         void SetUp() override {
             _directory = TestTempDirectory("MainToolbarModel");
             MakeEmptyDirectory(_directory);
+            CoreManager::GetSceneEditHistory().Clear();
             _host.emplace(_directory);
             _handle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
             _model = New<MainToolbarModel>();
@@ -134,9 +139,51 @@ namespace BECore::Tests {
         EXPECT_FALSE(Updated().chatColumnShown);
     }
 
-    TEST_F(MainToolbarModelTest, TheModelRunsNoCommandBecauseTheLayoutWidgetOwnsThem) {
+    TEST_F(MainToolbarModelTest, UndoFollowsTheUndoTargetAndSaysWhenThereIsNothingToTakeBack) {
+        EXPECT_FALSE(Updated().canUndo);
+        EXPECT_EQ(Updated().undoTooltip, "Nothing to undo");
+
+        UndoTargetProbe target;
+        target.AddStep();
+        EditorUndoRegistry::GetInstance().Focus(target);
+        EXPECT_TRUE(Updated().canUndo);
+        EXPECT_EQ(Updated().undoTooltip, "Undo");
+
+        _handle.Reset();
+        EXPECT_TRUE(Updated().canUndo) << "the history does not need the host";
+        target.takesSteps = false;
+        EXPECT_FALSE(Updated().canUndo);
+    }
+
+    TEST_F(MainToolbarModelTest, TheModelRunsNoCommand) {
         EXPECT_FALSE(_model->RunCommand("play.play", {}));
         EXPECT_FALSE(_model->RunCommand("play.pause", {}));
+    }
+
+    TEST_F(MainToolbarModelTest, TheSpeedLabelAndTheTooltipsFollowThePlayState) {
+        const MainToolbarView& view = Updated();
+        EXPECT_EQ(view.speedLabel, "1x");
+        EXPECT_EQ(view.pauseTooltip, "Press Play first");
+        EXPECT_EQ(view.stepTooltip, "Press Play first");
+        EXPECT_EQ(view.speedTooltip, "Press Play first");
+
+        _host->playModel.Sync(false, false, 0.25);
+        Updated();
+        EXPECT_EQ(view.speedLabel, "0.25x");
+        EXPECT_EQ(view.pauseTooltip, "Pause or resume the app");
+        EXPECT_EQ(view.stepTooltip, "Pause the running app first");
+        EXPECT_EQ(view.speedTooltip, "The speed of the running app");
+
+        _host->playModel.Sync(false, true, kDoubleSpeed);
+        Updated();
+        EXPECT_EQ(view.speedLabel, "2x");
+        EXPECT_EQ(view.stepTooltip, "Step one frame while paused; hold to repeat");
+
+        // With the host gone the view is a stopped game again
+        _handle.Reset();
+        Updated();
+        EXPECT_EQ(view.speedLabel, "1x");
+        EXPECT_EQ(view.stepTooltip, "Press Play first");
     }
 
 }  // namespace BECore::Tests

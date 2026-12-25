@@ -734,6 +734,7 @@ def click_item(client: BagiControlClient, **item: str) -> None:
 def new_app(client: BagiControlClient, target: Path, template: str) -> None:
     """File > New app... makes a project from the template a person sees as `template`; "Open after creating" is off, so no second
     program starts."""
+    click_item(client, labelContains="##mainMenu")
     click_item(client, label="File")
     click_item(client, label="New app...")
     client.call("step", {"frames": 2})

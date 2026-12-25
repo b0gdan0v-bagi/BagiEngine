@@ -201,10 +201,9 @@ namespace BECore {
     }
 
     void PanelDock::ApplyPending() {
-        if (_model.TakeRetiredDropped()) {
-            constexpr StringView kMoved = "Config Editor and Sprite Library are now part of Files";
-            LOG_INFO("Editor: {}; what was stored of its panel is dropped", kMoved);
-            EditorToastEvent::Emit(ToastLevel::Info, kMoved);
+        while (const Optional<StringView> notice = _model.TakeRetiredNotice()) {
+            LOG_INFO("Editor: {}; what was stored of the old panel is dropped", *notice);
+            EditorToastEvent::Emit(ToastLevel::Info, *notice);
         }
         if (_paged) {
             return;

@@ -32,6 +32,7 @@
 #include <Widgets/EditorLayout/PageLeaveGuard.h>
 #include <Widgets/EditorLayout/PanelShell/PanelHeader.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/EditorLayout/SaveAllModel.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/ImGuiLayoutText.h>
@@ -44,8 +45,6 @@
 namespace BECore {
 
     namespace {
-
-        constexpr StringView kMainMenuAsset = "MainMenuPanel";
 
         // The ids of the two modals; the visible title of the notice depends on what is kept, and "###" makes the id independent of it
         constexpr const char* kReloadNoticeId = "###reloadNotice";
@@ -198,6 +197,7 @@ namespace BECore {
         const WorkspaceId firstStart = FirstStartWorkspace(FindConfiguredWorkspace(config, catalog));
         _dock.emplace(userDirectory, std::move(catalog), firstStart);
         _appWorkspacesSlot = PanelSlots::GetInstance().Register(MainToolbar::kAppWorkspacesSlot, [] { MainToolbar::DrawAppWorkspaces(); });
+        _sceneSwitcherSlot = PanelSlots::GetInstance().Register(MainToolbar::kSceneSwitcherSlot, [] { MainToolbar::DrawSceneSwitcher(); });
         _gameCommands.SetWorkspaces(_dock->GetCatalog().GetDeclared());
         // Before the first Update: an agent may list the commands between the two
         _gameCommands.Sync(ActiveAppTools());
@@ -398,6 +398,8 @@ namespace BECore {
         using namespace EditorCommandIds;
         if (event.commandId == kFileQuit) {
             Leave(EditorLeaveAction::Quit);
+        } else if (event.commandId == kFileSaveAll) {
+            SaveAllDocuments(CoreManager::GetEditorDocuments());
         } else if (event.commandId == kFileRestart) {
             if (IsEditorCommandAvailable(PoolString(kFileRestart).ToStringView())) {
                 Leave(EditorLeaveAction::Restart);
@@ -546,12 +548,8 @@ namespace BECore {
         ImGui::SetNextWindowSize(mainViewport->WorkSize);
         ImGui::SetNextWindowViewport(mainViewport->ID);
 
-        // A paged layout has no menu bar and no dock space: its windows lie over the host
-        ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
-                                     ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
-        if (!paged) {
-            hostFlags |= ImGuiWindowFlags_MenuBar;
-        }
+        constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                               ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -561,12 +559,10 @@ namespace BECore {
 
         if (paged) {
             DrawPagedBar();
-            CloseItemGap();
         } else {
-            DrawMenuBar();
             MainToolbar::Draw();
-            CloseItemGap();
         }
+        CloseItemGap();
         DispatchEditorHotkeys(_settings->GetHotkeys());
         AppEditorTools* const gameTools = ActiveAppTools();
         _gameCommands.Sync(gameTools);
@@ -825,14 +821,6 @@ namespace BECore {
             PanelBarsRegistry::Draw("PhoneBarPanel");
         }
         ImGui::EndChild();
-    }
-
-    void EditorLayoutWidget::DrawMenuBar() {
-        if (!ImGui::BeginMenuBar()) {
-            return;
-        }
-        PanelBarsRegistry::Draw(kMainMenuAsset);
-        ImGui::EndMenuBar();
     }
 
     void EditorLayoutWidget::AnnouncePreferences() const {

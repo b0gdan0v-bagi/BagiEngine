@@ -35,13 +35,13 @@ namespace BECore {
 
     class IDeserializer;
 
-    // Full-screen DockSpace host that provides the unified editor layout, with the main toolbar under the menu bar, the rail of panel tabs on the left and
+    // Full-screen DockSpace host that provides the unified editor layout, with the main toolbar at the top, the rail of panel tabs on the left and
     // the status bar at the bottom (children of the host, so the dock layout and imgui.ini do not know them). The editor's toasts are drawn by it too, and it drives the
     // flashes of what the control API touched (TouchHighlights), which the panels read.
     // Must be registered after ImGuiWidget and the `Bar` assets it draws (`MainToolbarPanel`, `MainMenuPanel`: their models update before
     // this widget draws them) and before the other editor windows, so they dock into this space.
     //
-    // In a paged layout (EditorLayoutKind.h) it draws no menu bar, toolbar, rail, dock space or status bar, and the windows are placed by PhoneWindowPlacement.h. Phone: one
+    // In a paged layout (EditorLayoutKind.h) it draws no toolbar, rail, dock space or status bar, and the windows are placed by PhoneWindowPlacement.h. Phone: one
     // page at a time under its bar; it tells PhoneLayoutModel in every frame which panels are open, so a panel that was opened becomes the page.
     //
     // With an edit layer (a browser, a phone) it also shows, once per page load or start, what of the changes made here is kept (EditorHost.h) and asks before `editLayer.discard` drops them; in
@@ -55,9 +55,9 @@ namespace BECore {
     //
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the places of the panels in PanelDock) and runs the commands it is in charge of
     // (EditorCommandEvent): quit, switch mode, apply a workspace, choose the layout of the windows (`view.layout*`, EditorLayoutKind.h), reset its dock layout and open the palette
-    // (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by `EditorDialogsModel`). It also turns the chords of the hotkey map into those events. The menu bar is the
-    // asset `MainMenuPanel` and the toolbar's buttons the asset `MainToolbarPanel`, both drawn through `PanelBarsRegistry`; the `play.*` commands change the engine (`EditorPlayCommands.h`), which is
-    // the single truth: the play model is copied from it every frame.
+    // (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by `EditorDialogsModel`). It also turns the chords of the hotkey map into those events. The toolbar's
+    // buttons are the asset `MainToolbarPanel` and the menus its button opens the asset `MainMenuPanel`, both drawn through `PanelBarsRegistry` (`MainToolbar`); the `play.*` commands change the
+    // engine (`EditorPlayCommands.h`), which is the single truth: the play model is copied from it every frame.
     //
     // It is the IEditorLayoutHost of the editor (registered in Initialize, for its lifetime): the models of the panel assets reach the
     // settings and the layouts through it. A NotifyPreferencesChanged is applied and announced in the next Update.
@@ -145,8 +145,7 @@ namespace BECore {
         /// Tells the Phone layout which panels are open, and the windows which page is current (`SetPhonePageArea`)
         void SyncPhonePages();
 
-        void DrawMenuBar();
-        /// The bar asset of a paged layout (`PhoneBarPanel`) in a child of the host window, in place of the menu bar and the toolbar of the Desktop layout
+        /// The bar asset of a paged layout (`PhoneBarPanel`) in a child of the host window, in place of the toolbar of the Desktop layout
         void DrawPagedBar();
         /// The once-per-load modal that says what an editor with an edit layer keeps, or, when the kept edits are from another build, what to do about it; opened on the first Update after Initialize
         /// took the notice
@@ -182,6 +181,7 @@ namespace BECore {
         PanelAll _allPanels;
         PanelList _places;  // every panel, for GetPanelPlaces
         PanelSlotHandle _appWorkspacesSlot;
+        PanelSlotHandle _sceneSwitcherSlot;
         PhoneLayoutModel _phonePages;
         Vector<PoolString> _openPanels;  // scratch of SyncPhonePages
         EditorLayoutKind _wantedLayout = EditorLayoutKind::Desktop;

@@ -29,6 +29,8 @@ namespace BECore {
         constexpr const char* kLiteralPercent = "%%";
         /// The popup of a dropdown, under the element's own id
         constexpr const char* kDropdownPopup = "##dropdown";
+        /// Where a wrapped text of a dropdown breaks, in font sizes; a narrower screen breaks it earlier
+        constexpr float kDropdownWrapInEm = 24.0f;
 
         /// How the text of a binding is parsed: the forms differ in what they accept
         CORE_ENUM(BindingForm, uint8_t, Field, Object)
@@ -272,6 +274,9 @@ namespace BECore {
             if (element.Is<PanelProgress>()) {
                 return PreparedKind::Progress;
             }
+            if (element.Is<PanelSpacer>()) {
+                return PreparedKind::Spacer;
+            }
             return PreparedKind::Unknown;
         }
 
@@ -351,7 +356,7 @@ namespace BECore {
                 case PreparedKind::Tab:
                     prepared.glyph = GlyphOf(element->Cast<PanelTab>()->icon);
                     prepared.bind = PrepareBinding(element->Cast<PanelTab>()->selectedBind, BindingForm::Field);
-                    prepared.selectRequest = PrepareBinding(element->Cast<PanelTab>()->selectRequestBind, BindingForm::Field);
+                    prepared.request = PrepareBinding(element->Cast<PanelTab>()->selectRequestBind, BindingForm::Field);
                     PrepareElements(element->elements, prepared.children);
                     break;
                 case PreparedKind::Menu:
@@ -384,6 +389,8 @@ namespace BECore {
                     const PanelDropdown& dropdown = *element->Cast<PanelDropdown>();
                     prepared.enableWhen = PrepareCondition(dropdown.enableWhen);
                     prepared.glyph = GlyphOf(dropdown.icon);
+                    prepared.label = PrepareBinding(dropdown.textBind, BindingForm::Field);
+                    prepared.request = PrepareBinding(dropdown.openRequestBind, BindingForm::Field);
                     PrepareElements(element->elements, prepared.children);
                     break;
                 }
@@ -441,6 +448,7 @@ namespace BECore {
                     prepared.enableWhen = PrepareCondition(button.enableWhen);
                     prepared.fillWhen = PrepareCondition(button.fillWhen);
                     prepared.glyph = GlyphOf(button.icon);
+                    prepared.label = PrepareBinding(button.textBind, BindingForm::Field);
                     break;
                 }
                 case PreparedKind::Table: {
@@ -617,6 +625,9 @@ namespace BECore {
             case PreparedKind::MenuItems:
                 DrawMenuItems(prepared);
                 break;
+            case PreparedKind::Spacer:
+                // Its row draws it: one anywhere else (a file with issues) takes no room
+                break;
             case PreparedKind::Tab:
                 // ImGui draws a tab only inside a bar; the bar draws its own tabs, so this one is outside any
                 DrawUnreadable();
@@ -650,11 +661,21 @@ namespace BECore {
     }
 
     void PanelInterpreter::DrawRow(const PreparedElement& prepared) {
-        const bool centred = prepared.element->Cast<PanelRow>()->align == PanelRowAlign::Center;
-        if (centred && prepared.rowWidth > 0.0f) {
-            // The group's width is what it took the frame before, so the first frame draws at the start and a width that changes is followed one frame later
-            const float offset = eastl::max(0.0f, (ImGui::GetContentRegionAvail().x - prepared.rowWidth) * 0.5f);
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
+        size_t spacers = 0;
+        for (const PreparedElement& child : prepared.children) {
+            spacers += child.kind == PreparedKind::Spacer && IsVisible(child) ? 1 : 0;
+        }
+        // Both use what the children took the frame before, so the first frame draws at the start and a width that changes is followed one frame later
+        const bool centred = spacers == 0 && prepared.element->Cast<PanelRow>()->align == PanelRowAlign::Center;
+        float spacerWidth = 0.0f;
+        if (prepared.rowWidth) {
+            const float free = eastl::max(0.0f, ImGui::GetContentRegionAvail().x - *prepared.rowWidth);
+            if (centred && *prepared.rowWidth > 0.0f) {
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + free * 0.5f);
+            } else if (spacers > 0) {
+                // Whole pixels, so the row never gets wider than the room it has
+                spacerWidth = ImTrunc(free / static_cast<float>(spacers));
+            }
         }
         const float left = ImGui::GetCursorScreenPos().x;
         bool first = true;
@@ -666,10 +687,14 @@ namespace BECore {
                 ImGui::SameLine();
             }
             first = false;
-            DrawElement(child);
+            if (child.kind == PreparedKind::Spacer) {
+                ImGui::Dummy(ImVec2(spacerWidth, 0.0f));
+            } else {
+                DrawElement(child);
+            }
         }
-        if (centred) {
-            prepared.rowWidth = first ? 0.0f : ImGui::GetItemRectMax().x - left;
+        if (centred || spacers > 0) {
+            prepared.rowWidth = first ? 0.0f : ImGui::GetItemRectMax().x - left - spacerWidth * static_cast<float>(spacers);
         }
     }
 
@@ -746,7 +771,9 @@ namespace BECore {
         const bool enabled = ReadCondition(prepared.enableWhen);
         ImGui::BeginDisabled(!enabled);
         bool clicked = false;
-        if (prepared.glyph != nullptr && dropdown.text.empty()) {
+        if (prepared.label.state != PreparedBindingState::Empty) {
+            clicked = DrawBoundLabelButton(prepared, dropdown.text, 0.0f);
+        } else if (prepared.glyph != nullptr && dropdown.text.empty()) {
             clicked = IconButton(prepared.glyph, nullptr, dropdown.id.c_str());
         } else {
             _label.clear();
@@ -762,7 +789,12 @@ namespace BECore {
         ElementTooltip(prepared);
         ImGui::EndDisabled();
         const ImVec2 below(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y);
-        if (clicked) {
+        bool requested = false;
+        if (prepared.request.state == PreparedBindingState::Ok && _reader.ReadBool(*_sources, prepared.request.binding, requested) == PanelReadStatus::Ok && requested) {
+            static_cast<void>(_writer.WriteBool(*_sources, prepared.request.binding, false));
+        }
+        // A popup that is already open stays: `OpenPopup` over it would start it again
+        if (clicked || (requested && !ImGui::IsPopupOpen(kDropdownPopup))) {
             ImGui::OpenPopup(kDropdownPopup);
         }
         // Used only on the frame the popup appears (ImGui clears it while the popup is closed), so it opens under its button
@@ -822,12 +854,12 @@ namespace BECore {
         BuildStableLabel(prepared.glyph, tab.title, tab.id);
         // Read before BeginTabItem and cleared after it, so the frame that sees the request is the frame that selects
         bool requested = false;
-        if (prepared.selectRequest.state == PreparedBindingState::Ok && _reader.ReadBool(*_sources, prepared.selectRequest.binding, requested) != PanelReadStatus::Ok) {
+        if (prepared.request.state == PreparedBindingState::Ok && _reader.ReadBool(*_sources, prepared.request.binding, requested) != PanelReadStatus::Ok) {
             requested = false;
         }
         const bool selected = ImGui::BeginTabItem(_label.c_str(), nullptr, requested ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None);
         if (requested) {
-            static_cast<void>(_writer.WriteBool(*_sources, prepared.selectRequest.binding, false));
+            static_cast<void>(_writer.WriteBool(*_sources, prepared.request.binding, false));
         }
         bool held = false;
         if (prepared.bind.state == PreparedBindingState::Ok && _reader.ReadBool(*_sources, prepared.bind.binding, held) == PanelReadStatus::Ok && held != selected) {
@@ -976,9 +1008,16 @@ namespace BECore {
         ElementTooltip(prepared);
     }
 
-    void PanelInterpreter::DrawLines(bool wrap, StringView shown) {
+    void PanelInterpreter::DrawLines(bool wrap, StringView shown) const {
         if (wrap) {
-            ImGui::PushTextWrapPos(0.0f);
+            // A popup takes its width from what it holds: a text that wraps at that width is a column of letters in the popup's first frame, which is then
+            // placed for that height, over its button
+            float wrapAt = 0.0f;
+            if (_inDropdown) {
+                const float room = ImGui::GetMainViewport()->WorkSize.x - 2.0f * ImGui::GetStyle().WindowPadding.x;
+                wrapAt = ImGui::GetCursorPosX() + eastl::min(kDropdownWrapInEm * ImGui::GetFontSize(), room);
+            }
+            ImGui::PushTextWrapPos(wrapAt);
         }
         TextOf(shown);
         if (wrap) {
@@ -994,7 +1033,9 @@ namespace BECore {
         const ScopedButtonFill fill(button.fill, ReadCondition(prepared.fillWhen));
         const float widthPixels = button.width == kPanelFillLineWidth ? kFillWidth : button.width * ImGui::GetFontSize();
         bool clicked = false;
-        if (prepared.glyph != nullptr && button.text.empty()) {
+        if (prepared.label.state != PreparedBindingState::Empty) {
+            clicked = DrawBoundLabelButton(prepared, button.text, widthPixels);
+        } else if (prepared.glyph != nullptr && button.text.empty()) {
             clicked = IconButton(prepared.glyph, nullptr, button.id.c_str());
         } else if (prepared.glyph != nullptr) {
             clicked = IconTextButton(prepared.glyph, button.text.c_str(), nullptr, widthPixels);
@@ -1011,6 +1052,24 @@ namespace BECore {
         if (clicked && !button.command.empty()) {
             NoteClick(button.command, button.argument);
         }
+    }
+
+    bool PanelInterpreter::DrawBoundLabelButton(const PreparedElement& prepared, StringView literal, float widthPixels) {
+        StringView text = literal;
+        StringView bound;
+        if (prepared.label.state == PreparedBindingState::Ok && _reader.ReadText(*_sources, prepared.label.binding, _scratch, bound) == PanelReadStatus::Ok) {
+            text = bound;
+        }
+        BuildStableLabel(prepared.glyph, text, prepared.element->id);
+        if (prepared.glyph == nullptr || !text.empty()) {
+            return BlendedButton(_label.c_str(), widthPixels);
+        }
+        // The square of `IconButton`, under the id the button has with a text
+        const float side = ImGui::GetFrameHeight();
+        ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, 0.0f);
+        const bool clicked = BlendedButton(_label.c_str(), side, side);
+        ImGui::PopStyleVar();
+        return clicked;
     }
 
     void PanelInterpreter::FillInputBuffer(StringView current) {

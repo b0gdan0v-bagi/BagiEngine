@@ -31,10 +31,11 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 
 The card of a `WorldStreamingComponent` has the section "Pieces in the scene" (`WorldPiecesSection`, over `WorldPieceEdit`, no ImGui) while the scenes are edited; what an opened piece is: `src/Modules/BECore/Scene/Streaming/CLAUDE.md`, "Opened pieces".
 
-## Scenes panel
+## Scene switcher
 
-`ScenesPanelModel` (no ImGui; asset `ScenesPanel.xml`) lists, makes, opens and deletes scenes; its commands, questions and guards are in its header.
+`ScenesPanelModel` (no ImGui; asset `ScenesPanel.xml`) names the open scene and lists, makes, opens and deletes scenes; its commands, questions and guards are in its header.
 
+- **It is a `Bar`, not a panel.** Both top bars draw it through the slot `sceneSwitcher`, so its models run and its questions stand with the list closed. The two modals are beside the dropdown in the asset: one inside it would not be reached while the list is closed. The phone's bar has no room for a name, so in a paged layout the model gives an empty label and the button is its icon.
 - **A switch is `SceneManager::SetActiveScene` and nothing more**; the widget follows in its next `Update`, also with its window closed. The unsaved mark would follow to the new scene (`SceneEditHistory::Bind`), so the model never switches an unsaved scene: it asks, and the answer saves or reloads.
 - **Discard is a real discard** (`ReloadSceneFromConfig`); when the file cannot give the scene back nothing changes.
 - **New saves at once** (`ISceneEditorHost::SaveActiveScene()`); a failed save or template placement takes the scene out again. The scene to switch to is kept by name, never by pointer.

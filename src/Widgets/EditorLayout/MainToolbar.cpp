@@ -1,7 +1,10 @@
 #include "MainToolbar.h"
 
 #include <Widgets/AppPanel/AppEditorCommands.h>
+#include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
+#include <Widgets/EditorLayout/ReleaseCheck.h>
+#include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <Widgets/PanelAssets/PanelDrawSupport.h>
@@ -13,6 +16,11 @@ namespace BECore {
 
         constexpr ImGuiWindowFlags kBarWindowFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings;
         constexpr StringView kBarAsset = "MainToolbarPanel";
+        constexpr StringView kMenuAsset = "MainMenuPanel";
+        constexpr StringView kScenesAsset = "ScenesPanel";
+        constexpr const char* kMenuButtonId = "mainMenu";
+        constexpr const char* kMenuPopup = "##mainMenuPopup";
+        constexpr float kUpdateDotRadiusInEm = 0.2f;
 
     }  // namespace
 
@@ -25,9 +33,34 @@ namespace BECore {
         const bool visible = ImGui::BeginChild("##MainToolbar", ImVec2(0.0f, GetHeight()), ImGuiChildFlags_AlwaysUseWindowPadding, kBarWindowFlags);
         ImGui::PopStyleColor();
         if (visible) {
+            DrawMenuButton();
+            ImGui::SameLine();
             PanelBarsRegistry::Draw(kBarAsset);
         }
         ImGui::EndChild();
+    }
+
+    void MainToolbar::DrawMenuButton() {
+        const bool offered = ReleaseCheck::GetInstance().GetOffer() != nullptr;
+        if (IconButton(ICON_LC_MENU, offered ? "Menu: an update is available" : "Menu", kMenuButtonId)) {
+            ImGui::OpenPopup(kMenuPopup);
+        }
+        const ImVec2 buttonMin = ImGui::GetItemRectMin();
+        const ImVec2 buttonMax = ImGui::GetItemRectMax();
+        if (offered) {
+            const float radius = ImGui::GetFontSize() * kUpdateDotRadiusInEm;
+            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(buttonMax.x - radius, buttonMin.y + radius), radius, ImGui::GetColorU32(GetImGuiPalette().warning));
+        }
+        // Used only on the frame the popup appears, so it opens under its button
+        ImGui::SetNextWindowPos(ImVec2(buttonMin.x, buttonMax.y), ImGuiCond_Appearing);
+        if (ImGui::BeginPopup(kMenuPopup)) {
+            PanelBarsRegistry::Draw(kMenuAsset);
+            ImGui::EndPopup();
+        }
+    }
+
+    void MainToolbar::DrawSceneSwitcher() {
+        PanelBarsRegistry::Draw(kScenesAsset);
     }
 
     void MainToolbar::DrawAppWorkspaces() {

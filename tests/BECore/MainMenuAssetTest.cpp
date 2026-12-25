@@ -89,8 +89,8 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The shipped menu asset hosted by a real `AssetPanelWidget` over its real models and a fake editor host, drawn inside a window with a menu bar the way
-    /// `EditorLayoutWidget` does; items are found by the labels of `ImGuiItemIndex` and clicked with the mouse
+    /// The shipped menu asset hosted by a real `AssetPanelWidget` over its real models and a fake editor host, drawn into the menu bar of a host window, which
+    /// stands in for the popup of the toolbar's menu button; items are found by the labels of `ImGuiItemIndex` and clicked with the mouse
     class MainMenuAssetTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -154,7 +154,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(_host->layouts->Save(name, kProbeLayoutText).has_value());
         }
 
-        /// What the editor does in a frame: the widget updates, then the host window draws the bar between `BeginMenuBar` and `EndMenuBar`
+        /// A frame in the editor's order: the widget updates its models before anything draws the bar
         void Frame() {
             ImGui::GetIO().DeltaTime = kFrameSeconds;
             ImGui::NewFrame();
