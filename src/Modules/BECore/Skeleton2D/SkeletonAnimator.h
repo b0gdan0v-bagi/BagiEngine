@@ -74,6 +74,9 @@ namespace BECore {
         /// above 0, or fades (in or out)
         [[nodiscard]] bool IsMoving() const;
 
+        /// A track is inside a cross-fade, to a clip or to none
+        [[nodiscard]] bool IsFading() const;
+
         /**
          * @brief Plays on by @p seconds; a step that is not above 0, or not finite, does nothing.
          * @return the events this step passed, track by track and in time order; valid until the next call (`Skeleton2D/CLAUDE.md`, "Playing")

@@ -304,6 +304,8 @@ namespace BECore {
             Primitive primitive{
                 .mesh = part.mesh, .material = part.material, .fade = {.radius = radius, .nearScreenSize = levelPart.nearScreenSize, .farScreenSize = levelPart.farScreenSize}, .kind = kind};
             instances.clear();
+            // The material is the same for every copy, so only the matrix is written per copy
+            const InstanceData partData = InstanceBatches::MakeData(part);
             for (const ScatterGroup& group : placed.groups) {
                 if (group.model != model) {
                     continue;
@@ -313,12 +315,11 @@ namespace BECore {
                     const Mat4 plant = field.world * placed.instances[i].ToMatrix();
                     const Vec3 root = plant.TransformPoint({});
                     const float size = plant.TransformDirection({0.0f, 1.0f, 0.0f}).Length();
-                    MeshInstance copy = part;
-                    copy.model = plant * part.model;
-                    InstanceData data = InstanceBatches::MakeData(copy);
+                    InstanceData data = partData;
+                    data.model = plant * part.model;
                     // Written whether the set fades or not: a draw distance may be set at any frame
                     InstanceBatches::Fade(data, root, size);
-                    const Aabb box = TransformBounds(copy.model, *bounds);
+                    const Aabb box = TransformBounds(data.model, *bounds);
                     const float plantHeight = height * size;
                     if (bend > 0.0f && plantHeight > 0.0f) {
                         const float perMetre = bend / plantHeight;

@@ -18,6 +18,9 @@ namespace BECore {
         ~ParticleEmitterComponent() override = default;
 
         void OnDraw() override;
+        bool KeepsPlaceOnOriginShift() const override {
+            return true;
+        }
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// Spawn @p count particles now around (@p x, @p y) in scene units; -1 is the effect's `burstCount`. @p tint multiplies their color

@@ -135,6 +135,10 @@ namespace BECore {
         return playing.clip && !playing.loop && playing.time >= _pose->Data().clips[*playing.clip].duration;
     }
 
+    bool SkeletonAnimator::IsFading() const {
+        return eastl::any_of(_tracks.begin(), _tracks.end(), [](const Track& track) { return track.fadeDuration > 0.0f; });
+    }
+
     bool SkeletonAnimator::IsMoving() const {
         for (const Track& track : _tracks) {
             if (!(track.weight > 0.0f)) {

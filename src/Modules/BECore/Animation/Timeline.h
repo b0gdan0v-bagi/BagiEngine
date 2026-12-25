@@ -129,7 +129,8 @@ namespace BECore {
          *
          * A seek is a look, not a play: no callback clip fires (the ones at or before @p time count as fired), also in sub-timelines. Repeats
          * and yoyo are honoured (@p time is into the whole run), a time at or after `GetDuration()` finishes the timeline, a negative one is
-         * zero, NaN (and a time that is not finite, for an endless timeline) is ignored. `Evaluate` and `Advance` go on from there. The stop
+         * zero, NaN (and a time that is not finite, for an endless timeline) is ignored. A time far into a run of many iterations costs as
+         * much as a few of them. `Evaluate` and `Advance` go on from there. The stop
          * check is honoured, and a `Seek` from a callback or a setter of a call in progress takes effect at once: that call ends where the
          * seek was asked and writes nothing more.
          */
@@ -205,6 +206,8 @@ namespace BECore {
         // The iteration loop both entry points share: @p local is the time inside the current iteration, @p finishing says the call
         // reaches the end of the last one (decided by the caller from the duration, so rounding cannot leave a clip short)
         void Run(double local, bool finishing, const MoveOnlyFunction<bool()>& stop);
+        // Moves `_iteration` on by whole periods of @p period iterations and leaves in @p local the time still to walk
+        void SkipIterations(double& local, int period);
         void VisitClips(float time, const MoveOnlyFunction<bool()>& stop);
         void VisitClip(Clip& clip, float time, const MoveOnlyFunction<bool()>& stop, bool backward);
         void RestartClips();
@@ -221,6 +224,8 @@ namespace BECore {
         [[nodiscard]] static bool IsStopped(const MoveOnlyFunction<bool()>& stop) {
             return stop && stop();
         }
+
+        static constexpr int kMaxSeekWalk = 8;  // iterations ahead a seek walks one by one
 
         MoveOnlyFunction<bool()> _shouldStop;  // asked after every clip; true ends the `Evaluate` in progress
         Vector<Clip> _clips;                   // in order of start, equal starts in insertion order
