@@ -116,10 +116,10 @@ namespace BECore {
      * @brief The model of the Asset Browser: the catalog, the tree of files and the selection, kept up with the disk, with no ImGui
      *
      * The catalog is made at the first `Update` and again only after a watched file changed or on `assetBrowser.rescan` (`RunCommand`, which an
-     * asset routes only while its panel is open); the rows of the tree only when the catalog, the search, the filter or an open folder moved, so a
-     * steady `Update` allocates nothing. `Initialize` watches the asset mounts: a notice marks the catalog stale for the next `Update` and drops a changed
-     * texture from the resource cache at once, so a closed panel keeps the cache right too. It also registers the slot that draws the tree and the
-     * grid (`AssetBrowserSlots`); what it notes is applied in `EndUpdate`. Refresh rules: `Widgets/AssetBrowser/CLAUDE.md`.
+     * asset routes only while its panel is open); the rows of the tree only when the catalog, the search, the filter, an open folder, the recent files or
+     * the files an agent changed moved, so a steady `Update` allocates nothing. `Initialize` watches the asset mounts: a notice marks the catalog stale for
+     * the next `Update` and drops a changed texture from the resource cache at once, so a closed panel keeps the cache right too. It also registers the slot
+     * that draws the tree and the grid (`AssetBrowserSlots`); what it notes is applied in `EndUpdate`. Refresh rules: `Widgets/AssetBrowser/CLAUDE.md`.
      *
      * `assetBrowser.delete` and `assetBrowser.rename` open the dialog about the selected asset, `assetBrowser.confirm` does it after checking
      * everything again, `assetBrowser.cancel` closes it (`AssetBrowser/CLAUDE.md`, "Delete and rename in the panel").

@@ -10,7 +10,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Files###AssetBro
 
 - **What is listed.** The files of the mounts `assets` and `config`, every layer, a file of several layers once, whose extension is in the table `kAssetExtensions` (`AssetCatalog.cpp`; the listing and `AssetKindOfName`, which the file watch asks, both read it, so they agree). Anything else (`.ini`, `.bin`, licence texts, temp files) does not exist for the browser, and neither does a sidecar (`IsAssetSidecar`): a `*.artgen.json` record of a generation or a `*.blendsource.json` record of where a model's `.blend` is. A new asset extension of the engine is a row of the table; one only an app knows is added by `AddAssetExtension` (a registered suffix of an asset inspector does that), listed as `Other` from the next `Rebuild` on.
 - **Kinds** (`AssetKind`, `BECore/Resource/AssetKind.h`). The name decides, `.ui.xml` and `.material.xml` before `.xml`. A `.xml` under `config` is told by the file in its top layer: `SceneConfig.xml` is `Scene`, a document element `<node>` is `Node`, anything else, an unreadable file included, is `Config`. A `.xml` under `assets` is `Other`.
-- **Folders** are those that hold a listed file at some depth, so an empty folder is not shown; a parent comes before its children (`PathCompare` order). 
+- **Folders** are those that hold a listed file at some depth, so an empty folder is not shown; a parent comes before its children (`PathCompare` order).
 - **Shown files** (`CollectShown`, the asset picker's list, not the panel's): with no search and the filter `All`, those directly in the folder (empty: the root above the mounts); otherwise every match below it, the search a substring of the file name only, ASCII case ignored.
 
 ## The texture list
@@ -21,7 +21,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Files###AssetBro
 
 `AssetBrowserPanelModel` (no ImGui; `AssetBrowserPanelModelTest`) holds the `AssetBrowserView` the panel binds to, the catalog, the `AssetTree` and the selection. Its seams (`SetFileSystem`, `SetWatcher`, `SetEviction`) are set before `Initialize`.
 
-- **Rebuilt only on a cause.** The catalog at the first `Update`, after a watch notice and on `assetBrowser.rescan`; the tree's rows when the catalog, the search, the filter or an open folder moved. A steady `Update` allocates nothing.
+- **Rebuilt only on a cause.** The catalog at the first `Update`, after a watch notice or `assetBrowser.rescan`; the tree's rows when the catalog, the search, the filter, an open folder, the recent files or the files an agent changed moved. A steady `Update` allocates nothing.
 - **A notice only marks.** The watches (consumer `AssetBrowser`, both mounts) never rebuild: the next `Update` does, once for however many files changed, and a closed panel, which is not updated, rebuilds nothing. The one thing done in the callback is the eviction of a changed or removed texture from the resource cache, because the cache has other users than an open browser; a texture that `TextureHotReload` reloads in place is not evicted (`BECore/Resource/CLAUDE.md`, "Reload of a changed image"). A path that is neither listed nor a folder (`imgui.ini`, a `.tmp`) is ignored; a folder reported as itself (a rename or a move) marks the catalog and evicts the textures that were under it.
 - **After a rebuild** a selected file that is gone is deselected.
 - **`Reveal(path)`** brings a new or renamed file into sight: search and filter cleared, folders opened, file selected and scrolled to.
