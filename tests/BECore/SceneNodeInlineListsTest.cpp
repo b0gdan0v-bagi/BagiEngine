@@ -57,6 +57,17 @@ namespace BECore::Tests {
             return names;
         }
 
+        // A component made with New<T> takes its block from the pool of its class, so a scene of many cells makes no heap block per component
+        template <class T>
+        void ExpectComponentComesFromItsPool() {
+            const size_t before = T::PooledPool().GetLiveCount();
+            {
+                const IntrusivePtr<IComponent> component = New<T>();
+                EXPECT_EQ(T::PooledPool().GetLiveCount(), before + 1);
+            }
+            EXPECT_EQ(T::PooledPool().GetLiveCount(), before);
+        }
+
     }  // namespace
 
     /// The inline lists of SceneNode: what fits costs no heap block, what does not fit keeps the order and the saved text
@@ -191,17 +202,6 @@ namespace BECore::Tests {
         constexpr StringView kExpected =
             R"(<root name="Main" viewWidth="0" viewHeight="0"><nodes><item type="SceneNode" name="Small" layer="1" sourceRef="" refId="" instanceId=""><components><item type="TransformComponent" enabled="true" x="1" y="2" z="0" scaleX="1" scaleY="1" scaleZ="1"><rotation x="0" y="0" z="0" w="1"/></item><item type="RectComponent" enabled="true" width="3" height="4" pivotX="0.5" pivotY="0.5"/><item type="ClipRectComponent" enabled="true"/></components><children><item type="SceneNode" name="Leaf" layer="0" sourceRef="" refId="" instanceId=""><components/><children/></item></children></item></nodes></root>)";
         EXPECT_EQ(SavedScene(), kExpected);
-    }
-
-    // A component made with New<T> takes its block from the pool of its class, so a scene of many cells makes no heap block per component
-    template <class T>
-    void ExpectComponentComesFromItsPool() {
-        const size_t before = T::PooledPool().GetLiveCount();
-        {
-            const IntrusivePtr<IComponent> component = New<T>();
-            EXPECT_EQ(T::PooledPool().GetLiveCount(), before + 1);
-        }
-        EXPECT_EQ(T::PooledPool().GetLiveCount(), before);
     }
 
     TEST(SceneNodeComponentPoolsTest, QuadRendererAndClickableComponentsAreMadeInTheirOwnPools) {

@@ -63,6 +63,13 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        struct Scenes {
+            static constexpr auto menu = "Menu"_intern;
+            static constexpr auto game = "Game"_intern;
+            static constexpr auto extra = "Extra"_intern;
+            static constexpr auto spelled = "Spelled"_intern;
+        };
+
         /// What the atlases cost so far: the library's atlas count and the textures the renderer was asked for
         struct AtlasWork {
             size_t atlases = 0;
@@ -85,8 +92,8 @@ namespace BECore::Tests {
         }
 
         /// Shows @p scene for one frame
-        void Show(const char* scene) {
-            _manager->SetActiveScene(PoolString::Intern(scene));
+        void Show(PoolString scene) {
+            _manager->SetActiveScene(scene);
             _renderer->ClearCalls();
             _manager->DrawAll();
         }
@@ -99,40 +106,40 @@ namespace BECore::Tests {
     };
 
     TEST_F(FontAtlasSceneSwitchTest, ASecondShowOfASceneMakesNoAtlasWork) {
-        Show("Menu");
-        Show("Game");
+        Show(Scenes::menu);
+        Show(Scenes::game);
         const AtlasWork afterBoth = Work();
         EXPECT_GT(afterBoth.atlases, 0u);
 
-        Show("Menu");
-        Show("Game");
+        Show(Scenes::menu);
+        Show(Scenes::game);
 
         EXPECT_EQ(Work(), afterBoth);
     }
 
     TEST_F(FontAtlasSceneSwitchTest, ASecondShowAfterTheScenesWereUnloadedAndLoadedMakesNoAtlasWork) {
-        Show("Menu");
-        Show("Game");
+        Show(Scenes::menu);
+        Show(Scenes::game);
         const AtlasWork afterBoth = Work();
 
         ASSERT_NO_FATAL_FAILURE(ReloadScenes());
-        Show("Menu");
-        Show("Game");
+        Show(Scenes::menu);
+        Show(Scenes::game);
 
         EXPECT_EQ(Work(), afterBoth);
     }
 
     TEST_F(FontAtlasSceneSwitchTest, GlyphsOutsideThePreloadAreMadeOnTheFirstShowOnly) {
-        Show("Menu");
+        Show(Scenes::menu);
         const AtlasWork afterMenu = Work();
 
-        Show("Extra");
+        Show(Scenes::extra);
         const AtlasWork afterFirst = Work();
         EXPECT_GT(afterFirst.textures, afterMenu.textures) << "the case needs glyphs the preload lacks";
         EXPECT_EQ(afterFirst.atlases, afterMenu.atlases);
 
-        Show("Menu");
-        Show("Extra");
+        Show(Scenes::menu);
+        Show(Scenes::extra);
 
         EXPECT_EQ(Work(), afterFirst);
     }
@@ -140,28 +147,28 @@ namespace BECore::Tests {
     // The library keys an atlas by the Font object, and the resource cache keys a font by the text of its path: a file spelled another way is another
     // font and gets atlases of its own, once. What must not happen is a rebuild on every show.
     TEST_F(FontAtlasSceneSwitchTest, AFileSpelledAnotherWayGetsItsOwnAtlasesOnce) {
-        Show("Menu");
+        Show(Scenes::menu);
         const AtlasWork afterMenu = Work();
 
-        Show("Spelled");
+        Show(Scenes::spelled);
         const AtlasWork afterSpelled = Work();
         EXPECT_GT(afterSpelled.atlases, afterMenu.atlases);
 
-        Show("Menu");
-        Show("Spelled");
+        Show(Scenes::menu);
+        Show(Scenes::spelled);
 
         EXPECT_EQ(Work(), afterSpelled);
     }
 
     TEST_F(FontAtlasSceneSwitchTest, AFontLoadedAgainAfterTheCacheWasClearedGetsItsAtlasesOnce) {
-        Show("Menu");
+        Show(Scenes::menu);
         CoreManager::GetResourceManager().ClearCache();
         ASSERT_NO_FATAL_FAILURE(ReloadScenes());
-        Show("Menu");
+        Show(Scenes::menu);
         const AtlasWork afterReload = Work();
 
         ASSERT_NO_FATAL_FAILURE(ReloadScenes());
-        Show("Menu");
+        Show(Scenes::menu);
 
         EXPECT_EQ(Work(), afterReload);
     }

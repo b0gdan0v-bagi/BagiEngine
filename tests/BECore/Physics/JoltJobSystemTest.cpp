@@ -14,6 +14,7 @@ namespace BECore::Tests {
 
         constexpr float kDropHeight = 4.0f;
         constexpr float kRestHeightTolerance = 0.05f;
+        constexpr float kRestDriftTolerance = 0.05f;
         constexpr float kRestSpeed = 0.05f;
         /// Long enough for a sphere to fall from kDropHeight and settle
         constexpr int kSettleSteps = 240;
@@ -67,7 +68,7 @@ namespace BECore::Tests {
             world.Step(kSettleSteps);
 
             EXPECT_NEAR(world.GetPosition(sphere).GetY(), JoltTestWorld::kFloorTop + JoltTestWorld::kSphereRadius, kRestHeightTolerance);
-            EXPECT_NEAR(world.GetPosition(sphere).GetX(), 0.0f, kRestHeightTolerance);
+            EXPECT_NEAR(world.GetPosition(sphere).GetX(), 0.0f, kRestDriftTolerance);
             EXPECT_LT(world.GetLinearVelocity(sphere).Length(), kRestSpeed);
         }
 
