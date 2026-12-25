@@ -8,7 +8,7 @@ A tool of the machine that makes the content: it needs the Basis Universal encod
 
 Two keys of the engine are in its key-value data:
 
-- `BagiSource`: the source key, `CookedSourceKey()`: the cook version, the mip limit, and the size and SHA-256 of the picture's file. A file is current only while its key is what the picture and its settings give now, so a changed picture never shows an old cooked one. **Raise `kTextureCookVersion` when the cook starts to write something else.**
+- `BagiSource`: the source key, `CookedSourceKey()`: the cook version, the mip limit, and the size and SHA-256 of the picture's file. A file is current only while its key is what the picture and its settings give now, so a changed picture never shows an old cooked one. **Raise `kTextureCookVersion` when the cook starts to write something else**, and cook `tests/WebGl/CookedSample` again (`BagiTextureCook tests/WebGl/CookedSample`): the raise makes its `.ktx2` stale and no desktop test sees it.
 - `BagiDigest`: the SHA-256 of the whole file with these characters taken as zeros, written last by `SealCookedTexture()`.
 
 The reader refuses a file without these keys and one whose digest differs, before the transcoder sees it: a damaged or foreign file is an error text. Without the check a damaged block can reach an `assert` of the transcoder, which is compiled in wherever the engine's own are.

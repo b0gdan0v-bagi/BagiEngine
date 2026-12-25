@@ -46,8 +46,8 @@ namespace BECore {
      *
      * One request is in flight at a time: the caller starts the next after it took the reply, or after Cancel(). The reply of a cancelled
      * request may still arrive (failure Cancelled) and is told from the next request's by its tag.
-     * The desktop's transport asks over HTTP on a thread of its own (`HttpTodoTransport`); the web editor has no sockets and swaps in
-     * the page's `fetch`.
+     * The desktop's transport asks over HTTP on a thread of its own (`HttpTodoTransport`); the web editor has no Todo tab yet
+     * (`src/Widgets/Todo/CLAUDE.md`).
      */
     class ITodoTransport {
     public:

@@ -31,7 +31,7 @@ namespace BECore {
     /**
      * @brief The first entry of a replay that differs, as `replay` answers it; ReplayMismatchText writes the same document to text.
      *
-     * Every member is a view of the `ReplayMismatch` it was filled from (`entry` of its `entryText`, `kind` of a static name), which has to outlive
+     * `kind` views a static name; the other views are of the `ReplayMismatch` it was filled from (`entry` of its `entryText`), which has to outlive
      * every write.
      */
     struct ReplayMismatchAnswer {

@@ -15,8 +15,8 @@ namespace BECore {
      * @brief The desktop's transport: HttpClient::Send() on a thread of its own, one request at a time.
      *
      * The thread starts with the first request. A reply is in place before the main loop is woken (WakeMainLoop()). The destructor sets the
-     * cancel flag and joins, so it returns within Socket::kWakeInterval of a request in flight (a name lookup in progress is the one wait it
-     * cannot end). A Start() while a request runs waits for it; a second one replaces the one waiting. A reply not yet taken is replaced by the
+     * cancel flag and joins, so it returns within Socket::kWakeInterval of a request in flight (a name lookup in progress and a blocked write of
+     * the request are the waits it cannot end). A Start() while a request runs waits for it; a second one replaces the one waiting. A reply not yet taken is replaced by the
      * next one, so the caller takes it before it starts again. The request, and with it the token, is gone from here once its answer is made.
      */
     class HttpTodoTransport final : public ITodoTransport {

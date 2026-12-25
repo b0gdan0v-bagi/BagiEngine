@@ -27,7 +27,7 @@ Tests: `AppEditorCommandsTest` (the list, and the runner with its form), `AppCom
 
 ## App debug panels
 
-`AppEditorPanels` draws each open panel of the registry as an ordinary dockable window, after the host window of the dock space has ended; it exists only with `EditorLayoutWidget`, so nothing is drawn in Play mode. In the Phone layout every open panel fills the area under the bar with its title bar and close button (`BeginPhonePage`, role `Floating`).
+`AppEditorPanels` draws each open panel of the registry as an ordinary dockable window, after the host window of the dock space has ended; it exists only with `EditorLayoutWidget`, so nothing is drawn in Play mode. In a paged layout (Phone, Chat: `IsPagedLayout`) every open panel fills the area under the bar with its title bar and close button (`BeginPhonePage`, role `Floating`).
 
 - **The window id** is `###AppPanel/<prefix>/<panel id>`; the title before it is free to change. ImGui keeps the place and dock by that id in `imgui.ini` and in a named layout, also while another app is active, so renaming an app or a panel id loses them. "Reset to Defaults" knows no app panel, which then floats.
 - **The open state is not stored:** a panel starts open at every activation of its app. The close button and the palette row (`<prefix>.view.<panel>`, no control method) change `AppToolPanelEntry::open`; a reopened panel is focused. An app panel has no menu row (the menus are static assets built from the command table).

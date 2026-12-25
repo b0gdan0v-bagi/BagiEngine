@@ -35,8 +35,8 @@ namespace BECore {
     [[nodiscard]] bool IsLoopbackHost(StringView host);
 
     struct HttpClientSettings {
-        /// The one deadline of a Send(): the name lookup, the TCP connect, the TLS handshake, the request and the answer. The lookup is the one
-        /// wait it cannot cut (Socket::Connect())
+        /// The one deadline of a Send(): the name lookup, the TCP connect, the TLS handshake, the request and the answer. The lookup and the
+        /// write of the request are the waits it cannot cut (Socket::Connect(), Socket::SendAll())
         std::chrono::milliseconds totalTimeout{30000};
         /// The TCP connect's own limit, cut to what is left of totalTimeout
         std::chrono::milliseconds connectTimeout{10000};
@@ -67,7 +67,7 @@ namespace BECore {
          * @brief Sends @p request to @p url and reads the answer under settings.totalTimeout.
          *
          * `host` and `path` of @p request are taken from @p url. @p cancel is read from this thread and set from another: Send() then
-         * ends with Cancelled within Socket::kWakeInterval (the name lookup excepted). The stream is closed on every path.
+         * ends with Cancelled within Socket::kWakeInterval (the name lookup and the write of the request excepted). The stream is closed on every path.
          *
          * **A bearer token is never sent in clear text across a network:** a request that carries one to an `http://` host that is not
          * the loopback is refused (Url, "insecure_token") before anything connects. The token is only written as the `Authorization` header and
