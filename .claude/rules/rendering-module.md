@@ -78,7 +78,7 @@ Uploads: `geometryUploadBytes` is the vertex and index data a backend wrote or h
 ## Texture Pipeline
 
 - Texture loading goes through dedicated `IResourceLoader` classes (`SDLTextureLoader`, `VulkanTextureLoader`, `SdlGpuTextureLoader`, `WebGlTextureLoader`), so it follows `src/Modules/BECore/Resource/CLAUDE.md`. Textures from pixels in memory come from `IRenderer::CreateTexture()` instead and are not cached by path.
-- A picture held in memory as PNG or JPEG (a model's) is decoded by the renderer, `IRenderer::DecodeImage(encoded, maxSide)`, since BECore links no decoder: a GPU backend answers with `DecodePngOrJpegImage()` (`src/Modules/SDL/CLAUDE.md`), any other renderer with an error.
+- A picture held in memory as PNG or JPEG (a model's) is decoded by the renderer, `IRenderer::DecodeImage(encoded, maxSide)`, since BECore links no decoder: a GPU backend answers with `DecodePngOrJpegImage()` (`src/Modules/SDL/CLAUDE.md`), any other renderer with an error. A pool thread takes the function of `IRenderer::GetPoolImageDecoder()` instead, which reads nothing of the renderer.
 - **Cooked textures:** a file load takes `<picture>.ktx2` in the picture's place while that is current (`ReadTextureImage`, `CoreSDL/ImageLoadJob.h`; the file: `src/Modules/TextureCook/CLAUDE.md`), transcoded to the block format the backend samples, else to RGBA8. So what a loader gets is a `TextureImage`: RGBA8 levels or blocks.
 - Keep texture lifetime and ownership behind `ITexture`. Do not expose backend handles in scene/component public APIs (`GetNativeHandle()` is for backend code).
 - Named sprites come from `TextureLibrary` (`config/TextureLibrary.xml`): name → texture path + source rect.

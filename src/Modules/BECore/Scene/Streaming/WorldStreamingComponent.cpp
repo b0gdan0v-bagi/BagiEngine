@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Model/ModelResource.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/TransformComponent.h>
@@ -11,6 +12,8 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneReferences.h>
+#include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/ModelScatterComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
 #include <BECore/Time/FrameDemand.h>
@@ -54,13 +57,16 @@ namespace BECore {
             }
         }
 
-        /// What the components of @p node and of the nodes below it load as they attach
-        void CollectComponentAssets(const SceneNode& node, Vector<PoolString>& assets) {
+        /// What the components of @p node and of the nodes below it load as they attach, and in @p drawn what those that draw models do
+        void CollectComponentAssets(const SceneNode& node, Vector<PoolString>& assets, Vector<PoolString>& drawn) {
             for (const auto& component : node.GetComponents()) {
                 component->CollectAssets(assets);
+                if (component->Is<ModelRendererComponent>() || component->Is<ModelScatterComponent>()) {
+                    component->CollectAssets(drawn);
+                }
             }
             for (const auto& child : node.GetChildren()) {
-                CollectComponentAssets(*child, assets);
+                CollectComponentAssets(*child, assets, drawn);
             }
         }
 
@@ -282,8 +288,12 @@ namespace BECore {
                 Make(wanted.piece, budget);
             }
             if (run.state == WorldPieceState::Preparing && LoadAssets(run, now)) {
-                run.state = WorldPieceState::Ready;
+                run.state = WorldPieceState::Uploading;
                 weighed = true;
+            }
+            // A replay and LoadNow() show the piece in this step, and its first draw decodes what was not prepared
+            if (run.state == WorldPieceState::Uploading && (now || PrepareModels(run))) {
+                run.state = WorldPieceState::Ready;
             }
         }
         return weighed;
@@ -323,9 +333,10 @@ namespace BECore {
 
     void WorldStreamingComponent::AskAssets(PieceRun& run) {
         _named.clear();
-        CollectComponentAssets(*run.node, _named);
+        run.drawn.clear();
+        CollectComponentAssets(*run.node, _named, run.drawn);
         for (const auto& part : run.parts) {
-            CollectComponentAssets(*part, _named);
+            CollectComponentAssets(*part, _named, run.drawn);
         }
         CollectHardAssets(*run.node, _named);
         for (const auto& part : run.parts) {
@@ -384,6 +395,37 @@ namespace BECore {
                 AppendNamed(run);
             }
         }
+    }
+
+    bool WorldStreamingComponent::PrepareModels(PieceRun& run) {
+        if (run.drawn.empty()) {
+            return true;
+        }
+        SceneSpatialSystem& spatial = GetScene().GetOrMakeSystem<SceneSpatialSystem>();
+        const ResourceCache& cache = CoreManager::GetResourceManager().GetCache();
+        run.preparations.resize(run.drawn.size());
+        bool prepared = true;
+        for (size_t i = 0; i < run.drawn.size(); ++i) {
+            // Not a model (the material of a renderer) or not cached (a model that failed): nothing to prepare
+            const IntrusivePtr<IResource> resource = cache.Get(run.drawn[i]);
+            if (ModelResource* const model = resource ? resource->Cast<ModelResource>() : nullptr) {
+                // Every model is asked for, so that their images are decoded side by side
+                prepared = spatial.PrepareModel(IntrusivePtr<ModelResource>(model), run.preparations[i]) && prepared;
+            }
+        }
+        return prepared;
+    }
+
+    void WorldStreamingComponent::GiveUpModels(PieceRun& run) {
+        if (run.preparations.empty()) {
+            return;
+        }
+        if (SceneSpatialSystem* const spatial = GetScene().FindSystem<SceneSpatialSystem>()) {
+            for (auto& preparation : run.preparations) {
+                spatial->GiveUp(preparation);
+            }
+        }
+        run.preparations.clear();
     }
 
     void WorldStreamingComponent::AppendNamed(PieceRun& run) const {
@@ -466,6 +508,7 @@ namespace BECore {
         PieceRun& run = _runs[piece];
         run.parts.clear();
         run.nextPart = 0;
+        run.preparations.clear();  // the components of the piece hold its models from here on
         run.state = WorldPieceState::Shown;
         node->SetVisible(true);
     }
@@ -539,6 +582,8 @@ namespace BECore {
         const bool inScene = run.state == WorldPieceState::Shown || run.state == WorldPieceState::Adding;
         run.parts.clear();
         run.nextPart = 0;
+        // Before the group goes, so that the cache is the only holder of its models when the release is taken
+        GiveUpModels(run);
         if (inScene) {
             run.state = WorldPieceState::Removing;
             return;
@@ -551,6 +596,7 @@ namespace BECore {
 
     void WorldStreamingComponent::DropAll() {
         for (PieceRun& run : _runs) {
+            GiveUpModels(run);
             if (run.state == WorldPieceState::Adding) {
                 _halfRemoved.push_back(run.node);
             }
@@ -597,7 +643,8 @@ namespace BECore {
         Vector<uint8_t> counted(_assetBytes.size(), 0);
         uint64_t heldBytes = 0;
         for (const PieceRun& run : _runs) {
-            if (run.state != WorldPieceState::Ready && run.state != WorldPieceState::Adding && run.state != WorldPieceState::Shown && run.state != WorldPieceState::Removing) {
+            if (run.state != WorldPieceState::Uploading && run.state != WorldPieceState::Ready && run.state != WorldPieceState::Adding && run.state != WorldPieceState::Shown &&
+                run.state != WorldPieceState::Removing) {
                 continue;
             }
             for (const uint32_t asset : run.assets) {

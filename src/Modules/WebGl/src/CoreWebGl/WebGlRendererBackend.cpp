@@ -613,6 +613,10 @@ void main() {
         return DecodePngOrJpegImage(encoded, maxSide);
     }
 
+    ImageDecodeFunction WebGlRendererBackend::GetPoolImageDecoder() const {
+        return &DecodePngOrJpegImage;
+    }
+
     IntrusivePtr<ITexture> WebGlRendererBackend::CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) {
         if (!_context) {
             return {};

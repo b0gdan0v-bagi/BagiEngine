@@ -8,6 +8,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/Spatial/ModelPreparation.h>
 #include <BECore/Scene/Streaming/NodeFileRead.h>
 #include <BECore/Scene/Streaming/StreamingPlan.h>
 #include <BECore/Scene/Streaming/WorldPiece.h>
@@ -25,7 +26,8 @@ namespace BECore {
               Reading,    ///< its node file is on the way
               Making,     ///< its nodes are being made, in no scene
               Preparing,  ///< its nodes are made and in no scene, its assets are on the way
-              Ready,      ///< its assets are there, it can go into the scene
+              Uploading,  ///< its assets are there, its models are on their way to the renderer
+              Ready,      ///< it can go into the scene
               Adding,     ///< its node is in the scene, hidden, and its children are going in
               Shown,      ///< its node and children are in the scene
               Removing,   ///< dropped, its node not out of the tree yet
@@ -35,8 +37,8 @@ namespace BECore {
     /**
      * @brief Loads the pieces of a large world ahead of a focus or along a path and drops them behind (`Scene/Streaming/CLAUDE.md`)
      *
-     * A shown piece is a generated child of the component's node; its assets are loaded before it goes in and released after it left.
-     * It streams while the scene updates, and one update makes, attaches or removes a bounded number of nodes. A piece goes in as its
+     * A shown piece is a generated child of the component's node; its assets are loaded and its models uploaded before it goes in, and released
+     * after it left. It streams while the scene updates, and one update makes, attaches or removes a bounded number of nodes. A piece goes in as its
      * node, hidden, and then the children of that node one at a time, so **a component of a piece may look up as it attaches only its
      * own subtree and the piece's node**, and one of the piece's node finds no children of the file then.
      */
@@ -87,13 +89,15 @@ namespace BECore {
         struct PieceRun {
             WorldPiece source;  // what it was made for: tells an appended list from another one
             WorldPieceState state = WorldPieceState::Absent;
-            IntrusivePtr<NodeFileRead> read;        // while Reading and Making
-            IntrusivePtr<SceneNode> node;           // from Making to Removing
-            Vector<IntrusivePtr<SceneNode>> parts;  // the children of `node` that are to go into the scene after it, in order
-            size_t nextPart = 0;                    // while Adding: the parts before it are in
-            PoolString group;                       // the asset group that holds its assets, empty without one
-            Vector<PoolString> paths;               // what that group was asked for
-            Vector<uint32_t> assets;                // what it held when last its assets were there, by number: what a budget weighs
+            IntrusivePtr<NodeFileRead> read;                      // while Reading and Making
+            IntrusivePtr<SceneNode> node;                         // from Making to Removing
+            Vector<IntrusivePtr<SceneNode>> parts;                // the children of `node` that are to go into the scene after it, in order
+            size_t nextPart = 0;                                  // while Adding: the parts before it are in
+            PoolString group;                                     // the asset group that holds its assets, empty without one
+            Vector<PoolString> paths;                             // what that group was asked for
+            Vector<uint32_t> assets;                              // what it held when last its assets were there, by number: what a budget weighs
+            Vector<PoolString> drawn;                             // what its model components name: the models to upload before it goes in
+            Vector<IntrusivePtr<ModelPreparation>> preparations;  // parallel to drawn, held until it is shown
             bool warnedLate = false;
         };
 
@@ -132,6 +136,10 @@ namespace BECore {
         /// Whether the assets of the piece and what they name are there, a failed one included; @p now loads them on this thread
         bool LoadAssets(PieceRun& run, bool now);
         void LoadAssetsNow(PieceRun& run);
+        /// Whether the renderer has the models of the piece, or never will ahead of the draw
+        [[nodiscard]] bool PrepareModels(PieceRun& run);
+        /// Lets go of the models of a piece that will not be shown
+        void GiveUpModels(PieceRun& run);
         /// Adds to run.paths what _named has and it does not
         void AppendNamed(PieceRun& run) const;
         /// Notes that the piece holds @p resource and what that takes

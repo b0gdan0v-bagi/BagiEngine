@@ -71,42 +71,61 @@ namespace BECore {
             return uses;
         }
 
-        Vector<ImageTextures> MakeTextures(IRenderer& renderer, const ModelData& model) {
+        using DecodeCall = FunctionRef<std::expected<PixelBuffer, String>(Span<const uint8_t> encoded, uint32_t maxSide)>;
+
+        /**
+         * The pixels of @p images[index], @p texelsLeft being what the images before it left of kMaxModelTexels; of no size for one that
+         * is not shown, with the reason added to @p warnings
+         */
+        PixelBuffer DecodeImageOf(Span<const ModelImage> images, size_t index, DecodeCall decode, uint64_t& texelsLeft, Vector<String>& warnings) {
+            if (texelsLeft == 0) {
+                warnings.push_back(Format("ModelRenderData: image {} of a model is not shown: the images before it used up the {} texels of a model", index, kMaxModelTexels));
+                return {};
+            }
+            const Vector<uint8_t>& encoded = images[index].bytes;
+            std::expected<PixelBuffer, String> pixels = decode({encoded.data(), encoded.size()}, kMaxModelImageSide);
+            if (!pixels) {
+                warnings.push_back(Format("ModelRenderData: image {} of a model is not shown: {}", index, pixels.error()));
+                return {};
+            }
+            const uint64_t texels = uint64_t{pixels->width} * pixels->height;
+            if (texels > texelsLeft) {
+                warnings.push_back(Format("ModelRenderData: image {} of a model is not shown: {} x {} is past the {} texels of a model", index, pixels->width, pixels->height, kMaxModelTexels));
+                // Nothing more is decoded: an image costs its full size before it can be seen not to fit
+                texelsLeft = 0;
+                return {};
+            }
+            texelsLeft -= texels;
+            return std::move(*pixels);
+        }
+
+        void LogWarnings(const Vector<String>& warnings) {
+            for (const String& warning : warnings) {
+                LOG_WARNING("{}", warning);
+            }
+        }
+
+        Vector<ImageTextures> MakeTextures(IRenderer& renderer, const ModelData& model, FunctionRef<PixelBuffer(size_t image)> pixelsOf) {
             const Vector<ImageUse> uses = FindImageUses(model);
             Vector<ImageTextures> textures(model.images.size());
-            uint64_t texelsLeft = kMaxModelTexels;
             for (size_t i = 0; i < model.images.size(); ++i) {
-                if (texelsLeft == 0) {
-                    LOG_WARNING("ModelRenderData: image {} of a model is not shown: the images before it used up the {} texels of a model", i, kMaxModelTexels);
+                PixelBuffer pixels = pixelsOf(i);
+                if (pixels.width == 0 || pixels.height == 0) {
                     continue;
                 }
-                const Vector<uint8_t>& encoded = model.images[i].bytes;
-                std::expected<PixelBuffer, String> pixels = renderer.DecodeImage({encoded.data(), encoded.size()}, kMaxModelImageSide);
-                if (!pixels) {
-                    LOG_WARNING("ModelRenderData: image {} of a model is not shown: {}", i, pixels.error());
-                    continue;
-                }
-                const uint64_t texels = uint64_t{pixels->width} * pixels->height;
-                if (texels > texelsLeft) {
-                    LOG_WARNING("ModelRenderData: image {} of a model is not shown: {} x {} is past the {} texels of a model", i, pixels->width, pixels->height, kMaxModelTexels);
-                    // Nothing more is decoded: an image costs its full size before it can be seen not to fit
-                    texelsLeft = 0;
-                    continue;
-                }
-                texelsLeft -= texels;
 
                 ImageTextures& made = textures[i];
                 if (uses[i].data) {
-                    made.data = renderer.CreateDataTexture(pixels->rgba.data(), pixels->width, pixels->height);
+                    made.data = renderer.CreateDataTexture(pixels.rgba.data(), pixels.width, pixels.height);
                 }
                 if (uses[i].color) {
                     if (!uses[i].alpha) {
                         // Opaque by its materials, whatever the file holds: also before the mips, whose average weighs by alpha
-                        for (size_t byte = kAlphaByte; byte < pixels->rgba.size(); byte += kBytesPerTexel) {
-                            pixels->rgba[byte] = kOpaqueAlpha;
+                        for (size_t byte = kAlphaByte; byte < pixels.rgba.size(); byte += kBytesPerTexel) {
+                            pixels.rgba[byte] = kOpaqueAlpha;
                         }
                     }
-                    made.color = renderer.CreateTexture(pixels->rgba.data(), pixels->width, pixels->height);
+                    made.color = renderer.CreateTexture(pixels.rgba.data(), pixels.width, pixels.height);
                 }
                 if ((uses[i].color && !made.color) || (uses[i].data && !made.data)) {
                     LOG_WARNING("ModelRenderData: image {} of a model is not shown: the renderer made no texture of it", i);
@@ -327,12 +346,46 @@ namespace BECore {
         }
     }
 
+    ModelPixels DecodeModelImages(Span<const ModelImage> images, ImageDecodeFunction decode) {
+        ModelPixels pixels;
+        pixels.images.reserve(images.size());
+        uint64_t texelsLeft = kMaxModelTexels;
+        for (size_t i = 0; i < images.size(); ++i) {
+            pixels.images.push_back(DecodeImageOf(images, i, decode, texelsLeft, pixels.warnings));
+        }
+        return pixels;
+    }
+
     std::expected<IntrusivePtr<ModelRenderData>, String> ModelRenderData::Create(IRenderer& renderer, const ModelData& model) {
         const std::expected<IGpuDevice*, String> device = RequireGpuDevice(renderer);
         if (!device) {
             return std::unexpected(device.error());
         }
-        const Vector<ImageTextures> textures = MakeTextures(renderer, model);
+        // One image at a time, so that the pixels of one are held and not those of all
+        uint64_t texelsLeft = kMaxModelTexels;
+        const auto decode = [&renderer](Span<const uint8_t> encoded, uint32_t maxSide) { return renderer.DecodeImage(encoded, maxSide); };
+        const auto pixelsOf = [&model, &decode, &texelsLeft](size_t image) {
+            Vector<String> warnings;
+            PixelBuffer pixels = DecodeImageOf({model.images.data(), model.images.size()}, image, decode, texelsLeft, warnings);
+            LogWarnings(warnings);
+            return pixels;
+        };
+        return Upload(renderer, **device, model, pixelsOf);
+    }
+
+    std::expected<IntrusivePtr<ModelRenderData>, String> ModelRenderData::Create(IRenderer& renderer, const ModelData& model, ModelPixels pixels) {
+        const std::expected<IGpuDevice*, String> device = RequireGpuDevice(renderer);
+        if (!device) {
+            return std::unexpected(device.error());
+        }
+        LogWarnings(pixels.warnings);
+        ASSERT(pixels.images.size() == model.images.size());
+        const auto pixelsOf = [&pixels](size_t image) { return std::move(pixels.images[image]); };
+        return Upload(renderer, **device, model, pixelsOf);
+    }
+
+    std::expected<IntrusivePtr<ModelRenderData>, String> ModelRenderData::Upload(IRenderer& renderer, IGpuDevice& device, const ModelData& model, FunctionRef<PixelBuffer(size_t image)> pixelsOf) {
+        const Vector<ImageTextures> textures = MakeTextures(renderer, model, pixelsOf);
         const Vector<MeshUse> uses = FindMeshUses(model);
         // One per material of the model and, last, that of a primitive without one
         Materials materials;
@@ -347,7 +400,7 @@ namespace BECore {
                 ModelRenderPrimitive& made = meshes[mesh].emplace_back();
                 const IntrusivePtr<MaterialResource>& material = primitive.material ? materials[*primitive.material] : materials.back();
                 material->Apply(made.material);
-                if (!MakeMeshes(**device, primitive, uses[mesh], made)) {
+                if (!MakeMeshes(device, primitive, uses[mesh], made)) {
                     return std::unexpected(Format("ModelRenderData: mesh {} of the model could not be uploaded", mesh));
                 }
             }

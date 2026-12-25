@@ -4,6 +4,7 @@
 #include <BECore/Model/ModelData.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/Material.h>
@@ -15,8 +16,6 @@
 #include <utility>
 
 namespace BECore {
-
-    class IRenderer;
 
     /// The widest and the highest image of a model that is decoded
     inline constexpr uint32_t kMaxModelImageSide = 8192;
@@ -31,6 +30,20 @@ namespace BECore {
      * base colour takes another part of a texture. Prepares the material, so main thread; allocates nothing once it is prepared.
      */
     void OverrideModelMaterials(MaterialResource& material, Span<MeshInstance> instances);
+
+    /// The images of a model decoded, ready for ModelRenderData::Create() to upload
+    struct ModelPixels {
+        Vector<PixelBuffer> images;  ///< parallel to ModelData::images; one of no size is not shown
+        Vector<String> warnings;     ///< why, for Create() to log
+    };
+
+    /**
+     * @brief Decodes @p images, ModelData::images, within the limits above
+     *
+     * Reads nothing but its arguments and logs nothing, so any thread may call it with a @p decode of that thread
+     * (IRenderer::GetPoolImageDecoder()). Its pixels are all held at once, up to kMaxModelTexels of them.
+     */
+    [[nodiscard]] ModelPixels DecodeModelImages(Span<const ModelImage> images, ImageDecodeFunction decode);
 
     /// A ModelPrimitive on the GPU: the forms of it that some node draws, and what it looks like
     struct ModelRenderPrimitive {
@@ -70,6 +83,9 @@ namespace BECore {
          */
         [[nodiscard]] static std::expected<IntrusivePtr<ModelRenderData>, String> Create(IRenderer& renderer, const ModelData& model);
 
+        /// Create() that decodes nothing: it uploads @p pixels, DecodeModelImages() of the images of @p model, and logs their warnings
+        [[nodiscard]] static std::expected<IntrusivePtr<ModelRenderData>, String> Create(IRenderer& renderer, const ModelData& model, ModelPixels pixels);
+
         /// Parallel to ModelData::meshes, and each to the primitives of its mesh
         [[nodiscard]] const Vector<Primitives>& Meshes() const {
             return _meshes;
@@ -105,6 +121,8 @@ namespace BECore {
         }
 
     private:
+        /// What both forms of Create() do, taking the pixels of each image from @p pixelsOf as it gets to it
+        static std::expected<IntrusivePtr<ModelRenderData>, String> Upload(IRenderer& renderer, IGpuDevice& device, const ModelData& model, FunctionRef<PixelBuffer(size_t image)> pixelsOf);
         /// AppendNode() of level @p level of @p node, 0 being its own mesh; nothing past the last level or for one without a mesh
         void AppendLevel(const ModelData& model, const ModelNode& node, size_t level, const Mat4& nodeWorld, Span<const Vector<Mat4>> palettes, const Mat4& modelMatrix,
                          const Optional<Aabb>& skinBounds, Vector<MeshInstance>& instances) const;
