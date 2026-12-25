@@ -1,5 +1,8 @@
 """Stand-ins for cmake, ctest and the todo CLI, run as programs by alltests.py (`python3 fakes.py <tool> ...`).
 
+A name of FAKE_FAIL_STEP, FAKE_FAILING, FAKE_FLAKY and FAKE_SKIPPED written `<name>@<preset>` holds for that preset only
+(the configure preset for a step, the test preset for a test).
+
 The environment steers them: FAKE_CALLS (a file every call appends its arguments to, one JSON list per line), FAKE_FAIL_STEP
 (`configure` or `build`: cmake fails there), FAKE_TESTS (the test names), FAKE_FAILING (fail in both runs), FAKE_FLAKY (fail only
 in the first run), FAKE_SKIPPED (skip, as exit 77 does), FAKE_SMOKE (labelled `smoke`), FAKE_STORE (the JSON file the fake todo CLI
@@ -16,8 +19,10 @@ CTEST_FAILED_EXIT = 8
 STORE_REFUSED_EXIT = 2
 
 
-def names(variable: str) -> list[str]:
-    return [name for name in os.environ.get(variable, "").split(",") if name]
+def names(variable: str, preset: str = "") -> list[str]:
+    """The names of `variable` that hold for `preset`."""
+    items = (item.partition("@") for item in os.environ.get(variable, "").split(","))
+    return [name for name, _, only in items if name and only in ("", preset)]
 
 
 def record(tool: str, args: list[str]) -> None:
@@ -27,7 +32,7 @@ def record(tool: str, args: list[str]) -> None:
 
 def cmake(args: list[str]) -> int:
     step = "build" if "--build" in args else "configure"
-    if os.environ.get("FAKE_FAIL_STEP") == step:
+    if step in names("FAKE_FAIL_STEP", option(args, "--preset")):
         print(f"src/Broken.cpp:12: error: {step} broke")
         return 1
     return 0
@@ -36,14 +41,16 @@ def cmake(args: list[str]) -> int:
 def ctest(args: list[str]) -> int:
     junit = Path(args[args.index("--output-junit") + 1])
     rerun = "--rerun-failed" in args
-    failing = set(names("FAKE_FAILING")) | (set() if rerun else set(names("FAKE_FLAKY")))
+    preset = option(args, "--preset")
+    always, once = set(names("FAKE_FAILING", preset)), set(names("FAKE_FLAKY", preset))
+    failing = always if rerun else always | once
     tests = names("FAKE_TESTS")
     if rerun:
-        tests = [name for name in tests if name in set(names("FAKE_FAILING")) | set(names("FAKE_FLAKY"))]
+        tests = [name for name in tests if name in always | once]
     cases = []
     for name in tests:
         labels = '<properties><property name="cmake_labels" value="smoke"/></properties>' if name in names("FAKE_SMOKE") else "<properties/>"
-        if name in names("FAKE_SKIPPED"):
+        if name in names("FAKE_SKIPPED", preset):
             cases.append(f'<testcase name="{escape(name)}" status="notrun"><skipped message="SKIP_RETURN_CODE=77"/>{labels}'
                          f'<system-out>no executable</system-out></testcase>')
         elif name in failing:

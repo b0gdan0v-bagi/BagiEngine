@@ -5,6 +5,7 @@ import contextlib
 import functools
 import json
 import os
+import platform
 import shlex
 import subprocess
 import sys
@@ -20,6 +21,7 @@ import alltests_results  # noqa: E402
 
 FAKES = TESTS_DIR / "fakes.py"
 TESTS = "Core.Adds,Core.Sorts,Scene/Param.Case/0,BagiStressControlSmoke"
+BOTH = ["macos-debug-all", "macos-profile-all"]
 
 
 @pytest.fixture(autouse=True)
@@ -40,6 +42,7 @@ def isolated(monkeypatch, tmp_path):
     # A run in this process must change neither the priority of pytest nor the sleep of the machine
     monkeypatch.setattr(alltests.host, "leave_background_band", lambda restart=None: None)
     monkeypatch.setattr(alltests.host, "keep_awake", contextlib.nullcontext)
+    monkeypatch.setattr(alltests, "PROFILE_PRESETS", {platform.system(): "macos-profile"})
 
 
 def git(repo: Path, *args: str) -> str:
@@ -60,6 +63,8 @@ class Rig:
         self.work = tmp_path / "cache" / "Game"
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
+        (self.repo / alltests.PRESETS_FILE).write_text(json.dumps({"testPresets": [{"name": "macos-profile-all"}]}), encoding="utf-8")
+        git(self.repo, "add", alltests.PRESETS_FILE)
         self.first = commit(self.repo, "first")
 
     def run(self, *argv: str, fake_todo: bool = True) -> int:
@@ -93,13 +98,81 @@ def rig(tmp_path):
 def test_a_green_run_builds_tests_with_the_all_preset_and_records_the_commit(rig, capsys):
     assert rig.run() == alltests.EXIT_GREEN
     worktree = str(rig.work / "worktree")
-    assert [call[1:] for call in rig.calls("cmake")] == [["--preset", "macos-debug"], ["--build", "--preset", "macos-debug"]]
+    assert [call[1:] for call in rig.calls("cmake")] == [["--preset", "macos-debug"], ["--build", "--preset", "macos-debug"],
+                                                         ["--preset", "macos-profile"], ["--build", "--preset", "macos-profile"]]
     assert all(call[0] == worktree for call in rig.calls("cmake") + rig.calls("ctest"))
-    assert rig.calls("ctest")[0][1:3] == ["--preset", "macos-debug-all"]
+    assert [call[1:3] for call in rig.calls("ctest")] == [["--preset", preset] for preset in BOTH]
     result = rig.results()["results"][rig.first]
-    assert (result["status"], result["preset"], result["failed"], result["tests"]) == ("green", "macos-debug-all", [], 4)
+    assert (result["status"], result["preset"], result["presets"], result["failed"], result["failedIn"], result["tests"]) == \
+        ("green", "macos-debug-all", BOTH, [], {}, 8)
     assert rig.calls("todo") == []
-    assert "alltests: green" in capsys.readouterr().out
+    assert f"alltests: green {rig.first[:12]} (macos-debug-all, macos-profile-all), 8 tests" in capsys.readouterr().out
+
+
+def test_a_failure_of_the_profile_preset_only_is_red_and_filed_with_the_preset_named(rig, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts@macos-profile-all")
+    assert rig.run() == alltests.EXIT_RED
+    data = rig.results()
+    result = data["results"][rig.first]
+    assert (result["status"], result["failed"], result["failedIn"]) == ("red", ["Core.Sorts"], {"Core.Sorts": ["macos-profile-all"]})
+    assert list(data["failing"]) == ["Core.Sorts"]
+    body = rig.store()["alltests-Core-Sorts"]["body"]
+    assert "in the full test run (`macos-profile-all`)" in body and "It does not fail with `macos-debug-all`." in body
+    assert "`cmake --preset macos-profile && cmake --build --preset macos-profile && ctest --preset macos-profile-all -R" in body
+    assert "ctest --preset macos-debug-all" not in body
+    assert "1 failed: Core.Sorts (macos-profile-all)" in capsys.readouterr().out
+    # The second run leaves the JUnit files of the first
+    for folder in (rig.work / "logs", rig.work / "logs" / "macos-profile"):
+        assert (folder / "ctest.xml").is_file()
+
+
+def test_each_failing_preset_has_its_own_failure_text(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
+    assert rig.run() == alltests.EXIT_RED
+    body = rig.store()["alltests-Core-Sorts"]["body"]
+    assert body.count("(rerun)") == 2 and "`macos-debug-all`:" in body and "`macos-profile-all`:" in body
+    assert "It does not fail with" not in body
+
+
+def test_a_test_that_is_flaky_in_one_preset_and_fails_in_the_other_is_failed(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FLAKY", "Core.Sorts@macos-debug-all")
+    monkeypatch.setenv("FAKE_FAILING", "Core.Sorts@macos-profile-all")
+    assert rig.run() == alltests.EXIT_RED
+    result = rig.results()["results"][rig.first]
+    assert (result["failed"], result["flaky"]) == (["Core.Sorts"], [])
+
+
+def test_a_broken_profile_build_keeps_the_earlier_failing_tests_and_files_one_build_entry(rig, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILING", "Core.Adds")
+    rig.run()
+    second = commit(rig.repo, "second")
+    monkeypatch.delenv("FAKE_FAILING")
+    monkeypatch.setenv("FAKE_FAIL_STEP", "build@macos-profile")
+    assert rig.run() == alltests.EXIT_RED
+    data = rig.results()
+    assert sorted(data["failing"]) == ["<build>", "Core.Adds"]
+    assert data["results"][second]["failedIn"] == {"<build>": ["macos-profile-all"]}
+    assert sorted(rig.store()) == ["alltests-Core-Adds", "alltests-build"]
+    entry = rig.store()["alltests-build"]
+    assert entry["title"] == "alltests: the build of macos-profile fails"
+    assert "`cmake --preset macos-profile && cmake --build --preset macos-profile`" in entry["body"]
+    assert "cmake --preset macos-debug" not in entry["body"]
+
+
+@pytest.mark.parametrize("presets", [None, {"testPresets": [{"name": "macos-profile-all", "hidden": True}]}])
+def test_the_commit_says_whether_the_full_run_has_a_profile_preset(rig, presets):
+    file = rig.repo / alltests.PRESETS_FILE
+    if presets is None:
+        file.unlink()
+    else:
+        file.write_text(json.dumps(presets), encoding="utf-8")
+    git(rig.repo, "commit", "-q", "-a", "-m", "no profile")
+    tip = git(rig.repo, "rev-parse", "HEAD")
+    assert rig.run() == alltests.EXIT_GREEN
+    assert rig.results()["results"][tip]["presets"] == ["macos-debug-all"]
+    # The commit that is tested counts, not the checkout
+    assert rig.run("--commit", rig.first) == alltests.EXIT_GREEN
+    assert rig.results()["results"][rig.first]["presets"] == BOTH
 
 
 def test_the_run_leaves_the_background_band_before_its_first_build_step(rig, monkeypatch):
@@ -132,7 +205,7 @@ def test_the_mac_is_kept_awake_from_before_the_lock_until_after_it(rig, monkeypa
     monkeypatch.setattr(alltests.host, "keep_awake", awake)
     monkeypatch.setattr(alltests, "build_and_test", build_and_test)
     assert rig.run() == code
-    assert events == [("awake", False), ("build", True), ("released", False)]
+    assert events == [("awake", False), ("build", True), ("build", True), ("released", False)]
 
 
 def test_the_worktree_is_detached_so_the_base_branch_stays_free_and_follows_the_local_tip(rig):
@@ -207,7 +280,7 @@ def test_a_skipped_test_is_counted_and_named_and_leaves_the_run_green(rig, monke
     monkeypatch.setenv("FAKE_SKIPPED", "Core.Sorts")
     assert rig.run() == alltests.EXIT_GREEN
     assert rig.results()["results"][rig.first]["skipped"] == ["Core.Sorts"]
-    assert "4 tests, 1 skipped: Core.Sorts" in capsys.readouterr().out
+    assert "8 tests, 1 skipped: Core.Sorts" in capsys.readouterr().out
 
 
 def test_a_skipped_smoke_test_makes_the_run_red_and_files_it_with_the_reason(rig, monkeypatch, capsys):
@@ -328,7 +401,8 @@ def test_show_output_prints_every_step_beside_its_log_file(rig, monkeypatch, cap
     monkeypatch.setattr(alltests, "run_logged", lambda command, cwd, log, show=False: shown.append((log.stem, show)) or real(command, cwd, log, show))
     monkeypatch.setenv("FAKE_FAILING", "Core.Sorts")
     assert rig.run("--show-output") == alltests.EXIT_RED
-    assert shown == [("configure", True), ("build", True), ("ctest", True), ("rerun", True)]
+    assert shown == [("configure", True), ("build", True), ("ctest", True), ("rerun", True),
+                     ("configure", True), ("build", True), ("ctest", True), ("rerun", True)]
 
     command = [sys.executable, "-c", "import sys; print('[1/2] one'); sys.stdout.flush(); print('two', file=sys.stderr); sys.exit(3)"]
     for show in (False, True):
@@ -380,7 +454,7 @@ def test_the_lock_names_the_commit_while_the_run_holds_it(rig, monkeypatch):
     original = alltests.build_and_test
     monkeypatch.setattr(alltests, "build_and_test", lambda *a: (seen.append(alltests.running_commit(rig.work)), original(*a))[1])
     assert rig.run() == alltests.EXIT_GREEN
-    assert seen == [rig.first] and alltests.running_commit(rig.work) is None
+    assert seen == [rig.first] * 2 and alltests.running_commit(rig.work) is None
 
 
 @pytest.mark.parametrize("test, expected", [
@@ -452,6 +526,7 @@ def test_a_suite_runs_its_test_preset_and_is_recorded_apart_from_the_full_run(ri
     assert data["results"] == {} and data["failing"] == {}
     record = data["suites"]["apk"]["results"][rig.first]
     assert (record["status"], record["suite"], record["preset"]) == ("green", "apk", "macos-debug-apk")
+    assert "presets" not in record
     assert "preset macos-debug-apk, work folder" in capsys.readouterr().out
     gate = functools.partial(alltests_results.check, rig.repo, rig.work / alltests_results.RESULTS_FILE_NAME, changes=lambda *_: [])
     assert gate(suite="apk").green and not gate().green
@@ -463,7 +538,7 @@ def test_a_full_run_writes_the_results_file_and_the_lock_without_a_word_of_suite
     lock = rig.work / alltests.LOCK_FILE
     monkeypatch.setattr(alltests, "build_and_test", lambda *a: (seen.append(lock.read_text(encoding="utf-8")), original(*a))[1])
     assert rig.run() == alltests.EXIT_GREEN
-    assert seen == [f"{os.getpid()}\n{rig.first}\n"]
+    assert seen == [f"{os.getpid()}\n{rig.first}\n"] * 2
     data = rig.results()
     assert "suites" not in data and "suite" not in data["results"][rig.first]
 
@@ -547,7 +622,7 @@ def test_a_suite_run_with_wait_does_not_take_a_red_full_record_but_takes_its_own
 def test_a_full_run_with_wait_ignores_the_record_of_a_suite(rig):
     rig.run("--suite", "apk")
     assert rig.run("--wait") == alltests.EXIT_GREEN
-    assert rig.calls("ctest")[-1][1:3] == ["--preset", "macos-debug-all"]
+    assert [call[2] for call in rig.calls("ctest")][-2:] == BOTH
     assert rig.first in rig.results()["results"]
 
 
