@@ -63,6 +63,11 @@ float2 HalfCentre(float2 uv) {
     return floor(uv / frame.halfTexel.xy) + 0.5;
 }
 
+// How much a half texel of the circle of confusion `coc` belongs to the surface of `own`: the fill and the composite take no other colour
+float Agreement(float coc, float own) {
+    return saturate(1.0 - abs(coc - own) / max(1.0, 0.5 * abs(own)));
+}
+
 #if defined(DOF_PREFILTER)
 
 BAGI_TEXTURE(0) Sampler2D source;
@@ -193,7 +198,6 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float2 centre = HalfCentre(input.uv);
     const float4 own = gathered.SampleLevel(centre * frame.halfTexel.xy, 0.0);
     const float ownCoc = DecodeCoc(prefiltered.SampleLevel(centre * frame.halfTexel.xy, 0.0).a);
-    const float ownFar = max(ownCoc, 0.0);
     // The taps of the gather lie further apart the larger the radius: the tent steps with it
     const float ownRadius = max(abs(ownCoc), own.a > 1.0 ? frame.lens.z : 0.0) * 0.5;
     const float spread = max(1.0, floor(ownRadius * 0.12 + 0.5));
@@ -209,9 +213,9 @@ float4 fsMain(VertexOutput input) : SV_Target {
             const float tent = float((2 - abs(x)) * (2 - abs(y))) / 16.0;
             const float covered = texel.a - 1.0;
             coverage += covered * tent;
-            // A texel's colour counts by how much of a pixel it will take, and only from the same side of a silhouette behind the focus
+            // A texel's colour counts by how much of a pixel it will take, and only from its own side of a silhouette
             const float share = covered + BlurShare(coc) * (1.0 - covered);
-            const float agrees = saturate(1.0 - abs(max(coc, 0.0) - ownFar) / max(1.0, 0.5 * ownFar));
+            const float agrees = Agreement(coc, ownCoc);
             sum += texel.rgb * (tent * share * agrees);
             total += tent * share * agrees;
         }
@@ -234,7 +238,6 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float2 texel = frame.camera.texel.xy;
     const float2 pixel = floor(input.uv / texel) + 0.5;
     const float coc = StoredCircleOfConfusion(StoredDepth(sceneDepth, pixel * texel), frame.camera, frame.lens.xyz);
-    const float ownFar = max(coc, 0.0);
     // Half texel i covers the full pixels 2i and 2i + 1
     const float2 position = pixel * 0.5 - 0.5;
     const float2 base = floor(position);
@@ -256,9 +259,10 @@ float4 fsMain(VertexOutput input) : SV_Target {
         coverage += bilinear * covered;
         nearSum += blurred.rgb * (bilinear * covered);
         nearTotal += bilinear * covered;
-        // Plain bilinear would bleed a sharp object into the blur beside it by a pixel or two
+        // Plain bilinear would bleed a sharp object into the blur beside it by a pixel or two. A texel before the focus holds what shows
+        // through its edge mixed in already, which a sharp pixel would get twice: it takes the texels beside it, which hold the blur alone
         const float share = covered + BlurShare(halfCoc) * (1.0 - covered);
-        const float agrees = saturate(1.0 - abs(max(halfCoc, 0.0) - ownFar) / max(1.0, 0.5 * ownFar));
+        const float agrees = Agreement(halfCoc, coc);
         sum += blurred.rgb * (bilinear * share * agrees);
         total += bilinear * share * agrees;
     }
