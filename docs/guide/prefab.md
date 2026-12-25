@@ -190,7 +190,7 @@ cp -r docs/guide/examples/prefab/config $HOME/bagi-prefab/
 build/macos-debug/bin/BagiDemo --catalog --editor --content-overlay=$HOME/bagi-prefab
 ```
 
-Open `Root` in the hierarchy of the Scene Editor tab and select `BadgeThree`. The inspector stands beside the hierarchy; widen the panel if you do not see it. Above the cards of the components is a section, `Prefab overrides`. It names the node file and has a row for everything this badge says differently:
+Press the **Scene** tab at the left edge to open the Scene Editor, open `Root` in its hierarchy and select `BadgeThree`. The inspector stands beside the hierarchy; widen the panel if you do not see it. Above the cards of the components is a section, `Prefab overrides`. It names the node file and has a row for everything this badge says differently:
 
 <!-- illustration: the lines of the section for `BadgeThree` of the example, each row after its revert button -->
 ```text

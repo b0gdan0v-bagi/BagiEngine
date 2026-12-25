@@ -67,7 +67,7 @@ Open the editor on the scene and find the node:
 build/macos-debug/bin/BagiDemo --editor --physics3d
 ```
 
-Select `Environment` in the hierarchy. Turn `yawDegrees` to 90 and the colours the objects take from the sky move round them, but the shadow does not: the shadow belongs to the sun node's light, and the sky only turns the picture. Turn the editor's camera up toward the horizon and you see the sun of the picture move round the sky. Raise `fogDensity` to 0.1 and the field disappears into the fog. Set `skyIntensity` to 0.3 and the backdrop dims while the objects keep their light. Each field has a help text in the inspector that says its unit and range. Nothing is saved until you save.
+Press the **Scene** tab at the left edge and select `Environment` in the hierarchy. Turn `yawDegrees` to 90 and the colours the objects take from the sky move round them, but the shadow does not: the shadow belongs to the sun node's light, and the sky only turns the picture. Turn the editor's camera up toward the horizon and you see the sun of the picture move round the sky. Raise `fogDensity` to 0.1 and the field disappears into the fog. Set `skyIntensity` to 0.3 and the backdrop dims while the objects keep their light. Each field has a help text in the inspector that says its unit and range. Nothing is saved until you save.
 
 Keep the sky's sun and the sun's light together if you want the picture to be believable. The demo does it by writing its sky with the sun opposite to the light's direction (below), and a test fails if they drift apart.
 

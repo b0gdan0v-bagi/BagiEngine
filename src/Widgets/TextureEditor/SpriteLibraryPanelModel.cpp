@@ -126,7 +126,7 @@ namespace BECore {
     }
 
     void SpriteLibraryPanelModel::OnFocusGained() {
-        // The editor's start leaves the focus on the last window that appeared, this one: nobody asked for it, so the scene keeps the undo target
+        // A start leaves the focus on the last window that appeared, which can be this one: nobody asked for it, so the scene keeps the undo target
         if (_wasDrawn) {
             EditorUndoRegistry::GetInstance().Focus(*this);
         }

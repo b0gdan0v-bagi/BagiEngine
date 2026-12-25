@@ -63,7 +63,7 @@ Take `offsetX` of the slider. In the **file** it is an attribute of the componen
 </node>
 ```
 
-In the **editor** it is a row. Start the demo with the example and `--editor`, select the node `Slider` in the hierarchy and open its `DemoTweenComponent`:
+In the **editor** it is a row. Start the demo with the example and `--editor`, press the **Scene** tab at the left edge, select the node `Slider` in the hierarchy and open its `DemoTweenComponent`:
 
 <!-- command -->
 ```bash
