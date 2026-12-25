@@ -182,7 +182,7 @@ def build_signed_apk(root: Path, target: str, secrets: Secrets, *, package: str 
     signing = android_apk.Signing(secrets.keystore, secrets.alias, secrets.store_password, secrets.key_password)
     android_apk.build_apk(app, options, tools, signing)
     if out.stat().st_size > android_apk.MAX_APK_BYTES:
-        raise TargetError(f"{out} is {out.stat().st_size} bytes, more than the {android_apk.MAX_APK_BYTES} the todo store takes")
+        raise TargetError(f"{out} is {out.stat().st_size} bytes, more than the {android_apk.MAX_APK_BYTES} the site takes")
     check_notices(out, preset)
     return out
 

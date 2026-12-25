@@ -70,7 +70,7 @@ namespace BECore::Stress {
         uint32_t _places = 1;  // along one side of a layer
     };
 
-    /// The shape of object @p index: @p shape itself, and for `Mixed` a repeating table of every kind but `Mixed` (a hull, a capsule, a box and a sphere in turn)
+    /// The shape of object @p index: @p shape itself, and for `Mixed` a repeating table of every kind but `Mixed` (a sphere, a box, a capsule and a hull in turn)
     StressPhysicsShape ShapeOf(uint32_t index, StressPhysicsShape shape);
 
     /// Where the shaken box is after @p step fixed steps, from where it stands: a closed path of kShakePeriodSteps3D steps
