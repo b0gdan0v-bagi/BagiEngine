@@ -21,6 +21,8 @@ from package_desktop import PackageError, Runner
 
 # The program an app is made of (tools/player/CMakeLists.txt)
 PLAYER_TARGET = "BagiPlayer"
+# Its content root below the engine
+PLAYER_ROOT = Path("tools") / "player"
 MANIFEST_ELEMENT = "project"
 SCENE_CONFIG = Path("config") / scenes.XML_NAME
 # The program name is the file name of the bundle, the executable, the zip and the per-user folder
@@ -99,7 +101,7 @@ def read_project(folder: Path) -> Project:
 
 def check_output(project: Project, out: Path, engine_dir: Path, build_dir: Path) -> None:
     """Refuses an output folder before anything is built; `out` is resolved."""
-    package_desktop.check_output(out, (engine_dir, project.folder), project.folder, build_dir)
+    package_desktop.check_output(out, (engine_dir, engine_dir / PLAYER_ROOT, project.folder), project.folder, build_dir)
 
 
 def stage(project: Project, staged: Path, checkpoint: Callable[[], None]) -> None:
@@ -114,7 +116,8 @@ def stage(project: Project, staged: Path, checkpoint: Callable[[], None]) -> Non
 
 def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bool, runner: Runner,
             otool: package_app.Otool = package_app.otool_output, checkpoint: Callable[[], None] = lambda: None,
-            identity: str | None = None, build_number: Callable[[Path], int] = package_app.commit_count) -> Path:
+            identity: str | None = None, archive_name: str | None = None,
+            build_number: Callable[[Path], int] = package_app.commit_count) -> Path:
     """Makes the macOS app of `project` out of the built player whose manifest is `manifest_file`, and returns `out_dir`, resolved.
     The other arguments are package_app.package's."""
     built = package_desktop.read_manifest(manifest_file)
@@ -132,7 +135,7 @@ def package(project: Project, manifest_file: Path, out_dir: Path, *, release: bo
             executable.parent.mkdir()
             shutil.copy2(built.executable, executable)
             return package_app.package(manifest_file, out_dir, project_dir=project.folder, runner=runner, otool=otool, play=True,
-                                       release=release, checkpoint=checkpoint, identity=identity,
+                                       release=release, checkpoint=checkpoint, identity=identity, archive_name=archive_name,
                                        build_number=lambda _root: build_number(project.folder),
                                        manifest=dataclasses.replace(built, executable=executable, app_root=staged),
                                        bundle_id=bundle_id(project.name), sources=(project.folder, built.app_root))

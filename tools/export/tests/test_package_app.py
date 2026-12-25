@@ -25,8 +25,8 @@ CHECKOUT_RPATH = "/Users/builder/checkout/build/lib"
 class MacGame(FakeGame):
     """A FakeGame with the engine's version header and the game's templates."""
 
-    def __init__(self, root: Path, preset: str = "preset", version: str | None = None):
-        super().__init__(root, preset, version)
+    def __init__(self, root: Path, preset: str = "preset", version: str | None = None, target: str = TARGET):
+        super().__init__(root, preset, version, target)
         header = "".join(f"#define BE_ENGINE_VERSION_{name} {number}\n" for name, number in zip(("MAJOR", "MINOR", "PATCH"), (1, 2, 3)))
         write(self.engine_root / "src/Modules/BECore/Utils/EngineVersion.h", header)
         write(self.app_root / "templates" / "empty" / "project.xml")

@@ -63,6 +63,10 @@ A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/
 
 `--cook=DIR` with `--project` writes the project's configs as the last `layer<k>` of `DIR`. Bindings documents stay XML: the program cannot know their names in advance. Scripts are assets, which are not cooked.
 
+## An app from a project
+
+On macOS `python3 tools/export/export.py build --project <folder> --config release --app --play` builds this program and makes `<folder>/dist/<Name>-app/<Name>.app` and its zip: `BagiPlayer` renamed after the project, in Play mode, over a copy of the folder's content (`tools/export/CLAUDE.md`, "A project's app").
+
 ## Web page
 
 ```bash
