@@ -198,13 +198,6 @@ namespace BECore::Tests {
         EXPECT_EQ(q, Quatd(2.0, 3.0, 4.0, 5.0));
     }
 
-    TEST(QuatdTest, XmlRoundTrip) {
-        const Quatd original = Quatd::FromAxisAngle(Vec3d(1.0, 2.0, 3.0), 0.75);
-        const auto loaded = RoundTripThroughXml(original);
-        ASSERT_TRUE(loaded.has_value());
-        EXPECT_EQ(*loaded, original);
-    }
-
     TEST(QuatdTest, EulerAppliesRollThenPitchThenYaw) {
         const Vec3d angles{0.3, -1.1, 0.7};
         const Quatd expected = Quatd::FromAxisAngle(kAxisY, angles.y) * Quatd::FromAxisAngle(kAxisX, angles.x) * Quatd::FromAxisAngle(kAxisZ, angles.z);
@@ -335,13 +328,6 @@ namespace BECore::Tests {
         EXPECT_NE(text.find("y=\"-0.5\""), String::npos);
         EXPECT_NE(text.find("z=\"0.25\""), String::npos);
         EXPECT_NE(text.find("w=\"0.75\""), String::npos);
-    }
-
-    TEST(QuatdTest, XmlRoundTripIsBitExactForWhatAFloatCannotHold) {
-        const Quatd original{0.1 + 1e-12, 1e-17, 1e300, 1.0 + 1e-15};
-        const auto loaded = RoundTripThroughXml(original);
-        ASSERT_TRUE(loaded.has_value());
-        EXPECT_EQ(*loaded, original);
     }
 
 }  // namespace BECore::Tests

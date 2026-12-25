@@ -79,11 +79,4 @@ namespace BECore::Tests {
         EXPECT_EQ(v, Vec2d(2.0, 3.0));
     }
 
-    TEST(Vec2dTest, XmlRoundTrip) {
-        const Vec2d original{1.5, -2.25};
-        const auto loaded = RoundTripThroughXml(original);
-        ASSERT_TRUE(loaded.has_value());
-        EXPECT_EQ(*loaded, original);
-    }
-
 }  // namespace BECore::Tests

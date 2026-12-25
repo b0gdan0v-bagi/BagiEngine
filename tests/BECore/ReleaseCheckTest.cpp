@@ -210,12 +210,14 @@ namespace BECore::Tests {
         EXPECT_EQ(_services->opened.size(), 1u);
     }
 
-    TEST_F(ReleaseCheckTest, TheMenuModelAsksTheAddressOfReleaseConfigAndNothingWithoutTheFile) {
+    TEST_F(ReleaseCheckTest, TheMenuModelAsksNothingWithoutReleaseConfig) {
         const IntrusivePtr<MainMenuModel> model = New<MainMenuModel>();
         model->Update();
         EXPECT_TRUE(Check().IsStarted());
         EXPECT_TRUE(_services->asked.empty()) << "the engine ships no ReleaseConfig.xml";
+    }
 
+    TEST_F(ReleaseCheckTest, ReadReleaseSettingsReadsTheUrlOfReleaseConfig) {
         const auto read = [](const char* folderName, StringView rootAttributes) {
             const TestTempFolder folder(folderName);
             WriteFile(folder.PathOf("ReleaseConfig.xml"), Format(R"(<?xml version="1.0"?><root {}/>)", rootAttributes));

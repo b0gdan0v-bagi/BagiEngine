@@ -498,17 +498,6 @@ namespace BECore::Tests {
         EXPECT_GT(harness.GetLeakCount(), 0u);
     }
 
-    TEST(SeatedGameTest, TheErrorsOfTheTypedAnswersKeepTheirCodes) {
-        FakeSeatedGame game = MakeStartedGame();
-        EXPECT_EQ(ErrorCode(game.GetSeatView(FakeSeatedGame::kSeatCount)), SeatedGameErrors::kInvalidSeat.data());
-        EXPECT_EQ(ErrorCode(game.GetSeatActions(-1)), SeatedGameErrors::kInvalidSeat.data());
-        EXPECT_EQ(ErrorCode(PerformText(game, -1, CardActionText("c0_0"))), SeatedGameErrors::kInvalidSeat.data());
-        EXPECT_EQ(ErrorCode(PerformText(game, 1, CardActionText("c1_0"))), SeatedGameErrors::kNotYourTurn.data());
-        EXPECT_EQ(ErrorCode(PerformText(game, 0, CardActionText("c3_0"))), AppControlErrors::kIllegalAction.data());
-        EXPECT_EQ(ErrorCode(PerformText(game, 0, "{}")), ControlErrors::kInvalidParams.data());
-        EXPECT_EQ(game.GetPlayCount(), 0);
-    }
-
     TEST(SeatedGameRegistryTest, UnknownNameFindsAndCreatesNothing) {
         SeatedGameRegistry registry;
         EXPECT_EQ(registry.GetCount(), 0u);

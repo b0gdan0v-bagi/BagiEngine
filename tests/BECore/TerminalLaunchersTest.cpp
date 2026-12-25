@@ -113,7 +113,7 @@ namespace BECore::Tests {
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash", TerminalAgentHint::Content).size(), 5u) << "still one fixed argument after -c";
     }
 
-    TEST(TerminalLaunchersTest, BothHintsArePlainAsciiWithoutASingleQuote) {
+    TEST(TerminalLaunchersTest, EveryHintIsPlainAsciiWithoutASingleQuote) {
         for (const TerminalAgentHint hint : kHints) {
             const StringView text = GetTerminalAgentHint(hint);
             EXPECT_FALSE(text.empty());
