@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
+#include <BECore/Renderer/Render3D/AmbientOcclusionPass.h>
 #include <BECore/Renderer/Render3D/BloomChain.h>
 #include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
@@ -29,6 +30,12 @@ namespace BECore {
             }
             if (id == PoolString(ShaderIds::sceneDepthView) || id == PoolString(ShaderIds::sceneNormalView)) {
                 return PostChain::MakeViewPipelineDesc(id == PoolString(ShaderIds::sceneNormalView) ? PostView::Normals : PostView::Depth);
+            }
+            if (id == PoolString(ShaderIds::ambientOcclusion)) {
+                return AmbientOcclusionPass::MakeOcclusionPipelineDesc();
+            }
+            if (id == PoolString(ShaderIds::ambientOcclusionBlur)) {
+                return AmbientOcclusionPass::MakeBlurPipelineDesc();
             }
             if (id == PoolString(ShaderIds::upscale)) {
                 return UpscalePass::MakePipelineDesc();

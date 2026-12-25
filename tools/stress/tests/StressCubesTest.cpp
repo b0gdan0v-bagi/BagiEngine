@@ -347,6 +347,34 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(shaders.back(), ShaderIds::sceneDepthView);
     }
 
+    TEST_F(StressCubesTest, TheOcclusionFlagPutsItsPassesBeforeTheLitDrawsWithNoTonemap) {
+        StartCubes({"--stress-ao=medium"});
+        const auto device = GiveADevice();
+
+        const Vector<PoolString> shaders = ShadersOfAFrame(*device);
+
+        EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        // The first run of the shadow shader is the shadow map and the depth pass from the camera in one
+        const Vector<PoolString> expected{ShaderIds::shadowDepth3DInstanced, ShaderIds::ambientOcclusion, ShaderIds::ambientOcclusionBlur, ShaderIds::lit3DShadowedInstanced};
+        EXPECT_EQ(shaders, expected);
+        EXPECT_EQ(device->CommandsOf(GpuCommandKind::BeginPass).size(), 5u) << "shadow, depth, occlusion, blur, lit";
+    }
+
+    TEST_F(StressCubesTest, TheOcclusionIsOfTheQualityAskedForOverANewCount) {
+        StartCubes({"--stress-ao=high"});
+        const auto device = GiveADevice();
+        ShadersOfAFrame(*device);
+        SetCount(9);
+        const size_t before = device->draws.size();
+
+        ShadersOfAFrame(*device);
+
+        const auto occlusion = std::find_if(device->draws.begin() + static_cast<std::ptrdiff_t>(before), device->draws.end(),
+                                            [](const auto& draw) { return draw.pipeline->GetDesc().shader == PoolString(ShaderIds::ambientOcclusion); });
+        ASSERT_NE(occlusion, device->draws.end());
+        EXPECT_EQ(occlusion->template ConstantsAs<AmbientOcclusionConstants>(ConstantsSlot::Frame).depthStep, 1.0f) << "High works at the picture's size";
+    }
+
     TEST_F(StressCubesTest, TheColourTableIsMadeOnceNotPerFrame) {
         StartCubes({"--stress-post=lut"});
         const auto device = GiveADevice();

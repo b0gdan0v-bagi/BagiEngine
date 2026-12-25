@@ -64,6 +64,7 @@ namespace BECore::Tests::GpuPass {
                 device->SetTexture(slot, *white);  // the metallic-roughness, occlusion and emissive maps: the factors alone
             }
             device->SetTexture(5, *white);  // the environment's slot: the shader declares it, so a draw that leaves it unbound is dropped
+            device->SetTexture(6, *white);  // the ambient occlusion's, the same
         }
 
         static FrameConstants LightFacing(const Vec3& toLight) {

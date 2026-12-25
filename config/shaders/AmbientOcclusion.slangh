@@ -1,0 +1,37 @@
+// What the two passes of the ambient occlusion share (AmbientOcclusionPass): their Frame block, how a texel of the occlusion target maps onto
+// the depth of the pre-pass, and the full-screen triangle they are drawn with. Include after ShaderBindings.slangh and SceneDepth.slangh.
+
+// AmbientOcclusionConstants of Renderer3DConstants.h: the bytes arrive as they are
+struct FrameConstants {
+    SceneDepthConstants camera;
+    float4 params;  // x: the radius in world units, y: the strength, z: the taps, w: depth texels per texel of the occlusion target along an axis
+    float4 target;  // xy: the size of the occlusion target in texels
+};
+
+BAGI_FRAME_BLOCK ConstantBuffer<FrameConstants> frame;
+// Slot 0 of both passes
+BAGI_TEXTURE(0) Sampler2D sceneDepth;
+
+// The UV of the depth texel that the texel `at` of the occlusion target is worked out from: its centre, where the depth read and the place
+// reconstructed from it are of one point
+float2 DepthUv(float2 at) {
+    return (at * frame.params.w + 0.5) * frame.camera.texel.xy;
+}
+
+struct VertexInput {
+    [[vk::location(0)]] float2 position : POSITION;  // clip space
+};
+
+struct VertexOutput {
+    float4 position : SV_Position;
+    [[vk::location(0)]] float2 uv : TEXCOORD0;
+};
+
+[shader("vertex")]
+VertexOutput vsMain(VertexInput input) {
+    VertexOutput output;
+    output.position = float4(input.position, 0.0, 1.0);
+    // Row 0 of a target is the top of the picture, where clip y is +1, on every backend
+    output.uv = float2(input.position.x, -input.position.y) * 0.5 + 0.5;
+    return output;
+}

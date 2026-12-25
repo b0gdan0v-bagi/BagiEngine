@@ -87,6 +87,7 @@ namespace BECore::Tests::GpuPass {
                 device->SetTexture(slot, *white);  // the metallic-roughness, occlusion and emissive maps: the factors alone
             }
             device->SetTexture(normalSlot + 4, *white);  // the environment's slot: the shader declares it, so a draw that leaves it unbound is dropped
+            device->SetTexture(normalSlot + 5, *white);  // the ambient occlusion's, the same
             device->SetVertexBuffer(mesh.GetVertexBuffer());
             device->SetIndexBuffer(mesh.GetIndexBuffer(), Mesh::GetIndexType());
             device->SetFrameInstances(block, 0);

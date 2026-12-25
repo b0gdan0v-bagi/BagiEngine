@@ -8,6 +8,10 @@
 //
 // A shader declares its Frame block before its Draw block, its storage buffer (read by the vertex stage alone) after both, and its textures
 // in slot order without a gap: that is what numbers them in Metal source.
+//
+// BAGI_SCREEN_TEXTURE(slot) declares one screen texture, as the last texture slot. The engine's Vulkan layout puts it in set 0 (binding 2),
+// which costs no bound set; every other layout numbers it as BAGI_TEXTURE(slot) does. Only the Vulkan layout is reflected, and it drops the
+// slot: the number has to be the one after the last BAGI_TEXTURE, or the forms disagree.
 
 #if defined(BAGI_SDL_VERTEX)
 #define BAGI_FRAME_BLOCK [[vk::binding(0, 1)]]
@@ -35,4 +39,11 @@
 #endif
 #define BAGI_TEXTURE(slot) [[vk::binding(0, 1 + slot)]]
 #define BAGI_STORAGE_BUFFER [[vk::binding(1, 0)]]
+#endif
+
+// With BAGI_UNIFORM_DRAW the Draw block has binding 2 of set 0, and GLSL ES finds a texture by its name
+#if defined(BAGI_SDL_VERTEX) || defined(BAGI_SDL_FRAGMENT) || defined(BAGI_WGSL) || defined(BAGI_UNIFORM_DRAW)
+#define BAGI_SCREEN_TEXTURE(slot) BAGI_TEXTURE(slot)
+#else
+#define BAGI_SCREEN_TEXTURE(slot) [[vk::binding(2, 0)]]
 #endif

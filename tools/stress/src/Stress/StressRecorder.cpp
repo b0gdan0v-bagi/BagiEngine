@@ -299,6 +299,7 @@ namespace BECore::Stress {
         line.AddNumber("allocBytesPerFrame", summary.allocBytesPerFrame);
         line.AddBool("allocTracking", context.allocTracking);
         line.AddNumber("allocsPerFrame", summary.allocsPerFrame);
+        line.AddText("ao", context.target.ambientOcclusion);
         line.AddInteger("atlases", context.atlases);
         line.AddNumber("awakeBodies", summary.physics.awakeBodies);
         line.AddText("backend", context.target.backend);

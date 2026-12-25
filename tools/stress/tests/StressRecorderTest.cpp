@@ -25,6 +25,7 @@ namespace BECore::Stress::Tests {
         constexpr const char* kKeys[] = {"allocBytesPerFrame",
                                          "allocTracking",
                                          "allocsPerFrame",
+                                         "ao",
                                          "atlases",
                                          "awakeBodies",
                                          "backend",
@@ -110,7 +111,15 @@ namespace BECore::Stress::Tests {
             context.load.physicsMode = StressPhysicsMode::Settled;
             context.load.physicsThreads = 8;
             context.physicsThreads = 3;
-            context.target = {.backend = "sdl-gpu-api", .platform = "macOS", .shadow = true, .culling = true, .lod = true, .post = "tonemap,bloom", .outputWidth = 1920, .outputHeight = 1080};
+            context.target = {.backend = "sdl-gpu-api",
+                              .platform = "macOS",
+                              .shadow = true,
+                              .culling = true,
+                              .lod = true,
+                              .post = "tonemap,bloom",
+                              .ambientOcclusion = "medium",
+                              .outputWidth = 1920,
+                              .outputHeight = 1080};
             return context;
         }
 
@@ -510,6 +519,7 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(GetParamBool(parsed.Root(), "culling"), Optional(true));
         EXPECT_EQ(GetParamBool(parsed.Root(), "lod"), Optional(true));
         EXPECT_EQ(GetParamString(parsed.Root(), "post").value_or(""), "tonemap,bloom");
+        EXPECT_EQ(GetParamString(parsed.Root(), "ao").value_or(""), "medium");
         EXPECT_EQ(GetParamInt(parsed.Root(), "outputWidth").value_or(0), 1920);
         EXPECT_EQ(GetParamInt(parsed.Root(), "outputHeight").value_or(0), 1080);
         EXPECT_EQ(GetParamInt(parsed.Root(), "count").value_or(0), 300);
