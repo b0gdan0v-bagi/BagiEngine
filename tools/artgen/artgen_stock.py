@@ -4,7 +4,6 @@ that says who made it and on what terms, and goes into the app through the edito
 library only.
 """
 
-import hashlib
 import json
 import re
 import shutil
@@ -66,9 +65,7 @@ def clean(path, folder, blender, triangles=None, collision_parts=None):
     answer = artgen_blender.clean_model(blender, path, target, triangles=triangles, collision_parts=collision_parts)
     if not answer["ok"]:
         raise PicksError(f"the cleanup of {path.name} failed: {answer['error']}")
-    data = path.read_bytes()
-    raw = {"file": path.name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-    return target, {**answer["report"], "raw": raw}
+    return target, {**answer["report"], "raw": artgen_blender.raw_record(path.name, path.read_bytes())}
 
 
 def pick_of(path, attribution, verdict=None, now=None, cleanup=None):

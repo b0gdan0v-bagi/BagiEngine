@@ -105,7 +105,7 @@ import artgen_model  # noqa: E402
 import artgen_picks  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
-import artgen_service
+import artgen_service  # noqa: E402
 import artgen_spend  # noqa: E402
 import artgen_stock  # noqa: E402
 import blend_source  # noqa: E402

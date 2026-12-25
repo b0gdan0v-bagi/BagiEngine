@@ -10,7 +10,6 @@ file; the token, Google Drive and the sha256 check are the program's own, nothin
 that reaches the editor's Accept is checked here first, because the editor would replace a sprite of the same name without a word.
 """
 
-import hashlib
 import json
 import os
 import re
@@ -35,13 +34,12 @@ KIND_AUDIO = "audio"
 KIND_MODEL = "model"
 # The editor's own rule (ArtGenAccept.cpp IsValidSpriteName, kMaxSpriteNameLength): the name is also a file stem
 MAX_NAME_LENGTH = 64
-NAME_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
+NAME_PATTERN = re.compile(rf"[A-Za-z0-9_-]{{1,{MAX_NAME_LENGTH}}}")
 LIBRARY_FILE = Path("config") / "TextureLibrary.xml"
 ASSETS_FOLDER = Path("assets") / "artgen"
 ACCEPTED_SUFFIXES = (".png", ".wav", artgen_model.MODEL_SUFFIX)
 # The key of a sidecar that makes a picture stand for a model
 MODEL_FILE_KEY = "modelFile"
-HASH_BLOCK = 1 << 20
 
 
 class PicksError(Exception):
@@ -118,14 +116,6 @@ def _relative_parts(text):
     return None if any(part in ("", ".", "..") for part in parts) else parts
 
 
-def _sha256(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as file:
-        while block := file.read(HASH_BLOCK):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 class ModelSource:
     """Where the models of picked pictures are looked for: the store of this machine by the path a picture records, or, with
     `folder`, any file of the model's name at any depth under it."""
@@ -149,7 +139,7 @@ class ModelSource:
             raise ValueError(f"the model is not there: {looked}")
         try:
             for candidate in candidates:
-                if _sha256(candidate) == sha256:
+                if artgen_store.file_sha256(candidate) == sha256:
                     return candidate
         except OSError as error:
             raise ValueError(f"the model cannot be read: {error}") from error

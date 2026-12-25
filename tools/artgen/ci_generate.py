@@ -76,9 +76,9 @@ MAX_SUBJECT = 200
 # prompt holds little and the body of an entry is longer than a line
 MAX_FILE_BYTES = 64 * 1024
 MAX_FILE_SUBJECT = 500
-MIN_COUNT = 1
+MIN_COUNT = artgen_ci.MIN_COUNT
 # A run of the CI is picked from later, so it may hold more of one subject than a run of the editor: it is split into service runs
-MAX_CI_COUNT = int(artgen_ci.COUNT_OPTIONS[-1])
+MAX_CI_COUNT = artgen_ci.MAX_CI_COUNT
 MAX_PICTURES = artgen_ci.MAX_PICTURES
 # A picture that fails is made again, then left out: the CI hands on nothing of a failed step, so one picture must not cost the rest
 ATTEMPTS = 2
@@ -181,12 +181,10 @@ def subject_from_file(path):
 
 def count_of(text):
     """`--count` as the CI hands it over, plain text: an integer from MIN_COUNT to MAX_CI_COUNT."""
-    if not re.fullmatch(r"[0-9]{1,3}", text or ""):
-        raise Refusal(f"--count must be a whole number from {MIN_COUNT} to {MAX_CI_COUNT}, not {text!r}")
-    value = int(text)
-    if not MIN_COUNT <= value <= MAX_CI_COUNT:
-        raise Refusal(f"--count must be from {MIN_COUNT} to {MAX_CI_COUNT}, not {value}")
-    return value
+    try:
+        return artgen_ci.count_value(text)
+    except ValueError as error:
+        raise Refusal(f"--count {error}") from error
 
 
 def preset_of(app_root, name):
