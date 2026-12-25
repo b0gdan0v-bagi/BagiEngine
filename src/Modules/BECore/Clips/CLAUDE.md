@@ -49,7 +49,7 @@ A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem;
 - **Times are seconds from the start of the clip**, numbers are in the units of the field they write (a `Color` is 0..255 per channel). `repeat`, `yoyo` and `loop` are the timeline's (`Animation/CLAUDE.md`, rules 13, 16). `frameClass` unset: a `loop` is `DecorativeLoop`, any other clip `FiniteEffect`.
 - **A key reads only its track's value**: `value` for `Float` (and the x of `Vec2`), `valueY` for its y, `on` for `Bool`, the child `<color>` for `Color`; the rest is ignored.
 - **`ease` is the curve of the stretch that starts at that key** (`Linear` by default). Two keys at one time are a step: the later one wins from that time on.
-- **`events`** are named moments; **`subTracks`** play from a `start`: `Clip` (config name `clip` at `speed` 0.001 to 100; only this kind reads them), `Particle` (the emitter on node `target`, empty is the root, for `length` seconds) or `Sound` (the file `target` at `volume` 0..1). The array wrappers take children of any name.
+- **`events`** are named moments; **`subTracks`** play from a `start`: `Clip` (config name `clip` at `speed` above 0, bounded by `AnimationPlayerComponent::kMinSpeed` / `kMaxSpeed`; only this kind reads them), `Particle` (the emitter on node `target`, empty is the root, for `length` seconds) or `Sound` (the file `target` at `volume` 0..1). The array wrappers take children of any name.
 
 ## Loading
 
@@ -107,7 +107,7 @@ A `Sound` sub-track plays the file `target` on the `Sfx` bus from a callback at 
 
 ## The component
 
-`AnimationPlayerComponent` plays a clip on its own node and below: **either** a config named by `clipName` **or** the field `clip` written in the node file; the name wins when not empty. `playOnStart` (default true), `speed` (0.001 to 100). Its methods are in the header.
+`AnimationPlayerComponent` plays a clip on its own node and below: **either** a config named by `clipName` **or** the field `clip` written in the node file; the name wins when not empty. `playOnStart` (default true), `speed` (above 0, bounded by `kMinSpeed` / `kMaxSpeed`). Its methods are in the header.
 
 - Its own clip is the layer with the **empty name** of one `ClipMixer` it holds for its whole life; `Stop()` removes **every** layer. Layers are started by code, never authored in a node file.
 - **The cache:** the clip is read (an embedded one `Sanitized()`) at the first `Play` and kept until `clipName` or `clip` is written; a changed config file is not seen. A write of `speed` applies to the live handle.
