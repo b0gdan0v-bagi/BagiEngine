@@ -1,6 +1,7 @@
 // The way back of one ApplyToPrefab(): the node files to the history positions the apply started from, the instances it wrote from to their snapshots.
 
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditInternal.h>
 #include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/NodeFileSync.h>
@@ -17,7 +18,6 @@ namespace BECore {
     namespace {
 
         constexpr const char* kNothingToTakeBack = "there is nothing to take back";
-        constexpr const char* kNotWhilePlaying = "the app runs: a node file is changed while the scenes are edited";
         constexpr const char* kOtherScene = "the apply was made in another scene";
         constexpr const char* kFileMoved = "the node file changed since the apply";
 

@@ -2,6 +2,7 @@
 // into the form of a node.
 
 #include <BECore/Edit/DrawWriteLedger.h>
+#include <BECore/Edit/EditInternal.h>
 #include <BECore/Edit/EditJournal.h>
 #include <BECore/Edit/InstanceOverrides.h>
 #include <BECore/Edit/NodeFileSync.h>
@@ -25,11 +26,9 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kNameField = "name";
         constexpr StringView kElementsField = "elements";
         constexpr StringView kPartsField = "components";
 
-        constexpr const char* kNotWhilePlaying = "the app runs: a node file is changed while the scenes are edited";
         constexpr const char* kItemIsGone = "the node no longer differs from its node file there";
         constexpr const char* kNodeIsGone = "the node is no longer in the scene";
         constexpr const char* kNotInScene = "the thing is no longer in the scene";
@@ -50,15 +49,6 @@ namespace BECore {
         constexpr const char* kByCode = "written by code, not edited";
         constexpr const char* kNoNodeFile = "its node file cannot be read";
         constexpr const char* kNotInFile = "the node file has no such node";
-
-        IComponent* FindComponentOf(const SceneNode& node, StringView type, uint32_t ordinal) {
-            for (const IntrusivePtr<IComponent>& component : node.GetComponents()) {
-                if (component->GetTypeMeta().typeName == type && ordinal-- == 0) {
-                    return component.Get();
-                }
-            }
-            return nullptr;
-        }
 
         /// The component of @p node, a node of the node file, that stands where the file holds the one of a class that allows several; null when there is none
         IComponent* FindByIdentity(const SceneNode& node, StringView type, PoolString identity, uint32_t ordinal) {
@@ -95,20 +85,6 @@ namespace BECore {
                 path.resize(start);
             }
             return false;
-        }
-
-        /// The element at @p indices below `elements` of @p canvas; null for the canvas itself and where there is none
-        UIElement* FindAuthoredElement(UICanvasComponent& canvas, const UIElementPath& indices) {
-            const Vector<IntrusivePtr<UIElement>>* list = &canvas._elements;
-            UIElement* element = nullptr;
-            for (const uint32_t index : indices) {
-                if (index >= list->size() || !(*list)[index]) {
-                    return nullptr;
-                }
-                element = (*list)[index].Get();
-                list = &element->children;
-            }
-            return element;
         }
 
         /// The children of @p node that carry the name @p name in the node file
@@ -755,7 +731,7 @@ namespace BECore {
             const InstanceOverride& item = target.item;
             switch (item.kind) {
                 case InstanceOverrideKind::ComponentAdded: {
-                    IComponent* const live = FindComponentOf(node, item.componentType, item.componentOrdinal);
+                    IComponent* const live = FindComponentByOrdinal(node, item.componentType, item.componentOrdinal);
                     if (live == nullptr) {
                         return Refused(kNotInScene);
                     }
@@ -779,7 +755,7 @@ namespace BECore {
                     return held ? RemoveComponent(edit.node, item.componentType, *held) : Refused(kNotInFile);
                 }
                 case InstanceOverrideKind::WholeComponent: {
-                    IComponent* const live = FindComponentOf(node, item.componentType, item.componentOrdinal);
+                    IComponent* const live = FindComponentByOrdinal(node, item.componentType, item.componentOrdinal);
                     return live != nullptr ? ReplaceComponent(edit.node, *live, item.componentOrdinal) : Refused(kNotInScene);
                 }
                 case InstanceOverrideKind::ChildAdded: {
@@ -823,7 +799,7 @@ namespace BECore {
 
         /// The lists of a canvas: its elements and the UI components of an element
         static StructureEdit SpliceCanvas(const InstanceOverride& item, SceneNode& node, NodeFormEdit& edit) {
-            IComponent* const live = FindComponentOf(node, item.componentType, item.componentOrdinal);
+            IComponent* const live = FindComponentByOrdinal(node, item.componentType, item.componentOrdinal);
             UICanvasComponent* const canvas = live != nullptr ? live->Cast<UICanvasComponent>() : nullptr;
             const pugi::xml_node file = FindComponentElement(edit.node, item.componentType, item.componentOrdinal);
             if (canvas == nullptr || !file) {
@@ -896,11 +872,11 @@ namespace BECore {
             if (group.componentType.empty()) {
                 writes = NodeFileWrites::CollectNodeWrites(**fileNode, *liveNode);
             } else {
-                IComponent* const live = FindComponentOf(*liveNode, group.componentType, group.ordinal);
+                IComponent* const live = FindComponentByOrdinal(*liveNode, group.componentType, group.ordinal);
                 const Target& lead = _targets[group.targets.front()];
                 IComponent* file = nullptr;
                 if (!lead.item._identity) {
-                    file = FindComponentOf(**fileNode, group.componentType, group.ordinal);
+                    file = FindComponentByOrdinal(**fileNode, group.componentType, group.ordinal);
                 } else if (const Optional<uint32_t> nth = OrdinalAfterRemovals(lead)) {
                     file = FindByIdentity(**fileNode, group.componentType, *lead.item._identity, OrdinalAfterAdditions(lead, *nth));
                 } else {
