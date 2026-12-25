@@ -10,6 +10,12 @@ Large ground as height maps: `HeightField` (the samples and the queries), `Terra
 - **Loaded ahead:** `CollectAssets()` names the texture, the material file and a `.r16` height map, so a streamed piece reads them before it goes in and a web page downloads them. The attach takes the height map from the resource cache when it is there (`HeightMapResource`), else reads the file and stores nothing, so a tile outside streaming reads a rewritten file again. A height map under another name is only read at the attach.
 - **Generated ground:** `SetHeights()` takes metres instead of a file, not saved, over the same `size`.
 
+## Streamed tiles
+
+- **Only the file is read ahead.** The heights, the strips, the chunk meshes and the collider's shape are made on the main thread, in the frame the tile goes in or is first drawn.
+- **The cost grows with the square of the side** (the samples, not the metres), mostly meshes and shape. Keep a streamed tile at 257 samples a side or below and cut larger land into more tiles: from 513 one tile can take more than a frame at 60 fps on a desktop PC (the benchmark `terrain-tile`, `.claude/rules/perf-project.md`).
+- `nodesPerFrame` does not spread the work of one tile: it is one node.
+
 ## The surface
 
 A cell is two triangles split along the diagonal from (x, z) to (x + 1, z + 1), as Jolt's `HeightFieldShape` splits it. Drawing, height queries and the collider read one `HeightField`, so they are one surface; arithmetic that another platform must repeat bit for bit stays in `HeightField.cpp` and `TerrainStrips.cpp` (no floating-point contraction).
